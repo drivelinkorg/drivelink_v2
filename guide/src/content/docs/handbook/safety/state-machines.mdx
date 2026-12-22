@@ -1,0 +1,170 @@
+---
+title: State machines
+description: The states and transitions behind arming, the monitor's emergency stop, module start-up, a host link trial and a firmware update.
+kind: subsystem
+sources:
+  - firmware/components/core/include/core/arm_state.hpp
+  - firmware/components/core/include/core/instance.hpp
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/src/link_service.cpp
+  - firmware/components/core/src/link_settings.cpp
+  - firmware/components/core/src/ota_service.cpp
+  - docs/protocol/core.md
+  - docs/protocol/ota.md
+---
+
+Five small state machines decide whether a device may move and what it is busy with. Each one is a few values in memory with a fixed set of transitions. Four of them feed the fifth: ARM asks the others before it says yes.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The state machines that ARM asks
+  accDescr: The arm state is in the centre. Before ARM succeeds, the emergency stop must be idle, every module must be running, no link trial may be running, and the firmware update must be idle and confirmed.
+  stop[Emergency stop] -->|must be idle| arm[Arm state]
+  module[Each module] -->|must be running| arm
+  link[Host link trial] -->|must not be running| arm
+  update[Firmware update] -->|must be idle and confirmed| arm
+```
+
+ARM checks a few more things that are not state machines, such as active diagnostic codes. The [safety model](/drivelink_v2/handbook/safety/safety-model/) has the full list.
+
+## How it works
+
+### Arm state
+
+```mermaid
+stateDiagram-v2
+  accTitle: The arm state
+  accDescr: The device starts disarmed. An accepted ARM makes it armed. DISARM, the command watchdog, a lost USB link and a shutdown make it disarmed again. A stalled loop or a module code that disarms leads to the fault state, from armed and also from disarmed. Acknowledging the fault leads from fault to disarmed.
+  [*] --> Disarmed
+  Disarmed --> Armed: ARM accepted
+  Armed --> Disarmed: DISARM, watchdog,<br/>USB loss, shutdown
+  Armed --> Fault: stalled loop, or a<br/>code that disarms
+  Disarmed --> Fault: a code that disarms
+  Fault --> Disarmed: ACK_FAULT accepted
+```
+
+- There is no way from Fault to Armed. It takes ACK_FAULT and then ARM.
+- ACK_FAULT is refused while a condition that disarms is still active (`FaultActive`). When the condition ends, the fault stays latched.
+- DISARM in Fault changes nothing visible. It never acknowledges a fault.
+
+The whole state is one 32-bit word: a bit for armed, a bit for the fault, a bit for a running emergency stop, and a counter that goes up at every disarm and every accepted acknowledgement. ARM and ACK_FAULT read the word first and write it only if it hasn't changed since. A disarm never waits for anything, so an interrupt can do it.
+
+The counter also catches a quick disarm and re-arm between two runs of a loop. The loop sees that the word has changed and stops its modules before it releases them again.
+
+### Emergency stop
+
+```mermaid
+stateDiagram-v2
+  accTitle: The monitor's emergency stop
+  accDescr: The emergency stop is idle. The monitor starts it on a stalled loop, on a command timeout, or on every pass while the device is not armed. While it runs, every output on the list is stopped and ARM is refused. Then it is idle again. A core that shuts down leaves it on.
+  state "Stopping outputs" as Stopping
+  [*] --> Idle
+  Idle --> Stopping: stalled loop, timeout,<br/>or a pass while not armed
+  Stopping --> Idle: every output<br/>was stopped
+```
+
+This is a gate in front of ARM. The monitor closes it before it stops the first output and opens it after the last one, so an ARM can't release an output halfway through. An ARM that hits the closed gate gets `DisarmRaced`, and a later one can succeed.
+
+Before the monitor acts on a stall or a timeout, it checks that the arm state is still the one it looked at. If someone disarmed or re-armed in the meantime, what it saw is out of date, and it starts again at the next pass.
+
+When the core shuts down, the gate closes and stays closed.
+
+### Module start-up
+
+```mermaid
+stateDiagram-v2
+  accTitle: The state of a module after boot
+  accDescr: At boot the core checks every entry of the layout. In safe mode the entry becomes offline. An entry that fails the check is invalid. An entry that needs a module or loop that is not running gets the state dependency missing. The others are created and started, and become running or failed.
+  state "Layout entry" as Entry
+  state "Dependency missing" as Missing
+  [*] --> Entry
+  Entry --> Offline: safe mode
+  Entry --> Invalid: fails the layout check
+  Entry --> Missing: what it needs<br/>isn't running
+  Entry --> Running: created and started
+  Entry --> Failed: create or start failed
+```
+
+The state is decided once, at boot, and stays until the next reboot. A module that breaks later stays Running and reports a diagnostic code instead.
+
+The core creates a module after everything it is wired to. So one failure can leave others with a missing dependency, while unrelated modules start normally. Any entry that is Invalid, Failed or Dependency missing blocks ARM for the whole device, also when it has nothing to do with the motors.
+
+### Host link trial
+
+A wrong baud rate, pin or transport would cut the host off. The device therefore tries a changed link once and goes back unless a host confirms it over the new link.
+
+```mermaid
+stateDiagram-v2
+  accTitle: A trial of a changed host link
+  accDescr: The device runs its confirmed link. Saving a changed link stores it as a saved trial. The next normal boot runs the trial. LINK_CONFIRM makes it the confirmed link. If the time runs out, the device disarms and reboots half a second later to the confirmed link. A reset during the trial leads there as well. Saving the confirmed link again, or a factory reset, drops a saved trial.
+  state "Confirmed link" as Confirmed
+  state "Trial saved" as Saved
+  state "Trial running" as Trial
+  state "Time is up" as Expired
+  [*] --> Confirmed
+  Confirmed --> Saved: SAVE with a changed link
+  Saved --> Confirmed: old link saved again,<br/>or FACTORY_RESET
+  Saved --> Trial: next normal boot
+  Trial --> Confirmed: LINK_CONFIRM,<br/>or any reset
+  Trial --> Expired: no LINK_CONFIRM in time
+  Expired --> Confirmed: reboot after 0.5 s
+```
+
+- LINK_CONFIRM makes the trial's link the confirmed one. Every other way out goes back to the old link.
+- The time is 30 s if only the baud rate changed, and 120 s if a pin or the transport did.
+- The device marks the trial as used before it opens the link. A crash or a power cut during the trial therefore can't repeat it.
+- A boot into safe mode, or into firmware that isn't confirmed yet, runs the confirmed link and keeps the trial for a later boot.
+- ARM is refused while a trial runs.
+
+A change between two USB links, which only affects the unused UART values, needs no trial.
+
+### Firmware update
+
+```mermaid
+stateDiagram-v2
+  accTitle: A firmware update on the device
+  accDescr: The update is idle. BEGIN starts receiving. FINISH checks the image and makes it ready. A reboot after that starts the new image, which waits for confirmation. CONFIRM makes it idle again. A reset without CONFIRM returns to the previous image. ABORT leads from receiving, ready and error back to idle. A failure in the flash storage leads from receiving and ready to error.
+  state "New image, unconfirmed" as Pending
+  [*] --> Idle
+  Idle --> Receiving: BEGIN
+  Receiving --> Ready: FINISH, image valid
+  Receiving --> Idle: ABORT
+  Ready --> Idle: ABORT
+  Receiving --> Error: storage failure
+  Ready --> Error: storage failure
+  Error --> Idle: ABORT
+  Ready --> Pending: REBOOT
+  Pending --> Idle: CONFIRM, or a reset<br/>to the previous image
+```
+
+- All steps are refused while armed, and ARM is refused in every state except Idle. No timeout ends an update.
+- An image with a wrong checksum or for another board fails FINISH. The update stays in Receiving until ABORT.
+- Only the REBOOT command starts the new image. Another reset before that keeps the old one and loses the upload.
+- The device never confirms an image by itself. The next reset without CONFIRM goes back to the previous image.
+- The device reports "unconfirmed" as a flag next to the state, and the state itself reads Idle at that point.
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A disarm happens while the device checks an ARM | ARM fails with `DisarmRaced`. |
+| The link of a trial can't be opened | Falls back to the confirmed link at once and reports `core.LinkReverted`. If that fails too, it uses the board's factory link for this boot. |
+| Storing a confirmed link fails | Answers with a fault. The trial goes on, and LINK_CONFIRM can be sent again until its time is up. |
+| The boot can't mark a trial as used | Runs the confirmed link and reports `core.LinkReverted`. A later boot tries again. |
+| The device can't read which image it runs | The update enters Error, which blocks ARM. |
+
+## Decisions
+
+- [multi_controller/D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114): ARM checks its connection just before it commits.
+- [multi_controller/D-169](/drivelink_v2/handbook/decisions/#multi_controller-D-169): a change of transport uses the same trial as a change of baud rate.
+- [multi_controller/D-170](/drivelink_v2/handbook/decisions/#multi_controller-D-170): a key on the STM32H723 board starts a trial of the factory link.
+
+## Related pages
+
+- [Safety model](/drivelink_v2/handbook/safety/safety-model/)
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [Safe mode](/drivelink_v2/handbook/safety/safe-mode/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
