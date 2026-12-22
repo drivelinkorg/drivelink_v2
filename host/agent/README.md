@@ -56,7 +56,8 @@ validation and precedence. The user-facing list is the
 [configuration reference](https://drivelinkorg.github.io/drivelink_v2/reference/agent/).
 
 - **Token.** A relative `token_file` resolves from the configuration file's
-  directory and uses its first line.
+  directory and uses its first line. It is read only when neither `--token` nor
+  `--token-file` replaces it, so a flag also recovers from a missing file.
 - **Devices.** An empty list supports lobby queries. The agent rejects a
   configured list that cannot fit one ListDevices response.
 - **Baud.** Serial devices default to `"baud": "auto"` (also emitted by
