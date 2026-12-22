@@ -24,12 +24,12 @@ The program hands the speed to `libdrivelink`, which sends it to the device in a
 ```mermaid
 sequenceDiagram
   accTitle: One wheel speed, from the program to the motor and back
-  accDescr: The program writes a speed to libdrivelink, which sends a frame to the link on the device. The link has the values checked and stored in the command group. In each run, the control loop takes the newest value, reads the encoder, computes the duty and writes it to the motor output. At the end of the run it stores a sample of the live values, which the device sends back to the program through libdrivelink.
+  accDescr: The program writes a speed to libdrivelink, which sends a frame to the link on the device. The link has the value checked and stored in a group. In its next run, the control loop takes the newest value, reads the encoder, computes the duty and writes it to the motor output. At the end of the run it stores a sample of the live values in another group. The link sends the newest sample to libdrivelink, which passes it to the program.
   autonumber
   participant P as Program
   participant H as libdrivelink
   participant L as Link
-  participant G as Command group
+  participant G as Groups
   participant C as Control loop
   participant M as Motor output
   P->>H: 5 rad/s
@@ -37,9 +37,10 @@ sequenceDiagram
   L->>G: check and store
   Note over G,M: The next run of the loop
   C->>G: take the newest value
-  C->>C: read encoder, compute duty
+  Note over C: read encoder,<br/>compute duty
   C->>M: duty
-  C->>L: sample of live values
+  C->>G: store a sample
+  G->>L: newest sample
   L-->>H: frame with the sample
   H-->>P: measured speed
 ```
@@ -76,7 +77,7 @@ If one value fails, the whole frame is dropped and counted (`core.CommandFrameRe
 
 The worker never touches the controller. That keeps the loop the only one that writes to its modules, so a value can't change halfway through a calculation.
 
-## In the control loop (steps 4 to 6)
+## In the control loop (steps 4 and 5)
 
 At the start of each run the loop takes the stored values, but only if the device is armed and they arrived after it was armed. Older values are thrown away, so a command from before arming can't move anything later.
 
@@ -90,7 +91,7 @@ The motor module has the last say. If the direction changes, it writes zero for 
 
 So after it arrives, a command normally waits for less than one loop period.
 
-## The way back (steps 7 to 9)
+## The way back (steps 6 to 9)
 
 After the modules, the loop copies the live values that hosts have subscribed to, all in the same moment, and stamps them with the time the run began. A separate task sends them. If the link is busy, a newer sample replaces one that has not been sent.
 
@@ -103,7 +104,7 @@ A monitor checks the device every 10 ms. It runs on its own timer, apart from th
 | What happens | What the device does | To move again |
 | --- | --- | --- |
 | No valid command frame arrives for the watchdog time: a crashed program, a pulled cable | Disarms | ARM |
-| A loop stops running | Disarms and latches a fault | Acknowledge the fault, then ARM |
+| A loop stops running | Disarms and latches a fault | Once the loop runs again, acknowledge the fault, then ARM |
 | A part of the device reports a fault that disarms, such as a failing motor driver | Disarms and latches a fault | Clear the cause, acknowledge the fault, then ARM |
 | Any host sends DISARM | Disarms at once, in the receive worker, ahead of waiting requests | ARM |
 
@@ -117,7 +118,7 @@ The watchdog time is `watchdog_ms` in the [settings reference](/drivelink_v2/han
 
 **Through the agent**, the frame makes one more stop. The agent passes on command frames only from the program that holds the lease and drops all others. Each program numbers its groups as if it were alone, and the agent translates the numbers. When the lease ends, the agent disarms the device.
 
-**On an aux controller**, step 6 writes the duty into a message instead of a pin. After the modules have run, the loop sends that message over SPI or I2C, and the aux controller drives its motor from it. The aux controller has a watchdog of its own, so it stops the motor if the device goes silent.
+**On an aux controller**, step 5 writes the duty into a message instead of a pin. After the modules have run, the loop sends that message over SPI or I2C, and the aux controller drives its motor from it. The aux controller has a watchdog of its own, so it stops the motor if the device goes silent.
 
 ## Commands and requests
 

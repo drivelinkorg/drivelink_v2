@@ -13,7 +13,7 @@ import DiagramCanvas from './DiagramCanvas.astro';
     aria-describedby="sysctx-desc"
   >
     <title id="sysctx-title">What connects to a DriveLink device</title>
-    <desc id="sysctx-desc">At the bench, the desktop app or the CLI connects to the device directly over serial, which is a UART or USB. On a robot, the agent owns the serial link. The desktop app or the CLI on the network and the ROS 2 hardware plugin all reach the device through the agent over TCP. The device drives motors and servos and reads encoders and IMUs. An optional aux controller, connected to the device by SPI or I2C, adds more motors and servos. A virtual device can take the place of the device on a PC.</desc>
+    <desc id="sysctx-desc">At the bench, the desktop app or the CLI connects to the device directly over serial, which is a UART or USB. On a robot, the agent owns the serial link. The desktop app or the CLI on the network and the ROS 2 hardware plugin all reach the device through the agent over TCP. The device drives motors and servos and reads encoders and IMUs. An optional aux controller, connected to the device by SPI or I2C, adds more motors, servos and encoders. A virtual device can take the place of the device on a PC.</desc>
     <DiagramCanvas prefix="sysctx" arrows={['cyan', 'violet', 'emerald', 'amber', 'wire']} width={780} height={406} />
 
     <!-- Computers -->
@@ -45,11 +45,11 @@ import DiagramCanvas from './DiagramCanvas.astro';
     <text x="665" y="184.5" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10">stops on a fault</text>
     <text x="665" y="199.5" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10">keeps its settings</text>
     <rect x="566" y="334" width="198" height="56" rx="9" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.4" />
-    <text x="665" y="358.5" text-anchor="middle" fill="var(--dg-text)" font-size="11.5" font-weight="700">Motors, encoders,</text>
-    <text x="665" y="373.5" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10">servos and IMUs</text>
+    <text x="665" y="358.5" text-anchor="middle" fill="var(--dg-text)" font-size="11.5" font-weight="700">Motors and sensors</text>
+    <text x="665" y="373.5" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10">servos, encoders, IMUs</text>
     <rect x="300" y="334" width="186" height="56" rx="9" fill="var(--dg-amber-bg)" stroke="var(--dg-amber-stroke)" stroke-width="1.4" stroke-dasharray="5 4" />
     <text x="393" y="358.5" text-anchor="middle" fill="var(--dg-text)" font-size="11.5" font-weight="700">Aux controller</text>
-    <text x="393" y="373.5" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10">more motors and servos</text>
+    <text x="393" y="373.5" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10">more motors, servos, encoders</text>
     <rect x="16" y="334" width="228" height="56" rx="9" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.4" stroke-dasharray="5 4" />
     <text x="130" y="358.5" text-anchor="middle" fill="var(--dg-text)" font-size="11.5" font-weight="700">Virtual device</text>
     <text x="130" y="373.5" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10">takes the device’s place on a PC</text>
