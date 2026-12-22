@@ -156,6 +156,15 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Overview',
+          items: [
+            { label: 'DriveLink at a glance', slug: 'handbook/overview/at-a-glance' },
+            { label: 'Architecture', slug: 'handbook/overview/architecture' },
+            { label: 'How a command travels', slug: 'handbook/overview/command-path' },
+            { label: 'Repository map', slug: 'handbook/overview/repository-map' },
+          ],
+        },
+        {
           label: 'Firmware',
           items: [
             { label: 'Tasks and the loop tick', slug: 'handbook/firmware/execution-model' },

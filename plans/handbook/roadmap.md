@@ -439,6 +439,8 @@ glossary.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7a.md](phase-e7a.md)
+
 **Notes from earlier phases:**
 - E5, for every content phase (E7a–E8): the writing rules, page templates
   and component list are in
