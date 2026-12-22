@@ -43,7 +43,7 @@ expected factory list. The host integration test checks the full list through
 
 vdev registers `bus.sim`, the simulated aux bus ([mod_bus](../../firmware/components/mod_bus/README.md)): each `link.aux` node on it gets a simulated aux, the aux firmware's own common code on a built-in ESP32-S3-like board (GPIO 1..18). The node and the aux types (`actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`; [mod_aux_link](../../firmware/components/mod_aux_link/README.md)) run as on a device. `bus.sim`'s `present_mask` makes an aux vanish and come back freshly booted, and `loss_permille` drops exchanges. Both sides report vdev's own firmware version, so the link comes up.
 
-The simulated peers exchange aux link v3 and use a matching simulated
+The simulated peers exchange aux link v4 and use a matching simulated
 board ID and hash. Set a `unit` for each motor, encoder and servo, and
 an `ledc_timer` for each servo. A combined controller takes both
 `motor_unit` and `encoder_unit`.

@@ -1061,14 +1061,29 @@ def run_h723(args):
     return 0
 
 
-# --- F411 Black Pill (aux_controller/targets/stm32f411, phase 9a) -------------------------------
-# The ROM DFU loader writes the one app region at 0x08000000. The user puts the board in DFU (hold
+# --- F411 Black Pill (aux_controller/targets/stm32f411, phases 9a and 10a) ----------------------
+# The ROM DFU loader writes the aux bootloader of the image's bus at 0x08000000, the app at
+# 0x0800C000 and the installed-image record naming it at 0x08008000 (aux_controller/D-25), then starts the
+# bootloader, which checks the record and starts the app. The user puts the board in DFU (hold
 # BOOT0, press NRST); the command only selects the DFU device by its serial, never the H723's.
 F411_STARTUP_TESTS = config.F411_STARTUP_TESTS
 F411_STARTUP_OPTION = 'DRIVELINK_F411_BENCH_STARTUP'
 F411_LINK_IMAGES = config.F411_LINK_IMAGES
 F411_LINK_OPTION = 'DRIVELINK_F411_LINK'
 F411_APP_BIN = 'drivelink_f411_app.bin'
+# The bootloader each image's folder builds beside its app (aux_controller/D-29): one per bus.
+F411_BOOT_BINS = {'spi': 'drivelink_f411_boot_spi.bin', 'i2c': 'drivelink_f411_boot_i2c.bin',
+                  'i2c_100khz': 'drivelink_f411_boot_i2c.bin'}
+F411_RECORD_BIN = 'drivelink_f411_record.bin'
+F411_NO_RECORD_BIN = 'drivelink_f411_no_record.bin'
+# The installed-image record (aux_controller/bootloader/include/drivelink/aux_bootloader/record.hpp):
+# magic "DLIR" | format 1 | 0 0 0 | size u32 | sha256[32] | crc32 (zlib) of the 44 bytes before, LE.
+F411_RECORD_MAGIC = b'DLIR'
+F411_RECORD_FORMAT = 1
+F411_RECORD_BYTES = 48
+# What a flash writes: everything, everything but the record (the bootloader holds: no record),
+# or the app alone (bootloader and record kept: a record for another image holds as a bad image).
+F411_FLASH_SETS = ('all', 'no-record', 'app-only')
 F411_DEV_ID = 0x431  # DBGMCU_IDCODE DEV_ID of the STM32F411xC/E (RM0383; AN2606's device ID)
 F411_DFU_HELP = ('Put the Black Pill in ROM DFU: hold BOOT0, press and release NRST, then release BOOT0. '
                  'Its console\'s first line prints its DFU serial; pass it with --serial or record it as '
@@ -1104,20 +1119,58 @@ def f411_lock_path():
     return bench_lock_module().board_lock_path('f411')
 
 
-def f411_check_app(mmap, build_dir, startup_test, image='spi'):
-    """Refuse a build folder configured for another bench mode or another link, or a binary its stamp
-    does not name."""
+def f411_check_app(mmap, build_dir, startup_test, image='spi', flash='all'):
+    """Refuse a build folder configured for another bench mode or another link, a binary its stamp
+    does not name, or a bootloader missing or past its region."""
     check_stm32_build_cache(build_dir, F411_STARTUP_OPTION, startup_test, 'F411')
     check_stm32_build_cache(build_dir, F411_LINK_OPTION, image, 'F411', 'link')
     check_stm32_binary(build_dir / F411_APP_BIN, int(mmap['flash']['app']['size_bytes']), 'F411',
                        startup_test=f411_image_name(startup_test, image))
+    if flash != 'app-only':
+        check_stm32_binary(build_dir / F411_BOOT_BINS[image], int(mmap['flash']['boot']['size_bytes']), 'F411',
+                           'bootloader')
 
 
-def f411_programmer_args(programmer, port, serial, mmap, build_dir):
-    """Write the app at its origin over ROM DFU, verify it and start it."""
-    origin = mmap['flash']['app']['origin']
-    return [programmer, '-c', f'port={port}', f'sn={serial}',
-            '-w', str(build_dir / F411_APP_BIN), origin, '-v', '-s', origin]
+def f411_record(app):
+    """The installed-image record that names `app` (its size and SHA-256), as the bootloader appends it
+    after an install checks out."""
+    head = F411_RECORD_MAGIC + bytes([F411_RECORD_FORMAT, 0, 0, 0]) + struct.pack('<I', len(app))
+    body = head + hashlib.sha256(app).digest()
+    return body + struct.pack('<I', zlib.crc32(body))
+
+
+def f411_flash_files(mmap, build_dir, image='spi', flash='all', write=True):
+    """The (file, origin) writes of a flash, in order: the bootloader, then for `no-record` an erased
+    record slot (so the record sector holds none), the app, then for `all` its record, written last.
+    A flash cut short may leave an older record: it doesn't match, so the bootloader holds BadImage.
+    With `write`, makes the record files in `build_dir`."""
+    regions = mmap['flash']
+    app = build_dir / F411_APP_BIN
+    files = []
+    if flash != 'app-only':
+        files.append((build_dir / F411_BOOT_BINS[image], regions['boot']['origin']))
+    if flash == 'no-record':
+        blank = build_dir / F411_NO_RECORD_BIN
+        if write:
+            blank.write_bytes(b'\xff' * F411_RECORD_BYTES)
+        files.append((blank, regions['record']['origin']))
+    files.append((app, regions['app']['origin']))
+    if flash == 'all':
+        record = build_dir / F411_RECORD_BIN
+        if write:
+            record.write_bytes(f411_record(app.read_bytes()))
+        files.append((record, regions['record']['origin']))
+    return files
+
+
+def f411_programmer_args(programmer, port, serial, mmap, files):
+    """Write each file at its origin over ROM DFU (STM32_Programmer_CLI erases the sectors a write
+    touches), verify each, then start the bootloader at 0x08000000, which checks the record and
+    starts the app."""
+    args = [programmer, '-c', f'port={port}', f'sn={serial}']
+    for path, origin in files:
+        args += ['-w', str(path), origin, '-v']
+    return args + ['-s', mmap['flash']['boot']['origin']]
 
 
 def f411_connect_args(programmer, port, serial):
@@ -1198,6 +1251,8 @@ def f411_select_dfu(devices, serial, port=None):
 
 def run_f411(args):
     image = getattr(args, 'image', 'spi')
+    flash = 'no-record' if getattr(args, 'no_record', False) else 'app-only' if getattr(args, 'app_only', False) \
+        else 'all'
     build_dir = f411_build_dir(F411_FIRMWARE, args.startup_test, image)
     try:
         if args.startup_test != 'off' and image != 'spi':
@@ -1221,8 +1276,9 @@ def run_f411(args):
             port = args.port or '<its DFU port>'
             print(subprocess.list2cmdline(f411_connect_args(programmer, port, serial or '<serial>'))
                   + f'; refuses unless the device ID is 0x{F411_DEV_ID:03X} (STM32F411)')
-            print(subprocess.list2cmdline(f411_programmer_args(programmer, port, serial or '<serial>', mmap,
-                                                               build_dir)))
+            files = f411_flash_files(mmap, build_dir, image, flash, write=False)
+            print(subprocess.list2cmdline(f411_programmer_args(programmer, port, serial or '<serial>', mmap, files))
+                  + ('' if flash != 'all' else f'; {F411_RECORD_BIN} names the app (size, SHA-256)'))
             return 0
     except (config.Unavailable, ValueError, OSError) as error:
         print(f'FAIL f411: {error}')
@@ -1236,13 +1292,14 @@ def run_f411(args):
             if not args.no_build:
                 for step in f411_build_steps(startup_test=args.startup_test, image=image):
                     runner.run_step('bench_fw', step, log, verbose=False)
-            f411_check_app(mmap, build_dir, args.startup_test, image)
+            f411_check_app(mmap, build_dir, args.startup_test, image, flash)
             lock = bench_lock_module()
             with lock.BenchLock(f411_lock_path(), command='bench_fw.py f411'):
                 port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
                 log.write(f'F411 DFU device {port}, serial {serial} ({source})\n')
                 f411_check_chip(programmer, port, serial, log)
-                cmd = f411_programmer_args(programmer, port, serial, mmap, build_dir)
+                cmd = f411_programmer_args(programmer, port, serial, mmap,
+                                           f411_flash_files(mmap, build_dir, image, flash))
                 runner.run_step('bench_fw', config.Step('flash', cmd, cwd=F411_FIRMWARE, warning_free=False),
                                 log, verbose=False)
         except (config.Unavailable, config.Failed, OSError, RuntimeError, ValueError,
@@ -1250,8 +1307,10 @@ def run_f411(args):
             log.write(f'FAIL: {error}\n')
             print(f'FAIL f411: {error}\nLog: {path}')
             return 1
-    print(f'PASS f411: {f411_image_name(args.startup_test, image)} image written, verified and started on {port} '
-          f'({serial})\nLog: {path}')
+    written = {'all': 'with its bootloader and record', 'no-record': 'with its bootloader and no record',
+               'app-only': 'alone'}[flash]
+    print(f'PASS f411: {f411_image_name(args.startup_test, image)} image written {written}, verified and its '
+          f'bootloader started on {port} ({serial})\nLog: {path}')
     return 0
 
 
@@ -1308,8 +1367,9 @@ def main(argv=None):
     h723_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
 
-    f411_cmd = sub.add_parser('f411', help='build the F411 Black Pill app and flash it over ROM USB DFU '
-                                           '(put the board in DFU first: hold BOOT0, press NRST)')
+    f411_cmd = sub.add_parser('f411', help='build the F411 Black Pill app and flash its bus\'s bootloader, the app '
+                                           'and its record over ROM USB DFU (put the board in DFU first: hold '
+                                           'BOOT0, press NRST)')
     f411_cmd.add_argument('--serial', help='the ROM DFU serial `STM32_Programmer_CLI -l usb` lists for the F411 '
                                            '(default: its bench.local.toml entry)')
     f411_cmd.add_argument('--port', help='STM32_Programmer_CLI port (USBn); must be the device with the serial')
@@ -1319,6 +1379,12 @@ def main(argv=None):
                                'each built in its own folder (build/i2c, build/i2c-100khz)')
     f411_cmd.add_argument('--startup-test', choices=F411_STARTUP_TESTS, default='off',
                           help='hang: the IWDG test image, built in its own folder (B1); SPI image only')
+    f411_written = f411_cmd.add_mutually_exclusive_group()
+    f411_written.add_argument('--no-record', action='store_true',
+                              help='write the bootloader and the app but no record: the bootloader holds (B3)')
+    f411_written.add_argument('--app-only', action='store_true',
+                              help='write the app alone, keeping the bootloader and the record (B3: a record '
+                                   'for another image holds as a bad image)')
     f411_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     f411_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
 

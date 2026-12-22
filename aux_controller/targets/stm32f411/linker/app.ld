@@ -4,14 +4,25 @@ INCLUDE stm32f411_memory.ld
 
 SECTIONS
 {
-  /* The vector table at the start of flash, where ROM DFU's Go and a reset
-     with BOOT0 low both enter (SystemInit points VTOR here too). */
+  /* The vector table at the start of the app region (aux_controller/D-25), where the
+     bootloader starts the app (SystemInit points VTOR here too). */
   .isr_vector :
   {
     . = ALIGN(4);
     KEEP(*(.isr_vector))
     . = ALIGN(4);
   } >FLASH_APP
+
+  /* The DriveLink app descriptor (src/app_descriptor.cpp), inside the first
+     4 KB the bootloader's check scans. */
+  .app_descriptor :
+  {
+    . = ALIGN(4);
+    KEEP(*(.app_descriptor))
+    . = ALIGN(4);
+  } >FLASH_APP
+  ASSERT(ADDR(.app_descriptor) + SIZEOF(.app_descriptor) - ORIGIN(FLASH_APP) <= 4096,
+         "the app descriptor must sit in the image's first 4 KB")
 
   /* The GNU build ID (-Wl,--build-id): the console's build id. */
   .note.gnu.build-id :
@@ -116,14 +127,13 @@ SECTIONS
     PROVIDE(_end = .);
   } >SRAM
 
-  /* Kept across NRST, IWDG and software resets: the startup code clears
-     only .bss (the aux's last session id, aux_controller/D-13). Past the 12 KB the ROM
-     bootloader uses from 0x20000000 (AN2606). */
-  .noinit (NOLOAD) :
+  /* The block the bootloader and the app share at the top of SRAM, kept
+     across NRST, IWDG and software resets (neither image's startup touches
+     it): the request word, the handoff and the session words (aux_controller/D-13). Past
+     the 12 KB the ROM bootloader uses from 0x20000000 (AN2606). */
+  .shared_block (NOLOAD) :
   {
-    . = ALIGN(4);
-    *(.noinit)
-    *(.noinit*)
-    . = ALIGN(4);
-  } >SRAM
+    KEEP(*(.shared_block))
+  } >SHARED
+  ASSERT(SIZEOF(.shared_block) == LENGTH(SHARED), "the shared block fills its region")
 }

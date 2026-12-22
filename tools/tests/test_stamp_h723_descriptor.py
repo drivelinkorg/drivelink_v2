@@ -1,4 +1,4 @@
-"""Hardware-free checks of the H723 app descriptor stamper (multi_controller/D-116)."""
+"""Hardware-free checks of the STM32 app descriptor stamper (multi_controller/D-116, aux_controller/D-30)."""
 import hashlib
 from pathlib import Path
 import struct
@@ -82,6 +82,27 @@ class StampTest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('stamp_h723_descriptor', result.stderr)
+
+    def test_an_aux_f411_image_names_its_mcu_and_image(self):
+        f411 = image(placeholder(mcu=2, image_name=b'f411_i2c'))
+        stamped = stamper.stamp(f411, ELF, stamper.STM32F411, b'f411_i2c')
+        self.assertEqual(stamped[0x2CC + 56:0x2CC + 88], hashlib.sha256(ELF).digest())
+        with self.assertRaisesRegex(ValueError, 'MCU kind 2'):
+            stamper.stamp(image(), ELF, stamper.STM32F411, b'stm32h723')
+        with self.assertRaisesRegex(ValueError, 'f411_spi image name'):
+            stamper.stamp(f411, ELF, stamper.STM32F411, b'f411_spi')
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_path, elf_path = Path(tmp, 'app.bin'), Path(tmp, 'app.elf')
+            bin_path.write_bytes(f411)
+            elf_path.write_bytes(ELF)
+            tool = str(ROOT / 'tools/stamp_h723_descriptor.py')
+            subprocess.run([sys.executable, tool, '--mcu', 'stm32f411', '--image', 'f411_i2c', str(bin_path),
+                            str(elf_path)], check=True)
+            self.assertEqual(bin_path.read_bytes(), stamped)
+            missing = subprocess.run([sys.executable, tool, '--mcu', 'stm32f411', str(bin_path), str(elf_path)],
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn('--image', missing.stderr)
 
 
 if __name__ == '__main__':

@@ -321,6 +321,7 @@ void AuxLinkEngine::poll(int64_t now_us)
         break;
     case Phase::Diagnostics:
     case Phase::Running:
+    case Phase::Bootloader:
         if (now_us - m_last_good_us > static_cast<int64_t>(m_effective_ms) * 1000) {
             // No good reply for the effective timeout: the aux's watchdog has
             // tripped by now.
@@ -333,6 +334,9 @@ void AuxLinkEngine::poll(int64_t now_us)
             sendConfigure();
         } else if (m_phase == Phase::Running && m_good_since_switch) {
             serviceControlRequests(now_us);
+        } else if (m_phase == Phase::Bootloader && m_awaiting == 0U && !m_mailbox.sending() &&
+                   now_us - m_bootloader_hello_us >= 0) {
+            sendRequest(link::msg::kHelloRequest, 0); // its app may run by now
         }
         break;
     case Phase::StageParams:
@@ -709,6 +713,9 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
             handleStart(body, len, now_us);
             break;
         default:
+            if (request == link::msg::kUpdateStatusRequest) {
+                handleUpdateStatus({body, len}, now_us);
+            }
             break;
         }
         return;
@@ -741,6 +748,18 @@ void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
         return;
     }
     m_hello_valid = true;
+    if (m_hello.program == link::Program::Bootloader) {
+        // Its bootloader answers, whatever its version: configure nothing,
+        // ask why it holds (aux_controller/D-28).
+        m_version_mismatch = false;
+        m_phase = Phase::Bootloader;
+        m_last_good_us = now_us;
+        m_bootloader_hello_us = now_us + kBootloaderRetryUs;
+        sendRequest(link::msg::kUpdateStatusRequest, 0);
+        return;
+    }
+    m_in_bootloader = false; // the app answers
+    m_hold_reason = link::HoldReason::None;
     if (m_hello.fw_major != m_config.fw_major || m_hello.fw_minor != m_config.fw_minor ||
         m_hello.fw_patch != m_config.fw_patch) {
         m_version_mismatch = true;
@@ -787,6 +806,19 @@ void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
         return;
     }
     sendConfigure();
+}
+
+void AuxLinkEngine::handleUpdateStatus(std::span<const uint8_t> body, int64_t now_us)
+{
+    link::UpdateReport report;
+    if (!link::decodeUpdateReport(body.data(), body.size(), report)) {
+        hold(now_us);
+        return;
+    }
+    // In its reset window the bootloader starts the app by itself: that is
+    // no hold to report.
+    m_hold_reason = report.hold_reason;
+    m_in_bootloader = report.hold_reason != link::HoldReason::Window;
 }
 
 void AuxLinkEngine::handleConfigure(const uint8_t *body, size_t len, int64_t now_us)
@@ -1013,6 +1045,7 @@ LinkState AuxLinkEngine::state() const
     switch (m_phase) {
     case Phase::NewSession:
     case Phase::Hold:
+    case Phase::Bootloader:
         return LinkState::Down;
     case Phase::Diagnostics:
         return m_configure.count == 0U ? LinkState::Cyclic : LinkState::Down;

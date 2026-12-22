@@ -15,8 +15,8 @@ FrameLimits frameLimitsOf(const SlaveIdentity &identity)
 
 } // namespace
 
-LinkSlave::LinkSlave(const Board &board, const SlaveIdentity &identity, Hal &hal)
-    : m_board(board), m_identity(identity), m_hal(hal), m_bank(hal)
+LinkSlave::LinkSlave(const Board &board, const SlaveIdentity &identity, Hal &hal, ProgramHandler *program)
+    : m_board(board), m_identity(identity), m_hal(hal), m_program(program), m_bank(hal)
 {
 }
 
@@ -43,6 +43,7 @@ BoardError LinkSlave::init(TimeUs now)
     m_has_staged_plan = false;
     m_staged_param_mask = 0;
     m_control_id = 0;
+    m_notify_id = 0;
     m_completed_params.fill({});
     m_completed_resets.fill({});
     m_last_cyc_seq = 0;
@@ -163,6 +164,9 @@ bool LinkSlave::poll(TimeUs now)
     const bool was_tripped = m_bank.watchdogTripped();
     const uint16_t old_faults = m_bank.faultMask();
     m_bank.poll(now);
+    if (m_program != nullptr) {
+        m_program->poll(now);
+    }
     const bool completed = serviceControl(now);
     if (completed || m_bank.watchdogTripped() != was_tripped || m_bank.faultMask() != old_faults) {
         // Keep the already-prepared mailbox fragment. The next exchange
@@ -290,6 +294,7 @@ LinkSlave::CyclicOutcome LinkSlave::processCyclic(std::span<const uint8_t> rx, T
         m_has_staged_plan = false;
         m_staged_param_mask = 0;
         m_control_id = 0;
+        m_notify_id = 0;
         out.reset_mailbox = true;
         if (m_active_epoch != 0U) {
             // DriveLink started a new session (it rebooted) while this aux
@@ -340,6 +345,12 @@ void LinkSlave::processMailbox(std::span<const uint8_t> rx, TimeUs now)
     ++m_counters.mailbox_good;
     m_last_mbx_seq = header.seq;
     m_mailbox.incoming(frag);
+    if (m_notify_id != 0U && !m_mailbox.sending()) {
+        // The master acked the response's last fragment.
+        const uint8_t id = m_notify_id;
+        m_notify_id = 0;
+        m_program->responseDelivered(id, now);
+    }
     dispatchMailbox(now);
 }
 
@@ -354,31 +365,36 @@ void LinkSlave::dispatchMailbox(TimeUs now)
 
     switch (id) {
     case link::msg::kHelloRequest:
-        if (!link::decodeEmptyRequest(body, len)) {
-            sendRejected(id, link::RejectReason::Malformed);
-        } else {
-            handleHello();
-        }
-        break;
-    case link::msg::kConfigureRequest:
-        handleConfigure(body, len);
-        break;
-    case link::msg::kStartRequest:
-        handleStart(body, len, now);
-        break;
-    case link::msg::kSetClosedLoopParamsRequest:
-    case link::msg::kResetIntegratorsRequest:
-        handleControlRequest(id, body, len);
-        break;
     case link::msg::kCountersRequest:
         if (!link::decodeEmptyRequest(body, len)) {
             sendRejected(id, link::RejectReason::Malformed);
+        } else if (id == link::msg::kHelloRequest) {
+            handleHello();
         } else {
             handleCounters();
         }
         break;
+    case link::msg::kConfigureRequest:
+    case link::msg::kStartRequest:
+    case link::msg::kSetClosedLoopParamsRequest:
+    case link::msg::kResetIntegratorsRequest:
+        if (bootloader()) {
+            // A bootloader runs no channels.
+            sendRejected(id, link::RejectReason::WrongState);
+        } else if (id == link::msg::kConfigureRequest) {
+            handleConfigure(body, len);
+        } else if (id == link::msg::kStartRequest) {
+            handleStart(body, len, now);
+        } else {
+            handleControlRequest(id, body, len);
+        }
+        break;
     default:
-        sendUnsupported(id);
+        if (link::msg::isProgramRequest(id)) {
+            handleProgram(id, body, len, now);
+        } else {
+            sendUnsupported(id);
+        }
         break;
     }
     m_mailbox.release();
@@ -401,8 +417,8 @@ void LinkSlave::handleHello()
         h.unique_id[i] = m_identity.unique_id[i];
     }
     h.transport = m_board.transport;
-    h.program = link::Program::App;
-    h.max_channels = m_board.max_channels;
+    h.program = m_program != nullptr ? m_program->program() : link::Program::App;
+    h.max_channels = bootloader() ? uint8_t{0} : m_board.max_channels;
     h.max_command_bytes = m_identity.max_command_bytes;
     h.max_state_bytes = m_identity.max_state_bytes;
     h.board_id = static_cast<uint16_t>(m_board.hardware->id);
@@ -552,6 +568,30 @@ bool LinkSlave::serviceControl(TimeUs now)
     acknowledgeControl(m_control_id, address);
     m_control_id = 0;
     return true;
+}
+
+void LinkSlave::handleProgram(uint8_t id, const uint8_t *body, size_t len, TimeUs now)
+{
+    if (m_program == nullptr) {
+        sendUnsupported(id);
+        return;
+    }
+    if (id == link::msg::kEnterBootloaderRequest && !bootloader() && m_active_epoch != 0U &&
+        m_bank.anyMotorReleased()) {
+        // As CONFIGURE: only while every motor is forced, so the reset into
+        // the bootloader never cuts a driven output.
+        sendRejected(id, link::RejectReason::WrongState);
+        return;
+    }
+    const ProgramAnswer answer = m_program->handle(id, body, len, m_resp_buf, now);
+    if (answer.kind == ProgramAnswer::Kind::Rejected) {
+        sendRejected(id, answer.reason);
+        return;
+    }
+    const size_t n = answer.len <= m_resp_buf.size() ? answer.len : 0U;
+    if (m_mailbox.send(link::msg::responseTo(id), m_resp_buf.data(), n) && answer.notify_delivery) {
+        m_notify_id = id;
+    }
 }
 
 void LinkSlave::handleCounters()

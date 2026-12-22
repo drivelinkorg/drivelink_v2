@@ -239,3 +239,23 @@ periodic timer:
 - **Unexpected packed:** an unexpected packed transfer decodes only the cyclic
   command, ignores trailing bytes, increments `stats().unexpected_packed`, and
   leaves the mailbox state untouched.
+
+## Program hook ([program_handler.hpp](include/drivelink/aux_common/program_handler.hpp))
+
+Aux link v4 (phase 10a, aux_controller/D-27): `LinkSlave(board, identity, hal, program)`
+takes an optional `ProgramHandler`, which answers ENTER_BOOTLOADER and the
+five update requests (`0x07`..`0x0C`) and says what HELLO reports
+(`program`). Without one, `LinkSlave` answers the six `UNSUPPORTED` (the
+S3 aux, which has no bootloader).
+
+- **The app** passes an `AppProgramHandler` over its target's
+  `BootloaderEntry`: ENTER_BOOTLOADER is answered, and once the master has
+  acknowledged the answer's last fragment the entry sets the request word
+  and resets the MCU. `LinkSlave` refuses ENTER_BOOTLOADER (`WrongState`)
+  while a started configuration has a motor released, as it refuses
+  CONFIGURE; the app refuses the update requests (`WrongState`).
+- **The bootloader** ([`../bootloader/`](../bootloader/README.md)) passes its
+  `Updater`: HELLO reports `program = 1` with no channels, and `LinkSlave`
+  refuses CONFIGURE, START and the closed-loop requests (`WrongState`). The
+  handler's `poll()` runs from `LinkSlave::poll()`, so its flash work is
+  sliced between exchanges.

@@ -10,8 +10,10 @@ platform's `module_adapters`, the [SPI v1 slave](../../../firmware/platforms/stm
 or the [I2C v1 target](../../../firmware/platforms/stm32/i2c_v1_slave/README.md),
 the link and stats tasks, and the 9a console task. Each image runs one
 board, chosen when it is built (aux_controller/D-20, [below](#the-images)). The
-`aux-f411` check builds every image with zero warnings; `aux-native` tests
-its pure parts. Build and flash commands:
+`aux-f411` check builds every image and both bootloaders with zero
+warnings; `aux-native` tests its pure parts. Since 10a the app starts from
+its own [bootloader](#the-bootloader) at `0x08000000`, which can install a
+new app over the aux link (aux_controller/D-25 to aux_controller/D-30). Build and flash commands:
 [development guide](../../../docs/development.md); the bench board:
 [bench](../../../docs/bench.md).
 
@@ -21,16 +23,17 @@ its pure parts. Build and flash commands:
 |---|---|
 | `include/aux_f411/` | Pure headers, built natively too: `clock_plan.hpp` (the PLL, bus dividers, voltage scale and flash wait states, checked at compile time with the H723's shared checks in `stm32_boot/clock_plan_checks.hpp`), `dfu_serial.hpp` (the serial ROM DFU reports, from the UID), `session_seed.hpp` (the session id's noise mix, aux_controller/D-13) and `f411_board.hpp` (`F411Board`: the common `Board` plus the SPI and I2C pins) |
 | `boards/` | `blackpill.hpp`: `blackpillSpi()` (SPI2 on PB12-PB15, node id 0), `blackpillI2c(clock_hz)` (I2C2 on PB10/PB3, 0x30 plus straps PB0/PB1, aux_controller/D-14) and `boardFor()` (the image's board, aux_controller/D-20), all with the driver enable on PA10 and the limits the STM32 TIM driver serves; pure, tested in `aux-native` against the generated hwcaps boards |
-| `src/` | `startup.s` (vector table and reset), `main.cpp` (the wiring, identity and console), `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp`, `f411_board_io.cpp` (`F411BoardIo`: the driver enable, straps, pin release and refused-open line), `spi_transport.cpp` (the runtime's `Transport` over the SPI v1 slave, and SPI2's vectors), `i2c_transport.cpp` (the same over the I2C v1 target, and I2C2's vectors), `transport_glue.hpp` (what the two share: the driver a vector serves, the reply load, and the counters' names), `session_noise.cpp` (the ADC noise for the session id) |
+| `src/` | `startup.s` (vector table and reset), `main.cpp` (the wiring, identity and console; `F411BootloaderEntry` and the handoff on the boot line), `app_descriptor.cpp` (the app descriptor the bootloader and DriveLink check, aux_controller/D-30), `shared_region.cpp` (the shared block at the top of SRAM and the session id kept in it), `board_pins.cpp` (the pins both images set at boot, the LED and the clock-failure loop), `runtime_transport.hpp` (the runtime's `Transport` over the RTOS-free SPI and I2C transports), `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp`, `f411_board_io.cpp` (`F411BoardIo`: the driver enable, straps, pin release and refused-open line), `spi_transport.cpp` (the runtime's `Transport` over the SPI v1 slave, and SPI2's vectors), `i2c_transport.cpp` (the same over the I2C v1 target, and I2C2's vectors), `transport_glue.hpp` (what the two share: the driver a vector serves, the reply load, the counters' names and the `LinkHooks` each image wakes), `session_noise.cpp` (the ADC noise for the session id); the bootloader's own: `boot_startup.s` (copies the image to SRAM and runs it there), `boot_main.cpp` (the boot decision, the window, the update loop and the launch) and `boot_no_channels.cpp` (link-time stand-ins for the channel code the bootloader never runs, so it fits its 32 KB) |
 | `config/` | `stm32_device.h`, `FreeRTOSConfig.h` and `tusb_config.h` (each includes the platform's shared config in `firmware/platforms/stm32/config/`), `usb_identity.h` |
-| `memory_map.json` | The app region (all 512 KB of flash from `0x08000000`), the 128 KB SRAM and the main stack; CMake checks it and generates `stm32f411_memory.ld` |
-| `linker/` | `stm32f411_memory.ld.in` (the generated memory regions) and `app.ld` |
+| `memory_map.json` | The bootloader, record and app regions (aux_controller/D-25, [below](#the-bootloader)), the SRAM with the 64-byte shared block at its top, and each image's main stack; CMake checks it and generates `stm32f411_memory.ld` |
+| `linker/` | `stm32f411_memory.ld.in` (the generated memory regions), `app.ld` (the app at `0x0800C000`, its descriptor in the first 4 KB) and `boot.ld` (the bootloader: stored in its 32 KB, run from SRAM) |
 | `notices/` | The licence notices of the F4 vendor sources the image builds |
 
-The build adds `protocol/`, `hwcaps/`, `aux_controller/common/` and
-`runtime/` (with its STM32 adapters), the platform's `boot/`, `usb/`,
+The build adds `protocol/`, `hwcaps/`, `aux_controller/common/`,
+`aux_controller/bootloader/` and `runtime/` (with its STM32 adapters), the platform's `boot/`, `usb/`,
 `gpio/`, `iwdg/`, `tim/` (with `tim_units_f411.cpp`), `module_adapters/`,
-`slave_buffers/`, the image's link driver (`spi_v1_slave/` or `i2c_v1_slave/`, each with
+`slave_buffers/`, `flash/` and `cortex_m/` (the bootloader), the
+`fw_update` component, the image's link driver (`spi_v1_slave/` or `i2c_v1_slave/`, each with
 its `units_f411.cpp`) and `core_os/` (`memory.cpp`,
 `syscalls.cpp`), the `link` and `rtos_util` components, and the vendored F4
 CMSIS, LL RCC, FreeRTOS and tinyusb. Since 9c the image links `tim/` and
@@ -46,12 +49,12 @@ and reads every step back with a bounded wait; if the crystal or the PLL
 does not start, or RCC reports rates other than the plan's, the board falls
 back to the HSI and blinks the LED fast, with no USB and no watchdog.
 
-The image fills flash from `0x08000000`, where ROM DFU writes it.
-`SystemInit` points `VTOR` there, since DFU's Go leaves it at the system
-memory. The main stack sits at the bottom of SRAM (an overflow faults rather
-than corrupting `.data`), then `.data`, `.bss` and the 48 KiB FreeRTOS heap,
-which `malloc` and `free` use. A `.noinit` section after `.bss` keeps the
-last session id across resets.
+The app runs from `0x0800C000` (sector 3, aux_controller/D-25); its `SystemInit` points
+`VTOR` there (`VECT_TAB_OFFSET`). The main stack sits at the bottom of SRAM
+(an overflow faults rather than corrupting `.data`), then `.data`, `.bss`
+and the 48 KiB FreeRTOS heap, which `malloc` and `free` use. The top 64
+bytes of SRAM are the shared block, which neither image initializes: the
+bootloader's request word and handoff, and the last session id (aux_controller/D-13).
 
 ## Console
 
@@ -78,6 +81,19 @@ On an I2C image the boot and driver lines read:
 aux boot board=blackpill-i2c transport=i2c node_id=0x30 straps=0x0 i2c_hz=400000 session=0x1a2b version=0.3.2 build_id=01234567 link=started
 aux driver: requests=... partial=... rx_overflow=... rx_overrun=... bus_release=... berr=... arlo=... ovr=... resets=... start_fallback=... reply_busy=... hal_write_err=... hal_open_fail=... stack_free link=... stats=...
 ```
+
+Since 10a the boot line ends with the bootloader's handoff:
+
+```
+... link=started boot_csr=0x0e000000 window=0 requested=0 installed=0 sha_us=41230 image_bytes=76336 bootloader=0.3.2
+```
+
+`boot_csr` is RCC_CSR as the bootloader read it at the reset that led here
+(the bootloader clears the flags), `window` says the 200 ms window was
+open, `requested` that the app had asked to stay in the bootloader,
+`installed` that this boot follows an update, `sha_us` the image check's
+time and `bootloader` the bootloader's version. Without a valid handoff
+the line ends `bootloader=none`.
 
 `link=` is `started`, `board_check_failed` (the board file failed
 `checkBoard()`; no link) or `runner_failed`. A start-up error prints as
@@ -113,7 +129,7 @@ overflow or failed allocation resets the MCU.
   limits are the link's own ceilings.
 - **Tasks.** The link task (`aux_link`): 6 KiB stack, priority 25 (below
   USB and the timer service), a 1 kHz poll. The stats task (`aux_stats`):
-  4 KiB, priority 2, every 5 s. The console task: 3 KiB, priority 2.
+  4 KiB, priority 2, every 5 s. The console task: 4 KiB, priority 2.
 - **Watchdog.** The link task feeds the IWDG from its start; until then, or
   when the link does not start, the console task does. So a hung link task
   resets the board within about a second (1 s at the fastest LSI, up to
@@ -158,6 +174,43 @@ On I2C (design §5.7, aux_controller/D-18, aux_controller/D-19):
   PB10/PB3, at 0x39 (AN2606); the straps never reach it. Flash with the
   main's aux buses idle ([bench](../../../docs/bench.md#stm32f411-aux-black-pill)).
 
+## The bootloader
+
+Two bare-metal bootloader images, one per bus (aux_controller/D-29):
+`drivelink_f411_boot_spi` (built in the SPI folders) and
+`drivelink_f411_boot_i2c` (the I2C ones; it serves 100 and 400 kHz). Each
+must fit sectors 0–1; today they take about 30,070 and 30,320 bytes of its
+32,768.
+
+| Region | Sectors | Address | Size |
+|---|---|---|---|
+| Bootloader | 0–1 | `0x08000000` | 32 KB |
+| Record | 2 | `0x08008000` | 16 KB |
+| App | 3–7 | `0x0800C000` | 464 KB |
+
+- **Start.** `boot_startup.s` copies the image into SRAM and runs it there,
+  so flash erases stall nothing it runs. Every boot takes the request in
+  the shared block, reads and clears RCC_CSR (aux_controller/D-31) and
+  quiets the core, since ROM DFU's Go gets here without a reset. A `Launch`
+  request then starts the app at once. Otherwise it starts the 96 MHz
+  clocks and TIM5, and checks the record, the app's SHA-256 and its vector
+  table ([bootloader README](../../bootloader/README.md)). It
+  holds on no record, an interrupted update or a bad image; a pin reset
+  alone holds for the 200 ms window first (aux_controller/D-26), and ENTER_BOOTLOADER
+  (the app's `F411BootloaderEntry`) holds until BOOT_APP.
+- **Launch.** Every app start goes through a software reset with a
+  `Launch` request and the handoff written, so the app starts from a reset
+  state.
+- **While it holds** it serves the aux link from a polling loop on its
+  image's bus: HELLO reports `program = 1` and no channels, the update
+  requests install a new app (aux_controller/D-27), and DriveLink's `link.aux` reports
+  `AuxInBootloader` with a `BootloaderHold` record giving the reason
+  (aux_controller/D-32). It reloads the IWDG and blinks the LED once a second, as the app does, but enumerates no USB port: a held board shows no CDC port.
+- **The record** is written only after the image's SHA-256, descriptor and
+  vector table check out. `bench_fw.py f411` writes one for the app it
+  flashes over ROM
+  DFU ([bench](../../../docs/bench.md#stm32f411-aux-black-pill)).
+
 ## Watchdog and bench mode
 
 The IWDG times out after at least 1 s (1 s at the datasheet's fastest
@@ -184,7 +237,10 @@ IWDG reset (9a's B1).
   reply) and the straps PB0/PB1 (read once with their pull-downs, then
   back to analog). The KEY on PA0, BOOT1 on PB2 and every
   channel pin stay at reset.
-- Its pure parts stay in `include/aux_f411/` so `aux-native` tests them.
+- Its pure parts stay in `include/aux_f411/` so `aux-native` tests them;
+  the bootloader's in `aux_controller/bootloader/`.
+- The bootloader stays inside its 32 KB, with no RTOS, USB or allocation
+  (aux_controller/D-29); the build fails when it does not fit.
 - No family `#ifdef` in shared sources: what is F4-only lives here or in the
   platform's `family/f4/` files.
 - The platform's real-time rules hold ([firmware/CLAUDE.md](../../../firmware/CLAUDE.md)).

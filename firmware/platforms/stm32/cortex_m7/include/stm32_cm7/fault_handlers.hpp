@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "stm32_boot/handoff.hpp"
+#include "stm32_cm/fault_trampolines.hpp"
 
 namespace stm32_cm7 {
 
@@ -14,7 +15,5 @@ void configureFaultHandlers(
 
 }  // namespace stm32_cm7
 
-extern "C" [[noreturn]] void drivelinkStm32FaultHandler(
-    const uint32_t* stacked_frame,
-    uint32_t reason_raw,
-    uint32_t exc_return);
+// drivelinkStm32FaultHandler() (stm32_cm/fault_trampolines.hpp) records the
+// fault in the handoff block and resets.

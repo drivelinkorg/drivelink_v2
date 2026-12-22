@@ -5,8 +5,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [229, 234]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [258, 262]}
+      - {file: aux_controller/common/src/link_slave.cpp, lines: [233, 238]}
+      - {file: aux_controller/common/src/link_slave.cpp, lines: [262, 266]}
     keys:
       - {key: "baadcd7ba751cd2d", places: [0, 1]}
     category: disproportionate-cost
@@ -143,54 +143,45 @@ groups:
       - {file: aux_controller/targets/stm32f411/src/f411_board_io.hpp, lines: [31, 37]}
       - {file: aux_controller/test/support/include/aux_test/fake_seams.hpp, lines: [47, 51]}
     keys:
-      - {key: "3c645d51ab6b0849", places: [0, 1]}
+      - {key: "725ca1f7adc62189", places: [0, 1]}
     category: independent-implementation
     reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
   - kind: renamed
-    tokens: 92
+    tokens: 105
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [14, 27]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [12, 25]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [19, 30]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [17, 28]}
     keys:
-      - {key: "d4f9ef6ab85db3ef", places: [0, 1]}
+      - {key: "2167bc2d45c1d8a3", places: [0, 1]}
     category: coincidental
     reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
-    tokens: 115
+    tokens: 140
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [27, 39]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [25, 37]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [33, 49]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [31, 47]}
     keys:
-      - {key: "9ce22ba21c02de3d", places: [0, 1]}
+      - {key: "7042293606f6422f", places: [0, 1]}
     category: coincidental
-    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
-  - kind: renamed
-    tokens: 137
-    places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [42, 58]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [40, 56]}
-    keys:
-      - {key: "bd5e3de0216a8a19", places: [0, 1]}
-    category: coincidental
-    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the hooks, the active driver, the reply load, the counter list) is shared in transport_glue.hpp, and the runtime adapter in runtime_transport.hpp."
   - kind: renamed
     tokens: 76
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [87, 97]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [81, 92]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [78, 88]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [72, 83]}
     keys:
       - {key: "81d022e36b9c1256", places: [0, 1]}
     category: coincidental
     reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
-    tokens: 76
+    tokens: 90
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.hpp, lines: [41, 49]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.hpp, lines: [41, 48]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.hpp, lines: [41, 56]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.hpp, lines: [41, 54]}
     keys:
-      - {key: "c9185d7bb5037b1f", places: [0, 1]}
+      - {key: "baa6e91efcc09604", places: [0, 1]}
     category: coincidental
-    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the hooks, the active driver, the reply load, the counter list) is shared in transport_glue.hpp, and the runtime adapter in runtime_transport.hpp."
   - kind: exact
     tokens: 76
     places:
@@ -1127,8 +1118,8 @@ groups:
   - kind: renamed
     tokens: 97
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [370, 375]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [443, 448]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [372, 377]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [445, 450]}
     keys:
       - {key: "d4f20a6e9f38299e", places: [0, 1]}
     category: disproportionate-cost
@@ -1136,8 +1127,8 @@ groups:
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [376, 386]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [449, 459]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [378, 388]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [451, 461]}
     keys:
       - {key: "82d20010a9857b20", places: [0, 1]}
     category: disproportionate-cost
@@ -1164,7 +1155,7 @@ groups:
     tokens: 50
     places:
       - {file: firmware/components/link/include/drivelink/link.hpp, lines: [85, 96]}
-      - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [110, 122]}
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [119, 131]}
     keys:
       - {key: "7f547730b3e42ea8", places: [0, 1]}
     category: coincidental
@@ -1516,8 +1507,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [822, 828]}
-      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [908, 914]}
+      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [854, 860]}
+      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [940, 946]}
     keys:
       - {key: "483f8f1ec99e6465", places: [0, 1]}
     category: coincidental
@@ -1525,8 +1516,8 @@ groups:
   - kind: renamed
     tokens: 177
     places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [62, 71]}
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [64, 73]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [63, 72]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [65, 74]}
     keys:
       - {key: "fe09adbeb8749c15", places: [0, 1]}
     category: coincidental
@@ -1534,8 +1525,8 @@ groups:
   - kind: renamed
     tokens: 98
     places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [188, 194]}
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [189, 195]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [195, 201]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [196, 202]}
     keys:
       - {key: "f01e91997a30691c", places: [0, 1]}
     category: coincidental
@@ -1582,7 +1573,7 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [366, 376]}
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [168, 178]}
     keys:
-      - {key: "dc30878e597b8c18", places: [0, 1]}
+      - {key: "1099a5bafd06869e", places: [0, 1]}
     category: coincidental
     reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
@@ -1939,7 +1930,7 @@ groups:
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/led_code.hpp, lines: [12, 35]}
       - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [117, 134]}
     keys:
-      - {key: "60afb6909b5e05dd", places: [0, 1]}
+      - {key: "8e9135b5825ea1c3", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -2057,12 +2048,57 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/platforms/stm32/cortex_m7/src/rom_jump.cpp, lines: [14, 21]}
+      - {file: firmware/platforms/stm32/cortex_m/src/vector_jump.cpp, lines: [13, 20]}
       - {file: firmware/targets/stm32h723/bootloader/main.cpp, lines: [214, 219]}
     keys:
       - {key: "a77085cc0b9922b8", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 59
+    places:
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/f4_flash.hpp, lines: [6, 30]}
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/internal_flash.hpp, lines: [6, 26]}
+    keys:
+      - {key: "ded7417b28a16fc6", places: [0, 1]}
+    category: coincidental
+    reason: "The F4 range (variable sectors) and the H7 region (equal sectors) answer the same questions over different maps and change with their own family (aux_controller 10a)."
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/f4_geometry.hpp, lines: [59, 69]}
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/geometry.hpp, lines: [31, 42]}
+    keys:
+      - {key: "2a0cbf0648dac880", places: [0, 1]}
+    category: coincidental
+    reason: "The F4 range (variable sectors) and the H7 region (equal sectors) answer the same questions over different maps and change with their own family (aux_controller 10a)."
+  - kind: renamed
+    tokens: 52
+    places:
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/f4_geometry.hpp, lines: [69, 74]}
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/geometry.hpp, lines: [42, 45]}
+    keys:
+      - {key: "4d9df1a15bbb8be6", places: [0, 1]}
+    category: coincidental
+    reason: "The F4 range (variable sectors) and the H7 region (equal sectors) answer the same questions over different maps and change with their own family (aux_controller 10a)."
+  - kind: renamed
+    tokens: 80
+    places:
+      - {file: firmware/platforms/stm32/flash/src/f4_flash.cpp, lines: [25, 39]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [33, 49]}
+    keys:
+      - {key: "b080057af733e63a", places: [0, 1]}
+    category: hardware-sequence
+    reason: "The same unlock, wait and program steps on each family's own flash registers (FLASH_SR/CR on the F4, SR1/CR1 on the H7), from RM0383 §3.5 and RM0468 §4; the family's device header decides which compiles (aux_controller 10a)."
+  - kind: renamed
+    tokens: 103
+    places:
+      - {file: firmware/platforms/stm32/flash/src/f4_flash.cpp, lines: [46, 64]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [73, 90]}
+    keys:
+      - {key: "8d99820d1212e0e1", places: [0, 1]}
+    category: hardware-sequence
+    reason: "The same unlock, wait and program steps on each family's own flash registers (FLASH_SR/CR on the F4, SR1/CR1 on the H7), from RM0383 §3.5 and RM0468 §4; the family's device header decides which compiles (aux_controller 10a)."
   - kind: renamed
     tokens: 58
     places:
@@ -2087,7 +2123,7 @@ groups:
       - {file: firmware/platforms/stm32/i2c_v1_slave/include/stm32_i2c_slave/slave.hpp, lines: [1, 32]}
       - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [1, 32]}
     keys:
-      - {key: "0e149a7541e9e0ae", places: [0, 1]}
+      - {key: "997752d6f93501af", places: [0, 1]}
     category: coincidental
     reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: renamed
@@ -2141,7 +2177,7 @@ groups:
       - {file: firmware/platforms/stm32/i2c_v2/include/stm32_i2c/master.hpp, lines: [1, 30]}
       - {file: firmware/platforms/stm32/spi_h7/include/stm32_spi/master.hpp, lines: [1, 33]}
     keys:
-      - {key: "5ebc3ed4c5490b6c", places: [0, 1]}
+      - {key: "4ab3deff0c813268", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -2406,7 +2442,7 @@ groups:
       - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [66, 84]}
       - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [109, 125]}
     keys:
-      - {key: "1ce53b50e7ba8e88", places: [0, 1]}
+      - {key: "f42ff218eba8972f", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -2556,10 +2592,10 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/targets/stm32h723/config/target_config.hpp, lines: [44, 55]}
-      - {file: firmware/targets/stm32h723/config/target_config.hpp, lines: [59, 68]}
+      - {file: firmware/targets/stm32h723/config/target_config.hpp, lines: [45, 56]}
+      - {file: firmware/targets/stm32h723/config/target_config.hpp, lines: [60, 69]}
     keys:
-      - {key: "73d1544d960218cb", places: [0, 1]}
+      - {key: "29b2ccf2c3133219", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -2568,7 +2604,7 @@ groups:
       - {file: firmware/targets/stm32h723/src/bus_irqs.cpp, lines: [21, 32]}
       - {file: firmware/targets/stm32h723/src/bus_irqs.cpp, lines: [41, 49]}
     keys:
-      - {key: "139f52d825782498", places: [0, 1]}
+      - {key: "1ae687d96df63f13", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3763,7 +3799,7 @@ groups:
       - {key: "cd72bead61dbde19", places: [0, 7]}
       - {key: "d8faddde84077115", places: [3, 6]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: renamed
     tokens: 62
     places:
@@ -4491,7 +4527,7 @@ groups:
       - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [501, 506]}
       - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [820, 825]}
     keys:
-      - {key: "222801fcab7eec2d", places: [0, 1]}
+      - {key: "80c16a2fcffe6d17", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
@@ -7738,7 +7774,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1229, 1236]}
+      - {file: host/test/aux_hil_bench.py, lines: [1317, 1324]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -8876,7 +8912,7 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/checker.hpp, lines: [43, 64]}
       - {file: protocol/include/drivelink/protocol/defs.hpp, lines: [108, 132]}
     keys:
-      - {key: "b5bd4e0643b98fc5", places: [0, 1]}
+      - {key: "bf4e6469100df1aa", places: [0, 1]}
     category: coincidental
     reason: "Two unrelated enums (conflict kinds, pin functions)."
   - kind: renamed
@@ -9034,14 +9070,23 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [125, 139]}
-      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [170, 180]}
-      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [192, 203]}
+      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [126, 140]}
+      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [171, 181]}
+      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [193, 204]}
     keys:
       - {key: "b2874239625b0871", places: [0, 2]}
       - {key: "cd253d2c6bdcc2d1", places: [0, 1]}
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
+  - kind: renamed
+    tokens: 83
+    places:
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [39, 61]}
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [52, 75]}
+    keys:
+      - {key: "807f5c02511f2bce", places: [0, 1]}
+    category: coincidental
+    reason: "Wire enums and their range checks: each names different values (aux link v4)."
   - kind: renamed
     tokens: 58
     places:
@@ -9340,6 +9385,60 @@ groups:
     category: test-arrange
     reason: "Fixture layouts and buffers, each with its own channel classes and byte pattern."
   - kind: renamed
+    tokens: 90
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [31, 36]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [32, 37]}
+    keys:
+      - {key: "192d8df641141dac", places: [0, 1]}
+    category: test-arrange
+    reason: "Two lists of the message IDs the wire fixes, one literal per line, so a changed ID shows as its own failed line."
+  - kind: renamed
+    tokens: 69
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [50, 54]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [138, 142]}
+    keys:
+      - {key: "6c89477f706e14fc", places: [0, 1]}
+    category: test-arrange
+    reason: "The begin body and the status report each compare with their own golden bytes from aux-link.md; a shared helper would hide which field moved."
+  - kind: renamed
+    tokens: 51
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [57, 62]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [108, 112]}
+    keys:
+      - {key: "108e30846951779f", places: [0, 1]}
+    category: test-arrange
+    reason: "Each message checks its own exact length and one byte either side with its own decoder and struct, the malformed cases the wire doc lists."
+  - kind: renamed
+    tokens: 84
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [59, 63]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [146, 150]}
+    keys:
+      - {key: "6802469ee5b17a44", places: [0, 1]}
+    category: test-arrange
+    reason: "Each message checks its own exact length and one byte either side with its own decoder and struct, the malformed cases the wire doc lists."
+  - kind: renamed
+    tokens: 51
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [78, 82]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [107, 110]}
+    keys:
+      - {key: "9c38259e00b27b1c", places: [0, 1]}
+    category: test-arrange
+    reason: "The write and ack round trips compare with different golden bytes from aux-link.md through different codecs."
+  - kind: renamed
+    tokens: 84
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [107, 112]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [143, 149]}
+    keys:
+      - {key: "e25bfbcf11f1a5f6", places: [0, 1]}
+    category: test-arrange
+    reason: "The ack and the report check their own lengths and invalid enum values with different decoders and structs."
+  - kind: renamed
     tokens: 59
     places:
       - {file: protocol/test/test_crc.cpp, lines: [9, 15]}
@@ -9578,15 +9677,6 @@ groups:
     category: coincidental
     reason: "The import header of two packaging scripts run on their own (tools/ on sys.path, version and package_common); each imports what it uses."
   - kind: renamed
-    tokens: 53
-    places:
-      - {file: tools/stamp_app_descriptor.py, lines: [76, 87]}
-      - {file: tools/stamp_h723_descriptor.py, lines: [56, 67]}
-    keys:
-      - {key: "a6d487f8ccce77f2", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "Each stamper's write-if-changed and error exit is five lines; sharing them needs a third module that the ESP-IDF and H723 post-build steps and both firmware checks' inputs would have to list."
-  - kind: renamed
     tokens: 52
     places:
       - {file: tools/tests/hil/test_h723_recovery.py, lines: [317, 321]}
@@ -9655,7 +9745,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1407, 1411]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1467, 1471]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing
@@ -9833,7 +9923,7 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [278, 286]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [292, 300]}
       - {file: tools/validation/checks.py, lines: [34, 43]}
     keys:
       - {key: "683e9d268c8ccc02", places: [0, 1]}
@@ -9842,8 +9932,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [522, 526]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [548, 552]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [568, 572]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [594, 598]}
     keys:
       - {key: "9bd6af1e28497d55", places: [0, 1]}
     category: existing

@@ -4,6 +4,7 @@
     python tools/version.py            # the full version of this checkout
     python tools/version.py --base     # the VERSION file's semver
     python tools/version.py --check    # every consumer names the same version
+                                       # (the F411 bootloaders and app included)
 
 The full version is the base at a clean checkout of tag v<base>, otherwise
 <base>+g<sha7>, with ".dirty" when tracked files changed. Without git it is the
@@ -33,6 +34,12 @@ CMAKE_PROJECTS = ['protocol/CMakeLists.txt', 'hwcaps/CMakeLists.txt', 'host/libd
                   'aux_controller/targets/stm32f411/CMakeLists.txt']
 CMAKE_PROJECT_VER = ['firmware/targets/esp32s3/CMakeLists.txt', 'firmware/test/uart_comm/CMakeLists.txt',
                      'aux_controller/targets/esp32s3/CMakeLists.txt']
+# Sources that must get the full version from DriveLinkVersion.cmake, per CMake file: the F411
+# bootloaders' handoff (boot_main.cpp) and the app's descriptor and identity.
+VERSION_SOURCES = {
+    'aux_controller/targets/stm32f411/CMakeLists.txt': (
+        'DRIVELINK_F411_VERSION', ['src/boot_main.cpp', 'src/app_descriptor.cpp', 'src/device_identity.cpp']),
+}
 
 
 def base(root=ROOT):
@@ -89,6 +96,14 @@ def check(root=ROOT):
         text = (root / path).read_text(encoding='utf-8')
         if 'DriveLinkVersion.cmake' not in text or 'PROJECT_VER "${DRIVELINK_VERSION_FULL}"' not in text:
             problems.append(f'{path}: PROJECT_VER must come from DriveLinkVersion.cmake')
+    for path, (define, sources) in VERSION_SOURCES.items():
+        text = (root / path).read_text(encoding='utf-8')
+        pattern = r'set_source_files_properties\(([^)]*?)PROPERTIES COMPILE_DEFINITIONS "' + define
+        given = re.search(pattern + r'=\\"\$\{DRIVELINK_VERSION_FULL\}\\""', text)
+        if not given:
+            problems.append(f'{path}: {define} must be set to DRIVELINK_VERSION_FULL')
+            continue
+        problems += [f'{path}: {source} must get {define}' for source in sources if source not in given.group(1).split()]
     return problems
 
 

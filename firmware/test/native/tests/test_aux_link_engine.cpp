@@ -869,3 +869,112 @@ TEST_CASE("aux link engine: the timeout floor and TimeoutTooShort")
     engine.startExchange(static_cast<int64_t>(bus.now()));
     CHECK(engine.addChannel(aux_test::encoder(0x00, 0x01, 0, 2), 2) == -1);
 }
+
+namespace {
+
+/// An aux bootloader that holds with `reason`: UPDATE_STATUS reports it,
+/// the other program requests answer empty.
+struct HoldingBootloader final : drivelink::aux_common::ProgramHandler {
+    explicit HoldingBootloader(link::HoldReason why) : reason(why) {}
+    link::HoldReason reason;
+    int status_asked = 0;
+    link::Program program() const override { return link::Program::Bootloader; }
+    drivelink::aux_common::ProgramAnswer handle(uint8_t id, const uint8_t *, size_t, std::span<uint8_t> out,
+                                                drivelink::aux_common::TimeUs) override
+    {
+        if (id != link::msg::kUpdateStatusRequest) {
+            return drivelink::aux_common::ProgramAnswer::respond(0);
+        }
+        ++status_asked;
+        link::UpdateReport report;
+        report.hold_reason = reason;
+        return drivelink::aux_common::ProgramAnswer::respond(link::encodeUpdateReport(report, out.data(), out.size()));
+    }
+    void responseDelivered(uint8_t, drivelink::aux_common::TimeUs) override {}
+};
+
+} // namespace
+
+TEST_CASE("aux link engine: an aux held in its bootloader raises AuxInBootloader until its app answers")
+{
+    for (const link::HoldReason reason : {link::HoldReason::NoRecord, link::HoldReason::Requested,
+                                          link::HoldReason::BadImage, link::HoldReason::Interrupted}) {
+        CAPTURE(static_cast<int>(reason));
+        Rig rig(link::Transport::Spi);
+        HoldingBootloader boot(reason);
+        // Another version: a bootloader's HELLO is not compared.
+        rig.bootAux(identity(0x2001, kMinor + 1U), &boot);
+        REQUIRE(rig.tickUntil([&] { return rig.engine.auxInBootloader(); }));
+        CHECK(rig.engine.bootloaderHold() == reason);
+        CHECK(rig.engine.hello().program == link::Program::Bootloader);
+        CHECK_FALSE(rig.engine.versionMismatch());
+        CHECK(rig.engine.state() == LinkState::Down);
+        CHECK(boot.status_asked == 1);
+
+        // Nothing is configured, the empty image keeps running, HELLO again every second.
+        const uint32_t good = rig.engine.counters().good_cycles;
+        const int64_t start = rig.now();
+        while (rig.now() - start < 2'500'000) {
+            rig.tick();
+        }
+        CHECK(rig.engine.counters().good_cycles > good + 1000U);
+        CHECK(rig.slave->activeEpoch() == 0U);
+        CHECK(rig.engine.epoch() == 0U);
+        CHECK(boot.status_asked >= 3);
+        CHECK(rig.engine.auxInBootloader());
+
+        // ARM is refused: armed while not cyclic is a lost link.
+        rig.engine.setArmed(true);
+        rig.tick();
+        CHECK(rig.engine.takeLinkLost());
+        rig.engine.setArmed(false);
+
+        // Its app answers: cleared, and configured as usual.
+        rig.bootAux(identity(0x2002));
+        REQUIRE(rig.toCyclic(4000));
+        CHECK_FALSE(rig.engine.auxInBootloader());
+        CHECK(rig.engine.bootloaderHold() == link::HoldReason::None);
+        CHECK(rig.slave->activeEpoch() != 0U);
+    }
+}
+
+TEST_CASE("aux link engine: a bootloader in its reset window raises nothing, and its app is configured")
+{
+    Rig rig(link::Transport::I2c);
+    HoldingBootloader boot(link::HoldReason::Window);
+    rig.bootAux(identity(0x3001), &boot);
+    REQUIRE(rig.tickUntil([&] { return boot.status_asked > 0 && rig.engine.bootloaderHold() == link::HoldReason::Window; }));
+    for (int i = 0; i < 50; ++i) {
+        rig.tick();
+    }
+    CHECK_FALSE(rig.engine.auxInBootloader());
+    CHECK(rig.engine.state() == LinkState::Down);
+    CHECK(rig.slave->activeEpoch() == 0U);
+    // The window ran out: the app starts with a new session id.
+    rig.bootAux(identity(0x3002));
+    REQUIRE(rig.toCyclic(4000));
+    CHECK_FALSE(rig.engine.auxInBootloader());
+}
+
+TEST_CASE("aux link engine: a malformed UPDATE_STATUS holds the link down (scripted aux)")
+{
+    ScriptedAux aux([](uint8_t request, std::vector<uint8_t> &body) {
+        if (request == link::msg::kHelloRequest) {
+            body = helloBody();
+            link::Hello hello;
+            REQUIRE(link::decodeHello(body.data(), body.size(), hello));
+            hello.program = link::Program::Bootloader;
+            body.resize(link::kMaxHelloBytes);
+            body.resize(link::encodeHello(hello, body.data(), body.size()));
+            return link::msg::kHelloResponse;
+        }
+        body.assign(3, 0); // not an 18-byte report
+        return link::msg::responseTo(request);
+    });
+    AuxLinkEngine engine(aux, EngineConfig{0, kMajor, kMinor, kPatch});
+    engine.setTiming(kPeriodUs, 0);
+    tickScripted(engine, aux, 200);
+    CHECK(engine.helloValid());
+    CHECK_FALSE(engine.auxInBootloader());
+    CHECK(engine.state() == LinkState::Down);
+}

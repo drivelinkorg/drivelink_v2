@@ -169,8 +169,10 @@ over all of them.
   `bus_master` on STM32.
 - [core_os/README.md](../firmware/platforms/stm32/core_os/README.md):
   STM32 core_os.
+- [cortex_m/README.md](../firmware/platforms/stm32/cortex_m/README.md):
+  shared Cortex-M helpers (quieting the core, jumping to a vector table).
 - [flash/README.md](../firmware/platforms/stm32/flash/README.md): H7
-  internal flash.
+  and F4 internal flash.
 - [gpio/README.md](../firmware/platforms/stm32/gpio/README.md): the GPIO
   helper.
 - [i2c_v1_slave/README.md](../firmware/platforms/stm32/i2c_v1_slave/README.md):
@@ -201,6 +203,8 @@ over all of them.
 
 ## Aux controller
 
+- [aux_controller/bootloader/README.md](../aux_controller/bootloader/README.md):
+  the F411 aux bootloader's pure part.
 - [aux_controller/common/README.md](../aux_controller/common/README.md):
   the target-independent part.
 - [aux_controller/runtime/README.md](../aux_controller/runtime/README.md):

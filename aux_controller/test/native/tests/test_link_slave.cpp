@@ -1230,3 +1230,260 @@ TEST_CASE("LinkSlave: unexpected packed transfer and counter classes while a swi
     CHECK(slave.pendingLayoutSwitch());
     CHECK(slave.counters().cyclic_good == before.cyclic_good + 1U);
 }
+
+namespace {
+
+/// Counts the app's resets into its bootloader.
+struct FakeEntry final : BootloaderEntry {
+    int entered = 0;
+    void enterBootloader() override { ++entered; }
+};
+
+/// A bootloader's handler that answers every request with an empty response
+/// and counts polls.
+struct FakeBootHandler final : ProgramHandler {
+    int handled = 0;
+    int polls = 0;
+    link::Program program() const override { return link::Program::Bootloader; }
+    ProgramAnswer handle(uint8_t, const uint8_t *, size_t, std::span<uint8_t>, TimeUs) override
+    {
+        ++handled;
+        return ProgramAnswer::respond(0);
+    }
+    void responseDelivered(uint8_t, TimeUs) override {}
+    void poll(TimeUs) override { ++polls; }
+};
+
+/// One request through `m`: the response id, its body in `out`.
+uint8_t ask(DirectMaster &m, uint8_t id, std::span<const uint8_t> body, std::vector<uint8_t> &out,
+            const link::CyclicCommand &base = link::CyclicCommand{})
+{
+    uint8_t resp_id = 0;
+    REQUIRE(m.roundTrip(id, body.data(), body.size(), resp_id, out, 120, base));
+    return resp_id;
+}
+
+/// The reason a REJECTED answer to `id` gives (its two bytes: the id, the reason).
+link::RejectReason rejectReason(DirectMaster &m, uint8_t id, std::span<const uint8_t> body = {})
+{
+    std::vector<uint8_t> out;
+    CHECK(ask(m, id, body, out) == link::msg::kRejected);
+    REQUIRE(out.size() == 2U);
+    CHECK(out[0] == id);
+    return static_cast<link::RejectReason>(out[1]);
+}
+
+link::Hello askHello(DirectMaster &m)
+{
+    std::vector<uint8_t> out;
+    REQUIRE(ask(m, link::msg::kHelloRequest, {}, out) == link::msg::kHelloResponse);
+    link::Hello hello;
+    REQUIRE(link::decodeHello(out.data(), out.size(), hello));
+    return hello;
+}
+
+/// CONFIGURE (or START) for one motor on ch 0 at epoch 1, encoded.
+std::vector<uint8_t> motorRequest(bool start)
+{
+    std::array<uint8_t, link::kMaxConfigureBytes> buf{};
+    const size_t len = start ? link::encodeStartRequest({1}, buf.data(), buf.size())
+                             : link::encodeConfigureRequest(request({motor(0x08, 0x10, 20000, 1)}, 1, 20),
+                                                            buf.data(), buf.size());
+    return {buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(len)};
+}
+
+/// An app LinkSlave with its program handler, after init.
+struct AppSlave {
+    FakeHal hal;
+    FakeEntry entry;
+    AppProgramHandler app{entry};
+    LinkSlave slave{stmBoard(), testIdentity(), hal, &app};
+    AppSlave() { REQUIRE(slave.init(100) == BoardError::None); }
+};
+
+constexpr std::array<uint8_t, 6> kProgramRequests{
+    link::msg::kEnterBootloaderRequest, link::msg::kUpdateBeginRequest,  link::msg::kUpdateWriteRequest,
+    link::msg::kUpdateFinishRequest,    link::msg::kUpdateStatusRequest, link::msg::kBootAppRequest};
+
+} // namespace
+
+TEST_CASE("LinkSlave v4: without a program handler the bootloader and update requests are UNSUPPORTED")
+{
+    FakeHal hal;
+    LinkSlave slave(stmBoard(), testIdentity(), hal);
+    REQUIRE(slave.init(100) == BoardError::None);
+    DirectMaster m(slave);
+    for (const uint8_t id : kProgramRequests) {
+        CAPTURE(id);
+        std::vector<uint8_t> out;
+        CHECK(ask(m, id, {}, out) == link::msg::kUnsupported);
+        CHECK(out == std::vector<uint8_t>{id});
+    }
+}
+
+TEST_CASE("LinkSlave v4: the app answers ENTER_BOOTLOADER, refuses updates and resets only once its answer "
+          "is acked")
+{
+    AppSlave f;
+    FakeEntry &entry = f.entry;
+    LinkSlave &slave = f.slave;
+    DirectMaster m(slave);
+    const link::Hello hello = askHello(m);
+    CHECK(hello.program == link::Program::App);
+    CHECK(hello.max_channels == 8);
+
+    // The update requests: wrong state (only the bootloader takes an update).
+    for (const uint8_t id : kProgramRequests) {
+        CAPTURE(id);
+        if (id != link::msg::kEnterBootloaderRequest) {
+            CHECK(rejectReason(m, id) == link::RejectReason::WrongState);
+        }
+    }
+    const std::array<uint8_t, 1> junk{1};
+    CHECK(rejectReason(m, link::msg::kEnterBootloaderRequest, junk) == link::RejectReason::Malformed);
+    CHECK(entry.entered == 0);
+
+    // An empty answer, and the reset only after the master acked it in full.
+    REQUIRE(m.mailbox.send(link::msg::kEnterBootloaderRequest, nullptr, 0));
+    int exchanges = 0;
+    while (!m.mailbox.hasMessage() && exchanges++ < 40) {
+        (void)m.exchange(link::CyclicCommand{}, true);
+    }
+    REQUIRE(m.mailbox.hasMessage());
+    CHECK(m.mailbox.messageId() == link::msg::kEnterBootloaderResponse);
+    CHECK(m.mailbox.messageBytes() == 0);
+    m.mailbox.release();
+    CHECK(entry.entered == 0); // its ack has not gone out yet
+    for (int i = 0; i < 4; ++i) {
+        (void)m.exchange(link::CyclicCommand{}, m.mailbox.wantsExchange());
+    }
+    CHECK(entry.entered == 1);
+}
+
+TEST_CASE("LinkSlave v4: the app refuses ENTER_BOOTLOADER while a started motor is released")
+{
+    AppSlave f;
+    FakeEntry &entry = f.entry;
+    LinkSlave &slave = f.slave;
+    DirectMaster m(slave);
+    std::vector<uint8_t> out;
+    REQUIRE(ask(m, link::msg::kConfigureRequest, motorRequest(false), out) == link::msg::kConfigureResponse);
+    REQUIRE(ask(m, link::msg::kStartRequest, motorRequest(true), out) == link::msg::kStartResponse);
+    m.layout.add(link::ChannelClass::Motor);
+    m.epoch = 1;
+
+    link::CyclicCommand cmd;
+    cmd.arm_gen = 1;
+    cmd.channels[0].duty = 1000; // released: force_mask 0
+    (void)m.exchange(cmd, false);
+    REQUIRE(slave.channels().anyMotorReleased());
+    CHECK(rejectReason(m, link::msg::kEnterBootloaderRequest) == link::RejectReason::WrongState);
+
+    cmd.force_mask = 1;
+    (void)m.exchange(cmd, false);
+    REQUIRE_FALSE(slave.channels().anyMotorReleased());
+    CHECK(ask(m, link::msg::kEnterBootloaderRequest, {}, out, cmd) == link::msg::kEnterBootloaderResponse);
+    CHECK(entry.entered == 1);
+}
+
+TEST_CASE("LinkSlave v4: a bootloader's handler reports program 1, runs no channels and is polled")
+{
+    FakeHal hal;
+    FakeBootHandler boot;
+    LinkSlave slave(stmBoard(), testIdentity(), hal, &boot);
+    REQUIRE(slave.init(100) == BoardError::None);
+    DirectMaster m(slave);
+    const link::Hello hello = askHello(m);
+    CHECK(hello.program == link::Program::Bootloader);
+    CHECK(hello.max_channels == 0);
+
+    CHECK(rejectReason(m, link::msg::kConfigureRequest, motorRequest(false)) == link::RejectReason::WrongState);
+    CHECK(rejectReason(m, link::msg::kStartRequest, motorRequest(true)) == link::RejectReason::WrongState);
+    std::array<uint8_t, link::kClosedLoopAddressBytes> address{};
+    REQUIRE(link::encodeClosedLoopAddress({1, 0, 7}, address.data(), address.size()) == address.size());
+    CHECK(rejectReason(m, link::msg::kResetIntegratorsRequest, address) == link::RejectReason::WrongState);
+    CHECK(slave.activeEpoch() == 0);
+
+    for (const uint8_t id : kProgramRequests) {
+        std::vector<uint8_t> out;
+        CHECK(ask(m, id, {}, out) == link::msg::responseTo(id));
+    }
+    CHECK(boot.handled == 6);
+    const int polls = boot.polls;
+    (void)slave.poll(m.clock);
+    CHECK(boot.polls == polls + 1);
+}
+
+// The bootloader's update handler over the link, end to end.
+#include "bootloader_fakes.hpp"
+
+namespace {
+
+/// An UPDATE_BEGIN or UPDATE_WRITE through `m`, asked again while the
+/// bootloader answers Busy (as DriveLink does).
+link::UpdateAck updateAck(DirectMaster &m, uint8_t id, std::span<const uint8_t> body)
+{
+    for (int tries = 0; tries < 50; ++tries) {
+        std::vector<uint8_t> out;
+        REQUIRE(ask(m, id, body, out) == link::msg::responseTo(id));
+        link::UpdateAck ack;
+        REQUIRE(link::decodeUpdateAck(out.data(), out.size(), ack));
+        if (ack.status != link::UpdateStatus::Busy) {
+            return ack;
+        }
+    }
+    FAIL("still busy");
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("LinkSlave v4: a whole update through the bootloader's handler, then BOOT_APP restarts once acked")
+{
+    FakeHal hal;
+    FakeSectoredFlash app{{1024, 4096, 8192}};
+    FakeSectoredFlash records{{16384}};
+    FakeActions actions;
+    drivelink::aux_bootloader::Updater updater(app, records, {kMcu, kBoard}, actions);
+    REQUIRE(updater.checkImage() == link::HoldReason::NoRecord);
+    updater.hold(link::HoldReason::NoRecord, 0);
+    LinkSlave slave(stmBoard(), testIdentity(), hal, &updater);
+    REQUIRE(slave.init(100) == BoardError::None);
+    DirectMaster m(slave);
+    m.run_control_timer = true; // the bootloader's loop polls between exchanges
+    CHECK(askHello(m).program == link::Program::Bootloader);
+
+    const auto image = makeImage(2600, 30);
+    std::array<uint8_t, link::kUpdateBeginBytes> begin{};
+    REQUIRE(link::encodeUpdateBegin({2600, drivelink::protocol::sha256(image)}, begin.data(), begin.size()) ==
+            begin.size());
+    CHECK(updateAck(m, link::msg::kUpdateBeginRequest, begin).status == link::UpdateStatus::Accepted);
+    for (uint32_t off = 0; off < 2600U; off += link::kMaxUpdateWriteBytes) {
+        const size_t n = std::min<size_t>(link::kMaxUpdateWriteBytes, 2600U - off);
+        std::vector<uint8_t> body(4U + n);
+        REQUIRE(link::encodeUpdateWrite(off, image.data() + off, n, body.data(), body.size()) == body.size());
+        const link::UpdateAck ack = updateAck(m, link::msg::kUpdateWriteRequest, body);
+        CHECK(ack.status == link::UpdateStatus::Accepted);
+        CHECK(ack.next_offset == off + n);
+    }
+    std::vector<uint8_t> out;
+    link::UpdateStatus status = link::UpdateStatus::Busy;
+    while (status == link::UpdateStatus::Busy) {
+        REQUIRE(ask(m, link::msg::kUpdateFinishRequest, {}, out) == link::msg::kUpdateFinishResponse);
+        REQUIRE(link::decodeUpdateResult(out.data(), out.size(), status));
+    }
+    CHECK(status == link::UpdateStatus::Accepted);
+    link::UpdateReport report;
+    for (int polls = 0; updater.busy() && polls < 1000; ++polls) {
+        (void)slave.poll(m.clock);
+    }
+    REQUIRE(ask(m, link::msg::kUpdateStatusRequest, {}, out) == link::msg::kUpdateStatusResponse);
+    REQUIRE(link::decodeUpdateReport(out.data(), out.size(), report));
+    CHECK(report.state == link::UpdateState::Installed);
+    CHECK(report.hold_reason == link::HoldReason::NoRecord);
+
+    CHECK(actions.restarts == 0);
+    REQUIRE(ask(m, link::msg::kBootAppRequest, {}, out) == link::msg::kBootAppResponse);
+    CHECK(actions.restarts == 1); // after the master acknowledged the answer
+    CHECK(updater.checkImage() == link::HoldReason::None);
+}

@@ -1008,3 +1008,34 @@ TEST_CASE("fw_update: a journal write that fails its read-back never reuses its 
     REQUIRE(again.load() == Journal::Load::Found);
     CHECK(again.state().result == Result::Confirmed);
 }
+
+TEST_CASE("fw_update: the shared descriptor target check (H723 engine and aux bootloader)") {
+    struct VectorReader final : ImageReader {
+        const std::vector<uint8_t>& bytes;
+        bool fail = false;
+        explicit VectorReader(const std::vector<uint8_t>& b) : bytes(b) {}
+        bool read(uint32_t offset, std::span<uint8_t> out) override {
+            if (fail || offset + out.size() > bytes.size()) { return false; }
+            std::copy_n(bytes.begin() + offset, out.size(), out.begin());
+            return true;
+        }
+    };
+    std::array<uint8_t, 96> scratch{};  // smaller than the descriptor: it spans chunks
+    p::AppDescriptor desc;
+    const Image good = makeImage(1, 6000);
+    VectorReader reader(good.bytes);
+    CHECK(checkTarget(reader, 6000, scratch, kMcu, kBoard, desc) == TargetCheck::Ok);
+    CHECK(desc.elf_sha256 == good.elf);
+    CHECK(scanDescriptor(reader, 6000, scratch, desc));
+    CHECK(checkTarget(reader, 6000, scratch, kMcu + 1, kBoard, desc) == TargetCheck::WrongMcu);
+    CHECK(checkTarget(reader, 6000, scratch, kMcu, kBoard + 1, desc) == TargetCheck::WrongBoard);
+    // Only the image's own bytes count: a size that ends before the descriptor finds none.
+    CHECK(checkTarget(reader, 64, scratch, kMcu, kBoard, desc) == TargetCheck::NoDescriptor);
+    reader.fail = true;
+    CHECK(checkTarget(reader, 6000, scratch, kMcu, kBoard, desc) == TargetCheck::NoDescriptor);
+    CHECK_FALSE(scanDescriptor(reader, 6000, std::span<uint8_t>{}, desc));
+
+    const Image other = makeImage(2, 6000, kBoard, kMcu + 2);
+    VectorReader other_reader(other.bytes);
+    CHECK(checkTarget(other_reader, 6000, scratch, kMcu, kBoard, desc) == TargetCheck::WrongMcu);
+}

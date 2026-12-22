@@ -74,12 +74,13 @@ struct Rig {
         engine.setTiming(period_us, 0);
     }
 
-    void bootAux(const ac::SlaveIdentity &id)
+    /// A new aux: its app, or with `program` its bootloader.
+    void bootAux(const ac::SlaveIdentity &id, ac::ProgramHandler *program = nullptr)
     {
         if (slave) {
             bus.detach(node);
         }
-        slave = std::make_unique<ac::LinkSlave>(board, id, hal);
+        slave = std::make_unique<ac::LinkSlave>(board, id, hal, program);
         REQUIRE(slave->init(bus.now()) == ac::BoardError::None);
         REQUIRE(bus.attach(*slave));
     }

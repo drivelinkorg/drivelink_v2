@@ -713,6 +713,22 @@ codes:
   - {source: link_aux, code: 15, name: RequestRetried, severity: warning, kind: counter, description: "A mailbox request was sent again after its stall allowance expired."}
 
   - {source: link_aux, code: 16, name: BoardMismatch, severity: warning, kind: latched, description: "The aux HELLO board or table hash could not be verified. Only the zero-channel image is exchanged. Clears on a matching HELLO."}
+  - source: link_aux
+    code: 17
+    name: AuxInBootloader
+    severity: error
+    kind: latched
+    blocks_arm: true
+    description: "The aux holds in its bootloader (aux controller 10a, aux_controller/D-28): HELLO reports program 1 and UPDATE_STATUS a hold reason other than the reset window (the BootloaderHold record gives it). Nothing is configured; the empty image keeps running and HELLO is asked again every second. Clears when the aux's app answers HELLO."
+  - source: link_aux
+    code: 18
+    name: BootloaderHold
+    severity: warning
+    kind: record
+    clears: false
+    arg0: "the hold reason, as UPDATE_STATUS reports it: 1 requested (ENTER_BOOTLOADER), 3 no record, 4 bad image, 5 interrupted update"
+    arg1: unused
+    description: "Why the aux holds in its bootloader, each time AuxInBootloader is raised or the reason changes. At most one per second; more are counted in RecordsDropped."
 
   # Hardware aux bus diagnostics
   - source: bus_spi

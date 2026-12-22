@@ -1,8 +1,11 @@
 // The F411 aux controller (README.md): the board file of the link the image
 // is built for (aux_controller/D-20: SPI2, or I2C2 at 400 or 100 kHz), the runtime's seam
-// Hal over the F411 BoardIo, aux_common's LinkSlave, the SPI2 slave or I2C2
-// target transport, and the runtime's link and stats tasks, beside the 9a
-// console (identity and heartbeat lines on the USB CDC, the PC13 LED).
+// Hal over the F411 BoardIo, aux_common's LinkSlave with the app's program
+// handler (ENTER_BOOTLOADER resets into the bootloader, aux_controller/D-26), the SPI2
+// slave or I2C2 target transport, and the runtime's link and stats tasks,
+// beside the 9a console (identity and heartbeat lines on the USB CDC, the
+// PC13 LED). The bootloader starts it at 0x0800C000 (aux_controller/D-25) and leaves a
+// handoff the boot line prints.
 //
 // At boot every channel pin is as at reset and the driver enable (PA10) is
 // driven low; nothing drives an output before DriveLink's CONFIGURE, START
@@ -27,14 +30,19 @@
 #include "clocks.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/device_identity.hpp"
+#include "drivelink/aux_bootloader/shared_block.hpp"
 #include "drivelink/aux_common/identity.hpp"
+#include "drivelink/aux_common/program_handler.hpp"
 #include "drivelink/aux_runtime/link_runner.hpp"
 #include "drivelink/aux_runtime/seam_hal.hpp"
 #include "drivelink/aux_runtime/stats_task.hpp"
 #include "drivelink/aux_runtime/stm32_adapters.hpp"
 #include "drivelink/link.hpp"
+#include "board_pins.hpp"
 #include "f411_board_io.hpp"
+#include "runtime_transport.hpp"
 #include "session_noise.hpp"
+#include "shared_region.hpp"
 #if !defined(DRIVELINK_F411_LINK_IMAGE)
 #error "DRIVELINK_F411_LINK_IMAGE names the image's link (CMakeLists.txt, DRIVELINK_F411_LINK)"
 #elif DRIVELINK_F411_LINK_IMAGE == 0
@@ -65,10 +73,10 @@ namespace ac = drivelink::aux_common;
 namespace ar = drivelink::aux_runtime;
 namespace link = drivelink::protocol::aux_link;
 namespace hw = drivelink::hwcaps;
+namespace boot = drivelink::aux_bootloader;
 
-/// The Black Pill's user LED: PC13, lit when driven low (WeAct schematic).
-constexpr stm32_gpio::Pin kLed{2, 13};
-constexpr bool kLedOn = false;
+using aux_f411::kLed;
+using aux_f411::kLedOn;
 
 /// The link this image runs (aux_controller/D-20), from the CMake cache variable
 /// DRIVELINK_F411_LINK.
@@ -85,9 +93,9 @@ static_assert(kIwdgSetting.has_value());
 
 constexpr uint32_t kTickMs = 250u;
 constexpr uint32_t kTicksPerHeartbeat = 4u; // one line a second
-/// snprintf for the boot line and the 9a lines; 2 KiB left about 1.3 KiB
-/// free in 9a without the boot line.
-constexpr uint32_t kConsoleStackBytes = 3072u;
+/// snprintf for the boot line (with the bootloader's handoff) and the 9a
+/// lines; 3 KiB left 924 B free in 10a B1 (below the 1 KiB floor).
+constexpr uint32_t kConsoleStackBytes = 4096u;
 /// The bench `hang` image stops feeding the IWDG after this many heartbeats
 /// and starts no link.
 [[maybe_unused]] constexpr uint32_t kHangAfterHeartbeats = 3u;
@@ -110,13 +118,25 @@ constexpr ar::StatsTask::Config kStatsConfig{
 /// ADC conversions hashed into the session id (aux_controller/D-13).
 constexpr size_t kNoiseSamples = 16;
 
-// The last boot's session id, kept across NRST, IWDG and software resets in
-// SRAM the startup code doesn't clear (garbage after power-on: the magic
-// tells).
-__attribute__((section(".noinit"))) uint32_t s_session_magic;
-__attribute__((section(".noinit"))) uint32_t s_last_session;
 /// DWT cycles from reset through the crystal and PLL start-up.
 uint32_t s_clock_cycles = 0;
+/// The bootloader's handoff for the boot line, taken at boot (valid: it
+/// checked out).
+boot::Handoff s_handoff;
+bool s_have_handoff = false;
+
+/// ENTER_BOOTLOADER (aux_controller/D-26): once its answer is acked, the request word in
+/// the shared block and a reset (every output to its reset state); the
+/// bootloader then holds (Requested).
+class F411BootloaderEntry final : public ac::BootloaderEntry {
+public:
+    void enterBootloader() override
+    {
+        boot::setRequest(aux_f411::sharedBlock(), boot::Request::Enter);
+        __DSB();
+        NVIC_SystemReset();
+    }
+};
 
 const aux_f411::F411Board &board()
 {
@@ -256,7 +276,29 @@ BootState &bootState()
     return s;
 }
 
-std::span<const uint8_t> bootLine(std::array<char, 200> &buf)
+/// The bootloader's handoff, after the boot line's own fields: the raw
+/// RCC_CSR of the boot that checked the app, whether the reset window or a
+/// hold led to this start and whether it installed the image, the SHA-256
+/// check's time and the bootloader's version.
+void handoffText(std::array<char, 160> &text)
+{
+    if (!s_have_handoff) {
+        (void)std::snprintf(text.data(), text.size(), " bootloader=none");
+        return;
+    }
+    const boot::Handoff &h = s_handoff;
+    (void)std::snprintf(text.data(), text.size(),
+                        " boot_csr=0x%08lx window=%u requested=%u installed=%u sha_us=%lu image_bytes=%lu "
+                        "bootloader=%lu.%lu.%lu",
+                        static_cast<unsigned long>(h.rcc_csr), (h.flags & boot::handoff_flag::kWindow) != 0U ? 1U : 0U,
+                        (h.flags & boot::handoff_flag::kRequested) != 0U ? 1U : 0U,
+                        (h.flags & boot::handoff_flag::kInstalled) != 0U ? 1U : 0U,
+                        static_cast<unsigned long>(h.sha_us), static_cast<unsigned long>(h.image_size),
+                        static_cast<unsigned long>(h.version >> 16), static_cast<unsigned long>((h.version >> 8) & 0xFFU),
+                        static_cast<unsigned long>(h.version & 0xFFU));
+}
+
+std::span<const uint8_t> bootLine(std::array<char, 360> &buf)
 {
     const BootState &s = bootState();
     const aux_f411::F411Board &b = board();
@@ -267,12 +309,14 @@ std::span<const uint8_t> bootLine(std::array<char, 200> &buf)
     if (!spi) {
         (void)std::snprintf(clock.data(), clock.size(), " i2c_hz=%lu", static_cast<unsigned long>(b.i2c.clock_hz));
     }
+    std::array<char, 160> handoff{};
+    handoffText(handoff);
     const int n = std::snprintf(buf.data(), buf.size() - 2U,
                                 "aux boot board=%s transport=%s node_id=0x%02x straps=0x%x%s session=0x%04x "
-                                "version=%u.%u.%u build_id=%08lx link=%s",
+                                "version=%u.%u.%u build_id=%08lx link=%s%s",
                                 b.name, spi ? "spi" : "i2c", s.node_id, s.straps, clock.data(), s.session_id,
                                 s.identity.fw_major, s.identity.fw_minor, s.identity.fw_patch,
-                                static_cast<unsigned long>(s.identity.build_id), s.link_note);
+                                static_cast<unsigned long>(s.identity.build_id), s.link_note, handoff.data());
     std::size_t len = n < 0 ? 0U : std::min(static_cast<std::size_t>(n), buf.size() - 3U);
     buf[len++] = '\r';
     buf[len++] = '\n';
@@ -313,11 +357,8 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
 
     std::array<uint16_t, kNoiseSamples> noise{};
     const std::size_t sampled = aux_f411::sampleAdcNoise(noise);
-    const uint16_t previous = aux_f411::previousSession(s_session_magic, s_last_session);
-    id.session_id = aux_f411::sessionId(
-        previous, {std::span<const uint16_t>(noise.data(), sampled), s_clock_cycles, usb_start_us, uid});
-    s_last_session = id.session_id;
-    s_session_magic = aux_f411::kSessionMagic;
+    id.session_id =
+        aux_f411::takeSessionId({std::span<const uint16_t>(noise.data(), sampled), s_clock_cycles, usb_start_us, uid});
     // Both transports' buffers hold the link's longest frames.
     id.max_command_bytes = static_cast<uint16_t>(link::kMaxCommandFrameBytes);
     id.max_state_bytes = static_cast<uint16_t>(link::kMaxStateFrameBytes);
@@ -341,7 +382,9 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
 
     static ar::SeamHal hal(boardIo());
     state.identity = makeIdentity(usb_start_us);
-    static ac::LinkSlave slave(b.board, state.identity, hal);
+    static F411BootloaderEntry entry;
+    static ac::AppProgramHandler program(entry);
+    static ac::LinkSlave slave(b.board, state.identity, hal, &program);
     const ac::BoardError board_error = slave.init(ar::linkTime(core_os::nowUs()));
     state.node_id = slave.nodeId();
     state.straps = hal.readStraps();
@@ -354,9 +397,9 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
     }
 
 #if DRIVELINK_F411_LINK_IMAGE == 0
-    static aux_f411::SpiTransport transport(b.spi);
+    static aux_f411::RuntimeTransport<aux_f411::SpiTransport> transport(b.spi);
 #else
-    static aux_f411::I2cTransport transport(b.i2c, aux_f411::kClocks.pclk1_hz);
+    static aux_f411::RuntimeTransport<aux_f411::I2cTransport> transport(b.i2c, aux_f411::kClocks.pclk1_hz);
 #endif
     static ar::stm32::Stm32WakeTimer poll_timer;
     static ar::stm32::Stm32WakeTimer control_timer;
@@ -425,7 +468,7 @@ void consoleTask(void*)
             identity_sent = sink().writeRaw(connection, identityLine(line)) == drivelink::link::WriteStatus::Accepted;
             identity_connection = connection;
             if (identity_sent) {
-                std::array<char, 200> boot{};
+                std::array<char, 360> boot{};
                 (void)sink().writeRaw(connection, bootLine(boot));
                 runnerLog().replay();
             }
@@ -439,22 +482,9 @@ void consoleTask(void*)
     }
 }
 
-/// No crystal, PLL or voltage scale, or rates other than the plan's (initClocks
-/// has fallen back to the HSI): blink the LED fast on the HSI forever,
-/// with no USB and no watchdog, so the board shows it is alive but stuck.
-[[noreturn]] void clockFailureLoop()
-{
-    stm32_gpio::setOutput(kLed, !kLedOn);
-    for (bool on = true;; on = !on) {
-        stm32_gpio::write(kLed, on ? kLedOn : !kLedOn);
-        for (uint32_t i = 0; i < 400'000u; ++i) {
-            __NOP();
-        }
-    }
-}
-
-/// ROM DFU's Go leaves its interrupts, SysTick and priority grouping as it
-/// set them (AN2606); start from a known state.
+/// The bootloader starts the app straight after a reset, but a start by ROM
+/// DFU's Go (AN2606) would leave its interrupts, SysTick and priority
+/// grouping as it set them; start from a known state.
 void quietCore()
 {
     __disable_irq();
@@ -481,9 +511,12 @@ void startCycleCount()
 int main()
 {
     quietCore();
+    boot::SharedBlock &shared = aux_f411::sharedBlock();
+    s_have_handoff = boot::readHandoff(shared, s_handoff);
+    boot::clearHandoff(shared);
     startCycleCount();
     if (!aux_f411::initClocks()) {
-        clockFailureLoop();
+        aux_f411::clockFailureLoop();
     }
     s_clock_cycles = DWT->CYCCNT;
     // The driver enable low and the straps read before anything else runs.

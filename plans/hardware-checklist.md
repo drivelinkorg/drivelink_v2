@@ -624,6 +624,24 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-22, `aux_controller` Phase 10a Part 2 (PR #338, `aux_controller-phase-10a`,
+`7f8a23af`) left the bench as follows (`C:\hil\bench.local.toml` restored from
+backup; evidence in `C:\hil\state\aux-10a-bench-20261222\`):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g98e06b7`, build `03cf7841c728839b`, slot `1`, USB CDC
+  link, aux link v4), saved `1000/100 Hz` loops-only layout (`control`,
+  `sensor`), disarmed (`arm_state 0`, `active_errors 0`, `0` overruns).
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): running `boot_i2c` (`0.3.2`) + 400 kHz `i2c` app
+  (`build 9bcf6a1f45012d3c`, `node_id=0x30`, `straps=0x0`, `i2c_hz=400000`,
+  `sha_us=147398`, `console=1948 B`), both SPI2 and I2C2 wires connected,
+  `PB0`/`PB1` open, optional loopback unwired.
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): untouched on its I2C
+  image (`0x28`), kept powered on USB beside the shared I2C bus.
+- RP2350 Pico 2 (`4bda4c051b115dbb`, `COM11`): idle on Fixture Protocol v4.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): absent. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-21, `imu_i2c` Phase I3 Part 2 (`claude/busy-heisenberg-mdw46b`,
 `06faee81`, #335) left both boards disarmed on their `1000/100 Hz` loops-only
 layout (`control`, `sensor`, `0` errors/overruns), running `0.3.2+g06faee8`
@@ -1620,3 +1638,74 @@ at `bf45306b` (after merging `origin/main` `000fc08f`) with H723 (`COM10`,
   B2/B3 recovery cases, and the captured mid-reply cut on the shared bus.
   Also noted: `bench/layout.py:recovery_instruction()` fails with `NoneType`
   if a `CdcDevice` has `endpoint=None` when a leftover recovery file exists.
+
+## Aux controller 10a and 10b (F411 bootloader)
+
+Part 2 of [Phase 10a](aux_controller/phase-10a.md) (PR #338) ran on 2026-12-22 on
+`desk-1` with H723 (`COM10`, `03cf7841c728839b`), F411 (`COM13`, DFU `355A377A3534`),
+and S3 aux (`COM5`, powered at `0x28`); evidence in
+`C:\hil\state\aux-10a-bench-20261222\` ([hardware log](hardware-log.md)).
+
+- **Open facts settled on STM32F411 silicon (B0/B1):**
+  - **Reset flags (`RCC_CSR`):** power-up `0x0e000000` (`BORRSTF | PINRSTF | PORRSTF`,
+    `window=0`), external NRST `0x04000000` (`PINRSTF` only, `window=1`), software
+    reset `0x14000000` (`SFTRSTF | PINRSTF`, `window=0`), IWDG reset (`hang`)
+    `0x24000000` (`IWDGRSTF | PINRSTF`, `window=0`). Internal resets do set `PINRSTF`
+    too, confirming D-26's rule (`PINRSTF` with no other reset flag).
+  - **SRAM retention:** confirmed across software (`Launch`), pin (`NRST`), and IWDG
+    resets (handoff block and D-13 session ID preserved).
+  - **Flashing:** confirmed `STM32_Programmer_CLI` erases only the sectors each `-w`
+    touches (`[0 1]` bootloader, `[3 4]` app, `2` record), leaving other regions intact.
+- **Bench fixes found and verified on hardware:**
+  - `boot_spi`/`boot_i2c` `main()` stack frame (~17.4 KB) overflowed the 12 KB stack
+    (`0x20003000`); raised `main_stack.boot_bytes` to `24576` in `memory_map.json`
+    and added `-Wstack-usage=<boot_bytes - 4096>` in `CMakeLists.txt`.
+  - `boot_startup.s` set `SCB->VTOR = g_pfnVectors` before `SystemInit()`, which
+    unconditionally reset `VTOR` to `0x08000000` (faulting on the first link IRQ
+    during the window); moved `SystemInit()` before the `VTOR` write.
+  - F411 `console` task free stack dropped to `924 B` (< 1 KiB) with the boot handoff;
+    raised `kConsoleStackBytes` to `4096` (`1,948 B` free on silicon).
+  - `aux_hil_bench.py` `hold()` kept `event_stream` holding `COM10` open while polling
+    `link()`/`arm` (`Access is denied` on Windows); closed `event_stream` after a 3 s
+    capture before polling, with a regression test in `test_aux_hil_bench.py`.
+- **10a B0–B5 verdicts:**
+  - **B0:** PASS (`aux-f411` zero warnings on Windows, `version.py --check`, disjoint DFU sectors).
+  - **B1/B2 (SPI):** PASS (`boot`: `0x0e000000`/`0x04000000`, `sha_us=143,905 µs`;
+    `window`: `program=1` seen for `20` frames / `190.0 ms`, `AuxInBootloader` not raised,
+    recovered `CYCLIC` in `550.0 ms`; `hang`: IWDG `0x24000000` `window=0`, NRST window
+    opened before `hang`).
+  - **B3 (SPI):** PASS (`--no-record`: `AuxInBootloader` + `BootloaderHold arg0=3`, ARM
+    refused, cleared by full flash; `--app-only`: `BootloaderHold arg0=4` `BadImage`, ARM refused).
+  - **B4 (SPI):** PASS for `steady` (`10,200` good, `0` lost, H723 max `84 µs`), `hello`
+    (device checks complete, max `72 µs`, `wave.json` pending without scope), and `reset`
+    (`max 67 µs`, `record_tick_us 29 µs`, `-43 µs` vs baseline). Disarmed `closed-loop`
+    (4096 B) deferred (optional loopback not fitted).
+  - **B5 (I2C):** PASS (`boot`, `window` `22` frames / `210.0 ms`, `hold` `arg0=3`,
+    `BadImage` `arg0=4`, `steady` 400 kHz `10,030/0` `requests=resets=12,649`, `peer 0x30`
+    `+271` absent aborts / `0` lost, `steady` 100 kHz `10,012/0` under the same `boot_i2c`;
+    restored to `boot_i2c` + 400 kHz `i2c`).
+- **Deferred from 10a (equipment-dependent follow-up / Phase 12):**
+  - **B4 disarmed `closed-loop` (4096 B):** wire `PD0/PD1/PE7/PE8 ↔ PA6/PA5/PB6/PB7`
+    with 10 kΩ pull-downs, declare `[boards.aux.motor_roles]`, and run
+    `aux_hil_bench.py --main h723 --transport spi --case closed-loop --stack-bytes 4096`.
+    Pass: gain ack, live `500 → 1000 Hz` / `telemetry 0 → 1` reconfigure, `0` missed
+    control ticks / timer errors / driver errors, `0` H723 overruns, all tasks `> 1 KiB`
+    free stack, layout restored disarmed, and meter confirms all four lines low.
+  - **B4 `hello` `wave.json` scope capture:** capture SPI2 wire timing with an
+    oscilloscope/logic analyzer and validate via `aux_hil_bench.py --review`. Pass:
+    `cyclic_us < packed_us < 1000 µs`, `hello_us > 0`, and packed exchange fits within
+    `effective_timeout_ms`.
+
+Deferred to [Phase 10b](aux_controller/implementation.md) (its Part 2; may be
+deferred again by its gate):
+
+- **Update over SPI and over I2C:** the host updates the F411 aux on each
+  bus (`boot_spi` with the `spi` app, `boot_i2c` with the `i2c` app), then
+  the new app's HELLO and cyclic return.
+- **Interrupted update:** the host cut mid-WRITE, then a resumed update; an
+  NRST pulse mid-erase, then the bootloader holds (Interrupted) and a new
+  update recovers.
+- **Hung app:** the `hang` image updated through the 200 ms window (NRST,
+  then ENTER_BOOTLOADER or UPDATE_BEGIN within it).
+- **Shared bus:** the S3 aux at 0x28 paused (`LinkDown`, ARM refused) and
+  resumed while the F411 at 0x30 updates on the same I2C bus.

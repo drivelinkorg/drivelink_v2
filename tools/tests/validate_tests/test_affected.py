@@ -53,6 +53,8 @@ class AffectedTest(unittest.TestCase):
              'firmware/platforms/stm32/tim/src/tim_math.cpp', 'firmware/platforms/stm32/spi_v1_slave/src/slave.cpp',
              'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
              'vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c',
+             'aux_controller/bootloader/src/updater.cpp', 'firmware/components/fw_update/src/flash.cpp',
+             'tools/stamp_h723_descriptor.py',
              *AUX_MOTOR_FILES, *AUX_SEAM_FILES)
     EVERYTHING = [check.name for check in checks.CHECKS]
 
@@ -257,6 +259,18 @@ class AffectedTest(unittest.TestCase):
             self.git('reset', '-q', '--hard', 'base')
             selected_checks, _, _ = self.change(path)
             self.assertIn('aux-f411', selected_checks, path)
+
+        # The bootloader (10a): its pure part has native tests and builds into the
+        # F411's images, on fw_update; the app build stamps its descriptor.
+        for path in ('aux_controller/bootloader/src/updater.cpp', 'firmware/components/fw_update/src/flash.cpp'):
+            self.git('reset', '-q', '--hard', 'base')
+            selected_checks, _, _ = self.change(path)
+            self.assertIn('aux-native', selected_checks, path)
+            self.assertIn('aux-f411', selected_checks, path)
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, _, _ = self.change('tools/stamp_h723_descriptor.py')
+        self.assertIn('aux-f411', selected_checks)
+        self.assertIn('fw-h723', selected_checks)
 
         # aux-native checks the F411 board limits against the TIM math.
         self.git('reset', '-q', '--hard', 'base')

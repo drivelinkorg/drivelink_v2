@@ -1,9 +1,11 @@
 #pragma once
 
 // What the F411's two transports share (spi_transport.*, i2c_transport.*):
-// the one started driver the vector handlers call, the reply load, and the
-// `aux driver:` counter list (the driver's counters in its order, then the
-// transport's).
+// the hooks they start with, the one started driver the vector handlers
+// call, the reply load, and the `aux driver:` counter list (the driver's
+// counters in its order, then the transport's). The transports need no RTOS:
+// the app runs them through RuntimeTransport (runtime_transport.hpp), the
+// bootloader from its polling loop.
 
 #include <array>
 #include <atomic>
@@ -16,6 +18,15 @@
 #include "stm32_slave_buffers/slave_buffers.hpp"
 
 namespace aux_f411 {
+
+/// What a transport is started with: the microsecond clock its interrupts
+/// time edges with, and the call its interrupt makes when a transfer is
+/// ready for service() (may be null).
+struct LinkHooks {
+    int64_t (*now_us)() = nullptr;
+    void (*ready)(void *ctx) = nullptr;
+    void *ctx = nullptr;
+};
 
 /// The driver the vector handlers serve: set by the transport's start(), at
 /// most one per driver type.

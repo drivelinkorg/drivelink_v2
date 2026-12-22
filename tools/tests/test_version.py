@@ -87,6 +87,15 @@ class VersionTest(unittest.TestCase):
         self.write(path, text.replace('set(PROJECT_VER "${DRIVELINK_VERSION_FULL}")', 'set(PROJECT_VER "1.0")'))
         self.assertEqual(len(version.check(self.root)), 2)
 
+    def test_check_covers_the_f411_bootloader_version(self):
+        # The bootloaders put the build's version in the handoff (boot_main.cpp).
+        path = 'aux_controller/targets/stm32f411/CMakeLists.txt'
+        text = (self.root / path).read_text(encoding='utf-8')
+        self.write(path, text.replace(' src/boot_main.cpp', ''))
+        self.assertEqual(version.check(self.root), [f'{path}: src/boot_main.cpp must get DRIVELINK_F411_VERSION'])
+        self.write(path, text.replace('=\\"${DRIVELINK_VERSION_FULL}\\"', '=\\"0.0.1\\"'))
+        self.assertEqual(version.check(self.root), [f'{path}: DRIVELINK_F411_VERSION must be set to DRIVELINK_VERSION_FULL'])
+
     def test_bad_version_file_is_one_problem(self):
         self.write('VERSION', 'one\n')
         self.assertEqual(len(version.check(self.root)), 1)

@@ -1,0 +1,52 @@
+#include "stm32_cm/vector_jump.hpp"
+
+#include "stm32_device.h"
+
+namespace stm32_cm {
+
+void quietCore() {
+    __disable_irq();
+
+    SysTick->CTRL = 0u;
+    SysTick->LOAD = 0u;
+    SysTick->VAL = 0u;
+    SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk | SCB_ICSR_PENDSVCLR_Msk;
+
+    for (uint32_t i = 0u; i < (sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0])); ++i) {
+        NVIC->ICER[i] = 0xFFFFFFFFu;
+        NVIC->ICPR[i] = 0xFFFFFFFFu;
+    }
+
+    SCB->SHCSR &=
+        ~(SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk);
+    SCB->CFSR = SCB->CFSR;
+    SCB->HFSR = SCB->HFSR;
+}
+
+[[noreturn]] void branchToVectorTable(uint32_t vector_base) {
+    const auto* table = reinterpret_cast<const uint32_t*>(vector_base);
+    const uint32_t target_sp = table[0];
+    const uint32_t target_pc = table[1];
+
+    SCB->VTOR = vector_base;
+    __DSB();
+    __ISB();
+
+    // Update CONTROL (clears SPSEL & FPCA), BASEPRI, MSP, enable IRQs, and branch
+    // without returning to the C++ stack frame after MSP changes.
+    uint32_t zero = 0u;
+    __asm volatile(
+        "msr control, %[z] \n"
+        "isb               \n"
+        "msr basepri, %[z] \n"
+        "msr msp, %[sp]    \n"
+        "isb               \n"
+        "cpsie i           \n"
+        "bx %[pc]          \n"
+        :
+        : [z] "r"(zero), [sp] "r"(target_sp), [pc] "r"(target_pc)
+        : "memory");
+    __builtin_unreachable();
+}
+
+}  // namespace stm32_cm

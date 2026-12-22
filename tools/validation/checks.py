@@ -49,6 +49,9 @@ AUX_F411_INPUTS = (
     config.AUX_F411, f':(exclude){config.AUX_F411}/notices', 'firmware/platforms/stm32',
     # the aux link (9c): aux_common with its motor control and the runtime
     'aux_controller/common', 'aux_controller/runtime', *AUX_MOTOR_INPUTS,
+    # the bootloader images (10a): its pure part, fw_update's flash interface,
+    # CRC-32 and descriptor check, and the descriptor stamper
+    'aux_controller/bootloader', 'firmware/components/fw_update', 'tools/stamp_h723_descriptor.py',
     'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util',
     'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
     'firmware/components/mod_aux_link/include', 'protocol', 'hwcaps', 'cmake',
@@ -119,6 +122,8 @@ CHECKS = [
                  toolchain=NATIVE_TOOLS),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
                  inputs=('aux_controller', 'protocol', 'firmware/test/native/third_party/doctest',
+                         # the bootloader's pure part builds on fw_update (10a)
+                         'firmware/components/fw_update',
                          *AUX_MOTOR_INPUTS, *AUX_SEAM_INPUTS,
                          'hwcaps', 'tools/hwcaps', 'tools/genlib',
                          # the F411 target's clock plan shares the H723's checks
@@ -244,8 +249,8 @@ CHECKS = [
                  inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
                          'tools/package_common.py', 'tools/version.py'),
                  locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
-    config.Check('aux-f411', 'STM32F411 aux builds (the SPI aux, IWDG hang, I2C 400 kHz and I2C 100 kHz images), '
-                 'zero warnings',
+    config.Check('aux-f411', 'STM32F411 aux builds (the SPI aux, IWDG hang, I2C 400 kHz and I2C 100 kHz images, '
+                 'each with its bus\'s bootloader: boot_spi or boot_i2c), zero warnings, each in its flash region',
                  plans.plan_aux_f411,
                  build_dir=config.ROOT / config.AUX_F411 / 'build',
                  inputs=AUX_F411_INPUTS,

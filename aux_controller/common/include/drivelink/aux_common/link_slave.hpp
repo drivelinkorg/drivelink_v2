@@ -27,6 +27,13 @@
 ///   A started configuration is dropped (channels closed, watchdog latch
 ///   cleared) on any command with `kNewSession`, or on an empty command once
 ///   a configured wire layout has run: both mean DriveLink rebooted.
+/// - **Program hook** (aux link v4, program_handler.hpp). Without a
+///   `ProgramHandler` the six bootloader and update requests are answered
+///   UNSUPPORTED. With one, they go to it; ENTER_BOOTLOADER is refused
+///   (REJECTED, wrong state) while an app's started configuration has a
+///   motor released, and a bootloader's handler makes HELLO report
+///   `program = 1` with no channels and CONFIGURE, START and the closed-loop
+///   requests refused (wrong state).
 ///
 /// Pure C++20, no allocation, bounded work, small stack footprint. Calls
 /// that can apply or drop a configuration (`onTransfer`, `onCyclic`,
@@ -45,6 +52,7 @@
 #include "drivelink/aux_common/channel_bank.hpp"
 #include "drivelink/aux_common/configure_check.hpp"
 #include "drivelink/aux_common/hal.hpp"
+#include "drivelink/aux_common/program_handler.hpp"
 #include "drivelink/aux_common/time.hpp"
 #include "drivelink/aux_common/transfer.hpp"
 #include "drivelink/protocol/aux_link/channels.hpp"
@@ -82,7 +90,7 @@ struct SlaveStats {
 
 class LinkSlave {
 public:
-    LinkSlave(const Board &board, const SlaveIdentity &identity, Hal &hal);
+    LinkSlave(const Board &board, const SlaveIdentity &identity, Hal &hal, ProgramHandler *program = nullptr);
 
     LinkSlave(const LinkSlave &) = delete;
     LinkSlave &operator=(const LinkSlave &) = delete;
@@ -151,6 +159,8 @@ private:
     bool serviceControl(TimeUs now);
     bool haveStagedParams() const;
     void handleCounters();
+    void handleProgram(uint8_t id, const uint8_t *body, size_t len, TimeUs now);
+    bool bootloader() const { return m_program != nullptr && m_program->program() == link::Program::Bootloader; }
     void sendRejected(uint8_t request_id, link::RejectReason reason);
     void sendUnsupported(uint8_t request_id);
     /// A configuration request's first checks: its body decoded, and no
@@ -168,6 +178,7 @@ private:
     Board m_board;
     SlaveIdentity m_identity;
     Hal &m_hal;
+    ProgramHandler *m_program;
     ChannelBank m_bank;
     link::MailboxEndpoint m_mailbox;
 
@@ -193,6 +204,8 @@ private:
     std::array<link::ClosedLoopAddress, link::kMaxChannels> m_completed_resets{};
     link::ClosedLoopParams m_control_request;
     uint8_t m_control_id = 0;
+    // The program request whose response the handler waits to see delivered.
+    uint8_t m_notify_id = 0;
 
     // Sequence numbers of the last valid request of each kind.
     uint8_t m_last_cyc_seq = 0;

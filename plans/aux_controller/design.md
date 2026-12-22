@@ -923,9 +923,30 @@ reserved device name on Windows, and Git for Windows refuses such paths.
   link (HELLO with the bootloader flag, mailbox exchanges) on the board's own
   transport. It writes the app region and starts the app only after its
   SHA-256 checks out. The link pins need not be ROM-bootloader pins for this.
-- **Entering it:** the app jumps to it on a mailbox request; a hung app is
-  reached by pulsing NRST, after which the bootloader waits a short window for
-  DriveLink before starting the app. It drives no outputs.
+- **Entering it:** the app resets into it on a mailbox request
+  (ENTER_BOOTLOADER, a request word in a shared block at the top of SRAM
+  that neither image initializes); a hung app is reached by pulsing NRST:
+  only an external pin reset opens a 200 ms window in which the bootloader
+  answers and stays on any request but UPDATE_STATUS (ENTER_BOOTLOADER, or
+  an update request), before starting the app (D-26, D-31). It drives no outputs.
+- **On the F411** (D-25, D-29): the bootloader in sectors 0–1 (32 KB), the
+  installed-image record (size, SHA-256) in sector 2, the app in sectors
+  3–7 (464 KB at `0x0800C000`). It is bare metal, runs from SRAM so it
+  answers exchanges during an erase, has no USB, and comes in one image per
+  bus. Its state is read over the link (HELLO `program = 1`, the hold
+  reason in UPDATE_STATUS, DriveLink's `AuxInBootloader` with a
+  `BootloaderHold` record of the reason, D-32) and from a handoff in the shared
+  block that the app prints on its boot line. Every app start goes through
+  a software reset, so the app starts from a reset state; every boot reads
+  and clears the reset flags, so that reset doesn't hide a later NRST pulse
+  (D-31). It starts only an image whose vector table points into the app's
+  RAM and region (D-33).
+- **Aux link v4** (D-27) carries the update: ENTER_BOOTLOADER, UPDATE_BEGIN,
+  UPDATE_WRITE, UPDATE_FINISH, UPDATE_STATUS, BOOT_APP. Every request is
+  answered at once; erase, program and verification run in slices between
+  exchanges and DriveLink polls UPDATE_STATUS. An update invalidates the
+  record before its first erase, so an interrupted one leaves the aux in its
+  bootloader.
 - **A new core family (the next core version)** for single-image targets: BEGIN (node,
   size, SHA-256), WRITE (offset, bytes), FINISH, ABORT, STATUS. It borrows
   OTA's offset, resume and SHA rules but none of its dual-slot, CONFIRM,
@@ -1100,12 +1121,11 @@ an aux-side high-rate capture (§13).
 ## 13. Open points
 
 - Type ids and final type and code names.
-- Whether the aux-update job streams straight to the bootloader or stages the
-  image in DriveLink first (PSRAM, or flash), and how that interacts with a
-  pending DriveLink OTA.
-- The aux bootloader: its flash layout on the F411, the length of its wait
-  window after reset, and whether the ESP32-S3 aux gets one or keeps USB
-  flashing.
+- ~~Whether the aux-update job streams or stages the image in DriveLink
+  first.~~ Streams (D-24, 2026-12-21).
+- ~~The aux bootloader's flash layout on the F411 and its wait window.~~
+  D-25 and D-26 (2026-12-21). The ESP32-S3 aux keeps USB flashing (no
+  bootloader of ours).
 - The PCB's maximum SPI clock (two devkits on jumper wires ran clean to
   60 MHz, Phase 2).
 - A packed transfer the aux didn't expect (it missed command n). Decided in

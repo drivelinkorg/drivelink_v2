@@ -86,7 +86,10 @@ under ESP-IDF).
 ## Wiring a target
 
 1. Build the `Board`, the `Hal` (a `SeamHal` over the target's `BoardIo`) and
-   `LinkSlave`, and call `LinkSlave::init()`.
+   `LinkSlave`, and call `LinkSlave::init()`. A target with a bootloader
+   (the F411) passes `LinkSlave` an `AppProgramHandler` over its own
+   `BootloaderEntry` ([program hook](../common/README.md#program-hook-program_handlerhpp));
+   the runtime itself has no part in it.
 2. Construct the driver (a `Transport`), the adapters, a `LinkRunner` with its
    `Config` (stack, priority, poll rate of 1 Hz to 1 MHz, optional core) and
    `start()` it; it refuses another poll rate.

@@ -1139,7 +1139,9 @@ class F411BenchTest(unittest.TestCase):
         self.f411 = self.root / 'f411'
         self.f411.mkdir()
         (self.f411 / 'memory_map.json').write_text(
-            '{"flash":{"app":{"origin":"0x08000000","size_bytes":524288}}}\n', encoding='utf-8')
+            '{"flash":{"boot":{"origin":"0x08000000","size_bytes":32768},'
+            '"record":{"origin":"0x08008000","size_bytes":16384},'
+            '"app":{"origin":"0x0800C000","size_bytes":475136}}}\n', encoding='utf-8')
         self.prog = self.root / 'STM32_Programmer_CLI.exe'
         self.prog.write_text('stub', encoding='utf-8')
         locks = self.root / 'hil'
@@ -1179,6 +1181,7 @@ class F411BenchTest(unittest.TestCase):
                                                  f'DRIVELINK_F411_LINK:STRING={image}\n', encoding='utf-8')
             app = bdir / 'drivelink_f411_app.bin'
             app.write_bytes(b'\x01' * 1024)
+            (bdir / bench_fw.F411_BOOT_BINS[image]).write_bytes(b'\x02' * 512)
             app.with_suffix('.bin.mode').write_text(
                 f'{bench_fw.f411_image_name(self.mode, image)}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n',
                 encoding='utf-8')
@@ -1232,8 +1235,14 @@ class F411BenchTest(unittest.TestCase):
         self.assertEqual([step.title for step in self.calls], ['configure', 'build', 'flash'])
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', self.calls[0].argv)
         self.assertEqual(self.calls[-1].argv, [str(self.prog), '-c', 'port=USB2', f'sn={serial}',
-                                               '-w', str(build / 'drivelink_f411_app.bin'), '0x08000000',
-                                               '-v', '-s', '0x08000000'])
+                                               '-w', str(build / 'drivelink_f411_boot_spi.bin'), '0x08000000', '-v',
+                                               '-w', str(build / 'drivelink_f411_app.bin'), '0x0800C000', '-v',
+                                               '-w', str(build / 'drivelink_f411_record.bin'), '0x08008000', '-v',
+                                               '-s', '0x08000000'])
+        # The record names the app as the bootloader checks it.
+        self.assertEqual((build / 'drivelink_f411_record.bin').read_bytes(),
+                         bench_fw.f411_record((build / 'drivelink_f411_app.bin').read_bytes()))
+        self.assertIn('with its bootloader and record', output)
         self.assertEqual(self.connects, [[str(self.prog), '-c', 'port=USB2', f'sn={serial}']])
         self.assertFalse(self.f411_lock.exists())  # released after the write
 
@@ -1267,6 +1276,7 @@ class F411BenchTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(self.calls[-1].argv[2:5], ['port=USB5', 'sn=AAAABBBBCCCC', '-w'])
         self.assertIn('startup-hang', self.calls[-1].argv[5])
+        self.assertTrue(self.calls[-1].argv[5].endswith('drivelink_f411_boot_spi.bin'))
 
     def test_refuses_when_it_cannot_tell_the_f411_or_would_pick_the_h723(self):
         h723 = bench_fw.stm32_dfu_serial(self.H723_UID)
@@ -1307,7 +1317,8 @@ class F411BenchTest(unittest.TestCase):
         self.assertIn(f'lock: {self.f411_lock}', output)
         self.assertIn(f'serial {serial} (inventory board f411)', output)
         self.assertIn(f'-c "port=<its DFU port>" sn={serial} -w', output)
-        self.assertIn('0x08000000 -v -s 0x08000000', output)
+        self.assertIn('drivelink_f411_record.bin 0x08008000 -v -s 0x08000000', output)
+        self.assertIn('drivelink_f411_record.bin names the app (size, SHA-256)', output)
         self.assertIn('refuses unless the device ID is 0x431 (STM32F411)', output)
         self.assertFalse(bench_fw.OUT.exists())
         self.write_inventory(f411_entry=False)
@@ -1328,14 +1339,15 @@ class F411BenchTest(unittest.TestCase):
                 self.assertEqual(configure[configure.index('-B') + 1], build.as_posix())
                 self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', configure)
                 self.assertIn(f'-DDRIVELINK_F411_LINK={image}', configure)
-                self.assertEqual(self.calls[-1].argv[4:6], ['-w', str(build / 'drivelink_f411_app.bin')])
+                self.assertEqual(self.calls[-1].argv[4:6], ['-w', str(build / 'drivelink_f411_boot_i2c.bin')])
+                self.assertEqual(self.calls[-1].argv[8:10], ['-w', str(build / 'drivelink_f411_app.bin')])
                 self.assertIn(f'PASS f411: {image} image', output)
         # The default is the SPI image in `build`, configured for SPI.
         self.calls.clear()
         code, output = self.run_f411()
         self.assertEqual(code, 0, output)
         self.assertIn('-DDRIVELINK_F411_LINK=spi', self.calls[0].argv)
-        self.assertEqual(self.calls[-1].argv[5], str(self.f411 / 'build' / 'drivelink_f411_app.bin'))
+        self.assertEqual(self.calls[-1].argv[9], str(self.f411 / 'build' / 'drivelink_f411_app.bin'))
 
     def test_image_option_refuses_the_hang_image_and_a_folder_built_for_another_link(self):
         self.write_inventory()
@@ -1378,6 +1390,54 @@ class F411BenchTest(unittest.TestCase):
         self.assertIn(f'-B {build} -G Ninja', output)
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off -DDRIVELINK_F411_LINK=i2c_100khz', output)
         self.assertIn(str(build / 'drivelink_f411_app.bin'), output)
+
+    def test_the_record_matches_the_bootloaders_encoding(self):
+        # The same bytes as aux_controller/test/native/tests/test_bootloader.cpp's golden record.
+        record = bench_fw.f411_record(bytes(range(256)) * 4)
+        self.assertEqual(record.hex(), '444c49520100000000040000785b0751fc2c53dc14a4ce3d800e69ef9ce1009eb327ccf458'
+                                       'afe09c242c26c959732dce')
+        self.assertEqual(len(record), bench_fw.F411_RECORD_BYTES)
+
+    def test_no_record_and_app_only_leave_the_bootloader_holding(self):
+        self.write_inventory()
+        build = self.f411 / 'build'
+        code, output = self.run_f411('--no-record')
+        self.assertEqual(code, 0, output)
+        argv = self.calls[-1].argv
+        writes = [(argv[i + 1], argv[i + 2]) for i, arg in enumerate(argv) if arg == '-w']
+        self.assertEqual(writes, [(str(build / 'drivelink_f411_boot_spi.bin'), '0x08000000'),
+                                  (str(build / 'drivelink_f411_no_record.bin'), '0x08008000'),
+                                  (str(build / 'drivelink_f411_app.bin'), '0x0800C000')])
+        self.assertEqual((build / 'drivelink_f411_no_record.bin').read_bytes(), b'\xff' * 48)
+        self.assertEqual(argv[-2:], ['-s', '0x08000000'])
+        self.assertIn('with its bootloader and no record', output)
+
+        self.calls.clear()
+        code, output = self.run_f411('--app-only')
+        self.assertEqual(code, 0, output)
+        argv = self.calls[-1].argv
+        self.assertEqual(argv[4:], ['-w', str(build / 'drivelink_f411_app.bin'), '0x0800C000', '-v',
+                                    '-s', '0x08000000'])
+        self.assertIn('image written alone', output)
+
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            bench_fw.main(['f411', '--no-record', '--app-only'])
+
+    def test_a_missing_or_oversized_bootloader_is_refused(self):
+        self.write_inventory()
+        self.mode, self.image = 'off', 'spi'
+        self.fake_run_step('x', config.Step('build', ['b']), None, False)
+        boot = self.f411 / 'build' / 'drivelink_f411_boot_spi.bin'
+        boot.write_bytes(b'\x00' * 40000)
+        code, output = self.run_f411('--no-build')
+        self.assertEqual(code, 1, output)
+        self.assertIn('F411 bootloader binary', output)
+        self.assertIn('exceeds slot limit 32768', output)
+        boot.unlink()
+        # The app alone needs no bootloader in the folder; the others refuse it missing.
+        self.assertEqual(self.run_f411('--no-build', '--app-only')[0], 0)
+        code, output = self.run_f411('--no-build')
+        self.assertEqual((code, 'missing F411 bootloader binary' in output), (1, True), output)
 
     def test_no_build_checks_the_cache_and_the_image_stamp(self):
         self.write_inventory()

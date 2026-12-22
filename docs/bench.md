@@ -642,8 +642,16 @@ wired to the M11 harness ([below](#m11-h723-main-with-the-f411-aux)).
   the crystals its USB DFU accepts, but notes that the bootloader measures the
   crystal against the HSI, so detection can be unreliable at some frequencies.
   If the DFU device does not enumerate, note it in the hardware log.
-- **Flash:** `python tools/bench_fw.py f411` builds, writes
-  `drivelink_f411_app.bin` at `0x08000000`, verifies and starts it. It selects
+- **Flash:** `python tools/bench_fw.py f411` builds, then writes the
+  bootloader of the image's bus (`drivelink_f411_boot_spi.bin` or
+  `drivelink_f411_boot_i2c.bin`) at `0x08000000`, the app
+  `drivelink_f411_app.bin` at `0x0800C000` and the installed-image record it
+  makes from the app at `0x08008000` (since aux_controller 10a, aux_controller/D-25), each
+  verified, then starts the bootloader, which checks the app and starts it.
+  `--no-record` writes an erased record instead, so the bootloader holds
+  (hold reason NoRecord); `--app-only` writes the app alone, leaving the
+  bootloader and record on the board (the bootloader then holds BadImage
+  unless the record still matches). It selects
   the DFU device by serial (`--serial`, else the inventory entry's
   `dfu_serial` or the serial its UID gives) and refuses one that belongs to an
   H723 entry. Before writing it connects and reads the chip's device ID, and
@@ -663,7 +671,8 @@ wired to the M11 harness ([below](#m11-h723-main-with-the-f411-aux)).
   `0x1209:0x000F` (Device Manager shows a new COM port). Opening it prints the
   identity line (version, build ID, UID and `dfu_serial`) and the boot line
   (board, transport, node id, straps, on an I2C image the clock `i2c_hz`,
-  session id, link state), then a
+  session id, link state, then the bootloader's handoff: the reset flags it
+  read, `window`, `requested`, `installed`, `sha_us` and its version), then a
   heartbeat a second and the aux stats lines every 5 s
   ([target README](../aux_controller/targets/stm32f411/README.md#console));
   the PC13 LED blinks once a second. With no main clocking SPI2 the `aux link:`
@@ -1266,6 +1275,38 @@ exchange (the target resets I2C2 after each of its transfers, aux_controller/D-1
 only `requests` with it; `steady` fails if `partial`, `rx_overflow`,
 `rx_overrun`, `bus_release`, `berr`, `arlo`, `ovr` or `start_fallback`
 grow. `bus_release` counts the 20 ms stuck-bus release (aux_controller/D-19).
+
+### M11 F411 bootloader
+
+For aux_controller Phase 10a the F411 starts from its own bootloader
+(sectors 0–1, [target README](../aux_controller/targets/stm32f411/README.md#the-bootloader)),
+one per bus: `boot_spi` in the SPI build folder, `boot_i2c` in the I2C ones.
+`bench_fw.py f411` writes the bootloader, the app and its record (above).
+The wiring and rules are those of the SPI and I2C sections above; flash with
+the aux buses idle. A board that holds in its bootloader blinks its LED but
+enumerates no CDC port; ROM DFU (BOOT0) still reaches it, and a full
+`bench_fw.py f411` restores it.
+
+- **`boot`** (B1, B2) asks for a power cycle and then an NRST press. After
+  each it reads the app's boot line, checks the handoff (power-up: PORRSTF
+  and no window; NRST alone: PINRSTF and the 200 ms window), and waits for
+  `link.aux` to reach cyclic again. A software reset and an IWDG reset are
+  not triggered by the case: the `hang` image (above) shows the IWDG one by
+  hand.
+- **`hold`** (B3) asks for `bench_fw.py f411 --no-record`, waits for
+  `link.aux` to report `program = 1` with `AuxInBootloader` raised, checks
+  the link stays down and ARM is refused, then asks for a full flash and
+  checks the app's HELLO clears it. The events must carry a `BootloaderHold`
+  record with the NoRecord reason (3).
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case boot --out build/hil/10a-spi-boot
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case hold --out build/hil/10a-spi-hold
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case boot --out build/hil/10a-i2c-boot
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case hold --out build/hil/10a-i2c-hold
+```
+
+Both cases need the F411 as the aux and `--main h723`.
 
 ### M11 two aux on one I2C bus
 

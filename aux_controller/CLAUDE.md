@@ -6,7 +6,7 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
 
 - Nothing in the repo may be named `aux` (with or without an extension):
   Windows reserves the name. Use `aux_common`, `aux_controller` and the like.
-- `common/` (and later `bootloader/`) is pure C++20 without compiler
+- `common/` and `bootloader/` are pure C++20 without compiler
   extensions: no IDF, HAL, RTOS or OS headers, logging, clocks, exceptions or
   RTTI. The caller passes time in. No allocation; every call is bounded. Calls
   that only write outputs may run in an interrupt; calls that open or close
@@ -41,3 +41,6 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
   platform and the runtime's STM32 adapters, with the S3 target's real-time
   rules: its pure parts are in
   `include/aux_f411/`, its rules in its [README](targets/stm32f411/README.md).
+  Its app starts from its own bootloader (`boot_spi` or `boot_i2c`, bare
+  metal from SRAM, sectors 0–1) at `0x0800C000`; the bootloader must stay
+  inside its 32 KB (aux_controller/D-25, aux_controller/D-29).

@@ -1,8 +1,16 @@
-# STM32H7 internal flash
+# STM32 internal flash
 
-`InternalFlash` is the H723 loader's `fw_update::AppFlash`: one region of
-whole 128 KB sectors in bank 1 (the app, sectors 1 to 7). `geometry.hpp` is
-pure C++ and holds the sector and flash-word arithmetic, tested in
+Two drivers, one per family (`DRIVELINK_STM32_FAMILY` picks the source):
+
+- **H7**: `InternalFlash` is the H723 loader's `fw_update::AppFlash`: one
+  region of whole 128 KB sectors in bank 1 (the app, sectors 1 to 7).
+  `geometry.hpp` is pure C++ and holds the sector and flash-word arithmetic.
+- **F4**: `f4::F4Flash` is the aux F411 bootloader's
+  `fw_update::SectoredFlash`: one range of sectors of different sizes (its
+  app region, sectors 3 to 7, or its record sector 2), whose erase the
+  caller starts and then polls ([F4](#f4)). `f4_geometry.hpp` is pure C++.
+
+Both geometry headers are tested in
 `firmware/test/native/tests/test_stm32_flash.cpp`. The rest needs the chip.
 
 ## Operations
@@ -63,3 +71,32 @@ before its final XOR. Whole words go through the unit; the last 1 to 3
 bytes continue in software. The first call checks the unit against the
 software CRC on eight fixed bytes and falls back to the software CRC if
 they differ. The CRC clock is switched off after each call.
+
+## F4
+
+`f4_geometry.hpp` holds the STM32F411's sector map (RM0383 Rev 4 Table 4:
+4 x 16 KB, 64 KB, 3 x 128 KB from `0x08000000`), a `Range` of whole sectors,
+the sector of an offset, the sectors an image's size needs, and word
+alignment (x32, Table 6).
+
+| Call | What it does |
+|---|---|
+| `startErase(i)` | Refuses while busy, unlocks `FLASH_CR`, clears the error flags, sets `PSIZE` x32, `SER` and `SNB` = `first + i`, then `STRT`, and returns at once |
+| `pollErase()` | `Busy` while `FLASH_SR.BSY` (reloading the IWDG with `kick_iwdg`); then clears `SER` and `SNB`, locks, flushes the ART caches and reports `Done`, or `Failed` with the error bits in `errorFlags()` once |
+| `program(offset, data)` | Whole words only. Each word must read erased; `PG` with `PSIZE` x32, one 32-bit store, wait for `BSY`, clear `PG`, then read back |
+| `read(offset, out)` | A copy from the memory map (the F4 has no flash ECC to catch) |
+| `hardwareIwdg()` | The option bytes start the IWDG at reset (`FLASH_OPTCR.WDG_SW` clear) |
+
+Sources (RM0383 Rev 4): the unlock keys `0x45670123` then `0xCDEF89AB`
+(§3.5.1, a wrong sequence locks `FLASH_CR` until reset); the sector erase
+and program sequences (§3.5.3, §3.5.4); `PGSERR`, `PGPERR`, `PGAERR`,
+`WRPERR` and `OPERR` clear by writing 1 (§3.8.4); flush the I and D caches
+with them off after an erase (§3.5.4, "Programming and caches"). A read or a
+fetch from the flash while it erases or programs stalls the bus (§3.5), so
+the bootloader runs from SRAM with its vector table there and keeps serving
+the link through an erase. The wait and program loops are `.ramfunc`, and
+the waits give up after 2^28 polls (reported as bit 31 of `errorFlags()`; a
+word that reads back wrong sets bit 30). DS10314 Rev 8 Table 45 gives the
+times: a word 16 µs (100 µs max), a 16, 64 or 128 KB sector 0.25, 0.55 or
+1 s (twice that at most).
+
