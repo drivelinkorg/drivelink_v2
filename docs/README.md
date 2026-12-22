@@ -242,12 +242,9 @@ over all of them.
   configuration files.
 - [host/vdev/README.md](../host/vdev/README.md): the virtual device.
 - [host/gui/README.md](../host/gui/README.md): the desktop GUI.
-- [host/gui/design.md](../host/gui/design.md): the historical GUI design
-  record.
+- [host/gui/design.md](../host/gui/design.md): the GUI design rules.
 - [host/gui/design-figma.md](../host/gui/design-figma.md): the Figma guide
   for agents.
-- [host/gui/design-figma-history.md](../host/gui/design-figma-history.md):
-  Figma design history.
 - [host/gui/modules/imu.i2c/README.md](../host/gui/modules/imu.i2c/README.md):
   the `imu.i2c` calibration panel.
 - [host/gui/resources/SOURCES.md](../host/gui/resources/SOURCES.md):
@@ -256,6 +253,8 @@ over all of them.
   the example bringup package.
 - [host/ros/drivelink_hardware/README.md](../host/ros/drivelink_hardware/README.md):
   the ros2_control plugin.
+- [host/test/README.md](../host/test/README.md): the host test programs and
+  how each group runs.
 - [host/test/bench/README.md](../host/test/bench/README.md): the bench
   library.
 - [host/test/hil/README.md](../host/test/hil/README.md): the HIL pytest
