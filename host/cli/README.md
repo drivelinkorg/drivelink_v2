@@ -342,7 +342,7 @@ configuration.
 Source parameters have `is_source: true` in item JSON.
 
 - Set one with the packed numeric reference described in
-  [Sources](../../docs/protocol/core.md#sources-f4c), then `save` and `reboot`;
+  [Sources](../../docs/protocol/core.md#sources), then `save` and `reboot`;
   `0` disconnects it. For example, `set 115:0:2=1912602880` connects fusion.mock
   instance 0's IMU source to imu.mock instance 0's yaw (type 114, signal 256).
 - Read `<name>.value` and `<name>.age_us` on the consumer like any other item.
@@ -368,7 +368,7 @@ Source parameters have `is_source: true` in item JSON.
 stop on connection errors; supervise with `status` or diagnostics. ARM failures
 include the device result and detail, and `ack-fault` never clears an active
 cause. See
-[Arming and safety](../../docs/protocol/core.md#arming-and-safety-f4b).
+[Arming and safety](../../docs/protocol/core.md#arming-and-safety).
 
 ## Capture
 
@@ -382,11 +382,11 @@ cause. See
   prints `index,time_us,REF...` with time relative to the trigger sample,
   `(index - trigger_index) × period_us × divider`.
 
-See [Capture](../../docs/protocol/core.md#capture-family-6-f7a).
+See [Capture](../../docs/protocol/core.md#capture-family-6).
 
 ## Test signals
 
-See [Test generator](../../docs/protocol/core.md#test-generator-family-7-f7b)
+See [Test generator](../../docs/protocol/core.md#test-generator-family-7)
 for waveforms, target requirements, clamping and hold behavior.
 
 - `testgen-start LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` needs

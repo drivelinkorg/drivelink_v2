@@ -3,16 +3,12 @@
 `drivelink-agent` owns the serial ports of one or more devices on a Linux host
 (the robot's Pi, or WSL on the PC) and lets several clients share each device
 over TCP. This file is the contract between the agent and its clients
-(`libdrivelink`'s agent client, the CLI, the GUI and later the ROS plugin).
-For service configuration and ownership, see the [agent README](../../host/agent/README.md).
+(`libdrivelink`'s agent client, and through it the CLI, the GUI and the ROS
+plugin). For service configuration and ownership, see the
+[agent README](../../host/agent/README.md).
 
-H3a-1 built the connection, access, routing and subscription groups (v1).
-H3a-2 added the control lease, command groups for the lease holder, exclusive
-operations, the clock model with agent time pings, history and the client
-list (v2). H3b-1 added the client kind, so the GUI can tell ROS and other GUIs
-apart (v3). H3b-2 added discovery over mDNS/DNS-SD ("Discovery" below), which
-is outside the TCP protocol and left the version at 3. M4a (v4) adds
-length-prefixed device IDs to the device list, Hello and Online history.
+The version covers the TCP protocol. mDNS/DNS-SD discovery ("Discovery" below)
+is outside it: a change to discovery alone doesn't bump the version.
 
 ## Connection
 
@@ -20,26 +16,33 @@ length-prefixed device IDs to the device list, Hello and Online history.
   default; listening on another address is opt-in in its config.
 - Every frame uses the device framing ([framing.md](framing.md)), with the
   agent's own `MAX_PAYLOAD` of 1024.
-- The client's first frame must be an `agent_command` Hello (below). An
-  `agent_command` with a version byte other than 4 is answered with the version
-  refusal and closed; any other first frame closes the connection without a
-  reply. Bytes that never form a valid frame are discarded, so a client that
-  sends no Hello within the hello timeout (5 s) is closed. Nothing from a
-  device reaches a client before its Hello is accepted.
-- After an accepted Hello the connection is either a **lobby** (the Hello named
-  no device: only `agent_command` is allowed, any other frame closes it) or a
-  **device connection** (it carries that device's frames, rewritten as
-  "Routing" says).
+- The client's first frame must be an `agent_command` Hello (below).
+  - An `agent_command` with a version byte other than 4 is answered with the
+    version refusal and closed; any other first frame closes the connection
+    without a reply.
+  - Bytes that never form a valid frame are discarded, so a client that sends
+    no Hello within the hello timeout (5 s) is closed.
+  - Nothing from a device reaches a client before its Hello is accepted.
+- After an accepted Hello the connection is one of:
+  - a **lobby** (the Hello named no device): only `agent_command` is allowed,
+    any other frame closes it;
+  - a **device connection**: it carries that device's frames, rewritten as
+    "Routing on a device connection" says.
 - On a device connection the agent sends, right after the Hello answer and
   before any device frame: the History event chunks (at least one), then one
   ClockModel event.
 - The agent closes a device connection when the device goes offline or the
   agent shuts down, after sending a Closing event when it can (it waits at
   most 1 s for the event to drain).
-- Limits: 64 accepted connections (128 including those before their Hello);
-  32 forwarded requests in flight per connection (more are answered
-  `Busy/None`, DISARM excepted); a connection that falls 4 MiB behind on its
-  replies is closed, and stream frames for it are dropped beyond 256 KiB.
+
+| Limit | Value | Beyond it |
+|---|---|---|
+| Accepted connections | 64 | Hello answers `NoMemory/Capacity` |
+| Connections including those before their Hello | 128 | the new connection is closed at once |
+| Connections per device | 16 | Hello answers `NoMemory/Capacity` |
+| Forwarded requests in flight per connection | 32, DISARM excepted | answered `Busy/None` (a diag query: result Busy) |
+| Replies a connection is behind on | 4 MiB | the connection is closed |
+| Stream frames queued for a connection | 256 KiB | further stream frames are dropped |
 
 ## Agent messages
 
@@ -161,26 +164,28 @@ lease".
 
 - **LeaseTake (3)** preempts: if another client holds the lease, it is
   revoked and the agent disarms the device and clears the old holder's command
-  groups first. The answer comes once the caller holds the lease: Ok. The
-  holder taking again is answered Ok at once and changes nothing. A Take while
-  a lease is ending (after a release or a disconnect) waits for that end and
-  is then granted; a Take while another client's Take is already waiting is
-  answered `Busy/None`. A handoff takes up to about three of the agent's
-  request timeouts (DISARM, a repeated DISARM, the CLEARs; 9 s by default)
-  when the device does not answer; libdrivelink waits 15 s. A client that
-  gave up waiting may still be granted the lease later (the Lease event says
-  so); closing the connection ends it.
+  groups first. The answer comes once the caller holds the lease: Ok.
+  - The holder taking again is answered Ok at once and changes nothing.
+  - A Take while a lease is ending (after a release or a disconnect) waits for
+    that end and is then granted.
+  - A Take while another client's Take is already waiting is answered
+    `Busy/None`.
+  - A handoff takes up to about three of the agent's request timeouts (DISARM,
+    a repeated DISARM, the CLEARs; 9 s by default) when the device does not
+    answer; libdrivelink waits 15 s.
+  - A client that gave up waiting may still be granted the lease later (the
+    Lease event says so); closing the connection ends it.
 - **LeaseRelease (4)** gives the lease up: Ok at once, then the agent disarms
   and clears as on a revocation. A client that does not hold it is answered
   `InvalidArgument/WrongState`.
 - **Lease event (2)** goes to every connection of the device whenever the
   holder changes: `holder_id`, `holder_name` and `holder_kind` (0, empty
-  and 0: nobody),
-  `previous_id` (0: nobody) and `reason` (`LeaseChange`: Taken 1, Released 2,
-  Disconnected 3). A client whose own id is `previous_id` has lost the lease.
-  During a Take two events are sent when there was a holder: first the
-  revocation (holder 0, reason Taken), then the grant (the new holder,
-  previous 0, reason Taken).
+  and 0: nobody), `previous_id` (0: nobody) and `reason` (`LeaseChange`:
+  Taken 1, Released 2, Disconnected 3).
+  - A client whose own id is `previous_id` has lost the lease.
+  - During a Take two events are sent when there was a holder: first the
+    revocation (holder 0, reason Taken), then the grant (the new holder,
+    previous 0, reason Taken).
 
 ### ClockModel (event 3)
 
@@ -191,8 +196,9 @@ max_rtt_us f64` (69 bytes). Flags: bit 0 `offset_valid`, bit 1 `drift_valid`,
 the others 0. Fields are those of libdrivelink's `ClockModel`
 ([time.md](time.md)); `host_reference_us` is in the agent's monotonic clock and
 `age_us` is the model's age when the agent sent it. Sent after the History on
-connect, and to every connection of the device whenever the agent's model
-changes (after each of its time pings, and invalid after a device Boot).
+connect, and to every connection of the device when the agent's model has
+changed (its time pings change it, and a device Boot makes it invalid); the
+agent checks for a change every 500 ms.
 
 ### History (event 4)
 
@@ -223,10 +229,13 @@ agent's system clock when it recorded the entry.
   DISARM (ordinary requests fill its queue and a DISARM is already in flight)
   does one wait, at most one per connection, and those waiting go out as one
   DISARM when the one in flight completes.
-- **Exclusive operations** need the lease, or a device whose lease nobody
-  holds, with no handoff running, that its last status frame showed not armed
-  (before the first status frame after an open or a Boot the device counts as
-  disarmed: the agent disarmed it on open, and a Boot leaves it disarmed).
+- **Exclusive operations** need either the lease, or a device
+  - whose lease nobody holds,
+  - with no handoff running, and
+  - that its last status frame showed not armed. Before the first status frame
+    after an open or a Boot the device counts as disarmed: the agent disarmed
+    it on open, and a Boot leaves it disarmed.
+
   Otherwise they are answered `Busy/LeaseRequired`.
 
   | Family | Ops |
@@ -238,9 +247,8 @@ agent's system clock when it recorded the entry.
   | Action | RUN |
   | OTA | BEGIN, WRITE, FINISH, ABORT, CONFIRM |
 
-  Any other op of the layout, capture, testgen, action and OTA families
-  (one a later core version adds) needs the lease too, until this table
-  names it open.
+  Any op of the layout, capture, testgen, action and OTA families that neither
+  this table nor the next bullet names needs the lease too.
 
 - **Open to every client:** every read (GET_INFO, describe, param GET and
   GET_PENDING, LIST, capture STATUS and READ, testgen STATUS, OTA STATUS,
@@ -342,14 +350,16 @@ Group ids are device resources; the agent gives each client its own view.
   2 s, without affecting the others. Serial devices default to `"baud": "auto"`,
   trying the last known rate first and then the firmware rates; once open, the
   agent remembers the detected rate as its next hint.
-- On every open, before it accepts clients for that device, the agent reads
-  GET_INFO (a core version other than its own keeps the device offline, with a
-  log line), sends DISARM, and clears every configured subscription and command
-  group, so nothing left by an earlier owner keeps streaming or commanding. If
-  this device was already online before and reconnects with the same `device_id`
-  and `link_trial_ms > 0`, the agent confirms the trial (`LINK_CONFIRM`) before
-  re-exposing the device; a first connect does not auto-confirm (clients may
-  confirm it through the exclusive `LINK_CONFIRM` op).
+- On every open, before it accepts clients for that device, the agent:
+  1. reads GET_INFO (a core version other than its own keeps the device
+     offline, with a log line);
+  2. sends DISARM;
+  3. clears every configured subscription and command group, so nothing left by
+     an earlier owner keeps streaming or commanding.
+- If this device was already online before and reconnects with the same
+  `device_id` and `link_trial_ms > 0`, the agent confirms the trial
+  (`LINK_CONFIRM`) after the DISARM, before re-exposing the device; a first connect does not
+  auto-confirm (clients may confirm it through the exclusive `LINK_CONFIRM` op).
 - When the link fails, the device goes offline: its connections get a Closing
   event (DeviceOffline) and are closed; the lobby shows it offline. History
   records Online and Offline.
@@ -398,12 +408,3 @@ the agent's responder is `host/agent/src/mdns.cpp`.
   default; the GUI: 1 s rounds while the Agent tab is shown, backing off from
   1 s to 60 s). The address to connect to is the answer's source address when
   it is one of the A records, else the first A record.
-
-## Versions
-
-| Date | Change | Agent protocol after it |
-|---|---|---|
-| 2026-11-19 (H3a-1) | First version: Hello, ListDevices, Closing; routing and subscription groups; an interim rule refusing ARM and command groups | v1 |
-| 2026-11-19 (H3a-2) | The lease (LeaseTake, LeaseRelease, Lease event), command groups for the holder, exclusive operations, ClientList, TimePing, ClockModel and History events; the device record gains the holder | v2 |
-| 2026-11-19 (H3b-1) | The client kind (`AgentClientKind`): `client_kind` in Hello, `kind` in ClientList, `holder_kind` in the device record and the Lease event (and so in Lease history entries) | v3 |
-| 2026-11-20 (H3b-2) | Discovery over mDNS/DNS-SD (no change to the TCP protocol) | v3 |

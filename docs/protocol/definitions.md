@@ -50,7 +50,7 @@ channel_ranges:
 
 Rules:
 - A MSG_TYPE value is unique, between `0x01` and `0xFE`, and falls in a class of [framing.md](framing.md). Names are unique and snake_case. The generated constant is `msg::k<PascalName>`.
-- `direction` is `host_to_esp`, `esp_to_host` or `both`.
+- `direction` is `host_to_esp`, `esp_to_host`, `both`, `host_to_agent` or `agent_to_host`. The agent pair never reaches a device ([agent.md](agent.md)).
 - A channel range lies inside the stream class (`0x80–0xBF`) and overlaps no other range.
 - A range holds no MSG_TYPE entries, so every channel in it is usable: `k<symbol>ChannelCount` is `last - first + 1` (31 subscription channels, 32 command channels).
 - `symbol` names the constants `k<symbol>ChannelFirst` and `k<symbol>ChannelCount`.
@@ -60,7 +60,7 @@ The header's `static_assert`s repeat the checks in C++: unique values, each valu
 
 ## Module type files
 
-One file per module type, named `<type>.yaml`. The shape follows the architecture plan:
+One file per module type, named `<type>.yaml`:
 
 ```yaml
 type: controller.cascade_pid
@@ -78,7 +78,7 @@ items:
   - {id: 0x0400, name: old_item, retired: true}
 ```
 
-### Source declarations (F4c)
+### Source declarations
 
 ```yaml
 - {id: 0x0010, kind: source, name: left, type: i32, value_id: 0x0110, age_id: 0x0111}
@@ -88,24 +88,27 @@ This expands to a u32 param `left` (`reboot_required`, `Source` flag 0x80,
 persisted), an i32 signal `left.value`, and a u32 microsecond
 signal `left.age_us`. The param defaults to zero (disconnected). The target
 is encoded as `type << 24 | instance << 16 | item_id`; it must name a signal
-or input of the declared value type. See [core.md](core.md#sources-f4c).
+or input of the declared value type. See [core.md](core.md#sources).
 
-Required keys: `id`, `kind`, `name`, `type`, `value_id`, `age_id`.
-Optional keys: `description`, `unit` (on the value signal), and `values`
-(required for enum value types). Source params always persist: their targets
-take effect only after SAVE/reboot. A `persist` override is rejected.
-All scalar and enum value types are supported. Source flags and signal names
-are generated and cannot be overridden. Every expanded id, name and C++
-constant participates in the normal collision checks, including retired ids.
-The suffixes are always `.value` and `.age_us`. Sources are not allowed on
-system, loop, actuator or controller types. Adding one to an actuator or
-controller requires a user decision on safety.
+- Required keys: `id`, `kind`, `name`, `type`, `value_id`, `age_id`.
+- Optional keys: `description`, `unit` (on the value signal), and `values`
+  (required for enum value types).
+- All scalar and enum value types are supported.
+- Source params always persist: their targets take effect only after
+  SAVE/reboot. A `persist` override is rejected.
+- Source flags and signal names are generated and cannot be overridden. The
+  suffixes are always `.value` and `.age_us`.
+- Every expanded id, name and C++ constant participates in the normal collision
+  checks, including retired ids.
+- Sources are not allowed on system, loop, actuator or controller types. Adding
+  one to an actuator or controller requires a user decision on safety.
 
 ### Type
 
 - `type`: snake_case segments joined by dots. The file must be named `<type>.yaml`.
 - `type_id`: `0x01–0xFE`, unique across types. `0x00` is the system.
 - `realtime`: `required`, `forbidden` or `any` (see "Loop requirements" below).
+  Any other key, such as `loops`, is rejected.
 - `emergency_stop` (optional, default `false`): `true` puts the type's
   instances on the core's emergency-stop list, so the watchdog, loop-stall and
   Shutdown paths call their `emergencyStop()`. Every `actuator.*` type is on it
@@ -134,8 +137,9 @@ A retired item has only `id`, `name` and `retired: true`. It keeps its id in the
 | `ref` | u32 param with `reboot_required` | target category such as `actuator`, or an exact dotted type name such as `bus.i2c` |
 | `ref_order` | a `ref` param | `before` (default): the referenced instance ticks before this one. `after`: it ticks after this one (`ItemFlag::RefTicksAfter`) |
 | `gpio` | u8 param with `reboot_required` | `true` marks a pin (`ItemFlag::Gpio`). It takes no `min`, `max` or `default`: the default is `0xFF`, no pin |
-| `function` | `gpio` param (required) | the pin function it needs, a `hwcaps::PinFunction` name: `gpio_in`, `gpio_out`, `gpio_open_drain`, `motor_pwm`, `servo_pwm`, `encoder_a`, `encoder_b`, `i2c_sda`, `i2c_scl`, `spi_sclk`, `spi_mosi`, `spi_miso`, `spi_nss`, `spi_cs`, `uart_tx`, `uart_rx` |
-| `group` | `gpio` param with a peripheral function (not `gpio_*`) | a snake_case name; the pins of one group (two or more, each function once except `spi_cs`, all of one peripheral: encoder, I2C, SPI, UART, motor PWM or servo PWM) share one peripheral unit, such as an encoder's A and B |
+| `aux_pin` | u8 param with `reboot_required`, not `gpio` | `true` marks a pin of the aux the type's `node` names. It takes the same pin annotations and the same `0xFF` default as `gpio`, without the `Gpio` flag. One type cannot mix aux and local pins, and aux pins need a `node` param with `ref: link` |
+| `function` | `gpio` or `aux_pin` param (required) | the pin function it needs, a `hwcaps::PinFunction` name: `gpio_in`, `gpio_out`, `gpio_open_drain`, `motor_pwm`, `servo_pwm`, `encoder_a`, `encoder_b`, `i2c_sda`, `i2c_scl`, `spi_sclk`, `spi_mosi`, `spi_miso`, `spi_nss`, `spi_cs`, `uart_tx`, `uart_rx` |
+| `group` | `gpio` or `aux_pin` param with a peripheral function (not `gpio_*`) | a snake_case name; the pins of one group (two or more, each function once except `spi_cs`, all of one peripheral: encoder, I2C, SPI, UART, motor PWM or servo PWM) share one peripheral unit, such as an encoder's A and B |
 | `frequency` | u16 or u32 param with `reboot_required`, at most one per type | `true` marks the param that sets the type's PWM frequency; the type needs a `motor_pwm` or `servo_pwm` pin |
 | `unit_of` | u8 param with `reboot_required`, not `gpio` | the group, or the ungrouped peripheral pin, whose peripheral unit this param names (`ItemFlag::HwUnit` 0x0200). It takes no `min`, `max` or `default`: the default is `0xFF`, no unit. Every group and every ungrouped peripheral pin (not `gpio_*`) needs exactly one |
 | `sub_unit_of` | as `unit_of` | a `motor_pwm` or `servo_pwm` pin that has a unit: this param names the frequency timer serving it where the board's MCU has one (the S3's LEDC timer, multi_controller/D-70), and stays `0xFF` elsewhere |
@@ -170,13 +174,13 @@ items:
 ```
 
 - `type` is `system` and `type_id` is `0x00` (the registry's `system_type_id`). No module type may be named `system`.
-- There is no `loops` key: the system type runs in no loop. The core applies its params on the config task (a loop rate change restarts that loop's timer), so `TypeDesc::loops` is 0.
+- There is no `realtime` or `loops` key: the system type runs in no loop. The core applies its params on the config task (a loop rate change restarts that loop's timer), so `TypeDesc::loops` is 0.
 - Items are params and signals only. Inputs and actions are rejected.
-- A param may be `reboot_required`: it is staged with the layout and takes effect after SAVE and a reboot (see [core.md](core.md#pending-system-settings-v11)). The core binds no storage for it; `CoreConfig::configure_system` takes its value at boot.
+- A param may be `reboot_required`: it is staged with the layout and takes effect after SAVE and a reboot (see [core.md](core.md#pending-system-settings)). The core binds no storage for it; `CoreConfig::configure_system` takes its value at boot.
 - A `reboot_required` param must persist, so it takes neither `persist: false` nor `read_only`: otherwise SAVE would not write the staged value and the reboot would lose it.
 - `gpio` and `ref` are rejected. Layout validation checks pins and references of layout entries only, and the system is not one.
 
-Everything else follows the module type rules above: ids, names, value types, limits, flags. The file is optional for the generator (its test fixtures can leave it out); the firmware needs it. The items are listed in [types/system.md](types/system.md). It holds only the items in use. Every `limits.*` and `diag.*` setting lives here alone: no Kconfig option repeats its default or range.
+Everything else follows the module type rules above: ids, names, value types, limits, flags. The file is optional for the generator (its test fixtures can leave it out); the firmware needs it. The items are listed in [types/system.md](types/system.md). It holds the items in use and the ids of retired ones. Every `limits.*` and `diag.*` setting lives here alone: no Kconfig option repeats its default or range.
 
 ## The descriptor format
 
@@ -213,32 +217,41 @@ loop, exactly as in Describe. Each entry contributes its ID byte, generated
 type hash (LE u32) and an override flag byte. A live descriptor override
 also contributes its advertised fields and enum values.
 
-`GET_INFO` (F3b) reports the hash, so the host can tell that the firmware's definitions changed.
+`GET_INFO` reports the hash, so the host can tell that the firmware's definitions changed.
 
-## F3b wire metadata
+## Wire enums
 
 `registry.yaml` also defines `wire_enums`: PascalCase enum names mapping
 PascalCase entries to unique integers 0..254. These are generated into
-registry.hpp and included in the descriptor hash. Diagnostic codes carry
-optional boolean blocks_arm/disarms (default false) and generated names.
-Module diagnostic sources referenced by codes are resolved from the module
-YAML namespace and type_id; reserved and retired sources remain explicit.
+`registry.hpp` and included in the descriptor hash.
+
+## diag_codes.yaml
+
+- `kind` is `record`, `counter` or `latched`.
+  - `latched` is an argument-free active condition for DIAG_RAISE, cleared on
+    recovery. Its generated `clears` metadata is true.
+  - `clears: true` marks a `record` code that the firmware clears on recovery; a
+    `counter` cannot clear.
+  - `arg0`/`arg1` are forbidden on `latched` and `counter` codes, and required
+    on `record` codes (`unused` where there is none).
+- `blocks_arm` and `disarms` are optional boolean code metadata (default
+  false); their runtime behavior is specified in [diag.md](diag.md). Codes also
+  carry generated names.
+- Module diagnostic sources referenced by codes are resolved from the module
+  YAML namespace and `type_id`; reserved and retired sources remain explicit.
+
+## Descriptor size
 
 The generator checks complete core descriptor response sizes, including
 headers/page metadata and UTF-8 byte lengths, against 1024 bytes. It emits
-kDescriptorMinPayload (at least 128); an IDF static assertion rejects a smaller
+`kDescriptorMinPayload` (at least 128); an IDF static assertion rejects a smaller
 build cap. Descriptor strings and records are never silently shortened.
 
-## Loop requirements (F3d)
+## Loop requirements
 
-Module types declare `realtime: required | forbidden | any`; the old `loops`
-key is rejected. Generated loop-mask bits remain 0x01 (real-time) and 0x02
-(other loops). `loop.yaml` is a built-in type reserved by loop_type_id; it omits
-realtime because its instances run in no loop. Its settings and signals are
-ordinary discovered items. The factory layout assigns per-instance defaults.
+Module types declare `realtime: required | forbidden | any`. Generated
+loop-mask bits are 0x01 (real-time) and 0x02 (other loops).
 
-
-F4b diagnostic definitions also accept `kind: latched`: an argument-free
-active condition for DIAG_RAISE, cleared on recovery. Its generated `clears`
-metadata is true. `arg0`/`arg1` are forbidden. `blocks_arm` and `disarms` are
-boolean code metadata; their runtime behavior is specified in [diag.md](diag.md).
+`loop.yaml` is a built-in type reserved by `loop_type_id`; it omits `realtime`
+because its instances run in no loop. Its settings and signals are ordinary
+discovered items. The factory layout assigns per-instance defaults.
