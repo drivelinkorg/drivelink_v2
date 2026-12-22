@@ -196,6 +196,21 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Communication',
+          items: [
+            { label: 'The layers of the wire', slug: 'handbook/communication/wire-layers' },
+            { label: 'Self-description', slug: 'handbook/communication/self-description' },
+            { label: 'Requests and replies', slug: 'handbook/communication/core-operations' },
+            { label: 'Live data', slug: 'handbook/communication/live-data' },
+            { label: 'Relating two clocks', slug: 'handbook/communication/time-sync' },
+            { label: 'The aux link', slug: 'handbook/communication/aux-link' },
+            { label: 'The agent protocol', slug: 'handbook/communication/agent-protocol' },
+            { label: 'Firmware update messages', slug: 'handbook/communication/ota-protocol' },
+            { label: 'Aux controller updates', slug: 'handbook/communication/aux-updates' },
+            { label: 'Protocol reference', slug: 'handbook/communication/protocol-reference' },
+          ],
+        },
+        {
           label: 'Configuration',
           items: [{ label: 'Settings reference', slug: 'handbook/configuration/settings' }],
         },
