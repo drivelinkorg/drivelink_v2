@@ -183,7 +183,17 @@ export default defineConfig({
         },
         {
           label: 'Platforms',
-          items: [{ label: 'Platform comparison', slug: 'handbook/platforms/comparison' }],
+          items: [
+            { label: 'Platform comparison', slug: 'handbook/platforms/comparison' },
+            { label: 'Hardware layers', slug: 'handbook/platforms/hardware-layers' },
+            { label: 'ESP32-S3', slug: 'handbook/platforms/esp32s3' },
+            { label: 'STM32H723', slug: 'handbook/platforms/stm32h723' },
+            { label: 'Virtual device', slug: 'handbook/platforms/virtual-device' },
+            { label: 'Aux controller', slug: 'handbook/platforms/aux-controller', badge: { text: 'Incomplete', variant: 'caution' } },
+            { label: 'Pins and units', slug: 'handbook/platforms/pins' },
+            { label: 'Images and memory', slug: 'handbook/platforms/images-and-memory' },
+            { label: 'Third-party libraries', slug: 'handbook/platforms/vendor-libraries' },
+          ],
         },
         {
           label: 'Configuration',

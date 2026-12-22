@@ -39,7 +39,7 @@ flowchart TB
   safe -->|EXIT_SAFE_MODE| again[Counter = 0, reboot]
 ```
 
-This decision comes before the firmware reads the saved configuration. The whole order is in [Startup](/drivelink_v2/handbook/firmware/startup/). A setting that crashes the start therefore can't prevent the count.
+This decision comes before the firmware reads the saved configuration. The whole order is in [Start-up](/drivelink_v2/handbook/firmware/startup/). A setting that crashes the start therefore can't prevent the count.
 
 ## How it works
 
@@ -115,9 +115,9 @@ A loop gets four of its periods, but at least 1 s. When a part misses its limit,
 | Counter kept in | RTC memory | SRAM4 |
 | Hardware watchdog | Task Watchdog, fed by each real-time loop | Independent watchdog, fed by the supervisor |
 
-The virtual device follows the same rule. It counts a process that ended without an orderly exit as a crash, and keeps the counter in its state folder.
+The [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) follows the same rule. It counts a process that ended without an orderly exit as a crash, and keeps the counter in its state folder.
 
-The STM32H723 has one more line of defence. Its *loader*, the small program that starts the firmware, counts the starts that crash before start-up has finished. After the third one in a row it doesn't start the firmware again. It waits with the LED blinking the code of the crash, until the reset button starts a new try or the key K1 leads to a new flash. For such early crashes this comes first, and the firmware never gets to safe mode. Start-up counts as finished when the core, the host link, the diagnostics and every loop have done some work.
+The [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/) has one more line of defence. Its *loader*, the small program that starts the firmware, counts the starts that crash before start-up has finished. After the third one in a row it doesn't start the firmware again. It waits with the LED blinking the code of the crash, until the reset button starts a new try or the key K1 leads to a new flash. For such early crashes this comes first, and the firmware never gets to safe mode. Start-up counts as finished when the core, the host link, the diagnostics and every loop have done some work.
 
 On the same board, an overflow of the main stack locks up the processor without a crash record. The watchdog then resets it.
 
@@ -132,6 +132,6 @@ On the same board, an overflow of the main stack locks up the processor without 
 
 - [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
 - [Diagnostics](/drivelink_v2/handbook/safety/diagnostics/)
-- [Startup](/drivelink_v2/handbook/firmware/startup/)
+- [Start-up](/drivelink_v2/handbook/firmware/startup/)
 - [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
 - In the Guide: [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/)

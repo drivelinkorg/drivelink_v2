@@ -126,7 +126,7 @@ These are the edges of the model. Plan for them outside the firmware.
 - **A rejected frame doesn't feed the watchdog.** One wrong value makes the whole frame invalid.
 - **A slow loop isn't a stalled loop.** A run that takes longer than its period is counted as `core.LoopOverBudget` and nothing more, as long as the heartbeat keeps moving within the limit above.
 - **A servo can stay powered while disarmed.** With `disarm_mode` set to `hold_park` it gets pulses for its park position while disarmed and after an emergency stop, unless it has a driver fault or an invalid setting.
-- **An aux controller needs its messages.** The stop bit travels in a message that the loop sends. If that loop has stalled, no message leaves, and the aux controller stops its motors when its own watchdog runs out.
+- **An [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) needs its messages.** The stop bit travels in a message that the loop sends. If that loop has stalled, no message leaves, and the aux controller stops its motors when its own watchdog runs out.
 - **An IMU that stops answering doesn't disarm.** Once the module has started, its own read failures and stalls are warnings, and they don't block arming either. A program that depends on it has to check that its values are fresh.
 - **Signals are not proof.** `applied_duty` and `forced` tell what the module did with its output. They don't measure the motor.
 - **A stop can fail.** If the driver reports that it couldn't force the output, the motor module reports `DriverFault`, which latches a fault, and the monitor tries again at each pass.
@@ -142,7 +142,7 @@ These are the edges of the model. Plan for them outside the firmware.
 
 On USB, a bus reset, a suspend, an unplug and an overflow of the driver's event queue all count as a loss. The device first closes the connection, so that commands still in a queue have no effect, and then disarms. Each loss that stopped an armed device leaves one `core.UsbLinkLost` record.
 
-[Safe mode](/drivelink_v2/handbook/safety/safe-mode/) describes both hardware watchdogs. The virtual device runs the same core and monitor with simulated outputs.
+[Safe mode](/drivelink_v2/handbook/safety/safe-mode/) describes both hardware watchdogs. The [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) runs the same core and monitor with simulated outputs.
 
 ## Decisions
 

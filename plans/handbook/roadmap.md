@@ -484,6 +484,8 @@ session, D-12).
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7c.md](phase-e7c.md).
+
 ---
 
 ## E7d — Handbook: communication (guide)
