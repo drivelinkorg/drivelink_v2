@@ -88,7 +88,7 @@ Saving has no settings of its own. These three show the ways a saved setting tak
 | SAVE while armed | Refuses it. A flash write can stall the whole processor, and with it the control loops. |
 | SAVE during a firmware update | Refuses it until the update ends. |
 | A flash write fails during SAVE | Answers with a fault, reports `core.NvsWriteFailed` and keeps the previous configuration. |
-| Power fails during SAVE | Starts with the previous configuration. |
+| Power fails during SAVE | Starts with the previous configuration, or with the new one if the save had just been completed. |
 | No complete configuration is left | Starts with the factory layout and reports `core.ConfigLoadFailed`. |
 | Flash is blank | Starts with the factory layout. This is normal and not reported. |
 | A saved configuration makes the device crash at boot | Enters safe mode after repeated crashes, with the saved configuration still there to edit. |
@@ -111,6 +111,7 @@ The core uses the same code and format everywhere. Only the store below it diffe
 
 ## Related pages
 
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
 - [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/)
 - [Settings reference](/drivelink_v2/handbook/configuration/settings/)
 - In the Guide: [Saving and reverting](/drivelink_v2/concepts/saving/)

@@ -1,0 +1,82 @@
+---
+title: Limits and measurements
+description: How fast a DriveLink device runs, how much it can hold, and which of these numbers are enforced and which were measured.
+kind: reference
+sources:
+  - firmware/components/core/include/core/loop.hpp
+  - firmware/components/core/include/core/param_service.hpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/src/ram_estimate.cpp
+  - firmware/platforms/stm32/core_os/include/stm32_core_os/timer_queue.hpp
+  - firmware/platforms/esp_idf/uart_comm/Kconfig
+  - firmware/targets/stm32h723/README.md
+  - firmware/targets/stm32h723/memory_map.json
+  - protocol/include/drivelink/protocol/framing.hpp
+  - protocol/defs/loop.yaml
+  - plans/hardware-log.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+These tables list the numbers that decide how fast a device reacts and how much it can hold.
+
+## How to read the tables
+
+- **Enforced** means that the firmware or its build checks the number. Asking for more is refused, or the build fails.
+- **Measured** means that the number was recorded on a real board. It describes that test, and your layout may give another result.
+- **Design** means that the number follows from how the firmware is built. Nothing checks it while the device runs.
+
+There are no measurements of how evenly the loops tick or how long a command takes from the host to a motor, so this page gives none. To see how your own layout does, read the loop statistics: the last and the longest run time, and the number of overruns.
+
+## Time
+
+| What | Value | Kind | Platform |
+| --- | --- | --- | --- |
+| Fastest loop | 2000 Hz | Enforced | all |
+| Shortest period of the timer that wakes a loop | 500 µs | Enforced | STM32H723 |
+| Longest wait for a loop to take a settings change | 3 periods + 5 ms | Enforced | all |
+| A loop counts as stalled after | 3 periods + 5 ms | Enforced | all |
+| Safety monitor runs every | 10 ms | Design | all |
+| Configuration task runs every | 1 ms | Design | ESP32-S3, STM32H723 |
+| Hardware watchdog task runs every | 100 ms | Design | STM32H723 |
+| Longest silence of a watched loop | the longer of 1 s and 4 periods | Enforced | STM32H723 |
+| Every important task has worked after the start within | 2 s | Enforced | STM32H723 |
+
+A loop at 1000 Hz therefore has 1 ms for all of its modules, and a settings change reaches it within 8 ms or not at all.
+
+## Capacity
+
+| What | Value | Kind | Platform |
+| --- | --- | --- | --- |
+| Settings in one change | 64 | Enforced | all |
+| Largest content of one message | 1024 B | Enforced | all |
+| Configuration requests that can wait | 8 | Enforced | ESP32-S3, STM32H723 |
+| Captures at the same time | 1 | Enforced | all |
+| Test signals at the same time | 1 per loop | Enforced | all |
+| Timers for loops and other periodic work | 32 | Enforced | STM32H723 |
+| Largest firmware | 1984 KB | Enforced | ESP32-S3 |
+| Largest firmware | 896 KB | Enforced | STM32H723 |
+
+These limits can be changed, and they take effect at the next boot:
+
+<SettingsTable names={['limits.loops', 'limits.instances', 'limits.sub_groups', 'limits.cmd_groups', 'limits.group_entries', 'limits.link_values', 'limits.capture_refs', 'limits.capture_kb']} />
+
+## Memory
+
+| What | Value | Kind | Platform |
+| --- | --- | --- | --- |
+| Memory kept free when a larger layout is checked | 24 KB | Enforced | all |
+| One command group or subscription | about 4 KB | Measured | ESP32-S3 |
+| One loop, without its stack | about 4.5 KB | Measured | ESP32-S3 |
+| Smallest free stack of any task in the hardware tests | 1488 B | Measured | ESP32-S3 |
+| Smallest free stack of any task in the hardware tests | 1872 B | Measured | STM32H723 |
+
+The stack numbers are the lowest ones recorded over many runs of the hardware tests. Those tests run on boards without a motor and use mostly simulated modules, so a layout with real motors and sensors can leave less.
+
+## Related pages
+
+- [Tasks and the loop tick](/drivelink_v2/handbook/firmware/execution-model/)
+- [Memory](/drivelink_v2/handbook/firmware/memory/)
+- [Platform comparison](/drivelink_v2/handbook/platforms/comparison/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/)
