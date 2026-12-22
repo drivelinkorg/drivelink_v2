@@ -85,7 +85,7 @@ RamFlash::EraseState RamFlash::pollErase()
 
 // The F411's first app sectors, and its record sector.
 SimAuxProgram::SimAuxProgram(uint8_t mcu_kind, uint16_t board_id, std::string_view image, std::string_view version)
-    : m_config{mcu_kind, board_id}, m_boot({16384, 16384}),
+    : m_config{mcu_kind, board_id}, m_boot({kSimRomChip.bytes / 2U, kSimRomChip.bytes / 2U}),
       m_rom(m_boot, kSimRomChip.flash_base, kSimRomChip.product_id), m_app({16384, 65536, 131072}),
       m_records({16384}), m_app_handler(*this)
 {

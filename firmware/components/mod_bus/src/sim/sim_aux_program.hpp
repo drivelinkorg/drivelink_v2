@@ -15,6 +15,7 @@
 
 #include "drivelink/aux_bootloader/updater.hpp"
 #include "drivelink/aux_common/program_handler.hpp"
+#include "drivelink/hwcaps/board.hpp"
 #include "drivelink/protocol/app_descriptor.hpp"
 #include "fw_update/flash.hpp"
 #include "mod_bus/rom_access.hpp"
@@ -48,8 +49,9 @@ private:
     int m_erase_polls = 0;
 };
 
-/// The chip bus.sim's auxes recover as: the F411.
-inline constexpr RomChip kSimRomChip{.product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 32768};
+/// The chip bus.sim's auxes recover as: the F411, with a bootloader small
+/// enough for vdev's slow ticks. Its images name the simulated board's MCU.
+inline constexpr RomChip kSimRomChip{.mcu_kind = static_cast<uint8_t>(drivelink::hwcaps::McuKind::Esp32s3), .product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 4096};
 
 /// Which program the simulated aux runs, and when it resets into the other.
 class SimAuxProgram final : public drivelink::aux_common::BootloaderEntry, public drivelink::aux_bootloader::BootActions {

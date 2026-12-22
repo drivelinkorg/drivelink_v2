@@ -36,7 +36,8 @@ std::optional<mod_bus::RomChip> romChip(uint8_t mcu_kind)
     if (mcu_kind != static_cast<uint8_t>(drivelink::hwcaps::McuKind::Stm32f411)) {
         return std::nullopt;
     }
-    return mod_bus::RomChip{.product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 32U * 1024U};
+    return mod_bus::RomChip{.mcu_kind = mcu_kind, .product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2,
+                            .bytes = 32U * 1024U};
 }
 
 void RomDriver::start(core::AuxUpdateJob &job, mod_bus::RomAccess &rom, bool spi, const mod_bus::RomChip &chip,

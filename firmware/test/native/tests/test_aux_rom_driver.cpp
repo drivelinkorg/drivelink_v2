@@ -27,9 +27,10 @@ namespace {
 
 constexpr uint8_t kNode = 3;
 constexpr uint8_t kOther = 4;
-constexpr mod_bus::RomChip kChip{.product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 32768};
+constexpr mod_bus::RomChip kChip{
+    .mcu_kind = 2, .product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 32768};
 /// The same with short sectors, for the sweeps over every moment of a recovery.
-constexpr mod_bus::RomChip kSmallChip{.product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 1024};
+constexpr mod_bus::RomChip kSmallChip{.mcu_kind = 2, .product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 1024};
 
 /// A bus with the ROM behind it, the target's NRST and BOOT0, and a host that
 /// feeds one image.

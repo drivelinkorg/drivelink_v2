@@ -216,7 +216,7 @@ register it: adding one on a device fails with `NoFactory`.
 - **Its ROM bootloader.** BOOT0 is always wired. A node's NRST (`nrst`, any pin)
   resets its aux, and with BOOT0 high the aux runs a simulated F411 ROM
   bootloader (`src/sim/sim_stm32_rom.cpp`: Get ID, Read, Write and Erase Memory
-  in ST's SPI and I2C framing) over its bootloader sectors. Its bootloader
+  in ST's SPI and I2C framing) over its bootloader's two sectors of 2 KB. Its bootloader
   images are `sim_boot_spi` and `sim_boot_i2c`. They are never executed: with
   the sectors erased the aux doesn't start, with anything in them it does.
 - **Replies.** Like a real aux, it answers with the reply it prepared before

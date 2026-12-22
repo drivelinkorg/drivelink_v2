@@ -112,7 +112,6 @@ public:
             ctx.fail(kStageNodeId, -1);
             return false;
         }
-        m_bus = bus;
         m_rom = bus->romAccess();
         if (m_rom != nullptr) {
             m_rom->join(m_node_id, false); // it can't be held in reset yet, nor when its line fails below
@@ -213,10 +212,9 @@ private:
     /// The chip a recovery with an image for `mcu_kind` writes.
     std::optional<mod_bus::RomChip> chipFor(uint8_t mcu_kind) const
     {
-        const auto *board = m_bus->simulatedBoard();
-        const auto *chip = m_rom != nullptr ? m_rom->simulatedChip() : nullptr;
-        if (board != nullptr && chip != nullptr) {
-            return mcu_kind == static_cast<uint8_t>(board->mcu->kind) ? std::optional(*chip) : std::nullopt;
+        const auto *simulated = m_rom != nullptr ? m_rom->simulatedChip() : nullptr;
+        if (simulated != nullptr) {
+            return mcu_kind == simulated->mcu_kind ? std::optional(*simulated) : std::nullopt;
         }
         return romChip(mcu_kind);
     }
@@ -370,8 +368,7 @@ private:
     std::atomic<core::AuxUpdateJob *> m_update{nullptr}; ///< a new update, for the next tick
     uint8_t m_instance = 255;
     std::unique_ptr<hw::ResetLine> m_reset;
-    mod_bus::Bus *m_bus = nullptr;       ///< set at start
-    mod_bus::RomAccess *m_rom = nullptr; ///< the same; null when the bus can't recover an aux
+    mod_bus::RomAccess *m_rom = nullptr; ///< set at start; null when the bus can't recover an aux
     bool m_held = false;                 ///< its aux is held in reset for another's recovery
     std::unique_ptr<AuxLinkEngine> m_engine;
     /// False once destroyed: the aux backends check it (Node::lifetime()).

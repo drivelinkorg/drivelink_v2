@@ -615,12 +615,12 @@ TEST_CASE("AuxUpdate: RECOVER's image and wiring refusals")
         CHECK(f.begin(beginOf(simImage(3000)), kRecover).detail == Detail::AuxUpdateImage); // an app
         CHECK(f.begin(beginOf(f.bootImage())).detail == Detail::AuxUpdateImage);            // BEGIN takes no bootloader
         CHECK(f.begin(beginOf(simImage(3000, "0.7.1", "sim_boot_i2c")), kRecover).detail == Detail::AuxUpdateImage);
-        CHECK(f.begin(beginOf(f.bootImage(32769)), kRecover).detail == Detail::AuxUpdateImage); // larger than its sectors
+        CHECK(f.begin(beginOf(f.bootImage(4097)), kRecover).detail == Detail::AuxUpdateImage); // larger than its sectors
         auto b = beginOf(f.bootImage());
         b.target.mcu_kind = 9; // no known ROM
         CHECK(f.begin(b, kRecover).detail == Detail::AuxUpdateImage);
         CHECK_FALSE(f.c.auxUpdate().active());
-        CHECK(f.begin(beginOf(f.bootImage(32768)), kRecover).ok());
+        CHECK(f.begin(beginOf(f.bootImage(4096)), kRecover).ok());
     }
     {
         RecoveryFixture f(false, defs::kNoGpio);
