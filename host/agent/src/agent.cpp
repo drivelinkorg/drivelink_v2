@@ -218,6 +218,10 @@ struct Device
     void touchLiveness();
     void watchReboot();
     void cleanDirty();
+    // Sends a CLEAR for every Dirty slot of `kind` without one in flight and
+    // returns how many went out. `done` runs as each completes, answered or
+    // not and also after a Boot, while the link is the same.
+    unsigned clearDirty(Kind kind, std::function<void()> done = {});
     void scheduleMaintenance();
     // Forwarding: completions run on the agent thread.
     // false: refused locally (answered Busy) without reaching the device.
@@ -938,24 +942,37 @@ void Device::cleanDirty()
     {
         // An ending lease clears command slots itself, after its DISARM.
         if (kind == Kind::Cmd && end.ending()) { continue; }
-        const auto op = kind == Kind::Sub ? defs::GroupOp::SubClear : defs::GroupOp::CmdClear;
-        auto &in_flight = clearing[static_cast<size_t>(kind)];
-        for (auto slot : groups.dirty(kind))
-        {
-            if (in_flight.contains(slot)) { continue; }
-            in_flight.insert(slot);
-            try
-            {
-                session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(op), Bytes{slot},
-                    [this, slot, kind, gen = map_generation](std::expected<Reply, Error> reply) {
-                        if (gen != map_generation) { return; }
-                        clearing[static_cast<size_t>(kind)].erase(slot);
-                        if (reply && accepted(reply->result)) { groups.cleaned(slot, kind); }
-                    });
-            }
-            catch (const Error &) { in_flight.erase(slot); }
-        }
+        clearDirty(kind);
     }
+}
+
+unsigned Device::clearDirty(Kind kind, std::function<void()> done)
+{
+    const auto op = kind == Kind::Sub ? defs::GroupOp::SubClear : defs::GroupOp::CmdClear;
+    auto &in_flight = clearing[static_cast<size_t>(kind)];
+    unsigned sent = 0;
+    for (auto slot : groups.dirty(kind))
+    {
+        if (in_flight.contains(slot)) { continue; }
+        in_flight.insert(slot);
+        try
+        {
+            session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(op), Bytes{slot},
+                [this, slot, kind, done, gen = map_generation, link_id = link](std::expected<Reply, Error> reply) {
+                    if (link != link_id) { return; }
+                    if (gen == map_generation)
+                    {
+                        clearing[static_cast<size_t>(kind)].erase(slot);
+                        // A failed CLEAR leaves the slot Dirty: maintenance retries it.
+                        if (reply && accepted(reply->result)) { groups.cleaned(slot, kind); }
+                    }
+                    if (done) { done(); }
+                });
+            ++sent;
+        }
+        catch (const Error &) { in_flight.erase(slot); }
+    }
+    return sent;
 }
 
 bool Device::commandSlotsLeft() const
@@ -1211,34 +1228,12 @@ void Device::advanceEnd()
     {
         // CLEAR every Dirty command slot; one already being cleared (a CLEAR
         // from before this end) is waited for by ARM, not by the grant.
-        const auto serial = lease_serial;
-        unsigned sent = 0;
-        auto &in_flight = clearing[static_cast<size_t>(Kind::Cmd)];
-        for (auto slot : groups.dirty(Kind::Cmd))
-        {
-            if (in_flight.contains(slot)) { continue; }
-            in_flight.insert(slot);
-            try
-            {
-                session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(defs::GroupOp::CmdClear), Bytes{slot},
-                    [this, slot, serial, gen = map_generation, link_id = link](std::expected<Reply, Error> reply) {
-                        if (link != link_id) { return; }
-                        if (gen == map_generation)
-                        {
-                            clearing[static_cast<size_t>(Kind::Cmd)].erase(slot);
-                            if (reply && accepted(reply->result)) { groups.cleaned(slot, Kind::Cmd); }
-                        }
-                        // A failed CLEAR leaves the slot Dirty: maintenance retries
-                        // it and ARM waits for it. The handoff goes on.
-                        if (serial != lease_serial) { return; }
-                        end.clearDone();
-                        advanceEnd();
-                    });
-                ++sent;
-            }
-            catch (const Error &) { in_flight.erase(slot); }
-        }
-        end.clearsStarted(sent);
+        // A failed CLEAR does not stop the handoff: ARM waits for its slot too.
+        end.clearsStarted(clearDirty(Kind::Cmd, [this, serial = lease_serial] {
+            if (serial != lease_serial) { return; }
+            end.clearDone();
+            advanceEnd();
+        }));
     }
     if (end.readyToFinish())
     {
