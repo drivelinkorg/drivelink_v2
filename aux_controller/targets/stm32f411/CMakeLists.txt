@@ -328,6 +328,7 @@ target_compile_definitions(${_f411_boot} PRIVATE
     DRIVELINK_F411_RECORD_FIRST_SECTOR=${MM_FLASH_RECORD_FIRST_SECTOR}U
     DRIVELINK_F411_RECORD_SECTORS=${MM_FLASH_RECORD_SECTORS}U
 )
-target_compile_options(${_f411_boot} PRIVATE -Wall -Wextra -Werror)
+math(EXPR _f411_boot_stack_limit "${MM_BOOT_STACK_BYTES} - 4096")
+target_compile_options(${_f411_boot} PRIVATE -Wall -Wextra -Werror "-Wstack-usage=${_f411_boot_stack_limit}")
 drivelink_stm32_finalize_elf(${_f411_boot}
     LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/linker/boot.ld" LINK_DIR "${_gen_dir}" LINK_DEPENDS "${_gen_ld}")

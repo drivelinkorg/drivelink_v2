@@ -93,9 +93,9 @@ static_assert(kIwdgSetting.has_value());
 
 constexpr uint32_t kTickMs = 250u;
 constexpr uint32_t kTicksPerHeartbeat = 4u; // one line a second
-/// snprintf for the boot line and the 9a lines; 2 KiB left about 1.3 KiB
-/// free in 9a without the boot line.
-constexpr uint32_t kConsoleStackBytes = 3072u;
+/// snprintf for the boot line (with the bootloader's handoff) and the 9a
+/// lines; 3 KiB left 924 B free in 10a B1 (below the 1 KiB floor).
+constexpr uint32_t kConsoleStackBytes = 4096u;
 /// The bench `hang` image stops feeding the IWDG after this many heartbeats
 /// and starts no link.
 [[maybe_unused]] constexpr uint32_t kHangAfterHeartbeats = 3u;

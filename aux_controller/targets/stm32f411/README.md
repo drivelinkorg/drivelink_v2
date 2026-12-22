@@ -129,7 +129,7 @@ overflow or failed allocation resets the MCU.
   limits are the link's own ceilings.
 - **Tasks.** The link task (`aux_link`): 6 KiB stack, priority 25 (below
   USB and the timer service), a 1 kHz poll. The stats task (`aux_stats`):
-  4 KiB, priority 2, every 5 s. The console task: 3 KiB, priority 2.
+  4 KiB, priority 2, every 5 s. The console task: 4 KiB, priority 2.
 - **Watchdog.** The link task feeds the IWDG from its start; until then, or
   when the link does not start, the console task does. So a hung link task
   resets the board within about a second (1 s at the fastest LSI, up to

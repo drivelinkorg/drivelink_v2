@@ -1,6 +1,6 @@
 """Offline fixtures for Phase 7 report handling and layout recovery."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
@@ -500,15 +500,35 @@ class F411BootloaderTest(F411Inventory):
     def test_hold_reports_the_reason_refuses_arm_and_clears(self):
         args = self.parse('--case', 'hold', '--transport', 'i2c', '--i2c-hz', '100000')
         self.assertEqual(bench.flash_image(args), 'i2c_100khz')
-        cli = Mock(return_value=dict(detail=bench.BLOCKS_ARM))
+        stream_open = [False]
+
+        @contextmanager
+        def fake_stream(*_a, **_kw):
+            stream_open[0] = True
+            try:
+                yield
+            finally:
+                stream_open[0] = False
+
+        def cli_call(*cmd, **kw):
+            # COM port must not be held by event_stream when CLI opens it (Windows Access Denied).
+            self.assertFalse(stream_open[0])
+            return dict(detail=bench.BLOCKS_ARM)
+
+        def link_call():
+            self.assertFalse(stream_open[0])
+            return dict(state=0, program=1)
+
+        cli = Mock(side_effect=cli_call)
         runner = bench.Bench(cli, args, {})
         runner.instances = dict(hil_node=(bench.LINK, 1))
-        held = dict(state=0, program=1)
         active = iter([True, False])
         record = dict(kind=1, source=bench.LINK, instance=1, code=bench.BOOTLOADER_HOLD, arg0=bench.HOLD_NO_RECORD)
-        with patch.object(bench, 'event_stream'), patch.object(bench, 'checkpoint') as checkpoint, \
+        with patch.object(bench, 'event_stream', side_effect=fake_stream), \
+                patch.object(bench, 'checkpoint') as checkpoint, \
+                patch.object(bench.time, 'sleep'), \
                 patch.object(bench, 'read_events', return_value=[record]), \
-                patch.object(runner, 'link', return_value=held), \
+                patch.object(runner, 'link', side_effect=link_call), \
                 patch.object(runner, 'active', side_effect=lambda label, code: next(active)), \
                 patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)):
             runner.hold()
@@ -520,9 +540,10 @@ class F411BootloaderTest(F411Inventory):
             runner = bench.Bench(cli, args, {})
             runner.instances = dict(hil_node=(bench.LINK, 1))
             active = iter([True, False])
-            with self.subTest(message=message), patch.object(bench, 'event_stream'), \
-                    patch.object(bench, 'checkpoint'), patch.object(bench, 'read_events', return_value=events), \
-                    patch.object(runner, 'link', return_value=held), \
+            with self.subTest(message=message), patch.object(bench, 'event_stream', side_effect=fake_stream), \
+                    patch.object(bench, 'checkpoint'), patch.object(bench.time, 'sleep'), \
+                    patch.object(bench, 'read_events', return_value=events), \
+                    patch.object(runner, 'link', side_effect=link_call), \
                     patch.object(runner, 'active', side_effect=lambda label, code: next(active)), \
                     patch.object(runner, 'cycle', return_value={}), self.assertRaisesRegex(RuntimeError, message):
                 runner.hold()

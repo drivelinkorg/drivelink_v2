@@ -49,15 +49,15 @@ BootReset_Handler:
   str   r3, [r0], #4
   b     3b
 4:
-  /* The SRAM vector table (VTOR, PM0214 §4.4.4), then FPU access
-   * (SystemInit, built without USER_VECT_TAB_ADDRESS). */
+  /* FPU access first (SystemInit also writes SCB->VTOR to FLASH_BASE),
+   * then point VTOR at the SRAM vector table (PM0214 §4.4.4). */
+  ldr   r0, =SystemInit
+  blx   r0
   ldr   r0, =g_pfnVectors
   ldr   r1, =0xE000ED08
   str   r0, [r1]
   dsb
   isb
-  ldr   r0, =SystemInit
-  blx   r0
   ldr   r0, =__libc_init_array
   blx   r0
   ldr   r0, =main
