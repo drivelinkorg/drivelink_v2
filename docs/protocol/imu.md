@@ -38,7 +38,8 @@ An unset ref, a duplicate address or a missing sensor fails startup with
 `imu_i2c.InitFailed` and prevents ARM: stage 2 the bus reference, the address
 claim or an address the model doesn't accept; 3 BNO055 identity and config; 4
 BNO055 calibration restore; 5 MPU6050 identity (arg1 the WHO_AM_I value read,
-0 on a bus error); 6 MPU6050 config readback. Use the mock on vdev.
+0 on a bus error); 6 MPU6050 config readback. vdev runs this type on
+[simulated sensors](../../host/vdev/README.md#simulated-i2c-sensors).
 
 To upgrade a saved layout with an IMU, keep the IMU instance and add or
 select a `bus.i2c` on its loop. If adding a bus, enter the previous SDA/SCL

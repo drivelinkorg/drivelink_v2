@@ -571,7 +571,8 @@ struct Server
         std::string token;
         if(!(in>>token)) {return false;}
         char *end=nullptr;
-        const unsigned long value=std::strtoul(token.c_str(),&end,0);
+        const bool hex=token.starts_with("0x") || token.starts_with("0X");
+        const unsigned long value=std::strtoul(token.c_str(),&end,hex?16:10); // base 0 would read 010 as octal
         if(end==token.c_str() || *end!='\0' || value>0xFFFFUL) {return false;}
         out=static_cast<unsigned>(value);
         return true;

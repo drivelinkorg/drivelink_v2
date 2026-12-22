@@ -164,7 +164,10 @@ core_os::Err unavailablePortError() { return kNotFound; }
 
 void sleepMs(uint32_t ms)
 {
-    if (ms != 0U) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+    // A minimum, as the sensors enforce their wait times: on Windows one sleep
+    // can return a little early.
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (std::chrono::steady_clock::now() < until) { std::this_thread::sleep_until(until); }
 }
 
 // The S3 backend's figure; vdev has no wire.

@@ -7,7 +7,8 @@ real imu.i2c on vdev's simulated sensors (imu_i2c I4): it needs vdev's
 --scenario-file, through which it turns the motion and unplugs and replugs the
 sensor. --missing-sensor checks clean failure instead (an unplugged sensor on
 vdev). --recovery (MPU6050) asks the operator to unplug and replug the
-breakout, or does it through the scenario file on vdev. Requires a clean
+breakout, or does it through the scenario file on vdev, where it also resets
+the sensor and makes its transfers and the bus fail. Requires a clean
 loops-only layout and idle groups; restores the original saved
 layout/settings. Real calibration quality and movement accuracy must be
 checked with the attached sensor in the HW campaign.
@@ -31,11 +32,13 @@ I2C = 0x41
 DEFAULT_ADDRESS = {'bno055': 0x28, 'mpu6050': 0x68}
 MISSING_STAGES = {'bno055': (2, 3), 'mpu6050': (5,)}
 INIT_FAILED, READ_FAILED, REINIT, STALLED = 1, 2, 4, 6  # imu_i2c diag codes
+BUS_FAULT, TRANSFER_ABORTED, TIMEOUTS, RECOVERIES = 3, 5, 6, 7  # bus_i2c diag codes
+ACTIVE = 2  # diag entry state bit: the condition is active now
 MPU6050_AVAILABLE = (1 << 4) | (1 << 5) | (1 << 7)  # accel, gyro, temperature
 INVALID_ARGUMENT, WRONG_MODEL = 1, 75  # action result and detail
 STANDARD_GRAVITY = 9.80665
-# Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
 SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c/D-40)
+# Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
 MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
                   'mpu6050.dlpf': ('hz_21', 4), 'mpu6050.sample_rate_div': ('9', 9),
                   'mpu6050.gyro_bias_z': ('0.001', 0.001)}
@@ -201,6 +204,8 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
                 scenario('imu-motion 0')  # the checks below expect a sensor at rest
             mpu6050_checks(cli, instance, items, ref, action, stream, recovery,
                            sim_recovery=(lambda: sim_unplug(scenario, unit, address)) if modules == 'sim' else None)
+            if modules == 'sim' and recovery:
+                sim_faults(cli, bus, instance, stream, scenario, unit, address)
             if modules == 'sim':
                 scenario(f'imu-motion {SIM_RATE}')
             if stack_wait: time.sleep(stack_wait)
@@ -347,32 +352,78 @@ def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_reco
         mpu6050_recovery(cli, instance, stream, sim_recovery() if sim_recovery else None)
 
 
+def diag_entry(cli, source, instance, code):
+    return next((e for e in cli('diag-entries') if (e['source'], e['instance'], e['code']) == (source, instance, code)),
+                {'state': 0, 'count': 0})
+
+
+def wait_recovered(cli, instance, stream, what, timeout):
+    """Valid samples that keep coming, with ReadFailed and Stalled cleared."""
+    def recovered():
+        first = stream(['valid', 'sample_count'])
+        time.sleep(.3)
+        second = stream(['valid', 'sample_count'])
+        return (first[0] and second[0] and second[1] > first[1] and
+                not any(diag_entry(cli, 48, instance, code)['state'] & ACTIVE for code in (READ_FAILED, STALLED)))
+    wait_until(recovered, f'valid samples, with ReadFailed and Stalled cleared, after {what}', timeout=timeout,
+               interval=.5)
+
+
+def sim_faults(cli, bus, instance, stream, scenario, unit, address):
+    """vdev's other fault hooks (imu_i2c/D-42): each fault is reported, then clears by itself.
+
+    A short fault can come and go between two reads of the entries, so the
+    checks compare counts; wait_recovered checks that nothing stays active."""
+    def check(action, *expected):
+        """Each expected (source, instance, code, name, exact): the count grows, by `exact` if given."""
+        before = [diag_entry(cli, *e[:3])['count'] for e in expected]
+        scenario(action)
+        for (source, inst, code, name, exact), count in zip(expected, before):
+            wait_until(lambda: diag_entry(cli, source, inst, code)['count'] >= count + (exact or 1),
+                       f'{name} after {action}', timeout=15)
+        wait_recovered(cli, instance, stream, action, timeout=15)
+        assert not diag_entry(cli, I2C, bus, BUS_FAULT)['state'] & ACTIVE, ('BusFault still active', action)
+        for (source, inst, code, name, exact), count in zip(expected, before):
+            grown = diag_entry(cli, source, inst, code)['count'] - count
+            assert exact is None or grown == exact, (name, action, grown)
+
+    read_failed = (48, instance, READ_FAILED, 'ReadFailed', None)
+    # A sensor that lost its setup still answers, with no new samples: a stall.
+    check(f'imu-reset {unit} {address:#x}', (48, instance, STALLED, 'Stalled', None),
+          (48, instance, REINIT, 'Reinit', None))
+    check(f'i2c-fail {unit} {address:#x} nack 3', read_failed, (I2C, bus, TRANSFER_ABORTED, 'TransferAborted', 3))
+    check(f'i2c-fail {unit} {address:#x} timeout 3', read_failed, (I2C, bus, TIMEOUTS, 'Timeouts', 3))
+    check(f'i2c-hold {unit} on', read_failed, (I2C, bus, BUS_FAULT, 'BusFault', None),
+          (I2C, bus, RECOVERIES, 'Recoveries', None))
+    print('PASS simulated faults: a sensor reset (Stalled), failed transfers (TransferAborted, Timeouts) and '
+          'a held bus (BusFault) are reported and clear; samples valid again', flush=True)
+
+
 def mpu6050_recovery(cli, instance, stream, sim=None):
-    """Unplug and replug, by the operator or vdev's hooks: a fault, a counted reinit, then valid samples."""
+    """Unplug and replug, by the operator or vdev's hooks: a fault, a counted reinit, then valid samples
+    with the fault cleared."""
     def entry(code):
-        return next((e for e in cli('diag-entries') if (e['source'], e['instance'], e['code']) == (48, instance, code)),
-                    {'state': 0, 'count': 0})
+        return diag_entry(cli, 48, instance, code)
     reinits = entry(REINIT)['count']
     if sim is not None:
         next(sim)
     else:
         print('Recovery: unplug the MPU6050 breakout now and leave it out until asked to replug (up to 120 s).', flush=True)
-    wait_until(lambda: not stream(['valid'])[0] and any(entry(c)['state'] & 2 for c in (READ_FAILED, STALLED)),
+    wait_until(lambda: not stream(['valid'])[0] and any(entry(c)['state'] & ACTIVE for c in (READ_FAILED, STALLED)),
                'ReadFailed or Stalled after the unplug', timeout=120, interval=.5)
-    faults = [name for name, code in (('ReadFailed', READ_FAILED), ('Stalled', STALLED)) if entry(code)['state'] & 2]
+    faults = [name for name, code in (('ReadFailed', READ_FAILED), ('Stalled', STALLED))
+              if entry(code)['state'] & ACTIVE]
     if sim is not None:
+        # An unplugged sensor NACKs; a stall needs a sensor that answers.
+        assert faults == ['ReadFailed'], faults
         next(sim)
     else:
         print(f'Recovery: {" and ".join(faults)} active. Plug the breakout back in now (up to 120 s).', flush=True)
-    def recovered():
-        first = stream(['valid', 'sample_count'])
-        time.sleep(.3)
-        second = stream(['valid', 'sample_count'])
-        return first[0] and second[0] and second[1] > first[1]
-    wait_until(recovered, 'valid samples after the replug', timeout=120, interval=.5)
+    wait_recovered(cli, instance, stream, 'the replug', timeout=120)
     counted = entry(REINIT)['count']
     assert counted > reinits, ('Reinit not counted', reinits, counted)
-    print(f'PASS MPU6050 recovery: {" and ".join(faults)}, Reinit {reinits} -> {counted}, valid samples again')
+    print(f'PASS MPU6050 recovery: {" and ".join(faults)}, Reinit {reinits} -> {counted}, then cleared with '
+          'valid samples again')
 
 
 if __name__ == '__main__':
@@ -390,7 +441,7 @@ if __name__ == '__main__':
     parser.add_argument('--address', type=lambda s:int(s,0), default=None,
                         help='7-bit address (default 0x28 for bno055, 0x68 for mpu6050)')
     parser.add_argument('--recovery', action='store_true',
-                        help='mpu6050: unplug and replug of the breakout, by the operator or (sim) by vdev')
+                        help='mpu6050: unplug and replug of the breakout, by the operator or (sim) by vdev, then vdev\'s other fault hooks')
     parser.add_argument('--stack-wait', type=float, default=0, help='hold the test layout for stack observation')
     parser.add_argument('--skip-calibration', action='store_true', help='real sensor: skip the 3/3/3/3 gate; the profile, reboot and mode checks still run')
     parser.add_argument('--calibration-wait', type=float, default=0, help='seconds allowed for physical calibration to reach 3/3/3/3 (real sensor only)')

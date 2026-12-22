@@ -27,9 +27,9 @@ catalogs:
     - fusion.mock
     - controller.cascade_pid
     - actuator.servo_pwm
-    - imu.i2c
     - bus.sim
     - bus.i2c
+    - imu.i2c
     - link.aux
     - actuator.aux_pwm_dir
     - feedback.aux_quadrature

@@ -167,8 +167,10 @@ Before editing a file, read the `CLAUDE.md` files on its path:
        (D-41).
      - `mpu6050`: the start, sample, `WrongModel`, divisor and SAVE/reboot
        checks of the I3 note; `--recovery` driven by `i2c-unplug` and
-       `i2c-replug` instead of the operator (`Reinit` counted, `Stalled`
-       and `ReadFailed` raised and cleared, samples valid again).
+       `i2c-replug` instead of the operator (`ReadFailed` raised and
+       cleared, `Reinit` counted, samples valid again), then by
+       `imu-reset` (`Stalled` raised and cleared). An unplugged sensor
+       NACKs, so it never raises `Stalled`.
      - A missing sensor: unplug before REBOOT gives `InitFailed` with the
        model's stage (bno055 2 or 3, mpu6050 5) and ARM is refused.
    - `host/test/integration.py` runs the sim smoke for both models in
@@ -240,8 +242,9 @@ Before editing a file, read the `CLAUDE.md` files on its path:
   - the calibration panel applies a file and reads it back on the
     `bno055`, and shows the note on the `mpu6050` with the Params filter
     hiding `model`;
-  - `i2c-unplug 0 0x68` raises `ReadFailed` and `Stalled`, `i2c-replug`
-    counts `Reinit` and clears them.
+  - `i2c-unplug 0 0x68` raises `ReadFailed` and counts `Reinit`;
+    `i2c-replug 0 0x68` clears it and the samples are valid again;
+  - `imu-reset 0 0x68` raises `Stalled`, which clears after a `Reinit`.
   Screenshots as evidence.
 - **B2, only if device firmware changed:** bare-board `test_imu` and
   `test_conformance` on the S3 and the H723 (`tools/hil.py run
