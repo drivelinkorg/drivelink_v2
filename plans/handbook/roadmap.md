@@ -196,11 +196,13 @@ session.
   it). `guide/tests/mermaid.test.mjs` holds the placeholders: `BASE_INPUTS`
   (16 base variables), `DERIVED` (variables Mermaid derives on its own that
   these diagram types use: `arrowheadColor`, `sequenceNumberColor`,
-  `activationBorderColor`) and `HARDCODED` (literals in Mermaid's own CSS:
-  `#000` for KaTeX labels, `#e0e0e0` and `red` in the state diagram); the
+  `activationBorderColor`) and `HARDCODED` (colours no theme variable sets:
+  `#000` for KaTeX labels, `#e0e0e0` and `red` in the state diagram's CSS,
+  and `stroke="black"` on the sequence diagram's async-arrow markers); the
   flowchart's edge-label background is `secondaryColor` at 50% alpha. The
-  lists were predicted without a browser; the test's first run with
-  Chromium confirms them or names the difference. The D-38 check covers the
+  sequence diagram's default colour attributes are overridden by Mermaid's
+  CSS and never painted. Rendering costs about 7 to 13 ms per diagram in CI
+  (about 2 s for 150). The D-38 check covers the
   `<svg>` elements a screen reader meets in a page's `<main>`: not
   `aria-hidden` and not inside another `<svg>`. `rehype-mermaid` runs before
   Starlight's Expressive Code, so a `mermaid` fence never becomes a code
