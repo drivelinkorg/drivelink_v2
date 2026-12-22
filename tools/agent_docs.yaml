@@ -65,9 +65,7 @@ exempt:
 
 # Components without a README yet: each entry names the cleanup phase of the
 # handbook initiative that writes it and removes the entry (handbook/D-25).
-pending:
-  firmware/platforms/stm32/boot: E6b
-  firmware/platforms/stm32/cortex_m7: E6b
+pending: {}
 
 # Files the decision tools do not scan for decision IDs (handbook/D-34):
 # plans/, where an initiative's own bare IDs stay; vendored libraries; the
