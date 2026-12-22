@@ -731,6 +731,13 @@ TEST_CASE("status v5 carries sparse loop ids and rejects duplicate ids and bad c
     payload[17]=2;payload.push_back(0);CHECK_THROWS_AS(client.event({128,payload}),Error);
 }
 
+namespace {
+// GET_INFO after the loops: device ID, no name, no link trial, platform, image.
+void appendIdentity(protocol::wire::Writer &w) {
+    protocol::writeDeviceId(w, {2,0x44,0x4c,0,0,1});w.appendU8(0);w.appendU32Le(0);
+    protocol::writePlatformIdentity(w, {1,2,1,123,1});(void)protocol::writeImageIdentity(w,"",protocol::kClosedGroupMask);
+}
+}
 TEST_CASE("GET_INFO validates sparse ids, loop flags and duplicate loop identities")
 {
     auto body=[](bool duplicate, bool bad_flags) {
@@ -739,9 +746,7 @@ TEST_CASE("GET_INFO validates sparse ids, loop flags and duplicate loop identiti
         w.appendU32Le(1);w.appendU32Le(0);w.appendU16Le(1024);w.appendU8(2);w.appendU8(0);w.appendU8(2);
         w.appendU8(3);protocol::core_wire::string(w,"first");w.appendU32Le(1000);w.appendU8(1);
         w.appendU8(duplicate?3:19);protocol::core_wire::string(w,"second");w.appendU32Le(100);w.appendU8(bad_flags?2:0);
-        protocol::writeDeviceId(w, {2,0x44,0x4c,0,0,1});w.appendU8(0);w.appendU32Le(0);
-        protocol::writePlatformIdentity(w, {1,2,1,123,1});(void)protocol::writeImageIdentity(w,"",protocol::kClosedGroupMask);
-        bytes.resize(w.size());return bytes;
+        appendIdentity(w);bytes.resize(w.size());return bytes;
     };
     FakeDevice device([&](Socket &socket) {
         answer(socket,readFrame(socket),body(false,false));
@@ -808,9 +813,7 @@ Bytes captureInfo(uint32_t capacity) {
     Bytes info(64);protocol::wire::Writer iw(info.data(),info.size());
     iw.appendU8(protocol::core_wire::kVersion);protocol::core_wire::string(iw,"t");protocol::core_wire::string(iw,"b");
     iw.appendU32Le(1);iw.appendU32Le(capacity);iw.appendU16Le(28);iw.appendU8(0);iw.appendU8(0);iw.appendU8(0);
-    protocol::writeDeviceId(iw, {2,0x44,0x4c,0,0,1});iw.appendU8(0);iw.appendU32Le(0);
-    protocol::writePlatformIdentity(iw, {1,2,1,123,1});(void)protocol::writeImageIdentity(iw,"",protocol::kClosedGroupMask);
-    info.resize(iw.size());return info;
+    appendIdentity(iw);info.resize(iw.size());return info;
 }
 }
 TEST_CASE("host capture refuses a STATUS beyond the ring or a trigger outside the samples before any READ")

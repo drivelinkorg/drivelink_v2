@@ -257,31 +257,26 @@ TEST_CASE("snapshot rejects malformed discovery and preserves the last complete 
     session.close(); CHECK_THROWS_AS(model.reload(), Error);
     CHECK(model.snapshot().info.build_id == "200");
 }
-TEST_CASE("model follows status flags and automatically replaces its snapshot after Boot") {
-    ModelPeer peer;Session session(peer.endpoint(),testOptions());Client client(session);DeviceModel model(client);
-    std::atomic<unsigned> status=0,arm=0;
-    model.onChange([&](auto change) {if(change==DeviceModel::Change::Status) {++status;}if(change==DeviceModel::Change::ArmState) {++arm;}});
-    peer.inject=1;(void)client.info();
-    const auto wait=[&](auto predicate) {
-        const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(3);
-        while(!predicate() && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
-        return predicate();
-    };
-    REQUIRE(wait([&]{return status>0 && arm>0;}));
-    auto before=model.snapshotShared();REQUIRE(before->status);CHECK(before->status->arm_state==1);
-    CHECK((before->info.flags&1)!=0);CHECK_FALSE(before->safeMode());
-    peer.revision=501;peer.inject=2;try {(void)client.info();}catch(const Error &) {}
-    REQUIRE(wait([&]{auto s=model.snapshotShared();return s->generation!=before->generation && !s->reloading && s->info.build_id=="501";}));
-    CHECK(before->info.build_id=="17");
-    session.close();REQUIRE(wait([&]{return !model.snapshotShared()->connected;}));
-    model.onChange({});
-}
 namespace {
 bool eventually(const std::function<bool()> &predicate) {
     const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     while(!predicate() && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
     return predicate();
 }
+}
+TEST_CASE("model follows status flags and automatically replaces its snapshot after Boot") {
+    ModelPeer peer;Session session(peer.endpoint(),testOptions());Client client(session);DeviceModel model(client);
+    std::atomic<unsigned> status=0,arm=0;
+    model.onChange([&](auto change) {if(change==DeviceModel::Change::Status) {++status;}if(change==DeviceModel::Change::ArmState) {++arm;}});
+    peer.inject=1;(void)client.info();
+    REQUIRE(eventually([&]{return status>0 && arm>0;}));
+    auto before=model.snapshotShared();REQUIRE(before->status);CHECK(before->status->arm_state==1);
+    CHECK((before->info.flags&1)!=0);CHECK_FALSE(before->safeMode());
+    peer.revision=501;peer.inject=2;try {(void)client.info();}catch(const Error &) {}
+    REQUIRE(eventually([&]{auto s=model.snapshotShared();return s->generation!=before->generation && !s->reloading && s->info.build_id=="501";}));
+    CHECK(before->info.build_id=="17");
+    session.close();REQUIRE(eventually([&]{return !model.snapshotShared()->connected;}));
+    model.onChange({});
 }
 TEST_CASE("a link lost with the last discovery reply still reaches a new model") {
     for(unsigned i=0;i<24;++i) {

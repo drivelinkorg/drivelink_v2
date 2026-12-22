@@ -140,6 +140,17 @@ TEST_CASE("DISARM bypasses a stalled service and reserves admission when ordinar
     REQUIRE(done.wait_for(std::chrono::seconds(2))==std::future_status::ready);CHECK(done.get().has_value());
     session.close();REQUIRE(pending.wait_for(std::chrono::seconds(2))==std::future_status::ready);
 }
+namespace {
+std::future<std::expected<Reply,Error>> submit(Session &session,uint8_t family,uint8_t op,Bytes body={}) {
+    auto done=std::make_shared<std::promise<std::expected<Reply,Error>>>();auto result=done->get_future();
+    session.asyncRequest(family,op,std::move(body),[done](auto r){done->set_value(std::move(r));});return result;
+}
+// Requests time out fast and enough of them fit to retire every sequence ID.
+SessionOptions exhaustingOptions() {
+    auto options=testOptions();options.timeout=std::chrono::milliseconds(30);options.read_retries=0;
+    options.request_capacity=128;return options;
+}
+}
 TEST_CASE("DISARM goes out after every sequence ID is retired, and a quarantine frees them") {
     // The peer answers only system ops 1 (as a ping-free probe) and 3; mutations time out.
     std::atomic<bool> answer_probe{false};
@@ -152,8 +163,7 @@ TEST_CASE("DISARM goes out after every sequence ID is retired, and a quarantine 
             }
         } catch(const asio::system_error &) {}
     });
-    auto options=testOptions();options.timeout=std::chrono::milliseconds(30);options.read_retries=0;
-    options.request_capacity=128;options.retire_quarantine=std::chrono::milliseconds(1500);
+    auto options=exhaustingOptions();options.retire_quarantine=std::chrono::milliseconds(1500);
     Session session(peer.endpoint(),options);
     auto exhaust=[&] {
         for(int round=0;round<2;++round) {
@@ -172,8 +182,7 @@ TEST_CASE("DISARM goes out after every sequence ID is retired, and a quarantine 
     REQUIRE(refusal.wait_for(std::chrono::seconds(2))==std::future_status::ready);
     auto r=refusal.get();REQUIRE_FALSE(r);CHECK(r.error().kind==ErrorKind::Connection);CHECK_FALSE(r.error().outcome_unknown);
     // ...but DISARM still reaches the peer and is answered.
-    std::promise<std::expected<Reply,Error>> disarmed;auto stop=disarmed.get_future();
-    session.asyncRequest(1,3,{},[&](auto reply){disarmed.set_value(std::move(reply));});
+    auto stop=submit(session,1,3);
     REQUIRE(stop.wait_for(std::chrono::seconds(2))==std::future_status::ready);CHECK(stop.get().has_value());
     // After the quarantine the retired IDs are reusable.
     std::this_thread::sleep_for(std::chrono::milliseconds(1600));answer_probe=true;
@@ -201,8 +210,7 @@ TEST_CASE("a reply that arrives before its request has started sending is ignore
     Session session(peer.endpoint(),options);
     session.asyncRequest(1,1,{},[](auto){});
     blockWriter(session);
-    std::promise<std::expected<Reply,Error>> disarmed;auto stop=disarmed.get_future();
-    session.asyncRequest(1,3,{},[&](auto r){disarmed.set_value(std::move(r));});
+    auto stop=submit(session,1,3);
     blocked.set_value();
     Frame marker;REQUIRE(session.nextEvent(marker,std::chrono::seconds(5))); // sent after the early reply
     CHECK(stop.wait_for(std::chrono::milliseconds(50))==std::future_status::timeout);
@@ -215,12 +223,8 @@ TEST_CASE("DISARM prefers an ID no DISARM was lost on, and reports an ambiguous 
         try {for(;;) {const auto packet=read(s);if(answering) {answered_seq=packet.payload[1];answer(s,packet);}}}
         catch(const asio::system_error &) {}
     });
-    auto options=testOptions();options.timeout=std::chrono::milliseconds(30);options.read_retries=0;options.request_capacity=128;
-    Session session(peer.endpoint(),options);
-    auto call=[&](uint8_t family,uint8_t op,Bytes body={}) {
-        auto done=std::make_shared<std::promise<std::expected<Reply,Error>>>();auto result=done->get_future();
-        session.asyncRequest(family,op,std::move(body),[done](auto r){done->set_value(std::move(r));});return result;
-    };
+    Session session(peer.endpoint(),exhaustingOptions());
+    auto call=[&](uint8_t family,uint8_t op,Bytes body={}) {return submit(session,family,op,std::move(body));};
     // Sequence 0 is lost on a parameter write, all the others on DISARMs.
     CHECK_FALSE(call(4,2,Bytes{1,0,0,0,0,0,0,0}).get());
     for(int left=255;left>0;) {
