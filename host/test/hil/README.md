@@ -17,7 +17,9 @@ registration only shows at `add`, which refuses an unregistered type with
 - removes the layout again.
 
 - `test_conformance_pinless` covers every registered type on `vdev` and all
-  non-excluded pinless types on `bench`.
+  non-excluded pinless types on `bench`. On `vdev` a companion's required
+  GPIOs (the `bus.i2c` behind `imu.i2c`) take synthetic GPIOs from the end
+  of `VDEV_SYNTHETIC_GPIOS`.
 - `test_conformance_gpio` covers local GPIO types on `bench`, drawing pins from
   `harness.unconnected` under the `pool` guard. It defers when any GPIO type
   is short of pins.
@@ -28,6 +30,7 @@ The tables in `_conformance.py`:
 |---|---|
 | `BENCH_EXCLUSIONS` | Types skipped on a bare bench (`imu.i2c`, `link.aux` and `*.aux_*`), with reasons |
 | `EXPECTED_UNREGISTERED` | Types each target doesn't register. `check_accounting()` fails on any other `UnknownType`, and on any hostable type the summary doesn't account for exactly once |
+| `STAGED_OVERRIDES` | Staged values that must match another staged choice: `imu.i2c` stages model `mpu6050`, so its address is 0x68, where vdev hosts an MPU6050 |
 | `ACTION_POLICY` | Every 0-arg action without a blob: `Run` (Ok plus the listed refusals) or `Skip` with a reason. An unclassified action fails before any change |
 
 Every instance a run may add is planned before the recovery record is

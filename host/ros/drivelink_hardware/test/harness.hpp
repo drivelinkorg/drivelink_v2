@@ -16,8 +16,10 @@
 //     (H4b: both controllers also get velocity and position gains, saved, so
 //     that velocity_sp and position_sp make the mock plant track within the
 //     tolerances test_integration uses; duty_sp drives it open loop)
-//   sensor loop (the lowest non-realtime loop that imu.mock's loop mask allows):
-//     imu.mock "imu"
+//   sensor loop (the lowest non-realtime loop that imu.i2c's loop mask allows):
+//     bus.i2c "imu_bus" (unit 0, SDA 8, SCL 9)
+//     imu.i2c "imu" (bus -> imu_bus; model bno055 at 0x28, vdev's simulated
+//     sensor turning at 0.1 rad/s; imu_i2c I4)
 // Type ids, item ids and ref params come from the device (the CLI's `types`
 // and `items` commands), never literals copied from the YAML, except where the
 // CLI needs a numeric id it has just looked up.
@@ -59,7 +61,11 @@ class Harness
     // ClosedLoopAux places each cascade and its motor and encoder on one
     // channel. Both use bus.sim with a 200 ms link timeout and keep the
     // same controller labels and mapped item names.
-    static std::unique_ptr<Harness> start(bool pty = false, WheelLayout wheels = WheelLayout::Mock);
+    //
+    // imu_startup_mode >= 0 sets the IMU's startup_mode (BNO055 OPR_MODE)
+    // before the save; -1 keeps its default (12, NDOF).
+    static std::unique_ptr<Harness> start(bool pty = false, WheelLayout wheels = WheelLayout::Mock,
+                                          int imu_startup_mode = -1);
     ~Harness(); // SIGTERM to the agent, then the vdev; SIGKILL after 5 s; removes the temp dir
 
     Harness(const Harness &) = delete;

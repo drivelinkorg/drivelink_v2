@@ -13559,7 +13559,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -13585,7 +13586,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -13612,7 +13614,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -13637,7 +13640,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13662,7 +13666,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13687,7 +13692,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13712,7 +13718,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13737,7 +13744,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13762,7 +13770,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13787,7 +13796,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13812,7 +13822,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13837,7 +13848,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13862,7 +13874,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13887,7 +13900,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13912,7 +13926,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13937,7 +13952,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13962,7 +13978,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13987,7 +14004,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14012,7 +14030,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14037,7 +14056,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14062,7 +14082,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14087,7 +14108,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14112,7 +14134,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14137,7 +14160,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14162,7 +14186,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14187,7 +14212,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14212,7 +14238,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14237,7 +14264,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14262,7 +14290,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14287,7 +14316,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14312,7 +14342,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14337,7 +14368,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14362,7 +14394,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14387,7 +14420,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14412,7 +14446,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14437,7 +14472,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14462,7 +14498,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14487,7 +14524,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14512,7 +14550,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14537,7 +14576,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14562,7 +14602,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14597,7 +14638,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14640,7 +14682,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14683,7 +14726,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14738,7 +14782,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14764,7 +14809,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14789,7 +14835,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14814,7 +14861,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14839,7 +14887,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14864,7 +14913,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14889,7 +14939,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14914,7 +14965,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15236,7 +15288,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15263,7 +15316,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15290,7 +15344,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15317,7 +15372,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15343,7 +15399,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15368,7 +15425,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -18233,6 +18291,14 @@
             "name": "bus.sim"
           },
           {
+            "id": 65,
+            "name": "bus.i2c"
+          },
+          {
+            "id": 48,
+            "name": "imu.i2c"
+          },
+          {
             "id": 72,
             "name": "link.aux"
           },
@@ -20121,12 +20187,99 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "firmware/components/i2c_sim/README.md",
+            "firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp",
+            "firmware/components/i2c_sim/src/mpu6050.cpp",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/test/native/tests/fake_mpu6050.cpp",
-            "firmware/test/native/tests/fake_mpu6050.hpp",
             "firmware/test/native/tests/test_imu_mpu6050.cpp"
           ]
+        },
+        {
+          "id": "imu_i2c/D-39",
+          "date": "2026-12-21",
+          "area": "Simulation library",
+          "text": "The BNO055 and MPU6050 register models, an address-keyed register bus with its fault hooks, and one motion source live in a new native-only component, `firmware/components/i2c_sim/` (built by `native.cmake`, never for a target), with a README. vdev's implementation of the `bus_master` I2C symbols lives in `host/vdev/src/` and routes each unit to its own `i2c_sim` bus. The native tests keep `fake_bus_master` and install the same models through thin adapters (`fake_imu_bus`, `fake_mpu6050`), with their expectations unchanged. Chosen over a second native-only library in `mod_bus/src/sim` and over sharing vdev's I2C master with the native tests in place of `fake_bus_master`. Settles design §8's library.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/i2c_sim/CMakeLists.txt",
+            "firmware/components/i2c_sim/README.md",
+            "firmware/components/i2c_sim/include/i2c_sim/bus.hpp",
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/test/native/tests/fake_imu_bus.hpp",
+            "firmware/test/native/tests/fake_mpu6050.hpp",
+            "firmware/test/native/tests/test_i2c_sim.cpp",
+            "host/vdev/README.md",
+            "host/vdev/src/i2c_master_sim.cpp",
+            "tools/dup/baseline.yaml"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-40",
+          "date": "2026-12-21",
+          "area": "Simulated sensors",
+          "text": "Every `bus.i2c` unit vdev opens hosts a BNO055 at 0x28 and 0x29 and an MPU6050 at 0x68 and 0x69, each with its own state; any other address NACKs. No vdev option chooses them; a missing sensor is made with the unplug hook. The sensors power on when vdev starts and keep their state across REBOOT. Both models read one deterministic motion source: a constant yaw about +z, 0.1 rad/s by default as `imu.mock` turned, with gravity on +z and no noise; the `imu-motion RATE` scenario action sets the rate (0 at rest). Chosen over a population chosen by a vdev option, at rest by default, and seeded noise.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/i2c_sim/README.md",
+            "firmware/components/i2c_sim/include/i2c_sim/motion.hpp",
+            "host/test/hil/_conformance.py",
+            "host/test/imu_smoke.py",
+            "host/test/ros_state_check.py",
+            "host/vdev/README.md",
+            "host/vdev/src/i2c_master_sim.hpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-41",
+          "date": "2026-12-21",
+          "area": "BNO055 model",
+          "text": "The BNO055 register model's CALIB_STAT reads 0 after a reset and 0xFF (3 on all four) once its offset registers have been written in CONFIG mode; the offset and SIC registers read back what was written. This keeps the GUI panel's live test (levels 0 until applied, then 3) on `imu.i2c`. Chosen over always calibrated and levels set by a scenario action.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/i2c_sim/README.md",
+            "firmware/components/i2c_sim/include/i2c_sim/bno055.hpp",
+            "firmware/components/i2c_sim/src/bno055.cpp",
+            "host/gui/tests/test_panels.cpp",
+            "host/test/imu_smoke.py",
+            "host/vdev/README.md"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-42",
+          "date": "2026-12-21",
+          "area": "Fault hooks",
+          "text": "vdev's simulated I2C faults are `--scenario-file` actions keyed by unit and address: `i2c-fail UNIT ADDR nack\\|timeout N`, `i2c-unplug UNIT ADDR`, `i2c-replug UNIT ADDR`, `imu-reset UNIT ADDR` (a spontaneous reset), `i2c-hold UNIT on\\|off` (SDA held low until the lines are cleared) and `imu-motion RATE`. Chosen over a smaller set (motion, unplug and reset only).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/i2c_sim/README.md",
+            "firmware/components/i2c_sim/include/i2c_sim/bus.hpp",
+            "firmware/test/native/tests/test_i2c_sim.cpp",
+            "host/test/imu_smoke.py",
+            "host/vdev/src/i2c_master_sim.hpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-43",
+          "date": "2026-12-21",
+          "area": "I4 scope",
+          "text": "I4's new MPU6050 coverage on vdev is `imu_smoke.py` (start, samples, `WrongModel`, divisors, SAVE/reboot, recovery through the hooks, a missing sensor). A GUI shell test with a live `mpu6050` instance moves to I8, a ROS check with an `mpu6050` sensor on vdev to I6. The guide's screenshot scenarios (`host/gui/tests/scenarios.py`), the HIL `test_imu_mock` and the synthetic `imu.mock` snapshots in the GUI and ROS unit tests stay on the mock until I5 retires it. Chosen over moving `scenarios.py` in I4 (it changes the guide's screenshots).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "imu_i2c/D-44",
+          "date": "2026-12-21",
+          "area": "I4 parts",
+          "text": "I4 Part 1 (code, native tests, docs; `native`, `gen`, `dup`, `hil-unit`, and the host checks if they configure) runs in a cloud session. Part 2 runs on the user's PC with `/bench-run`: `validate.py affected` on Windows (`host-win`; `host-linux`, `agent` and `ros` through WSL) with the fixes it needs, and the GUI on vdev by hand with both models and the fault hooks. Bare-board `test_imu` and `test_conformance` run only if device firmware changed. Chosen over always running the bare boards and over no Part 2 (the cloud couldn't configure the host builds in I3).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
@@ -23214,7 +23367,7 @@
           ],
           "difficulty": "7",
           "importance": "10",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/335"
           ]
@@ -23227,7 +23380,7 @@
           ],
           "difficulty": "6",
           "importance": "7",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {

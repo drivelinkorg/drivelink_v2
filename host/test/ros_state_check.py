@@ -45,7 +45,9 @@ URDF, not this script).
 
 --mock needs no hardware: it starts drivelink-vdev behind drivelink-agent
 with the example layout (controllers "left" and "right" on mock actuators and
-feedback, imu.mock "imu"), runs checks 1, 2 and 5 and skips 3 and 4:
+feedback; imu.i2c "imu", vdev's simulated BNO055 on bus.i2c, imu_i2c I4),
+checks that the IMU turns at vdev's 0.1 rad/s, stops the motion through vdev's
+scenario file, runs checks 1, 2 and 5 and skips 3 and 4:
 
   python3 host/test/ros_state_check.py --mock --vdev V --agent-bin A --cli C
 """
@@ -71,6 +73,8 @@ IMU_INTERFACES = ['orientation.x', 'orientation.y', 'orientation.z', 'orientatio
                   'angular_velocity.x', 'angular_velocity.y', 'angular_velocity.z',
                   'linear_acceleration.x', 'linear_acceleration.y', 'linear_acceleration.z']
 GRAVITY = 9.81
+I2C_BUS, IMU_I2C = 0x41, 48  # bus.i2c, imu.i2c
+SIM_RATE = 0.1  # vdev's simulated yaw rate, rad/s (imu_i2c/D-40)
 PROCS = []
 RESULTS = []
 
@@ -194,7 +198,12 @@ def mock_reboot(cli, endpoint):
 
 
 def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True):
-    """vdev with the example layout behind drivelink-agent. Returns (agent url, alias)."""
+    """vdev with the example layout behind drivelink-agent. Returns (agent url, alias).
+
+    With the IMU, vdev always gets a scenario file (by default `tmp/scenario`)
+    for its simulated sensors."""
+    if include_imu and scenario is None:
+        scenario = tmp / 'scenario'
     for name in ('vdev', 'agent_bin', 'cli'):
         path = getattr(args, name)
         if not path or not os.path.isfile(path):
@@ -208,7 +217,9 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True)
     control = next(loop for loop in info['loops'] if loop['realtime'])
     sensor = next(loop for loop in info['loops'] if not loop['realtime'])
     # Example layout: per side an actuator.mock (112), a feedback.mock (113) and a
-    # controller.cascade_pid (32) on the control loop; optional imu.mock (114) on the sensor loop.
+    # controller.cascade_pid (32) on the control loop; optionally on the sensor
+    # loop a bus.i2c (0x41) and an imu.i2c (48): vdev's simulated BNO055 at 0x28
+    # (the default model and address), turning at 0.1 rad/s (imu_i2c/D-40).
     act, fb, pid = 112, 113, 32
     made = {}
     for side in ('left', 'right'):
@@ -222,9 +233,11 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True)
         if gains:
             sets += [f'{pid}:{m["pid"]}:{item}={gain}' for item, gain in gains.items()]
     if include_imu:
-        imu = mock_cli(args.cli, endpoint, 'add', 114, 'imu', sensor['id'])['instance']
-        # imu.mock's default gyro `rate` is 0.1 rad/s (a turning IMU); at rest it is 0.
-        sets.append(f'114:{imu}:1=0')
+        bus = mock_cli(args.cli, endpoint, 'add', I2C_BUS, 'imu_bus', sensor['id'])['instance']
+        imu = mock_cli(args.cli, endpoint, 'add', IMU_I2C, 'imu', sensor['id'])['instance']
+        # bus.i2c unit (1) 0, sda (2) 8 and scl (3) 9; imu.i2c's bus ref (8).
+        sets += [f'{I2C_BUS}:{bus}:1=0', f'{I2C_BUS}:{bus}:2=8', f'{I2C_BUS}:{bus}:3=9',
+                 f'{IMU_I2C}:{imu}:8={(I2C_BUS << 8) | bus}']
     mock_cli(args.cli, endpoint, 'set', *sets)
     rate = max(1000, int(args.state_rate))
     mock_cli(args.cli, endpoint, 'set', f'5:{control["id"]}:1={rate}',
@@ -421,10 +434,32 @@ def check_imu_rest(args, probe):
     text = (f'|a| {amag:.3f} m/s^2 (need {GRAVITY} +- 0.5), max |w| {wmax:.4f} rad/s (need < 0.05), '
             f'{len(imus)} msgs')
     vals = {'accel_magnitude': amag, 'gyro_max': wmax, 'messages': len(imus)}
-    if args.mock and not accel_ok:
-        # imu.mock only produces gravity when its model does; report, do not fail
-        return report('2 IMU at rest', 'SKIPPED', '(mock) imu.mock does not give gravity: ' + text, **vals)
     return report('2 IMU at rest', 'PASS' if accel_ok and gyro_ok else 'FAIL', text, **vals)
+
+
+def check_imu_turning(probe):
+    """(mock) vdev's simulated IMU turns at its default rate about +z."""
+    _, imus, _ = probe.window(1.0)
+    if not imus:
+        return report('IMU turning (mock)', 'FAIL', 'no IMU messages')
+    wz = mean([m['w'][2] for m in imus])
+    ok = abs(wz - SIM_RATE) <= 0.1 * SIM_RATE
+    return report('IMU turning (mock)', 'PASS' if ok else 'FAIL',
+                  f'mean angular_velocity.z {wz:.4f} rad/s (need {SIM_RATE} +- 10 %), {len(imus)} msgs',
+                  angular_velocity_z=wz, messages=len(imus))
+
+
+def stop_mock_motion(probe, scenario):
+    """(mock) Stops vdev's simulated motion, then waits until ROS sees it."""
+    stage = scenario.with_suffix('.tmp')
+    stage.write_text('1 imu-motion 0\n', encoding='ascii')
+    stage.replace(scenario)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        _, imus, _ = probe.window(0.3)
+        if imus and max(abs(m['w'][2]) for m in imus) < 0.01:
+            return
+    raise Fail('the simulated IMU did not come to rest after imu-motion 0')
 
 
 def check_wheels(args, probe):
@@ -579,6 +614,9 @@ def run(args, tmp):
             run_spawner('imu_sensor_broadcaster', yaml, node)
         time.sleep(0.5)
         ok = check_streaming(args, probe)
+        if args.mock:
+            ok &= check_imu_turning(probe)
+            stop_mock_motion(probe, tmp / 'scenario')
         if args.imu:
             ok &= check_imu_rest(args, probe)
         else:

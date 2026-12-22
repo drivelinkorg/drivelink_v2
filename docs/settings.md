@@ -206,7 +206,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 ### `imu.i2c`
 
-Targets — ESP32-S3, STM32H723.
+Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -283,7 +283,7 @@ Targets — ESP32-S3, STM32H723.
 
 ### `bus.i2c`
 
-Targets — ESP32-S3, STM32H723.
+Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

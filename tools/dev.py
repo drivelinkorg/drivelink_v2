@@ -10,7 +10,8 @@
                                        --endpoint auto (or serial://auto) is the
                                        board's port from bench.local.toml
   cli ARGS...                          build and run drivelink-cli
-  guide setup|build|serve              the Astro user guide (guide/node_modules)
+  guide setup|build|serve              the Astro user guide (npm ci and Playwright's
+                                       Chromium first when either is missing)
   notices                              rewrite the third-party notices
 
 The VS Code tasks (.vscode/tasks.json) call these. vdev state and the --vdev
@@ -219,11 +220,19 @@ def cli(args):
 
 # --- Guide and notices ------------------------------------------------------
 
+def guide_setup():
+    """The guide's npm dependencies, then the Chromium that renders its Mermaid diagrams
+    (handbook/D-37) into Playwright's cache for this user. On Linux the browser's
+    libraries come from `sudo sh tools/setup_linux.sh guide`."""
+    return (run(['npm', '--prefix', 'guide', 'ci'])
+            or run(['npx', '--prefix', 'guide', 'playwright', 'install', 'chromium']))
+
+
 def guide(args):
     toolchains.need_yaml()
-    toolchains.need('node', 'npm')
-    if args.action == 'setup' or not GUIDE_NODE_MODULES.is_dir():
-        code = run(['npm', '--prefix', 'guide', 'ci'])
+    toolchains.need('node', 'npm', 'npx')
+    if args.action == 'setup' or not GUIDE_NODE_MODULES.is_dir() or toolchains.guide_chromium() is None:
+        code = guide_setup()
         if code or args.action == 'setup':
             return code
     return run([sys.executable, 'tools/guide.py', args.action])

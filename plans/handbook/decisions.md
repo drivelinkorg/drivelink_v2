@@ -6,7 +6,8 @@ were taken in the planning discussion on 2026-12-20, D-22 to D-28 in the
 planning of E1 the same day, D-29 during the PR review of E1 on
 2026-12-21, D-30 to D-33 in the planning of E3 on 2026-12-21, and D-34 to
 D-36 in the planning of E2 the same day (originally D-30 to D-32 in
-`phase-e2.md` before E3 merged first). The evidence is in
+`phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
+of E4 the same day. The evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -47,3 +48,8 @@ D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 | D-34 | 2026-12-21 | Bare-ID scope | The bare-ID rule (D-20) runs in `tools/agent_docs.py check` over every tracked text file outside `plans/`, vendored libraries, the guide's human content (D-28) and the decision logs, code and YAML comments included. The `docs` CI job runs it for Markdown and plans changes; `test_agent_docs.RepoTest`, which runs the whole check inside `gen` on every code change, covers the rest. The `docs` check's inputs stay Markdown. Chosen over making the whole repository an input of the `docs` check. |
 | D-35 | 2026-12-21 | Cited by | The generated index `docs/decisions/README.md` lists, for each decision, the files (not lines) that cite it. A PR that adds or removes a citation regenerates it; a stale index fails the `docs` check with the command to run. Chosen over keeping the citing files only in the site data. |
 | D-36 | 2026-12-21 | Decision tool | The decision-log parser and index generator is `tools/decisions.py`, a standalone module like `tools/phases.py`, with `--check` through `genlib.driver.sync`; `tools/agent_docs.py` (resolution, staleness) and `tools/guide.py prepare` (the `decisions` and `initiatives` sections) import it. Chosen over an emitter inside the protocol generator `tools/gen/`. |
+| D-37 | 2026-12-21 | Renderer | Mermaid renders at build time with `rehype-mermaid`'s `inline-svg` strategy (the official Mermaid in Playwright's Chromium). Light and dark themes come from rendering with placeholder colours under `theme: 'base'` and replacing them with `var(--dg-*)` (E5); E4 adds the dependency, the plugin with the default theme and a test that proves the swap. Chosen over the browser-free `beautiful-mermaid` (six diagram types, no documented accessibility output) and over `mermaid-cli`. Refines D-7. |
+| D-38 | 2026-12-21 | Diagram check | The guide check requires, in the built HTML of pages under `handbook/`, that every `<svg>` (Mermaid output and hand-drawn components) has `role="img"`, a title and a description; Mermaid fences give them with `accTitle` and `accDescr`. The Guide's pages are not checked. Chosen over the whole site and over checking only the Mermaid fences in the sources. |
+| D-39 | 2026-12-21 | Offline zip | At a `v*` tag, `apt-publish` packs the release guide it builds into `drivelink-docs-<version>.zip` (`drivelink-docs-<version>/drivelink_v2/` with a root redirect and a README, served with `python -m http.server`), uploads it to the release and adds it to `SHA256SUMS`. `docs.yml` uploads the built site on pull requests as the `guide-site` artifact, kept 14 days. Chosen over a new job that builds the release guide before `release`. |
+| D-40 | 2026-12-21 | Front matter | Every handbook page has `kind:` (overview, explanation, subsystem, reference, decision) and a non-empty `sources:` list of tracked repository paths; only the section landing page may omit `sources:`. The guide check enforces it. Chosen over sources on every page and over optional sources. |
+| D-41 | 2026-12-21 | Rules pointer | The link from `guide/CLAUDE.md` to the handbook's rules file is added in E5 with the file, not in E4, so no link points to a missing file. |

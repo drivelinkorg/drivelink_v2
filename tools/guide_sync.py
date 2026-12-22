@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """What changed on main since the user guide was last brought up to date.
 
-    python tools/guide_sync.py status               # the marker, the merged PRs and changed areas since it
+    python tools/guide_sync.py status               # the marker, the merged PRs, changed areas and
+                                                    # handbook pages to review since it
     python tools/guide_sync.py status --files       # also list each changed file
     python tools/guide_sync.py status --base <ref>  # compare up to <ref> (default origin/main)
     python tools/guide_sync.py mark <commit>        # record that the guide now describes <commit>
@@ -10,7 +11,10 @@ guide/synced.json names the main commit the guide describes. Only a guide
 session (the /guide skill, docs/agent-workflow.md) changes it: its PR moves
 the marker to the commit it started from. The status groups the files changed
 since then by user-facing area and leaves out what users never see (tests,
-plans, CI, agent files). Standard library only; reads git.
+plans, CI, agent files). It then lists the handbook pages to review: each
+page under guide/src/content/docs/handbook/ on the base whose sources: paths
+(files, or directories by prefix) changed, with the PRs that changed them.
+Reads git; PyYAML reads the pages' front matter.
 """
 import argparse
 import json
@@ -21,6 +25,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = Path('guide/synced.json')
+DOCS = 'guide/src/content/docs/'
+HANDBOOK = DOCS + 'handbook/'
 
 # First matching prefix wins. Areas named None are not user-facing.
 AREAS = [
@@ -121,6 +127,54 @@ def group(paths):
     return groups, skipped
 
 
+def handbook_sources(head, run=git):
+    """{page: [source paths]} for each handbook page at `head`, read from git, so the
+    list matches the base rather than the checkout."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import guide
+
+    names = [name for name in run('ls-tree', '-r', '--name-only', head, '--', HANDBOOK).splitlines()
+             if name.endswith(('.md', '.mdx'))]
+    pages = {}
+    for name in names:
+        try:
+            data = guide.parse_front_matter(run('show', f'{head}:{name}'))
+        except guide.GuideError:
+            data = {}  # the guide check reports it
+        sources = data.get('sources') if isinstance(data.get('sources'), list) else []
+        pages[name] = [source.strip().rstrip('/') for source in sources if isinstance(source, str) and source.strip()]
+    return pages
+
+
+def touches(source, path):
+    """Whether changed file `path` is source `source` or inside it."""
+    return path == source or path.startswith(source + '/')
+
+
+def handbook_review(since, head, changed, files=False, run=git):
+    """The "Handbook pages to review" lines: pages whose sources changed since the marker,
+    each with the PRs whose first-parent commits touched those sources."""
+    pages = handbook_sources(head, run)
+    if not pages:
+        return [f'Handbook pages to review: none (no handbook pages at {head[:10]}).']
+    review = {}
+    for page, sources in sorted(pages.items()):
+        hits = sorted(path for path in changed if any(touches(source, path) for source in sources))
+        if hits:
+            review[page] = (sources, hits)
+    lines = [f'Handbook pages to review ({len(review)} of {len(pages)}, their sources changed):']
+    if not review:
+        lines.append('  none')
+    for page, (sources, hits) in review.items():
+        log = run('log', '--first-parent', '--format=%H %s', f'{since}..{head}', '--', *sources)
+        numbers = list(dict.fromkeys(f'#{number}' for number, _ in merged_prs(log.splitlines())))
+        lines.append(f'  {page.removeprefix(DOCS)}: {len(hits)} changed source file{"s" if len(hits) != 1 else ""}, '
+                     f'PRs {", ".join(numbers) if numbers else "none (direct commits)"}')
+        if files:
+            lines += [f'    {path}' for path in hits]
+    return lines
+
+
 def status(base='origin/main', files=False, run=git, root=ROOT):
     marker = read_marker(root)
     since = marker['commit']
@@ -140,7 +194,8 @@ def status(base='origin/main', files=False, run=git, root=ROOT):
         lines.append(f'  {name}: {len(groups[name])}')
         if files:
             lines += [f'    {path}' for path in sorted(groups[name])]
-    lines.append(f'Diff of one area: git diff {since[:10]}..{head[:10]} -- <paths>')
+    lines += handbook_review(since, head, changed, files, run)
+    lines.append(f'Diff of one area or page: git diff {since[:10]}..{head[:10]} -- <paths>')
     return lines
 
 

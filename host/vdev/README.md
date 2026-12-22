@@ -1,6 +1,6 @@
 # drivelink-vdev
 
-A virtual device that runs the firmware [core](../../firmware/components/core/README.md) on the native [core_os](../../firmware/components/core_os/README.md) backend with [mod_mock](../../firmware/components/mod_mock/README.md). It has no hardware drivers. Host integration, GUI, agent and ROS checks use it in place of a board.
+A virtual device that runs the firmware [core](../../firmware/components/core/README.md) on the native [core_os](../../firmware/components/core_os/README.md) backend with [mod_mock](../../firmware/components/mod_mock/README.md), and the real `bus.i2c` and `imu.i2c` over simulated I2C sensors ([i2c_sim](../../firmware/components/i2c_sim/README.md)). It has no other hardware drivers. Host integration, GUI, agent and ROS checks use it in place of a board.
 
 ## Run
 
@@ -31,7 +31,8 @@ expected factory list. The host integration test checks the full list through
 `cli types` under both main-board profiles.
 
 - The real core services, generated mock definitions and loop threads, including the factory layout, safe mode, arming, heartbeat and command monitor, mock emergency force, capture, the per-loop test generator and core events. There is no host-specific module table.
-- `mod_mock` modules: `actuator.mock` and `feedback.mock` with plant parameters (deadband, saturation, optional one-tick delay, seeded encoder noise), `imu.mock` on the shared IMU state and calibration codec, `fusion.mock`, the real `controller.cascade_pid`, and `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend. vdev does not register `imu.i2c`, `actuator.pwm_dir` or `feedback.quadrature`.
+- `mod_mock` modules: `actuator.mock` and `feedback.mock` with plant parameters (deadband, saturation, optional one-tick delay, seeded encoder noise), `imu.mock` on the shared IMU state and calibration codec, `fusion.mock`, the real `controller.cascade_pid`, and `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend. vdev does not register `actuator.pwm_dir` or `feedback.quadrature`.
+- The real `bus.i2c` and `imu.i2c` (see [Simulated I2C sensors](#simulated-i2c-sensors)).
 - Aux controllers (see [Aux controllers](#aux-controllers)): `bus.sim`, `link.aux` and the aux raw-I/O types `actuator.aux_pwm_dir`, `feedback.aux_quadrature` and `actuator.aux_servo_pwm`.
 - The link settings, the trial, its timeout and LINK_CONFIRM, stored in the state directory like on a device.
 - Core v14, time v1 and diagnostics v4. CPU load reports 255 (unavailable). Diagnostics use fixed 254-slot identities and a bounded record queue; control loops never allocate them.
@@ -55,6 +56,18 @@ control deadlines run between bus exchanges. This lets the same plant
 exercise the controller over a slower I2C connection.
 
 vdev links the shared motor logic for the aux types, so it also has `actuator.pwm_dir`'s and `feedback.quadrature`'s factories, which fail (`src/motor_hw_sim.cpp`); vdev does not register those two types.
+
+## Simulated I2C sensors
+
+vdev registers the real `bus.i2c` ([mod_bus](../../firmware/components/mod_bus/README.md)) and `imu.i2c` ([mod_imu_i2c](../../firmware/components/mod_imu_i2c/README.md)) over its own I2C master (`src/i2c_master_sim.cpp`, imu_i2c/D-39). Every `bus.i2c` unit it opens (units 0 to 7) hosts four sensors from [i2c_sim](../../firmware/components/i2c_sim/README.md), each with its own registers (imu_i2c/D-40):
+
+- a BNO055 at 0x28 and at 0x29;
+- an MPU6050 at 0x68 and at 0x69;
+- any other address NACKs.
+
+All of them follow one motion: a constant yaw of 0.1 rad/s about +z (as `imu.mock` turned) with gravity on +z and no noise; `imu-motion` changes the rate. The BNO055's calibration levels read 0 until its offsets are written, as `calibration_apply` or a saved calibration at start does, then 3 (imu_i2c/D-41). The sensors power on when vdev starts and keep their state across REBOOT, as sensors do when the MCU resets; a new process powers them on again. A missing sensor is made with `i2c-unplug`.
+
+The pins `bus.i2c` opens are checked against vdev's board (`--board`), like the core's own pin checks. A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout, with the ESP32-S3 backend's error codes; a simulated timeout returns at once. `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic process clock (the core's boot clock restarts at REBOOT). So the BNO055 driver's 400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out) take real time: each BNO055 instance adds about half a second to a boot.
 
 ## Transport
 
@@ -89,6 +102,11 @@ These are native test controls, not wire operations; without the options below v
 | `wires TX RX` | Move the simulated wires of a PTY to these GPIOs |
 | `loop-stall LOOP MS` | Stall one tick of a running loop for 1..10000 ms (the bench stall, without its wire gate), so its sources age |
 | `stats` | Write `PATH.stats`: received prefix/value command-frame counts, fast DISARM, REBOOT, ACTION RUN, LINK_CONFIRM and PARAM SET request counts, configured command group IDs/loops/widths |
+| `imu-motion RATE` | Set the yaw rate of every simulated IMU to RATE rad/s (0 at rest, at most ±20); the yaw stays continuous |
+| `i2c-fail UNIT ADDR nack\|timeout N` | Fail the next N (0 to 1000) transfers to ADDR on I2C unit UNIT with a NACK or a timeout; ADDR in decimal or `0x` hex |
+| `i2c-unplug UNIT ADDR`, `i2c-replug UNIT ADDR` | Unplug the sensor at ADDR (every transfer NACKs), or plug it back in: it powers on again, as a fresh sensor |
+| `imu-reset UNIT ADDR` | A spontaneous reset of the sensor at ADDR: an MPU6050 goes back to sleep, a BNO055 back to CONFIG with calibration levels 0 (it answers again 650 ms later) |
+| `i2c-hold UNIT on\|off` | Hold SDA low on unit UNIT: every transfer times out and the master reads SDA low; `bus.i2c`'s line clearing (nine clocks) frees it, as `off` does |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of each of the first two open simulated aux channels to `PATH.stats`, one channel per line |
 
 The `stats` counters let GUI tests prove they sent no input value frames and did not adopt another owner's groups. The GUI scenario runner `host/gui/tests/scenarios.py` creates isolated temporary state and control files and never sends these injections to a supplied physical endpoint; see [GUI screenshots and backend checks](../gui/README.md).

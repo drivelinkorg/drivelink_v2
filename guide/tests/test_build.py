@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -7,10 +8,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import guide
 import release as dl_release
+from validation import toolchains
 
 
 def png_bytes(width, height):
@@ -347,6 +351,148 @@ class GuideTest(unittest.TestCase):
                         'missing alt', 'external or unsupported asset', 'unsupported tag <iframe>'):
             self.assertIn(message, str(problem.exception))
 
+    def handbook_page(self, docs, name, front):
+        guide.write(docs / 'handbook' / name, f'---\n{front}---\n\nText.\n')
+
+    def test_handbook_front_matter_needs_a_kind_and_tracked_sources(self):
+        docs = self.root / 'docs'
+        tracked = {'tools/guide.py', 'tools/handbook/reference.py', 'docs/development.md'}
+        # No handbook folder: nothing to check.
+        guide.write(docs / 'index.mdx', '---\ntitle: Home\n---\n')
+        guide.check_handbook_pages(docs, tracked=set())
+
+        # The landing page may omit sources:; files and directories (with or without a
+        # trailing slash) count when git tracks them.
+        self.handbook_page(docs, 'index.mdx', 'title: Handbook\nkind: overview\n')
+        self.handbook_page(docs, 'firmware/boot.mdx',
+                           'title: Boot\nkind: subsystem\nsources:\n  - tools/guide.py\n  - tools/handbook/\n')
+        self.handbook_page(docs, 'tooling.md', 'title: T\nkind: reference\nsources: [docs]\n')
+        guide.check_handbook_pages(docs, tracked=tracked)
+
+        bad = {
+            'kind.mdx': ('title: K\nkind: tutorial\nsources: [tools/guide.py]\n', "kind: must be one of"),
+            'nokind.mdx': ('title: K\nsources: [tools/guide.py]\n', "not None"),
+            'missing.mdx': ('title: M\nkind: explanation\n', 'sources: is missing'),
+            'empty.mdx': ('title: E\nkind: explanation\nsources: []\n', 'non-empty list'),
+            'string.mdx': ('title: S\nkind: explanation\nsources: tools/guide.py\n', 'non-empty list'),
+            'dead.mdx': ('title: D\nkind: decision\nsources: [tools/gone.py]\n',
+                         'tools/gone.py is not a tracked file or directory'),
+            'prefix.mdx': ('title: P\nkind: decision\nsources: [tools/gui]\n',
+                           'tools/gui is not a tracked file or directory'),
+            'escape.mdx': ('title: X\nkind: decision\nsources: [../secrets]\n', 'not a repository-relative path'),
+            'absolute.mdx': ('title: A\nkind: decision\nsources: [/etc/passwd]\n', 'not a repository-relative path'),
+        }
+        for name, (front, message) in bad.items():
+            with self.subTest(name):
+                self.handbook_page(docs, name, front)
+                with self.assertRaises(guide.GuideError) as problem:
+                    guide.check_handbook_pages(docs, tracked=tracked)
+                self.assertIn(f'handbook/{name}: ', str(problem.exception))
+                self.assertIn(message, str(problem.exception))
+                (docs / 'handbook' / name).unlink()
+
+        # A landing page below handbook/ is not the section's, and pages without front matter fail.
+        self.handbook_page(docs, 'firmware/index.mdx', 'title: F\nkind: overview\n')
+        guide.write(docs / 'handbook/plain.md', '# No front matter\n')
+        with self.assertRaises(guide.GuideError) as problem:
+            guide.check_handbook_pages(docs, tracked=tracked)
+        self.assertIn('handbook/firmware/index.mdx: sources: is missing', str(problem.exception))
+        self.assertIn('handbook/plain.md: no front matter', str(problem.exception))
+
+    def test_handbook_sources_are_checked_against_git(self):
+        tracked = guide.tracked_paths()
+        self.assertIn('tools/guide.py', tracked)
+        self.assertIsNone(guide.source_problem('tools/handbook', tracked))
+        self.assertIsNotNone(guide.source_problem('tools/handboo', tracked))
+
+    def test_handbook_diagrams_need_role_title_and_description(self):
+        slugs = [*guide.doc_slugs(), 'handbook', 'handbook/firmware']
+        self.minimal_site()
+        compliant = ('<svg role="img" aria-labelledby="t1" aria-describedby="d1">'
+                     '<title id="t1">Boot</title><desc id="d1">The boot stages.</desc><g><path d="M0 0"/></g></svg>')
+        mermaid = ('<svg id="m-0" role="img" aria-roledescription="flowchart-v2" aria-labelledby="chart-title-m-0" '
+                   'aria-describedby="chart-desc-m-0"><title id="chart-title-m-0">Path</title>'
+                   '<desc id="chart-desc-m-0">A command path.</desc><svg><rect/></svg></svg>')
+        chrome = ('<header><svg><path d="M0 0"/></svg></header>'
+                  '<main><button><svg aria-hidden="true"><path/></svg></button>'
+                  '<div aria-hidden="true"><svg><path/></svg></div>')
+        guide.write(self.site / 'handbook/index.html', '<!doctype html>' + chrome + compliant + '</main>')
+        self.page('handbook/firmware', '<main>' + mermaid + '</main>')
+        # An SVG outside handbook/ isn't checked.
+        self.page('concepts/firmware', '<main><svg><path d="M0 0"/></svg></main>')
+        guide.check_site(self.site, expected_slugs=slugs)
+
+        cases = {
+            'no role': (compliant.replace(' role="img"', ''), 'needs role="img"'),
+            'another role': (compliant.replace('role="img"', 'role="graphics-document document"'), 'needs role="img"'),
+            'no title': (compliant.replace('<title id="t1">Boot</title>', ''), 'needs a title (accTitle:)'),
+            'empty title': (compliant.replace('aria-labelledby="t1" ', '').replace('>Boot<', '> <'),
+                            'needs a title (accTitle:)'),
+            'no description': (compliant.replace(' aria-describedby="d1"', '').replace(
+                '<desc id="d1">The boot stages.</desc>', ''), 'needs a description (accDescr:)'),
+            'dangling description': (compliant.replace('<desc id="d1">The boot stages.</desc>', ''),
+                                     'needs a description (accDescr:)'),
+        }
+        for name, (svg, message) in cases.items():
+            with self.subTest(name):
+                self.page('handbook/firmware', '<main><p>Text</p>' + svg + '</main>')
+                with self.assertRaises(guide.GuideError) as problem:
+                    guide.check_site(self.site, expected_slugs=slugs)
+                self.assertIn('handbook/firmware/index.html: diagram 1', str(problem.exception))
+                self.assertIn(message, str(problem.exception))
+                self.assertIn('accTitle: and accDescr:', str(problem.exception))
+        # aria-label is a title too.
+        self.page('handbook/firmware', '<main>' + compliant.replace('aria-labelledby="t1"', 'aria-label="Boot"')
+                  .replace('<title id="t1">Boot</title>', '') + '</main>')
+        guide.check_site(self.site, expected_slugs=slugs)
+
+    def test_offline_zip_serves_under_the_mount_and_rebuilds_byte_for_byte(self):
+        self.minimal_site()
+        self.page('downloads', '<h1 id="files">Files</h1>')
+        with mock.patch.dict(guide.os.environ, {'SOURCE_DATE_EPOCH': '1766300000'}):
+            first = guide.zip_site(self.site, self.root / 'one/docs.zip', release='1.2.3')
+            second = guide.zip_site(self.site, self.root / 'two/docs.zip', release='1.2.3')
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+
+        with zipfile.ZipFile(first) as archive:
+            names = archive.namelist()
+            self.assertEqual(names, sorted(names))
+            self.assertTrue(all(name.startswith('drivelink-docs-1.2.3/') for name in names))
+            self.assertEqual({info.date_time for info in archive.infolist()}, {(2025, 12, 21, 6, 53, 20)})
+            archive.extractall(self.root / 'unzipped')
+        top = self.root / 'unzipped/drivelink-docs-1.2.3'
+        self.assertEqual(sorted(path.name for path in top.iterdir()), ['README.txt', 'drivelink_v2', 'index.html'])
+        guide.check_site(top / 'drivelink_v2')
+        self.assertIn('url=drivelink_v2/', guide.read(top / 'index.html'))
+        self.assertIn('href="drivelink_v2/"', guide.read(top / 'index.html'))
+        readme = guide.read(top / 'README.txt')
+        self.assertIn('python -m http.server 8000', readme)
+        self.assertIn('http://localhost:8000/drivelink_v2/', readme)
+        self.assertIn('1.2.3', readme)
+
+        # Without SOURCE_DATE_EPOCH the entries carry 1980-01-01, so the bytes still repeat.
+        with mock.patch.dict(guide.os.environ, {}, clear=True):
+            third = guide.zip_site(self.site, self.root / 'three.zip', release='1.2.3')
+            self.assertEqual(third.read_bytes(), guide.zip_site(self.site, self.root / 'four.zip',
+                                                                 release='1.2.3').read_bytes())
+        with zipfile.ZipFile(third) as archive:
+            self.assertEqual({info.date_time for info in archive.infolist()}, {(1980, 1, 1, 0, 0, 0)})
+
+    def test_offline_zip_refuses_a_bad_site_or_an_apt_tree(self):
+        self.minimal_site()
+        with self.assertRaisesRegex(guide.GuideError, 'inside the site'):
+            guide.zip_site(self.site, self.site / 'docs.zip', release='1.2.3')
+        guide.write(self.site / 'dists/stable/InRelease', 'signed')
+        with self.assertRaisesRegex(guide.GuideError, 'protected apt path'):
+            guide.zip_site(self.site, self.root / 'docs.zip', release='1.2.3')
+        (self.site / 'dists/stable/InRelease').unlink()
+        (self.site / 'dists/stable').rmdir()
+        (self.site / 'dists').rmdir()
+        (self.site / 'pagefind/pagefind-entry.json').unlink()
+        with self.assertRaisesRegex(guide.GuideError, 'search index'):
+            guide.zip_site(self.site, self.root / 'docs.zip', release='1.2.3')
+        self.assertFalse((self.root / 'docs.zip').exists())
+
     def test_combining_preserves_every_apt_file_sha256(self):
         self.minimal_site()
         apt = self.root / 'apt'
@@ -466,6 +612,30 @@ class GuideTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_mermaid_renderer(self):
+        # Renders Mermaid fixtures in Playwright's Chromium (guide/tests/mermaid.test.mjs).
+        # The guide check needs the browser; DRIVELINK_REQUIRE_CHROMIUM makes a missing one
+        # fail here too, as docs.yml sets it.
+        node = shutil.which('node')
+        required = os.environ.get('DRIVELINK_REQUIRE_CHROMIUM') == '1'
+        if not node or toolchains.guide_chromium() is None:
+            message = f"the guide's Chromium is not installed: {toolchains.guide_chromium_fix()}"
+            if required:
+                self.fail(message)
+            self.skipTest(message)
+        result = subprocess.run(
+            [node, '--test', str(guide.GUIDE / 'tests/mermaid.test.mjs')],
+            cwd=guide.GUIDE,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # The render times, fonts and colour lists, for the log.
+        for line in result.stdout.splitlines():
+            if 'mermaid:' in line:
+                print(line.lstrip('# '))
 
 
 if __name__ == '__main__':

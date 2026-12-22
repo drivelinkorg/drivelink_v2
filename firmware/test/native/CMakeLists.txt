@@ -140,6 +140,7 @@ set(TEST_SOURCES
     tests/test_imu_i2c_model.cpp
     tests/test_imu_mpu6050_driver.cpp
     tests/test_imu_mpu6050.cpp
+    tests/test_i2c_sim.cpp
     tests/fake_imu_bus.cpp
     tests/fake_mpu6050.cpp
     tests/fake_motor_hw.cpp
@@ -204,7 +205,7 @@ add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
 target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
-    drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
+    drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_i2c_sim drivelink_link drivelink_rtos_util
     drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
     drivelink_lfs_kv drivelink::fixture_common)
 

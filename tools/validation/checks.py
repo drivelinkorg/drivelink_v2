@@ -109,7 +109,7 @@ CHECKS = [
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py', 'tools/decisions.py', 'tools/phases.py', 'docs/decisions',
-                         'tools/setup_linux.sh', *VALIDATE_INPUTS, 'host/gui/theme', 'packaging/apt',
+                         'tools/setup_linux.sh', 'tools/dev.py', *VALIDATE_INPUTS, 'host/gui/theme', 'packaging/apt',
                          'VERSION', 'LICENSE', 'NOTICE', *HANDBOOK_GUIDE_INPUTS)),
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',

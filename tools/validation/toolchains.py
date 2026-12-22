@@ -23,6 +23,37 @@ def need_yaml():
         raise config.Unavailable(f'PyYAML is missing for {sys.executable}') from None
 
 
+GUIDE_SETUP = 'python tools/dev.py guide setup'
+
+
+def guide_chromium():
+    """The Chromium that Playwright in guide/node_modules launches to render Mermaid
+    (handbook/D-37), or None: no Node, no guide dependencies, or no browser installed."""
+    node = shutil.which('node')
+    if not node or not (config.ROOT / 'guide/node_modules/playwright').is_dir():
+        return None
+    try:
+        result = subprocess.run(
+            [node, '-e', "process.stdout.write(require('playwright').chromium.executablePath())"],
+            cwd=config.ROOT / 'guide', capture_output=True, text=True, errors='replace', timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    path = result.stdout.strip() if result.returncode == 0 else ''
+    return Path(path) if path and Path(path).is_file() else None
+
+
+def guide_chromium_fix():
+    """The command that installs the guide's browser (and, on Linux, its libraries)."""
+    if config.WINDOWS:
+        return GUIDE_SETUP
+    return f'{GUIDE_SETUP}, and sudo sh tools/setup_linux.sh guide for its libraries'
+
+
+def need_guide_chromium():
+    if guide_chromium() is None:
+        raise config.Unavailable(f"the guide's Chromium (Playwright) is missing; run: {guide_chromium_fix()}")
+
+
 def need_docker():
     need('docker')
     alive = subprocess.run(['docker', 'info', '--format', '{{.ServerVersion}}'],

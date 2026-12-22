@@ -28,6 +28,14 @@
     "name": "bus.sim"
   },
   {
+    "id": 65,
+    "name": "bus.i2c"
+  },
+  {
+    "id": 48,
+    "name": "imu.i2c"
+  },
+  {
     "id": 72,
     "name": "link.aux"
   },

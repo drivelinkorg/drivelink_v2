@@ -400,11 +400,12 @@ class Integration : public ::testing::Test
     // TCP vdev by default; IntegrationPty serves it on a PTY, which survives a reboot.
     virtual bool pty() const { return false; }
     virtual WheelLayout wheels() const { return WheelLayout::Mock; }
+    virtual int imuStartupMode() const { return -1; } // the default, NDOF
     void SetUp() override
     {
         try
         {
-            h = Harness::start(pty(), wheels());
+            h = Harness::start(pty(), wheels(), imuStartupMode());
         }
         catch (const HarnessError &e)
         {
@@ -521,6 +522,13 @@ class IntegrationPty : public Integration
     bool pty() const override { return true; }
 };
 
+// The IMU (imu.i2c, a simulated BNO055) starts in AMG, BNO055 mode 7.
+class IntegrationAmg : public Integration
+{
+  protected:
+    int imuStartupMode() const override { return 7; }
+};
+
 class IntegrationAux : public Integration, public testing::WithParamInterface<WheelLayout>
 {
   protected:
@@ -560,12 +568,11 @@ TEST_F(Integration, ConfigureActivateAndReadFiniteValues)
     EXPECT_NEAR(std::sqrt(norm2), 1.0, 0.05) << "the IMU quaternion is not a unit quaternion";
 }
 
-// imu_i2c/D-31: imu.mock in AMG (BNO055 mode 7) publishes valid samples without
-// available bit 1 (quaternion), as an MPU6050 does before I6.
-TEST_F(Integration, OrientationRequiredRefusesASampleWithoutQuaternion)
+// imu_i2c/D-31: imu.i2c started in AMG (BNO055 mode 7) publishes valid samples
+// without available bit 1 (quaternion), as an MPU6050 does before I6.
+TEST_F(IntegrationAmg, OrientationRequiredRefusesASampleWithoutQuaternion)
 {
-    h->action("imu", "set_mode", {7, 0, 0, 0});
-    std::this_thread::sleep_for(std::chrono::milliseconds(300)); // valid samples in the new mode
+    std::this_thread::sleep_for(std::chrono::milliseconds(300)); // valid samples in AMG
     Rm &r = makeRm();
     ASSERT_EQ(r.configure(), return_type::OK) << r.stateLabel();
     // Activation refuses the first valid sample; one invalid first sample
@@ -579,9 +586,8 @@ TEST_F(Integration, OrientationRequiredRefusesASampleWithoutQuaternion)
     EXPECT_FALSE(reads) << "orientation=required accepted valid samples without a quaternion";
 }
 
-TEST_F(Integration, OrientationUnknownExportsTheIdentityQuaternion)
+TEST_F(IntegrationAmg, OrientationUnknownExportsTheIdentityQuaternion)
 {
-    h->action("imu", "set_mode", {7, 0, 0, 0});
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     h->setImuParams("<param name=\"orientation\">unknown</param>");
     Rm &r = makeRm();

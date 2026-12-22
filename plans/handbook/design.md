@@ -220,16 +220,20 @@ outputs fails.
   there.
 - **Front matter**: Starlight's schema is extended (in
   `guide/src/content.config.ts`) with `sources:` (repository paths, D-11)
-  and `kind:` (overview, explanation, subsystem, reference, decision). A
+  and `kind:` (overview, explanation, subsystem, reference, decision).
+  Every page has both; only the section landing page may omit `sources:`
+  (D-40). A
   page renders its sources as a "Sources" box of links to GitHub at the
   commit the marker names, so a reader sees the code the page describes.
-- **Diagrams** (D-7): Mermaid fences rendered to inline SVG at build time,
-  with the theme bound to the `--dg-*` tokens for light and dark, a title
-  and a text description for each. Hand-drawn SVG components for the
-  architecture overview, pinouts and board figures. The renderer needs a
-  headless browser in the guide build; E4 adds it to `setup_linux.sh
-  guide`, `docs.yml` and the `ci.yml` guide jobs and measures the build
-  time.
+- **Diagrams** (D-7, D-37): Mermaid fences rendered to inline SVG at build
+  time by `rehype-mermaid` (`inline-svg`, Playwright's Chromium), with the
+  theme bound to the `--dg-*` tokens for light and dark by rendering with
+  placeholder colours and replacing them with `var(--dg-*)`, a title and a
+  text description for each (`accTitle`, `accDescr`). Hand-drawn SVG
+  components for the architecture overview, pinouts and board figures. E4
+  adds the renderer and the browser to `setup_linux.sh guide`,
+  `dev.py guide setup`, `docs.yml` and the `ci.yml` guide jobs and measures
+  the build time; E5 adds the theming and the font.
 - **Generated components**: `<SettingsTable>` (filter by layer, target,
   module type), `<PlatformMatrix>`, `<DecisionIndex>`, `<WorkInProgress>`,
   plus the existing protocol components. Filtering uses small local
@@ -436,9 +440,11 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
   without a README fails the check's repository test in `gen`. It runs in
   CI on Linux, and once locally on Windows (D-12).
 - **`gen`**: the new generated outputs (§3) join `--check`.
-- **`guide`**: handbook front matter is valid; `sources:` paths exist;
-  links resolve (existing audit); Mermaid renders without errors; every
-  diagram has a title and description; Pagefind indexes the handbook.
+- **`guide`**: handbook front matter is valid and `sources:` paths are
+  tracked (D-40); links resolve (existing audit); Mermaid renders without
+  errors; every `<svg>` on a handbook page has `role="img"`, a title and a
+  description, checked in the built HTML (D-38); Pagefind indexes the
+  handbook.
 
 ---
 
@@ -446,13 +452,16 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
 
 - One live site: `main` with the development banner, the release build at
   `v*` tags (as today).
-- **PR preview**: `docs.yml` uploads the built site as a PR artifact
-  (no deploy), so a reviewer can download and serve it with
-  `python tools/guide.py serve`.
-- **Offline**: the release job attaches `drivelink-docs-<version>.zip`
-  (Guide and Handbook) to the GitHub release; E4 settles a layout that
-  serves under `/drivelink_v2/` with `python -m http.server` and documents
-  it. Pages of older versions come from older zips.
+- **PR preview**: `docs.yml` uploads the built site as the `guide-site`
+  PR artifact, kept 14 days (no deploy), so a reviewer can download and
+  serve it with `python tools/guide.py serve` (D-39).
+- **Offline**: at a `v*` tag `apt-publish` packs the release guide it
+  builds into `drivelink-docs-<version>.zip` (Guide and Handbook), uploads
+  it to the GitHub release and adds it to `SHA256SUMS` (D-39). The zip
+  holds `drivelink-docs-<version>/drivelink_v2/`, a root page redirecting
+  there and a README; `python -m http.server` in that folder serves it
+  under `/drivelink_v2/`. `python tools/guide.py zip` builds it. Pages of
+  older versions come from older zips.
 - **Access**: public, like the repository (§4).
 
 ---
@@ -542,8 +551,9 @@ The initiative is complete when:
 - E3: see the [phase plan](phase-e3.md) for the parser, factory tests, shared
   target data, section ownership in `generated.json` and firmware parity
   (D-30–D-33).
-- E4/E5: the Mermaid renderer and its theming in light and dark; the
-  sidebar switch (plugin compatible with Starlight 0.34, or a component);
-  the offline zip layout.
+- E4: the renderer, the diagram and front-matter rules and the offline
+  zip layout are settled in [phase-e4.md](phase-e4.md) (D-37–D-41).
+- E5: the theming in light and dark and the font; the sidebar switch
+  (plugin compatible with Starlight 0.34, or a component).
 - E7e: the host settings inventory.
 - E8: the list of decision pages.

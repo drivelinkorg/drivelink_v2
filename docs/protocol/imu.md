@@ -2,8 +2,11 @@
 
 `imu.i2c` (type `0x30`) is an I2C IMU whose `model` param selects the sensor
 (see [Models](#models)). It runs in a non-real-time loop, normally the factory
-sensor loop at 100 Hz. `imu.mock` (`0x72`) provides the same calibration and
-signal contract on vdev and the bare board. Discover items through the ordinary
+sensor loop at 100 Hz. vdev runs the real type over simulated BNO055 and
+MPU6050 sensors on every `bus.i2c` unit (imu_i2c I4; see the
+[virtual device](../../host/vdev/README.md#simulated-i2c-sensors)).
+`imu.mock` (`0x72`) provides the same calibration and signal contract on vdev
+and the bare board until imu_i2c I5 retires it. Discover items through the ordinary
 core describe family; the generated [`imu.i2c`](types/imu.i2c.md) and
 [mock](types/imu.mock.md) tables hold their IDs. IMU diagnostic records use the
 portable category and raw code from [diag v4](diag.md).
@@ -35,7 +38,8 @@ An unset ref, a duplicate address or a missing sensor fails startup with
 `imu_i2c.InitFailed` and prevents ARM: stage 2 the bus reference, the address
 claim or an address the model doesn't accept; 3 BNO055 identity and config; 4
 BNO055 calibration restore; 5 MPU6050 identity (arg1 the WHO_AM_I value read,
-0 on a bus error); 6 MPU6050 config readback. Use the mock on vdev.
+0 on a bus error); 6 MPU6050 config readback. vdev runs this type on
+[simulated sensors](../../host/vdev/README.md#simulated-i2c-sensors).
 
 To upgrade a saved layout with an IMU, keep the IMU instance and add or
 select a `bus.i2c` on its loop. If adding a bus, enter the previous SDA/SCL

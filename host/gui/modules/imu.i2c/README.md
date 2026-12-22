@@ -10,7 +10,7 @@ The GUI's custom **Calibration** tab for `imu.i2c`, shown next to Params on Layo
 | `ApplyDialog.qml` | The Apply review; accepting it calls `CalibrationPanel.confirmApply()` |
 | `StatusBanner`, `LevelsRow`, `OrientationCard`, `GuidanceCard`, `FileCard`, `OperationCard` | Drawing only |
 
-CTest `gui-panels` (`gui_panel_tests` in [`../../tests/test_panels.cpp`](../../tests/test_panels.cpp)) covers the logic (`calibrationBlob`, `calibrationFileFormat`, `calibrationModel`, `calibrationSensor`, `calibrationAxes`, `calibrationSequence`), the singleton (`calibrationQml`) and the panel against vdev (`calibrationPanel`).
+CTest `gui-panels` (`gui_panel_tests` in [`../../tests/test_panels.cpp`](../../tests/test_panels.cpp)) covers the logic (`calibrationBlob`, `calibrationFileFormat`, `calibrationModel`, `calibrationSensor`, `calibrationAxes`, `calibrationSequence`), the singleton (`calibrationQml`) and the panel against vdev (`calibrationPanel`, on a `bus.i2c` + `imu.i2c` layout over vdev's simulated BNO055 since imu_i2c I4).
 
 ## Behavior
 
