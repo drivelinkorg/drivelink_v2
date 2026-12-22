@@ -436,11 +436,16 @@ TEST_CASE("aux update: the aux loses power in every state; a new update recovers
             for (int i = 0; i < more_ticks && u.job.active(); ++i) {
                 u.tick();
             }
+            // Until the aux took image bytes, the same update starts over.
+            // After that it lost bytes the main no longer has, unless the
+            // new app starts anyway.
+            const State at = u.job.state();
+            const bool lost = (at == State::Receiving && u.job.status().programmed != 0U) || at == State::Verifying;
             u.powerCycle();
             REQUIRE(u.end());
-            if (u.job.state() == State::Error) {
-                CAPTURE(static_cast<int>(u.job.status().error));
-                CHECK(when != State::Entering);
+            CAPTURE(static_cast<int>(u.job.status().error));
+            REQUIRE(u.job.state() == (lost ? State::Error : State::Done));
+            if (lost) {
                 CHECK(u.job.status().error == Error::LinkLost);
                 u.begin(image);
                 REQUIRE(u.end());
@@ -559,6 +564,81 @@ TEST_CASE("aux update: an abort before the erase starts the old app, one after i
         REQUIRE(u.end());
         CHECK(u.cyclic());
     }
+}
+
+TEST_CASE("aux update: an NRST pulse during the erase only starts the update over")
+{
+    UpdateRig u;
+    REQUIRE(u.cyclic());
+    const auto resets = [&](const std::vector<uint8_t> &image, bool pulse) {
+        const uint32_t before = u.rig.engine.resetCount();
+        u.begin(image);
+        REQUIRE(u.reach(State::Erasing));
+        if (pulse) {
+            u.app.powerCut();
+            u.pin_reset = true;
+        }
+        REQUIRE(u.end());
+        checkUpdated(u, image);
+        return u.rig.engine.resetCount() - before;
+    };
+    // The bench tells by the count that NRST was pressed.
+    const uint32_t undisturbed = resets(u.image(9000, 13), false);
+    CHECK(resets(u.image(9000, 14), true) == undisturbed + 1U);
+}
+
+TEST_CASE("aux update: an image too large for the aux is refused and its app runs again")
+{
+    UpdateRig u;
+    REQUIRE(u.cyclic());
+    const auto too_large = u.image(20'000, 14);
+    SUBCASE("refused") {}
+    SUBCASE("with lost frames")
+    {
+        u.rig.adapter.rewrite_reply = [n = 0U](std::vector<uint8_t> &rx) mutable {
+            if (++n % 3U == 0U && !rx.empty()) {
+                rx[0] ^= 0x01U;
+            }
+        };
+    }
+    u.begin(too_large);
+    REQUIRE(u.end());
+    CHECK(u.job.state() == State::Error);
+    CHECK(u.job.status().error == Error::Refused);
+    CHECK(u.job.status().error_detail == ((uint32_t{link::msg::kUpdateBeginRequest} << 8U) |
+                                          static_cast<uint32_t>(link::UpdateStatus::Image)));
+    CHECK(u.holdsImage(u.old_image));
+    CHECK(u.app.erases == 0);
+    u.rig.adapter.rewrite_reply = nullptr;
+    CHECK(u.cyclic());
+    CHECK_FALSE(u.rig.engine.auxInBootloader());
+}
+
+TEST_CASE("aux update: an outage at any tick of the start doesn't fail an installed image")
+{
+    // An outage longer than the link timeout makes both sides start over; the
+    // aux may not have seen that its answer to BOOT_APP arrived.
+    int starting = 0;
+    for (int at = 0; at < 60; ++at) {
+        CAPTURE(at);
+        UpdateRig u;
+        REQUIRE(u.cyclic());
+        const auto image = u.image(3000, 15);
+        u.begin(image);
+        REQUIRE(u.reach(State::Verifying));
+        for (int i = 0; i < at && u.job.active(); ++i) {
+            u.tick();
+        }
+        starting += u.job.state() == State::Starting ? 1 : 0;
+        u.rig.adapter.route_to = 7; // nobody there: neither direction arrives
+        for (int i = 0; i < 40; ++i) {
+            u.tick();
+        }
+        u.rig.adapter.route_to = -1;
+        REQUIRE(u.end());
+        checkUpdated(u, image);
+    }
+    CHECK(starting > 0);
 }
 
 TEST_CASE("aux update: a new app that doesn't answer is StartFailed")

@@ -123,8 +123,13 @@ none, every field but `chunk` is 0.
 | Hash | 6 | the flash doesn't match the SHA-256 |
 | Image | 7 | the bootloader can't start the image |
 | Flash | 8 | the aux's flash failed: its status register |
-| LinkLost | 9 | the aux stopped answering, or restarted |
+| LinkLost | 9 | the aux stopped answering, or restarted after it took image bytes |
 | StartFailed | 10 | the new app didn't answer HELLO |
+
+- **A restart before the first image bytes** (during the erase, say) ends
+  nothing: the main starts the update over.
+- **An image that doesn't fit** is Refused before anything is erased, and the
+  aux's app starts again before the state turns to Error.
 
 ## Reaching the bootloader
 
@@ -158,7 +163,13 @@ update.
   the main's unless told to allow it (aux_controller/D-40). The device takes it,
   and `VersionMismatch` then blocks ARM.
 - **Lost replies.** A WRITE may be repeated with identical bytes at the same
-  offset; STATUS settles a lost BEGIN, WRITE or FINISH.
+  offset; STATUS settles a lost BEGIN, WRITE or FINISH. After a lost BEGIN only
+  an active STATUS of the same image shows that it arrived: an ended one may be
+  an earlier update's.
+- **WrongState** to a WRITE or FINISH means that the update ended since the last
+  STATUS: ask it for the reason, and don't ABORT, which clears it.
+- **An unknown BEGIN** (its reply and STATUS lost) is not aborted: the active
+  update may be another host's.
 - **Cancelling or an error** aborts the update. The same command goes on
   from there.
 - **Through an agent** every op but STATUS needs the lease, or that nobody holds

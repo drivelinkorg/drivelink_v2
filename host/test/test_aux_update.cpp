@@ -46,6 +46,8 @@ struct Device {
     uint16_t room = 1024;                    ///< `free` after each STATUS
     std::array<unsigned, 6> seen{};          ///< requests per op
     std::array<bool, 6> lose{};              ///< drop the op's next reply, after running it
+    std::array<unsigned, 6> drop{};          ///< drop this many of the op's next requests, unseen by the device
+    bool dies_on_write = false;              ///< the aux is lost just before the next WRITE
     std::array<uint8_t, 2> refuse_begin{};   ///< result, detail
     State after_finish = State::Done;
     p::defs::AuxUpdateError error = p::defs::AuxUpdateError::None;
@@ -94,6 +96,10 @@ private:
         const uint8_t op = req[3];
         REQUIRE(op < seen.size());
         ++seen[op];
+        if (drop[op] > 0U) {
+            --drop[op];
+            return;
+        }
         p::wire::Reader r(req.data() + 4, req.size() - 4);
         std::array<uint8_t, au::kStatusBytes> body{};
         p::wire::Writer w(body.data(), body.size());
@@ -111,6 +117,7 @@ private:
             status.size = begin.size;
             status.sha256 = begin.sha256;
             status.state = State::Receiving;
+            status.error = p::defs::AuxUpdateError::None;
             status.free = room;
             status.next_offset = static_cast<uint32_t>(got.size());
             break;
@@ -119,6 +126,14 @@ private:
             const uint32_t offset = r.readU32Le();
             const uint16_t n = r.readU16Le();
             REQUIRE(r.remaining() == n);
+            if (std::exchange(dies_on_write, false)) {
+                status.state = State::Error;
+                status.error = p::defs::AuxUpdateError::LinkLost;
+            }
+            if (status.state != State::Receiving) {
+                refuse(p::defs::Result::InvalidArgument, p::defs::Detail::WrongState);
+                break;
+            }
             if (offset != status.next_offset) {
                 refuse(p::defs::Result::InvalidArgument, p::defs::Detail::AuxUpdateOffset);
             } else if (n > status.free) {
@@ -244,6 +259,66 @@ TEST_CASE("Aux update goes on after lost BEGIN, WRITE and FINISH replies")
     CHECK(auxUpdate(client, kNode, image).state == State::Done);
     CHECK(device.got == image.bytes);
     CHECK(device.seen[1] == 1U); // STATUS showed that BEGIN had arrived
+}
+
+TEST_CASE("Aux update: a BEGIN that never arrived is sent again, whatever the last update left")
+{
+    Device device;
+    const auto image = describeAuxImage(auxImage());
+    device.status.node = kNode;
+    device.status.size = static_cast<uint32_t>(image.bytes.size());
+    device.status.sha256 = image.sha256;
+    SUBCASE("done") { device.status.state = State::Done; }
+    SUBCASE("failed")
+    {
+        device.status.state = State::Error;
+        device.status.error = p::defs::AuxUpdateError::LinkLost;
+    }
+    device.drop[1] = 1;
+    device.start();
+    Session session(device.endpoint(), quick());
+    Client client(session);
+    CHECK(auxUpdate(client, kNode, image).state == State::Done);
+    CHECK(device.got == image.bytes);
+    CHECK(device.seen[1] == 2U);
+}
+
+TEST_CASE("Aux update: another host's update is never aborted when BEGIN's outcome is unknown")
+{
+    Device device;
+    device.status.state = State::Receiving; // another image
+    device.status.size = 5;
+    const char *says = "";
+    SUBCASE("STATUS is lost too")
+    {
+        device.drop = {0, 1, 0, 0, 0, 1};
+        says = "may have begun";
+    }
+    SUBCASE("no BEGIN arrives")
+    {
+        device.drop[1] = 3;
+        says = "didn't answer";
+    }
+    device.start();
+    Session session(device.endpoint(), quick());
+    Client client(session);
+    const auto image = describeAuxImage(auxImage());
+    CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image), doctest::Contains(says), Error);
+    CHECK(device.seen[4] == 0U);
+    CHECK(client.auxUpdateStatus().size == 5U);
+}
+
+TEST_CASE("Aux update says why the aux was lost between STATUS and WRITE")
+{
+    Device device;
+    device.dies_on_write = true;
+    device.start();
+    Session session(device.endpoint(), testOptions());
+    Client client(session);
+    const auto image = describeAuxImage(auxImage());
+    CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image), doctest::Contains("stopped answering"), Error);
+    CHECK(device.seen[4] == 0U);
+    CHECK(client.auxUpdateStatus().error == p::defs::AuxUpdateError::LinkLost); // still there to read
 }
 
 TEST_CASE("Aux update resumes where the device is")

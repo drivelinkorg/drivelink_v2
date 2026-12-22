@@ -30,14 +30,14 @@ void UpdateDriver::tick(int64_t now_us, uint32_t period_us)
         m_pulse = Pulse::Released;
         awaitRestart(now_us);
     }
-    if (m_job->abortRequested() && m_step != Step::AbortBoot && !m_leaving) {
+    if (m_job->abortRequested() && m_step != Step::Leave && !m_leaving) {
         const bool in_bootloader = m_step == Step::Survey || m_step == Step::Begin;
         if (m_acked || (!m_begun && !m_entered && !in_bootloader)) {
             end(State::Idle); // nothing left to start, or its app never stopped
             return;
         }
         if (in_bootloader && !m_begun) {
-            m_step = Step::AbortBoot;
+            m_step = Step::Leave;
             m_not_before_us = now_us;
         }
         // Else its app is on the way out, or UPDATE_BEGIN has no answer yet:
@@ -52,8 +52,8 @@ void UpdateDriver::tick(int64_t now_us, uint32_t period_us)
 
 void UpdateDriver::silent(int64_t now_us)
 {
-    if (m_job->abortRequested()) {
-        end(State::Idle);
+    if (m_job->abortRequested() || m_step == Step::Leave || m_leaving) {
+        left();
     } else if (m_booting) {
         fail(Error::StartFailed);
     } else if (m_begun) {
@@ -81,12 +81,12 @@ void UpdateDriver::sessionStarted()
         return;
     }
     if (m_leaving) {
-        end(State::Idle);
+        left();
         return;
     }
     // After a pulse, ENTER_BOOTLOADER first: it holds the 200 ms window,
     // and an app that started already resets into its bootloader.
-    if (m_step != Step::AbortBoot) {
+    if (m_step != Step::Leave) {
         m_step = m_pulse == Pulse::Released ? Step::Enter : Step::Hello;
     }
     m_not_before_us = INT64_MIN;
@@ -126,7 +126,7 @@ UpdateDriver::Request UpdateDriver::next(int64_t now_us)
         return request;
     }
     case Step::BootApp:
-    case Step::AbortBoot:
+    case Step::Leave:
         return {link::msg::kBootAppRequest, {}};
     }
     return {};
@@ -210,7 +210,13 @@ void UpdateDriver::onHello(std::span<const uint8_t> body)
     }
     if (hello.program == link::Program::Bootloader) {
         if (m_booting) {
-            fail(Error::StartFailed); // it did not start the image it installed
+            // It never saw that its answer to BOOT_APP arrived, or it did not
+            // start the image it installed.
+            if (m_boots < kMaxBoots) {
+                m_step = Step::BootApp;
+            } else {
+                fail(Error::StartFailed);
+            }
             return;
         }
         m_step = Step::Survey;
@@ -240,7 +246,7 @@ void UpdateDriver::poll(Step step, int64_t now_us)
 void UpdateDriver::onReport(std::span<const uint8_t> body, int64_t now_us)
 {
     using link::UpdateState;
-    if (m_step == Step::AbortBoot) {
+    if (m_step == Step::Leave) {
         return; // aborted while this was under way
     }
     link::UpdateReport report;
@@ -316,7 +322,9 @@ void UpdateDriver::onBegin(std::span<const uint8_t> body, int64_t now_us)
         m_step = Step::Begin; // an update that was left finishes its step first
         m_not_before_us = now_us + kPollUs;
     } else {
-        refusedBy(link::msg::kUpdateBeginRequest, static_cast<uint8_t>(ack.status));
+        // Nothing was erased: start its app again, then report the refusal.
+        m_refusal = refusal(link::msg::kUpdateBeginRequest, static_cast<uint8_t>(ack.status));
+        m_step = Step::Leave;
     }
 }
 
@@ -364,7 +372,7 @@ void UpdateDriver::onResult(uint8_t request, std::span<const uint8_t> body, int6
         fail(Error::Refused, static_cast<uint32_t>(request) << 8U);
         return;
     }
-    if (m_step == Step::AbortBoot) {
+    if (m_step == Step::Leave) {
         if (status == link::UpdateStatus::Busy) {
             m_not_before_us = now_us + kPollUs;
         } else if (status == link::UpdateStatus::Accepted) {
@@ -373,7 +381,7 @@ void UpdateDriver::onResult(uint8_t request, std::span<const uint8_t> body, int6
             m_leaving = true;
             awaitRestart(now_us);
         } else {
-            end(State::Idle); // it has no image to start
+            left(); // it has no image to start
         }
         return;
     }
@@ -388,8 +396,11 @@ void UpdateDriver::onResult(uint8_t request, std::span<const uint8_t> body, int6
         }
     } else if (status == link::UpdateStatus::Accepted) {
         m_booting = true;
+        ++m_boots;
         m_job->setState(State::Starting);
         awaitRestart(now_us);
+    } else if (m_booting) {
+        fail(Error::StartFailed); // it restarted, and holds the new image back
     } else {
         refusedBy(request, static_cast<uint8_t>(status));
     }
@@ -402,8 +413,8 @@ void UpdateDriver::refused(uint8_t request, bool unsupported, uint8_t reason, in
     }
     m_heard_us = now_us;
     m_limit_us = kSilentUs;
-    if (m_step == Step::AbortBoot) {
-        end(State::Idle);
+    if (m_step == Step::Leave) {
+        left(); // its app answers already
     } else if (unsupported) {
         fail(Error::Unsupported);
     } else if (request == link::msg::kEnterBootloaderRequest && m_tries < kMaxTries) {
@@ -440,7 +451,16 @@ void UpdateDriver::auxFailed(const link::UpdateReport &report)
 
 void UpdateDriver::refusedBy(uint8_t request, uint8_t answer)
 {
-    fail(Error::Refused, (static_cast<uint32_t>(request) << 8U) | answer);
+    fail(Error::Refused, refusal(request, answer));
+}
+
+void UpdateDriver::left()
+{
+    if (m_refusal != 0U && !m_job->abortRequested()) {
+        fail(Error::Refused, m_refusal);
+    } else {
+        end(State::Idle);
+    }
 }
 
 void UpdateDriver::end(State state)

@@ -1704,8 +1704,9 @@ and again with `--hung`:
   bus (`boot_spi` with the `spi` app, `boot_i2c` with the `i2c` app), then
   the new app's HELLO and cyclic return.
 - **Interrupted update:** the host cut mid-WRITE, then a resumed update; an
-  NRST pulse mid-erase, then the bootloader holds (Interrupted) and a new
-  update recovers.
+  NRST pulse mid-erase, after which the same update starts over and finishes;
+  one mid-transfer, then the bootloader holds (Interrupted) and a new update
+  recovers.
 - **Hung app:** the `hang` image updated through the 200 ms window (NRST,
   then ENTER_BOOTLOADER or UPDATE_BEGIN within it).
 - **Shared bus:** the S3 aux at 0x28 stays cyclic while the F411 at 0x30

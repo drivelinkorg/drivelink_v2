@@ -773,8 +773,9 @@ class Bench:
         self.report['hold'] = dict(held=state, cleared=cleared, records=records, events='events.ndjson')
 
     def update(self):
-        """aux_controller 10b1 B1-B5: the host updates the F411 through the main; the host cut mid-transfer and an NRST
-        pulse mid-erase leave an aux that the same update recovers. With --hung, only an update of a hung app."""
+        """aux_controller 10b1 B1-B5: the host updates the F411 through the main. The host cut mid-transfer is resumed;
+        an NRST pulse mid-erase only starts the update over; one mid-transfer ends it, and a new update recovers the
+        aux. With --hung, only an update of a hung app."""
         args = self.args
         result = self.report['update'] = {}
         node = '{}:{}'.format(*self.instances['hil_node'])
@@ -798,39 +799,57 @@ class Bench:
         require(self.cli('arm', code=5)['detail'] == AUX_UPDATE_ACTIVE, 'ARM must be refused during an update')
         result['cut'] = dict(status=status, resumed=resume_update(command, 30, timeout=180), link=self.cycle())
 
-        checkpoint("Hold a finger on the F411's NRST button. The update starts on Enter; press and release NRST "
-                   'as soon as PRESS NRST NOW appears')
+        # Nothing was taken yet: the main starts the update over, and the same command finishes. The extra restart of
+        # the aux is the proof that NRST was pressed.
+        before = self.cycle()['reset_count']
+        code = self.press_nrst_during(command, 'the erase', lambda state, _: state == 'erasing')
+        status = self.cli('aux-update-status')
+        if code or status['state'] != 'done':
+            raise Pending(f'NRST came after the erase: {status}')
+        resets = self.cycle()['reset_count'] - before
+        if resets <= result['full']['resets']:
+            raise Pending('the aux restarted no more often than in a full update: NRST was not pressed in time')
+        result['reset_erasing'] = dict(status=status, resets=resets)
+
+        # It lost bytes the main no longer has: the update ends, and the aux holds in its bootloader.
+        code = self.press_nrst_during(command, 'the transfer', lambda state, percent: state == 'receiving' and percent >= 10)
+        if code == 0:
+            raise Pending('the update completed: NRST was not pressed in time')
+        status = self.cli('aux-update-status')
+        require((status['state'], status['error']) == ('error', 'link_lost'), f'unexpected end: {status}')
+        wait_until(lambda: self.active('hil_node', AUX_IN_BOOTLOADER), 'AuxInBootloader', timeout=30)
+        require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
+        result['reset_receiving'] = dict(status=status, recovered=self.whole_update(node))
+
+    def press_nrst_during(self, command, what, when):
+        """Runs the update and asks for an NRST press once `when(state, percent)` holds; its exit code."""
+        checkpoint(f"Hold a finger on the F411's NRST button, for a press during {what}. The update starts on Enter; "
+                   'press and release NRST as soon as PRESS NRST NOW appears')
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
-            for state, _ in progress(process.stderr):
-                if state == 'erasing':
+            for state, percent in progress(process.stderr):
+                if when(state, percent):
                     print('PRESS NRST NOW', flush=True)
                     break
             process.communicate(timeout=180)
         finally:
             process.kill()
             process.wait()
-        if process.returncode == 0:
-            raise Pending('the update completed: NRST was not pressed in time')
-        status = self.cli('aux-update-status')
-        if status['next_offset']:
-            raise Pending(f'NRST came after the erase: {status}')
-        require((status['state'], status['error']) == ('error', 'link_lost'), f'unexpected end: {status}')
-        wait_until(lambda: self.active('hil_node', AUX_IN_BOOTLOADER), 'AuxInBootloader', timeout=30)
-        require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
-        result['reset'] = dict(status=status, recovered=self.whole_update(node))
+        return process.returncode
 
     def whole_update(self, node):
         """One update to the new app's cyclic link: its time and rate, the loop's timing and the main's stacks. The
         S3 aux on the same bus loses nothing."""
         peer = with_peer(self.args.transport, self.args.case)
         peer_before = self.cycle(peer=True) if peer else None
+        resets = self.link()['reset_count']
         loop_before = self.loop_stats()
         done = self.cli('aux-update', node, self.args.image, timeout=180)
         loop_after = self.loop_stats()
         out = dict(status=done, bytes_per_s=round(done['size'] / (done['elapsed_ms'] / 1000)), link=self.cycle(),
                    loop=dict(before=loop_before, after=loop_after),
                    stacks=link_main_stacks(self.cli, [f'core_loop_{self.loop}']))
+        out['resets'] = out['link']['reset_count'] - resets
         require(not self.active('hil_node', AUX_IN_BOOTLOADER), "the new app's HELLO must clear AuxInBootloader")
         require(loop_before[1] == loop_after[1], f'overrun during the update: {loop_before} -> {loop_after}')
         if peer:

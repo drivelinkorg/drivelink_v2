@@ -122,8 +122,12 @@ it at the next tick and the state is `updating` until it ends.
   tick still runs at most one exchange, and one request is open at a time.
 - **Silence** for 1 s restarts the mailbox session; with `nrst` wired it pulses
   the line for 10 ms, up to three times (state `held_in_reset`), then ends
-  Unreachable. An aux that answered before and then restarts ends LinkLost.
-- **An abort** before UPDATE_BEGIN starts the app again. Once the bootloader has
+  Unreachable. An aux that restarts after it took image bytes ends LinkLost;
+  before that the update starts over.
+- **BOOT_APP** is sent up to three times: an aux that didn't see its answer arrive
+  never restarted.
+- **An abort** before UPDATE_BEGIN, or an UPDATE_BEGIN refused for the image's size,
+  starts the app again. Once the bootloader has
   begun, it is left there.
 - The new app's HELLO ends the update; the session then starts as after any
   restart. An update's own resets raise no `AuxReset`.

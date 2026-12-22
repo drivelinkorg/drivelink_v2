@@ -29,6 +29,8 @@
 ///   LinkLost and the host begins again.
 /// - **An abort** before UPDATE_BEGIN starts the aux's app again. After it
 ///   the aux stays in its bootloader, with nothing to start.
+/// - **A refused UPDATE_BEGIN** (an image that doesn't fit) erased nothing:
+///   the aux's app starts again before the job ends.
 ///
 /// Threads: the node's loop only. No allocation, blocking or unbounded work.
 
@@ -63,6 +65,9 @@ public:
     /// An app that refuses ENTER_BOOTLOADER, or an aux whose update keeps
     /// starting over, is asked this often in all.
     static constexpr unsigned kMaxTries = 5;
+    /// BOOT_APP is sent this often in all: an aux that didn't see its answer
+    /// arrive never restarted.
+    static constexpr unsigned kMaxBoots = 3;
 
     /// The next request; id 0 for none now. `body` stays valid until the
     /// request is answered.
@@ -102,7 +107,7 @@ private:
         Stream,     ///< UPDATE_WRITE, then UPDATE_FINISH
         Verify,     ///< UPDATE_STATUS until installed
         BootApp,    ///< BOOT_APP
-        AbortBoot,  ///< BOOT_APP after an abort
+        Leave,      ///< BOOT_APP after an abort or a refused UPDATE_BEGIN
     };
     enum class Pulse : uint8_t { None, Held, Released };
 
@@ -124,6 +129,9 @@ private:
     void end(State state);
     void fail(Error error, uint32_t detail = 0);
     void refusedBy(uint8_t request, uint8_t answer);
+    static uint32_t refusal(uint8_t request, uint8_t answer) { return (static_cast<uint32_t>(request) << 8U) | answer; }
+    /// The end after Leave: Idle, or the refusal it began with.
+    void left();
 
     core::AuxUpdateJob *m_job = nullptr;
     hw::ResetLine *m_reset = nullptr;
@@ -131,10 +139,12 @@ private:
     Pulse m_pulse = Pulse::None;
     unsigned m_pulses = 0;
     unsigned m_tries = 0;
+    unsigned m_boots = 0;    ///< BOOT_APPs accepted
+    uint32_t m_refusal = 0;  ///< a refused UPDATE_BEGIN's error detail
     bool m_entered = false;  ///< ENTER_BOOTLOADER went out: the app may have left
     bool m_begun = false;    ///< UPDATE_BEGIN went out: the old image may be gone
     bool m_acked = false;    ///< the aux answered it: its report is about this job
-    bool m_leaving = false;  ///< an abort's BOOT_APP is accepted: the next session ends the job
+    bool m_leaving = false;  ///< Leave's BOOT_APP is accepted: the next session ends the job
     bool m_received = false; ///< the job reached Receiving
     bool m_booting = false;  ///< BOOT_APP accepted: the next app HELLO ends the job
     int64_t m_heard_us = 0;  ///< the last answer, or the start of a wait

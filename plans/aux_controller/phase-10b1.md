@@ -98,7 +98,8 @@ once locally on Windows. Part 2 on the bench.
 - **B2 I2C:** the same at 400 kHz with the S3 aux at 0x28 on the bus, which
   must stay cyclic. The `i2c_100khz` image is refused before any erase.
 - **B3 Interrupted:** cut the host mid-WRITE, then resume; pulse NRST
-  mid-erase, then a new update recovers.
+  mid-erase, and the same update finishes; pulse it mid-transfer, then a new
+  update recovers.
 - **B4 Hung app:** the `hang` image updated through the NRST window on the
   1 kHz SPI loop, and on the 100 Hz I2C loop.
 - **B5 Timing:** loop execution time and overruns during an update; every

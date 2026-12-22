@@ -1097,15 +1097,20 @@ def f411_memory_map(firmware_dir=None):
 
 def f411_build_dir(base, startup_test='off', image='spi'):
     """The F411 image's folder (aux_controller/D-20): the SPI image's `build` (or its bench mode's
-    `build/startup-<mode>`), or the I2C image's own (`build/i2c`, `build/i2c-100khz`)."""
+    `build/startup-<mode>`), or the I2C image's own (`build/i2c`, `build/i2c-100khz`; `build/startup-hang-i2c`)."""
     if image == 'spi':
         return stm32_build_dir(base, startup_test)
+    if startup_test != 'off':
+        return base / config.F411_I2C_HANG_BUILD_DIR
     return base / config.F411_I2C_BUILD_DIRS[image]
 
 
 def f411_image_name(startup_test='off', image='spi'):
-    """What the F411 image's stamp names: the bench mode for the SPI images, the link for the I2C ones."""
-    return startup_test if image == 'spi' else image
+    """What the F411 image's stamp names: the bench mode for the SPI images, the link for the I2C ones,
+    and both for a bench image with an I2C bootloader."""
+    if image == 'spi':
+        return startup_test
+    return image if startup_test == 'off' else f'{startup_test}-{image}'
 
 
 def f411_build_steps(firmware_dir=None, startup_test='off', image='spi'):
@@ -1255,8 +1260,8 @@ def run_f411(args):
         else 'all'
     build_dir = f411_build_dir(F411_FIRMWARE, args.startup_test, image)
     try:
-        if args.startup_test != 'off' and image != 'spi':
-            raise ValueError(f'--startup-test {args.startup_test} starts no link: use it with --image spi')
+        if args.startup_test != 'off' and image == 'i2c_100khz':
+            raise ValueError(f'--startup-test {args.startup_test} starts no link: use --image i2c for its bootloader')
         if args.serial is not None and not re.fullmatch(r'[0-9a-fA-F]{12}', args.serial):
             raise ValueError('--serial expects the 12 hex characters `STM32_Programmer_CLI -l usb` lists')
         mmap = f411_memory_map()
@@ -1378,7 +1383,8 @@ def main(argv=None):
                           help='the aux link the image runs (default: spi): i2c at 400 kHz or i2c_100khz, '
                                'each built in its own folder (build/i2c, build/i2c-100khz)')
     f411_cmd.add_argument('--startup-test', choices=F411_STARTUP_TESTS, default='off',
-                          help='hang: the IWDG test image, built in its own folder (B1); SPI image only')
+                          help='hang: the IWDG test image, built in its own folder; with --image i2c it '
+                               'gets the I2C bootloader')
     f411_written = f411_cmd.add_mutually_exclusive_group()
     f411_written.add_argument('--no-record', action='store_true',
                               help='write the bootloader and the app but no record: the bootloader holds (B3)')

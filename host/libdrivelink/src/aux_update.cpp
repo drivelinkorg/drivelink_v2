@@ -19,6 +19,7 @@ using State = p::defs::AuxUpdateState;
 constexpr auto kFamily = static_cast<uint8_t>(p::defs::Family::AuxUpdate);
 constexpr auto kPoll = std::chrono::milliseconds(20);
 constexpr auto kFullPoll = std::chrono::milliseconds(5);
+constexpr unsigned kBegins = 3; ///< BEGINs sent when none seems to arrive
 
 uint8_t code(Op op) { return static_cast<uint8_t>(op); }
 bool is(uint8_t detail, p::defs::Detail expected) { return detail == static_cast<uint8_t>(expected); }
@@ -216,12 +217,18 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
                                           main.firmware_version + "; an aux of another version blocks ARM");
     }
     const auto size = static_cast<uint32_t>(image.bytes.size());
-    // Every request but BEGIN may be repeated: a WRITE carries the same bytes,
-    // and STATUS says where the device is after a lost reply.
+    // False: ask STATUS where the device is. The reply was lost, or the update
+    // ended or was aborted since the last STATUS. Every request may be sent
+    // again: BEGIN repeats the active update, a WRITE carries the same bytes.
     const auto settled = [](const auto &request) {
         try {
             request();
             return true;
+        } catch (const DeviceError &e) {
+            if (!is(e.detail, p::defs::Detail::WrongState)) {
+                throw;
+            }
+            return false;
         } catch (const Error &e) {
             if (e.kind != ErrorKind::Timeout) {
                 throw;
@@ -231,13 +238,21 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
     };
     const auto ours = [&](const AuxUpdateStatus &s) { return s.node == node && s.size == size && s.sha256 == image.sha256; };
 
-    bool begun = false;
+    bool begun = false; // known to be ours: only then is it ours to abort
     try {
         const auto begin = [&] { (void)client.auxUpdateBegin({node, size, image.sha256, image.target}); };
-        begun = true;
-        if (!settled(begin) && !ours(client.auxUpdateStatus())) {
-            begin(); // it never arrived
+        for (unsigned sent = 1; !settled(begin); ++sent) {
+            // STATUS keeps an earlier update of the same image: only an
+            // active one shows that BEGIN arrived.
+            const AuxUpdateStatus status = client.auxUpdateStatus();
+            if (ours(status) && au::isActive(status.state)) {
+                break;
+            }
+            if (sent == kBegins) {
+                throw Error(ErrorKind::Timeout, "the device didn't answer the aux update's begin");
+            }
         }
+        begun = true;
         AuxUpdateStatus last;
         auto moved = Clock::now();
         while (true) {
@@ -286,9 +301,7 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
             }
         }
     } catch (Error &e) {
-        // A refused BEGIN left nothing, or another host's update, to abort.
-        const bool refused = dynamic_cast<const DeviceError *>(&e) != nullptr && e.op == code(Op::Begin);
-        if (begun && !refused) {
+        if (begun) {
             std::string message = e.what();
             try {
                 (void)client.auxUpdateAbort();
@@ -297,6 +310,8 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
                 message += "; cleanup uncertain: reconnect and inspect aux-update-status";
             }
             e.setMessage(message);
+        } else if (e.kind == ErrorKind::Timeout && e.op != 0U) {
+            e.setMessage(std::string(e.what()) + "; the update may have begun: inspect aux-update-status");
         }
         throw;
     }

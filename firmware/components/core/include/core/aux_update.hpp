@@ -75,9 +75,11 @@ public:
     Status status() const
     {
         Status s;
-        s.state = state(); // first: an ended job's error is complete
-        s.error = static_cast<Error>(m_error.load(std::memory_order_relaxed));
-        s.error_detail = m_error_detail.load(std::memory_order_relaxed);
+        s.state = state();
+        if (s.state == State::Error) { // read after it: fail() may be running
+            s.error = static_cast<Error>(m_error.load(std::memory_order_relaxed));
+            s.error_detail = m_error_detail.load(std::memory_order_relaxed);
+        }
         s.node = m_begin.node;
         s.size = m_begin.size;
         s.sha256 = m_begin.sha256;

@@ -937,7 +937,7 @@ each part, then starts the bootloader, which checks the app and starts it:
 | `--image spi` (default), `i2c` (400 kHz), `i2c_100khz` | The link, each built in its own folder (`build/`, `build/i2c/`, `build/i2c-100khz/`). The script refuses a folder whose stamp names another link |
 | `--no-record` | Writes an erased record, so the bootloader holds (reason NoRecord) |
 | `--app-only` | Writes the app alone. The bootloader then holds BadImage unless the record on the board still matches |
-| `--startup-test hang` | The IWDG test image from `build/startup-hang/`. It stops feeding the watchdog after its third heartbeat (about 3 s after boot), so the board resets at least a second later and the CDC port drops and comes back, over and over. It starts no aux link. Restore the normal image from ROM DFU afterwards |
+| `--startup-test hang` | The IWDG test image from `build/startup-hang/`, or with `--image i2c` the one with the I2C bootloader from `build/startup-hang-i2c/`. It stops feeding the watchdog after its third heartbeat (about 3 s after boot), so the board resets at least a second later and the CDC port drops and comes back, over and over. It starts no aux link. Restore the normal image from ROM DFU afterwards |
 | `--dry-run` | Prints the route |
 
 - **Device check:** it selects the DFU device by serial (`--serial`, else the
@@ -1232,13 +1232,16 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
 - **It checks** that `--refused-image` (another bus or clock) is refused with the
   app left alone; a full update to the new app's cyclic link, with its time and
   rate, no loop overrun and over 1 KB of free stack; the CLI killed at 30%, ARM
-  refused, and the same command going on from there; and an NRST pulse
-  mid-erase, after which the aux holds in its bootloader and a new update
-  recovers it.
-- **The NRST pulse** is yours: press the F411's NRST as soon as `PRESS NRST NOW`
-  appears. Too late, and the run is pending: repeat it.
-- **`--hung`** asks for the `hang` image first (`bench_fw.py f411 --startup-test
-  hang`) and only updates that hung app, through the NRST line.
+  refused, and the same command going on from there; an NRST pulse during the
+  erase, after which the same command starts over and finishes; and one during
+  the transfer, which ends in `link_lost` with the aux held in its bootloader
+  until a new update recovers it.
+- **Both NRST pulses** are yours: press the F411's NRST as soon as
+  `PRESS NRST NOW` appears. Too late, and the run is pending: repeat it. The
+  proof of the first is one more aux restart than a full update has.
+- **`--hung`** asks for the `hang` image of the run's bus first (`bench_fw.py f411
+  --image spi|i2c --startup-test hang`) and only updates that hung app, through
+  the NRST line.
 
 ### Two aux on one I2C bus
 

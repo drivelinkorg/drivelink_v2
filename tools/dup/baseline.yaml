@@ -693,7 +693,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/components/core/include/core/aux_update.hpp, lines: [159, 164]}
+      - {file: firmware/components/core/include/core/aux_update.hpp, lines: [161, 166]}
       - {file: firmware/test/native/tests/fake_servo_hw.hpp, lines: [40, 45]}
     keys:
       - {key: "8851210381157145", places: [0, 1]}
@@ -1561,8 +1561,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [300, 309]}
-      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [338, 347]}
+      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [306, 315]}
+      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [346, 355]}
     keys:
       - {key: "e49f00e036c2aea6", places: [0, 1]}
     category: coincidental
@@ -3432,7 +3432,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [213, 218]}
-      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [449, 454]}
+      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [478, 483]}
     keys:
       - {key: "d556d19bb213a5e6", places: [0, 1]}
     category: test-arrange
@@ -3450,7 +3450,7 @@ groups:
     tokens: 50
     places:
       - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [394, 401]}
-      - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [548, 553]}
+      - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [553, 558]}
     keys:
       - {key: "db0a02b89861fe6f", places: [0, 1]}
     category: test-arrange
@@ -3486,7 +3486,7 @@ groups:
     tokens: 74
     places:
       - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [184, 188]}
-      - {file: host/libdrivelink/src/aux_update.cpp, lines: [189, 193]}
+      - {file: host/libdrivelink/src/aux_update.cpp, lines: [190, 194]}
     keys:
       - {key: "23c00edfafccd310", places: [0, 1]}
     category: test-arrange
@@ -7818,7 +7818,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1400, 1407]}
+      - {file: host/test/aux_hil_bench.py, lines: [1419, 1426]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -8643,12 +8643,30 @@ groups:
   - kind: renamed
     tokens: 87
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [154, 159]}
+      - {file: host/test/test_aux_update.cpp, lines: [169, 174]}
       - {file: host/test/test_ota.cpp, lines: [31, 34]}
     keys:
       - {key: "c8473ef05065f607", places: [0, 1]}
     category: test-arrange
     reason: "A scripted device's framed reply, small enough to read inline in each file."
+  - kind: renamed
+    tokens: 65
+    places:
+      - {file: host/test/test_aux_update.cpp, lines: [277, 283]}
+      - {file: host/test/test_aux_update.cpp, lines: [328, 334]}
+    keys:
+      - {key: "ae279b112b1df2aa", places: [0, 1]}
+    category: test-arrange
+    reason: "Each case sets up its own scripted device and session, then runs one update."
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: host/test/test_aux_update.cpp, lines: [302, 306]}
+      - {file: host/test/test_aux_update.cpp, lines: [315, 319]}
+    keys:
+      - {key: "ef3b808557bc48ac", places: [0, 1]}
+    category: test-arrange
+    reason: "Each case sets up its own scripted device and session, then runs one update."
   - kind: renamed
     tokens: 159
     places:
@@ -9816,7 +9834,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1467, 1471]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1479, 1483]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing

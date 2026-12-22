@@ -441,6 +441,35 @@ TEST_CASE("AuxUpdate: the bytes cross from the config caller to a loop on anothe
     CHECK(f.status().programmed == image.size());
 }
 
+TEST_CASE("AuxUpdate: STATUS has an error only with the Error state, also while the loop fails the job")
+{
+    constexpr unsigned kRounds = 20'000;
+    core::AuxUpdateJob job;
+    std::atomic<unsigned> round{0};
+    std::thread loop([&] {
+        for (unsigned n = 1; n <= kRounds; ++n) {
+            while (round.load(std::memory_order_acquire) != n) {
+                std::this_thread::yield();
+            }
+            job.fail(core::AuxUpdateJob::Error::LinkLost, 7);
+        }
+    });
+    unsigned mixed = 0;
+    for (unsigned n = 1; n <= kRounds; ++n) {
+        job.reset({});
+        round.store(n, std::memory_order_release);
+        while (true) {
+            const auto s = job.status();
+            mixed += (s.state == State::Error) != (s.error == core::AuxUpdateJob::Error::LinkLost) ? 1U : 0U;
+            if (s.state == State::Error) {
+                break;
+            }
+        }
+    }
+    loop.join();
+    CHECK(mixed == 0U);
+}
+
 TEST_CASE("AuxUpdate: bus.sim's aux is updated through link.aux")
 {
     Fixture f(true);

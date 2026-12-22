@@ -801,6 +801,7 @@ class UpdateTest(PairInventory):
         loops = iter([self.loop, loop_after or self.loop])
         states = iter(active)
         with patch.object(runner, 'cycle', side_effect=lambda peer=False: next(peers) if peer else self.link), \
+                patch.object(runner, 'link', return_value={**self.link, 'reset_count': 0}), \
                 patch.object(runner, 'loop_stats', side_effect=lambda: next(loops)), \
                 patch.object(runner, 'active', side_effect=lambda *_: next(states)), \
                 patch.object(bench, 'link_main_stacks', return_value=dict(main=4000)), \
@@ -823,7 +824,7 @@ class UpdateTest(PairInventory):
         runner = self.runner(transport='i2c')
         with self.patched(runner):
             out = runner.whole_update('72:1')
-        self.assertEqual((out['bytes_per_s'], out['peer']['good_cycles']), (20_000, 20))
+        self.assertEqual((out['bytes_per_s'], out['peer']['good_cycles'], out['resets']), (20_000, 20, 1))
         for label, patches in (('the S3 aux noticed', dict(peer_after={**self.link, 'good_cycles': 20, 'lost_cycles': 1})),
                                ('overrun during the update', dict(loop_after=[200, 1, 20, 30])),
                                ('must clear AuxInBootloader', dict(active=(True,)))):
@@ -832,32 +833,46 @@ class UpdateTest(PairInventory):
 
     def test_a_hung_app_is_only_updated(self):
         runner = self.runner('--hung')
-        with self.patched(runner) as checkpoint, patch.object(runner, 'link', return_value=dict(state=0)), \
+        with self.patched(runner) as checkpoint, patch.object(runner, 'link', return_value=dict(state=0, reset_count=0)), \
                 patch.object(bench, 'cut_update') as cut:
             runner.update()
         self.assertIn('--image spi --startup-test hang', checkpoint.call_args.args[0])
         cut.assert_not_called()
         self.assertIn('hung', runner.report['update'])
 
-    def test_the_cut_and_the_reset_are_recovered(self):
-        statuses = iter([dict(state='receiving'), dict(state='error', error='link_lost', next_offset=0)])
+    def interrupted(self, *, codes=(0, 5), resets=3, ends=(dict(state='done'), dict(state='error', error='link_lost'))):
+        """update() with the host cut, an NRST pulse during the erase and one during the transfer."""
+        statuses = iter([dict(state='receiving'), *ends])
         details = iter([bench.AUX_UPDATE_ACTIVE, bench.BLOCKS_ARM])
+        counts = iter([1, 10, 10 + resets])  # after the cut, then before and after the erase pulse
         runner = self.runner()
-        whole = dict(status='done')
-
-        def cli_call(*command, **_kw):
-            return next(statuses) if command[0] == 'aux-update-status' else dict(detail=next(details))
-
-        runner.cli.side_effect = cli_call
-        process = Mock(stderr=['aux entering 0%\n', 'aux erasing 0%\n'], returncode=5)
-        with patch.object(runner, 'cycle', return_value=self.link), patch.object(runner, 'active', return_value=True), \
+        whole = dict(status='done', resets=2)
+        runner.cli.side_effect = lambda *command, **_kw: (
+            next(statuses) if command[0] == 'aux-update-status' else dict(detail=next(details)))
+        processes = [Mock(stderr=['aux entering 0%\n', 'aux erasing 0%\n', 'aux receiving 0%\n', 'aux receiving 12%\n'],
+                          returncode=code) for code in codes]
+        with patch.object(runner, 'cycle', side_effect=lambda: {**self.link, 'reset_count': next(counts)}), \
+                patch.object(runner, 'active', return_value=True), \
                 patch.object(runner, 'whole_update', return_value=whole), patch.object(bench, 'checkpoint'), \
                 patch.object(bench, 'cut_update') as cut, patch.object(bench, 'resume_update', return_value=whole), \
-                patch.object(bench.subprocess, 'Popen', return_value=process), patch('builtins.print') as shown:
+                patch.object(bench.subprocess, 'Popen', side_effect=processes), patch('builtins.print') as shown:
             runner.update()
         cut.assert_called_once_with(['cli'], 30)
-        shown.assert_called_once_with('PRESS NRST NOW', flush=True)
-        self.assertEqual(sorted(runner.report['update']), ['cut', 'full', 'reset'])
+        self.assertEqual([call.args for call in shown.call_args_list], [('PRESS NRST NOW',)] * 2)
+        return runner.report['update']
+
+    def test_the_cut_and_both_resets_are_recovered(self):
+        result = self.interrupted()
+        self.assertEqual(sorted(result), ['cut', 'full', 'reset_erasing', 'reset_receiving'])
+        self.assertEqual(result['reset_erasing']['resets'], 3)
+
+    def test_an_nrst_press_that_missed_its_moment_is_pending(self):
+        lost = dict(state='error', error='link_lost')
+        for label, options in (('no more often than in a full update', dict(resets=2)),
+                               ('after the erase', dict(codes=(5,), ends=(lost,))),
+                               ('not pressed in time', dict(codes=(0, 0)))):
+            with self.subTest(label=label), self.assertRaisesRegex(bench.Pending, label):
+                self.interrupted(**options)
 
 
 class RecoveryTest(unittest.TestCase):
