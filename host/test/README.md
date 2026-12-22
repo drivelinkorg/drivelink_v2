@@ -1,0 +1,126 @@
+# Host tests
+
+Test programs for the host tools: unit tests, integration tests against
+[drivelink-vdev](../vdev/README.md), smoke scripts for vdev or a board, bench
+scripts and checks of the installed packages. The superbuild adds this folder
+to CTest; most scripts also run by hand.
+
+| Folder | Holds |
+|---|---|
+| [bench/](bench/README.md) | Python library the scripts share: CLI calls, vdev processes, polling, layout recovery, inventory, locks and the fixture client |
+| [hil/](hil/README.md) | pytest suite that runs against vdev and against a bench board |
+| `fixtures/` | Recorded CLI output for `cli_replay.py` |
+
+## How each group runs
+
+| Group | Runs with | Needs |
+|---|---|---|
+| Unit and offline tests | CTest | Nothing |
+| Integration | CTest | vdev, which each test starts itself |
+| Smoke scripts | CTest on vdev through `integration.py` or `hil/`, by hand on a board | See [Smoke scripts](../README.md#smoke-scripts) |
+| Bench scripts | By hand | Bench hardware and the [bench instructions](../../docs/bench.md) |
+| ROS checks | By hand | A sourced ROS 2 install and the DriveLink workspace |
+| Package checks | `tools/validate.py`, CI or by hand | See [Package checks](#package-checks) |
+
+Run every CTest from the superbuild with `ctest --preset linux` (or the
+Windows preset), or one with
+`ctest --preset linux -V -R '^host-link$' --no-tests=error`.
+`python tools/validate.py --only host-linux` (`host-win` on Windows) builds and
+runs them as the gate does.
+
+## Unit and offline tests
+
+| CTest | Program | Covers |
+|---|---|---|
+| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp`) | libdrivelink's client, time, tuning, OTA, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`), run alone | The async client under stress. `-DDRIVELINK_TSAN=ON` instruments it (GNU on Linux only; [library checks](../../docs/development.md#library-checks)) |
+| `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer |
+| `host-bench-lib` | `bench/tests` (unittest) | The bench library |
+| `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
+| `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py` | The bench scripts of those names, against fakes |
+
+## Integration against vdev
+
+| CTest | Script and probe | Covers |
+|---|---|---|
+| `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor, IMU and time smoke scripts |
+| `host-hil-vdev` | [hil/](hil/README.md) with `--target vdev` | The HIL suite. It also runs most smoke scripts, and is the only CTest for the identity, servo and aux ones |
+| `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
+| `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |
+| `host-link` | `link_integration.py`, `link_probe` | Link trials and baud detection, over TCP and on Linux also a PTY |
+| `host-config-apply` | `config_apply_integration.py`, `config_apply_probe` | The configuration apply API |
+| `host-config-cli` | `config_cli_integration.py` | Declarative configuration through the CLI |
+| `host-config-plan` | `config_plan_integration.py` | Offline and connected planning through the CLI |
+| `host-planning` | `planning_integration.py`, `planning_probe` | The shipped planning catalogue against vdev discovery |
+
+- **Probes** are small consumers of the public libdrivelink API. Their TSV
+  output is a test protocol, not a CLI format. `model_probe ENDPOINT` is
+  read-only: it loads and reloads the device snapshot, also on a board.
+  `async_probe` and `link_probe` also run on a board
+  ([library checks](../../docs/development.md#library-checks)).
+- **Environment.** [TestEnv.cmake](../cmake/TestEnv.cmake) sets the vdev
+  variables for every test here: no fsync, a trace file for each run and, on
+  Windows, a raised priority.
+- **Helpers.** `ota_fixture.py` builds the non-executable OTA images for vdev;
+  never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
+  frame proxy in front of vdev to lose replies.
+- **Generated.** `tools/handbook/catalog.py` writes
+  `handbook_module_types.json`, the module types `integration.py` expects vdev
+  to register.
+
+## Smoke scripts
+
+Usage, requirements and first-run rules of each script are in
+[host/README.md](../README.md#smoke-scripts).
+
+| Script | Exercises |
+|---|---|
+| `hardware_smoke.py` | The CLI on a bare ESP32-S3 |
+| `identity_smoke.py` | Name, device ID, SAVE and REVERT |
+| `motor_smoke.py` | Cascade controller on mocks or a real motor and encoder |
+| `imu_smoke.py` | `imu.mock`, simulated sensors or a real IMU |
+| `servo_smoke.py` | `actuator.servo_pwm` |
+| `aux_smoke.py` | Aux types on vdev's plant |
+| `aux_bus_bench.py` | SPI and I2C masters with no aux connected |
+| `capture_smoke.py` | Capture |
+| `testgen_smoke.py` | Test generator |
+| `ota_smoke.py` | OTA campaign |
+| `loop_affinity_smoke.py` | Loop placement |
+| `time_smoke.py` | Clock model |
+
+A new smoke script uses the [bench library](bench/README.md) for CLI calls,
+readiness polling, vdev processes, layout recovery, task-stats queries and
+evidence.
+
+## Bench scripts
+
+| Script | Exercises |
+|---|---|
+| `aux_hil_bench.py` | Two boards, a main and an aux, on SPI or I2C. Read [docs/bench.md](../../docs/bench.md) before connecting outputs |
+| `h723_uart_bench.py` | The H723's UART host link through the S3 devkit; it drives pins and needs `--confirm-pins` |
+| `hil/h723_conformance.py` | Pinless conformance on the H723, without pytest |
+
+`python tools/hil.py run` is the unattended runner for the [HIL suite](hil/README.md)
+on a bench board.
+
+## ROS checks
+
+These run the installed `drivelink_hardware` plugin in `ros2_control_node`
+behind `drivelink-agent`. Each script's docstring has its setup and pass
+criteria.
+
+| Script | Does |
+|---|---|
+| `ros_state_check.py` | Checks the state interfaces and commands nothing. The robot is on stands: you turn wheels by hand and tilt it |
+| `ros_command_check.py` | **Moves the motors.** The robot must be on stands, wheels off the ground |
+| `ros_bringup_check.py` | Runs the example launch against vdev (`--mock`) or a prepared robot |
+
+## Package checks
+
+| Script | Checks |
+|---|---|
+| `install_smoke.py` | A consumer that uses only `find_package` builds against the installed exports; part of the `host-win` and `host-linux` checks |
+| `installed_packages_smoke.py` | The `.deb` packages installed, upgraded, removed and purged, as root in a clean container |
+| `installed_gui_smoke.py` | The installed GUI on every screen, on Windows or Ubuntu, against vdev or a board. It adds mock modules only: never run it with motors or sensors attached |
+| `apt_repo_smoke.py` | The signed apt repository, used as a user would, as root |
+| `deploy_check.py` | The agent packages on a systemd host with a device, as root |
