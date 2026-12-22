@@ -66,6 +66,7 @@ public:
     }
 
     Framing framing() const override { return Framing::I2c; }
+    uint32_t clockHz() const override { return m_clock_hz; }
     bool attach(uint8_t node) override { return attachPeer(node, false) == core_os::kOk; }
     void detach(uint8_t node) override { detachPeer(node, false); }
 

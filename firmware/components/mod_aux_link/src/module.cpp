@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 
+#include "core/aux_update.hpp"
 #include "core/instance.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/diag_sink.hpp"
@@ -37,7 +38,7 @@ uint32_t fwVersionWord(const link::Hello &hello)
     return (clamp(hello.fw_major) << 16U) | (clamp(hello.fw_minor) << 8U) | clamp(hello.fw_patch);
 }
 
-class AuxLinkNode final : public core::Instance, public Node {
+class AuxLinkNode final : public core::Instance, public Node, public core::AuxUpdateNode {
 public:
     AuxLinkNode() = default;
     AuxLinkNode(const AuxLinkNode &) = delete;
@@ -94,6 +95,8 @@ public:
                 return false;
             }
         }
+        m_bus_i2c = bus->framing() == mod_bus::Framing::I2c;
+        m_bus_clock_hz = bus->clockHz();
         const core_os::FirmwareVersion version = core_os::firmwareVersion();
         m_engine = std::make_unique<AuxLinkEngine>(
             *bus, EngineConfig{m_node_id, version.major, version.minor, version.patch});
@@ -112,6 +115,12 @@ public:
         const uint32_t elapsed = t.elapsed != 0U ? t.elapsed : 1U;
         const auto period_us = static_cast<uint32_t>(std::lround(t.dt_s * 1e6F / static_cast<float>(elapsed)));
         m_engine->setTiming(period_us, m_timeout_ms);
+        if (!m_engine->updating()) {
+            // Taken before the job can end, so the next one is never missed.
+            if (core::AuxUpdateJob *job = m_update.exchange(nullptr, std::memory_order_acq_rel)) {
+                m_engine->startUpdate(*job, m_reset.get(), t.now_us);
+            }
+        }
         m_engine->poll(t.now_us);
         report(t.now_us);
         publish(t.now_us);
@@ -129,7 +138,23 @@ public:
         }
     }
 
-    void *queryInterface(uint32_t id) override { return id == kNodeInterface ? static_cast<Node *>(this) : nullptr; }
+    void *queryInterface(uint32_t id) override
+    {
+        if (id == core::kAuxUpdateInterface) {
+            return static_cast<core::AuxUpdateNode *>(this);
+        }
+        return id == kNodeInterface ? static_cast<Node *>(this) : nullptr;
+    }
+
+    // ---- core::AuxUpdateNode (the config caller) ----
+
+    bool auxImageFits(const drivelink::protocol::aux_update::Target &target) const override
+    {
+        const auto built_for = drivelink::protocol::aux_update::imageLink(target.imageName());
+        return built_for && built_for->i2c == m_bus_i2c && (!m_bus_i2c || built_for->clock_hz == m_bus_clock_hz);
+    }
+
+    void startAuxUpdate(core::AuxUpdateJob &job) override { m_update.store(&job, std::memory_order_release); }
 
     AuxLinkEngine &engine() override { return *m_engine; }
     std::shared_ptr<const std::atomic<bool>> lifetime() override { return m_alive; }
@@ -249,6 +274,9 @@ private:
     uint16_t m_last_refusal = 0;
 
     // State.
+    bool m_bus_i2c = false;      ///< set at start, read by the config caller
+    uint32_t m_bus_clock_hz = 0; ///< the same
+    std::atomic<core::AuxUpdateJob *> m_update{nullptr}; ///< a new update, for the next tick
     uint8_t m_instance = 255;
     std::unique_ptr<hw::ResetLine> m_reset;
     std::unique_ptr<AuxLinkEngine> m_engine;
@@ -272,9 +300,10 @@ core::Instance *make(const core::InstanceConfig &) { return new AuxLinkNode(); }
 
 } // namespace
 
-// Engine, node/lifetime, optional NRST, and a per-node I2C transfer/handle.
-constexpr size_t kLinkRamBytes = 10U * 1024U + sizeof(link::CyclicState);
-static_assert(sizeof(AuxLinkNode) + sizeof(AuxLinkEngine) + 768U <= kLinkRamBytes);
+// Engine, node/lifetime, optional NRST, a per-node I2C transfer/handle, and
+// the core's aux update buffer: one per device, counted for every node.
+constexpr size_t kLinkRamBytes = 11U * 1024U + sizeof(link::CyclicState) + sizeof(core::AuxUpdateJob);
+static_assert(sizeof(AuxLinkNode) + sizeof(AuxLinkEngine) + sizeof(core::AuxUpdateJob) + 768U <= kLinkRamBytes);
 const core::ModuleType kAuxLinkType{d::kDesc, make, kLinkRamBytes};
 
 } // namespace mod_aux_link

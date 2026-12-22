@@ -338,6 +338,8 @@ public:
 
     Framing framing() const override { return m_transport == SimTransport::I2c ? Framing::I2c : Framing::Spi; }
 
+    uint32_t clockHz() const override { return framing() == Framing::I2c ? 400'000U : 10'000'000U; }
+
     bool attach(uint8_t node_id) override
     {
         const int index = indexOf(node_id);
