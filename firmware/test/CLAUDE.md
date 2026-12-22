@@ -18,7 +18,8 @@ Commands/toolchains, check selection, logs and CI behavior are in
   wakes a 1 ms sleep 100 ms late or more. Wait for the condition (tick until
   it holds), bounding the wait only as a hang guard (about 10 s); wait for
   another thread's progress rather than assume it ran; bound counts by the
-  time measured, not the time slept. Preallocate real-time fixture observations. The native guard fails unexpected
+  time measured, not the time slept.
+- Preallocate real-time fixture observations. The native guard fails unexpected
   allocation/blocking; suppress its sink only for deliberate violation tests.
   Capture concurrency tests sample directly: a scheduler-delayed whole `runTick`
   can count an overrun and allocate through the native diagnostic sink.
@@ -36,8 +37,8 @@ Commands/toolchains, check selection, logs and CI behavior are in
   `firmware/test/uart_comm/protocol.py` in sync with framing changes.
 - Restore layouts/settings after smoke checks. Bench tests require normal
   restoration (`docs/bench.md`).
-  Use real IDF images for physical OTA tests, never native
-  fixtures. Deferred scripts/pass criteria stay in `plans/hardware-checklist.md`;
+- Use real IDF images for physical OTA tests, never native fixtures.
+- Deferred scripts/pass criteria stay in `plans/hardware-checklist.md`;
   results go to `plans/hardware-log.md`.
 
 ## Validation

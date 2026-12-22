@@ -31,9 +31,9 @@ where they differ.
       - A group that no value name selects is always open.
       Without a tune-flagged enum, every group is open. A controller appears
       on the page only while it runs in a loop and has a `testgen` f32 input.
-- [ ] For plant identification on the Tune page (H2e-3; a step on an
-      open-loop input, a first-order-plus-dead-time fit and suggested starting
-      gains), follow these names. They are conventions, not wire data:
+- [ ] For plant identification on the Tune page (a step on an open-loop
+      input, a first-order-plus-dead-time fit and suggested starting gains),
+      follow these names. They are conventions, not wire data:
       - A gain group is a PID when it has `<prefix>.kp` and `<prefix>.ki`
         (optionally `<prefix>.kd`), in the parallel form
         u = kp·e + ki·∫e dt + kd·de/dt. Suggestions go to `kp` and `ki`
@@ -65,11 +65,13 @@ never renumber or reuse it.
       a factory, an `Instance` that binds the generated ids to its storage in
       `start()`, and `tick()`.
 - [ ] Keep its logic pure (only `core`, `core_os`, `protocol/` and std) and
-      reach hardware through a small backend in `firmware/platforms/esp_idf/`, so the native
-      tests can run it against a fake.
+      reach hardware through a small seam with a backend per platform
+      ([ESP-IDF](../firmware/platforms/esp_idf/module_adapters_idf/README.md),
+      [STM32](../firmware/platforms/stm32/module_adapters/README.md)), so the
+      native tests can run it against a fake.
 - [ ] Follow the real-time rules in `tick()` if the type may run in a
       real-time loop: no allocation, no blocking, no logging, bounded work
-      ([firmware/CLAUDE.md](../firmware/CLAUDE.md), "Real-time paths").
+      ([firmware rules](../firmware/CLAUDE.md#real-time-and-lifecycle-constraints)).
 - [ ] Allocate and claim hardware (pins, pools, buses) only in `start()`, bind
       first and take hardware last, and release everything in the destructor.
       GPIO params go through the core's pin check (the board's module pins,
@@ -93,8 +95,9 @@ never renumber or reuse it.
 
 ## 3. Checks
 
-- [ ] `python tools/validate.py --only gen native fw-s3` and the [other checks
-      for what you touched](development.md#checks-before-a-pr) pass.
+- [ ] `python tools/validate.py --only gen native fw-s3 fw-h723` and the
+      [other checks for what you touched](development.md#checks-before-a-pr)
+      pass.
 - [ ] Verify descriptor-driven conformance (`host/test/hil/test_conformance.py`)
       covers the new module on `vdev` (`host-hil-vdev` in `host-win`/`host-linux`)
       and on the bench (`python tools/hil.py run --suite bare --only test_conformance`).
@@ -113,8 +116,10 @@ never renumber or reuse it.
       `tools/hil.py`.
 - [ ] On a bare board, an instance can be added, configured, saved and
       reloaded, and a missing device fails cleanly (`InitFailed`, ARM refused).
-- [ ] Checks that need the real hardware get a script with a mock mode and a
-      row in the status file's "Deferred hardware checks" while that list exists.
+- [ ] Checks that need the real hardware get a script with a mock mode and,
+      until they have run, an entry in the
+      [hardware checklist](../plans/hardware-checklist.md) with their pass
+      criteria.
 - [ ] Measure the loop's longest tick and the stack marks if the type adds
       real-time work or a task.
 
