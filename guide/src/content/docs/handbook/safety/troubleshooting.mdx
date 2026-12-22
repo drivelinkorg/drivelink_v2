@@ -85,6 +85,12 @@ The last disarm reason in the status message narrows it down. It is always the l
 | `applied_duty` stays zero | The duty it gets is zero, invalid or changes its sign at every run, or `duty_limit` is zero | Follow the value back: controller output, mode, input |
 | `applied_duty` follows, but the motor stands still | Writes the duty to its pins. It can't see what happens behind them. | The pins in the settings, power stage, wiring, motor supply |
 
+## It is armed although a DISARM was answered
+
+An ARM that was sent before the DISARM may still have been waiting in the queue. DISARM doesn't wait in that queue and doesn't remove anything from it, so the device can arm just after it answered the DISARM. Another program that sends ARM has the same effect.
+
+Send DISARM again. In a program, wait for the answer to ARM before you rely on a DISARM. The [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) has the details.
+
 ## It keeps moving although the program hangs
 
 The watchdog feeds on any valid command frame, also an empty one. If the communication thread of a program lives on and sends keepalives, the device keeps the last values. This is how the design works, and the device can't tell the difference. A program that must stop in this case has to send its commands without automatic keepalives.

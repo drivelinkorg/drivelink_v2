@@ -123,6 +123,7 @@ All of them are locked while armed. A loop's rate also sets how soon a stall is 
 These are the edges of the model. Plan for them outside the firmware.
 
 - **The watchdog checks that frames arrive, not that they make sense.** An empty frame, a *keepalive*, feeds it too. A program whose control code hangs while its communication thread runs keeps the device armed with the last values.
+- **DISARM doesn't cancel an ARM that still waits in the queue.** The device handles DISARM as soon as it arrives, but ARM only when the configuration task gets to it. If a program sends ARM and then DISARM without waiting, the device can answer the DISARM first and arm just after it. Wait for the answer to ARM before you rely on a DISARM. If that answer is missing, keep watching the arm state, and send DISARM again if the device becomes armed.
 - **A rejected frame doesn't feed the watchdog.** One wrong value makes the whole frame invalid.
 - **A slow loop isn't a stalled loop.** A run that takes longer than its period is counted as `core.LoopOverBudget` and nothing more, as long as the heartbeat keeps moving within the limit above.
 - **A servo can stay powered while disarmed.** With `disarm_mode` set to `hold_park` it gets pulses for its park position while disarmed and after an emergency stop, unless it has a driver fault or an invalid setting.
