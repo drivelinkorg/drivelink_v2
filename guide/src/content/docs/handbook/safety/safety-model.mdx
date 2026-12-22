@@ -1,0 +1,160 @@
+---
+title: Safety model
+description: When a DriveLink device may drive its outputs, what it checks before it arms, what disarms it and what it does not protect against.
+kind: subsystem
+sources:
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/include/core/arm_state.hpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/src/group_service.cpp
+  - firmware/components/mod_motor/src/pwm_dir.cpp
+  - firmware/components/mod_servo/src/servo_pwm.cpp
+  - firmware/components/mod_aux_link/README.md
+  - firmware/targets/stm32h723/app/main.cpp
+  - protocol/defs/diag_codes.yaml
+  - docs/protocol/core.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+A device starts disarmed. While it is disarmed, it forces the motor outputs on its own pins low, whatever commands arrive. A host has to send ARM, and the device refuses unless a list of conditions is met. Once it is armed, a separate check, the monitor, looks every 10 ms for reasons to stop. Any single reason is enough to disarm, and arming again always takes a new ARM.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: What can stop the outputs
+  accDescr: A host sends ARM and DISARM to the arm state. Modules report diagnostic codes, some of which disarm. The monitor watches the heartbeat of every loop and the arrival time of command frames, and disarms if either stops. The control loops act on the arm state at their next run and drive or stop the outputs. The monitor also stops the outputs directly, without the loops.
+  host[Host] -->|ARM, DISARM| state[Arm state]
+  host -->|command frames| groups[Command groups]
+  modules[Modules] -->|codes that disarm| state
+  groups -->|time of the last frame| monitor[Monitor, every 10 ms]
+  loops[Control loops] -->|heartbeat| monitor
+  monitor -->|stall, timeout| state
+  state -->|at the next run| loops
+  loops -->|duty, or stop| outputs[Motor and servo outputs]
+  monitor -->|emergency stop| outputs
+```
+
+The arm state, the monitor and the list of outputs to stop belong to the core, so they are the same code on every platform. The monitor runs on the platform's timer task, not in a control loop. That is why it can stop an output whose own loop hangs.
+
+## How it works
+
+### Three states
+
+| State | Outputs | Leaves it by |
+| --- | --- | --- |
+| Disarmed | Stopped | ARM |
+| Armed | Follow the commands | Any disarm |
+| Fault | Stopped | Acknowledging the fault, which leads to Disarmed |
+
+Fault is Disarmed with a latch on top: something serious happened, and a person or a program has to say that it was seen. [State machines](/drivelink_v2/handbook/safety/state-machines/) draws every transition.
+
+### What ARM checks
+
+ARM succeeds only if all of this is true:
+
+- no fault is latched, and no emergency stop is running at that moment;
+- the core is running, and not in safe mode;
+- the saved layout is valid, and every module in it started;
+- no reboot is waiting, and no trial of a new host link is running;
+- no firmware update is in progress, on the device or on an aux controller, and the running firmware is confirmed;
+- no diagnostic code that blocks arming or disarms is active;
+- at least one command group is configured;
+- the connection that sent ARM is still open.
+
+The device checks them in one pass and then commits. If anything disarms while it checks, the commit fails and the host gets `DisarmRaced`. This also holds for a DISARM that finds the device disarmed already. ARM on a device that is already armed runs the same checks and changes nothing. It doesn't restart the watchdog time.
+
+Loops use only command values that arrived after ARM, so an older value has no effect. Arming still makes the outputs live. A motor controller begins at once to hold zero duty, zero speed or its present position, whichever its mode asks for.
+
+### What disarms
+
+| Cause | Latches a fault | Reported reason |
+| --- | --- | --- |
+| A host sends DISARM | No | `Explicit` |
+| No valid command frame for the watchdog time | No | `Watchdog` |
+| The USB link is lost, if the device is linked over USB | No | `Watchdog` |
+| A loop stops running | Yes | `LoopStalled` |
+| A module reports any other code that disarms, such as `DriverFault` | Yes | `Fault` |
+| The core shuts down | No | `Shutdown` |
+
+DISARM has two message forms. The device handles both in its receive worker, ahead of the requests that wait in the configuration queue. If the answer gets lost, the stop still stands.
+
+The reported reason is always that of the latest disarm. A DISARM sent to a device that has already stopped replaces the earlier reason, so read the reason first.
+
+### The monitor
+
+Every 10 ms the monitor makes one pass:
+
+1. **Loops.** Each loop raises a counter, its *heartbeat*, at the start of every run. If the device is armed and a heartbeat hasn't moved for more than three of the loop's periods plus 5 ms, the loop has stalled. For a 1000 Hz loop that is more than 8 ms. Every running loop counts, also one that isn't real-time.
+2. **Commands.** If the device is armed and no loop has stalled, the monitor takes the newest arrival time over all command groups. If the watchdog time has passed since then, it disarms. Before the first frame, the time of ARM counts instead.
+3. **Outputs.** On a stall or a timeout, and on every pass while the device is not armed, it calls the emergency stop of each output on its list. While it does so, ARM is refused.
+
+Step 3 repeats on purpose. If a loop that was late releases an output just after a stop, the next pass stops it again.
+
+The list holds every running motor and servo module, and the controller that runs its loop on an aux controller (`controller.aux_cascade_pid`).
+
+### From a disarm to a stopped output
+
+A disarm changes one word in memory. The outputs follow in two independent ways, whichever comes first:
+
+- the loop sees the change at the start of its next run, sets its inputs back to their defaults and tells each module to stop;
+- the monitor calls the emergency stop at its next pass.
+
+What "stop" means depends on the module:
+
+| Module | When stopped |
+| --- | --- |
+| Motor (`actuator.pwm_dir`) | The PWM pin is forced low in the timer hardware, and the duty is held at zero behind a gate. The direction pin stays as it is. |
+| Servo (`actuator.servo_pwm`) | Follows `disarm_mode`: no pulses, or pulses that hold the park position. A driver fault or an invalid setting always means no pulses. |
+| Motor on an aux controller | The module sets a stop bit in the next message to the aux controller. |
+
+A motor output is forced low from the moment the module creates it, and only an accepted ARM releases it: zero duty first, then the force, then the gate.
+
+## Configuration
+
+<SettingsTable names={['watchdog_ms', 'rate_hz', 'disarm_mode']} />
+
+All of them are locked while armed. A loop's rate also sets how soon a stall is noticed.
+
+## Limits and failures
+
+These are the edges of the model. Plan for them outside the firmware.
+
+- **The watchdog checks that frames arrive, not that they make sense.** An empty frame, a *keepalive*, feeds it too. A program whose control code hangs while its communication thread runs keeps the device armed with the last values.
+- **DISARM doesn't cancel an ARM that still waits in the queue.** The device handles DISARM as soon as it arrives, but ARM only when the configuration task gets to it. If a program sends ARM and then DISARM without waiting, the device can answer the DISARM first and arm just after it. Wait for the answer to ARM before you rely on a DISARM. If that answer is missing, keep watching the arm state, and send DISARM again if the device becomes armed.
+- **A rejected frame doesn't feed the watchdog.** One wrong value makes the whole frame invalid.
+- **A slow loop isn't a stalled loop.** A run that takes longer than its period is counted as `core.LoopOverBudget` and nothing more, as long as the heartbeat keeps moving within the limit above.
+- **A servo can stay powered while disarmed.** With `disarm_mode` set to `hold_park` it gets pulses for its park position while disarmed and after an emergency stop, unless it has a driver fault or an invalid setting.
+- **An [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) needs its messages.** The stop bit travels in a message that the loop sends. If that loop has stalled, no message leaves, and the aux controller stops its motors when its own watchdog runs out.
+- **An IMU that stops answering doesn't disarm.** Once the module has started, its own read failures and stalls are warnings, and they don't block arming either. A program that depends on it has to check that its values are fresh.
+- **Signals are not proof.** `applied_duty` and `forced` tell what the module did with its output. They don't measure the motor.
+- **A stop can fail.** If the driver reports that it couldn't force the output, the motor module reports `DriverFault`, which latches a fault, and the monitor tries again at each pass.
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| The monitor runs on | The `esp_timer` task | The timer service task |
+| Losing a USB host link | Not applicable: its host link is a UART | Disarms at once |
+| Losing a UART host link | Seen only by the command watchdog | Seen only by the command watchdog |
+| If the monitor's own task can't run | Every real-time loop also feeds the Task Watchdog. It resets the chip if one of them stops feeding it. | A supervisor watches that task too. It stops feeding the hardware watchdog, which then resets the chip. |
+
+On USB, a bus reset, a suspend, an unplug and an overflow of the driver's event queue all count as a loss. The device first closes the connection, so that commands still in a queue have no effect, and then disarms. Each loss that stopped an armed device leaves one `core.UsbLinkLost` record.
+
+[Safe mode](/drivelink_v2/handbook/safety/safe-mode/) describes both hardware watchdogs. The [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) runs the same core and monitor with simulated outputs.
+
+## Decisions
+
+- [multi_controller/D-36](/drivelink_v2/handbook/decisions/#multi_controller-D-36): losing the USB link disarms at once.
+- [multi_controller/D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114): the connection closes before the disarm.
+- [multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67): how the STM32H723 forces one output without touching its neighbours.
+- [imu_i2c/D-19](/drivelink_v2/handbook/decisions/#imu_i2c-D-19): IMU failures warn and don't disarm.
+
+## Related pages
+
+- [State machines](/drivelink_v2/handbook/safety/state-machines/)
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/)
+- In the Guide: [Arming and faults](/drivelink_v2/concepts/safety/)
