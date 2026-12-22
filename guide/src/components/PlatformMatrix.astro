@@ -1,0 +1,95 @@
+---
+// The generated platform comparison: hardware and links, then module types per target.
+import generated from '../data/generated.json';
+
+type Target = Record<string, any>;
+const targets = generated.platforms.targets as Target[];
+
+const kib = (value: number) => (value % 1024 === 0 ? `${value / 1024} MiB` : `${value} KiB`);
+const bytes = (value: number) => kib(value / 1024);
+const mhz = (value: number) => `${value / 1_000_000} MHz`;
+const unique = (values: string[]) => [...new Set(values)].join(', ');
+const linkNames: Record<string, string> = { uart: 'UART', usb_cdc: 'USB CDC', tcp: 'TCP', pty: 'PTY' };
+const limitNames: Record<string, string> = {
+  captureRingBytes: 'capture ring',
+  captureFallbackBytes: 'capture ring without PSRAM',
+  defaultCaptureBytes: 'capture ring (default)',
+};
+
+function peripherals(target: Target): string[] {
+  const { pools = [], fixedUnits = {}, reserved = [] } = target.peripherals ?? {};
+  return [
+    ...pools.map((pool: Target) => `${pool.peripheral.toUpperCase()}: ${pool.unit_count}`),
+    ...Object.entries(fixedUnits as Record<string, number[]>).map(([name, units]) => {
+      const kept = reserved.filter((entry: Target) => entry.peripheral === name).map((entry: Target) => entry.unit);
+      return `${name.toUpperCase()} ${units.join(', ')}${kept.length ? ` (${kept.join(', ')} reserved)` : ''}`;
+    }),
+  ];
+}
+
+const rows: { name: string; cell: (target: Target) => string[] }[] = [
+  { name: 'Board', cell: (t) => (t.board ? [t.board.name] : (t.testedBoardProfiles ?? []).map((id: string) => {
+    const board = targets.find((other) => other.board?.id === id)?.board;
+    return `profile: ${board?.name ?? id}`;
+  })) },
+  { name: 'MCU', cell: (t) => (t.mcu ? [t.mcu.name] : ['none, runs on the computer']) },
+  { name: 'Cores', cell: (t) => (t.mcu ? [String(t.mcu.cores)] : []) },
+  { name: 'CPU clock', cell: (t) => {
+    const clocks = t.cpuHz ? [t.cpuHz.value] : (t.images ?? []).flatMap((image: Target) => (image.cpuHz ? [image.cpuHz.value] : []));
+    return clocks.length ? [unique(clocks.map(mhz))] : [];
+  } },
+  { name: 'RAM', cell: (t) => (t.mcu ? [kib(t.mcu.ramKiB)] : []) },
+  { name: 'Flash', cell: (t) => (t.mcu ? [kib(t.mcu.flashKiB)] : []) },
+  { name: 'External flash', cell: (t) => (t.externalFlash ?? []).map((part: Target) => `${part.part}, ${kib(part.size_kb)}, ${part.bus.toUpperCase()}${part.unit}`) },
+  { name: 'Host link', cell: (t) => (t.links
+    ? t.links.available.map((link: string) => `${linkNames[link] ?? link}${link === t.links.default ? ' (default)' : ''}`)
+    : (t.hostEndpoints ?? []).map((end: Target) => `${linkNames[end.kind] ?? end.kind} (${end.scope})`)) },
+  { name: 'Default UART pins', cell: (t) => (t.links?.uartTx ? [`TX ${t.links.uartTx}`, `RX ${t.links.uartRx}`] : []) },
+  { name: 'Peripherals', cell: peripherals },
+  { name: 'Images', cell: (t) => (t.images ?? []).map((image: Target) => image.name + (image.parts ? ` (${image.parts.join(' and ')})` : '')) },
+  { name: 'Limits', cell: (t) => Object.entries(t.limits ?? {}).map(([name, limit]) => {
+    const value = (limit as Target).value;
+    return `${limitNames[name] ?? name}: ${typeof value === 'number' ? bytes(value) : value}`;
+  }) },
+];
+
+const types = [...new Map(targets.flatMap((t) => t.moduleTypes as { id: number; name: string }[]).map((type) => [type.name, type])).values()]
+  .sort((a, b) => a.name.localeCompare(b.name));
+const has = (target: Target, name: string) => target.moduleTypes.some((type: { name: string }) => type.name === name);
+---
+
+<div class="dl-data-table">
+  <table>
+    <caption>Hardware and links</caption>
+    <thead>
+      <tr><th scope="col">Property</th>{targets.map((target) => <th scope="col">{target.name}</th>)}</tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => (
+        <tr>
+          <th scope="row">{row.name}</th>
+          {targets.map((target) => {
+            const lines = row.cell(target);
+            return <td>{lines.length === 0 ? '—' : lines.map((line) => <span class="dl-data-table__line">{line}</span>)}</td>;
+          })}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+<div class="dl-data-table">
+  <table>
+    <caption>Module types</caption>
+    <thead>
+      <tr><th scope="col">Module type</th>{targets.map((target) => <th scope="col">{target.name}</th>)}</tr>
+    </thead>
+    <tbody>
+      {types.map((type) => (
+        <tr data-row>
+          <th scope="row"><code>{type.name}</code></th>
+          {targets.map((target) => <td>{has(target, type.name) ? 'Yes' : 'No'}</td>)}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
