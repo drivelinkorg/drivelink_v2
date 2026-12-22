@@ -526,6 +526,8 @@ settings inventory.
 **Gate:** the `guide` check; run with `/guide`. Safety statements are
 checked against the agent docs and the code, never inferred.
 
+**Plan:** [phase-e7f.md](phase-e7f.md).
+
 ---
 
 ## E7g — Handbook: host software (guide)

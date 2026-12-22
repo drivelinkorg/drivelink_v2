@@ -30,7 +30,7 @@ flowchart TB
 
 The [configuration task](/drivelink_v2/handbook/firmware/execution-model/) is the only one that carries out queued requests. Two programs that share a device through an agent therefore can't get in each other's way in the middle of a change.
 
-DISARM is the exception. It doesn't wait behind anything: the receive worker carries it out as soon as the frame has arrived, even if the configuration task is busy with a long save.
+DISARM is the exception. It doesn't wait behind anything: the receive worker carries it out as soon as the frame has arrived, even if the configuration task is busy with a long save. It doesn't cancel the requests in the queue, though. An ARM that was sent earlier and still waits there can arm the device after the DISARM was answered. The [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) says what a program should do about it.
 
 ## How it works
 
