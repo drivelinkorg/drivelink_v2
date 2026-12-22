@@ -494,6 +494,8 @@ session, D-12).
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7d.md](phase-e7d.md)
+
 ---
 
 ## E7e — Handbook: configuration (guide)
