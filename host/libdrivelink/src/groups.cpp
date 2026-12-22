@@ -2,6 +2,7 @@
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "drivelink/command.hpp"
+#include "subscription_frame.hpp"
 
 namespace drivelink {
 namespace {
@@ -112,16 +113,16 @@ std::shared_ptr<CommandGroup> Client::managedCommand(uint8_t group,uint8_t loop,
     return m_session.manageCommand(group,result.epoch,std::move(descriptors),hold,static_cast<uint16_t>(ms),result.generation,keepalive);
 }
 std::optional<SubscriptionSample> decodeSubscription(const Frame &frame,const Group &group,std::span<const ItemDescriptor> descriptors) {
-    Reader r(frame.payload.data(),frame.payload.size());const auto version=r.readU8(),epoch=r.readU8();
-    if(!r.ok() || version!=protocol::core_wire::kVersion) { malformed(); }
-    if(frame.type!=group.channel || epoch!=group.epoch) { return std::nullopt; }
-    if(!group.configured || group.kind!=GroupKind::Subscription || descriptors.size()!=group.refs.size() ||
-       descriptors.size()>64 || frame.payload.size()!=12+4*descriptors.size()) { malformed(); }
-    SubscriptionSample j{group.id,epoch,r.readU16Le(),r.readU64Le(),{}, {}};
+    SubscriptionFrame wire;
+    const auto parsed=parseSubscription(frame,group.channel,group.epoch,descriptors.size(),wire);
+    if(parsed==SubscriptionParse::Other) { return std::nullopt; }
+    if(parsed==SubscriptionParse::Malformed || !group.configured || group.kind!=GroupKind::Subscription ||
+       descriptors.size()!=group.refs.size() || descriptors.size()>64) { malformed(); }
+    SubscriptionSample j{group.id,group.epoch,wire.counter,wire.device_us,{}, {}};
     for(const auto &d:descriptors) {
-        const auto bits=r.readU32Le();j.values.push_back(bits);j.typed_values.push_back(decodeValue(d.value_type,bits));
+        const auto bits=wire.slots.readU32Le();j.values.push_back(bits);j.typed_values.push_back(decodeValue(d.value_type,bits));
     }
     j.time=mapTime(frame.clock,j.timestamp_us,frame.generation);
-    exact(r);return j;
+    return j;
 }
 } // namespace drivelink

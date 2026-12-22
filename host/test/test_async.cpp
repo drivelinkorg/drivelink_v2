@@ -435,6 +435,17 @@ TEST_CASE("group rings drop oldest and stale epochs cannot enter the buffer") {
     Session session(peer.endpoint(),testOptions());auto buffer=session.subscribeBuffer(0,4,1,2);(void)session.request(3,1);
     CHECK(buffer->dropped()==1);GroupSample s;REQUIRE(buffer->pop(s));CHECK(s.device_us==2);REQUIRE(buffer->pop(s));CHECK(s.device_us==3);CHECK_FALSE(buffer->pop(s));
 }
+TEST_CASE("group buffers count every malformed frame of their channel") {
+    Peer peer([](Socket &s) {
+        auto fence=read(s);auto wrong_version=sample(1,1);wrong_version[0]=0;auto longer=sample(1,1);longer.push_back(0);
+        for(const auto &bad:{Bytes{},Bytes{p::core_wire::kVersion},wrong_version,longer,sample(1,2)}) {send(s,0x81,bad);}
+        send(s,0x82,Bytes{});            // another group's
+        send(s,0x81,sample(1,1,3));      // a stale epoch
+        send(s,0x81,sample(5,1));answer(s,fence);untilClosed(s);
+    });
+    Session session(peer.endpoint(),testOptions());auto buffer=session.subscribeBuffer(0,4,1);(void)session.request(3,1);
+    CHECK(buffer->malformed()==5);GroupSample s;REQUIRE(buffer->pop(s));CHECK(s.device_us==5);CHECK_FALSE(buffer->pop(s));
+}
 TEST_CASE("Boot invalidates group buffers before subsequent samples") {
     Peer peer([](Socket &s) {auto fence=read(s);send(s,0x81,sample(1,1));send(s,0xc0,boot());send(s,0x81,sample(2,1));answer(s,fence);untilClosed(s);});
     Session session(peer.endpoint(),testOptions());auto buffer=session.subscribeBuffer(0,4,1);const auto generation=session.generation();
