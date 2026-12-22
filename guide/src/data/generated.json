@@ -19419,7 +19419,9 @@
           "text": "The handbook records architecture decisions as hand-written decision pages (context, decision, alternatives, consequences, status) for the 20–30 decisions that shaped the architecture, plus a generated index of every row of every decision log, with IDs qualified by initiative (`multi_controller/D-169`). Chosen over decision pages alone and over a generated index alone.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/components/DecisionIndex.astro"
+          ]
         },
         {
           "id": "handbook/D-6",
@@ -19481,7 +19483,9 @@
           "text": "Each handbook page lists the repository paths it describes in a `sources:` front-matter field. The sync tool lists the pages whose sources changed since the marker; the guide check fails on a source path or repository link that no longer exists and on stale generated data. Prose drift blocks no PR. Chosen over a non-blocking PR notice in addition and over link checks alone.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/content.config.ts"
+          ]
         },
         {
           "id": "handbook/D-12",
@@ -19758,6 +19762,7 @@
             ".github/workflows/docs.yml",
             "docs/development.md",
             "guide/astro.config.mjs",
+            "guide/src/markdown/mermaid.mjs",
             "guide/tests/mermaid.test.mjs",
             "tools/dev.py",
             "tools/setup_linux.sh",
@@ -19775,6 +19780,7 @@
           "cited_by": [
             ".claude/skills/guide/SKILL.md",
             "docs/development.md",
+            "guide/src/markdown/mermaid.mjs",
             "guide/tests/mermaid.test.mjs",
             "tools/guide.py"
           ]
@@ -19803,6 +19809,8 @@
           "cited_by": [
             ".claude/skills/guide/SKILL.md",
             "docs/development.md",
+            "guide/src/content.config.ts",
+            "guide/src/scripts/handbook.ts",
             "tools/guide.py"
           ]
         },
@@ -19822,7 +19830,10 @@
           "text": "The sources box of a handbook page links to `main` in a development build and to the `v<version>` tag in a release build; the guide check already requires every path to exist in the built tree. Chosen over the marker's commit (design §4 before this row), which predates files the pages describe, and over the commit the site is built from.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/components/SourcesBox.astro",
+            "guide/src/scripts/handbook.ts"
+          ]
         },
         {
           "id": "handbook/D-43",
@@ -19831,7 +19842,11 @@
           "text": "The Guide and the Handbook get their own sidebars from a small route middleware and a `Sidebar` override in `guide/src/`. Chosen over the `starlight-sidebar-topics` plugin, whose current release needs a newer Starlight and Astro.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/components/Sidebar.astro",
+            "guide/src/routeData.ts",
+            "tools/guide.py"
+          ]
         },
         {
           "id": "handbook/D-44",
@@ -19840,7 +19855,10 @@
           "text": "Mermaid diagrams are rendered and shown in Inter, shipped with the site as a Latin variable font (`@fontsource-variable/inter`, OFL-1.1) under its own family name, so the Guide's text and hand-drawn diagrams keep their font. Chosen over Inter for the whole site and over Arial metrics without a font file.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/markdown/mermaid.mjs",
+            "guide/src/styles/diagram-font.css"
+          ]
         },
         {
           "id": "handbook/D-45",
@@ -19849,7 +19867,11 @@
           "text": "The handbook's rules file stays at `guide/src/content/docs/handbook/CLAUDE.md` with its `AGENTS.md` symlink; the content loader and `tools/guide.py` skip files of those two names, which Starlight would otherwise build as pages. Chosen over a place outside the content folder.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/content.config.ts",
+            "guide/tests/test_build.py",
+            "tools/guide.py"
+          ]
         }
       ]
     },
@@ -19892,7 +19914,10 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "firmware/test/native/tests/test_imu_i2c_model.cpp"
+            "firmware/test/native/tests/test_imu_i2c_model.cpp",
+            "guide/src/components/DecisionIndex.astro",
+            "guide/src/scripts/inline-markdown.ts",
+            "guide/tests/handbook.test.mjs"
           ]
         },
         {
