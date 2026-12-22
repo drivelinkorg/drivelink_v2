@@ -51,6 +51,8 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]
   ota-begin SIZE SHA256_HEX | ota-write OFFSET CHUNK_HEX | ota-finish
   aux-update NODE IMAGE [--allow-version-mismatch]   Update an aux controller's firmware
+  aux-recover NODE BOOT_IMAGE [APP_IMAGE] [--allow-version-mismatch]
+                               Rewrite an aux's lost bootloader (STM32F411), then update its app
   aux-update-status | aux-update-abort
                                NODE is a link.aux instance: its label or TYPE:INSTANCE
   info | types | items TYPE | enums TYPE ITEM | codes
@@ -92,7 +94,7 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
 REF is TYPE:INSTANCE:ITEM; IDs accept decimal or 0xHEX.
 --baud defaults to auto (finds the serial rate; give a number for a fixed rate).
 Values use device descriptors: true/false, integers, floats, enum names.
-Writes are never retried, except ota-upload and aux-update resending identical chunks after STATUS.
+Writes are never retried, except ota-upload, aux-update and aux-recover resending identical chunks after STATUS.
 A write timeout has an unknown outcome.
 JSON is one envelope per command or one per watched event (NDJSON). A command's
 envelope adds "diag", the device's diag records that arrived while it ran; a failed
@@ -278,23 +280,35 @@ protocol::aux_update::NodeRef auxNode(Client &client, const std::string &text)
     }
     usage("no running instance " + text);
 }
-Json updateAux(Client &client, const std::vector<std::string> &args)
+// An aux app's image. Refused before anything is touched when its version would block ARM.
+AuxImage auxApp(Client &client, const std::string &path, const AuxUpdateOptions &options)
 {
-    AuxUpdateOptions options;
-    if (args.size() == 4 && args[3] == "--allow-version-mismatch") { options.allow_version_mismatch = true; }
-    else if (args.size() != 3) { usage("aux-update NODE IMAGE [--allow-version-mismatch]"); }
-    const auto image = loadAuxImage(args[2]);
+    auto image = loadAuxImage(path);
     if (!options.allow_version_mismatch && !auxVersionMatches(image, client.info()))
     {
         usage("the image is version " + image.version +
               ", not the main controller's; an aux of another version blocks ARM (--allow-version-mismatch)");
     }
-    const auto node = auxNode(client, args[1]);
-    const InterruptScope interrupt;
+    return image;
+}
+// Removes --allow-version-mismatch from the end of `args`.
+AuxUpdateOptions auxOptions(std::vector<std::string> &args)
+{
+    AuxUpdateOptions options;
+    if (args.back() == "--allow-version-mismatch")
+    {
+        options.allow_version_mismatch = true;
+        args.pop_back();
+    }
+    return options;
+}
+// Run auxUpdate() or auxRecover() with its progress on stderr; the result as JSON.
+template <class Job> Json runAux(const AuxImage &image, Job job)
+{
     std::optional<protocol::defs::AuxUpdateState> state;
     uint32_t printed = 0;
     const auto start = std::chrono::steady_clock::now();
-    const auto status = auxUpdate(client, node, image, options, [&](const AuxUpdateStatus &s) {
+    const std::function<bool(const AuxUpdateStatus &)> progress = [&](const AuxUpdateStatus &s) {
         const auto percent = 100U * uint64_t{s.programmed} / s.size;
         if (state != s.state || percent / 10 != printed / 10)
         {
@@ -303,12 +317,48 @@ Json updateAux(Client &client, const std::vector<std::string> &args)
             printed = static_cast<uint32_t>(percent);
         }
         return !interrupted;
-    });
-    auto out = toJson(status);
+    };
+    auto out = toJson(job(progress));
     out["version"] = image.version;
     out["image"] = std::string(image.target.imageName());
     out["elapsed_ms"] =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    return out;
+}
+Json updateAux(Client &client, std::vector<std::string> args)
+{
+    const auto options = auxOptions(args);
+    if (args.size() != 3) { usage("aux-update NODE IMAGE [--allow-version-mismatch]"); }
+    const auto image = auxApp(client, args[2], options);
+    const auto node = auxNode(client, args[1]);
+    const InterruptScope interrupt;
+    return runAux(image, [&](const auto &progress) { return auxUpdate(client, node, image, options, progress); });
+}
+// The aux's bootloader through its ROM bootloader, then its app if one is given.
+Json recoverAux(Client &client, std::vector<std::string> args)
+{
+    const auto options = auxOptions(args);
+    if (args.size() != 3 && args.size() != 4)
+    {
+        usage("aux-recover NODE BOOT_IMAGE [APP_IMAGE] [--allow-version-mismatch]");
+    }
+    const auto boot = loadAuxImage(args[2]);
+    if (!isAuxBootloader(boot)) { usage("BOOT_IMAGE is " + std::string(boot.target.imageName()) + ", not an aux bootloader"); }
+    std::optional<AuxImage> app;
+    if (args.size() == 4)
+    {
+        app = auxApp(client, args[3], options);
+        if (isAuxBootloader(*app)) { usage("APP_IMAGE is an aux bootloader"); }
+    }
+    const auto node = auxNode(client, args[1]);
+    const InterruptScope interrupt;
+    Json out{{"bootloader",
+              runAux(boot, [&](const auto &progress) { return auxRecover(client, node, boot, {}, progress); })}};
+    if (app)
+    {
+        std::cerr << "aux bootloader recovered; updating its app\n";
+        out["app"] = runAux(*app, [&](const auto &progress) { return auxUpdate(client, node, *app, options, progress); });
+    }
     return out;
 }
 
@@ -381,6 +431,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
     if (cmd=="aux-update-status") { count(0);return toJson(client.auxUpdateStatus()); }
     if (cmd=="aux-update-abort") { count(0);return Json{{"aborted",client.auxUpdateAbort().ok}}; }
     if (cmd=="aux-update") { return updateAux(client,args); }
+    if (cmd=="aux-recover") { return recoverAux(client,args); }
     if (cmd == "types")
     {
         count(0);

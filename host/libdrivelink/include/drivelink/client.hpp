@@ -104,7 +104,9 @@ class Client
     // runs the whole update. WRITE returns where the device is, also when it
     // took nothing (another offset, or no room).
     AuxUpdateStatus auxUpdateStatus();
-    OperationResult auxUpdateBegin(const protocol::aux_update::Begin &begin);
+    // BEGIN, or RECOVER for the aux's bootloader.
+    OperationResult auxUpdateBegin(const protocol::aux_update::Begin &begin,
+                                   protocol::defs::AuxUpdateKind kind = protocol::defs::AuxUpdateKind::Update);
     protocol::aux_update::WriteAck auxUpdateWrite(uint32_t offset, std::span<const uint8_t> bytes);
     OperationResult auxUpdateFinish();
     OperationResult auxUpdateAbort();

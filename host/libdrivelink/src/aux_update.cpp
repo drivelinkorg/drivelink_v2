@@ -16,6 +16,7 @@ namespace {
 
 using Op = p::defs::AuxUpdateOp;
 using State = p::defs::AuxUpdateState;
+using Kind = p::defs::AuxUpdateKind;
 constexpr auto kFamily = static_cast<uint8_t>(p::defs::Family::AuxUpdate);
 constexpr auto kPoll = std::chrono::milliseconds(20);
 constexpr auto kFullPoll = std::chrono::milliseconds(5);
@@ -25,11 +26,16 @@ uint8_t code(Op op) { return static_cast<uint8_t>(op); }
 bool is(uint8_t detail, p::defs::Detail expected) { return detail == static_cast<uint8_t>(expected); }
 [[noreturn]] void malformed() { throw Error(ErrorKind::Protocol, "malformed aux update response"); }
 
-std::string refusal(uint8_t detail)
+std::string refusal(uint8_t detail, Op op)
 {
+    if (op == Op::Recover && is(detail, p::defs::Detail::AuxUpdateImage)) {
+        return "the image is not the bootloader for the aux's bus";
+    }
     switch (static_cast<p::defs::Detail>(detail)) {
     case p::defs::Detail::AuxUpdateActive: return "another aux update is active; wait for it or run aux-update-abort";
     case p::defs::Detail::AuxUpdateImage: return "the image is not built for the aux's bus and clock";
+    case p::defs::Detail::AuxRecoveryWiring:
+        return "a recovery needs boot0 wired on the bus and nrst on every aux of it";
     case p::defs::Detail::OtaActive: return "a firmware update of the main controller is active";
     case p::defs::Detail::LockedWhileArmed: return "the device is armed; disarm it first";
     case p::defs::Detail::Unsupported: return "the instance has no aux controller to update";
@@ -56,7 +62,7 @@ std::optional<au::WriteAck> check(const Reply &reply, Op op)
         malformed();
     }
     if (reply.result != 0U && !written) {
-        throw DeviceError(refusal(reply.detail), reply.result, reply.detail, kFamily, code(op));
+        throw DeviceError(refusal(reply.detail, op), reply.result, reply.detail, kFamily, code(op));
     }
     if (reply.result == 0U && reply.detail != 0U) {
         malformed();
@@ -108,6 +114,17 @@ bool auxVersionMatches(const AuxImage &image, const DeviceInfo &main)
     return versionParts(image.version) == versionParts(main.firmware_version);
 }
 
+bool isAuxBootloader(const AuxImage &image)
+{
+    const auto link = au::imageLink(image.target.imageName());
+    return link && link->bootloader;
+}
+
+const char *auxUpdateKindName(Kind kind)
+{
+    return kind == Kind::Recovery ? "recovery" : "update";
+}
+
 const char *auxUpdateStateName(State state)
 {
     static constexpr std::array names{"idle",      "entering", "erasing", "receiving",
@@ -119,7 +136,8 @@ const char *auxUpdateStateName(State state)
 const char *auxUpdateErrorName(p::defs::AuxUpdateError error)
 {
     static constexpr std::array names{"none", "unreachable", "unsupported", "link_version", "board",       "refused",
-                                      "hash", "image",       "flash",       "link_lost",    "start_failed"};
+                                      "hash", "image",       "flash",       "link_lost",    "start_failed",
+                                      "rom",  "chip"};
     const auto i = static_cast<size_t>(error);
     return i < names.size() ? names[i] : "unknown";
 }
@@ -130,6 +148,15 @@ std::string auxUpdateProblem(const AuxUpdateStatus &status)
     const std::string detail = std::to_string(status.error_detail);
     if (status.state != State::Error) {
         return {};
+    }
+    if (status.kind == Kind::Recovery) {
+        switch (status.error) {
+        case E::Hash: return "the aux's flash doesn't match the image's SHA-256; recover it again";
+        case E::Flash: return "the aux's flash failed at image offset " + detail + "; recover it again";
+        case E::StartFailed: return "the aux didn't answer after its bootloader was written";
+        case E::Board: return "the bootloader is written, but the aux's board ID is " + detail + ", not the image's";
+        default: break;
+        }
     }
     switch (status.error) {
     case E::None: break;
@@ -144,6 +171,14 @@ std::string auxUpdateProblem(const AuxUpdateStatus &status)
     case E::Image: return "the aux's bootloader can't start this image";
     case E::Flash: return "the aux's flash failed (status " + detail + "); update it again";
     case E::LinkLost: return "the aux stopped answering or restarted during the update; update it again";
+    case E::Rom: {
+        static constexpr std::array steps{"enter", "identify", "erase", "write", "read"};
+        const auto step = status.error_detail - 1U;
+        return "the aux's ROM bootloader didn't answer or refused (" +
+               std::string(step < steps.size() ? steps[step] : detail.c_str()) +
+               "); check boot0, nrst and the bus, and unplug the aux's USB cable";
+    }
+    case E::Chip: return "the aux is another chip than the image is for (product ID " + detail + ")";
     case E::StartFailed: return "the new app didn't answer after the update";
     }
     return "the aux update failed (error " + std::to_string(static_cast<uint8_t>(status.error)) + ")";
@@ -173,12 +208,12 @@ try {
     throw;
 }
 
-OperationResult Client::auxUpdateBegin(const au::Begin &begin)
+OperationResult Client::auxUpdateBegin(const au::Begin &begin, Kind kind)
 {
     Bytes body(au::kBeginBytes);
     p::wire::Writer w(body.data(), body.size());
     (void)au::writeBegin(w, begin);
-    (void)auxUpdateMutate(code(Op::Begin), body);
+    (void)auxUpdateMutate(code(kind == Kind::Recovery ? Op::Recover : Op::Begin), body);
     return {};
 }
 
@@ -207,15 +242,14 @@ OperationResult Client::auxUpdateAbort()
     return {};
 }
 
-AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &image, const AuxUpdateOptions &options,
-                          const std::function<bool(const AuxUpdateStatus &)> &progress)
+namespace {
+
+/// A whole job of either kind, from BEGIN or RECOVER to its end.
+AuxUpdateStatus runJob(Client &client, au::NodeRef node, const AuxImage &image, Kind kind,
+                       std::chrono::milliseconds stall, const std::function<bool(const AuxUpdateStatus &)> &progress)
 {
     using Clock = std::chrono::steady_clock;
-    const DeviceInfo main = client.info();
-    if (!options.allow_version_mismatch && !auxVersionMatches(image, main)) {
-        throw Error(ErrorKind::Usage, "the image is version " + image.version + " but the main controller runs " +
-                                          main.firmware_version + "; an aux of another version blocks ARM");
-    }
+    const std::string job = kind == Kind::Recovery ? "aux recovery" : "aux update";
     const auto size = static_cast<uint32_t>(image.bytes.size());
     // False: ask STATUS where the device is. The reply was lost, or the update
     // ended or was aborted since the last STATUS. Every request may be sent
@@ -236,11 +270,13 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
             return false;
         }
     };
-    const auto ours = [&](const AuxUpdateStatus &s) { return s.node == node && s.size == size && s.sha256 == image.sha256; };
+    const auto ours = [&](const AuxUpdateStatus &s) {
+        return s.kind == kind && s.node == node && s.size == size && s.sha256 == image.sha256;
+    };
 
     bool begun = false; // known to be ours: only then is it ours to abort
     try {
-        const auto begin = [&] { (void)client.auxUpdateBegin({node, size, image.sha256, image.target}); };
+        const auto begin = [&] { (void)client.auxUpdateBegin({node, size, image.sha256, image.target}, kind); };
         for (unsigned sent = 1; !settled(begin); ++sent) {
             // STATUS keeps an earlier update of the same image: only an
             // active one shows that BEGIN arrived.
@@ -249,7 +285,7 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
                 break;
             }
             if (sent == kBegins) {
-                throw Error(ErrorKind::Timeout, "the device didn't answer the aux update's begin");
+                throw Error(ErrorKind::Timeout, "the device didn't answer the " + job + "'s begin");
             }
         }
         begun = true;
@@ -259,10 +295,10 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
             const AuxUpdateStatus status = client.auxUpdateStatus();
             if (!ours(status) || status.state == State::Idle) {
                 begun = false; // not this update to abort
-                throw Error(ErrorKind::Protocol, "the device no longer runs this aux update; it was aborted or the device rebooted");
+                throw Error(ErrorKind::Protocol, "the device no longer runs this " + job + "; it was aborted or the device rebooted");
             }
             if (progress && !progress(status)) {
-                throw Error(ErrorKind::Usage, "aux update cancelled");
+                throw Error(ErrorKind::Usage, job + " cancelled");
             }
             if (status.state == State::Done) {
                 return status;
@@ -274,8 +310,8 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
             if (status != last) {
                 last = status;
                 moved = Clock::now();
-            } else if (Clock::now() - moved > options.stall) {
-                throw Error(ErrorKind::Timeout, "the aux update made no progress");
+            } else if (Clock::now() - moved > stall) {
+                throw Error(ErrorKind::Timeout, "the " + job + " made no progress");
             }
             if (status.state != State::Receiving) {
                 std::this_thread::sleep_for(kPoll);
@@ -305,16 +341,40 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
             std::string message = e.what();
             try {
                 (void)client.auxUpdateAbort();
-                message += "; aborted: run the same update again to go on";
+                message += kind == Kind::Recovery
+                               ? "; aborted: the aux may have no bootloader now, so run the recovery again"
+                               : "; aborted: run the same update again to go on";
             } catch (const Error &) {
                 message += "; cleanup uncertain: reconnect and inspect aux-update-status";
             }
             e.setMessage(message);
         } else if (e.kind == ErrorKind::Timeout && e.op != 0U) {
-            e.setMessage(std::string(e.what()) + "; the update may have begun: inspect aux-update-status");
+            e.setMessage(std::string(e.what()) + "; the " + job + " may have begun: inspect aux-update-status");
         }
         throw;
     }
+}
+
+} // namespace
+
+AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &image, const AuxUpdateOptions &options,
+                          const std::function<bool(const AuxUpdateStatus &)> &progress)
+{
+    const DeviceInfo main = client.info();
+    if (!options.allow_version_mismatch && !auxVersionMatches(image, main)) {
+        throw Error(ErrorKind::Usage, "the image is version " + image.version + " but the main controller runs " +
+                                          main.firmware_version + "; an aux of another version blocks ARM");
+    }
+    return runJob(client, node, image, Kind::Update, options.stall, progress);
+}
+
+AuxUpdateStatus auxRecover(Client &client, au::NodeRef node, const AuxImage &image, const AuxRecoverOptions &options,
+                           const std::function<bool(const AuxUpdateStatus &)> &progress)
+{
+    if (!isAuxBootloader(image)) {
+        throw Error(ErrorKind::Usage, "the image " + std::string(image.target.imageName()) + " is not an aux bootloader");
+    }
+    return runJob(client, node, image, Kind::Recovery, options.stall, progress);
 }
 
 } // namespace drivelink
