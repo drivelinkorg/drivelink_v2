@@ -291,12 +291,22 @@ void UpdateDriver::onReport(std::span<const uint8_t> body, int64_t now_us)
     }
 }
 
+bool UpdateDriver::readAck(uint8_t request, std::span<const uint8_t> body, link::UpdateAck &ack)
+{
+    if (link::decodeUpdateAck(body.data(), body.size(), ack)) {
+        return true;
+    }
+    fail(Error::Refused, static_cast<uint32_t>(request) << 8U);
+    return false;
+}
+
 void UpdateDriver::onBegin(std::span<const uint8_t> body, int64_t now_us)
 {
     link::UpdateAck ack;
-    if (!link::decodeUpdateAck(body.data(), body.size(), ack)) {
-        fail(Error::Refused, static_cast<uint32_t>(link::msg::kUpdateBeginRequest) << 8U);
-    } else if (ack.status == link::UpdateStatus::Accepted) {
+    if (!readAck(link::msg::kUpdateBeginRequest, body, ack)) {
+        return;
+    }
+    if (ack.status == link::UpdateStatus::Accepted) {
         m_acked = true;
         m_step = Step::Work;
         if (!m_received) {
@@ -331,9 +341,10 @@ void UpdateDriver::receive(uint32_t offset)
 void UpdateDriver::onWrite(std::span<const uint8_t> body, int64_t now_us)
 {
     link::UpdateAck ack;
-    if (!link::decodeUpdateAck(body.data(), body.size(), ack)) {
-        fail(Error::Refused, static_cast<uint32_t>(link::msg::kUpdateWriteRequest) << 8U);
-    } else if (ack.status == link::UpdateStatus::Accepted) {
+    if (!readAck(link::msg::kUpdateWriteRequest, body, ack)) {
+        return;
+    }
+    if (ack.status == link::UpdateStatus::Accepted) {
         const uint32_t end = m_job->consumed() + m_write_len;
         if (ack.next_offset == end) {
             m_job->consume(end);

@@ -3,12 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <filesystem>
-#include <fstream>
 #include <optional>
 #include <thread>
 
 #include "drivelink/protocol/gen/registry.hpp"
+#include "image_file.hpp"
 
 namespace drivelink {
 namespace p = protocol;
@@ -99,19 +98,8 @@ AuxImage describeAuxImage(Bytes bytes)
 
 AuxImage loadAuxImage(const std::string &utf8_path)
 {
-    const std::u8string utf8(utf8_path.begin(), utf8_path.end());
-    std::ifstream file(std::filesystem::path(utf8), std::ios::binary | std::ios::ate);
-    const auto size = file ? static_cast<std::streamoff>(file.tellg()) : 0;
     // An aux's app region is far smaller; don't read a wrong file whole.
-    if (size <= 0 || size > 16 * 1024 * 1024) {
-        throw Error(ErrorKind::Usage, "cannot open the aux image, or its size is out of range");
-    }
-    Bytes bytes(static_cast<size_t>(size));
-    file.seekg(0);
-    if (!file.read(reinterpret_cast<char *>(bytes.data()), size)) {
-        throw Error(ErrorKind::Usage, "cannot read the aux image");
-    }
-    return describeAuxImage(std::move(bytes));
+    return describeAuxImage(readImageFile(utf8_path, 16U * 1024U * 1024U, "aux image"));
 }
 
 bool auxVersionMatches(const AuxImage &image, const DeviceInfo &main)
@@ -176,20 +164,25 @@ try {
     throw;
 }
 
-OperationResult Client::auxUpdateBegin(const au::Begin &begin)
+std::optional<au::WriteAck> Client::auxUpdateMutate(uint8_t op, std::span<const uint8_t> body)
 try {
-    Bytes body(au::kBeginBytes);
-    p::wire::Writer w(body.data(), body.size());
-    (void)au::writeBegin(w, begin);
-    (void)check(m_session.request(kFamily, code(Op::Begin), body), Op::Begin);
-    return {};
+    return check(m_session.request(kFamily, op, body), static_cast<Op>(op));
 } catch (Error &e) {
-    contextualize(e, kFamily, code(Op::Begin), true);
+    contextualize(e, kFamily, op, true);
     throw;
 }
 
+OperationResult Client::auxUpdateBegin(const au::Begin &begin)
+{
+    Bytes body(au::kBeginBytes);
+    p::wire::Writer w(body.data(), body.size());
+    (void)au::writeBegin(w, begin);
+    (void)auxUpdateMutate(code(Op::Begin), body);
+    return {};
+}
+
 au::WriteAck Client::auxUpdateWrite(uint32_t offset, std::span<const uint8_t> bytes)
-try {
+{
     if (bytes.empty() || bytes.size() > au::kChunkBytes) {
         throw Error(ErrorKind::Usage, "aux update chunk must be 1..512 bytes");
     }
@@ -198,28 +191,19 @@ try {
     w.appendU32Le(offset);
     w.appendU16Le(static_cast<uint16_t>(bytes.size()));
     w.appendBytes(bytes.data(), bytes.size());
-    return *check(m_session.request(kFamily, code(Op::Write), body), Op::Write);
-} catch (Error &e) {
-    contextualize(e, kFamily, code(Op::Write), true);
-    throw;
+    return *auxUpdateMutate(code(Op::Write), body);
 }
 
 OperationResult Client::auxUpdateFinish()
-try {
-    (void)check(m_session.request(kFamily, code(Op::Finish)), Op::Finish);
+{
+    (void)auxUpdateMutate(code(Op::Finish));
     return {};
-} catch (Error &e) {
-    contextualize(e, kFamily, code(Op::Finish), true);
-    throw;
 }
 
 OperationResult Client::auxUpdateAbort()
-try {
-    (void)check(m_session.request(kFamily, code(Op::Abort)), Op::Abort);
+{
+    (void)auxUpdateMutate(code(Op::Abort));
     return {};
-} catch (Error &e) {
-    contextualize(e, kFamily, code(Op::Abort), true);
-    throw;
 }
 
 AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &image, const AuxUpdateOptions &options,

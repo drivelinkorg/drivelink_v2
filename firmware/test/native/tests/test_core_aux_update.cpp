@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "armable_core.hpp"
 #include "aux_module_manual.hpp"
 #include "bus_sim.hpp"
 #include "core/command_service.hpp"
@@ -138,14 +139,7 @@ struct Fixture {
         const std::array<const core::ModuleType *, 6> types{
             sim ? &mod_bus::sim::kBusSimType : &kTestNodeType, &mod_aux_link::kAuxLinkType,
             mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3]};
-        REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
-        REQUIRE(c.init(types).ok());
-        REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        const core::Ref input{defs::actuator_mock::kTypeId, 0, defs::actuator_mock::kDuty};
-        REQUIRE(c.groups().stageConfig(core::GroupKind::Command, 0, 1, 1, {&input, 1}).ok());
-        c.loop(1).runTick(1);
-        REQUIRE(c.groups().complete(core::GroupKind::Command, 0, 0).ok());
-        REQUIRE(c.start().ok());
+        armable_core::start(c, store, types, layout);
         service = std::make_unique<core::CommandService>(c, core::DeviceInfo{});
     }
 

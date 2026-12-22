@@ -108,6 +108,8 @@ private:
 
     void onHello(std::span<const uint8_t> body);
     void onReport(std::span<const uint8_t> body, int64_t now_us);
+    /// False when the answer can't be read, which ends the update.
+    bool readAck(uint8_t request, std::span<const uint8_t> body, drivelink::protocol::aux_link::UpdateAck &ack);
     void onBegin(std::span<const uint8_t> body, int64_t now_us);
     void onWrite(std::span<const uint8_t> body, int64_t now_us);
     void onResult(uint8_t request, std::span<const uint8_t> body, int64_t now_us);

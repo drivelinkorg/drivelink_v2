@@ -111,6 +111,8 @@ class Client
 
   private:
     friend struct detail::ConfigClientAccess;
+    /// An aux update request that changes something; a WRITE's ack.
+    std::optional<protocol::aux_update::WriteAck> auxUpdateMutate(uint8_t op, std::span<const uint8_t> body = {});
     static void contextualize(Error &error, uint8_t family, uint8_t op, bool mutation);
     Reply accepted(uint8_t family, uint8_t op, std::span<const uint8_t> body = {});
     template<class T> std::vector<T> pages(uint8_t family, uint8_t op, const Bytes &prefix = {});
