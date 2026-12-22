@@ -254,6 +254,76 @@ private slots:
         // It goes with the staged layout.
         c.discardPending();QVERIFY(waitFor([&]{return c.auxControllers()["rows"].toList().isEmpty() && c.auxNode().isEmpty();}));
     }
+    // The page in the shell: live rows, an edit with Esc and DISARM, a channel
+    // opened in Layout, and back from Layout's board button.
+    void pageInShell() {
+        initShellResources();
+        AuxFixture fixture(twoAuxes);ShellWindow shell;auto &c=shell.connection;ConnectionFailureLog log(c);
+        QVERIFY(shell.show(1920,1080));auto *window=shell.window;
+        c.connectTo(fixture.endpoint);QVERIFY(settled(c));
+        // Layout has rows of the same names: look inside the page.
+        const auto on=[&](const char *page,const QString &name)->QQuickItem * {
+            auto *root=shownItem(window,page);auto *item=root?visualChild(root,name):nullptr;return item && item->isVisible()?item:nullptr;
+        };
+        const auto aux=[&](const QString &name) {return on("auxControllersPage",name);};
+        const auto click=[&](const std::function<QQuickItem *()> &item) {
+            if(!waitFor([&]{return item() && item()->isEnabled();})) {return false;}
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(item()));return true;
+        };
+        const auto text=[&](const QString &name,const char *inner=nullptr) {
+            auto *item=aux(name);if(item && inner) {item=visualChild(item,inner);}
+            return item?item->property("text").toString():QString();
+        };
+        QVERIFY(click([&]{return shownItem(window,"navAuxControllers");}));
+        QVERIFY2(waitFor([&]{return text("auxState")=="Running";},15000),qPrintable(describe(c)));
+        QCOMPARE(text("auxStatus_version","value"),QString::fromStdString(fixture.version));QCOMPARE(text("auxStatus_refusal","value"),QString("None"));
+        QVERIFY(aux("auxUpdateButton") && !aux("auxUseReported"));
+        QVERIFY(click([&]{return aux("auxItem1");}));QVERIFY(waitFor([&]{return text("auxLabel")=="right_aux" && text("auxState")=="Running";},15000));
+        QVERIFY(!aux("auxChannel0"));
+        QVERIFY(click([&]{return aux("auxItem0");}));QVERIFY(waitFor([&]{return text("auxLabel")=="left_aux";}));
+
+        // Esc and DISARM cancel an open edit unsent; Enter sends it.
+        const auto timeout=[&] {return param(c,fixture.key+":4",ParamTable::ValueText).toString();};
+        const auto edit=[&](const char *value) {
+            auto *row=aux("param_timeout_ms");auto *field=row?visualChild(row,"paramField"):nullptr;
+            if(!field) {return false;}
+            field->forceActiveFocus();if(!waitFor([&]{return field->hasActiveFocus();})) {return false;}
+            field->setProperty("text",value);return true;
+        };
+        const auto shown=[&] {return visualChild(aux("param_timeout_ms"),"paramField")->property("text").toString();};
+        auto before=fixture.disarms();
+        QVERIFY(edit("700"));QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return shown()=="500" && fixture.disarms()>before;}));
+        before=fixture.disarms();QVERIFY(edit("700"));QVERIFY(click([&]{return shownItem(window,"disarmButton");}));
+        QVERIFY(waitFor([&]{return shown()=="500" && fixture.disarms()>before;}));
+        QTest::qWait(250);QCOMPARE(timeout(),QString("500"));
+        QVERIFY(edit("700"));QTest::keyClick(window,Qt::Key_Return);QVERIFY(waitFor([&]{return timeout()=="700";}));
+
+        // A channel opens in Layout; its board button leads back.
+        QVERIFY(click([&]{return aux("auxChannel0");}));
+        QVERIFY(waitFor([&]{return shownItem(window,"layoutPage") && c.selectedNode()=="38:0";}));
+        c.selectAux("72:1");
+        QVERIFY(click([&]{return on("layoutPage","layoutChooseBoard");}));
+        QVERIFY(waitFor([&]{return aux("auxBoard") && text("auxLabel")=="left_aux";}));QVERIFY(!shownItem(window,"layoutPage"));
+        c.declareAuxBoard(fixture.key,int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+        QVERIFY(waitFor([&]{return text("auxBoardNote").contains("Not checked");}));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // A staged aux: the page is there before the reboot, without an update.
+    void stagedInShell() {
+        initShellResources();
+        Fixture fixture;ShellWindow shell;auto &c=shell.connection;
+        QVERIFY(shell.show(1280,800));auto *window=shell.window;
+        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();}));
+        QVERIFY(!shownItem(window,"navAuxControllers"));
+        c.addInstance(kLinkAux,"new_aux",0);
+        QVERIFY(waitFor([&]{return shownItem(window,"navAuxControllers")!=nullptr;}));window->setProperty("page",4);
+        QVERIFY(waitFor([&]{auto *note=shownItem(window,"auxStatusNote");return note && note->property("text").toString().contains("Save and reboot");}));
+        QVERIFY(shownItem(window,"auxSettings") && !shownItem(window,"auxUpdateButton") && !shownItem(window,"auxBoard"));
+        // Discarding it takes the page away.
+        c.discardPending();QVERIFY(waitFor([&]{return !shownItem(window,"navAuxControllers") && window->property("page").toInt()==0;}));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
 };
 QTEST_MAIN(AuxPageTests)
 #include "test_aux_page.moc"

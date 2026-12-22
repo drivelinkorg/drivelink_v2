@@ -303,7 +303,7 @@ private slots:
             return true;
         };
         QVERIFY(click("navAuxControllers"));QVERIFY(waitFor([&]{return shownItem(window,"auxControllersPage")!=nullptr;}));
-        QVERIFY(waitFor([&]{return enabled("auxUpdateButton0");}));QVERIFY(!shownItem(window,"auxUnfinished"));
+        QVERIFY(waitFor([&]{return enabled("auxUpdateButton");}));QVERIFY(!shownItem(window,"auxUnfinished"));
         auto *dialog=window->property("auxUpdateDialog").value<QQuickItem *>();QVERIFY(dialog && !dialog->isVisible());
 
         QVERIFY(pickerBlocksArm(window,c,"auxImagePicker"));
@@ -353,9 +353,9 @@ private slots:
         window->setProperty("page",4);
         const auto enabled=[&](const char *name) {auto *item=shownItem(window,name);return item && item->isEnabled();};
         QVERIFY(waitFor([&]{return enabled("auxDiscardButton") && enabled("auxContinueButton");}));
-        QVERIFY(!enabled("auxUpdateButton0"));QTest::qWait(50);
+        QVERIFY(!enabled("auxUpdateButton"));QTest::qWait(50);
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,"auxDiscardButton")));
-        QVERIFY(waitFor([&]{return !shownItem(window,"auxUnfinished") && enabled("auxUpdateButton0");}));
+        QVERIFY(waitFor([&]{return !shownItem(window,"auxUnfinished") && enabled("auxUpdateButton");}));
     }
 };
 QTEST_MAIN(AuxUpdateTests)

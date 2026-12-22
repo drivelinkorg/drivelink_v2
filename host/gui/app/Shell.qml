@@ -41,12 +41,12 @@ Basic.ApplicationWindow {
     property alias statusBar: status
     property alias dialog: dialog
     property alias scrim: scrim
-    // The connection sets up the Layout live group only while Layout is shown.
+    // The connection sets up the live group only while Layout or the Aux page is shown.
     // The last page is Settings (the nav rail's footer item), also before connecting.
     readonly property var pageNames: ["device", "layout", "tune", "monitor", "auxControllers", "settings"]
     readonly property int auxPage: 4
     readonly property int settingsPage: 5
-    // Shown only for a running layout with an aux controller.
+    // Shown while the running or the pending layout has an aux controller.
     readonly property bool hasAux: ((connection.auxControllers || {}).rows || []).length > 0
     // Known only once the device is ready: a reboot into a layout without one leaves the page.
     readonly property bool auxGone: connection.ready && !hasAux
@@ -55,6 +55,7 @@ Basic.ApplicationWindow {
         if (page === auxPage) page = 0
         if (previousPage === auxPage) previousPage = 0
     }
+    function openInLayout(node) { connection.selectNode(node); page = 1 }
     property int previousPage: 0
     // Settings opens over the current page; its item, close button or another
     // page item leads back.
@@ -324,7 +325,7 @@ Basic.ApplicationWindow {
                     onRebootRequested: function(saveFirst) { shell.requestReboot(saveFirst) }
                     onFaultsRequested: shell.drawerOpen = true
                     // A loop is an instance of the built-in loop type (0x05).
-                    onLoopRequested: function(loopId) { shell.layoutLoop = loopId; connection.selectNode("5:" + loopId); shell.page = 1 }
+                    onLoopRequested: function(loopId) { shell.layoutLoop = loopId; shell.openInLayout("5:" + loopId) }
                     onUpdateRequested: shell.chooseFirmware()
                     onTakeLeaseRequested: leaseDialogs.requestTake()
                     onReleaseLeaseRequested: leaseDialogs.requestRelease()
@@ -340,6 +341,7 @@ Basic.ApplicationWindow {
                     onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
                     onLabelRequested: function(key, label) { layoutDialogs.openLabel(key, label) }
                     onPlotRequested: function(key) { connection.monitor.plotNode(key); shell.page = 3 }
+                    onAuxRequested: function(key) { connection.selectAux(key); shell.page = shell.auxPage }
                 }
                 MonitorPage {
                     anchors.fill: parent
@@ -352,6 +354,7 @@ Basic.ApplicationWindow {
                     visible: shell.page === shell.auxPage
                     backend: shell.backend
                     onUpdateRequested: function(node) { shell.chooseAuxImage(node) }
+                    onLayoutRequested: function(node) { shell.openInLayout(node) }
                 }
                 TunePage {
                     anchors.fill: parent
