@@ -97,7 +97,7 @@ The stored name survives the reset, so the next start can report which task stop
 
 ### When startup keeps failing
 
-The loader starts the watchdog just before the application. The application then has two seconds to show that its services work. If it crashes or hangs before that, the loader counts a failed start. After three in a row it stops starting the application and shows the cause on the LED. A reset by the button or a power cycle clears the count and tries again.
+The loader starts the watchdog just before the application. Once the application has started its tasks, it has two seconds to show that they work. If it crashes or hangs before that, the loader counts a failed start. After three in a row it stops starting the application and shows the cause on the LED. A reset by the button or a power cycle clears the count and tries again.
 
 ### Status LED
 

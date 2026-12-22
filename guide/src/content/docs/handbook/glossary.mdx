@@ -7,6 +7,9 @@ sources:
   - firmware/components/core_os/README.md
   - docs/protocol/core.md
   - docs/protocol/definitions.md
+  - hwcaps/README.md
+  - firmware/targets/stm32h723/README.md
+  - firmware/targets/esp32s3/README.md
 ---
 
 Terms the handbook uses beyond everyday ones. The Guide has its own [glossary](/drivelink_v2/concepts/glossary/) for terms you meet while using DriveLink.
@@ -38,3 +41,31 @@ Terms the handbook uses beyond everyday ones. The Guide has its own [glossary](/
 **Module type**: a kind of module, such as `actuator.pwm_dir`, with its settings, signals and inputs.
 
 **Safe mode**: a start with the default limits and without modules or loops, after repeated crashes.
+
+## Platforms
+
+**Alternate function**: on an STM32, a fixed connection between a pin and a peripheral unit. A pin has only a few of them.
+
+**Backend**: the code that fulfils an interface of the shared firmware on one platform.
+
+**DFU**: the USB programming mode that ST builds into the STM32 chips. It works even when the flash is empty.
+
+**Image**: one complete firmware as a file, ready to be written to a board.
+
+**Loader**: the small program that runs first after a reset and starts the firmware. It also installs an update that is waiting.
+
+**Main controller**: the microcontroller that runs the core and talks to the host. An aux controller only follows it.
+
+**Partition**: a part of the flash with one purpose, such as one copy of the firmware.
+
+**Peripheral unit**: one copy of a hardware block inside the chip, such as a timer or an SPI controller.
+
+**PSRAM**: extra memory beside the processor in some ESP32-S3 modules. DriveLink uses it for signal captures and, in two images, for the program.
+
+**Seam**: a small interface between a module type and its hardware, with one backend per platform.
+
+**Strap pin**: a pin the chip reads during a reset, to choose how it starts.
+
+**Target**: one firmware program for one board.
+
+**XiP** ("execute in place"): running a program from where it is stored. In DriveLink it means running from PSRAM, so that a flash write doesn't stop the program.

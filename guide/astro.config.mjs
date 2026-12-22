@@ -173,6 +173,7 @@ export default defineConfig({
             { label: 'Aux controller', slug: 'handbook/platforms/aux-controller', badge: { text: 'Incomplete', variant: 'caution' } },
             { label: 'Pins and units', slug: 'handbook/platforms/pins' },
             { label: 'Images and memory', slug: 'handbook/platforms/images-and-memory' },
+            { label: 'Third-party libraries', slug: 'handbook/platforms/vendor-libraries' },
           ],
         },
         {

@@ -50,13 +50,13 @@ PSRAM matters for more than size. A program normally runs straight from flash. W
 | `esp32s3-r8-xip` | Octal | PSRAM | Stops at startup |
 | `esp32s3-r2-xip` | Quad | PSRAM | Stops at startup |
 
-The general image is the safe choice: it runs on any module with quad flash. The XiP images stop on purpose when their memory is missing, because running on without XiP would bring back the pauses unnoticed. The `esp32s3-r2-xip` image has not run on hardware yet.
+The general image is the safe choice: it runs on any module with quad flash. The XiP images stop on purpose when their memory is missing. They never run on without XiP. The `esp32s3-r2-xip` image has not run on hardware yet.
 
 All three images come from the same code and the same base settings. An XiP image adds one small file of settings. After each build, a check reads the finished configuration and fails if it doesn't match the image. The image also carries its own name. The device reports that name, so the host can tell which image a board runs.
 
 ### What PSRAM is used for
 
-PSRAM is slower than the memory inside the chip, so ordinary memory requests never land there. It holds only the capture ring, which records signals at the full rate of a loop, and in an XiP image also the program. Without PSRAM the capture ring moves to internal memory and is limited to 32 KB.
+Ordinary memory requests of the firmware never land in PSRAM. It holds only the capture ring, which records the signals of a loop, and in an XiP image also the program. Without PSRAM the capture ring moves to internal memory and is limited to 32 KB.
 
 ### Flash of the ESP32-S3
 
@@ -74,7 +74,7 @@ The internal flash is erased in blocks of 128 KiB and has room for only one appl
 
 The RAM is split into blocks with different abilities:
 
-- **`dtcm`** is the fastest, but only the processor can use it. The main stack is at its lower end. If the stack grows too far it leaves the block, and the processor stops there instead of overwriting other data.
+- **`dtcm`** is for the processor alone, so no DMA buffer can be there. The main stack is at its lower end. If the stack grows too far it leaves the block, and the processor stops there instead of overwriting other data.
 - **`axisram`** is the largest. It holds the memory for all tasks (240 KiB) and the capture ring (64 KiB).
 - **`d2_dma`** isn't cached, so DMA and the processor always see the same data.
 - **`sram4_ret`** keeps its content through a reset. The loader and the application use it to pass information to each other, such as a crash record.
@@ -89,7 +89,7 @@ These settings make the difference between the three ESP32-S3 images:
 
 One setting on the device limits the capture ring, together with the memory that is really there:
 
-<SettingsTable names={['limits.capture_kb']} />
+<SettingsTable id="capture-setting" names={['limits.capture_kb']} />
 
 ## Limits and failures
 
