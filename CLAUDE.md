@@ -99,10 +99,11 @@ the repository root through the file's containing directory.
 ## Long-running jobs
 
 - Prefer a completion notification or one background waiter that returns when
-  the job exits, and resume from that result. For checks that only report
+  the job exits, and resume from that result. If polling is the only option,
+  poll in a single background loop at long intervals.
+- Poll long-running checks only when they are expected to emit progress logs,
+  and wait at least seven minutes between polls. For checks that only report
   completion, wait for the result.
-- Poll only a check expected to emit progress logs, or when polling is the only
-  option: in a single background loop, at least seven minutes between polls.
 - Keep tokens and progress updates for meaningful changes, failures, completion,
   or a decision the user needs to make.
 

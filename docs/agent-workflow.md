@@ -28,8 +28,9 @@ review.
 | `code-migration` | Port code to another language or framework function by function, with `--compare` as the measure. |
 
 Each skill has a stub in `.agents/skills/<name>/SKILL.md` that sends Codex
-and Antigravity to the `.claude/` copy. Edit only that copy, and the stub's
-frontmatter when the name or description changes.
+and Antigravity to the `.claude/` copy (a symlink checks out as a text file
+on Windows). Edit only that copy, and the stub's frontmatter when the name or
+description changes.
 
 `python tools/phases.py` lists the initiatives and derives each phase's state
 from its PR (see [Phase state](#phase-state)).

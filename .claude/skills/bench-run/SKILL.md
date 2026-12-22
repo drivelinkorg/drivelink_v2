@@ -5,12 +5,14 @@ description: Run a DriveLink PR's bench steps on the bench PC (a phase's Part 2,
 
 # Run a PR's bench steps
 
-The shared rules are in
-[docs/agent-workflow.md](../../../docs/agent-workflow.md) (Hard rules,
-Bench); the bench rules themselves are the root `CLAUDE.md`'s Hardware checks
+The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
+(Hard rules, Bench); the bench rules themselves are the root `CLAUDE.md`'s Hardware checks
 and [docs/bench.md](../../../docs/bench.md). They win over this file.
 
-Don't read the guide's human content (docs/agent-workflow.md, Hard rules).
+Don't read the guide's human content (`guide/src/content/`,
+`guide/src/components/diagrams/`, `guide/screenshots.json`; docs/agent-workflow.md,
+Hard rules). The code and the
+[agent docs](../../../docs/README.md) are the sources.
 
 ## 1. Orient
 

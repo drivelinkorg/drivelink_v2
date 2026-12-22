@@ -5,9 +5,8 @@ description: Bring the DriveLink user guide and Engineering Handbook (the Pages 
 
 # Update the user guide
 
-The shared rules are in
-[docs/agent-workflow.md](../../../docs/agent-workflow.md) (Hard rules,
-Guide, Checks, Review, PR description), and the writing rules in
+The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
+(Hard rules, Guide, Checks, Review, PR description), and the writing rules in
 [guide/CLAUDE.md](../../../guide/CLAUDE.md). Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
 
@@ -15,8 +14,8 @@ Guide work runs only here, never inside an implementation session. The
 site holds the Guide and the Engineering Handbook
 (`guide/src/content/docs/handbook/`), and this session keeps both current
 from one marker (handbook/D-9). It edits `guide/` and nothing else, apart
-from a guide phase's own plan files and status row. A product bug or a missing feature found while
-writing goes to the user as a finding, not a fix.
+from a guide phase's own plan files and status row. A product bug or a
+missing feature found while writing goes to the user as a finding, not a fix.
 
 ## 1. Orient
 

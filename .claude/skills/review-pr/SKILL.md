@@ -5,14 +5,16 @@ description: Review a DriveLink pull request against its plan, the repo's CLAUDE
 
 # Review a PR
 
-The shared rules are in
-[docs/agent-workflow.md](../../../docs/agent-workflow.md).
+The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md).
 
 The review is read-only: don't commit, push, comment or edit the PR unless
 the user asks. Report the findings; the author session fixes them with the
 user's agreement.
 
-Don't read the guide's human content (docs/agent-workflow.md, Hard rules), unless the PR changes the guide.
+Don't read the guide's human content (`guide/src/content/`,
+`guide/src/components/diagrams/`, `guide/screenshots.json`; docs/agent-workflow.md,
+Hard rules), unless the PR changes the guide. The code and the
+[agent docs](../../../docs/README.md) are the sources.
 
 ## 1. Gather
 
