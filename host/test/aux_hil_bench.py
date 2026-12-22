@@ -787,8 +787,6 @@ class Bench:
         node = '{}:{}'.format(*self.instances['hil_node'])
         command = self.cli.argv('aux-update', node, args.image)
         if args.hung:
-            checkpoint(f'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image {flash_image(args)} '
-                       '--startup-test hang')
             wait_until(lambda: self.link()['state'] != CYCLIC, 'the hung app to lose its link', timeout=30)
             result['hung'] = self.whole_update(node)
             return
@@ -1460,7 +1458,10 @@ def run(args, report):
         report['restored'] = True
         return
     verify_wiring(args, report)
-    if f411_i2c(args):
+    if args.hung:
+        checkpoint(f'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image {flash_image(args)} '
+                   '--startup-test hang')
+    if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
@@ -1480,7 +1481,7 @@ def run(args, report):
                       extra_refs, pending_refs) as info:
         bench = Bench(cli, args, report)
         bench.configure(info)
-        if args.case not in ('hello', 'reject'):
+        if args.case not in ('hello', 'reject') and not args.hung:
             report['aux'] = bench.cycle()
         report['initial_diagnostics'] = bench.diagnostics()
         action = {
@@ -1504,7 +1505,7 @@ def run(args, report):
             report['spi'] = dict(counters_before=bench.spi_counts(report['initial_diagnostics']),
                                  counters_after=bench.spi_counts(report['final_diagnostics']))
         report['aux_final'] = bench.link()
-        if args.case == 'hello':
+        if args.case == 'hello' or args.hung:
             report['aux'] = report['aux_final']
         if args.case != 'pair':  # pair samples both consoles itself
             report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed

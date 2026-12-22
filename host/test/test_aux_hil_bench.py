@@ -835,12 +835,49 @@ class UpdateTest(PairInventory):
 
     def test_a_hung_app_is_only_updated(self):
         runner = self.runner('--hung')
-        with self.patched(runner) as checkpoint, patch.object(runner, 'link', return_value=dict(state=0, reset_count=0)), \
+        with self.patched(runner), patch.object(runner, 'link', return_value=dict(state=0, reset_count=0)), \
                 patch.object(bench, 'cut_update') as cut:
             runner.update()
-        self.assertIn('--image spi --startup-test hang', checkpoint.call_args.args[0])
         cut.assert_not_called()
         self.assertIn('hung', runner.report['update'])
+
+    def test_hung_run_prompts_before_layout_and_skips_prechecks(self):
+        runner = self.runner('--hung', transport='i2c')
+        self.assertTrue(bench.f411_i2c(runner.args))
+        runner.args.device_id = 'abc'
+        runner.args.out = Path('out')
+        runner.args.recovery_file = Path('recovery.json')
+        events = []
+        fake_bench = Mock()
+        fake_bench.loop = 1
+        fake_bench.diagnostics.return_value = []
+        fake_bench.link.return_value = dict(state=3)
+
+        @contextmanager
+        def fake_layout(*_a, **_kw):
+            events.append('layout')
+            yield {'loops': [{'id': 1, 'realtime': False}]}
+
+        def record_checkpoint(msg):
+            events.append(('checkpoint', msg))
+
+        report = {}
+        with patch.object(bench, 'main_device', return_value=Mock()), \
+                patch.object(bench, 'verify_wiring'), \
+                patch.object(bench, 'checkpoint', side_effect=record_checkpoint), \
+                patch.object(bench, 'check_f411_boot') as boot_check, \
+                patch.object(bench, 'saved_layout', side_effect=fake_layout), \
+                patch.object(bench, 'Bench', return_value=fake_bench), \
+                patch.object(bench, 'console_sample', return_value={}), \
+                patch.object(bench, 'measure_waveform'):
+            bench.run(runner.args, report)
+        self.assertEqual(events[0][0], 'checkpoint')
+        self.assertIn('--image i2c --startup-test hang', events[0][1])
+        self.assertEqual(events[1], 'layout')
+        boot_check.assert_not_called()
+        fake_bench.cycle.assert_not_called()
+        fake_bench.update.assert_called_once()
+        self.assertEqual(report['aux'], fake_bench.link.return_value)
 
     def interrupted(self, *, codes=(0, 5), resets=3, ends=(dict(state='done'), dict(state='error', error='link_lost'))):
         """update() with the host cut, an NRST pulse during the erase and one during the transfer."""
