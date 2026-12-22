@@ -1,0 +1,108 @@
+---
+title: Architecture
+description: The parts inside a DriveLink device and the host software, what builds on what, and the boundaries between them.
+kind: overview
+sources:
+  - docs/architecture.md
+  - firmware/README.md
+  - firmware/components/CLAUDE.md
+  - firmware/components/core/README.md
+  - firmware/components/core_os/README.md
+  - firmware/components/link/README.md
+  - firmware/components/module_catalog/README.md
+  - firmware/platforms/esp_idf/README.md
+  - firmware/platforms/stm32/README.md
+  - host/README.md
+  - host/CLAUDE.md
+  - host/libdrivelink/README.md
+  - protocol/README.md
+  - hwcaps/README.md
+  - aux_controller/common/README.md
+---
+
+import ComponentMapDiagram from '../../../../components/diagrams/ComponentMapDiagram.astro';
+
+DriveLink has two halves that meet at one wire protocol: the firmware on the device and the software on the host. The firmware is built in layers, so the same core and modules run on different chips. The host software is built on one library, which learns what a device can do by asking it.
+
+<ComponentMapDiagram />
+
+## Inside the device
+
+The layers below are listed from the top of the diagram down. Each one builds on what is under it.
+
+### Modules
+
+A module type is one kind of building block: a motor output, an encoder, a cascade controller, an IMU, a bus. It declares its settings, signals, inputs and actions in a definition file, and implements its behaviour in C++.
+
+Modules find each other through references in the layout. A controller, for example, names the encoder it reads and the motor output it drives. The ESP32-S3 and the STM32H723 offer the same list of types. The virtual device has its own list, because it has no real pins.
+
+### Core
+
+The core owns everything that is not specific to one module type:
+
+- **Layout and lifecycle**: which modules exist, and the order in which they start and run.
+- **Loops**: the tasks that run the modules at a fixed rate.
+- **Settings**: checking a change, applying it at a safe moment, and [saving it](/drivelink_v2/handbook/firmware/saved-configuration/).
+- **Safety**: arming, the fault state, and a monitor that runs apart from the loops.
+- **Loop services**: groups of commands and live values, values passed between loops, fast recording (capture) and test signals.
+- **Firmware updates**: receiving an image and confirming that it works.
+
+The core has no code for a particular module type. That is why a new type doesn't change it.
+
+### Link and diagnostics
+
+The **link** turns bytes into frames and back. It has one worker for each direction, and the same code runs over a UART or USB. Damaged data is dropped here, so the core sees only complete frames.
+
+**Diagnostics** collects errors, counters and conditions as numbered codes and reports them to the host. The device's firmware prints no text log.
+
+### Interfaces and platforms
+
+Neither the core nor a module's logic calls a chip's functions directly. They use small interfaces: `core_os` for tasks, time and storage, and one interface for each kind of hardware, such as a motor output or an I2C bus. Three sets of code implement them:
+
+| Implementation | Used by | Built on |
+| --- | --- | --- |
+| ESP-IDF platform | ESP32-S3 | ESP-IDF, the chip maker's development framework |
+| STM32 platform | STM32H723, and in part the STM32F411 aux controller | FreeRTOS, with drivers kept in this repository |
+| Native | The virtual device and the automated tests | An ordinary desktop operating system |
+
+On top of a platform sits a small **target**. It starts the chip, picks the board, opens the link and hands over to the core.
+
+## On the host
+
+**`libdrivelink`** opens connections, sends requests, keeps streams flowing and holds a model of the connected device: its types, layout and values. It knows no module type in advance and reads the device's own descriptions instead. The programs add what is specific to them:
+
+- The **desktop app** and the **CLI** share a small library that reads and writes configuration files.
+- The **agent** adds sharing: it routes each program's requests to the device and gives control to one holder at a time.
+- The **ROS 2 plugin** maps modules to joints and sensors. It always connects through the agent.
+
+The app has a few screens made for one module type, such as IMU calibration. They are extras on top of the generic screens.
+
+## Shared by both sides
+
+Two libraries are compiled into the firmware and the host software alike, so the two can't drift apart:
+
+- **`protocol`** holds the frame format, the messages, and the module types as generated from their definition files.
+- **`hwcaps`** describes each supported chip and board: which pins exist, what they can do and which ones the board needs for itself. The device uses it to refuse a layout that can't work, and the host uses it to propose pins before anything is sent.
+
+## The aux controller
+
+An aux controller runs firmware of its own, with no DriveLink core in it. It opens the channels the device asks for, applies each command and returns measurements. It can also run a motor's control loop itself. If the device goes silent, it stops its motors without waiting to be told.
+
+On the device, the aux link and its outputs are ordinary modules. A controller doesn't know whether its motor is on the device's own pins or on an aux controller.
+
+## The boundaries
+
+These rules shape the parts above:
+
+1. **Real-time work stays on the device.** The host sends targets and reads results. A slow computer or network can delay a command, but not a loop.
+2. **The device has the last word.** It checks every request itself, whatever the host checked before.
+3. **The host discovers, it doesn't assume.** Only the protocol itself is built into host programs.
+4. **Pure logic is separate from hardware.** The core, the control code and the modules' logic also compile for a PC, where they are tested without a board.
+5. **There is one protocol version.** When it changes, the firmware and the host change together.
+
+## Where to go next
+
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/): these parts at work on one command.
+- [Repository map](/drivelink_v2/handbook/overview/repository-map/): which folder holds which part.
+- [Platform comparison](/drivelink_v2/handbook/platforms/comparison/): what each platform offers.
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/): one part of the core in depth.
