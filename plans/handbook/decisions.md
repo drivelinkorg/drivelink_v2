@@ -8,7 +8,8 @@ planning of E1 the same day, D-29 during the PR review of E1 on
 D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 `phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
 of E4 the same day. D-46 to D-49 were taken in the planning of E6a on
-2026-12-22. The evidence is in
+2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. The
+evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -58,3 +59,5 @@ of E4 the same day. D-46 to D-49 were taken in the planning of E6a on
 | D-47 | 2026-12-22 | Safety wording | E6a may reword safety rules on the session's judgement, with their conditions, limits and ordering unchanged; the PR lists each reworded rule, old and new. Chosen over keeping the wording and over approving each sentence first. |
 | D-48 | 2026-12-22 | Meaning check | `python tools/agent_docs.py compare <rev> [path ...]` reports the words per file and the numbers, identifiers, decision IDs and links that a cleanup lost; each E6 PR explains the losses. It informs and fails no check. Chosen over a throwaway script and over a hand-written list alone. |
 | D-49 | 2026-12-22 | README structure | A component keeps one README, restructured into short bullets under stable headings in the template of design §9; the word count drops only by history and repetition. Chosen over splitting `core/README.md` by subsystem and over removing history alone. |
+| D-50 | 2026-12-22 | Safety wording | E6b to E6e may reword safety rules as D-47 allows for E6a: conditions, limits and ordering unchanged, and the PR lists each reworded rule, old and new. The session that orchestrates the phases checks every pair before it merges. Chosen over keeping the sentences word for word. Extends D-47. |
+| D-51 | 2026-12-22 | E6 integration | E6a to E6e merge into the branch `handbook-e6`, cut from `aux_controller-phase-10a`, and reach `main` as one PR after #338. The orchestrating session takes the phases' decisions and merges their PRs into that branch. Chosen over merging into the 10a branch, which would mix docs into its bench review, and over merging #338 before its bench steps. |

@@ -244,6 +244,8 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`. Starts when aux_controller has no open phase PR touching
 these READMEs, or rebases on it.
 
@@ -254,7 +256,7 @@ these READMEs, or rebases on it.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
-- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
   numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
   doesn't see lost prose, so also read the old text against the new. The PR
   explains each loss.
@@ -274,10 +276,12 @@ carries the rule.
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`, `gen`.
 
 **Notes from earlier phases:**
-- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
   numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
   doesn't see lost prose, so also read the old text against the new. The PR
   explains each loss.
@@ -296,6 +300,8 @@ carries the rule.
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`.
 
 **Notes from earlier phases:**
@@ -305,7 +311,7 @@ carries the rule.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
-- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
   numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
   doesn't see lost prose, so also read the old text against the new. The PR
   explains each loss.
@@ -328,6 +334,8 @@ the user).
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
 passing.
 
@@ -338,7 +346,7 @@ passing.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
-- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
   numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
   doesn't see lost prose, so also read the old text against the new. The PR
   explains each loss.
