@@ -1,0 +1,38 @@
+---
+// Checked against firmware/targets/stm32h723/memory_map.json by guide/tests/test_memory_maps.py.
+import MemoryMap from './MemoryMap.astro';
+
+const flash = `
+loader 0x08000000 128KiB amber 1 Changed only through DFU
+app 0x08020000 896KiB cyan 5 The running firmware
+`;
+const ram = `
+itcm 0x00000000 64KiB amber 1 The loader's flash routines
+dtcm 0x20000000 128KiB cyan 1 Main stack, fixed data
+axisram 0x24000000 320KiB cyan 1 Task memory, capture ring
+d2_dma 0x30000000 32KiB violet 1 Buffers for DMA
+sram4_ret 0x38000000 4KiB emerald 1 Crash record, survives a reset
+sram4_bdma 0x38001000 12KiB slate 1 Set aside, unused
+`;
+const nor = `
+staging 0x000000 1MiB violet 1 The update being received
+previous 0x100000 1MiB violet 1 The old app, for a rollback
+boot_state 0x200000 64KiB amber 1 The loader's update journal
+reserved 0x210000 4992KiB slate 1 Unused
+bench_scratch 0x6F0000 64KiB slate 1 For test images only
+kv 0x700000 1MiB emerald 1 Saved configuration
+`;
+---
+
+<MemoryMap
+  prefix="mem-h7"
+  title="The three memories of the STM32H723 board"
+  desc="The regions of the internal flash, the RAM and the external flash, lowest address first. Internal flash: 128 KiB loader, 896 KiB app. RAM: 64 KiB itcm for the loader's flash routines, 128 KiB dtcm for the main stack and fixed data, 320 KiB axisram for task memory and the capture ring, 32 KiB d2_dma for DMA buffers, 4 KiB sram4_ret for the crash record, and 12 KiB sram4_bdma set aside. External flash: 1 MiB staging for the update being received, 1 MiB previous for the old app, 64 KiB boot_state for the loader's journal, 4992 KiB reserved and unused, 64 KiB bench_scratch for test images, and 1 MiB kv for the saved configuration."
+  memories={[
+    { heading: 'Internal flash, 1 MiB', regions: flash },
+    { heading: 'RAM in use, 560 KiB', regions: ram },
+    { heading: 'External flash, 8 MiB', regions: nor },
+  ]}
+>
+  The heights are not to scale.
+</MemoryMap>
