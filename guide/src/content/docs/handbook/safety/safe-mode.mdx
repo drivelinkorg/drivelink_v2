@@ -76,10 +76,10 @@ When the firmware crashes, it writes a small record into the same kind of memory
 | --- | --- |
 | Reset reason | Why the chip restarted |
 | Kind | Panic, watchdog, or none |
-| CPU, code address | Where it was |
-| Cause, memory address | What the processor reported, if it did |
+| CPU, code address | Where it was. The STM32H723 gives no code address after a watchdog reset. |
+| Cause, memory address | What the processor reported. Zero if it reported nothing, as after a watchdog reset. |
 | Firmware fingerprint | The SHA-256 of the build that crashed. It picks the right debug file to decode the address. |
-| Task name | On the ESP32-S3 the task that was running, on the STM32H723 the task that stopped responding |
+| Task name | On the ESP32-S3 the task that was running. On the STM32H723 the part that stopped responding, and only after a watchdog reset. |
 
 The record is served only by the start right after the crash. Read it before you restart the device again.
 
@@ -117,7 +117,7 @@ A loop gets four of its periods, but at least 1 s. When a part misses its limit,
 
 The virtual device follows the same rule. It counts a process that ended without an orderly exit as a crash, and keeps the counter in its state folder.
 
-The STM32H723 has one more line of defence. Its *loader*, the small program that starts the firmware, counts the starts that crash before start-up has finished. After the third one in a row it doesn't start the firmware again. It waits with the LED blinking the code of the crash, until the reset button starts a new try or the key K1 leads to a new flash. For such early crashes this comes first, and the firmware never gets to safe mode. Start-up counts as finished when the core, the host link, the diagnostics and every loop have done some work, within 2 s.
+The STM32H723 has one more line of defence. Its *loader*, the small program that starts the firmware, counts the starts that crash before start-up has finished. After the third one in a row it doesn't start the firmware again. It waits with the LED blinking the code of the crash, until the reset button starts a new try or the key K1 leads to a new flash. For such early crashes this comes first, and the firmware never gets to safe mode. Start-up counts as finished when the core, the host link, the diagnostics and every loop have done some work.
 
 On the same board, an overflow of the main stack locks up the processor without a crash record. The watchdog then resets it.
 

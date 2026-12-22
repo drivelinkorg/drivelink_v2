@@ -39,11 +39,11 @@ stateDiagram-v2
   accTitle: The arm state
   accDescr: The device starts disarmed. An accepted ARM makes it armed. DISARM, the command watchdog, a lost USB link and a shutdown make it disarmed again. A stalled loop or a module code that disarms leads to the fault state, from armed and also from disarmed. Acknowledging the fault leads from fault to disarmed.
   [*] --> Disarmed
-  Disarmed --> Armed: ARM accepted
-  Armed --> Disarmed: DISARM, watchdog,<br/>USB loss, shutdown
+  Disarmed --> Armed: ARM
+  Armed --> Disarmed: DISARM,<br/>watchdog,<br/>USB loss,<br/>shutdown
   Armed --> Fault: stalled loop, or a<br/>code that disarms
   Disarmed --> Fault: a code that disarms
-  Fault --> Disarmed: ACK_FAULT accepted
+  Fault --> Disarmed: ACK_FAULT
 ```
 
 - There is no way from Fault to Armed. It takes ACK_FAULT and then ARM.
@@ -62,8 +62,8 @@ stateDiagram-v2
   accDescr: The emergency stop is idle. The monitor starts it on a stalled loop, on a command timeout, or on every pass while the device is not armed. While it runs, every output on the list is stopped and ARM is refused. Then it is idle again. A core that shuts down leaves it on.
   state "Stopping outputs" as Stopping
   [*] --> Idle
-  Idle --> Stopping: stalled loop, timeout,<br/>or a pass while not armed
-  Stopping --> Idle: every output<br/>was stopped
+  Idle --> Stopping: stalled loop,<br/>timeout, or<br/>not armed
+  Stopping --> Idle: all<br/>stopped
 ```
 
 This is a gate in front of ARM. The monitor closes it before it stops the first output and opens it after the last one, so an ARM can't release an output halfway through. An ARM that hits the closed gate gets `DisarmRaced`, and a later one can succeed.
@@ -128,14 +128,14 @@ stateDiagram-v2
   accTitle: A firmware update on the device
   accDescr: The update is idle. BEGIN starts receiving. FINISH checks the image and makes it ready. A reboot after that starts the new image, which waits for confirmation. CONFIRM makes it idle again. A reset without CONFIRM returns to the previous image. ABORT leads from receiving, ready and error back to idle. A failure in the flash storage leads from receiving and ready to error.
   state "New image, unconfirmed" as Pending
+  state " " as Update {
+    Receiving --> Ready: FINISH, image valid
+    Receiving --> Error: storage failure
+    Ready --> Error: storage failure
+  }
   [*] --> Idle
   Idle --> Receiving: BEGIN
-  Receiving --> Ready: FINISH, image valid
-  Receiving --> Idle: ABORT
-  Ready --> Idle: ABORT
-  Receiving --> Error: storage failure
-  Ready --> Error: storage failure
-  Error --> Idle: ABORT
+  Update --> Idle: ABORT
   Ready --> Pending: REBOOT
   Pending --> Idle: CONFIRM, or a reset<br/>to the previous image
 ```

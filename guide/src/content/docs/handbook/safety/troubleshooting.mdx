@@ -109,7 +109,7 @@ The boot event carries the reset reason.
 | Power-on, brownout | The supply was off or too low | The supply, above all under motor load |
 | External pin | The reset button or line | Wiring of the reset line |
 | Software | A host sent a command that reboots, a link trial ended without confirmation, or an update was installed | `core.LinkReverted` tells about a trial |
-| Panic | The firmware crashed | The crash record |
+| Panic | The firmware crashed | The crash record, with the code address |
 | Interrupt watchdog | Interrupts were blocked for too long (ESP32-S3 only) | The crash record |
 | Task watchdog | A task stopped making progress | The crash record names a task |
 | Other watchdog | A watchdog reset without a named task | Whether the crash record has more |

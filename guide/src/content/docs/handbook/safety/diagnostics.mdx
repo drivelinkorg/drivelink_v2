@@ -19,7 +19,7 @@ The firmware has no text log. Everything it wants to tell is a *diagnostic code*
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: Two paths of a diagnostic code
   accDescr: A module, a loop or the core reports a code. It goes to the code table. A code that disarms also goes straight to the arm state, without a queue. ARM and ACK_FAULT look up active codes in the table. The reporter task reads the table and a queue of records, and sends events to the host. The host can also ask for the table.
   source[Module, loop or core] -->|code| table[Code table]
@@ -105,7 +105,7 @@ Both take effect at once. A shorter interval reports sooner and uses more of the
 | The query queue is full | Drops the query and counts it in `diag.QueryDropped`. The host has to ask again. |
 | An answer can't be sent | Counts it in `diag.EventTxDropped`. |
 | A latched code flickers | Combines changes between two passes. The count still shows every time it was raised. |
-| No host is listening | Nothing is stored for later except the table. A host that connects should read the table and not rely on events alone. |
+| No host is listening | On a UART the events are sent and lost. While a USB link is closed they wait, and the record queue can fill up. A host that connects should read the table and not rely on events alone. |
 | The device resets | The table starts empty. Only the [crash record](/drivelink_v2/handbook/safety/safe-mode/) survives. |
 
 ## Platform differences
