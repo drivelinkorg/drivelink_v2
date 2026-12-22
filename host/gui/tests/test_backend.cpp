@@ -1665,6 +1665,7 @@ private slots:
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.firmware()["known"].toBool();}));
         auto *card=window->findChild<QQuickItem *>("chooseImageButton");QVERIFY(card);QVERIFY(card->isEnabled());
         auto *dialog=window->property("otaDialog").value<QQuickItem *>();QVERIFY(dialog);QVERIFY(!dialog->isVisible());
+        QVERIFY(pickerBlocksArm(window,connection,"imagePicker"));
         dialog->setProperty("choice",connection.inspectImage(writeImage(dir,"s.bin",51,"5.0.0")));
         QVERIFY(waitFor([&]{return dialog->isVisible() && window->property("modalOpen").toBool();}));
         auto *scrim=window->findChild<QQuickItem *>("pageScrim");auto *bar=window->findChild<QQuickItem *>("statusBar");

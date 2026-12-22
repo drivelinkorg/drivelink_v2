@@ -153,6 +153,9 @@ public:
     virtual int baud() const=0;
     virtual QString reason() const=0;
     virtual QString armBlockedReason() const=0;
+    // The Shell says while its firmware or aux image picker is open: nothing
+    // arms meanwhile (Esc goes to a native dialog, not to DISARM).
+    Q_INVOKABLE virtual void setImagePickerOpen(bool open)=0;
     virtual QVariantList armChecks() const=0;
     virtual QVariantMap lastError() const=0;
     virtual QVariantMap mismatch() const=0;
@@ -359,6 +362,7 @@ public:
     int baud() const override {return m_baud;}
     QString reason() const override;
     QString armBlockedReason() const override;
+    void setImagePickerOpen(bool open) override {if(m_imagePickerOpen!=open) {m_imagePickerOpen=open;emit changed();}}
     QVariantList armChecks() const override;
     QVariantMap lastError() const override {return m_error;}
     QVariantMap mismatch() const override {return m_mismatch;}
@@ -589,6 +593,7 @@ private:
     uint64_t m_otaStatusSerial=0,m_otaStatusGeneration=0,m_otaRun=0,m_connectionSerial=0;
     uint64_t m_otaRebootSerial=0,m_otaRebootGeneration=0;
     bool m_otaStatusPending=false,m_otaStatusFailed=false;
+    bool m_imagePickerOpen=false;
     std::shared_ptr<std::atomic<bool>> m_otaCancel=std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::atomic<int>> m_otaPause=std::make_shared<std::atomic<int>>(-1);
     // Candidates this GUI uploaded, per device id, for confirmation with the

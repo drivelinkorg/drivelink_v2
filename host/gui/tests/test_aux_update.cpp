@@ -365,6 +365,8 @@ private slots:
         QVERIFY(waitFor([&]{return enabled("auxUpdateButton0");}));QVERIFY(!shownItem(window,"auxUnfinished"));
         auto *dialog=window->property("auxUpdateDialog").value<QQuickItem *>();QVERIFY(dialog && !dialog->isVisible());
 
+        QVERIFY(pickerBlocksArm(window,c,"auxImagePicker"));
+
         // Another version installs only with the checkbox; Esc closes the choice.
         dialog->setProperty("choice",c.inspectAuxImage(fixture.key,write(dir,"old.bin",imageBytes(3000,"9.8.7"))));
         QVERIFY(waitFor([&]{return shownItem(window,"auxUpdateInstall")!=nullptr;}));QVERIFY(!enabled("auxUpdateInstall"));

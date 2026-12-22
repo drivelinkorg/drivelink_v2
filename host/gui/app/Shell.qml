@@ -68,6 +68,8 @@ Basic.ApplicationWindow {
     property alias otaDialog: otaDialog
     property alias auxUpdateDialog: auxUpdateDialog
     // Opens the firmware image picker (G3 "Choose image…").
+    readonly property bool imagePickerOpen: imagePicker.visible || auxImagePicker.visible
+    onImagePickerOpenChanged: connection.setImagePickerOpen(imagePickerOpen)
     function chooseFirmware() { if (connection.firmware.updateBlocked === "") imagePicker.open() }
     // The same for the aux controller with this row key: a new update, or the unfinished one.
     function chooseAuxImage(node) {
@@ -601,17 +603,19 @@ Basic.ApplicationWindow {
         }
         FileDialog {
             id: auxImagePicker
+            objectName: "auxImagePicker"
             title: qsTr("Choose an aux controller image")
             fileMode: FileDialog.OpenFile
             modality: Qt.NonModal
             nameFilters: [qsTr("Aux controller application (*.bin)"), qsTr("All files (*)")]
             onAccepted: auxUpdateDialog.choice = connection.inspectAuxImage(auxUpdateDialog.node, selectedFile.toString())
         }
-        // Both pickers are non-modal and offered only while disarmed: an update needs a
-        // disarmed device and blocks ARM, so DISARM stays the only live
-        // safety action and remains reachable in the status bar.
+        // Both pickers are non-modal and offered only while disarmed, and ARM is
+        // off while one is open (imagePickerOpen), so DISARM stays the only
+        // live safety action and remains reachable in the status bar.
         FileDialog {
             id: imagePicker
+            objectName: "imagePicker"
             title: qsTr("Choose a firmware image")
             fileMode: FileDialog.OpenFile
             modality: Qt.NonModal
