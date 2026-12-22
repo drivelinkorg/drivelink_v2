@@ -1,0 +1,126 @@
+---
+title: Virtual device
+description: How drivelink-vdev runs the real firmware core on a computer, what it simulates around it, and what only a real board can show.
+kind: subsystem
+sources:
+  - host/vdev/README.md
+  - host/vdev/src
+  - host/vdev/CMakeLists.txt
+  - firmware/components/core_os/backend/native
+  - firmware/components/mod_mock
+  - firmware/components/i2c_sim
+  - tools/handbook/target_types.yaml
+---
+
+The virtual device is a program, `drivelink-vdev`, that behaves like a DriveLink board. It isn't a model of the firmware: it is the firmware's own core, built for a computer. Only the hardware around the core is simulated. The host tools, the desktop app and the automatic tests use it in place of a board.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: What is real and what is simulated in the virtual device
+  accDescr: A host tool connects over TCP or, on Linux, over a virtual serial port. Inside the program, the real core and module types run on a computer backend of core_os. The module types work on simulated hardware, which consists of mock modules, a servo PWM unit, I2C sensors and aux controllers with motors. Files in the state folder take the place of flash.
+  host[Host tool] <-->|TCP or virtual serial port| core
+  subgraph vdev [drivelink-vdev]
+    core[Real core] --> modules[Real module types]
+    modules --> sim[Simulated hardware]
+    core --> os[Threads, clock, files]
+  end
+  os <--> state[(State folder)]
+```
+
+The [hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/) make this possible. The shared code reaches the hardware only through interfaces, and the virtual device supplies its own backends for them.
+
+## How it works
+
+### Playing a board
+
+The virtual device takes on the profile of one main board, the ESP32-S3 or the STM32H723. The profile sets the identity it reports, the factory layout, the pin check and the choice of host link. A layout that a board would refuse because of its pins is refused here too.
+
+It adds `-vdev` to its version. Tools that must only touch real boards look for that mark and refuse.
+
+One host can be connected at a time, as with a cable.
+
+### Module types
+
+The virtual device has its own list of module types, because not all hardware can be simulated:
+
+| Kind | In the virtual device |
+| --- | --- |
+| Mock motor, encoder, IMU and sensor fusion | The same mock types as on a board |
+| Cascade controller | The real type |
+| Servo output | The real type on a simulated PWM unit |
+| I2C bus and IMU | The real types on simulated sensors |
+| Aux controller link and its motors, encoders and servos | The real types on simulated aux controllers |
+| Local PWM motor output, local encoder, SPI bus | Not offered |
+
+The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists every type by platform.
+
+### Simulated motors
+
+A mock motor and a mock encoder form a pair, and the encoder follows the motor. You can add a dead zone, a limit, a delay and noise, to see how a controller copes.
+
+On a simulated aux controller, each encoder follows the motor of the same position. The motor model is simple: at full duty it settles at 2880 counts per second, with a time constant of 0.1 seconds. There is no load, no friction and no current. A controller that behaves well here has the right logic, but its gains still need tuning on the real motor.
+
+### Simulated sensors
+
+Every I2C bus carries four sensors: two BNO055 and two MPU6050, each at one of its two usual addresses. Any other address stays silent. All of them report one slow, steady rotation without noise. The real driver talks to them register by register, so its startup, calibration and error handling run as on a board.
+
+### Simulated aux controllers
+
+A simulated bus, `bus.sim`, takes the place of the wires. Behind it runs the same shared code that the aux firmware uses, with the simulated motors as its hardware. You can make an aux controller disappear and return, or lose a share of the messages.
+
+### State folder
+
+What a board keeps in flash, the virtual device keeps in a folder:
+
+- one file per saved block of the configuration
+- the crash counter
+- the state of the two firmware slots
+
+A file is written under a temporary name first and then swapped in, so a killed process leaves either the old or the new content. Only one process can use a folder at a time.
+
+Ending the process abruptly counts as a crash, as a watchdog reset does on a board. After three in a row the next start is in safe mode.
+
+### Firmware updates
+
+An update runs through the real update service. The virtual device records which slot holds which version, asks for confirmation and rolls back like a board. It never runs the uploaded firmware. It only takes over that firmware's name and version.
+
+## Limits and failures
+
+A desktop computer isn't a real-time system. It can pause a program for longer than a control loop allows. The safety monitor then disarms, as it would on a board, so an unexpected disarm on a busy computer isn't a fault in the firmware. Slow loops avoid it.
+
+The virtual device can't show:
+
+- how long a flash write takes, or what a real power cut does to flash
+- a serial port that fails to open
+- a watchdog that resets the chip
+- the processor load, which it reports as unavailable
+- anything electrical
+
+In return it can do what a board can't: a test can make the next save fail, drop an answer, freeze the connection or unplug a sensor at an exact moment.
+
+It also checks one rule that a board can't check for itself. While a real-time loop runs, the virtual device counts every memory allocation and every blocking call and reports them, since neither may happen there.
+
+## Platform differences
+
+| | Real board | Virtual device |
+| --- | --- | --- |
+| Host link | UART or USB | TCP on the same computer, or a virtual serial port on Linux |
+| Tasks | FreeRTOS | Threads of the computer |
+| Timing | Steady | Depends on what else the computer does |
+| Storage | Flash | Files |
+| After a restart command | The chip resets | The core is built again in the same process |
+
+On the virtual serial port, the rate must match the saved one, as on a real wire. Over TCP the link settings can be changed but have no effect on the connection.
+
+## Decisions
+
+- [imu_i2c/D-39](/drivelink_v2/handbook/decisions/#imu_i2c-D-39): the sensor models are a library shared with the tests.
+- [imu_i2c/D-40](/drivelink_v2/handbook/decisions/#imu_i2c-D-40): which sensors each bus has.
+
+## Related pages
+
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
+- [Platform comparison](/drivelink_v2/handbook/platforms/comparison/)
+- In the Guide: [Virtual device (drivelink-vdev)](/drivelink_v2/reference/vdev/), with every option and test control

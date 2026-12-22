@@ -1,0 +1,127 @@
+---
+title: Images and memory
+description: The firmware images DriveLink builds for each main controller, why the ESP32-S3 has three of them, and where everything sits in flash and RAM.
+kind: subsystem
+sources:
+  - tools/s3_images.py
+  - firmware/targets/esp32s3/README.md
+  - firmware/targets/esp32s3/partitions.csv
+  - firmware/targets/esp32s3/sdkconfig.defaults
+  - firmware/targets/esp32s3/sdkconfig.r8-xip
+  - firmware/targets/esp32s3/sdkconfig.r2-xip
+  - firmware/targets/stm32h723/README.md
+  - firmware/targets/stm32h723/memory_map.json
+  - docs/protocol/ota.md
+---
+
+import Esp32s3FlashMap from '../../../../components/diagrams/Esp32s3FlashMap.astro';
+import Stm32h723MemoryMap from '../../../../components/diagrams/Stm32h723MemoryMap.astro';
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+An **image** is a complete firmware as one file, ready to be written to a board. The ESP32-S3 has three images that differ in how they use extra memory. The STM32H723 has two programs, a loader and an application, that are built together.
+
+Each main controller keeps three things in flash: the program, a second copy of it for updates, and the saved configuration. Where they sit is fixed in one table per target. The build, the flashing tools and the firmware all follow that table.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: From one source tree to the images
+  accDescr: The same shared code goes into every image. The ESP32-S3 build adds one of three configurations and gives three images. The STM32H723 build uses its memory map and gives a loader and an application.
+  config[Settings of the image] --> s3[ESP32-S3 build]
+  code[Shared code] --> s3
+  code --> h7[STM32H723 build]
+  map[Memory map] --> h7
+  s3 --> images[Three images, one per kind of module]
+  h7 --> pair[Loader and application]
+```
+
+## How it works
+
+### Why the ESP32-S3 has three images
+
+ESP32-S3 modules are sold with different amounts of extra memory, called **PSRAM**. It comes with four data lines (quad) or eight (octal), and the firmware must be built for the right kind.
+
+PSRAM matters for more than size. A program normally runs straight from flash. While the flash is being written, nothing can be read from it, so both cores stop. With **XiP** ("execute in place") from PSRAM, the program is copied to PSRAM at startup and runs from there. Saving and updating then no longer stop it.
+
+| Image | PSRAM | The program runs from | Without that PSRAM |
+| --- | --- | --- | --- |
+| `esp32s3` | Octal, if there is any | Flash | Runs, with a small capture buffer |
+| `esp32s3-r8-xip` | Octal | PSRAM | Stops at startup |
+| `esp32s3-r2-xip` | Quad | PSRAM | Stops at startup |
+
+The general image is the safe choice: it runs on any module with quad flash. The XiP images stop on purpose when their memory is missing, because running on without XiP would bring back the pauses unnoticed. The `esp32s3-r2-xip` image has not run on hardware yet.
+
+All three images come from the same code and the same base settings. An XiP image adds one small file of settings. After each build, a check reads the finished configuration and fails if it doesn't match the image. The image also carries its own name. The device reports that name, so the host can tell which image a board runs.
+
+### What PSRAM is used for
+
+PSRAM is slower than the memory inside the chip, so ordinary memory requests never land there. It holds only the capture ring, which records signals at the full rate of a loop, and in an XiP image also the program. Without PSRAM the capture ring moves to internal memory and is limited to 32 KB.
+
+### Flash of the ESP32-S3
+
+<Esp32s3FlashMap />
+
+All images use this table, made for the smallest supported flash of 4 MB. On a module with more flash the rest stays unused. In return, every board has the same layout and every image fits every size.
+
+The device runs from one app slot while an update is written to the other. The `nvs` partition isn't touched by an update, so the configuration survives it.
+
+### Memory of the STM32H723
+
+<Stm32h723MemoryMap />
+
+The internal flash is erased in blocks of 128 KiB and has room for only one application. The second copy is therefore on the external flash chip. The running application stores an update in `staging`. At the next restart the loader saves the old application to `previous` and copies the new one into place. It keeps a journal of these steps, so it can carry on after a power cut.
+
+The RAM is split into blocks with different abilities:
+
+- **`dtcm`** is the fastest, but only the processor can use it. The main stack is at its lower end. If the stack grows too far it leaves the block, and the processor stops there instead of overwriting other data.
+- **`axisram`** is the largest. It holds the memory for all tasks (240 KiB) and the capture ring (64 KiB).
+- **`d2_dma`** isn't cached, so DMA and the processor always see the same data.
+- **`sram4_ret`** keeps its content through a reset. The loader and the application use it to pass information to each other, such as a crash record.
+
+A protection unit in the chip denies access to every address that isn't listed. A stray pointer therefore causes a recorded crash and not silent damage.
+
+## Configuration
+
+These settings make the difference between the three ESP32-S3 images:
+
+<SettingsTable groups={['image']} names={['CONFIG_DRIVELINK_IMAGE_NAME', 'CONFIG_SPIRAM_MODE_OCT', 'CONFIG_SPIRAM_MODE_QUAD', 'CONFIG_SPIRAM_XIP_FROM_PSRAM', 'CONFIG_SPIRAM_IGNORE_NOTFOUND']} />
+
+One setting on the device limits the capture ring, together with the memory that is really there:
+
+<SettingsTable names={['limits.capture_kb']} />
+
+## Limits and failures
+
+| Limit | Value or effect |
+| --- | --- |
+| Largest ESP32-S3 image | One app slot, 1984 KiB |
+| Largest STM32H723 application | 896 KiB |
+| Largest STM32H723 loader | 96 KiB. The build refuses a larger one, although its block has 128 KiB. |
+| XiP image on a module without its PSRAM | Stops at startup. Flash the general image over USB. |
+| STM32H723 image built from regions that overlap or aren't aligned | The build fails. |
+| External flash of the STM32H723 doesn't answer | The loader still starts a valid application. |
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| Images | Three, chosen by module | One loader and one application |
+| Second copy of the program | In the same flash | On an external flash chip |
+| Flash writes while running | Stop both cores, except in the XiP images | Go to the external chip; the program keeps running |
+| Capture ring | In PSRAM, up to the free size | 64 KiB, fixed |
+
+The virtual device has no image. It keeps its two app slots and its configuration as [files in its state folder](/drivelink_v2/handbook/platforms/virtual-device/).
+
+## Decisions
+
+- [multi_controller/D-42](/drivelink_v2/handbook/decisions/#multi_controller-D-42): the STM32H723 loader only installs and rolls back.
+- [multi_controller/D-120](/drivelink_v2/handbook/decisions/#multi_controller-D-120): how the largest RAM block is divided.
+- [multi_controller/D-145](/drivelink_v2/handbook/decisions/#multi_controller-D-145): the loader's journal.
+
+## Related pages
+
+- [ESP32-S3](/drivelink_v2/handbook/platforms/esp32s3/)
+- [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)
+- [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/)
+- In the Guide: [Choose a firmware image](/drivelink_v2/firmware-images/)
