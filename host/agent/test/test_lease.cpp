@@ -232,3 +232,29 @@ TEST_CASE("lease end: an extra DISARM from before this end still counts and rele
     e.clearsStarted(0);
     CHECK(e.readyToFinish());
 }
+
+TEST_CASE("lease end: a backstop DISARM sent during the CLEARs holds the grant")
+{
+    // Issue 126, finding 1: the status showed Armed after the CLEARs started.
+    LeaseEnd e;
+    e.start();
+    e.disarmDone();
+    e.clearsStarted(1);
+    e.redisarmSent();
+    e.clearDone();
+    CHECK_FALSE(e.readyToFinish()); // the stop is still in flight
+    CHECK_FALSE(e.readyToClear());  // and the CLEARs do not go out again
+    e.redisarmDone();
+    CHECK(e.readyToFinish());
+
+    // The stop completes before the last CLEAR.
+    LeaseEnd f;
+    f.start();
+    f.disarmDone();
+    f.clearsStarted(1);
+    f.redisarmSent();
+    f.redisarmDone();
+    CHECK_FALSE(f.readyToFinish());
+    f.clearDone();
+    CHECK(f.readyToFinish());
+}

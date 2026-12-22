@@ -170,9 +170,9 @@ lease".
     that end and is then granted.
   - A Take while another client's Take is already waiting is answered
     `Busy/None`.
-  - A handoff takes up to about three of the agent's request timeouts (DISARM,
-    a repeated DISARM, the CLEARs; 9 s by default) when the device does not
-    answer; libdrivelink waits 15 s.
+  - A handoff takes up to about four of the agent's request timeouts (DISARM,
+    a repeated DISARM, the CLEARs, a DISARM repeated during them; 12 s by
+    default) when the device does not answer; libdrivelink waits 15 s.
   - A client that gave up waiting may still be granted the lease later (the
     Lease event says so); closing the connection ends it.
 - **LeaseRelease (4)** gives the lease up: Ok at once, then the agent disarms
@@ -266,7 +266,8 @@ agent's system clock when it recorded the entry.
 - **An ARM in flight** when a lease ends is followed, once it completes, by
   another DISARM, and the CLEARs wait for it. Whenever the status stream shows
   the device armed while nobody holds the lease, the agent sends DISARM again
-  (one at a time).
+  (one at a time). A Take waiting for a handoff is granted only once that
+  DISARM has completed too.
 - A Take when nobody holds the lease sends no DISARM. The lease survives a
   device Boot (the device is disarmed and has lost its groups); it ends when
   the device goes offline, because every connection is closed.
