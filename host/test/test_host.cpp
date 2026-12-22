@@ -9,6 +9,7 @@
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/time_codec.hpp"
+#include <atomic>
 #include <asio.hpp>
 #include <bit>
 #include <filesystem>
@@ -802,6 +803,45 @@ TEST_CASE("host groups validate pages and mutations and send stream frames on th
     CHECK_THROWS_AS(client.groups(),Error);
 }
 
+namespace {
+Bytes captureInfo(uint32_t capacity) {
+    Bytes info(64);protocol::wire::Writer iw(info.data(),info.size());
+    iw.appendU8(protocol::core_wire::kVersion);protocol::core_wire::string(iw,"t");protocol::core_wire::string(iw,"b");
+    iw.appendU32Le(1);iw.appendU32Le(capacity);iw.appendU16Le(28);iw.appendU8(0);iw.appendU8(0);iw.appendU8(0);
+    protocol::writeDeviceId(iw, {2,0x44,0x4c,0,0,1});iw.appendU8(0);iw.appendU32Le(0);
+    protocol::writePlatformIdentity(iw, {1,2,1,123,1});(void)protocol::writeImageIdentity(iw,"",protocol::kClosedGroupMask);
+    info.resize(iw.size());return info;
+}
+}
+TEST_CASE("host capture refuses a STATUS beyond the ring or a trigger outside the samples before any READ")
+{
+    struct Case { uint32_t samples,recorded,trigger; };
+    for(const Case c : {Case{4,4,1},Case{0xFFFFFFFF,0xFFFFFFFF,1},Case{3,3,3},Case{3,0,0}}) {
+        CAPTURE(c.samples);CAPTURE(c.trigger);
+        std::atomic<int> reads{0};
+        {
+        FakeDevice device([&](Socket &socket) {
+            Bytes b(64);protocol::wire::Writer w(b.data(),b.size());
+            w.appendU8(3);w.appendU8(1);w.appendU8(3);w.appendU16Le(2);w.appendU32Le(c.samples);w.appendU32Le(1);
+            for(int i=0;i<10;++i) { w.appendU8(0); } // manual trigger
+            w.appendU32Le(c.recorded);w.appendU32Le(c.trigger);w.appendU32Le(1000);w.appendU64Le(77);w.appendU8(1);
+            w.appendU8(32);w.appendU8(0);w.appendU16Le(256);
+            b.resize(w.size());
+            for(;;) {
+                asio::error_code ec;std::array<uint8_t,1> peek{};
+                if(!socket.receive(asio::buffer(peek),Socket::message_peek,ec)) { return; } // closed
+                const auto request=readFrame(socket);
+                if(request[2]==6 && request[3]==5) { ++reads;return; }
+                answer(socket,request,request[2]==1?captureInfo(12):b); // a ring of three one-value samples
+            }
+        });
+        Session session(device.endpoint(),testOptions());Client client(session);
+        try { (void)client.captureData();FAIL_CHECK("accepted"); }
+        catch(const Error &e) { CHECK(e.kind==ErrorKind::Protocol);CHECK_FALSE(e.outcome_unknown); }
+        }
+        CHECK(reads==0);
+    }
+}
 TEST_CASE("host capture decodes STATUS, pages READ within the payload and decodes the done event")
 {
     // STATUS: done, configured, loop 3, divider 2, 3 samples, pre 1, threshold
@@ -822,13 +862,10 @@ TEST_CASE("host capture decodes STATUS, pages READ within the payload and decode
     };
     FakeDevice device([&](Socket &socket) {
         answer(socket,readFrame(socket),status(2,3));
-        // GET_INFO advertises a 28-byte payload: two samples of two values per READ.
-        Bytes info(64);protocol::wire::Writer iw(info.data(),info.size());
-        iw.appendU8(protocol::core_wire::kVersion);protocol::core_wire::string(iw,"t");protocol::core_wire::string(iw,"b");
-        iw.appendU32Le(1);iw.appendU32Le(65536);iw.appendU16Le(28);iw.appendU8(0);iw.appendU8(0);iw.appendU8(0);
-        protocol::writeDeviceId(iw, {2,0x44,0x4c,0,0,1});iw.appendU8(0);iw.appendU32Le(0);
-        protocol::writePlatformIdentity(iw, {1,2,1,123,1});(void)protocol::writeImageIdentity(iw,"",protocol::kClosedGroupMask);
-        info.resize(iw.size());
+        // GET_INFO advertises a 28-byte payload: two samples of two values per
+        // READ. The ring is exactly the capture's 3 * 2 * 4 bytes.
+        const auto info=captureInfo(24);
+        answer(socket,readFrame(socket),info);
         answer(socket,readFrame(socket),info);
         answer(socket,readFrame(socket),status(2,1));
         for(uint32_t first:{0U,2U}) {
