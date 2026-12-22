@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { toHtml } from 'hast-util-to-html';
 import { chromium } from 'playwright';
 import rehypeMermaid from 'rehype-mermaid';
 
@@ -97,16 +98,20 @@ export const DERIVED = [
   'activationBorderColor', // sequence: .activation0-2 stroke
 ];
 
-// Colours written into Mermaid's own CSS that no theme variable sets; the handbook
-// replaces these literals (or overrides their rules) as it does the placeholders.
+// Colours that no theme variable sets: literals in Mermaid's own CSS, and colour
+// attributes that no CSS rule overrides, so Chromium paints them. The handbook replaces
+// these literals (or overrides their rules) as it does the placeholders. Attributes that
+// Mermaid's CSS overrides (the sequence diagram's default #eaeaea, #666, #999, #EDF2AE)
+// are never painted and not listed.
 export const HARDCODED = {
   '#000000': 'flowchart: .node .katex path fill and stroke (KaTeX labels only)',
   '#e0e0e0': 'state: .stateGroup .alt-composit fill',
   red: 'state: .statediagram .edgeLabel color',
+  black: 'sequence: stroke attribute of the -stickTopArrowHead and -stickBottomArrowHead marker paths (async arrows)',
 };
 
 const KEYWORDS = new Set(['none', 'transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert',
-  'context-fill', 'context-stroke', '!important', 'important']);
+  'context-fill', 'context-stroke']);
 const COLOUR_PROPERTIES = ['fill', 'stroke', 'color', 'stop-color', 'flood-color', 'lighting-color',
   'background-color', 'background', 'border-color', 'outline-color'];
 // hast property names of the colour attributes on SVG elements.
@@ -188,11 +193,17 @@ function* walk(node, path = []) {
   }
 }
 
-/** Every colour in an SVG's attributes, inline styles and <style> sheets, with where it is. */
-export function colours(svg) {
+/**
+ * Every colour in an SVG's attributes, inline styles and <style> sheets, with where it is.
+ * A colour attribute counts only where Chromium paints it: `overridden` holds the
+ * `<index> <attribute>` pairs (index from markAttributes) that a CSS rule replaces.
+ */
+export function colours(svg, overridden = new Set()) {
   const found = [];
   const fromCss = (css, where) => {
-    for (const [, name, value] of css.matchAll(DECLARATION)) {
+    for (const [, name, declared] of css.matchAll(DECLARATION)) {
+      // Mermaid's minified CSS writes `fill:#a0000a!important`, with no space.
+      const value = declared.replace(/!\s*important\s*$/i, '');
       for (const token of tokens(value)) {
         if (KEYWORDS.has(token.toLowerCase()) || /^url\(/i.test(token) || /^var\(/i.test(token)) continue;
         if (/^[\d.]+(px|em|%)?$/.test(token)) continue; // a width inside a `background` shorthand
@@ -212,12 +223,61 @@ export function colours(svg) {
     }
     for (const [name, cssName] of Object.entries(COLOUR_ATTRIBUTES)) {
       const value = property(node, name);
-      if (value) fromCss(`${cssName}: ${value}`, `<${node.tagName}> attribute`);
+      if (value && !overridden.has(`${property(node, 'dataColourCheck')} ${cssName}`)) {
+        fromCss(`${cssName}: ${value}`, `<${node.tagName}> attribute`);
+      }
     }
     const style = property(node, 'style');
     if (style) fromCss(style, `<${node.tagName}> style`);
   }
   return found;
+}
+
+/** Number each element with a colour attribute (data-colour-check) so the browser can find it. */
+export function markAttributes(svg) {
+  let count = 0;
+  for (const [node] of walk(svg)) {
+    if (node.type === 'element' && Object.keys(COLOUR_ATTRIBUTES).some((name) => property(node, name))) {
+      node.properties.dataColourCheck = String(count);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * The `<index> <attribute>` pairs whose colour attribute a CSS rule overrides in Chromium:
+ * the computed value differs from the attribute's own colour. Marks the SVGs first.
+ */
+export async function overriddenAttributes(svgs) {
+  for (const svg of svgs) markAttributes(svg);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<!doctype html><html><body>${svgs.map((svg) => toHtml(svg)).join('')}</body></html>`);
+    return new Set(await page.evaluate((names) => {
+      const probe = document.createElement('span');
+      document.body.append(probe);
+      const rgb = (value) => {
+        probe.style.color = '';
+        probe.style.color = value;
+        return getComputedStyle(probe).color;
+      };
+      const out = [];
+      for (const element of document.querySelectorAll('[data-colour-check]')) {
+        const style = getComputedStyle(element);
+        for (const name of names) {
+          const value = element.getAttribute(name);
+          if (value && rgb(value) !== style.getPropertyValue(name)) {
+            out.push(`${element.getAttribute('data-colour-check')} ${name}`);
+          }
+        }
+      }
+      return out;
+    }, Object.values(COLOUR_ATTRIBUTES)));
+  } finally {
+    await browser.close();
+  }
 }
 
 /** Render `diagrams` (name -> Mermaid text) through the rehype plugin; name -> hast <svg>. */
@@ -302,12 +362,20 @@ test('colour parsing and collection', () => {
   const svg = {
     type: 'element', tagName: 'svg', properties: { fill: '#a00001' }, children: [
       { type: 'element', tagName: 'style', properties: {}, children: [{ type: 'text',
-        value: '#m .a{fill:#a00002;stroke:none;}#m .b{//stroke:#decc93;color:red;filter:drop-shadow(1px 2px rgba(1,2,3,1));}' }] },
+        value: '#m .a{fill:#a00002;stroke:none;}#m .b{//stroke:#decc93;color:red;filter:drop-shadow(1px 2px rgba(1,2,3,1));}'
+          + '#m .c{fill:#a00004!important;stroke:transparent!important}' }] },
       { type: 'element', tagName: 'path', properties: { style: 'stroke: rgba(160,0,3,0.5) !important', fill: 'url(#m-arrow)' }, children: [] },
+      { type: 'element', tagName: 'rect', properties: { fill: '#eaeaea', stroke: 'black' }, children: [] },
     ],
   };
   assert.deepEqual(colours(svg).map((c) => [c.key, c.alpha]),
-    [['#a00001', 1], ['#a00002', 1], ['red', 1], ['#a00003', 0.5]]);
+    [['#a00001', 1], ['#a00002', 1], ['red', 1], ['#a00004', 1], ['#a00003', 0.5], ['#eaeaea', 1], ['black', 1]]);
+  // Only the elements with a colour attribute are numbered; an overridden attribute drops out.
+  assert.equal(markAttributes(svg), 3);
+  assert.equal(svg.children[2].properties.dataColourCheck, '2');
+  assert.match(toHtml(svg.children[2]), /data-colour-check="2"/);
+  assert.deepEqual(colours(svg, new Set(['2 fill', '0 fill'])).map((c) => c.key),
+    ['#a00002', 'red', '#a00004', '#a00003', 'black']);
 });
 
 test('fences render to inline SVG with a title and a description', async () => {
@@ -350,11 +418,13 @@ test('theme base with placeholder colours leaves only placeholders', async () =>
   });
   const keys = new Set(Object.values(placeholders));
   const svgs = await render(FIXTURES, { mermaidConfig: { theme: 'base', themeVariables: placeholders } });
+  // Colour attributes that Mermaid's own CSS replaces are never painted.
+  const overridden = await overriddenAttributes(Object.values(svgs));
 
   const unexpected = [];
   const seen = new Set();
   for (const [name, svg] of Object.entries(svgs)) {
-    for (const colour of colours(svg)) {
+    for (const colour of colours(svg, overridden)) {
       seen.add(colour.key);
       if (!keys.has(colour.key) && !(colour.key in HARDCODED)) unexpected.push({ name, ...colour });
     }
@@ -372,4 +442,5 @@ test('theme base with placeholder colours leaves only placeholders', async () =>
   assert.deepEqual(unused, [], 'DERIVED or HARDCODED entries that no fixture uses');
   console.log(`mermaid: derived variables to set: ${DERIVED.join(', ')}`);
   console.log(`mermaid: literal colours to replace: ${Object.keys(HARDCODED).join(', ')}`);
+  console.log(`mermaid: colour attributes that Mermaid's CSS overrides: ${overridden.size}`);
 });
