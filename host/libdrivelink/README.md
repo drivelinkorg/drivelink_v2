@@ -97,7 +97,10 @@ auto types = client.types();
   or close. Overload can reject admission before a handle is returned.
 - Destroying a handle leaves the operation running. Explicit cancellation stops
   waiting and cannot undo a submitted mutation.
-- Use `disarmAsync()` for emergency disarm.
+- Use `disarmAsync()` for emergency disarm. When a DISARM overtakes ARM requests
+  waiting in the same session's transport queue, those requests complete with
+  `ErrorKind::Cancelled` and `outcome_unknown == false`. A write that already
+  started follows normal device reply handling.
 - Session close is idempotent and can finish without pumping the application
   dispatcher.
 

@@ -181,22 +181,73 @@ TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames 
         drained.set_value();
         untilClosed(s);
     });
-    auto gate=std::make_shared<CopyGate>();auto entered=gate->entered.get_future();
-    auto options=testOptions();options.request_capacity=4;options.dispatcher=GatedDispatcher(gate);
-    Session session(peer.endpoint(),options);OpenGateOnExit cleanup{gate};
-    const auto observer=session.observe([](const Frame &){});gate->arm();trigger.set_value();
-    REQUIRE(entered.wait_for(std::chrono::seconds(2))==std::future_status::ready);
+    auto options=testOptions();options.request_capacity=4;
+    GatedSession gated(peer.endpoint(),options);
+    auto &session=gated.session;
+    REQUIRE(gated.pauseOnPeerFrame(trigger));
     unsigned ordinary=0;bool disarmed=false;
     for(unsigned i=0;i<4;++i) {session.asyncRequest(3,1,{},[&](auto r){CHECK(r.has_value());++ordinary;});}
     const auto payload=commandPayload(1,0,{});
     for(unsigned i=0;i<8;++i) {REQUIRE(session.sendCommandGroup(0,payload));}
     Client client(session);client.disarmAsync([&](auto r){CHECK(r.has_value());disarmed=true;});
-    gate->open();
-    for(unsigned i=0;i<6 && (!disarmed || ordinary<4);++i) {REQUIRE(gate->output.run());}
+    gated.gate->open();
+    for(unsigned i=0;i<6 && (!disarmed || ordinary<4);++i) {REQUIRE(gated.gate->output.run());}
     CHECK(disarmed);CHECK(ordinary==4);
     REQUIRE(all_sent.wait_for(std::chrono::seconds(2))==std::future_status::ready);
-    session.unobserve(observer);session.close();
+    session.close();
 }
+TEST_CASE("DISARM cancels only older ARM requests that have not started writing") {
+    using namespace drivelink_test;
+    namespace defs=p::defs;
+    const auto system=static_cast<uint8_t>(defs::Family::System);
+    const auto arm=static_cast<uint8_t>(defs::SystemOp::Arm);
+    const auto disarm=static_cast<uint8_t>(defs::SystemOp::Disarm);
+    const auto info=static_cast<uint8_t>(defs::SystemOp::GetInfo);
+    std::promise<void> trigger;
+    auto start=trigger.get_future().share();
+    Peer peer([&](Socket &socket) {
+        start.wait();
+        send(socket,0x80,{});
+        // An ARM already writing, the DISARM, then the other queued requests.
+        for (const auto op : {arm, disarm, info, arm}) {
+            const auto request=read(socket);
+            CHECK(request.payload[3]==op);
+            CHECK(request.type==(op==disarm ? defs::msg::kDisarm : defs::msg::kCoreCommand));
+            answer(socket,request);
+        }
+        try {
+            while (true) {
+                const auto extra=read(socket);
+                FAIL_CHECK("Unexpected request after the fresh ARM");
+                answer(socket,extra);
+            }
+        } catch (const asio::system_error &) {}
+    });
+    GatedSession gated(peer.endpoint(),testOptions());
+    auto &session=gated.session;
+    REQUIRE(gated.pauseOnPeerFrame(trigger));
+
+    unsigned succeeded=0, cancelled=0;
+    const auto success=[&](auto r) { CHECK(r.has_value()); ++succeeded; };
+    session.asyncRequest(system,arm,{},success);
+    session.asyncRequest(system,info,{},success);
+    session.asyncRequest(system,arm,{},[&](auto r) {
+        REQUIRE_FALSE(r);
+        CHECK(r.error().kind==ErrorKind::Cancelled);
+        CHECK_FALSE(r.error().outcome_unknown);
+        CHECK(r.error().family==system);
+        CHECK(r.error().op==arm);
+        ++cancelled;
+    });
+    session.asyncRequest(system,disarm,{},success);
+    session.asyncRequest(system,arm,{},success);
+    gated.gate->open();
+    for (unsigned i=0; i<6 && succeeded+cancelled<5; ++i) { REQUIRE(gated.gate->output.run()); }
+    CHECK(succeeded==4);
+    CHECK(cancelled==1);
+    session.close();
+}
+
 TEST_CASE("submissions racing peer EOF all finish and explicit close remains bounded") {
     for(unsigned iteration=0;iteration<24;++iteration) {
         Peer peer([](Socket &s) {(void)read(s);});
