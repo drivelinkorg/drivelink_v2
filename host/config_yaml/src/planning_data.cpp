@@ -200,6 +200,19 @@ void checkUnit(const Field &field, const ModelType &type, uint16_t id)
     }
 }
 
+// A drive setting: one parameter for one pin, whatever the pin is.
+uint16_t readDrive(const Field &field, const ModelType &type, std::set<uint16_t> &drives)
+{
+    const auto id = field.number<uint16_t>(hw::kNoParamId - 1);
+    const auto &item = param(field, type, id);
+    if (item.value_type != ValueType::Enum || !has(item, Flag::LockedWhileArmed) || has(item, Flag::ReadOnly) ||
+        !drives.insert(id).second)
+    {
+        field.fail("expected a drive setting of one pin");
+    }
+    return id;
+}
+
 // GPIO groups represent one unit of one peripheral family.
 Fn groupFamily(Fn fn)
 {
@@ -213,7 +226,7 @@ Fn groupFamily(Fn fn)
     }
 }
 
-void readPins(const Field &pins, PlanningType &type, bool has_requirements)
+void readPins(const Field &pins, PlanningType &type, bool has_requirements, std::set<uint16_t> &drives)
 {
     std::map<uint8_t, std::vector<Fn>> groups;
     std::map<uint16_t, uint8_t> units;
@@ -229,7 +242,6 @@ void readPins(const Field &pins, PlanningType &type, bool has_requirements)
         PlanningPinNeed need{
             pin.number<uint16_t>(hw::kNoParamId - 1), readName(entry.member("function"), kFunctions),
             entry.member("group").number<uint8_t>(), entry.member("unit").param(), entry.member("sub_unit").param(),
-            true, {},
         };
         if (has_requirements)
         {
@@ -243,6 +255,11 @@ void readPins(const Field &pins, PlanningType &type, bool has_requirements)
                     slot.fail("expected a unique conditional slot on a local SPI chip select");
                 }
             }
+            if (hw::isOutputFunction(need.function))
+            {
+                need.drive_param_id = readDrive(entry.member("drive"), type.config, drives);
+            }
+            else if (entry.value.contains("drive")) { entry.member("drive").fail("an input pin has no drive"); }
         }
         const auto &item = param(pin, type.config, need.param_id);
         if (remote != (type.remote_node_param_id != hw::kNoParamId) || has(item, Flag::Gpio) == remote ||
@@ -343,7 +360,31 @@ PlanningType readType(const Field &field, bool has_requirements)
             type.spi_attachment = PlanningSpiAttachment{bus_id, slot_id};
         }
     }
-    readPins(field.member("pins"), type, has_requirements);
+    std::set<uint16_t> drives;
+    readPins(field.member("pins"), type, has_requirements, drives);
+    if (has_requirements)
+    {
+        const auto link_drives = field.member("link_drives");
+        const auto link_count = link_drives.size(hw::kMaxPinsPerInstance);
+        if (link_count && !type.spi_attachment) { link_drives.fail("link drive settings need a bus attachment"); }
+        for (size_t i = 0; i < link_count; ++i)
+        {
+            const auto entry = link_drives.at(i);
+            type.link_drives.push_back({readDrive(entry.member("param"), type.config, drives),
+                                        readName(entry.member("function"), kFunctions)});
+        }
+        const auto clock = field.member("clock");
+        type.clock_signal_id = clock.param();
+        if (type.clock_signal_id != hw::kNoParamId)
+        {
+            const auto signal = type.config.items.find(type.clock_signal_id);
+            if (signal == type.config.items.end() || signal->second.descriptor.kind != ItemKind::Signal ||
+                signal->second.descriptor.value_type != ValueType::U32)
+            {
+                clock.fail("expected a u32 signal of this type");
+            }
+        }
+    }
     if (type.frequency_param_id != hw::kNoParamId)
     {
         const auto &ref = param(frequency, type.config, type.frequency_param_id);

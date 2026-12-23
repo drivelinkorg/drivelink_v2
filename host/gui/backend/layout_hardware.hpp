@@ -22,6 +22,8 @@ struct HardwareEditor {
     std::vector<std::string> affected_aux;
     QString blocked;
     bool known_mismatch = false;
+    // The catalogue describes this device, so its item ids can be trusted.
+    bool matched = false;
 };
 
 const std::expected<PlanningCatalogue, ConfigValidationIssue> &hardwareCatalogue();
@@ -29,6 +31,10 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &, const DeviceSnapshot &,
 std::vector<HardwareField> hardwareFields(const PlanningType &);
 QString hardwareValue(const HardwareEditor &, HardwareField, uint32_t bits);
 QVariantList hardwareChoices(const DeviceSnapshot &, const HardwareEditor &, HardwareField);
+// The bus an aux node is wired to, and its type while the pending layout has it.
+std::optional<InstanceKey> attachedBus(const PlanningType &, const ModelInstance &);
+const PlanningType *attachedBusType(const PlanningCatalogue &, const DeviceSnapshot &, const PlanningType &, const ModelInstance &);
+const hwcaps::Board *declaredBoard(const ModelInstance &aux, const AuxDeclarations &);
 QVariantList auxBoardChoices(const PlanningCatalogue &, const DeviceSnapshot &, InstanceKey);
 // Drop declarations whose node is gone or whose bus no longer accepts the
 // board (rewired). Returns how many were dropped.

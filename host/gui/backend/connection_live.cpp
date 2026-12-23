@@ -39,7 +39,7 @@ QString signature(const QString &key,const std::optional<LivePlan> &plan,uint64_
 
 void LocalConnection::resetLive() {
     m_live.reset();m_liveValues={};m_liveCounter.reset();m_liveSeen.invalidate();
-    m_liveAttempt.clear();m_liveNote.clear();
+    m_liveAttempt.clear();m_liveNote.clear();m_busClocks.clear();
 }
 
 // Live and Monitor change subscription groups one at a time, on a ready
@@ -65,7 +65,10 @@ void LocalConnection::syncLive() {
     const auto key=liveNode();
     const auto node=parseNodeKey(key);
     std::optional<LivePlan> want;
-    if(node) {want=livePlan(*m_snapshot,*node,entryLimit(*m_snapshot));}
+    if(node) {
+        want=livePlan(*m_snapshot,*node,entryLimit(*m_snapshot),
+                      (m_page==QLatin1String("auxControllers")?m_auxDrives:m_drives).clock);
+    }
     const auto attempt=signature(key,want,generation);
     if(attempt==m_liveAttempt) {return;}
     m_liveAttempt=attempt;
@@ -143,6 +146,8 @@ void LocalConnection::pollLive() {
     const bool fresh=!m_liveValues.values.empty() && m_liveSeen.isValid() && m_liveSeen.elapsed()<=window;
     if(fresh!=m_liveValues.fresh) {m_liveValues.fresh=fresh;changed=true;}
     if(changed) {emit liveChanged();}
+    if(const auto &catalogue=hardwareCatalogue();changed && catalogue &&
+       storeClocks(*catalogue,m_live->plan,m_liveValues,m_busClocks)) {updateHardware();emit this->changed();}
 }
 
 std::pair<const LivePlan *,const LiveValues *> LocalConnection::liveOf(const QString &key) const {

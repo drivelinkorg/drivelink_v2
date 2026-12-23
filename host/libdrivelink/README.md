@@ -296,6 +296,11 @@ An installed SDK consumer can use the typed data without a JSON library.
   planning.
 - `busLinkTransport` gives the link transport an auxiliary board needs on a bus
   type.
+- `pinDrive` gives the drive levels a pin has, with their ratings or currents, and
+  the one `auto` chooses there (`hwcaps::resolveDrive()`). `ratedBelowClock`
+  tells whether a level is rated below the SPI clock its pin switches at.
+  `PlanningPinNeed::drive_param_id`, `PlanningType::link_drives` and
+  `clock_signal_id` name the settings and the bus's clock signal.
 
 ## Allocate a configuration
 

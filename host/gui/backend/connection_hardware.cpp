@@ -7,6 +7,8 @@ namespace drivelink::gui {
 void LocalConnection::updateHardware() {
     m_hardware.clear();
     m_auxHardware.clear();
+    m_drives = {};
+    m_auxDrives = {};
     const auto &catalogue = hardwareCatalogue();
     if (!ready() || !m_snapshot || !catalogue) { return; }
     // A proposal planned with a dropped declaration is stale. The caller
@@ -16,11 +18,12 @@ void LocalConnection::updateHardware() {
         m_hardwarePlanning = false;
         m_hardwareProposal.reset();
     }
-    m_hardware = hardwareView(m_selected);
-    m_auxHardware = hardwareView(m_auxSelected);
+    pruneClocks(*m_snapshot, m_busClocks);
+    m_hardware = hardwareView(m_selected, m_drives);
+    m_auxHardware = hardwareView(m_auxSelected, m_auxDrives);
 }
 
-QVariantMap LocalConnection::hardwareView(const QString &node) const {
+QVariantMap LocalConnection::hardwareView(const QString &node, DriveView &drives) const {
     const auto &catalogue = hardwareCatalogue();
     const auto key = parseNodeKey(node);
     if (!key) { return {}; }
@@ -45,7 +48,9 @@ QVariantMap LocalConnection::hardwareView(const QString &node) const {
             {"blocked", editor.known_mismatch ? editor.blocked : QString()}};
         fields << QVariantMap{{"key", item_key}, {"name", QString::fromStdString(item.name)}, {"value", pending_text}};
     }
-    QVariantMap view{{"rows", rows}, {"fields", fields}, {"blocked", editor.blocked}};
+    drives = driveView(*catalogue, *m_snapshot, editor, *key, m_auxDeclarations, m_busClocks);
+    rows.insert(drives.details);
+    QVariantMap view{{"rows", rows}, {"fields", fields}, {"blocked", editor.blocked}, {"driveNotice", drives.notice}};
     if (editor.aux) {
         view["boards"] = auxBoardChoices(*catalogue, *m_snapshot, *key);
         const auto &instance = editor.aux->instance;
@@ -69,7 +74,7 @@ void LocalConnection::declareAuxBoard(const QString &node, int id) {
     if (id == 0) { m_auxDeclarations.erase(label); }
     else { m_auxDeclarations[label] = static_cast<hwcaps::BoardId>(id); }
     cancelHardwareAllocation();
-    updateHardware();
+    updateParams();
     emit changed();
 }
 

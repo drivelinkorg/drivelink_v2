@@ -57,11 +57,21 @@ QString unitName(hw::PeripheralKind kind, bool sub, uint32_t bits) {
     default: return QString::number(bits);
     }
 }
+}
 
-const hw::Board *declaredBoard(const ModelInstance &entry, const AuxDeclarations &declarations) {
-    const auto it = declarations.find(entry.instance.label);
+const hw::Board *declaredBoard(const ModelInstance &aux, const AuxDeclarations &declarations) {
+    const auto it = declarations.find(aux.instance.label);
     return it == declarations.end() ? nullptr : hw::findBoard(it->second);
 }
+
+std::optional<InstanceKey> attachedBus(const PlanningType &type, const ModelInstance &aux) {
+    return type.spi_attachment ? wiredTo(aux, type.spi_attachment->bus_param_id) : std::nullopt;
+}
+
+const PlanningType *attachedBusType(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot,
+                                    const PlanningType &type, const ModelInstance &aux) {
+    const auto bus = attachedBus(type, aux);
+    return bus && pendingEntry(snapshot, *bus) ? typeFor(catalogue, bus->first) : nullptr;
 }
 
 const std::expected<PlanningCatalogue, ConfigValidationIssue> &hardwareCatalogue() {
@@ -84,6 +94,7 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &catalogue, const DeviceSn
     if (!out.entry || !out.type || (out.type->pins.empty() && !out.type->spi_attachment)) { return out; }
     const auto main = verifyPlanningDevice(catalogue, snapshot);
     if (!main) { out.blocked = describeIssue(main.error()); return out; }
+    out.matched = true;
     const auto node = auxKey(*out.type, *out.entry, key);
     if (node) { out.aux = pendingEntry(snapshot, *node); }
     const bool remote = out.type->remote_node_param_id != hw::kNoParamId;
@@ -92,7 +103,7 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &catalogue, const DeviceSn
     if (out.aux) { out.affected_aux.push_back(out.aux->instance.label); }
     for (const auto &[peer_key, peer] : snapshot.pending) {
         const auto *type = typeFor(catalogue, peer_key.first);
-        if (type && type->spi_attachment && wiredTo(peer, type->spi_attachment->bus_param_id) == key) {
+        if (type && type->spi_attachment && attachedBus(*type, peer) == key) {
             out.affected_aux.push_back(peer.instance.label);
         }
     }
@@ -196,9 +207,7 @@ QVariantList auxBoardChoices(const PlanningCatalogue &catalogue, const DeviceSna
     if (!node) { return {}; }
     const auto *aux = pendingEntry(snapshot, *node);
     const auto *aux_type = typeFor(catalogue, node->first);
-    if (!aux || !aux_type || !aux_type->spi_attachment) { return {}; }
-    const auto bus = wiredTo(*aux, aux_type->spi_attachment->bus_param_id);
-    const auto *bus_type = bus && pendingEntry(snapshot, *bus) ? typeFor(catalogue, bus->first) : nullptr;
+    const auto *bus_type = aux && aux_type ? attachedBusType(catalogue, snapshot, *aux_type, *aux) : nullptr;
     if (!bus_type) { return {}; }
     const auto expected = busLinkTransport(*bus_type);
     QVariantList options{QVariantMap{{"value", 0}, {"name", tr("Choose board")}}};

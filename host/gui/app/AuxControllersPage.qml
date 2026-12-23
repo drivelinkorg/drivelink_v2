@@ -205,6 +205,20 @@ Item {
                                 backend: page.backend; blocked: page.node.blocked || ""
                             }
                         }
+                        Text {
+                            objectName: "auxDriveNotice"
+                            width: parent.width; wrapMode: Text.Wrap
+                            visible: text.length > 0
+                            text: page.hardware.driveNotice || ""
+                            font: Theme.fontCaption; color: Theme.textSecondary
+                        }
+                        Text {
+                            objectName: "auxDriveNote"
+                            width: parent.width; wrapMode: Text.Wrap
+                            visible: text.length > 0
+                            text: page.node.driveNote || ""
+                            font: Theme.fontCaption; color: Theme.stateArmed
+                        }
                         Column {
                             width: parent.width
                             spacing: Theme.space8

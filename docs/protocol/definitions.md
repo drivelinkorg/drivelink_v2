@@ -11,7 +11,9 @@ is a host file and the wire descriptors keep their existing format.
 The optional `planning.yaml` supplies host-only rules. A pin need is required
 by default. Under `pins`, use `optional` for a pin that may be left unset or a
 slot number for a conditional SPI chip select. Under `spi_nodes`, name the bus
-reference and slot parameter on each attaching type. The generator checks
+reference and slot parameter on each attaching type. Under `link_drives`, name
+the function of the pin each drive setting of an attaching type's own link
+applies to. Under `clocks`, name the signal with a bus's real SPI clock. The generator checks
 these annotations against the definitions and excludes them from descriptor hashes.
 
 | Source file | Defines | Generated |

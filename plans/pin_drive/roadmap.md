@@ -182,10 +182,15 @@ and their tests.
 and the fixes it needs. Its plan settles the pins and asks for the approvals
 that [bench.md](../../docs/bench.md) requires.
 - The bare-board checks P2 and P3 left out, on the S3 and the H723.
-- Per board (S3 main, H723, S3 aux, F411): the default and one override,
-  each confirmed by a register read and a working link or output (D-13).
-- A live change of the link pins on SPI and I2C, a restart of the aux
-  returning to the default and then to the setting, and SAVE with a reboot.
+- Per board (S3 main, H723, S3 aux, F411): the default and one override on each
+  link and output pin, over SPI and I2C, each confirmed by a register read and a
+  working link or output (D-13).
+- A live change of the link pins on SPI and I2C, on the main and on the aux; an
+  I2C bus reopened on the main keeps its levels; a restart of the aux
+  returning to the default and then to the setting; and SAVE with a reboot.
+- The clock of a real SPI bus reaches the GUI: the `bus.spi` rows on Layout and the
+  aux's `miso.drive` row on the Aux page name it, and a level rated below it warns.
+  vdev has no `bus.spi`, so P4 tested this on made-up snapshots only.
 - The F411 bootloader: an update with a changed link level, and an update of an aux
   whose bootloader predates PIN_DRIVE (it runs at the defaults with `DriveNotApplied`).
 - `high` on the H723 and the F411: the compensation cell reports ready, and the
@@ -195,7 +200,8 @@ that [bench.md](../../docs/bench.md) requires.
   fix `enableCompensation()`; if not, record that the two upper levels run
   without compensation there, and take the choice between keeping and refusing
   them to the user.
-- A level that breaks the link, if one is found, recovers from the host.
+- A level that breaks the link, if one is found: `LinkDown` stays until the setting
+  changes, and the host recovers it.
 
 **Size:** about 200 to 400 lines, plus fixes.
 

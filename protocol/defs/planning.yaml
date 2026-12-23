@@ -12,3 +12,9 @@ pins:
     nrst: optional
 spi_nodes:
   link.aux: {bus: bus, slot: node_id}
+# The drive settings of the node's own link pins, by the pin's function. Its board fixes the pins.
+link_drives:
+  link.aux: {miso.drive: spi_miso, sda.drive: i2c_sda, scl.drive: i2c_scl}
+# The signal with the clock an SPI bus really runs at, which the auto drive levels follow.
+clocks:
+  bus.spi: actual_clock_hz
