@@ -3486,7 +3486,7 @@ groups:
     tokens: 74
     places:
       - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [184, 188]}
-      - {file: host/libdrivelink/src/aux_update.cpp, lines: [190, 194]}
+      - {file: host/libdrivelink/src/aux_update.cpp, lines: [191, 195]}
     keys:
       - {key: "23c00edfafccd310", places: [0, 1]}
     category: test-arrange
@@ -8634,7 +8634,7 @@ groups:
   - kind: renamed
     tokens: 87
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [169, 174]}
+      - {file: host/test/test_aux_update.cpp, lines: [174, 179]}
       - {file: host/test/test_ota.cpp, lines: [31, 34]}
     keys:
       - {key: "c8473ef05065f607", places: [0, 1]}
@@ -8643,8 +8643,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [277, 283]}
-      - {file: host/test/test_aux_update.cpp, lines: [328, 334]}
+      - {file: host/test/test_aux_update.cpp, lines: [284, 290]}
+      - {file: host/test/test_aux_update.cpp, lines: [341, 347]}
     keys:
       - {key: "ae279b112b1df2aa", places: [0, 1]}
     category: test-arrange
@@ -8652,8 +8652,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [302, 306]}
       - {file: host/test/test_aux_update.cpp, lines: [315, 319]}
+      - {file: host/test/test_aux_update.cpp, lines: [328, 332]}
     keys:
       - {key: "ef3b808557bc48ac", places: [0, 1]}
     category: test-arrange
