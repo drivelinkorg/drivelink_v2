@@ -148,4 +148,4 @@ dependency: callers turn needs into `PinClaimRequest`s.
 - ROS: the `drivelink_hwcaps` package ([package.xml](package.xml)), built
   before `drivelink` by `tools/ros_check.sh` and `tools/package_ros.py`.
 - The STM32 tables derive from STM32_open_pin_data (BSD-3-Clause), listed in
-  the firmware, host and GUI third-party notices.
+  the third-party notices of the firmware, the F411 aux, the host and the GUI.

@@ -737,7 +737,8 @@ cells.
   on unchanged inputs are reused, so the `--only` runs cost nothing again.
   `quick` is a fixed set, not the pre-push step.
 
-`gen` always runs in CI; `native` too, unless the change is only docs or guide.
+A change only in `plans/` or the skills selects just `docs`. Otherwise `gen`
+always runs in CI, and `native` too, unless the change is only docs or guide.
 `dup` runs for any change to code jscpd scans; a new copy fails it
 ([duplication gate](#duplication-gate-toolsduppy)).
 
@@ -1304,7 +1305,7 @@ from `main` share `pages`.
 | CTest | Covers |
 |---|---|
 | `host-hil-vdev` (`host/test/hil/`) | The HIL suite against vdev. `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
-| `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving |
+| `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving. On MinGW, `test_thread_exit.cpp` fills thread storage as libgcc frees it and fails if a service thread's exit reads it |
 | `host-async` | A separate real-vdev consumer of the async API |
 | `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires |
 

@@ -4,35 +4,43 @@ description: How DriveLink works inside, for people who extend, port, debug or i
 kind: overview
 ---
 
-import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 This handbook explains how DriveLink works: its architecture, its configuration, how its parts behave and why they were built that way. It is for people who extend, port, debug or integrate DriveLink. You don't need to read the code to follow it.
 
 To set up a board, wire a motor or install the packages, use the [Guide](/drivelink_v2/start/) instead.
 
-<Aside type="note" title="The handbook is being written">
-  It has its structure, its generated references and a first set of pages. The pages on architecture, communication, safety, host software and testing are still to come.
-</Aside>
-
 ## Start here
 
 <CardGrid>
-  <LinkCard title="How to read the handbook" description="What each kind of page gives you, and how pages show their sources." href="/drivelink_v2/handbook/how-to-read/" />
-  <LinkCard title="Glossary" description="The terms the handbook uses." href="/drivelink_v2/handbook/glossary/" />
+  <LinkCard title="DriveLink at a glance" description="What DriveLink is, what connects to a device and what each part is responsible for." href="/drivelink_v2/handbook/overview/at-a-glance/" />
+  <LinkCard title="Architecture" description="The parts inside a device and the host software, and what builds on what." href="/drivelink_v2/handbook/overview/architecture/" />
+  <LinkCard title="How a command travels" description="One wheel speed on its way from a program to the motor output, and what can stop it." href="/drivelink_v2/handbook/overview/command-path/" />
+  <LinkCard title="How to read the handbook" description="Where to begin for what you want to do, and what each kind of page gives you." href="/drivelink_v2/handbook/how-to-read/" />
 </CardGrid>
 
 ## Understand a part
 
+Each card opens a good first page of its section. The menu lists the others.
+
 <CardGrid>
-  <LinkCard title="Saved configuration" description="How the device keeps its layout, settings and name across a reboot." href="/drivelink_v2/handbook/firmware/saved-configuration/" />
-  <LinkCard title="How a SAVE survives power loss" description="What happens when power fails halfway through a save." href="/drivelink_v2/handbook/firmware/save-and-power-loss/" />
+  <LinkCard title="Firmware" description="Tasks and loops, startup, memory, changing and saving settings, and firmware updates." href="/drivelink_v2/handbook/firmware/execution-model/" />
+  <LinkCard title="Platforms" description="The two main controllers, the virtual device, the aux controller, their pins and their memory." href="/drivelink_v2/handbook/platforms/hardware-layers/" />
+  <LinkCard title="Communication" description="What travels between host and device, and between a device and its aux controllers." href="/drivelink_v2/handbook/communication/wire-layers/" />
+  <LinkCard title="Configuration" description="Where each kind of setting lives, how it is checked and how to change it safely." href="/drivelink_v2/handbook/configuration/model/" />
+  <LinkCard title="Safety and diagnostics" description="When outputs may move, what stops them, and how a device recovers and reports." href="/drivelink_v2/handbook/safety/safety-model/" />
+  <LinkCard title="Host software" description="The library, the agent, the command-line tool, the desktop app and the ROS 2 plugin." href="/drivelink_v2/handbook/host/libdrivelink/" />
+  <LinkCard title="Testing and delivery" description="How changes are tested, on computers and on real boards, and how releases are made." href="/drivelink_v2/handbook/testing/test-layers/" />
+  <LinkCard title="Decisions" description="Why DriveLink is built this way: the main choices explained, and an index of all of them." href="/drivelink_v2/handbook/decisions/" />
 </CardGrid>
 
 ## Look something up
 
 <CardGrid>
+  <LinkCard title="Troubleshooting by symptom" description="From what you see to the check in the firmware behind it, and what ends it." href="/drivelink_v2/handbook/safety/troubleshooting/" />
   <LinkCard title="Settings reference" description="Every device setting and build option." href="/drivelink_v2/handbook/configuration/settings/" />
+  <LinkCard title="Protocol reference" description="Every module type, result and diagnostic code." href="/drivelink_v2/handbook/communication/protocol-reference/" />
   <LinkCard title="Platform comparison" description="The ESP32-S3, the STM32H723 and the virtual device side by side." href="/drivelink_v2/handbook/platforms/comparison/" />
-  <LinkCard title="Decision index" description="Every recorded design decision and its status." href="/drivelink_v2/handbook/decisions/" />
+  <LinkCard title="Glossary" description="The terms the handbook uses." href="/drivelink_v2/handbook/glossary/" />
   <LinkCard title="Work in progress" description="What is being built now and what is planned." href="/drivelink_v2/handbook/work-in-progress/" />
 </CardGrid>

@@ -1,0 +1,91 @@
+---
+title: Third-party libraries
+description: Which third-party code DriveLink contains, where each part is used, how its version is fixed and checked, and where the licence notices are.
+kind: overview
+sources:
+  - vendor/MANIFEST
+  - vendor/README.md
+  - tools/vendor.py
+  - host/cmake/Dependencies.cmake
+  - host/cmake/Json.cmake
+  - host/cmake/Yaml.cmake
+  - firmware/targets/esp32s3/notices/notices.json
+  - firmware/targets/stm32h723/notices/notices.json
+  - aux_controller/targets/stm32f411/notices/notices.json
+  - fixture/notices/notices.json
+  - host/notices/notices.json
+  - host/gui/notices/notices.json
+---
+
+DriveLink uses third-party code for the parts that others have solved well, such as the real-time kernel, USB and the chip makers' register definitions. Every such part has a fixed version, and a build never picks up a newer one by itself. Each program that is handed out comes with the licence texts of what it contains.
+
+```mermaid
+flowchart LR
+  accTitle: The three ways third-party code gets into DriveLink
+  accDescr: Copies in the vendor folder go into the STM32 firmware and into the pin tables that the firmware and the host share. The ESP-IDF framework goes into the ESP32-S3 firmware. Libraries that the build downloads with a checksum go into the host programs.
+  vendor[Copies in the vendor folder] --> stm[STM32 firmware]
+  vendor --> pins[Pin tables of the STM32 chips]
+  idf[ESP-IDF framework] --> esp[ESP32-S3 firmware]
+  download[Downloads with a checksum] --> host[Host programs]
+```
+
+## Copies in the vendor folder
+
+These files are part of the repository, in the folder `vendor`. Only the needed files are there.
+
+| Library | What it does | Used by | Licence |
+| --- | --- | --- | --- |
+| FreeRTOS kernel | Tasks, queues and timing | STM32H723, STM32F411 aux | MIT |
+| CMSIS core and device headers | Names for the registers of the processor and the chip | STM32H723, STM32F411 aux | Apache-2.0 |
+| ST low-level drivers | Small helper functions for the chip's hardware blocks | STM32H723, STM32F411 aux | BSD-3-Clause |
+| TinyUSB | The USB serial port | STM32H723, STM32F411 aux, test fixture | MIT |
+| littlefs | A small file system for the saved configuration | STM32H723 | BSD-3-Clause |
+| STM32 open pin data | ST's list of what each pin can do | [Pin tables](/drivelink_v2/handbook/platforms/pins/) of the STM32 chips | BSD-3-Clause |
+
+The [test fixture](/drivelink_v2/handbook/testing/fixture/) is a separate board that tests DriveLink automatically.
+
+A manifest lists every file with its origin, its exact upstream commit and a checksum. Three rules keep the copies trustworthy:
+
+- **Nobody edits them.** A change that DriveLink needs goes into its own code around the library.
+- **A check compares every file with the manifest.** It is among the checks of each change that touches the folder.
+- **A tool can fetch the files again** and compare them with upstream, byte by byte.
+
+The versions are in the [manifest](https://github.com/drivelinkorg/drivelink_v2/blob/main/vendor/MANIFEST).
+
+## What comes with a framework
+
+- **ESP32-S3:** both the main and the aux firmware are built with ESP-IDF (Apache-2.0). It brings its own FreeRTOS, the drivers, the key-value store and the loader. It also brings Mbed TLS and the C library.
+- **Test fixture:** it uses the Raspberry Pi Pico SDK (BSD-3-Clause) for its RP2350 chip.
+- **All firmware** contains parts of the C and C++ runtime of the GCC compiler, under its runtime exception.
+
+These frameworks aren't in the repository. The project fixes their version, and you install them once.
+
+## What the host programs use
+
+| Library | What it does | Used by | Licence |
+| --- | --- | --- | --- |
+| Asio | Network and serial connections | Host library, and so every host program | BSL-1.0 |
+| nlohmann JSON | Reads and writes JSON | Command line, agent and configuration files | MIT |
+| rapidyaml | Reads YAML | Configuration files | MIT |
+| mdns | Finds agents on the local network | Host library and agent | Unlicense |
+| Qt | The desktop app's windows and controls | Desktop app | LGPL-3.0 |
+
+The build downloads the first four from an exact release and compares each with a checksum. Qt is installed separately. It contains many smaller parts, and the desktop app's notices list each of them.
+
+## Licence notices
+
+Each program has its own list of what it contains. From that list a tool writes one text file with all the licence texts, which is handed out together with the program. A check fails when the list and the text don't match. There is one list each for the two main firmwares, the STM32F411 aux, the test fixture, the command-line tools and the desktop app.
+
+DriveLink itself is under the Apache License 2.0.
+
+## Decisions
+
+- [multi_controller/D-43](/drivelink_v2/handbook/decisions/#multi_controller-D-43): littlefs for the saved configuration on the STM32H723.
+- [multi_controller/D-50](/drivelink_v2/handbook/decisions/#multi_controller-D-50): copies are unmodified and listed in a manifest.
+
+## Where to go next
+
+- [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/) and [ESP32-S3](/drivelink_v2/handbook/platforms/esp32s3/): the firmware built on these libraries
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/): how the shared code stays independent of them
+- [Our own driver for the MPU6050](/drivelink_v2/handbook/decisions/mpu6050-driver/) (decision)
+- In the Guide: [About DriveLink](/drivelink_v2/about/), with the licence and the guide's own notices

@@ -1,0 +1,102 @@
+---
+title: How configuration works
+description: The three stages at which a DriveLink setting takes effect, who owns each kind of setting, and how to choose the place of a new one.
+kind: overview
+sources:
+  - docs/settings.md
+  - protocol/defs
+  - docs/protocol/definitions.md
+  - firmware/components/CLAUDE.md
+  - firmware/components/core/README.md
+  - firmware/components/core/Kconfig
+  - firmware/targets/esp32s3/README.md
+  - firmware/targets/stm32h723/README.md
+  - hwcaps/defs/boards
+  - host/cli/README.md
+  - host/agent/README.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+A DriveLink device keeps its own configuration: which modules it has, how they are wired and what each of them is set to. The programs on the host read that configuration from the device and change it there, so every program sees the same one. Only a few things are decided elsewhere: some when the firmware is built, and some in the host programs themselves.
+
+```mermaid
+flowchart TB
+  accTitle: Who owns which settings
+  accDescr: There are three owners. The firmware build fixes the build settings, which become part of the image. The device holds the boot settings and the runtime settings and saves both in its flash. Each host program has its own settings on the computer. Host programs read and change the settings of the device over the protocol.
+  build[Firmware build] -->|build settings| running
+  subgraph device [Device]
+    flash[(Saved configuration)] -->|at boot| running[Running firmware]
+    running -->|SAVE| flash
+  end
+  host[Host program] <-->|reads and changes| running
+  files[Files, options, environment] --> host
+```
+
+## Three stages
+
+Every setting of the firmware takes effect at one of three stages:
+
+| Stage | Takes effect | Typical examples |
+| --- | --- | --- |
+| **Build** | When new firmware is built and installed | Size of the serial buffers, use of extra memory |
+| **Boot** | At the next start after a save | Pins, wiring, number of loops, the serial link |
+| **Runtime** | At once | Controller gains, rate of a loop, watchdog time |
+
+The stage follows from what a change would disturb. A gain is one number that a loop can pick up between two ticks. A pin or the number of loops decides what the firmware creates while it starts, so changing it on the fly would mean taking a running system apart. A buffer that is laid out by the compiler can't change on the device at all.
+
+One setting of each stage:
+
+<SettingsTable names={['CONFIG_UART_COMM_TX_BUF_SIZE', 'limits.loops', 'watchdog_ms']} />
+
+[Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/) explains how the device applies a runtime change and collects the boot changes.
+
+## Device settings
+
+Everything a user should be able to change is a setting of the device. There are three groups:
+
+- **System settings** exist once: rates, limits, diagnostics and the host link.
+- **Loop settings** exist once per loop, such as its rate and priority.
+- **Module settings** exist once per instance, such as the pins of a motor output or the gains of a controller.
+
+All of them are declared in one definition file per type. A generator turns each file into code for the firmware, the text the device sends to describe itself, and the tables in this handbook. The host therefore needs no list of its own. It [asks the device](/drivelink_v2/handbook/communication/self-description/) for the name, unit, range and default of each setting, and also whether it needs a reboot.
+
+A new instance starts with the defaults of its definition. For the host link, the board can replace them: the ESP32-S3 board starts on its serial pins and the STM32H723 board on USB. The board also brings the **factory layout**, which a device without a saved configuration starts with.
+
+Changes are lost at the next reboot unless they are saved. [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/) explains what a save stores and how the device finds it again.
+
+## Build settings
+
+The build decides what depends on the chip or takes up fixed memory: the size of queues and buffers, the stacks and priorities of the firmware's own tasks, and features such as extra memory.
+
+- **ESP32-S3**: options of **Kconfig**, the configuration system of ESP-IDF. Each [image](/drivelink_v2/handbook/platforms/images-and-memory/) is one set of these options.
+- **STM32H723**: constants in the source of the target. There is no option menu.
+
+The device doesn't offer build settings to the host. What a user can change never appears in the build as well, because two places for one value would sooner or later disagree.
+
+## Host settings
+
+Each host program also needs a few settings for itself, such as the address of the agent or the colours of the desktop app. They stay on the computer and are never written to the device. [Host settings](/drivelink_v2/handbook/configuration/host-settings/) lists them.
+
+A **configuration file** is something else. It is a copy of the device's configuration as text, which the command-line tool can write and apply. The device doesn't know about the file. It only sees the changes that applying it makes.
+
+## Choosing the place of a new setting
+
+| If the value | Then make it |
+| --- | --- |
+| is something a user may want to change | a system, loop or module setting, in the definition file |
+| can be taken over between two ticks | a runtime setting |
+| decides what is created at boot, or how much memory is needed | a boot setting |
+| depends on the board's wiring | a boot setting, with a default from the board |
+| is a buffer, a stack or a feature of the firmware itself | a build setting |
+| only matters to one host program | a setting of that program |
+
+A boot setting that changes how much memory is needed must also be counted by the [check that a layout fits](/drivelink_v2/handbook/firmware/memory/).
+
+## Where to go next
+
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/): every device and build setting.
+- [How a configuration is checked](/drivelink_v2/handbook/configuration/validation/): the rules a change must meet.
+- [Changing the host link safely](/drivelink_v2/handbook/configuration/link-trial/): the one group of settings that could lock you out.
+- [What each platform offers](/drivelink_v2/handbook/configuration/platform-availability/): why a setting or a module is missing on a board.
+- [Host settings](/drivelink_v2/handbook/configuration/host-settings/): what the programs on the computer store.

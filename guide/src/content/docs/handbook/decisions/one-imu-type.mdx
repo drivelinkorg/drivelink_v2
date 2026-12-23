@@ -1,0 +1,56 @@
+---
+title: One module type for I2C IMUs
+description: Why the BNO055 and the MPU6050 are two models of one type, and what happens to settings that only one of them has.
+kind: decision
+sources:
+  - plans/imu_i2c/decisions.md
+  - docs/protocol/imu.md
+  - protocol/defs/imu.i2c.yaml
+  - firmware/components/mod_imu_i2c/README.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [imu_i2c/D-3](/drivelink_v2/handbook/decisions/#imu_i2c-D-3), [D-4](/drivelink_v2/handbook/decisions/#imu_i2c-D-4), [D-8](/drivelink_v2/handbook/decisions/#imu_i2c-D-8), [D-14](/drivelink_v2/handbook/decisions/#imu_i2c-D-14), [D-27](/drivelink_v2/handbook/decisions/#imu_i2c-D-27) and [D-28](/drivelink_v2/handbook/decisions/#imu_i2c-D-28).
+
+## Context
+
+An **IMU** measures rotation and acceleration. DriveLink had one type for it, `imu.bno055`, made for that sensor. Then the MPU6050 was to be added. The two differ a lot: the BNO055 computes its orientation itself and needs calibration data, while the MPU6050 delivers only raw measurements and lets you choose their range.
+
+Saved layouts were a concern. A device leaves out a type it doesn't know and drops it at the next save. If the old type disappeared, saved sensors would be lost with their calibration.
+
+## Decision
+
+There is one type, `imu.i2c`, with a setting `model`. It is the old type under a new name: its number and the numbers of all its settings stayed, so saved sensors kept working.
+
+Every setting and signal exists for both models, and its description says which model it is for:
+
+- Settings of the other model are stored and ignored.
+- Actions of the other model are refused with `WrongModel`, without touching the bus.
+- A signal called `available` tells which measurements are present.
+
+In the firmware each model is a class behind one interface. The module around it keeps the common parts: the bus, the age of a sample, the scale factors and the diagnostics.
+
+## Alternatives considered
+
+- **A second type, `imu.mpu6050`.**
+- **A new common type that replaces the old one**, or one beside it.
+- **A smaller surface with only the shared settings.** ([imu_i2c/D-4](/drivelink_v2/handbook/decisions/#imu_i2c-D-4))
+- **An existing error code for actions of the other model.** ([imu_i2c/D-4](/drivelink_v2/handbook/decisions/#imu_i2c-D-4))
+- **A `switch` on the model in the module instead of the interface.** ([imu_i2c/D-27](/drivelink_v2/handbook/decisions/#imu_i2c-D-27))
+
+The rows name these options. They give one reason: a saved BNO055 keeps its settings and calibration. For the others they don't say why.
+
+## Consequences
+
+- A program that reads an IMU works with both sensors, but it has to look at `available`. The MPU6050 reports no orientation.
+- The list of settings is longer than either sensor needs.
+- The address is checked against the model at start. The definition itself allows a wider range ([imu_i2c/D-28](/drivelink_v2/handbook/decisions/#imu_i2c-D-28)).
+- Each sensor reports in its own axes. How it is mounted on the robot is a matter for the host ([imu_i2c/D-14](/drivelink_v2/handbook/decisions/#imu_i2c-D-14)).
+- Another sensor means one more value of `model` and one more class.
+
+## Related pages
+
+- [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
+- [Our own driver for the MPU6050](/drivelink_v2/handbook/decisions/mpu6050-driver/)
+- In the Guide: [IMU](/drivelink_v2/pc/imu/)

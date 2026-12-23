@@ -1,0 +1,105 @@
+---
+title: The layers of the wire
+description: What travels between a host and a device, how it is packed into frames, and which protocol does which job.
+kind: overview
+sources:
+  - docs/protocol/framing.md
+  - protocol/include/drivelink/protocol/framing.hpp
+  - protocol/src/scanner.cpp
+  - protocol/include/drivelink/protocol/core_codec.hpp
+  - protocol/include/drivelink/protocol/diag_codec.hpp
+  - protocol/include/drivelink/protocol/time_codec.hpp
+  - protocol/include/drivelink/protocol/aux_link/frame.hpp
+  - firmware/components/link/src/link.cpp
+  - host/libdrivelink/include/drivelink/agent.hpp
+---
+
+import FrameLayoutDiagram from '../../../../components/diagrams/FrameLayoutDiagram.astro';
+
+Everything a host and a device say to each other travels in **frames**: short packets with a type, a length and checksums. The same frames run over a serial line, USB or a network connection. On top of them, a few small protocols each do one job, such as requests, live values or clock readings.
+
+```mermaid
+flowchart LR
+  accTitle: From a message to the cable
+  accDescr: Four kinds of message, which are requests and replies, live values and commands, diagnostics and clock readings, are all packed into frames. The frames travel over UART, USB or TCP. A connection through the agent adds the agent's own messages, also in frames, and always uses TCP.
+  req[Requests and replies] --> frame
+  live[Live values and commands] --> frame
+  diag[Diagnostics] --> frame
+  time[Clock readings] --> frame
+  agent[Agent messages] --> frame
+  frame[Frames]
+  frame --> uart[UART]
+  frame --> usb[USB]
+  frame --> tcp[TCP]
+```
+
+A real device is on UART or USB. TCP leads to an agent, or to a virtual device. The layers above don't know which one is in use.
+
+## One frame
+
+<FrameLayoutDiagram />
+
+The type says what the payload is. Its number also tells the receiver which of four classes the frame belongs to:
+
+| Class | Sent by | Examples |
+| --- | --- | --- |
+| Command | host | a request, a clock reading |
+| Response | device | the reply to one of them |
+| Stream | both | live values from the device, command values to it |
+| Event | device | a fault was raised, a capture is done |
+
+### Finding a frame
+
+A serial line can start in the middle of a frame, lose bytes or change them. The receiver therefore searches for the start mark, which is the byte `0xAA` three times. Those bytes may also occur inside a payload, so a start mark is only a candidate until the checks agree:
+
+```mermaid
+flowchart TB
+  accTitle: How a receiver recognises a frame
+  accDescr: The receiver looks for a start mark, then checks the header, the length and the whole frame. If any check fails, it moves on by one byte and searches again. If all pass, it hands the frame over.
+  search[Search for<br/>a start mark] --> head{Header<br/>check}
+  head -->|good| len{Length<br/>allowed}
+  len -->|yes| crc{Frame<br/>check}
+  crc -->|good| take([Use the frame])
+  head -->|bad| skip[Move on<br/>one byte]
+  len -->|no| skip
+  crc -->|bad| skip
+  skip --> search
+```
+
+The separate header check pays off here. Without it, a damaged length could make the receiver wait for a thousand bytes that never come. With it, the receiver notices the damage after 7 bytes.
+
+After a failed check the receiver gives up only one byte. A good frame that begins inside the damaged part is still found. If the rest of a frame doesn't arrive, the receiver gives up on it: the device after 100 ms without new bytes, `libdrivelink` after 250 ms.
+
+A damaged frame is lost. Nothing at this level sends it again or asks for it. What to do about a loss is up to the protocol above, because the right answer differs: a lost speed command is replaced by the next one, while a lost SAVE has to be noticed.
+
+### Who goes first
+
+Requests, replies and events are sent before streams. A long stream of live values can't hold up a reply by more than the frame that is being sent.
+
+Each stream has room for one waiting frame. If a newer one is ready before the old one was sent, the newer one takes its place. On a slow link you therefore get fewer live values, but not older ones.
+
+## The protocols
+
+| Protocol | Job | Version |
+| --- | --- | --- |
+| [Core](/drivelink_v2/handbook/communication/core-operations/) | requests, settings, layout, live values, commands, updates | 15 |
+| Diagnostics | faults, events and counters | 4 |
+| [Time](/drivelink_v2/handbook/communication/time-sync/) | relating the device's clock to the host's | 1 |
+| [Agent](/drivelink_v2/handbook/communication/agent-protocol/) | sharing a device over the network | 4 |
+| [Aux link](/drivelink_v2/handbook/communication/aux-link/) | between a device and its aux controllers | 4 |
+
+Every message carries the version of its protocol. The two sides must use the same one. There is no translation between versions, so a host and a device from different releases may refuse to talk to each other, and a clear refusal is all you get. This keeps both sides simple: neither has to remember how older versions worked.
+
+The version covers how messages are built. It doesn't cover what a device can do: a new module type or a new setting needs no new version, because the device [describes itself](/drivelink_v2/handbook/communication/self-description/).
+
+The aux link is a different kind of wire. It runs over SPI or I2C on the robot, uses its own frames and never reaches a host.
+
+## Where to go next
+
+- To connect to a device you know nothing about: [Self-description](/drivelink_v2/handbook/communication/self-description/).
+- To change something or ask for something: [Requests](/drivelink_v2/handbook/communication/core-operations/).
+- To watch or command a running device: [Live data](/drivelink_v2/handbook/communication/live-data/).
+- To install firmware: [Update messages](/drivelink_v2/handbook/communication/ota-protocol/) and [Aux updates](/drivelink_v2/handbook/communication/aux-updates/).
+- To look up a number: [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/).
+- To see why versions must match: [No compatibility between protocol versions](/drivelink_v2/handbook/decisions/no-wire-compatibility/).
+- To follow one value through all layers: [How a command travels](/drivelink_v2/handbook/overview/command-path/).

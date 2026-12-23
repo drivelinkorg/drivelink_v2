@@ -17,8 +17,8 @@ The drivers and shared layers are in
 | [`memory_map.json`](memory_map.json), [`linker/`](linker) | Flash, RAM and NOR layout, capture ring budget, boot ABI. CMake generates `stm32h723_memory.ld` and `target/memory_map.hpp` from the JSON, and `tools/bench_fw.py h723` reads it too |
 | [`config/`](config) | Clock plan, NOR, USB identity, platform limits, tinyusb and FreeRTOS settings |
 | [`bootloader/`](bootloader) | The loader and its update step |
-| [`app/main.cpp`](app/main.cpp) | App startup and supervision |
-| [`src/core_config.cpp`](src/core_config.cpp) | The module types and Core's platform settings |
+| [`app/main.cpp`](app/main.cpp) | App startup, the module types and supervision |
+| [`src/core_config.cpp`](src/core_config.cpp) | Core's platform settings |
 | [`src/bus_irqs.cpp`](src/bus_irqs.cpp) | Interrupt routing to the bus and USART drivers |
 | [`src/uart_link.cpp`](src/uart_link.cpp) | The UART host link |
 | [`src/app_descriptor.cpp`](src/app_descriptor.cpp) | The app descriptor |
@@ -301,7 +301,9 @@ periodic workers with IWDG.
 
 ## Modules and buses
 
-The H723 registers 16 types (`src/core_config.cpp`): the four mocks,
+The H723 registers the 16 types of
+[module_catalog](../../components/module_catalog/README.md) in
+`app/main.cpp`: the four mocks,
 `controller.cascade_pid`, `actuator.pwm_dir`, `feedback.quadrature`,
 `actuator.servo_pwm`, `imu.i2c`, `bus.spi`, `bus.i2c`, `link.aux`, the three aux
 types and `controller.aux_cascade_pid`.

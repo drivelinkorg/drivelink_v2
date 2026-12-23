@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0xD48DD673;
-inline constexpr uint32_t kDescriptorCommonHash = 0x2A8DECF0;
+inline constexpr uint32_t kDescriptorHash = 0x82E0BE2D;
+inline constexpr uint32_t kDescriptorCommonHash = 0x4A8A9762;
 
 enum class Result : uint8_t {
     Ok = 0,
@@ -379,7 +379,7 @@ enum class HistoryKind : uint8_t {
 
 inline constexpr size_t kDescriptorMinPayload = 271;
 namespace msg {
-/// command, host to ESP. Core command (family, op). Not used until F3.
+/// command, host to ESP. Core command (family, op).
 inline constexpr uint8_t kCoreCommand = 0x01;
 /// command, host to ESP. Host time ping, answered directly in RX.
 inline constexpr uint8_t kTimeRequest = 0x02;
@@ -401,7 +401,7 @@ inline constexpr uint8_t kAgentResponse = 0x70;
 inline constexpr uint8_t kStatusStream = 0x80;
 /// event, ESP to host. diag events: Record, CounterDelta, Cleared, Boot.
 inline constexpr uint8_t kDiagEvent = 0xC0;
-/// event, ESP to host. Core events: capture done, test signal done, layout applied, OTA state, arm state change.
+/// event, ESP to host. Core events: capture done, test signal done.
 inline constexpr uint8_t kCoreEvent = 0xC1;
 /// event, agent to host. Agent events: closing, lease change, clock model, history.
 inline constexpr uint8_t kAgentEvent = 0xF0;

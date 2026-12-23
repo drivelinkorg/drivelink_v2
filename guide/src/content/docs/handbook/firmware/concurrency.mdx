@@ -1,0 +1,84 @@
+---
+title: How tasks share data without stopping a loop
+description: Why a control loop never waits for another task, and the few patterns that make this safe.
+kind: explanation
+sources:
+  - firmware/components/core/priv_include/staged_swap.hpp
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/src/param_service.cpp
+  - firmware/components/core/src/group_service.cpp
+  - firmware/components/core/src/source_service.cpp
+  - firmware/components/core/src/capture_service.cpp
+  - firmware/components/core_os/include/core_os/atomics.hpp
+  - firmware/components/core/README.md
+---
+
+A host changes a gain while a loop is using it. Two loops on two processor cores exchange a measurement. A command arrives in the middle of a tick. How do the tasks share this data without errors, and without a loop ever waiting for a slower task?
+
+Each piece of data has one owner at any moment. Ownership changes hands in a single step that can't be interrupted. If a loop finds that something is in use, it goes on without it and tries again at its next tick.
+
+```mermaid
+sequenceDiagram
+  accTitle: Only the slow side waits
+  accDescr: The configuration task fills the shared place and marks it ready. The loop checks the mark at its next tick, copies the data and marks it as applied. Meanwhile the configuration task waits. In a second case the loop finds the place in use, skips it and carries on with its tick.
+  participant C as Configuration task
+  participant P as Shared place
+  participant L as Loop
+  C->>P: fill, then mark as ready
+  Note over C: waits, for a limited time
+  L->>P: ready? take it
+  L->>P: mark as applied
+  P-->>C: applied
+  C->>P: in use
+  L->>P: free?
+  P-->>L: no
+  Note over L: carries on with its tick
+```
+
+## Why a loop must not wait
+
+The usual way to protect shared data is a lock: whoever needs the data waits until the other is done. With a fast loop this fails in a bad way. If a slow task holds the lock and is interrupted, the loop waits for as long as the interruption lasts. A loop at 1000 Hz has 1 ms for everything it does.
+
+So the rule is: a loop makes one attempt and never waits. The tasks that receive and send data follow the same rule. Only the configuration task may wait, always for a limited time, because nothing depends on its timing.
+
+## One mark, one owner
+
+The basic tool is a small mark in memory that the processor can read and change in one step. Two tasks can't both change it from "ready" to "taken", even if they run on different cores at the same time. One of them succeeds, and the other sees that it was too late.
+
+The mark also gives an order. Whoever sees "ready" is certain to see all the data that was written before it.
+
+The firmware allows only marks of up to 32 bits, because the ESP32-S3 can't change a longer value in one step. A time in microseconds takes 64 bits, so it is protected by the mark next to it.
+
+## The patterns
+
+| What is shared | How | If it is busy or late |
+| --- | --- | --- |
+| A settings change, from the configuration task to a loop | One waiting place per loop, with a mark for each stage | The configuration task takes the change back |
+| Commands and samples | One place per group, claimed by whoever uses it | The loop skips the sample, and the receiver drops the message |
+| Values from one loop to another | Three copies: one being written, one being read, one in between | Never busy: each side always has a copy of its own |
+| Fast recordings | The loop owns the memory until the recording is done, then the host may read it | A read before that is refused |
+| The current value of each setting | A separate copy that only the configuration task writes | A reader waits for a moment, and a loop never reads it |
+| The arm state | One word that every task can read and change in one step | A change based on an old state fails |
+
+### Three copies between two loops
+
+Two loops run at different rates, and neither may wait for the other. With one shared copy, the reader could see half of an update. So there are three. The writer fills its own copy and swaps it with the one in the middle. The reader swaps its own copy with the middle one if that is newer. Each swap is a single step. The reader always has a complete set of values from one tick, though it may be a little old.
+
+### Reading a setting
+
+When a host reads a setting, the answer comes from the configuration task's own copy, not from the loop's memory. That copy is updated after the loop has confirmed the change. Reading a hundred settings therefore costs the loops nothing.
+
+## What a loop also avoids
+
+Two more things can take an unknown amount of time, so a loop doesn't do them while it runs:
+
+- **Asking for memory.** Everything is set aside at boot or by the configuration task: see [Memory](/drivelink_v2/handbook/firmware/memory/).
+- **Writing flash.** Only the configuration task does this. On some ESP32-S3 images a flash write can stop both cores for a moment, which is why a save is refused while the device is armed.
+
+The automated tests run realtime loops under a guard that records every request for memory made inside a tick.
+
+## Related pages
+
+- [Tasks and the loop tick](/drivelink_v2/handbook/firmware/execution-model/)
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
+- [Loop services](/drivelink_v2/handbook/firmware/loop-services/)

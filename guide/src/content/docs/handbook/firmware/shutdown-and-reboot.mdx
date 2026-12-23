@@ -1,0 +1,95 @@
+---
+title: How a device stops and restarts
+description: The ways a DriveLink device restarts, who may ask for it, and what happens before the chip resets.
+kind: explanation
+sources:
+  - firmware/components/core/backend/freertos/src/core_link.cpp
+  - firmware/components/core/src/command_service.cpp
+  - firmware/components/core/src/link_service.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core_os/include/core_os/boot_info.hpp
+  - firmware/platforms/esp_idf/core_os
+  - firmware/platforms/stm32/boot/src/boot_policy.cpp
+  - firmware/targets/stm32h723/app/main.cpp
+---
+
+A motor may be turning when a restart is asked for, a firmware update may be waiting, or the firmware may have crashed. What does the device do before it goes away?
+
+A restart that a host asks for happens only while the device is disarmed, and only after the answer has left. A crash leaves a record that the next start can report.
+
+```mermaid
+sequenceDiagram
+  accTitle: A restart that a host asks for
+  accDescr: The host sends REBOOT. The configuration task refuses it if the device is armed. Otherwise it answers and waits until the answer has left the device. If a new firmware is ready, it selects it for the next start. Then it resets the chip.
+  autonumber
+  participant H as Host
+  participant C as Configuration task
+  participant F as Flash
+  participant R as Chip
+  H->>+C: REBOOT
+  alt armed
+    C-->>H: refused
+  else disarmed
+    C-->>H: OK
+    Note over H,F: wait until the answer has left, at most 1 s
+    opt new firmware is ready
+      C->>F: select it for the next start
+    end
+    C->>-R: reset
+  end
+```
+
+## Restarts a host can ask for
+
+All four requests are refused while the device is armed. Disarming is a separate step that comes first.
+
+| Request | Before the reset |
+| --- | --- |
+| REBOOT | Selects a new firmware if an upload is complete. |
+| EXIT_SAFE_MODE | Clears the crash counter. A waiting firmware isn't selected. |
+| FACTORY_RESET | Erases the saved configuration, but keeps the confirmed link settings. |
+| REBOOT_TO_LOADER | Tells the chip to start in its built-in programming mode. |
+
+The answer goes out before the reset, because afterwards nobody is there to send it. If it can't be delivered within 1 s, the device doesn't restart. If selecting a new firmware fails, it doesn't restart either, and it reports the error.
+
+Settings you changed but didn't save are lost, as with any restart. The core doesn't save by itself.
+
+## A restart the device decides on
+
+There is one: a [link trial](/drivelink_v2/handbook/configuration/link-trial/) that ends without a confirmation. After you save new link settings and restart, the device uses them on trial and waits for a host to confirm them. Without a confirmation it disarms, reports `core.LinkReverted`, waits 0.5 s so that the report can leave, and restarts with the old link.
+
+A trial of a new speed lasts 30 s, and one of new pins or another kind of link lasts 120 s. The start-up task keeps its own, slightly longer timer. It restarts the device even if the core that should have ended the trial never started.
+
+## A restart by hand
+
+The reset button restarts either board at any moment. On the STM32H723, holding the K1 key for 2 s restarts it into the chip's built-in USB programming mode, also at any moment. Neither waits for a host or checks the arm state.
+
+## Restarts nobody asked for
+
+| Cause | What is left for the next start |
+| --- | --- |
+| The firmware crashes | A crash record: the reason, the place in the code and the state of the processor. |
+| A loop or task hangs and the hardware watchdog acts | On the STM32H723, the name of the stuck task. On the ESP32-S3, a crash record as above. |
+| Power is cut | Nothing. The device starts with the last saved configuration. |
+
+The record is kept in memory that survives a reset but not a power cut. After the restart a host can read it. Each of these restarts except a power cut also counts towards [safe mode](/drivelink_v2/handbook/safety/safe-mode/).
+
+## Losing the host doesn't restart anything
+
+If the host goes away, the device keeps running. While it is armed, commands stop arriving and the safety monitor disarms it. On the STM32H723, unplugging USB also disarms at once and reports `core.UsbLinkLost`. The device then waits for the next connection.
+
+## The core has no off switch
+
+The core can stop itself in order: disarm, stop the safety monitor, put every output in its safe state, end the loops, and put the outputs in their safe state once more. The firmware never does this in normal use, because a device either runs or resets. The automated tests use it to end one simulated device and start the next.
+
+## Decisions
+
+- [multi_controller/D-37](/drivelink_v2/handbook/decisions/#multi_controller-D-37): the request to restart into programming mode.
+- [multi_controller/D-101](/drivelink_v2/handbook/decisions/#multi_controller-D-101): the crash record on the ESP32-S3.
+- [multi_controller/D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114): what happens when USB is unplugged.
+
+## Related pages
+
+- [What happens between reset and running loops](/drivelink_v2/handbook/firmware/startup/)
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)

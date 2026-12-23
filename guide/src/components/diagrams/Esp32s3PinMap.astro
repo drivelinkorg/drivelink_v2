@@ -1,0 +1,64 @@
+---
+// Checked against hwcaps/defs/boards/esp32s3_devkit.yaml by guide/tests/test_pin_maps.py.
+import PinMap from './PinMap.astro';
+
+const pins = `
+GPIO0 input BOOT
+GPIO1 free
+GPIO2 free
+GPIO3 input JTAG_STRAP
+GPIO4 free
+GPIO5 free
+GPIO6 free
+GPIO7 free
+GPIO8 free
+GPIO9 free
+GPIO10 free
+GPIO11 free
+GPIO12 free
+GPIO13 free
+GPIO14 free
+GPIO15 free
+GPIO16 free
+GPIO17 free
+GPIO18 free
+GPIO19 reserved USB_D-
+GPIO20 reserved USB_D+
+GPIO21 free
+GPIO26 psram SPICS1
+GPIO27 reserved SPIHD
+GPIO28 reserved SPIWP
+GPIO29 reserved SPICS0
+GPIO30 reserved SPICLK
+GPIO31 reserved SPIQ
+GPIO32 reserved SPID
+GPIO33 psram SPIIO4
+GPIO34 psram SPIIO5
+GPIO35 psram SPIIO6
+GPIO36 psram SPIIO7
+GPIO37 psram SPIDQS
+GPIO38 board RGB_LED (v1.1)
+GPIO39 free
+GPIO40 free
+GPIO41 free
+GPIO42 free
+GPIO43 link U0TXD
+GPIO44 link U0RXD
+GPIO45 input VDD_SPI_STRAP
+GPIO46 input ROM_LOG_STRAP
+GPIO47 free
+GPIO48 board RGB_LED (v1.0)
+`;
+---
+
+<PinMap
+  prefix="pins-s3"
+  heading="ESP32-S3-DevKitC-1 (N16R8)"
+  title="Pins of the ESP32-S3 main board"
+  desc="A map of the 45 GPIOs of the ESP32-S3-DevKitC-1 by use. GPIO 0, 3, 45 and 46 are inputs only because they set the boot mode. GPIO 19, 20 and 27 to 32 are reserved for USB and flash. GPIO 26 and 33 to 37 are free unless the PSRAM in use needs them. GPIO 38 and 48 are free but wired to the RGB LED on one of the two board versions. GPIO 43 and 44 carry the UART host link. The other 23 are free."
+  pins={pins}
+  columns={5}
+  rows={9}
+>
+  GPIO22 to GPIO25 do not exist on this chip. The map is in pin order, not in the order of the board&rsquo;s headers.
+</PinMap>

@@ -3,6 +3,7 @@
 #include "groups.hpp"
 #include "history.hpp"
 #include "lease.hpp"
+#include "lookup.hpp"
 #include "version.hpp"
 #include "drivelink/agent.hpp"
 #include "drivelink/client.hpp"
@@ -23,6 +24,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <set>
 #include <thread>
 
@@ -41,6 +43,11 @@ constexpr size_t kStreamQueueLimit = 256 * 1024; // drop stream frames above thi
 constexpr size_t kQueueLimit = 4 * 1024 * 1024;  // close a client that falls this far behind
 constexpr unsigned kClientInflight = 32;         // forwarded requests per client (DISARM exempt)
 constexpr auto kCloseDeadline = std::chrono::milliseconds(1000); // flush time for a Closing event
+// Shutdown: how long the DISARMs, the closing clients and the devices still
+// opening may take. Inside the service's TimeoutStopSec (deploy/), whatever the
+// request timeout is.
+constexpr auto kStopBudget = std::chrono::milliseconds(10000);
+constexpr auto kStopPoll = std::chrono::milliseconds(10);
 constexpr size_t kMaxListPages = 64;
 constexpr auto kClockPeriod = std::chrono::milliseconds(500); // how often a changed clock model is sent
 constexpr auto kDetectTimeout = std::chrono::milliseconds(2500); // > 1 full round of 8 baud rates, short enough for reconnect/shutdown
@@ -113,8 +120,9 @@ struct Agent::Impl
     void accept();
     size_t helloed() const;
     void shutdown();
+    void awaitStops(std::chrono::steady_clock::time_point deadline);
     agent::DeviceRecord record(const Device &d) const;
-    Device *findDevice(const std::string &name);
+    DeviceLookup findDevice(const std::string &name) const;
     uint16_t allocWireId(); // nonzero, not used by an open connection
     Connection *client(uint64_t id) const;
 };
@@ -136,7 +144,13 @@ struct Connection : std::enable_shared_from_this<Connection>
     size_t out_bytes = 0;
     bool writing = false, close_after_write = false;
     asio::steady_timer hello_timer, close_timer;
-    uint64_t dropped = 0;
+    // Frames not passed on, by cause; one line in the log when it closes.
+    struct Drops
+    {
+        uint64_t slow = 0;    // stream frames to a client that reads too slowly
+        uint64_t refused = 0; // its frames without the lease or a group, invalid or not for the agent
+        uint64_t full = 0;    // its command frames the device link had no room for
+    } dropped;
     unsigned inflight = 0; // forwarded requests not yet answered
 
     Connection(Agent::Impl &a, asio::ip::tcp::socket s, uint64_t i)
@@ -152,6 +166,7 @@ struct Connection : std::enable_shared_from_this<Connection>
     void write();
     // reason: send a Closing event first (AgentCloseReason), 0 for none.
     void close(uint8_t reason = 0);
+    bool closing() const { return state == State::Closed || close_after_write; }
     void finishClose();
 };
 
@@ -174,8 +189,13 @@ struct Device
     std::set<std::shared_ptr<Connection>> clients;
     asio::steady_timer retry, maintenance, clock_timer, reboot_timer, liveness_timer;
     std::thread connector;
+    // The Session the connector is setting up, so shutdown can cancel it.
+    std::mutex opening_mutex;
+    std::weak_ptr<Session> opening;
+    bool open_cancelled = false;
     std::string last_failure;
-    uint64_t dropped = 0;
+    std::chrono::steady_clock::time_point last_activity;
+    uint64_t dropped = 0; // stream frames with no current owner; logged when it goes offline
     // A DISARM goes out at once. Only when the Session cannot admit another
     // (its reserved DISARM slot is taken while ordinary requests fill the
     // queue) does it wait, at most one per connection, and those waiting are
@@ -211,13 +231,23 @@ struct Device
     void offline(const std::string &why);
     void resetGroupsAndLease(uint8_t subscriptions, uint8_t commands);
     void linkLost();
+    void stop();          // shutdown: the timers, and a DISARM when online
+    bool stopped() const; // nothing opening, and no DISARM or ARM in flight
+    void reportDrops();   // logs the dropped frames, if any, and starts over
+    void cancelOpen();    // fails an open still running; no later one starts
     void frame(const Frame &f);
     void boot();
     void refreshPools();
     void refreshIdentity(bool after_boot = false);
-    void touchLiveness();
+    void heard() { last_activity = std::chrono::steady_clock::now(); } // the device sent something
+    void scheduleLiveness(); // one check, at last_activity + kLivenessSilence
+    void probeLiveness();
     void watchReboot();
     void cleanDirty();
+    // Sends a CLEAR for every Dirty slot of `kind` without one in flight and
+    // returns how many went out. `done` runs as each completes, answered or
+    // not and also after a Boot, while the link is the same.
+    unsigned clearDirty(Kind kind, std::function<void()> done = {});
     void scheduleMaintenance();
     // Forwarding: completions run on the agent thread.
     // false: refused locally (answered Busy) without reaching the device.
@@ -307,7 +337,7 @@ void Connection::handle(const p::Scanner::Frame &f)
 void Connection::send(uint8_t type, std::span<const uint8_t> payload, bool stream)
 {
     if (state == State::Closed || close_after_write) { return; }
-    if (stream && out_bytes > kStreamQueueLimit) { ++dropped; return; }
+    if (stream && out_bytes > kStreamQueueLimit) { ++dropped.slow; return; }
     if (out_bytes > kQueueLimit)
     {
         // Never close inline: callers may be iterating a device's clients.
@@ -378,6 +408,12 @@ void Connection::finishClose()
     socket.close(ignored);
     out.clear();
     out_bytes = 0;
+    if (dropped.slow || dropped.refused || dropped.full)
+    {
+        log("client " + std::to_string(wire_id) + " (" + (name.empty() ? "unnamed" : name) + ") dropped frames: " +
+            std::to_string(dropped.slow) + " stream frames it read too slowly for, " + std::to_string(dropped.refused) +
+            " of its own refused or invalid, " + std::to_string(dropped.full) + " the device link had no room for");
+    }
     auto self = shared_from_this();
     if (had_device && device) { device->release(self); }
     agent.clients.erase(id);
@@ -410,8 +446,17 @@ void Connection::hello(const p::Scanner::Frame &f)
     }
     else
     {
-        auto *d = agent.findDevice(request->device);
-        if (!d) { refuse(defs::Result::NotFound, defs::Detail::UnknownDevice); return; }
+        const auto found = agent.findDevice(request->device);
+        if (found.result == DeviceLookup::Result::Unknown) { refuse(defs::Result::NotFound, defs::Detail::UnknownDevice); return; }
+        if (found.result == DeviceLookup::Result::Ambiguous)
+        {
+            std::string aliases;
+            for (const auto i : found.matches) { aliases += (aliases.empty() ? "" : ", ") + agent.devices[i]->config.alias; }
+            log("device id " + request->device + " is online on several ports (" + aliases + "): refused, use an alias");
+            refuse(defs::Result::InvalidArgument, defs::Detail::DuplicateRef);
+            return;
+        }
+        auto *d = agent.devices[found.index].get();
         if (!d->online) { refuse(defs::Result::Busy, defs::Detail::DeviceOffline); return; }
         if (d->clients.size() >= kMaxDeviceClients) { refuse(defs::Result::NoMemory, defs::Detail::Capacity); return; }
         state = State::Device;
@@ -545,21 +590,21 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
             return;
         case Route::Group: d->groupOp(self, seq, op, std::move(body)); return;
         case Route::Forward: d->forwardCore(self, seq, family, op, std::move(body)); return;
-        default: ++dropped; return;
+        default: ++dropped.refused; return;
         }
     }
     switch (classify(f.msg_type))
     {
     case Route::Diag:
-        if (f.len < 3) { ++dropped; return; }
+        if (f.len < 3) { ++dropped.refused; return; }
         d->forwardDiag(self, f.payload[1], f.payload[2], Bytes(f.payload + 3, f.payload + f.len));
         return;
     case Route::Agent: agentCommand(f); return;
     case Route::CommandFrame:
-        if (!d->lease.mayCommand(id)) { ++dropped; return; }
+        if (!d->lease.mayCommand(id)) { ++dropped.refused; return; }
         d->commandFrame(self, static_cast<uint8_t>(f.msg_type - defs::kCmdGroupChannelFirst), {f.payload, f.len});
         return;
-    default: ++dropped; return; // time pings, other types
+    default: ++dropped.refused; return; // time pings, other types
     }
 }
 
@@ -588,6 +633,11 @@ void Device::open()
         try
         {
             auto session = std::make_shared<Session>(endpoint, options);
+            {
+                std::lock_guard lock(opening_mutex);
+                if (open_cancelled) { throw Error(ErrorKind::Cancelled, "the agent is stopping"); }
+                opening = session;
+            }
             // Observe before setup, so a link lost before connected() runs is seen.
             auto lost = std::make_shared<bool>(false);
             const auto observer_id = session->observe([this, raw = session.get(), lost](const Frame &f) {
@@ -671,7 +721,8 @@ void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList li
         record(defs::HistoryKind::Online, Bytes(online.begin(), online.begin() + identity.size()));
     scheduleMaintenance();
     scheduleClock();
-    touchLiveness();
+    heard();
+    scheduleLiveness();
     if (*lost) { linkLost(); }
 }
 
@@ -705,6 +756,7 @@ void Device::offline(const std::string &why)
     online = false;
     ++link;
     log("device " + config.alias + " offline: " + why);
+    reportDrops();
     maintenance.cancel();
     clock_timer.cancel();
     reboot_timer.cancel();
@@ -730,7 +782,7 @@ void Device::offline(const std::string &why)
 void Device::frame(const Frame &f)
 {
     if (f.type == 0) { linkLost(); return; }
-    touchLiveness();
+    heard();
     const bool booted = f.generation != generation;
     if (booted) { generation = f.generation; boot(); }
     if (f.type == msg::kStatusStream)
@@ -809,6 +861,43 @@ void Device::linkLost()
     {
         offline("link lost");
     }
+}
+
+void Device::stop()
+{
+    retry.cancel();
+    maintenance.cancel();
+    clock_timer.cancel();
+    reboot_timer.cancel();
+    liveness_timer.cancel();
+    // Nothing should stay armed once its clients are gone. Its outcome is
+    // logged by sendDisarm; stopped() sees it complete.
+    if (online && session) { disarmInternal([] {}); }
+}
+
+bool Device::stopped() const
+{
+    return !connecting && (!online || (!disarm_inflight && disarm_next.empty() && end.stopped()));
+}
+
+void Device::reportDrops()
+{
+    if (dropped) { log("device " + config.alias + " dropped " + std::to_string(dropped) + " stream frames with no current owner"); }
+    dropped = 0;
+}
+
+void Device::cancelOpen()
+{
+    // An online device keeps its Session: `opening` still names it, and the
+    // last CLEARs need the link.
+    if (!connecting) { return; }
+    std::shared_ptr<Session> session_opening;
+    {
+        std::lock_guard lock(opening_mutex);
+        open_cancelled = true;
+        session_opening = opening.lock();
+    }
+    if (session_opening) { session_opening->close(); }
 }
 
 void Device::boot()
@@ -890,25 +979,35 @@ void Device::refreshIdentity(bool after_boot)
     catch (const Error &) { /* busy: the next Boot or rename refreshes it */ }
 }
 
-void Device::touchLiveness()
+void Device::scheduleLiveness()
 {
-    if (!online) { return; }
-    liveness_timer.expires_after(kLivenessSilence);
+    liveness_timer.expires_at(last_activity + kLivenessSilence);
     liveness_timer.async_wait([this, link_id = link](auto ec) {
         if (ec || link != link_id || !online || !session) { return; }
-        try
-        {
-            session->asyncTimePing([this, link_id](std::expected<TimeSample, Error> r) {
-                if (link != link_id || !online) { return; }
-                if (!r) { offline("device stopped answering"); }
-                else { touchLiveness(); }
-            });
-        }
-        catch (const Error &)
-        {
-            offline("device stopped answering");
-        }
+        // Something arrived since this check was set: check again when due.
+        if (std::chrono::steady_clock::now() < last_activity + kLivenessSilence) { scheduleLiveness(); return; }
+        probeLiveness();
     });
+}
+
+void Device::probeLiveness()
+{
+    const auto silent_since = last_activity;
+    try
+    {
+        session->asyncTimePing([this, silent_since, link_id = link](std::expected<TimeSample, Error> r) {
+            if (link != link_id || !online) { return; }
+            // A reboot ends the ping, but the device spoke.
+            if (r || r.error().boot_changed) { heard(); }
+            // A lost reply is no failure when the device sent something meanwhile.
+            else if (last_activity == silent_since) { offline("device stopped answering"); return; }
+            scheduleLiveness();
+        });
+    }
+    catch (const Error &)
+    {
+        offline("device stopped answering");
+    }
 }
 
 void Device::watchReboot()
@@ -938,24 +1037,37 @@ void Device::cleanDirty()
     {
         // An ending lease clears command slots itself, after its DISARM.
         if (kind == Kind::Cmd && end.ending()) { continue; }
-        const auto op = kind == Kind::Sub ? defs::GroupOp::SubClear : defs::GroupOp::CmdClear;
-        auto &in_flight = clearing[static_cast<size_t>(kind)];
-        for (auto slot : groups.dirty(kind))
-        {
-            if (in_flight.contains(slot)) { continue; }
-            in_flight.insert(slot);
-            try
-            {
-                session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(op), Bytes{slot},
-                    [this, slot, kind, gen = map_generation](std::expected<Reply, Error> reply) {
-                        if (gen != map_generation) { return; }
-                        clearing[static_cast<size_t>(kind)].erase(slot);
-                        if (reply && accepted(reply->result)) { groups.cleaned(slot, kind); }
-                    });
-            }
-            catch (const Error &) { in_flight.erase(slot); }
-        }
+        clearDirty(kind);
     }
+}
+
+unsigned Device::clearDirty(Kind kind, std::function<void()> done)
+{
+    const auto op = kind == Kind::Sub ? defs::GroupOp::SubClear : defs::GroupOp::CmdClear;
+    auto &in_flight = clearing[static_cast<size_t>(kind)];
+    unsigned sent = 0;
+    for (auto slot : groups.dirty(kind))
+    {
+        if (in_flight.contains(slot)) { continue; }
+        in_flight.insert(slot);
+        try
+        {
+            session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(op), Bytes{slot},
+                [this, slot, kind, done, gen = map_generation, link_id = link](std::expected<Reply, Error> reply) {
+                    if (link != link_id) { return; }
+                    if (gen == map_generation)
+                    {
+                        clearing[static_cast<size_t>(kind)].erase(slot);
+                        // A failed CLEAR leaves the slot Dirty: maintenance retries it.
+                        if (reply && accepted(reply->result)) { groups.cleaned(slot, kind); }
+                    }
+                    if (done) { done(); }
+                });
+            ++sent;
+        }
+        catch (const Error &) { in_flight.erase(slot); }
+    }
+    return sent;
 }
 
 bool Device::commandSlotsLeft() const
@@ -1016,7 +1128,7 @@ bool Device::forwardCore(const std::shared_ptr<Connection> &c, uint8_t seq, uint
             [this, weak = std::weak_ptr<Connection>(c), seq, family, op, after = std::move(after), link_id = link](std::expected<Reply, Error> reply) {
                 if (link != link_id) { return; }
                 if (after) { after(); }
-                if (reply) { touchLiveness(); }
+                if (reply) { heard(); }
                 if (reply && accepted(reply->result) && family == static_cast<uint8_t>(defs::Family::System))
                 {
                     if (op == static_cast<uint8_t>(defs::SystemOp::SetName) || op == static_cast<uint8_t>(defs::SystemOp::Revert) ||
@@ -1120,6 +1232,16 @@ bool Device::sendDisarm(std::vector<Waiter> waiters)
             [this, waiters, answer, finished, link_id = link](std::expected<Reply, Error> reply) {
                 if (link != link_id) { return; }
                 if (disarm_inflight) { --disarm_inflight; }
+                if (reply) { heard(); }
+                if (std::ranges::any_of(waiters, [](const Waiter &w) { return static_cast<bool>(w.done); }))
+                {
+                    if (!reply) { log("device " + config.alias + ": the agent's DISARM failed: " + reply.error().what()); }
+                    else if (!accepted(reply->result))
+                    {
+                        log("device " + config.alias + ": the agent's DISARM was refused (result " + std::to_string(reply->result) +
+                            ", detail " + std::to_string(reply->detail) + ")");
+                    }
+                }
                 if (reply) { answer(waiters, reply->result, reply->detail); }
                 else if (localFailure(reply.error())) { answer(waiters, u8(defs::Result::Busy), u8(defs::Detail::None)); }
                 if (!disarm_next.empty())
@@ -1211,34 +1333,12 @@ void Device::advanceEnd()
     {
         // CLEAR every Dirty command slot; one already being cleared (a CLEAR
         // from before this end) is waited for by ARM, not by the grant.
-        const auto serial = lease_serial;
-        unsigned sent = 0;
-        auto &in_flight = clearing[static_cast<size_t>(Kind::Cmd)];
-        for (auto slot : groups.dirty(Kind::Cmd))
-        {
-            if (in_flight.contains(slot)) { continue; }
-            in_flight.insert(slot);
-            try
-            {
-                session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(defs::GroupOp::CmdClear), Bytes{slot},
-                    [this, slot, serial, gen = map_generation, link_id = link](std::expected<Reply, Error> reply) {
-                        if (link != link_id) { return; }
-                        if (gen == map_generation)
-                        {
-                            clearing[static_cast<size_t>(Kind::Cmd)].erase(slot);
-                            if (reply && accepted(reply->result)) { groups.cleaned(slot, Kind::Cmd); }
-                        }
-                        // A failed CLEAR leaves the slot Dirty: maintenance retries
-                        // it and ARM waits for it. The handoff goes on.
-                        if (serial != lease_serial) { return; }
-                        end.clearDone();
-                        advanceEnd();
-                    });
-                ++sent;
-            }
-            catch (const Error &) { in_flight.erase(slot); }
-        }
-        end.clearsStarted(sent);
+        // A failed CLEAR does not stop the handoff: ARM waits for its slot too.
+        end.clearsStarted(clearDirty(Kind::Cmd, [this, serial = lease_serial] {
+            if (serial != lease_serial) { return; }
+            end.clearDone();
+            advanceEnd();
+        }));
     }
     if (end.readyToFinish())
     {
@@ -1331,6 +1431,7 @@ void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint
         session->asyncDiagRequest(op, std::move(body),
             [weak = std::weak_ptr<Connection>(c), seq, op, this, link_id = link](std::expected<Bytes, Error> reply) {
                 if (link != link_id) { return; }
+                if (reply) { heard(); }
                 auto client = weak.lock();
                 if (!client) { return; }
                 --client->inflight;
@@ -1397,6 +1498,7 @@ void Device::groupOp(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t 
             [this, weak = std::weak_ptr<Connection>(c), seq, op, vid, s = *slot, serial, clearing_op, kind, channel_first,
              gen = map_generation, link_id = link](std::expected<Reply, Error> r) {
                 if (link != link_id) { return; }
+                if (r) { heard(); }
                 const bool acc = r && accepted(r->result);
                 const bool ok = acc && r->body.size() == 2;
                 if (gen == map_generation)
@@ -1437,12 +1539,12 @@ void Device::commandFrame(const std::shared_ptr<Connection> &c, uint8_t vid, std
     // Only the holder's own, mapped command groups; the payload (and so the
     // epoch the client got from CMD_CONFIG) goes through unchanged.
     const auto slot = vid < groups.cmds() ? groups.find(c->id, vid, Kind::Cmd) : std::nullopt;
-    if (!slot || !session) { ++c->dropped; return; }
+    if (!slot || !session) { ++c->dropped.refused; return; }
     try
     {
-        if (!session->sendCommandGroup(*slot, payload)) { ++c->dropped; }
+        if (!session->sendCommandGroup(*slot, payload)) { ++c->dropped.full; }
     }
-    catch (const Error &) { ++c->dropped; } // a malformed payload, or the link just closed
+    catch (const Error &) { ++c->dropped.refused; } // a malformed payload, or the link just closed
 }
 
 namespace
@@ -1476,6 +1578,9 @@ struct ListJob : std::enable_shared_from_this<ListJob>
     void next(uint16_t at)
     {
         if (device.link != link || !device.session) { return; }
+        // Nobody left to answer: spare the device link the remaining pages.
+        const auto c = client.lock();
+        if (!c || c->closing() || c->device != &device) { return; }
         cursor = at;
         try
         {
@@ -1546,19 +1651,11 @@ size_t Agent::Impl::helloed() const
     return n;
 }
 
-Device *Agent::Impl::findDevice(const std::string &name)
+DeviceLookup Agent::Impl::findDevice(const std::string &name) const
 {
-    for (auto &d : devices)
-    {
-        if (d->config.alias == name) { return d.get(); }
-    }
-    p::DeviceId id{};
-    if (!parseDeviceId(name, id)) { return nullptr; }
-    for (auto &d : devices)
-    {
-        if (d->device_id == id) { return d.get(); }
-    }
-    return nullptr;
+    std::vector<DeviceEntry> entries;
+    for (const auto &d : devices) { entries.push_back({d->config.alias, d->device_id, d->online}); }
+    return lookupDevice(entries, name);
 }
 
 DeviceRecord Agent::Impl::record(const Device &d) const
@@ -1643,21 +1740,30 @@ void Agent::Impl::shutdown()
     signals.cancel(ignored);
     auto all = clients;
     for (auto &[id, c] : all) { c->close(static_cast<uint8_t>(defs::AgentCloseReason::Shutdown)); }
+    // Every device at once: one that does not answer delays no other, and the
+    // loop keeps running to flush the Closing events.
+    for (auto &d : devices) { d->stop(); }
+    awaitStops(std::chrono::steady_clock::now() + kStopBudget);
+}
+
+// Polls: what it waits for ends in many places (a DISARM that follows a late
+// ARM or a closing holder, a link lost meanwhile, an open that fails).
+void Agent::Impl::awaitStops(std::chrono::steady_clock::time_point deadline)
+{
+    const bool settled = clients.empty() && std::ranges::all_of(devices, [](const auto &d) { return d->stopped(); });
+    if (!settled && std::chrono::steady_clock::now() < deadline)
+    {
+        auto poll = std::make_shared<asio::steady_timer>(io, kStopPoll);
+        poll->async_wait([this, poll, deadline](auto) { awaitStops(deadline); });
+        return;
+    }
     for (auto &d : devices)
     {
-        d->retry.cancel();
-        d->maintenance.cancel();
-        d->clock_timer.cancel();
-        d->reboot_timer.cancel();
-        d->liveness_timer.cancel();
-        if (d->online && d->session)
-        {
-            // Best effort: nothing should stay armed once its clients are gone.
-            try { d->session->request(static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(defs::SystemOp::Disarm)); }
-            catch (const std::exception &e) { log("device " + d->config.alias + ": DISARM at shutdown failed: " + e.what()); }
-        }
+        if (!d->stopped() && !d->connecting) { log("device " + d->config.alias + ": gave up waiting for its DISARM; stopping anyway"); }
+        d->reportDrops();
+        d->cancelOpen();
     }
-    // Let Closing events flush, then stop.
+    // Let the CLEARs of the closed clients' groups land, then stop.
     auto timer = std::make_shared<asio::steady_timer>(io, std::chrono::milliseconds(200));
     timer->async_wait([this, timer](auto) {
         for (auto &[id, c] : std::map(clients)) { c->finishClose(); }

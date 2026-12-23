@@ -72,9 +72,12 @@ add_test(NAME host-hil-vdev
 set_tests_properties(host-hil-vdev PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 420
   COST 150) # the longest host test: CTest starts it first in a new build folder
 add_executable(host_concurrency_tests test_async.cpp)
-target_compile_definitions(host_concurrency_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+set_source_files_properties(test_async.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 target_include_directories(host_concurrency_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
 target_link_libraries(host_concurrency_tests PRIVATE drivelink drivelink_asio)
+if(MINGW)
+  target_sources(host_concurrency_tests PRIVATE test_thread_exit.cpp)
+endif()
 add_test(NAME host-concurrency COMMAND host_concurrency_tests)
 set_tests_properties(host-concurrency PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 drivelink_tests_configure_vdev()

@@ -29,7 +29,7 @@ Rules: [CLAUDE.md](CLAUDE.md). Wire protocol: [protocol.md](docs/protocol.md). D
   | WeAct H723 | `pio2` | `GP4` `h723_pwm`, `GP5` `h723_dir`, `GP11` `h723_servo`, `GP27` `h723_pwm_b` |
 
 - **Quadrature & glitch generator** (`pio1`, 150 MHz / 6.67 ns): `quad_out.pio` generates
-  `1 Hz–1 MHz` quadrature on `GP9`/`GP10` (S3, `target_id = 0`) or `GP14`/`GP15` (H723,
+  quadrature of 1 to 1,000,000 edges/s on `GP9`/`GP10` (S3, `target_id = 0`) or `GP14`/`GP15` (H723,
   `target_id = 2`), as continuous circular DMA or exact finite counts, and programmable
   `20–50,000 ns` bounce glitches. It monitors `FDEBUG.TXSTALL` for underruns.
 - **Clock & self-qual:** intra-Pico PWM-to-PIO and `10 ms` `clk_sys` checks share the

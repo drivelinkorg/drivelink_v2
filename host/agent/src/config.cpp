@@ -328,7 +328,7 @@ AgentConfig parseConfig(std::string_view json_text, const std::string &base_dir)
             throw ConfigError("token and token_file are mutually exclusive");
         if (token_file->empty())
             throw ConfigError("token_file must not be empty");
-        c.token = readTokenFile(std::filesystem::path(base_dir) / *token_file, "token_file");
+        c.token_file = (std::filesystem::path(base_dir) / *token_file).string();
     }
     return c;
 }
@@ -436,6 +436,7 @@ CommandLine parseCommandLine(std::span<const std::string_view> args, AgentConfig
                 throw ConfigError("--token and --token-file are mutually exclusive");
             checkToken(value, "--token");
             config.token = std::string(value);
+            config.token_file.clear();
             token_flag = true;
         }
         else if (name == "--token-file")
@@ -445,6 +446,7 @@ CommandLine parseCommandLine(std::span<const std::string_view> args, AgentConfig
             if (value.empty())
                 throw ConfigError("--token-file needs a path");
             config.token = readTokenFile(std::filesystem::path(std::string(value)), "--token-file");
+            config.token_file.clear();
             token_file_flag = true;
         }
         else if (name == "--name")
@@ -471,6 +473,14 @@ CommandLine parseCommandLine(std::span<const std::string_view> args, AgentConfig
             config.request_timeout = std::chrono::milliseconds(flagInt(name, value, kMinMs, kMaxMs));
     }
     return cl;
+}
+
+void loadToken(AgentConfig &config)
+{
+    if (config.token_file.empty())
+        return;
+    config.token = readTokenFile(config.token_file, "token_file");
+    config.token_file.clear();
 }
 
 void validate(const AgentConfig &config)
