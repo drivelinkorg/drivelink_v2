@@ -513,6 +513,8 @@ settings inventory.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7e.md](phase-e7e.md).
+
 ---
 
 ## E7f — Handbook: safety and diagnostics (guide)
