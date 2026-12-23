@@ -56,7 +56,7 @@ Many tools can be in different places, or present in several versions. All scrip
 | `dev.py` | Short commands for daily work: build the ESP32-S3 firmware, build and test the host programs, start the virtual device, the desktop app or this site |
 | `devenv.py` | Runs any single command with the environment of one compiler |
 
-For example, this starts the desktop app together with a virtual device:
+For example, this starts the desktop app together with a [virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/):
 
 ```sh
 python tools/dev.py gui --vdev
@@ -67,8 +67,6 @@ And this runs a build tool directly, with the ESP32-S3 environment:
 ```sh
 python tools/devenv.py s3 -- idf.py -C firmware/targets/esp32s3 build
 ```
-
-[Using the virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/) explains what this is good for.
 
 The tasks for the editor VS Code call the same scripts.
 
