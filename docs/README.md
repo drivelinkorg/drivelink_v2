@@ -307,3 +307,4 @@ over all of them.
 - [plans/handbook/](../plans/handbook/): the Engineering Handbook and the
   agent-doc checks.
 - [plans/aux_controller/](../plans/aux_controller/): aux controller.
+- [plans/pin_drive/](../plans/pin_drive/): drive settings for output pins.
