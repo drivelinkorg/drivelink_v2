@@ -74,7 +74,7 @@ You usually start by exporting the file from a device that works. The CLI can al
 - **A full file is complete.** A loop or module that isn't in the file is removed from the device. With `--patch`, the file only adds and changes.
 - **Loops and modules are matched by their label.** If you rename one in the file, the CLI removes the old one and adds a new one.
 - **What you leave out stays.** A setting of a listed module that the file doesn't mention keeps its value, unless you ask for the defaults with `--reset-defaults`.
-- **The host link isn't part of it.** Its settings need a trial with someone at the other end, so a file can't change them.
+- **The host link isn't part of it.** Its settings need a [trial](/drivelink_v2/handbook/configuration/link-trial/) with someone at the other end, so a file can't change them.
 
 `config diff` shows what a file would change and what stands in the way, without changing anything. Run it first.
 
@@ -96,7 +96,7 @@ flowchart TB
   save -->|no answer| stop
 ```
 
-**Ready** means that the device is disarmed, that nobody left unsaved changes on it, that no trial of a new link is running and that it isn't in safe mode. You can lift two of these with an option: `--discard-pending` throws the unsaved changes away, and `--allow-safe-mode` allows safe mode.
+[How a configuration is checked](/drivelink_v2/handbook/configuration/validation/) lists what makes a file valid. **Ready** means that the device is disarmed, that nobody left unsaved changes on it, that no trial of a new link is running and that it isn't in safe mode. You can lift two of these with an option: `--discard-pending` throws the unsaved changes away, and `--allow-safe-mode` allows safe mode.
 
 **Undo** drops the pending changes, loads the saved values again and restores what was live before. **An unknown outcome** ends the job without an undo. Run `config diff` then to see how far the device got, and apply the file again. If unsaved changes are left on the device, the second attempt needs `--discard-pending`.
 
@@ -135,4 +135,5 @@ Planning needs no device if you name the board. With a device connected, it uses
 
 - [Requests and replies](/drivelink_v2/handbook/communication/core-operations/)
 - [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/) and [Changing settings](/drivelink_v2/handbook/firmware/configuration-changes/), the device's side
+- [Command-line options](/drivelink_v2/handbook/configuration/command-line-options/)
 - In the Guide: [Configure from a file](/drivelink_v2/pc/config/) and the [list of all commands](/drivelink_v2/reference/cli/)

@@ -30,10 +30,11 @@ flowchart LR
   agent -->|TCP| v3[Virtual device]
 ```
 
-TCP is enough for most work. Choose the virtual serial port if the serial link itself is your subject, for example its rate or the [trial](/drivelink_v2/handbook/glossary/#firmware) of a new one.
+TCP is enough for most work. Choose the virtual serial port if the serial link itself is your subject, for example its rate or the [trial](/drivelink_v2/handbook/configuration/link-trial/) of a new one.
 
 ## Choose what it is
 
+Options at the start decide what the virtual device is. [Command-line options](/drivelink_v2/handbook/configuration/command-line-options/#virtual-device) lists them all.
 - **The board.** It plays an ESP32-S3 unless you ask for the STM32H723. The choice decides which pins are allowed and which layout it starts with.
 - **The identity.** Every virtual device has the same device ID unless you give it another. Do that if you run more than one.
 - **The memory.** Its saved configuration lies in a folder. Use a new, empty folder for a fresh device and keep a folder to continue later. Each test should have its own, so that no test depends on another.

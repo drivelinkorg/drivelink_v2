@@ -39,7 +39,7 @@ One plugin instance stands for one device. A robot with two devices has two.
 
 ### Names instead of numbers
 
-The robot description says which joint belongs to which module, by the module's label on the device. The plugin looks up the rest when it connects. ROS asks a joint for `position`, and the plugin finds the signal of that name. If a label doesn't exist or a signal has the wrong type, the plugin refuses to start and names the joint.
+The robot description says which joint belongs to which module, by the module's label on the device. The plugin looks up the rest when it connects. ROS asks a joint for `position`, and the plugin finds the signal of that name. If a label doesn't exist or a signal has the wrong type, the plugin refuses to start and names the joint. [ROS 2 settings](/drivelink_v2/handbook/configuration/ros-settings/) lists all parameters.
 
 For commands, each interface stands for an input and a mode of the controller on the device:
 
@@ -128,7 +128,7 @@ Recovery arms the device as soon as it activates a controller that drives a join
 
 | Situation | What happens |
 | --- | --- |
-| Another program holds the lease | The plugin doesn't become active and names the holder. With `take_lease` set to `preempt` it takes the lease over. |
+| Another program holds the lease | The plugin doesn't become active and names the holder. With [`take_lease`](/drivelink_v2/handbook/configuration/ros-settings/#parameters-of-the-plugin) set to `preempt` it takes the lease over. |
 | The device is in safe mode, has an invalid layout or waits for a reboot | The plugin refuses to start. |
 | A module that a joint needs isn't running | The plugin refuses to start. |
 | Something fails while the plugin is inactive | `read()` doesn't report it. The next activation may be refused. |

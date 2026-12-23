@@ -1,0 +1,120 @@
+---
+title: Command-line options
+description: The options of drivelink-cli, the desktop app and the virtual device, with their defaults.
+kind: reference
+sources:
+  - host/cli/src/main.cpp
+  - host/cli/src/config_command.cpp
+  - host/cli/README.md
+  - host/config_yaml/README.md
+  - host/gui/app/main.cpp
+  - host/gui/backend/connection.cpp
+  - host/vdev/src/main.cpp
+  - host/vdev/README.md
+---
+
+These are the options you can give the DriveLink programs when you start them. They apply to that one run and are stored nowhere. The options of the agent are on [Host settings](/drivelink_v2/handbook/configuration/host-settings/), next to the keys of its file.
+
+## How to read the tables
+
+- **Default** is what applies without the option. A dash means that the option only switches something on, or that nothing is assumed.
+- Each program prints its own list with `--help`.
+
+## Command-line tool
+
+`drivelink-cli` takes general options first, then a command with its own options.
+
+### General options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--endpoint` | Required | The device or agent: `serial://` and a port, or `tcp://` with an address and a port. `agent-browse` works without it, and so does `config plan`. |
+| `--baud` | `auto` | The serial rate. `auto` finds it. |
+| `--timeout-ms` | 1500 ms | How long to wait for each answer, at most 60000 ms. For `agent-browse`, how long to search. |
+| `--json` | — | Print the result as JSON for other programs. |
+| `--device` | — | Which device of an agent, by its alias or its ID. |
+| `--token` | `DRIVELINK_AGENT_TOKEN` | The agent's token. |
+| `--client-name` | `drivelink-cli` | The name that other clients of the agent see. |
+| `--lease` | — | Take control of the device first, even from another program. |
+
+**`--lease` can stop a moving machine.** If another program has control, it loses it, and the device is disarmed.
+
+### Options of single commands
+
+| Command | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| `action` | `--blob` | None | Extra data for the action, as hexadecimal digits, up to 512 bytes |
+| `capture-read` | `--csv` | — | Print the recording as a table |
+| `ota-upload` | `--upload-only` | — | Transfer the firmware and stop before the restart |
+| `ota-upload` | `--no-confirm` | — | Restart into the new firmware but don't confirm it |
+| `ota-upload` | `--window` | 4 | How many blocks may be on their way at once, 1 to 4 |
+| `aux-update` | `--allow-version-mismatch` | — | Accept firmware of another version than the device's. The device then refuses to arm. |
+
+### Options of `config`
+
+These belong to the commands that read and write a configuration file.
+
+| Command | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| `export` | `--pending` | Running values | Export what the next boot will use |
+| `export` | `--all-params` | Changed ones only | Include settings that have their default |
+| `export` | `--include-device-id` | — | Tie the file to this device |
+| `export` | `--schema` | None | Name a schema for the text editor in the file |
+| `schema`, `validate`, `diff`, `apply`, `plan` | `--patch` | Full file | The file lists only what changes |
+| `diff`, `apply` | `--reset-defaults` | Keep values | Settings that the file leaves out get their default |
+| `diff`, `apply` | `--force-device` | — | Accept a file that is tied to another device |
+| `apply` | `--discard-pending` | — | Drop edits that wait for a reboot before starting |
+| `apply` | `--allow-safe-mode` | — | Work in safe mode too |
+| `apply` | `--no-save` | Saves | Leave the changes unsaved |
+| `apply` | `--reboot` | — | Restart if a change needs it |
+| `apply` | `--wait` | — | After the restart, reconnect and check the result |
+| `apply` | `--wait-timeout-ms` | 15000 ms | How long to wait for the device to come back |
+| `plan` | `--output` | Report only | Write the finished file |
+| `plan` | `--expand` | — | With `--patch`, write the full file |
+| `plan` | `--board` | From the file or the device | The board to plan for |
+| `plan` | `--aux-board` | From the file | The board of an aux controller, as `LABEL=BOARD`; can be repeated |
+| `plan` | `--baseline` | None | An earlier full file whose choices should be kept |
+| `plan` | `--uart-link-pins` | The board's | The pins of the host link, as `TX,RX` |
+| `plan` | `--planning-data` | The one supplied | Another file of module types and boards |
+
+`--no-save` and `--reboot` exclude each other, and `--wait` needs `--reboot`. `--baseline` and `--uart-link-pins` are only for planning without a device.
+
+## Desktop app
+
+Without options the app opens its Connect page.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--endpoint` | None | Connect to this device at the start |
+| `--baud` | `auto` | The serial rate for `--endpoint` |
+| `--agent` | None | Connect through the agent at this address; the port is 47620 if none is given |
+| `--device` | Required with `--agent` | The device of the agent, by its alias or its ID |
+| `--token` | `DRIVELINK_AGENT_TOKEN` | The agent's token |
+| `--client-name` | `drivelink-gui@` and the computer's name | The name that other clients of the agent see |
+| `--settings` | The user's own file | Another file for the [stored settings](/drivelink_v2/handbook/configuration/host-settings/#desktop-app) |
+
+`--endpoint` and `--agent` exclude each other. The app has more options, which prepare it for automatic screenshots. They aren't meant for normal use.
+
+## Virtual device
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--state` | `vdev-state` | The folder for its saved configuration |
+| `--port` | 8765 | The TCP port on this computer. 0 takes any free one. |
+| `--pty` | — | Offer a virtual serial port instead, on Linux only |
+| `--board` | `esp32s3_devkit` | The board to play: this one or `weact_mini_stm32h723` |
+| `--device-id` | A fixed one per board | The ID to report, 1 to 16 bytes as hexadecimal digits. Give each virtual device its own if you run several. |
+| `--image` | `esp32s3` or `stm32h723`, after the board | The image name to report |
+| `--psram` | `octal` for the ESP32-S3, `none` for the STM32H723 | The extra memory to report: `none`, `quad`, `octal` or `not-found` |
+| `--link-trial-ms` | 30 s or 120 s, as on a board | The length of every [link trial](/drivelink_v2/handbook/configuration/link-trial/), at most 120000 ms |
+| `--safe-mode` | — | Start in safe mode |
+| `--allow-crash` | — | Allow the commands that crash or stall it on purpose |
+| `--fail-writes-after` | Never | Let every write fail after this many |
+| `--test-setting` | — | Add one setting for tests |
+| `--scenario-file` | None | A file through which tests control it |
+
+## Related pages
+
+- [Host settings](/drivelink_v2/handbook/configuration/host-settings/)
+- [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/)
+- In the Guide: [Configure from a file](/drivelink_v2/pc/config/)
