@@ -1,6 +1,7 @@
 #include "core/param_service.hpp"
 
 #include "core/pending_layout.hpp"
+#include "core/pin_drive.hpp"
 #include "core/value.hpp"
 #include "core_os/clock.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
@@ -68,6 +69,36 @@ ParamService::Target ParamService::lookup(const Ref &ref) const
     return t;
 }
 
+/// False when `t` is a pin's drive setting and the pin lacks the level. A pin that a pending
+/// layout moves must have it too, or the saved layout would be refused at the next boot.
+/// An instance only the pending layout has is checked there.
+bool ParamService::driveAccepted(const Target &t, uint32_t setting) const
+{
+    if (t.record == nullptr || t.record->desc->remote_pin_needs) {
+        return true;
+    }
+    for (const defs::PinNeed &need : t.record->desc->pin_needs) {
+        if (need.drive_param_id != t.item->id) {
+            continue;
+        }
+        const size_t pin = t.record->itemIndex(need.param_id);
+        const auto has = [&](uint32_t code) {
+            return driveAvailable(m_mcu, static_cast<uint8_t>(code), need.function, setting);
+        };
+        if (!has(t.record->shadow[pin])) {
+            return false;
+        }
+        if (m_pending != nullptr && m_pending->active()) {
+            for (const PendingEntry &e : m_pending->entries()) {
+                if (e.origin == t.record && !has(PendingLayout::valueAt(e, pin))) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 Status ParamService::validate(const SetEntry &entry, uint16_t i, uint32_t &applied, Target &t) const
 {
     t = lookup(entry.ref);
@@ -90,6 +121,9 @@ Status ParamService::validate(const SetEntry &entry, uint16_t i, uint32_t &appli
     const ValueCheck check = checkValue(item, entry.bits);
     if (!check.ok) {
         return Status::fail(Result::InvalidArgument, check.detail, i);
+    }
+    if (!driveAccepted(t, check.applied_bits)) {
+        return Status::fail(Result::InvalidArgument, Detail::DriveUnavailable, i);
     }
     if ((t.domain == ParamDomain::Loop || t.domain == ParamDomain::System) &&
         !t.record->bindings[t.index].bound) {

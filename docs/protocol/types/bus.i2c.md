@@ -12,8 +12,11 @@ I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit 
 |---|---|---|---|---|---|---|---|
 | 0x0001 | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The I2C unit serving sda and scl, numbered as the board's MCU table names it. |
 | 0x0002 | `sda` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0007 | `sda.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0003 | `scl` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0008 | `scl.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0004 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
+| 0x0009 | `boot0.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0005 | `clock_hz` | u32 | Hz | 100000 .. 400000 | 400000 | reboot_required, persist |  |
 | 0x0006 | `timeout_ms` | u16 | ms | 10 .. 20 | 10 | persist | Requested driver wait, rounded up to RTOS ticks with one added tick. |
 

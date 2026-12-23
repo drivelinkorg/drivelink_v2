@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/defs.hpp"
 #include "mod_servo/hardware.hpp"
@@ -22,6 +23,7 @@ struct ServoHw {
     uint8_t unit = drivelink::protocol::defs::kNoUnit;       ///< the PWM unit (multi_controller/D-87), validated by the core
     uint8_t ledc_timer = drivelink::protocol::defs::kNoUnit; ///< the LEDC timer where the MCU has one (multi_controller/D-70)
     uint32_t node = 0; ///< the aux type's `node` ref (wiringRef), unused locally
+    core::PinDrives<1> drives; ///< the local type's drive setting, unused by the aux type
 };
 
 struct ServoTraits {

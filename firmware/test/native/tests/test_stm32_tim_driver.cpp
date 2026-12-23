@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cstdint>
 
+#include "stm32_gpio/compensation.hpp"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_tim/tim_regs.hpp"
 #include "stm32_tim/timer.hpp"
@@ -15,6 +16,7 @@
 namespace tim_shim {
 GPIO_TypeDef gpio[kPorts];
 RCC_TypeDef rcc;
+SYSCFG_TypeDef syscfg;
 uint32_t primask = 0;
 unsigned masked_sections = 0;
 } // namespace tim_shim
@@ -76,6 +78,7 @@ struct Fresh {
         tims = {};
         for (auto &port : tim_shim::gpio) { port = GPIO_TypeDef{}; }
         tim_shim::rcc = RCC_TypeDef{};
+        tim_shim::syscfg = SYSCFG_TypeDef{};
         tim_shim::primask = 0;
         tim_shim::masked_sections = 0;
         setClocks(kClock, kClock);
@@ -124,6 +127,49 @@ TEST_CASE("stm32 gpio: an output gets its level before its mode, and analog rele
     stm32_gpio::setAnalog(pin);
     CHECK(field2(gpio('D').MODER, 3) == 3);
     CHECK(field2(gpio('D').PUPDR, 3) == 0);
+}
+
+TEST_CASE("stm32 gpio: a speed change touches only its pin's speed (pin_drive P2)")
+{
+    const Fresh fresh;
+    for (uint32_t *reg : {&gpio('A').MODER, &gpio('A').OTYPER, &gpio('A').PUPDR, &gpio('A').AFR[0]}) {
+        *reg = 0x5A5A'5A5AU;
+    }
+    gpio('A').OSPEEDR = 0xFFFF'FFFFU;
+    const GPIO_TypeDef before = gpio('A');
+    const auto pin = stm32_gpio::fromCode(code('A', 5));
+    for (const auto speed : {stm32_gpio::Speed::Low, stm32_gpio::Speed::Medium, stm32_gpio::Speed::High,
+                             stm32_gpio::Speed::VeryHigh}) {
+        stm32_gpio::setSpeed(pin, speed);
+        CHECK(gpio('A').OSPEEDR == (0xFFFF'F3FFU | (static_cast<uint32_t>(speed) << 10)));
+    }
+    CHECK(gpio('A').MODER == before.MODER);
+    CHECK(gpio('A').OTYPER == before.OTYPER);
+    CHECK(gpio('A').PUPDR == before.PUPDR);
+    CHECK(gpio('A').AFR[0] == before.AFR[0]);
+    CHECK(gpio('A').BSRR == 0);
+    CHECK(tim_shim::masked_sections == 4);
+    CHECK(tim_shim::primask == 0);
+    stm32_gpio::setSpeed(stm32_gpio::fromCode(0xB0), stm32_gpio::Speed::Low); // no such pin
+    CHECK(tim_shim::masked_sections == 4);
+}
+
+TEST_CASE("stm32h7 compensation cell: CSI, the SYSCFG clock, then EN alone (pin_drive P2)")
+{
+    const Fresh fresh;
+    tim_shim::rcc.CR = 0x0000'4031U;
+    tim_shim::rcc.APB4ENR = 0x0001'0000U;
+    for (int i = 0; i < 2; ++i) { // the second call changes nothing
+        stm32_gpio::enableCompensation();
+        CHECK(tim_shim::rcc.CR == (0x0000'4031U | RCC_CR_CSION));
+        CHECK(tim_shim::rcc.APB4ENR == (0x0001'0000U | RCC_APB4ENR_SYSCFGEN));
+        CHECK(tim_shim::syscfg.CCCSR == SYSCFG_CCCSR_EN);
+    }
+    CHECK(tim_shim::primask == 0);
+    // Whatever set them, HSLV and CS end at 0.
+    tim_shim::syscfg.CCCSR = SYSCFG_CCCSR_HSLV | SYSCFG_CCCSR_CS;
+    stm32_gpio::enableCompensation();
+    CHECK(tim_shim::syscfg.CCCSR == SYSCFG_CCCSR_EN);
 }
 
 TEST_CASE("stm32 gpio: an I2C pin is open-drain AF with its pull and speed (M11)")

@@ -3,6 +3,7 @@
 
 #include "bus_master/gpio.hpp"
 #include "bus_master/spi.hpp"
+#include "core/pin_drive.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "hardware_bus.hpp"
@@ -18,6 +19,7 @@ constexpr uint32_t kStagePins = 1;
 constexpr uint32_t kStageController = 2;
 constexpr uint32_t kStageCs = 3;
 constexpr uint32_t kStageBoot0 = 4;
+constexpr uint32_t kStageDrive = 5;
 constexpr size_t kSlots = bus_master::SpiMaster::kSlots;
 
 /// The ROM bootloader needs 15 µs from one byte to the next (AN4286), so a
@@ -45,7 +47,8 @@ public:
             !ctx.bindParam(d::kCs1, &m_cs[1]) || !ctx.bindParam(d::kCs2, &m_cs[2]) ||
             !ctx.bindParam(d::kCs3, &m_cs[3]) || !ctx.bindParam(d::kBoot0, &m_boot0_pin) ||
             !ctx.bindParam(d::kSpiMode, &m_mode) || !ctx.bindParam(d::kClockHz, &m_clock_hz) ||
-            !ctx.bindParam(d::kUnit, &m_unit)) {
+            !ctx.bindParam(d::kUnit, &m_unit) || !ctx.bindSignal(d::kActualClockHz, &m_actual_clock_hz) ||
+            !m_drives.bind(ctx, &onDriveChanged)) {
             return false;
         }
         if (!bus_master::validOutputPin(m_sclk) || !bus_master::validOutputPin(m_mosi) ||
@@ -75,11 +78,20 @@ public:
                 return false;
             }
         }
+        // `auto` follows the clock the driver took, known only now. It stays until the next
+        // start, since clock_hz is reboot_required and nothing reopens the unit.
+        m_actual_clock_hz = m_master.actualHz();
+        err = m_drives.apply(m_actual_clock_hz);
+        if (err != core_os::kOk) {
+            ctx.fail(kStageDrive, err);
+            return false;
+        }
         return true;
     }
 
     Framing framing() const override { return Framing::Spi; }
     uint32_t clockHz() const override { return m_clock_hz; }
+    uint32_t actualClockHz() const override { return m_actual_clock_hz; }
     void tick(const core::TickContext &) override { recordDmaErrors(); }
 
     bool attach(uint8_t node) override
@@ -181,10 +193,20 @@ public:
 
     uint32_t exchangeTimeUs(size_t tx, size_t rx) const override
     {
-        return spiTimeUs(m_master.actualHz(), tx, rx);
+        return spiTimeUs(m_actual_clock_hz != 0U ? m_actual_clock_hz : m_clock_hz, tx, rx);
     }
 
 private:
+    /// The loop, between ticks' work. A frame the DMA is sending may see an edge at either
+    /// level; its CRC covers that, and the bus is disarmed.
+    static void onDriveChanged(void *self, uint16_t)
+    {
+        auto &bus = *static_cast<SpiBus *>(static_cast<core::Instance *>(self));
+        if (bus.m_drives.apply(bus.m_actual_clock_hz) != core_os::kOk) {
+            bus.driverError();
+        }
+    }
+
     void recordDmaErrors()
     {
         const uint32_t total = m_master.dmaErrors();
@@ -210,6 +232,8 @@ private:
     bus_master::SpiMaster m_master;
     uint32_t m_reported_dma_errors = 0;
     uint32_t m_clock_hz = 10'000'000;
+    uint32_t m_actual_clock_hz = 0;
+    core::PinDrives<7> m_drives;
     uint8_t m_sclk = core::defs::kNoGpio;
     uint8_t m_mosi = core::defs::kNoGpio;
     uint8_t m_miso = core::defs::kNoGpio;

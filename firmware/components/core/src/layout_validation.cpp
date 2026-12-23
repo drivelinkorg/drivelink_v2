@@ -11,6 +11,7 @@
 #include "core/instance.hpp"
 #include "core/loop.hpp"
 #include "core/loop_instance.hpp"
+#include "core/pin_drive.hpp"
 #include "drivelink/hwcaps/board.hpp"
 #include "drivelink/hwcaps/claims.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
@@ -100,7 +101,19 @@ Status checkHardware(const LayoutEntry &e, uint8_t caller, const ValidationConfi
     if (n != e.desc->pin_needs.size()) {
         return Status::fail(Result::NoMemory, Detail::Capacity);
     }
-    return conflictStatus(config.checker->check(hw::InstanceRequest{caller, std::span(claims.data(), n)}).conflict);
+    const Status claimed =
+        conflictStatus(config.checker->check(hw::InstanceRequest{caller, std::span(claims.data(), n)}).conflict);
+    if (!claimed.ok()) {
+        return claimed;
+    }
+    for (const defs::PinNeed &need : e.desc->pin_needs) {
+        if (need.drive_param_id != defs::kNoParam &&
+            !driveAvailable(config.board->mcu, static_cast<uint8_t>(e.values[index(need.param_id)]), need.function,
+                            e.values[index(need.drive_param_id)])) {
+            return invalid(Detail::DriveUnavailable);
+        }
+    }
+    return Status::success();
 }
 
 Status checkRefs(std::span<const LayoutEntry> entries, size_t i)

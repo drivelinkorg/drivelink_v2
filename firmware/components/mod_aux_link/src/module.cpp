@@ -9,6 +9,7 @@
 
 #include "core/aux_update.hpp"
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
@@ -88,6 +89,7 @@ public:
         m_instance = ctx.instanceId();
         const bool bound = ctx.bindParam(d::kBus, &m_bus_ref) && ctx.bindParam(d::kNodeId, &m_node_id) &&
                            ctx.bindParam(d::kNrst, &m_nrst) && ctx.bindParam(d::kTimeoutMs, &m_timeout_ms) &&
+                           m_drives.bind(ctx, &onDriveChanged) &&
                            ctx.bindSignal(d::kState, &m_state) && ctx.bindSignal(d::kGoodCycles, &m_good) &&
                            ctx.bindSignal(d::kLostCycles, &m_lost_cycles) &&
                            ctx.bindSignal(d::kReplyAgeUs, &m_reply_age) &&
@@ -119,6 +121,9 @@ public:
         if (m_nrst != defs::kNoGpio) {
             core_os::Err err = core_os::kOk;
             auto pin = hw::openResetLine(m_nrst, err);
+            if (pin && (err = m_drives.apply()) != core_os::kOk) {
+                pin.reset();
+            }
             if (!pin) {
                 bus->detach(m_node_id);
                 ctx.fail(kStageReset, err != core_os::kOk ? err : -1);
@@ -209,6 +214,13 @@ public:
     std::shared_ptr<const std::atomic<bool>> lifetime() override { return m_alive; }
 
 private:
+    /// The loop, while disarmed. The line keeps its level. A pin that took its drive at start
+    /// can't refuse another.
+    static void onDriveChanged(void *self, uint16_t)
+    {
+        (void)static_cast<AuxLinkNode *>(static_cast<core::Instance *>(self))->m_drives.apply();
+    }
+
     /// The chip a recovery with an image for `mcu_kind` writes.
     std::optional<mod_bus::RomChip> chipFor(uint8_t mcu_kind) const
     {
@@ -343,6 +355,7 @@ private:
     uint32_t m_bus_ref = 0;
     uint8_t m_node_id = 0;
     uint8_t m_nrst = defs::kNoGpio;
+    core::PinDrives<1> m_drives; ///< of nrst
     uint16_t m_timeout_ms = 0;
 
     // Signals.

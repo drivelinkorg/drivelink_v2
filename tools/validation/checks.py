@@ -15,7 +15,7 @@ AUX_MOTOR_INPUTS = (
 AUX_SEAM_INPUTS = (
     'firmware/components/mod_motor/include/mod_motor/hardware.hpp',
     'firmware/components/mod_servo/include/mod_servo/hardware.hpp',
-    'firmware/components/core_os/include/core_os/types.hpp',
+    'firmware/components/core_os/include/core_os/types.hpp', 'firmware/components/pin_drive',
 )
 # What bus.sim's simulated aux is built from (vdev and the native tests).
 AUX_SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader')
@@ -43,7 +43,7 @@ H723_INPUTS = (
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
-    'firmware/components/module_catalog',
+    'firmware/components/module_catalog', 'firmware/components/pin_drive',
 )
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
 # core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.
@@ -56,7 +56,7 @@ AUX_F411_INPUTS = (
     'aux_controller/bootloader', 'firmware/components/fw_update', 'tools/stamp_h723_descriptor.py',
     'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util',
     'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
-    'firmware/components/mod_aux_link/include', 'protocol', 'hwcaps', 'cmake',
+    'firmware/components/mod_aux_link/include', 'firmware/components/pin_drive', 'protocol', 'hwcaps', 'cmake',
     'vendor/cmsis_core', 'vendor/cmsis_device_f4', 'vendor/stm32f4xx_hal_driver', 'vendor/freertos_kernel',
     'vendor/tinyusb',
     'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS,

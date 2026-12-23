@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/defs.hpp"
 #include "mod_motor/hardware.hpp"
@@ -27,6 +28,7 @@ struct PwmDirHw {
     uint32_t pwm_freq_hz = 0;
     uint8_t unit = drivelink::protocol::defs::kNoUnit; ///< the PWM unit (multi_controller/D-87), validated by the core
     uint32_t node = 0; ///< the aux type's `node` ref (wiringRef), unused locally
+    core::PinDrives<2> drives; ///< the local type's drive settings, unused by the aux type
 };
 
 struct PwmDirTraits {

@@ -154,6 +154,8 @@ wire_enums:
     AuxUpdateImage: 79
     # ROM recovery (aux_controller/D-46).
     AuxRecoveryWiring: 80
+    # An output drive level the chip or the pin lacks (pin_drive/D-16).
+    DriveUnavailable: 81
   ErrorCategory:
     Ok: 0
     Fail: 1

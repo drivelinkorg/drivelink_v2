@@ -299,6 +299,7 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
              'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, 'firmware/components/module_catalog',
+             'firmware/components/pin_drive',
              f':(exclude){config.FW_H723}/notices'),
         )
         # The package reads the same sources plus the notices and the packaging tools.

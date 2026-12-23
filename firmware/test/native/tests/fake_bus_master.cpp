@@ -71,7 +71,8 @@ uint32_t SpiMaster::dmaErrors() const { return spi.dma_errors; }
 core_os::Err SpiMaster::open(uint8_t unit, uint8_t, uint8_t, uint8_t, size_t, uint32_t hz)
 {
     spi.unit = unit;
-    m_actual_hz = hz;
+    m_host = unit;
+    m_actual_hz = spi.actual_hz.value_or(hz);
     return core_os::kOk;
 }
 
@@ -83,9 +84,10 @@ core_os::Err SpiMaster::add(size_t index, uint8_t, uint8_t)
 
 unsigned SpiMaster::close()
 {
-    if (m_actual_hz == 0) {
+    if (m_host < 0) {
         return 0;
     }
+    m_host = -1;
     m_actual_hz = 0;
     spi.closed_pending = spi.pending;
     spi.pending = false;

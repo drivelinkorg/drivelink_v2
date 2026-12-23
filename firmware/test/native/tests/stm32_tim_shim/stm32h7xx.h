@@ -17,11 +17,17 @@ struct GPIO_TypeDef {
 };
 
 struct RCC_TypeDef {
+    uint32_t CR = 0;
     uint32_t AHB4ENR = 0;
+    uint32_t APB4ENR = 0;
     uint32_t APB1LENR = 0;
     uint32_t APB2ENR = 0;
     uint32_t APB1LRSTR = 0;
     uint32_t APB2RSTR = 0;
+};
+
+struct SYSCFG_TypeDef {
+    uint32_t CCCSR = 0;
 };
 
 struct TIM_TypeDef {
@@ -48,11 +54,20 @@ namespace tim_shim {
 inline constexpr unsigned kPorts = 11;
 extern GPIO_TypeDef gpio[kPorts];
 extern RCC_TypeDef rcc;
+extern SYSCFG_TypeDef syscfg;
 extern uint32_t primask;
 extern unsigned masked_sections; ///< __disable_irq() calls with the mask clear
 } // namespace tim_shim
 
 #define RCC (&tim_shim::rcc)
+#define SYSCFG (&tim_shim::syscfg)
+// Bits as in ST's stm32h723xx.h.
+#define RCC_CR_CSION (1U << 7)
+#define RCC_APB4ENR_SYSCFGEN (1U << 1)
+#define SYSCFG_CCCSR_EN (1U << 0)
+#define SYSCFG_CCCSR_CS (1U << 1)
+#define SYSCFG_CCCSR_READY (1U << 8)
+#define SYSCFG_CCCSR_HSLV (1U << 16)
 #define GPIOA_BASE (reinterpret_cast<uintptr_t>(&tim_shim::gpio[0]))
 #define GPIOB_BASE (reinterpret_cast<uintptr_t>(&tim_shim::gpio[1]))
 
