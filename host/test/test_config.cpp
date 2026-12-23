@@ -2,6 +2,7 @@
 
 #include "drivelink/config.hpp"
 #include "drivelink/protocol/core_codec.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include <algorithm>
@@ -630,4 +631,43 @@ TEST_CASE("declarative configuration breaks source cycles during removal across 
     CHECK(std::get<uint32_t>(write.value) == 0);
     CHECK(std::get<ConfigRemove>(result->operations[1]).target.label == "second");
     CHECK(std::get<ConfigRemove>(result->operations[2]).target.label == "first");
+}
+
+TEST_CASE("configuration verification reports new diagnostics by code kind")
+{
+    using Kind = defs::diag::CodeKind;
+    constexpr uint8_t occurred = DiagEntry::kOccurred, active = DiagEntry::kActive, raised = occurred | active;
+    constexpr uint16_t record = 1, counter = 2, latched = 3, unlisted = 4;
+    auto device = snapshot();
+    device.codes = {
+        {motor, record, 0, static_cast<uint8_t>(Kind::Record), 0, "Record"},
+        {motor, counter, 0, static_cast<uint8_t>(Kind::Counter), 0, "Counter"},
+        {motor, latched, 0, static_cast<uint8_t>(Kind::Latched), 0, "Latched"},
+    };
+    const auto config = fullConfig();
+    // State 0 before means that the device had no entry for the code.
+    const auto reported = [&](uint16_t code, uint8_t before, uint8_t now, uint8_t before_instance = 0) {
+        std::vector<DiagEntry> previous;
+        if (before) { previous.push_back({motor, before_instance, code, before, 1}); }
+        device.diagnostics = {{motor, 0, code, now, 1}};
+        const auto result = verifyConfig(device, config, {}, false, previous);
+        CHECK(result.ok());
+        return result.new_diagnostics.size() == 1;
+    };
+
+    CHECK(reported(latched, 0, raised));
+    CHECK(reported(latched, 0, active)); // diag.CLEAR drops occurred, not the condition.
+    CHECK(reported(latched, raised, raised, 1)); // Active before on another instance only.
+    CHECK_FALSE(reported(latched, 0, occurred)); // Occurred and already cleared.
+    CHECK_FALSE(reported(latched, raised, raised));
+    CHECK_FALSE(reported(latched, raised, occurred));
+    CHECK(reported(latched, occurred, raised)); // Cleared before, active again.
+
+    for (const auto code : {record, counter, unlisted})
+    {
+        CAPTURE(code);
+        CHECK(reported(code, 0, occurred));
+        CHECK_FALSE(reported(code, occurred, occurred));
+        CHECK(reported(code, occurred, raised));
+    }
 }

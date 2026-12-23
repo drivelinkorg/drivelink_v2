@@ -155,6 +155,8 @@ struct ConfigVerifyResult
     ConfigIssues issues;
     std::optional<ConfigPlan> residual;
     std::vector<Instance> non_running;
+    // Codes that became active, and record or counter codes that newly occurred.
+    // A latched code that already cleared is left out.
     std::vector<DiagEntry> new_diagnostics;
 
     bool ok() const { return issues.empty() && !residual && non_running.empty(); }

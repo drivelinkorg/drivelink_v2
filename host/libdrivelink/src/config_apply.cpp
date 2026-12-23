@@ -1,5 +1,6 @@
 #include "config_internal.hpp"
 #include "drivelink/allocation.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include <algorithm>
@@ -23,7 +24,7 @@ namespace
 {
 namespace defs = protocol::defs;
 constexpr uint8_t kInfoPendingReboot = 1, kInfoSafeMode = 8;
-constexpr uint8_t kStatusDirty = 8, kDisarmed = 0, kRunning = 0, kDiagActive = 1;
+constexpr uint8_t kStatusDirty = 8, kDisarmed = 0, kRunning = 0;
 
 bool hasFlag(const ItemDescriptor &item, defs::ItemFlag flag)
 {
@@ -331,15 +332,22 @@ ConfigVerifyResult verifyConfig(const DeviceSnapshot &snapshot, const DeviceConf
             if (entry.instance.state != kRunning) { result.non_running.push_back(entry.instance); }
         }
     }
-    const auto activeKey = [](const DiagEntry &entry) { return std::tie(entry.source, entry.instance, entry.code); };
+    const auto isLatched = [&](const DiagEntry &entry) {
+        return std::ranges::any_of(snapshot.codes, [&](const CodeDescriptor &code) {
+            return code.source == entry.source && code.code == entry.code &&
+                   code.kind == static_cast<uint8_t>(defs::diag::CodeKind::Latched);
+        });
+    };
+    const auto key = [](const DiagEntry &entry) { return std::tie(entry.source, entry.instance, entry.code); };
     for (const auto &entry : snapshot.diagnostics)
     {
-        if ((entry.state & kDiagActive) && !std::ranges::any_of(previous_diagnostics, [&](const DiagEntry &previous) {
-                return (previous.state & kDiagActive) && activeKey(previous) == activeKey(entry);
-            }))
-        {
-            result.new_diagnostics.push_back(entry);
-        }
+        const auto previous = std::ranges::find_if(previous_diagnostics,
+                                                   [&](const DiagEntry &old) { return key(old) == key(entry); });
+        const uint8_t old_state = previous == previous_diagnostics.end() ? uint8_t{0} : previous->state;
+        // Records and counters may never set kActive, so their occurrence counts.
+        // For a latched code, kOccurred alone means that it already cleared.
+        const uint8_t reported = isLatched(entry) ? DiagEntry::kActive : DiagEntry::kActive | DiagEntry::kOccurred;
+        if (entry.state & ~old_state & reported) { result.new_diagnostics.push_back(entry); }
     }
     return result;
 }
