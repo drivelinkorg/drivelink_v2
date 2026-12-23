@@ -1,0 +1,133 @@
+---
+title: Packaging
+description: What DriveLink publishes for Windows, Ubuntu, ROS 2 and the boards, how each package is built and tested, and how a computer knows that it is genuine.
+kind: subsystem
+sources:
+  - tools/package_common.py
+  - tools/package_fw.py
+  - tools/package_h723.py
+  - tools/package_win.py
+  - tools/package_linux.py
+  - tools/package_ros.py
+  - tools/apt_repo.py
+  - tools/ros_packages.py
+  - tools/s3_images.py
+  - host/gui/installer/drivelink.iss
+  - host/agent/deploy
+  - packaging/apt
+  - docs/development.md
+---
+
+import Incomplete from '../../../../components/Incomplete.astro';
+
+Users of DriveLink don't need a compiler. Each release has an installer for Windows, packages for Ubuntu and ROS 2, and firmware files for the ESP32-S3. One script builds each kind of package, and CI runs these scripts for every change that can affect a package, not only for a release. A package that can't be installed is found long before users would get it.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: From the repository to the user's computer
+  accDescr: The repository is built into four kinds of packages. The firmware files and the Windows installer go to the GitHub release. The Ubuntu and ROS 2 packages go to the GitHub release and also into the signed package repository, from which apt installs them.
+  repo[Repository] --> fw[Firmware files]
+  repo --> win[Windows installer]
+  repo --> deb[Ubuntu packages]
+  repo --> ros[ROS 2 packages]
+  fw --> release[GitHub release]
+  win --> release
+  deb --> release
+  ros --> release
+  deb --> apt[(Signed apt repository)]
+  ros --> apt
+```
+
+## How it works
+
+| Package | Contents | Systems |
+| --- | --- | --- |
+| Firmware files | One zip file for each of the three ESP32-S3 images | ESP32-S3 |
+| Windows installer | Desktop app, command line, virtual device | Windows |
+| `drivelink-cli` | Command line, virtual device | Ubuntu 24.04 and 26.04 |
+| `drivelink-agent` | The agent and its system service | Ubuntu 24.04 and 26.04 |
+| `drivelink` | Desktop app | Ubuntu 26.04 |
+| ROS 2 packages | Five packages: the hardware plugin, launch files and the libraries they need | Jazzy on Ubuntu 24.04, Lyrical on Ubuntu 26.04 |
+
+The Ubuntu and ROS packages exist for `amd64` and `arm64`. The desktop app needs a newer version of the Qt library than Ubuntu 24.04 has.
+
+### Firmware
+
+A firmware zip holds everything for one [image](/drivelink_v2/handbook/platforms/images-and-memory/): one file for an empty board, its separate parts, the file for an [update](/drivelink_v2/handbook/firmware/firmware-updates/), the debug information for reading a crash, and checksums. The script refuses an image that fills more than 75 % of its space in flash, so that later versions still fit.
+
+<Incomplete>
+  **Works today**
+
+  - The three ESP32-S3 images are published with each release.
+  - The firmware for the STM32H723 is packed and checked in CI.
+
+  **Not yet**
+
+  - The STM32H723 package isn't published. The board still identifies itself on USB with a number that is meant for development, and other projects use it too. It needs a number of its own first.
+</Incomplete>
+
+### Windows
+
+The script builds the programs, collects the libraries they need and starts the programs once in an environment where no Qt can be found. If a library is missing from the package, the start fails here and not on a user's computer. The installer is made only after that.
+
+### Ubuntu
+
+The Ubuntu packages contain no copies of system libraries. They name the packages they need, and `apt` installs those. Security updates of these libraries then come from Ubuntu.
+
+The agent's package takes special care, because the agent may be connected to a machine that is running. Stopping the agent disarms every device. An upgrade therefore leaves the running agent alone, and the new version starts at the next restart of the service or the computer. Only removing the package stops the agent.
+
+### ROS 2
+
+The ROS packages are built with Bloom, the ROS project's own packaging tool. All five carry the same version, and the launch package accepts only the matching version of the others.
+
+### The signed repository
+
+`apt` accepts packages only from a repository with a signature it trusts. DriveLink's repository is part of this website. Its list of packages contains a checksum for each package, and the list is signed. A changed package, or a changed list, is refused.
+
+```mermaid
+flowchart LR
+  accTitle: How apt checks a package
+  accDescr: The user installs the public key once. With it, apt checks the signature of the package list. The list contains the checksum of each package, and apt compares it with the downloaded file. Only then is the package installed.
+  key[Public key, installed once] --> sig{Signature right?}
+  list[Signed package list] --> sig
+  sig -->|yes| sum{Checksum right?}
+  package[Downloaded package] --> sum
+  sum -->|yes| install[Install]
+  sig -->|no| refuse[Refuse]
+  sum -->|no| refuse
+```
+
+The secret key is available only to the one release step that signs. For all other checks, CI makes a key, uses it once and throws it away. The fingerprint of the real key is in the repository, and the release stops if the key doesn't match it.
+
+### Tests
+
+- Every package is built by the same script in CI and in a release.
+- Clean Ubuntu systems install the `drivelink` packages, upgrade them, remove them and install them again.
+- Clean ROS systems install the ROS packages from a test repository.
+- The real `apt` program checks the finished repository. It must accept it, and it must refuse three damaged copies: one signed with another key, one without a signature and one with a changed list.
+
+## Configuration
+
+The packages take their version from [one file](/drivelink_v2/handbook/testing/releases/). The names of the ROS packages and the supported ROS versions are in `tools/ros_packages.py`, and the ESP32-S3 images are in `tools/s3_images.py`.
+
+## Limits and failures
+
+| Situation | What happens |
+| --- | --- |
+| The Windows package has a library without a known license | The script stops. Every library needs its [license notice](/drivelink_v2/handbook/platforms/vendor-libraries/). |
+| A program doesn't start in the clean environment | No package is made |
+| The signing key is wrong | Nothing is signed or published |
+| A user needs an older version | The `apt` repository has only the newest. Older packages stay on their GitHub releases. |
+
+## Decisions
+
+- [multi_controller/D-105](/drivelink_v2/handbook/decisions/#multi_controller-D-105): no STM32H723 release before the board has its own USB number.
+
+## Related pages
+
+- [Versions and releases](/drivelink_v2/handbook/testing/releases/): when packages are published
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/): the ESP32-S3 images
+- [Third-party libraries](/drivelink_v2/handbook/platforms/vendor-libraries/): licenses and notices
+- In the Guide: [Downloads](/drivelink_v2/downloads/), [Install with apt](/drivelink_v2/apt/) and [Install for ROS 2](/drivelink_v2/ros/install/)

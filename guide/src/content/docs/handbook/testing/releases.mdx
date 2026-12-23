@@ -1,0 +1,113 @@
+---
+title: Versions and releases
+description: How DriveLink is numbered, how a build shows exactly which code it contains, and what happens between a version tag and the published files.
+kind: subsystem
+sources:
+  - VERSION
+  - tools/version.py
+  - tools/release.py
+  - cmake/DriveLinkVersion.cmake
+  - .github/workflows/ci.yml
+  - packaging/apt/README.md
+  - docs/development.md
+---
+
+DriveLink has one version number for everything: firmware, host programs, packages and this site. A release starts with one command. It writes the new number, marks the commit with a tag and sends both to GitHub. From there, CI tests everything again, builds the packages and publishes them.
+
+## Where it fits
+
+```mermaid
+sequenceDiagram
+  accTitle: A release from start to end
+  accDescr: A maintainer starts the release script. It checks the state of the repository, writes the version number, runs a check, and pushes the commit and the tag. CI runs all checks and builds all packages. If all needed jobs pass, it creates the GitHub release, then signs the package repository and builds the site, and finally publishes both.
+  actor M as Maintainer
+  participant S as release.py
+  participant C as CI
+  participant G as GitHub release
+  participant P as Website and apt
+  M->>S: New version number
+  S->>S: Check the repository, write the version
+  S->>C: Push the commit and the tag
+  C->>C: Run every check, build every package
+  C->>G: Publish the packages with checksums
+  C->>C: Sign the apt repository, build the site
+  C->>G: Add the site as a zip file
+  C->>P: Publish both together
+```
+
+## How it works
+
+### One number
+
+The file `VERSION` in the root of the repository contains three numbers, such as `1.4.2`. Every build reads it. The five ROS packages need the number in files of their own, and a check fails if one of them differs.
+
+One number means that a user never has to ask which app fits which firmware: parts with the same version belong together. DriveLink's protocols have no compatibility with older versions, so this matters. The [layers of the wire](/drivelink_v2/handbook/communication/wire-layers/) page explains the protocol versions, which are counted separately.
+
+### What a build calls itself
+
+Most builds aren't releases. Their version shows which code they contain:
+
+| Example | Meaning |
+| --- | --- |
+| `1.4.2` | Built from the release tag, with no change |
+| `1.4.2+g3f9a1c7` | Built from another commit, which the seven characters name |
+| `1.4.2+g3f9a1c7.dirty` | The same, with changes that weren't committed |
+| `1.4.2-vdev` | The virtual device |
+
+The mark `-vdev` has a second use. The tests for real boards refuse a device that has it.
+
+### Starting a release
+
+A maintainer runs `tools/release.py` with the new number. The script refuses unless:
+
+- no file has uncommitted changes;
+- the new number is higher than the old one;
+- the copy is on the main branch and equal to the one on GitHub;
+- the tag doesn't exist yet.
+
+It then shows its plan and asks for confirmation. If its check fails afterwards, it restores the files. With `--dry-run` it shows the plan and changes nothing.
+
+Before the tag, a maintainer also makes sure that a full [hardware run](/drivelink_v2/handbook/testing/hil/) of this commit has passed. This is a step for a person. The script doesn't check it.
+
+### After the tag
+
+The tag starts every job, without prepared images or saved compiler results. The step that publishes waits for the native, host, firmware and package jobs. It then checks that:
+
+- the tag and the file `VERSION` say the same;
+- all three firmware files and all 30 Ubuntu and ROS packages are there;
+- each of them carries the plain version, with no commit mark.
+
+Only then does it create the GitHub release, with a file of checksums. The next step signs the [apt repository](/drivelink_v2/handbook/testing/packaging/), builds this site for the release and adds it to the release as a zip file for reading offline. The site and the repository are published together at the end.
+
+### Between releases
+
+This site is rebuilt whenever its sources change on the main branch, so it describes the current code and says so at the top. The `apt` repository beside it isn't touched. It changes only with a release.
+
+## Configuration
+
+The option `--validate` of the release script selects how much is tested locally before the tag. By default this is only the check of generated files and versions, because CI tests everything after the tag anyway.
+
+A build environment that has no git information can pass the full version in the variable `DRIVELINK_VERSION_FULL`. Without both, a build calls itself by the plain number.
+
+## Limits and failures
+
+| Situation | What happens |
+| --- | --- |
+| A job that the release waits for fails | Nothing is published. The tag stays, without a release. |
+| A package is missing or has the wrong version | The same |
+| Signing or building the site fails | The GitHub release exists already. The website and the `apt` repository stay as they were. |
+| The tag was made without the script | The number in `VERSION` still has to match, or nothing is published |
+
+Not all jobs hold up a release. The search for copied code, the check of internal links and the tests of the bench tools run for the tag as well, but the release doesn't wait for them. They have already run on the main branch.
+
+## Decisions
+
+- [handbook/D-6](/drivelink_v2/handbook/decisions/#handbook-D-6): the site follows the main branch, and each release keeps its own copy.
+- [handbook/D-39](/drivelink_v2/handbook/decisions/#handbook-D-39): the zip file for reading offline.
+
+## Related pages
+
+- [Packaging](/drivelink_v2/handbook/testing/packaging/): what is published
+- [Automatic checks](/drivelink_v2/handbook/testing/ci/): the jobs
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/): how a board takes a new version
+- In the Guide: [Downloads](/drivelink_v2/downloads/)

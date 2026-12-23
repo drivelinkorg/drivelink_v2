@@ -1,0 +1,136 @@
+---
+title: Test fixture
+description: The small board that measures another board's outputs, plays an encoder and presses its reset button, and how it proves that it measures correctly.
+kind: subsystem
+sources:
+  - fixture/README.md
+  - fixture/docs/protocol.md
+  - fixture/common
+  - fixture/src
+  - fixture/pio
+  - host/test/bench/fixture.py
+  - host/test/hil/test_fixture.py
+  - host/test/hil/test_h723_fixture.py
+  - docs/bench.md
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Incomplete from '../../../../components/Incomplete.astro';
+
+A board can't check its own outputs. If its clock is wrong, its measurement is wrong by the same amount. The test fixture is a second, independent board that watches the first one: a Raspberry Pi Pico 2 with an RP2350 chip and firmware of its own.
+
+It measures PWM, direction and servo signals, generates encoder signals and can pull the reset line of a board. The [bench runner](/drivelink_v2/handbook/testing/hil/) controls it over USB.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: What the fixture is connected to
+  accDescr: A computer talks to the fixture over USB. The fixture has three parts. The capture part reads the outputs of the board under test. The generator sends encoder signals to it. The reset part can only pull the board's reset line low. A guard inside the fixture decides which pin may do what.
+  suite[Test suite on a computer] <-->|USB| guard
+  subgraph fixture [Fixture]
+    guard[Commands and pin rules] --> capture[Capture]
+    guard --> generator[Encoder generator]
+    guard --> reset[Reset lines]
+  end
+  board[Board under test] -->|PWM, direction, servo| capture
+  generator -->|channels A and B| board
+  reset -->|pull low or release| board
+```
+
+The fixture shares no code with the devices it tests. A mistake in DriveLink's own PWM or encoder code can't hide itself by being on both sides.
+
+## How it works
+
+### Measuring
+
+The RP2350 has small state machines beside its processor that can watch pins at a fixed pace. The fixture uses them to record every edge on up to four signals of a board. It takes a sample every 33.3 ns.
+
+For most tests the edges themselves aren't needed. The fixture computes a summary while it records: number of edges, shortest and longest period, duty. A test that needs the exact order of events, such as the time from DISARM to the last pulse, asks for the single edges as well.
+
+If an edge might have been lost, the result says so and the test doesn't use it.
+
+### Playing the encoder
+
+The generator sends the two channels of an encoder, forward or backward, either without end or for an exact number of edges. The test then compares this number with what the device counted. It can add short false pulses, which test the glitch filter of the board.
+
+If the generator can't keep up, it stops the signal and reports it. A signal with a gap would look like a counting error of the device.
+
+### Resetting a board
+
+A reset line may only ever be pulled low or released. The fixture never puts a voltage on it. The line behaves like a reset button, and it can't work against another circuit that also uses the line.
+
+### Proving itself
+
+One test in every fixture suite asks the fixture to test itself. It sends known signals from its own outputs to its own inputs and compares:
+
+| Signal | Allowed difference |
+| --- | --- |
+| Four PWM signals from 50 Hz to 100 kHz | 0.5 % of the period, 1 % of the duty |
+| Two encoder signals, forward and backward | 1 % of the speed, 15° of the 90° between the channels |
+
+This proves the way from pin to result. It can't prove the clock, because both sides of the test use the same one. The fixture's clock is therefore also compared with the computer's clock and with the clock of the board under test.
+
+### What the tests cover
+
+| Subject | What is checked |
+| --- | --- |
+| PWM and servo | Frequency, duty and pulse width over their range |
+| Reversal | The PWM output is low for a full period before the direction signal changes |
+| DISARM | The outputs stop within 10 ms |
+| Watchdog | The outputs stop by themselves when commands stop, 98 to 115 ms after the last one with a 100 ms limit |
+| Encoder | Exact counts, a counter that passes its end, reversed direction, false pulses |
+| Clocks | The board's timing against the fixture's, for at least a minute |
+| ESP32-S3 | After a stall on purpose and a reset, the board starts again with the same firmware, disarmed |
+| STM32H723 | Two outputs that share a timer don't disturb each other |
+
+## Configuration
+
+The fixture has no settings. Which of its pins is connected to which signal is fixed in its firmware. The bench's [inventory](/drivelink_v2/handbook/testing/hil/) records which of them are wired, and to what.
+
+## Limits and failures
+
+| Limit | Value |
+| --- | --- |
+| Signals recorded at once | 4 for each board |
+| Time between samples | 33.3 ns |
+| Shortest pulse it can see | Longer than 66.7 ns |
+| Longest recording | 70 s |
+| Encoder signal | 1 to 1,000,000 edges per second |
+| False pulses | 20 to 50,000 ns |
+
+| Situation | What happens |
+| --- | --- |
+| The USB cable is pulled, or the program on the computer ends | The fixture stops its signals and releases every pin |
+| A test asks for a pin it may not drive | The fixture refuses. The rules are in its firmware, not only in the tests. |
+| The fixture fails its own test | That test fails, and the run with it. The other measurements of the run prove nothing. |
+| The fixture's firmware is older or newer than the test program expects | The program refuses to work with it |
+
+The last row follows from the project's rule for all its protocols: both sides are built from the same version, and there is no compatibility with older ones. The fixture's protocol has its own version number, separate from the [device protocol](/drivelink_v2/handbook/communication/wire-layers/).
+
+<Aside type="note" title="Not a debugger">
+  The Pico could also be used to load and debug firmware on an STM32. This fixture is never used that way, so that a bench doesn't lose its measuring device in the middle of a problem.
+</Aside>
+
+<Incomplete>
+  **Works today**
+
+  - Recording, encoder signals, false pulses and reset lines, for an ESP32-S3 and an STM32H723.
+  - The fixture's own test, and the comparison of clocks.
+
+  **Not yet**
+
+  - A simulated motor that answers the PWM output with encoder signals.
+  - A simulated IMU and a simulated serial device. Pins are reserved for them, and the firmware refuses to use these pins.
+  - Watching or disturbing the link between a main board and an [aux controller](/drivelink_v2/handbook/platforms/aux-controller/).
+</Incomplete>
+
+## Decisions
+
+- [multi_controller/D-39](/drivelink_v2/handbook/decisions/#multi_controller-D-39): the fixture is never used as a debugger.
+
+## Related pages
+
+- [Hardware in the loop](/drivelink_v2/handbook/testing/hil/): the runner that uses the fixture
+- [Test layers](/drivelink_v2/handbook/testing/test-layers/)
+- [Pins and units](/drivelink_v2/handbook/platforms/pins/): the outputs and counters it measures

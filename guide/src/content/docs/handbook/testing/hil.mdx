@@ -1,0 +1,182 @@
+---
+title: Hardware in the loop
+description: How a program tests DriveLink firmware on a real board, from locking the bench to putting the board back as it was.
+kind: subsystem
+sources:
+  - tools/hil.py
+  - tools/bench_fw.py
+  - host/test/hil
+  - host/test/bench
+  - firmware/test/uart_comm
+  - docs/bench.md
+  - docs/development.md
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Incomplete from '../../../../components/Incomplete.astro';
+
+Some mistakes only show on the real chip. "Hardware in the loop" (HIL) means that a program finds them without a person at the bench. The runner, `tools/hil.py`, builds the firmware, writes it to a board, runs a suite of tests and restores the board. A second board, the [test fixture](/drivelink_v2/handbook/testing/fixture/), measures what comes out of the pins and sends encoder signals back.
+
+The runner knows two boards: the ESP32-S3 and the STM32H723. One run tests one board. Motor power stays off during all of it.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The parts of a bench run
+  accDescr: The runner on a computer builds the images, writes them to the board under test and starts the test suite. The suite talks to the board through the command line program, as a user would. It also controls the fixture, which measures the board's outputs, sends encoder signals and can reset the board.
+  subgraph pc [Computer]
+    runner[Runner] --> suite[Test suite]
+    suite --> cli[drivelink-cli]
+  end
+  runner -->|writes firmware| board[Board under test]
+  cli <-->|DriveLink protocol| board
+  suite <-->|fixture protocol| fixture[Test fixture]
+  board -->|PWM, servo signals| fixture
+  fixture -->|encoder signals, reset| board
+```
+
+The suite uses the same command line program as a user. It sees the board only through the protocol, so it tests the path a host really takes. The same suite also runs against the [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) in CI.
+
+## How it works
+
+### The inventory
+
+Each bench describes itself in one file, the **inventory**. It says which boards exist and how to recognize them, which pins are connected to what, and whether a motor or driver supply is present. The runner trusts nothing else. A pin that isn't declared as unconnected counts as connected. The file belongs to the bench and isn't part of the repository.
+
+### One run
+
+```mermaid
+sequenceDiagram
+  accTitle: A bench run from start to end
+  accDescr: The runner locks the board, reads the inventory, checks that the right board is connected and disarmed, and keeps a copy of its configuration. It builds the firmware and writes a recovery record. For each image it writes the firmware, checks it and runs the tests. At the end it restores the normal firmware and the configuration, checks both and deletes the recovery record.
+  participant R as Runner
+  participant D as Disk
+  participant B as Board
+  R->>D: Take the board's lock, read the inventory
+  R->>B: Right board? Disarmed? Nothing unsaved?
+  R->>B: Read the configuration
+  R->>R: Build the firmware images
+  R->>D: Write the recovery record
+  loop Each image
+    R->>B: Write the firmware, check what runs
+    R->>B: Run the tests
+  end
+  R->>B: Restore normal firmware and configuration
+  R->>B: Check both, and that it is disarmed
+  R->>D: Delete the recovery record, write the report
+```
+
+The **lock** keeps two runs away from the same board. The fixture has a lock of its own, because both boards share it.
+
+The **recovery record** holds what the runner needs to put the board back. If a run dies halfway or can't restore the board, the record stays, and every later run refuses to start until `hil.py recover` has repaired the board. A half-finished run can't be mistaken for a clean start.
+
+### Images
+
+A test can need more than the released firmware:
+
+| Image | Contents |
+| --- | --- |
+| Normal | The firmware as released |
+| Bench | On the ESP32-S3: the same, with extra commands that crash or stall a task on purpose |
+| UART test app | On the ESP32-S3: a small program that tests the UART layer alone |
+| Generic | On the ESP32-S3: the normal firmware as the image that runs on any module |
+| Recovery images | On the STM32H723: a second version to update to, and two that fail while starting |
+
+Only the normal image stays on a board. On the ESP32-S3, the final check includes that the extra commands of the bench image are refused.
+
+### Suites
+
+A suite selects tests by the image they need.
+
+| Suite | Runs |
+| --- | --- |
+| `bare` | Everything that works with normal firmware on a bare board |
+| `bare-bench` | On the ESP32-S3: the same, and the crash and stall tests |
+| `fixture` | The tests in which the fixture measures or drives a signal |
+| `recovery` | On the STM32H723: `bare`, and resets in the middle of an update, through the fixture |
+| `nightly` | Everything above except `recovery`. On the ESP32-S3 also the UART test app, and the normal tests again on the generic image. |
+| `nightly-recovery` | On the STM32H723: `fixture` and `recovery` in one run |
+
+`hil.py affected` picks a suite for a change, the way CI does it for its [checks](/drivelink_v2/handbook/testing/ci/). If the change can't affect a board, nothing runs.
+
+One group of tests deserves a mention. It asks the device for every module type it has, and then tests each of them the same way: default values, limits, refused values, saving, a restart and removal. A new module type is tested without new test code, because the device [describes itself](/drivelink_v2/handbook/overview/at-a-glance/).
+
+### Results
+
+| Result | Meaning |
+| --- | --- |
+| Pass | The test passed at once |
+| Pass after rerun | The test failed, then passed alone. The report keeps both results. |
+| Fail | The test failed twice |
+| Deferred | The bench lacks something the test needs. The report says what. |
+| Pending | A person has to look at something before there is a verdict |
+| Error | The run itself went wrong |
+
+A test that can't run is never left out silently. Each run leaves a report, the logs and every command it sent.
+
+## Configuration
+
+The inventory describes the bench. The options of a run choose the board, the suite and single tests. Nothing on the device itself is configured for these tests, and what a test changes is restored.
+
+## Limits and failures
+
+### When the runner may drive a pin
+
+A test that drives an output could damage something that is connected to it. The runner may drive pins without asking only if all of this is true:
+
+- it holds the board's lock;
+- the connected board is the one in the inventory, clean and disarmed;
+- the inventory says that the bench is unloaded, with the motor and the driver supply off;
+- the inventory declares every pin the test drives as unconnected.
+
+Everything else needs a person's approval for that run. This includes tests started without the runner, tests on wired pins and resets by hand. A wired set-up has to pass a test of its own before other tests may use it. Powered tests exist, but only a person at a terminal can start them. The runner never does.
+
+### What can go wrong
+
+| Situation | What happens |
+| --- | --- |
+| The board isn't the expected one, or isn't clean | The run stops before it changes anything |
+| Another run uses the board | The run stops and says who holds the lock |
+| A test fails | The run goes on. The failed test is repeated once, alone. |
+| The board can't be restored | The run ends with an error, and the recovery record blocks the next one |
+| A task has 1,024 bytes of free stack or less | The stack test fails |
+| A task's free stack shrinks by more than 256 bytes against the recorded value | The stack test fails |
+
+A passing run says nothing about a motor. Tracking, torque and heat need the [checks by hand](/drivelink_v2/handbook/testing/test-layers/).
+
+<Incomplete>
+  **Works today**
+
+  - Runs on the ESP32-S3 and the STM32H723 from start to end, with recovery.
+  - Measured tests of PWM, servo, encoder, DISARM and the watchdog with the fixture.
+  - Reruns, reports and the choice of tests for a change.
+
+  **Not yet**
+
+  - Tests with an [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) connected to a main board. The suite exists but has no tests.
+  - A simulated motor: encoder signals that react to the PWM output.
+  - A simulated IMU.
+</Incomplete>
+
+### Before a release
+
+A release needs a full `nightly` run that passed on exactly the commit to be released, from a clean copy of the repository and on both ESP32-S3 images. `hil.py release-check` reads the reports and says whether such a run exists. A person runs this command. No workflow enforces it.
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| How the runner writes firmware | Over the serial port, with the chip's own loader | As a [firmware update](/drivelink_v2/handbook/firmware/firmware-updates/), with the chip's USB loader as the fallback |
+| Images | Normal, bench, UART test app, generic | Normal, and the recovery images |
+| Tests that measure pins with the fixture | Part of the fixture and nightly suites once the wires have passed their own test | A person confirms the pins for each run. Without that, they are deferred. |
+| Resets through the fixture | One reset, only after a test has stalled the board on purpose | Part of the recovery tests |
+
+If an ESP32-S3 stops answering for a reason the runner doesn't know, the runner doesn't reset it. An unexpected loss of contact never counts as permission.
+
+## Related pages
+
+- [Test fixture](/drivelink_v2/handbook/testing/fixture/)
+- [Test layers](/drivelink_v2/handbook/testing/test-layers/)
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/): the firmware images and what differs between them
+- [Versions and releases](/drivelink_v2/handbook/testing/releases/)
