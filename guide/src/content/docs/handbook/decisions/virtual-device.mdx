@@ -12,7 +12,12 @@ sources:
 
 **Status:** accepted. [imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23) replaced [imu_i2c/D-6](/drivelink_v2/handbook/decisions/#imu_i2c-D-6).
 
-**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), with [multi_controller/D-54](/drivelink_v2/handbook/decisions/#multi_controller-D-54) and [imu_i2c/D-5](/drivelink_v2/handbook/decisions/#imu_i2c-D-5), [D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23), [D-39](/drivelink_v2/handbook/decisions/#imu_i2c-D-39) and [D-40](/drivelink_v2/handbook/decisions/#imu_i2c-D-40).
+**Summarises:** the 
+
+- [How DriveLink stays safe](/drivelink_v2/handbook/safety/safety-model/)
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [USB as a host link](/drivelink_v2/handbook/decisions/usb-host-link/)
+, with [multi_controller/D-54](/drivelink_v2/handbook/decisions/#multi_controller-D-54) and [imu_i2c/D-5](/drivelink_v2/handbook/decisions/#imu_i2c-D-5), [D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23), [D-39](/drivelink_v2/handbook/decisions/#imu_i2c-D-39) and [D-40](/drivelink_v2/handbook/decisions/#imu_i2c-D-40).
 
 ## Context
 
@@ -44,5 +49,5 @@ Tests can disturb it on purpose: unplug a sensor, hold a bus, make a save fail.
 ## Related pages
 
 - [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/)
-- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
+- [Using the virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/)
 - [Platforms, targets and boards](/drivelink_v2/handbook/decisions/layers-and-targets/)
