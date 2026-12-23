@@ -92,6 +92,8 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 
 ## P3 — Aux link and aux controllers
 
+**Plan:** [phase-p3.md](phase-p3.md).
+
 **Scope:**
 - PIN_DRIVE in `protocol/`, `mod_aux_link` and `aux_controller/common/`, with
   the session rules of design §6, including `UpdateDriver`'s steps and the

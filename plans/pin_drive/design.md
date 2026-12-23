@@ -183,7 +183,7 @@ aux stores nothing across sessions.
    finds the link down instead of a refused request in a running session.
 
 - **An entry** names a link role or a channel pin, and a fixed level, never
-  `auto`. P3's plan fixes the exact bytes with the user.
+  `auto`. The bytes are in [phase-p3.md](phase-p3.md#pin_drive).
 - **UNSUPPORTED is tolerated for this request only**, in the normal session and
   in an update. The link goes on at the default levels, and a new latched
   `link.aux` warning that doesn't block ARM says so (D-23).
@@ -212,7 +212,7 @@ aux stores nothing across sessions.
 | A level rated below the real SPI clock | Allowed; the host warns (D-17) |
 | A level changed while armed | Refused, `LockedWhileArmed`, as today |
 | A level that breaks the aux link | `LinkDown`, which blocks ARM, until the setting changes. No automatic fallback (D-18) |
-| An aux app or bootloader without PIN_DRIVE | Default levels and the warning of D-23. An app from before P1 has another board table hash and stops at `BoardMismatch` first |
+| An aux app or bootloader without PIN_DRIVE, or one that refuses the list | Default levels and the warning of D-23 (D-29). An app from before P3 has another board table hash and stops at `BoardMismatch` first, so this is mostly an older bootloader |
 
 With `LinkDown` the main still answers the host, so the setting can always be
 changed back. No safety rule changes.

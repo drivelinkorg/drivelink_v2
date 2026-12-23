@@ -16,7 +16,7 @@ and importance ratings (1–10) of the agent workflow.
 |---|---|---|---|---|---|---|
 | P0 | Design, decisions, roadmap and status |  | 2 | 7 | merged | [#362](https://github.com/drivelinkorg/drivelink_v2/pull/362) |
 | P1 | Levels, `auto` and the generator | P0 | 4 | 8 | merged | [#380](https://github.com/drivelinkorg/drivelink_v2/pull/380) |
-| P2 | Main controllers | P1 | 6 | 8 | in progress | |
-| P3 | Aux link and aux controllers | P2 | 7 | 9 | planned | |
+| P2 | Main controllers | P1 | 6 | 8 | merged | [#381](https://github.com/drivelinkorg/drivelink_v2/pull/381) |
+| P3 | Aux link and aux controllers | P2 | 7 | 9 | in progress | |
 | P4 | Host library and GUI | P3 | 4 | 5 | planned | |
 | P5 | Bench | P1, P2, P3, P4 | 5 | 8 | planned | |
