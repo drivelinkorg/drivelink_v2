@@ -1,0 +1,49 @@
+---
+title: Board capabilities as shared data
+description: Why pins and peripherals are described in one library that the firmware and the host both use.
+kind: decision
+sources:
+  - hwcaps/README.md
+  - hwcaps/defs
+  - tools/hwcaps
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [multi_controller/D-17](/drivelink_v2/handbook/decisions/#multi_controller-D-17), [D-21](/drivelink_v2/handbook/decisions/#multi_controller-D-21), [D-26](/drivelink_v2/handbook/decisions/#multi_controller-D-26), [D-27](/drivelink_v2/handbook/decisions/#multi_controller-D-27), [D-40](/drivelink_v2/handbook/decisions/#multi_controller-D-40), [D-41](/drivelink_v2/handbook/decisions/#multi_controller-D-41) and [D-82](/drivelink_v2/handbook/decisions/#multi_controller-D-82).
+
+## Context
+
+With one board, the rules for pins were a few constants in the core: a 64-bit number with one bit for each allowed pin. That doesn't fit an STM32. Its pins have a port and a number, and each reaches only certain channels of certain timers.
+
+The device must refuse a layout that can't work, and the host should be able to tell before it sends one. That takes the same rules on both sides.
+
+## Decision
+
+One library, `hwcaps`, holds the tables of all chips and boards and the check that uses them. The core, the host tools, the virtual device and the aux controllers use the same code and data.
+
+- **Chips.** The STM32 tables are generated from the pin data that ST publishes. The ESP32-S3 table is written by hand.
+- **Boards.** Each board is a YAML file: its chip, the pins that are taken, its link, its flash, its LED and its factory layout.
+- **On the host.** The tables are built into the host tools, so planning needs no device.
+
+A checksum of the board's table tells both sides whether they have the same one.
+
+## Alternatives considered
+
+- **Put the check in the protocol library.** This was the recommendation. The choice was a library of its own ([multi_controller/D-17](/drivelink_v2/handbook/decisions/#multi_controller-D-17)). The row doesn't say why.
+- **Plan against a virtual device that plays the board.** This was the recommendation for work without hardware. The choice was to ship the tables with the host ([multi_controller/D-27](/drivelink_v2/handbook/decisions/#multi_controller-D-27)). The row gives no reason.
+- **Let the device send its tables.** See [The device describes itself](/drivelink_v2/handbook/decisions/self-describing-device/).
+
+## Consequences
+
+- The host and the device give the same answer for the same layout, because they run the same check.
+- A new board is mostly a new data file. The pin tables in the documentation are generated from it as well.
+- An aux controller is described like a main board, so the host can plan its pins too.
+- A changed table means a new checksum. Until the host tools are updated as well, they can use the device but won't plan for it.
+
+## Related pages
+
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Pins and units are explicit](/drivelink_v2/handbook/decisions/explicit-pins-and-units/)
+- [Planning on the host](/drivelink_v2/handbook/decisions/host-planner/)

@@ -1,0 +1,49 @@
+---
+title: USB as a host link
+description: Why the STM32H723 talks to its host over its own USB port, and how the link was divided to allow it.
+kind: decision
+sources:
+  - firmware/components/link/README.md
+  - firmware/platforms/stm32/usb/README.md
+  - firmware/targets/stm32h723/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. The USB identity is an interim one.
+
+**Summarises:** [multi_controller/D-2](/drivelink_v2/handbook/decisions/#multi_controller-D-2), [D-32](/drivelink_v2/handbook/decisions/#multi_controller-D-32), [D-35](/drivelink_v2/handbook/decisions/#multi_controller-D-35), [D-52](/drivelink_v2/handbook/decisions/#multi_controller-D-52), [D-61](/drivelink_v2/handbook/decisions/#multi_controller-D-61), [D-75](/drivelink_v2/handbook/decisions/#multi_controller-D-75), [D-79](/drivelink_v2/handbook/decisions/#multi_controller-D-79) and [D-105](/drivelink_v2/handbook/decisions/#multi_controller-D-105).
+
+## Context
+
+The ESP32-S3 board reaches the host over a UART and a USB-to-serial converter that is soldered on it. On the STM32H723 board the USB socket leads straight to the chip. To the host a USB device can look like a serial port, a class called **CDC**. But the device sees more than bytes: it notices when the cable is pulled or the computer goes to sleep.
+
+## Decision
+
+The STM32H723 uses USB CDC as its host link. The link code was divided to allow it:
+
+- The **link layer** finds frames, answers requests and limits what is sent. It is shared and owns the tasks that send and receive.
+- A **transport** below it moves bytes. There is one for the UART of each platform and one for USB.
+
+The protocol above is the same on every transport. USB is handled by [TinyUSB](https://github.com/hathach/tinyusb), an open-source library under the MIT licence.
+
+## Alternatives considered
+
+- **UART first, USB later.** This was the recommendation. The choice was the opposite order ([multi_controller/D-2](/drivelink_v2/handbook/decisions/#multi_controller-D-2)). The row doesn't give the reason. The UART followed later as a second option for the board.
+- **Other links, such as Ethernet, CAN or Wi-Fi.** They are outside the goals ([multi_controller/D-61](/drivelink_v2/handbook/decisions/#multi_controller-D-61)).
+- **Another maker's USB identity.** Ruled out ([multi_controller/D-75](/drivelink_v2/handbook/decisions/#multi_controller-D-75)). Every USB device needs a pair of numbers that belongs to its maker. DriveLink uses a pair that pid.codes, a registry for open projects, reserves for private development.
+
+For the USB library the row names no other candidate.
+
+## Consequences
+
+- One cable from the board to the computer is enough, without a converter.
+- The device can react to a lost connection at once. This led to a [safety rule of its own](/drivelink_v2/handbook/decisions/usb-loss-disarms/).
+- The identity for private development may not be used in a product. The build therefore refuses to make a release package for the STM32H723 until the project has numbers of its own ([multi_controller/D-105](/drivelink_v2/handbook/decisions/#multi_controller-D-105)).
+- Others may use the same pair of numbers for their own experiments. On Linux, the rule that gives the board a stable port name therefore also compares its text names.
+
+## Related pages
+
+- [The layers of the wire](/drivelink_v2/handbook/communication/wire-layers/)
+- [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)
+- [Packaging](/drivelink_v2/handbook/testing/packaging/)
+- [Link changes run as a trial](/drivelink_v2/handbook/decisions/link-trial/)

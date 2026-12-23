@@ -1,0 +1,49 @@
+---
+title: No compatibility between protocol versions
+description: Why the host and the device must speak the same protocol version, and what happens to saved data when a format changes.
+kind: decision
+sources:
+  - docs/protocol/core.md
+  - protocol/README.md
+  - docs/decisions/multi_controller.md
+  - plans/imu_i2c/decisions.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [multi_controller/D-15](/drivelink_v2/handbook/decisions/#multi_controller-D-15), [D-66](/drivelink_v2/handbook/decisions/#multi_controller-D-66), [D-69](/drivelink_v2/handbook/decisions/#multi_controller-D-69) and [D-115](/drivelink_v2/handbook/decisions/#multi_controller-D-115), with [imu_i2c/D-30](/drivelink_v2/handbook/decisions/#imu_i2c-D-30) and [D-33](/drivelink_v2/handbook/decisions/#imu_i2c-D-33).
+
+## Context
+
+The firmware, the host programs and the description of the protocol are in one repository and are released together. The protocol has changed often: the core protocol alone is at version 15. For each change someone has to decide whether the other side must still understand the old form.
+
+## Decision
+
+A device and a host work together only if their protocol versions are equal. Otherwise the host stops with an error that names the version it needs. Nothing translates between versions.
+
+Each protocol has its own version: the core protocol, the diagnostics, the time messages, the agent protocol and the aux link. A change of the bytes of one raises only that one. The firmware, the host and the specification change together.
+
+A changed definition doesn't count as a changed protocol. If a module gets a new setting, the messages look the same and only their content differs. The [descriptor hash](/drivelink_v2/handbook/communication/self-description/) shows the difference.
+
+## Alternatives considered
+
+The record states the rule without a reason for it, and gives no general alternative. It has these choices for single changes:
+
+- **Fill in old saved layouts when they are loaded.** When units became explicit, saved layouts lacked them. A reviewer recommended adding them at load time. The choice was to start from the factory layout, as after earlier changes of the format, and not to write interim code that a later step replaces ([multi_controller/D-69](/drivelink_v2/handbook/decisions/#multi_controller-D-69)).
+- **Raise the version for each step of a large change.** The change for several microcontrollers touched many messages. They were changed together and raised each version once.
+- **Raise a version when a definition changes.** This was considered for the renamed IMU type and rejected, for the protocol version and for the version of the repository ([imu_i2c/D-30](/drivelink_v2/handbook/decisions/#imu_i2c-D-30)).
+
+One exception is recorded: version 13 of the core protocol was extended without a new number, because no release had used it yet ([multi_controller/D-115](/drivelink_v2/handbook/decisions/#multi_controller-D-115)).
+
+## Consequences
+
+- There is one form of each message to write, test and read about.
+- The host software and the firmware have to be updated together. The host may refuse a device that worked before the update.
+- The protocol can be corrected freely.
+- After an update that changes how the layout is stored, a device can come back with its factory layout. [Export the configuration](/drivelink_v2/handbook/configuration/validation/) first.
+
+## Related pages
+
+- [The layers of the wire](/drivelink_v2/handbook/communication/wire-layers/)
+- [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/)
+- [One version for the repository](/drivelink_v2/handbook/decisions/one-version/)
