@@ -269,18 +269,18 @@ TEST_CASE("link.aux: the link pins' settings, and DriveNotApplied while the aux 
         REQUIRE(f.tickUntil(LinkState::Cyclic));
         CHECK(level() == DriveLevel::Medium);
 
-        REQUIRE(f.set(kLink, role.id, static_cast<uint32_t>(DriveLevel::VeryHigh)).ok());
-        REQUIRE(f.tickUntil(LinkState::Cyclic));
-        f.tick();
+        const auto change = [&](DriveLevel setting) {
+            REQUIRE(f.set(kLink, role.id, static_cast<uint32_t>(setting)).ok());
+            REQUIRE(f.tickUntil(LinkState::Cyclic));
+            f.tick();
+        };
+        change(DriveLevel::VeryHigh);
         CHECK(active(codes::kDriveNotApplied));
         CHECK(level() == DriveLevel::Medium);
         REQUIRE(f.armNow().ok()); // a warning
         f.c.disarm();
         f.tick();
-
-        REQUIRE(f.set(kLink, role.id, static_cast<uint32_t>(DriveLevel::High)).ok());
-        REQUIRE(f.tickUntil(LinkState::Cyclic));
-        f.tick();
+        change(DriveLevel::High);
         CHECK_FALSE(active(codes::kDriveNotApplied));
         CHECK(level() == DriveLevel::High);
     }

@@ -124,7 +124,9 @@ Targets — ESP32-S3, STM32H723, vdev.
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `pwm_pin` | 0x0001 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | The aux's PWM output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO. |
+| `pwm_pin.drive` | 0x0008 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `dir_pin` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | The aux's direction pin; high for negative duty (before invert). 255 is unset. |
+| `dir_pin.drive` | 0x0009 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `invert` | 0x0003 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Reverse the motor's direction. |
 | `duty_limit` | 0x0004 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Hard cap on the duty magnitude, applied after the controller. |
 | `pwm_freq_hz` | 0x0005 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | PWM frequency on the aux. Its timer may round it. |
@@ -155,6 +157,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `pwm_pin` | 0x0001 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | The aux's servo output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO. |
+| `pwm_pin.drive` | 0x0011 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `pwm_freq_hz` | 0x0002 | u16 | boot | Hz | 50 to 333 | 50 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Pulse refresh frequency on the aux. |
 | `min_pulse_us` | 0x0003 | u16 | runtime | us | 300 to 2700 | 1000 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Calibrated minimum pulse width. |
 | `max_pulse_us` | 0x0004 | u16 | runtime | us | 300 to 2700 | 2000 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Calibrated maximum pulse width. |
@@ -179,7 +182,9 @@ Targets — ESP32-S3, STM32H723, vdev.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `node` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Reference target `link`. |
 | `pwm_pin` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `pwm_pin.drive` | 0x000D | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `dir_pin` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `dir_pin.drive` | 0x000E | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `pin_a` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
 | `pin_b` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
 | `pwm_freq_hz` | 0x0006 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
@@ -328,6 +333,9 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `nrst` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/link.aux.yaml) | The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional. |
 | `nrst.drive` | 0x0005 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `timeout_ms` | 0x0004 | u16 | runtime | ms | 0 to 1000 | 0 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed. |
+| `miso.drive` | 0x0006 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport. |
+| `sda.drive` | 0x0007 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport. |
+| `scl.drive` | 0x0008 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport. |
 
 ### `actuator.mock`
 

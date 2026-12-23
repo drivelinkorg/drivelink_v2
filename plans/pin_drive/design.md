@@ -187,8 +187,8 @@ aux stores nothing across sessions.
 - **UNSUPPORTED is tolerated for this request only**, in the normal session and
   in an update. The link goes on at the default levels, and a new latched
   `link.aux` warning that doesn't block ARM says so (D-23).
-- **The bootloader** accepts link roles and refuses channel pins. It has
-  about 2.4 KB of its 32 KB left. The order is HELLO, PIN_DRIVE,
+- **The bootloader** accepts link roles and refuses channel pins. P3
+  leaves about 1.0 KB of its 32 KB free (1,076 bytes in `boot_i2c`). The order is HELLO, PIN_DRIVE,
   UPDATE_STATUS, with PIN_DRIVE once per session, not on each repeated HELLO.
 - **PIN_DRIVE never ends the bootloader's reset window.** `LinkSlave` handles it
   itself, not the program handler, where any request but UPDATE_STATUS keeps
