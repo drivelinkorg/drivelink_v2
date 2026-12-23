@@ -5594,18 +5594,49 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 54
+    tokens: 53
     places:
-      - {file: host/agent/src/agent.cpp, lines: [19, 33]}
-      - {file: host/gui/backend/connection.cpp, lines: [10, 22]}
+      - {file: host/agent/src/agent.cpp, lines: [19, 29]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 23]}
     keys:
-      - {key: "61778a1dcfda006a", places: [0, 1]}
+      - {key: "fdbfb310a3e1ad0c", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 56
+    places:
+      - {file: host/agent/src/agent.cpp, lines: [19, 31]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [11, 24]}
+    keys:
+      - {key: "0b952c933d019e69", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 61
+    places:
+      - {file: host/agent/src/agent.cpp, lines: [20, 35]}
+      - {file: host/gui/backend/connection.cpp, lines: [9, 22]}
+      - {file: host/gui/backend/remote_model.cpp, lines: [4, 17]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [4, 17]}
+    keys:
+      - {key: "462a7d3f54aca996", places: [0, 1]}
+      - {key: "5a631a05d3aa4359", places: [0, 3]}
+      - {key: "8c1d053904ab41d6", places: [0, 2]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: host/agent/src/agent.cpp, lines: [21, 34]}
+      - {file: host/gui/style/style.cpp, lines: [3, 15]}
+    keys:
+      - {key: "82ca6c9efc64b593", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/agent/src/agent.cpp, lines: [86, 90]}
+      - {file: host/agent/src/agent.cpp, lines: [93, 97]}
       - {file: host/libdrivelink/src/time.cpp, lines: [9, 12]}
     keys:
       - {key: "caabf410edaa9a2b", places: [0, 1]}
@@ -5614,8 +5645,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/agent/src/agent.cpp, lines: [145, 149]}
-      - {file: host/agent/src/agent.cpp, lines: [146, 150]}
+      - {file: host/agent/src/agent.cpp, lines: [159, 163]}
+      - {file: host/agent/src/agent.cpp, lines: [160, 164]}
     keys:
       - {key: "465d052303e7b74f", places: [0, 1]}
     category: coincidental
@@ -5623,7 +5654,7 @@ groups:
   - kind: renamed
     tokens: 103
     places:
-      - {file: host/agent/src/agent.cpp, lines: [277, 287]}
+      - {file: host/agent/src/agent.cpp, lines: [307, 317]}
       - {file: host/vdev/src/main.cpp, lines: [1184, 1198]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
@@ -5632,21 +5663,12 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/agent/src/agent.cpp, lines: [522, 531]}
-      - {file: host/agent/src/agent.cpp, lines: [531, 539]}
+      - {file: host/agent/src/agent.cpp, lines: [567, 576]}
+      - {file: host/agent/src/agent.cpp, lines: [576, 584]}
     keys:
       - {key: "e2d2224d03e6532e", places: [0, 1]}
     category: coincidental
     reason: "Two route cases, each with its own lease check, refusal detail and forward call; the refusal is already shared in refuse()."
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [943, 949]}
-      - {file: host/agent/src/agent.cpp, lines: [1217, 1223]}
-    keys:
-      - {key: "6d7a9cfdb7f63795", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "Both send a CLEAR for each Dirty slot not already being cleared, but the lease end's CLEARs count towards the handoff and check the link and the lease serial (host/agent/CLAUDE.md, lease and teardown rules); a shared loop would put those rules behind a callback."
   - kind: renamed
     tokens: 62
     places:
@@ -5733,21 +5755,10 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 69
-    places:
-      - {file: host/agent/test/agent_integration.py, lines: [1781, 1791]}
-      - {file: host/test/bench/__init__.py, lines: [6, 12]}
-      - {file: host/test/bench/__init__.py, lines: [8, 15]}
-    keys:
-      - {key: "65afc06bcf2fdd77", places: [0, 2]}
-      - {key: "7ba6a63c82ea8e2e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 61
     places:
-      - {file: host/agent/test/test_config.cpp, lines: [537, 541]}
-      - {file: host/agent/test/test_config.cpp, lines: [550, 554]}
+      - {file: host/agent/test/test_config.cpp, lines: [546, 550]}
+      - {file: host/agent/test/test_config.cpp, lines: [559, 563]}
     keys:
       - {key: "46aa6dd4a0dfcd19", places: [0, 1]}
     category: test-arrange
@@ -6080,23 +6091,23 @@ groups:
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 68
-    places:
-      - {file: host/gui/backend/connection.cpp, lines: [9, 26]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [4, 18]}
-    keys:
-      - {key: "0c1735080f4e3a8a", places: [0, 1]}
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [10, 21]}
-      - {file: host/gui/style/style.cpp, lines: [3, 15]}
+      - {file: host/gui/backend/connection.cpp, lines: [11, 22]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [6, 17]}
     keys:
-      - {key: "51493b9cf401ec6e", places: [0, 1]}
+      - {key: "4d7fb484d4f14512", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 58
+    places:
+      - {file: host/gui/backend/connection.cpp, lines: [11, 26]}
+      - {file: host/gui/backend/remote_model.cpp, lines: [6, 18]}
+    keys:
+      - {key: "bc07a695ef3b002d", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 62
     places:
@@ -6612,17 +6623,6 @@ groups:
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 54
-    places:
-      - {file: host/gui/backend/remote_model.cpp, lines: [4, 15]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [4, 15]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [12, 24]}
-    keys:
-      - {key: "88901e046cc6b1d1", places: [0, 1]}
-      - {key: "c41f884f9cc2f89f", places: [0, 2]}
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 53
     places:
       - {file: host/gui/backend/tune_model.cpp, lines: [6, 16]}
@@ -7095,7 +7095,7 @@ groups:
     tokens: 62
     places:
       - {file: host/gui/tests/test_remote.cpp, lines: [108, 113]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [930, 933]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [932, 935]}
     keys:
       - {key: "cee98aaa46e5fc7d", places: [0, 1]}
     category: test-arrange
@@ -7130,8 +7130,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_remote.cpp, lines: [575, 579]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [673, 677]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [577, 581]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [675, 679]}
     keys:
       - {key: "79553c41915cb150", places: [0, 1]}
     category: test-arrange
@@ -7445,15 +7445,6 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 54
-    places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [11, 22]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 23]}
-    keys:
-      - {key: "b56c329442d88a23", places: [0, 1]}
-    category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
-  - kind: renamed
     tokens: 51
     places:
       - {file: host/libdrivelink/src/session.cpp, lines: [12, 26]}
@@ -7461,7 +7452,7 @@ groups:
     keys:
       - {key: "6f2911cc02587007", places: [0, 1]}
     category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: exact
     tokens: 53
     places:
@@ -8477,7 +8468,7 @@ groups:
       - {file: host/test/ros_command_check.py, lines: [1038, 1046]}
       - {file: host/test/ros_state_check.py, lines: [641, 649]}
     keys:
-      - {key: "49524d1c7b007bdd", places: [0, 1]}
+      - {key: "f9fb6d31feacfe48", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact

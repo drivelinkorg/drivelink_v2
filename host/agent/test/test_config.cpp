@@ -364,47 +364,55 @@ TEST_CASE("config: device required keys")
     CHECK(refusesJson(deviceJson(R"({"alias":"a"})"), "endpoint"));
 }
 
+// parseConfig, then the token file it names (no flag replaces it).
+static AgentConfig withToken(std::string_view json, const std::string &base_dir)
+{
+    AgentConfig c = parseConfig(json, base_dir);
+    loadToken(c);
+    return c;
+}
+
 TEST_CASE("config: token_file in the config file")
 {
     TempDir tmp;
     tmp.write("agent.token", "file-token-123\n");
-    const auto c = parseConfig(R"({"token_file": "agent.token"})", tmp.path.string());
+    const auto c = withToken(R"({"token_file": "agent.token"})", tmp.path.string());
     CHECK(c.token == "file-token-123");
 
     SUBCASE("relative to base_dir including subfolders")
     {
         tmp.write("sub/t.txt", "nested-token-1");
-        CHECK(parseConfig(R"({"token_file": "sub/t.txt"})", tmp.path.string()).token == "nested-token-1");
+        CHECK(withToken(R"({"token_file": "sub/t.txt"})", tmp.path.string()).token == "nested-token-1");
     }
     SUBCASE("an absolute path is used as is")
     {
         const auto abs = tmp.write("abs.token", "absolute-token-1");
         const std::string json = "{\"token_file\": \"" + abs.generic_string() + "\"}";
-        CHECK(parseConfig(json, "/nonexistent").token == "absolute-token-1");
+        CHECK(withToken(json, "/nonexistent").token == "absolute-token-1");
     }
     SUBCASE("only the first line, trailing CR, LF and spaces stripped")
     {
         tmp.write("crlf.token", "crlf-token-12 \r\nsecond line\r\n");
-        CHECK(parseConfig(R"({"token_file": "crlf.token"})", tmp.path.string()).token == "crlf-token-12");
+        CHECK(withToken(R"({"token_file": "crlf.token"})", tmp.path.string()).token == "crlf-token-12");
         tmp.write("nonl.token", "no-newline-tok");
-        CHECK(parseConfig(R"({"token_file": "nonl.token"})", tmp.path.string()).token == "no-newline-tok");
+        CHECK(withToken(R"({"token_file": "nonl.token"})", tmp.path.string()).token == "no-newline-tok");
         tmp.write("spaces.token", "spaced-token-1   \n");
-        CHECK(parseConfig(R"({"token_file": "spaces.token"})", tmp.path.string()).token == "spaced-token-1");
+        CHECK(withToken(R"({"token_file": "spaces.token"})", tmp.path.string()).token == "spaced-token-1");
     }
     SUBCASE("a missing file is refused")
     {
-        CHECK(refuses([&] { parseConfig(R"({"token_file": "nope"})", tmp.path.string()); }, "token_file"));
+        CHECK(refuses([&] { withToken(R"({"token_file": "nope"})", tmp.path.string()); }, "token_file"));
     }
     SUBCASE("an empty or invalid token file is refused")
     {
         tmp.write("empty.token", "");
-        CHECK(refuses([&] { parseConfig(R"({"token_file": "empty.token"})", tmp.path.string()); }, "token_file"));
+        CHECK(refuses([&] { withToken(R"({"token_file": "empty.token"})", tmp.path.string()); }, "token_file"));
         tmp.write("short.token", "short\n");
-        CHECK(refuses([&] { parseConfig(R"({"token_file": "short.token"})", tmp.path.string()); }, "token_file"));
+        CHECK(refuses([&] { withToken(R"({"token_file": "short.token"})", tmp.path.string()); }, "token_file"));
         tmp.write("inner.token", "has a space inside\n");
-        CHECK(refuses([&] { parseConfig(R"({"token_file": "inner.token"})", tmp.path.string()); }, "token_file"));
+        CHECK(refuses([&] { withToken(R"({"token_file": "inner.token"})", tmp.path.string()); }, "token_file"));
         tmp.write("blank1.token", "\nreal-token-123\n");
-        CHECK(refuses([&] { parseConfig(R"({"token_file": "blank1.token"})", tmp.path.string()); }, "token_file"));
+        CHECK(refuses([&] { withToken(R"({"token_file": "blank1.token"})", tmp.path.string()); }, "token_file"));
     }
     SUBCASE("token and token_file are mutually exclusive")
     {
@@ -421,7 +429,8 @@ TEST_CASE("config: loadConfig resolves token_file against the file's directory")
     tmp.write("agent.token", "dir-token-1234\n");
     const auto cfg = tmp.write("conf/agent.json", R"({"token_file": "../agent.token", "port": 99,
         "devices": [{"alias": "a", "endpoint": "serial:///dev/x"}]})");
-    const auto c = loadConfig(cfg.string());
+    auto c = loadConfig(cfg.string());
+    loadToken(c);
     CHECK(c.token == "dir-token-1234");
     CHECK(c.port == 99);
     CHECK_NOTHROW(validate(c));
@@ -618,9 +627,25 @@ TEST_CASE("command line: --token-file reads a file and overrides the token")
     // A flag overrides a token_file from the config file.
     tmp.write("cfg.token", "from-config-file");
     AgentConfig f = parseConfig(R"({"token_file": "cfg.token"})", tmp.path.string());
-    CHECK(f.token == "from-config-file");
     run({"--token", "from-the-flag"}, f);
+    loadToken(f);
     CHECK(f.token == "from-the-flag");
+
+    // Also one that is missing or invalid: it is never read (issue 126, finding 5).
+    for (const char *json : {R"({"token_file": "gone.token"})", R"({"token_file": "short.token"})"})
+    {
+        tmp.write("short.token", "short");
+        AgentConfig g = parseConfig(json, tmp.path.string());
+        run({"--token-file", tf.string()}, g);
+        CHECK_NOTHROW(loadToken(g));
+        CHECK(g.token == "flag-file-token");
+        AgentConfig h = parseConfig(json, tmp.path.string());
+        run({"--token", "from-the-flag"}, h);
+        CHECK_NOTHROW(loadToken(h));
+        CHECK(h.token == "from-the-flag");
+        AgentConfig none = parseConfig(json, tmp.path.string());
+        CHECK(refuses([&] { loadToken(none); }, "token_file"));
+    }
 
     // A missing or bad file is refused.
     AgentConfig m;

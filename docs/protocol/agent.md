@@ -91,7 +91,9 @@ client_kind u8`.
 - `core_version` is the core protocol version the client speaks.
 - `token` is 1..128 bytes, compared in constant time with the agent's token.
 - `device` is empty (lobby), a device alias, or a device ID as 2–32 lowercase hex
-  digits (the GET_INFO id). An alias never looks like a device id.
+  digits (the GET_INFO id). An alias never looks like a device id. An ID names
+  the one online port whose device has it; the port a moved device left keeps
+  its ID while offline, and is chosen only when no online port has it.
 - `client_name` is 0..32 bytes chosen by the client (for example
   `drivelink-cli`), shown to other clients in ClientList and as the lease
   holder's name.
@@ -109,6 +111,7 @@ The agent checks, in this order, and answers the first failure:
 | The token matches | `InvalidArgument/BadToken` | empty |
 | The agent has room for another client (64) | `NoMemory/Capacity` | empty |
 | The device names a configured alias or a known device id | `NotFound/UnknownDevice` | empty |
+| No two online ports have the device id named (use an alias then) | `InvalidArgument/DuplicateRef` | empty |
 | That device is online | `Busy/DeviceOffline` | empty |
 | That device has fewer than 16 connections | `NoMemory/Capacity` | empty |
 
@@ -170,9 +173,9 @@ lease".
     that end and is then granted.
   - A Take while another client's Take is already waiting is answered
     `Busy/None`.
-  - A handoff takes up to about three of the agent's request timeouts (DISARM,
-    a repeated DISARM, the CLEARs; 9 s by default) when the device does not
-    answer; libdrivelink waits 15 s.
+  - A handoff takes up to about four of the agent's request timeouts (DISARM,
+    a repeated DISARM, the CLEARs, a DISARM repeated during them; 12 s by
+    default) when the device does not answer; libdrivelink waits 15 s.
   - A client that gave up waiting may still be granted the lease later (the
     Lease event says so); closing the connection ends it.
 - **LeaseRelease (4)** gives the lease up: Ok at once, then the agent disarms
@@ -267,7 +270,8 @@ agent's system clock when it recorded the entry.
 - **An ARM in flight** when a lease ends is followed, once it completes, by
   another DISARM, and the CLEARs wait for it. Whenever the status stream shows
   the device armed while nobody holds the lease, the agent sends DISARM again
-  (one at a time).
+  (one at a time). A Take waiting for a handoff is granted only once that
+  DISARM has completed too.
 - A Take when nobody holds the lease sends no DISARM. The lease survives a
   device Boot (the device is disarmed and has lost its groups); it ends when
   the device goes offline, because every connection is closed.
@@ -290,6 +294,10 @@ When the device does not answer, the client gets no reply either and its own
 timeout applies; a mutation stays uncertain, as on a direct link. When the
 agent's queue toward the device is full, a request is answered `Busy/None` (a
 diag query: result Busy) without reaching the device.
+
+The agent logs its counts of dropped frames, by cause and only when there are
+any: a client's when its connection closes, a device's when it goes offline or
+the agent stops.
 
 Frames from the device:
 
@@ -366,6 +374,9 @@ Group ids are device resources; the agent gives each client its own view.
 - When the link fails, the device goes offline: its connections get a Closing
   event (DeviceOffline) and are closed; the lobby shows it offline. History
   records Online and Offline.
+- When the agent shuts down it closes every connection (Closing, Shutdown) and
+  sends DISARM to every online device at once, so a device that does not answer
+  delays neither the others nor the Closing events. It waits at most 10 s.
 
 ## Discovery
 

@@ -21,6 +21,7 @@ shutdown ordering and the emergency path.
 | Device opening, request forwarding and connection shutdown | [Agent runtime](src/agent.cpp) |
 | Access policy, virtual slots and LIST synthesis | [Group routing](src/groups.cpp) |
 | Lease transitions | [Lease state machine](src/lease.cpp) |
+| The device a Hello names, by alias or ID | [Device lookup](src/lookup.cpp) |
 | Recent device events and arm state | [History](src/history.cpp) |
 | Local serial enumeration and network discovery | [Port discovery](src/ports.cpp), [mDNS responder](src/mdns.cpp) |
 | Installed service, device rules and package lifecycle | [Deployment files](deploy/) |
@@ -40,8 +41,12 @@ drivelink-agent --token-file ./agent-token --device test=tcp://127.0.0.1:8765
   the [CLI](../cli/README.md#through-an-agent)'s device list to confirm a device
   is online.
 - Logs go to stderr.
-- SIGINT or SIGTERM closes client sessions and requests DISARM on online devices
-  before exit.
+- SIGINT or SIGTERM closes client sessions and sends DISARM to every online
+  device at once. The agent exits when they have answered, or after 10 s
+  whatever the request timeout is; a refused or unanswered DISARM is logged. A
+  device still opening gets the same 10 s, then its open is cancelled (a
+  `tcp://` endpoint that does not accept the connection can hold the exit for
+  its request timeout).
 
 ## Configuration
 
@@ -51,7 +56,8 @@ validation and precedence. The user-facing list is the
 [configuration reference](https://drivelinkorg.github.io/drivelink_v2/reference/agent/).
 
 - **Token.** A relative `token_file` resolves from the configuration file's
-  directory and uses its first line.
+  directory and uses its first line. It is read only when neither `--token` nor
+  `--token-file` replaces it, so a flag also recovers from a missing file.
 - **Devices.** An empty list supports lobby queries. The agent rejects a
   configured list that cannot fit one ListDevices response.
 - **Baud.** Serial devices default to `"baud": "auto"` (also emitted by

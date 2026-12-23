@@ -69,7 +69,8 @@ class Lease
 // DISARM; every ARM in flight and the extra DISARM each needs once its
 // sender no longer holds the lease (and any DISARM the agent sends because the
 // status shows the device armed with nobody holding it); then the CLEARs of
-// the old holder's command groups. Pure counters; the agent sends the frames.
+// the old holder's command groups. An extra DISARM sent during the CLEARs
+// holds the grant too. Pure counters; the agent sends the frames.
 class LeaseEnd
 {
   public:
@@ -80,17 +81,20 @@ class LeaseEnd
     void redisarmSent() { ++m_redisarms; }
     void redisarmDone() { if (m_redisarms) { --m_redisarms; } }
     unsigned arms() const { return m_arms; }
+    // No ARM and no extra DISARM is in flight.
+    bool stopped() const { return !m_arms && !m_redisarms; }
 
     // A lease end begins: its DISARM was sent.
     void start() { m_ending = true; m_disarm = true; m_clearing = false; m_clears = 0; }
     bool ending() const { return m_ending; }
     void disarmDone() { m_disarm = false; }
     // Send the CLEARs now: the end's DISARM, every ARM and every extra DISARM completed.
-    bool readyToClear() const { return m_ending && !m_clearing && !m_disarm && !m_arms && !m_redisarms; }
+    bool readyToClear() const { return m_ending && !m_clearing && !m_disarm && stopped(); }
     void clearsStarted(unsigned n) { m_clearing = true; m_clears = n; }
     void clearDone() { if (m_clears) { --m_clears; } }
-    // Grant (or free) the lease now: every CLEAR completed.
-    bool readyToFinish() const { return m_ending && m_clearing && !m_clears; }
+    // Grant (or free) the lease now: every CLEAR completed, and every extra
+    // DISARM sent since they started.
+    bool readyToFinish() const { return m_ending && m_clearing && !m_clears && stopped(); }
     void finished() { m_ending = false; m_disarm = false; m_clearing = false; m_clears = 0; }
     void reset() { *this = LeaseEnd{}; }
 

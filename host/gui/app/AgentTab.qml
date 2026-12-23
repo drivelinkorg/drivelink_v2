@@ -46,6 +46,7 @@ Column {
         case "version": return qsTr("Version mismatch")
         case "token": return qsTr("The agent refused the token")
         case "unknownDevice": return qsTr("The agent does not know this device")
+        case "ambiguousDevice": return qsTr("Several devices have this ID")
         case "offline": return qsTr("Device is offline")
         case "capacity": return qsTr("The agent has no free client slot")
         default: return qsTr("Could not connect to the agent")
