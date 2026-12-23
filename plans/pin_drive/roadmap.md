@@ -150,11 +150,13 @@ against 32 KB. No bench runs (D-19). It merges before the next release (D-11).
 
 ## P4 — Host library and GUI
 
+**Plan:** [phase-p4.md](phase-p4.md).
+
 **Scope:** design §8: the library's levels and `auto`'s choice for a pin, the
 GUI's drive beside its pin on the settings and Aux pages, the rating warning,
 and their tests.
 
-**Size:** about 700 to 1100 lines.
+**Size:** about 1100 to 1500 lines.
 
 **Depends on:** P3.
 
