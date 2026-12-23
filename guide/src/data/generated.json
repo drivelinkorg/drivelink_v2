@@ -186,7 +186,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0xF4917724",
+    "descriptorHash": "0x25D44E7D",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -196,7 +196,7 @@
         "name": "core_command",
         "class": "command",
         "direction": "host to ESP",
-        "description": "Core command (family, op). Not used until F3."
+        "description": "Core command (family, op)."
       },
       {
         "value": 2,
@@ -284,7 +284,7 @@
         "name": "core_event",
         "class": "event",
         "direction": "ESP to host",
-        "description": "Core events: capture done, test signal done, layout applied, OTA state, arm state change."
+        "description": "Core events: capture done, test signal done."
       },
       {
         "value": 240,
@@ -903,7 +903,7 @@
         "retired": false,
         "arg0": "stage (1 registry, 2 loop task, 3 retired, 4 boot - Core::boot refused, which is a programming error in main)",
         "arg1": "for stage 1, the index of the rejected module type; for stage 2, the loop id; else unused",
-        "description": "Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out; legacy managers keep running. esp_err gives the loop task error."
+        "description": "Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out. esp_err gives the loop task error."
       },
       {
         "source": "core",

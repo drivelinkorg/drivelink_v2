@@ -540,7 +540,7 @@ ConnectionConfig parseConnection(const Params &hardware_params)
         else if (name == "device")
         {
             if (value.empty())
-                failParam(name, value, "expected a device alias or 12-hex device id");
+                failParam(name, value, "expected a device alias or a device id in hex");
             config.device = value;
         }
         else if (name == "take_lease")
@@ -580,7 +580,7 @@ ConnectionConfig parseConnection(const Params &hardware_params)
         }
     }
     if (config.device.empty())
-        throw MappingError("hardware parameter 'device' is required (a device alias or 12-hex device id)");
+        throw MappingError("hardware parameter 'device' is required (a device alias or a device id in hex)");
     return config;
 }
 

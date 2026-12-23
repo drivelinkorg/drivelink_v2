@@ -34,7 +34,7 @@ struct Reply
     uint64_t generation=0;
 };
 // Connect to a device through drivelink-agent (docs/protocol/agent.md).
-// The device is an alias or a 12-hex device id; empty opens a lobby.
+// The device is an alias or a device id in hex; empty opens a lobby.
 // kind is the client's AgentClientKind (Other 0, Gui 1, Cli 2, Ros 3), shown
 // to other clients with its name.
 struct AgentHello

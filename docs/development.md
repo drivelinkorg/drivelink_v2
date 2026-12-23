@@ -737,7 +737,8 @@ cells.
   on unchanged inputs are reused, so the `--only` runs cost nothing again.
   `quick` is a fixed set, not the pre-push step.
 
-`gen` always runs in CI; `native` too, unless the change is only docs or guide.
+A change only in `plans/` or the skills selects just `docs`. Otherwise `gen`
+always runs in CI, and `native` too, unless the change is only docs or guide.
 `dup` runs for any change to code jscpd scans; a new copy fails it
 ([duplication gate](#duplication-gate-toolsduppy)).
 

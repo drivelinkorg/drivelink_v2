@@ -60,7 +60,7 @@ design system and the screens, and
 | Save and Revert | While `nvs_dirty` is set, the status bar shows an Unsaved badge followed by small Save and Revert buttons: one click from any screen, disabled with a tooltip while armed |
 | Banners | Page-wide banners (safe mode, pending reboot, ROS driving, first boot) sit full width under the status bar, on every screen they apply to |
 | Faults panel | A right-side drawer that opens from the status bar on every screen and leaves the page visible |
-| Link lost | A modal over the dimmed, frozen page: the device stopped answering, the retry count, Retry now and Disconnect. The StateChip shows Offline |
+| Link lost | A modal over the dimmed, frozen page: the device stopped answering, the reason, Retry and Disconnect. The app doesn't retry by itself. The StateChip shows Offline |
 | Reboot notice | An unexpected reset while connected shows a modal: reset reason, instances, safe-mode count, that the reboot disarmed, whether the model was reloaded, and that unsaved (live-only) changes were lost. A toast says the model was reloaded |
 | Command group | The GUI sets up its own command groups at connect and sends keepalives, so `ARM` is never refused for "no command group" |
 
@@ -231,7 +231,7 @@ The states each area must cover.
 
 | Area | States |
 |---|---|
-| Connection | no ports found, port busy or open failed, connecting, loading the model (`GET_INFO` → version check → types → items → codes → instances → params, with progress), connected, link lost → reconnecting (auto retry), protocol mismatch (refused, host and device versions shown), descriptor hash changed (model reloaded), device rebooted (Boot event: reset reason, instances ok and failed, safe mode) |
+| Connection | no ports found, port busy or open failed, connecting, loading the model (`GET_INFO` → version check → types → items → codes → instances → params, with progress), connected, link lost (Retry or Disconnect), reconnecting after a reboot the user asked for (automatic), protocol mismatch (refused, host and device versions shown), descriptor hash changed (model reloaded), device rebooted (Boot event: reset reason, instances ok and failed, safe mode) |
 | Arm | Disarmed (with the last disarm reason: explicit, watchdog, lease lost, reboot), arming (request in flight), Armed, `ARM` refused with reasons (fault latched, `blocks_arm` code active, layout invalid, pending reboot, instance failed, safe mode, no command group), Fault (latched, with the code), `ACK_FAULT` refused (a `disarms` code is still active) |
 | Device flags | `pending_reboot`, `nvs_dirty`, `layout_invalid`, `safe_mode`, `testgen_running`, capture state, config not loaded from NVS (defaults), no layout yet (zero instances, first boot), CPU load per core, loop overruns rising |
 | Faults (diag) | active, cleared, history, severity, kind (record, latched, counter with its count), `blocks_arm` and `disarms` badges, per instance or device-wide, name and description from the device, from the agent's history (remote) |
