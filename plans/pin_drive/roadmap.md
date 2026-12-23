@@ -48,6 +48,8 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 
 ## P2 — Main controllers
 
+**Plan:** [phase-p2.md](phase-p2.md).
+
 **Scope:**
 - The `drive` settings of `bus.spi`, `bus.i2c`, `actuator.pwm_dir`,
   `actuator.servo_pwm` and `link.aux` `nrst`.

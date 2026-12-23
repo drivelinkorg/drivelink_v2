@@ -226,7 +226,7 @@ CHECKS = [
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
                  inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'aux_controller/runtime',
-                         'protocol', *AUX_MOTOR_INPUTS, *AUX_SEAM_INPUTS,
+                         'protocol', 'hwcaps', *AUX_MOTOR_INPUTS, *AUX_SEAM_INPUTS,
                          'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
                          'firmware/platforms/esp_idf/module_seams', 'firmware/platforms/esp_idf/module_adapters_idf',
                          'firmware/platforms/esp_idf/motor_hal', 'firmware/platforms/esp_idf/rotary_encoder_hal',
