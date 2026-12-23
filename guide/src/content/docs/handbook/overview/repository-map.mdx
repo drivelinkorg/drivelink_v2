@@ -48,7 +48,7 @@ An arrow points from a part to what it is built on. The virtual device sits in t
 | `protocol/` | The frame format, the messages and, in `protocol/defs/`, the definitions of every module type |
 | `hwcaps/` | The [pins and peripherals](/drivelink_v2/handbook/platforms/pins/) of each supported chip and board |
 | `host/` | `libdrivelink`, the programs that use it and the virtual device, one folder each |
-| `fixture/` | Firmware for the RP2350 board that tests devices on the bench. It shares no code with the device |
+| `fixture/` | Firmware for the RP2350 [board that tests devices](/drivelink_v2/handbook/testing/fixture/) on the bench. It shares no code with the device |
 | `vendor/` | [Code from other projects](/drivelink_v2/handbook/platforms/vendor-libraries/), copied unchanged |
 
 ## Around the code
@@ -58,15 +58,15 @@ An arrow points from a part to what it is built on. The virtual device sits in t
 | `docs/` | Specifications and references for developers, starting at `docs/README.md` |
 | `guide/` | This site: the Guide and the handbook |
 | `plans/` | Work in progress, and the hardware checks that are still open |
-| `tools/` | Set-up, code generators, checks and packaging, mostly Python scripts |
-| `packaging/` | The signed package repository for Ubuntu |
+| `tools/` | [Set-up](/drivelink_v2/handbook/testing/development-tools/), code generators, checks and packaging, mostly Python scripts |
+| `packaging/` | The signed [package repository](/drivelink_v2/handbook/testing/packaging/) for Ubuntu |
 | `cmake/` | The version number, for every CMake build |
 | `.github/` | The automatic checks and releases |
 | `.claude/`, `.agents/` | Instructions for AI coding agents |
 
 ## Tests
 
-Tests sit near the code they test:
+Tests sit near the code they test. [Test layers](/drivelink_v2/handbook/testing/test-layers/) explains what each kind can find.
 
 - `firmware/test/` compiles the core, the modules' logic and the `protocol` library for a PC and tests them there.
 - `aux_controller/test/` does the same for the aux controller.
