@@ -3834,10 +3834,14 @@ groups:
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [13, 25]}
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [26, 37]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [37, 48]}
+      - {file: host/vdev/src/main.cpp, lines: [34, 45]}
+      - {file: host/vdev/src/main.cpp, lines: [36, 47]}
     keys:
+      - {key: "145f2f88eb49a1b0", places: [3, 9]}
       - {key: "1c4cf2b094dee82c", places: [0, 3]}
       - {key: "2798d014398c4851", places: [0, 4]}
       - {key: "2ef7f98c95ee4773", places: [0, 5]}
+      - {key: "701c359b62e3f453", places: [0, 10]}
       - {key: "7b89dfdc5900699d", places: [0, 2]}
       - {key: "916785c179aea992", places: [0, 8]}
       - {key: "b2abe48e60c2b804", places: [0, 1]}
@@ -5590,15 +5594,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [18, 29]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [11, 23]}
-    keys:
-      - {key: "f86ae9215fbb7c25", places: [0, 1]}
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 54
     places:
       - {file: host/agent/src/agent.cpp, lines: [19, 33]}
@@ -6621,10 +6616,12 @@ groups:
     places:
       - {file: host/gui/backend/remote_model.cpp, lines: [4, 15]}
       - {file: host/gui/backend/tune_session.cpp, lines: [4, 15]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [12, 24]}
     keys:
       - {key: "88901e046cc6b1d1", places: [0, 1]}
+      - {key: "c41f884f9cc2f89f", places: [0, 2]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 53
     places:
@@ -7439,19 +7436,37 @@ groups:
     category: disproportionate-cost
     reason: "Both start an async load under load_mutex with the same generation capture; the loads differ, and the code follows libdrivelink's threading rules (host/libdrivelink/CLAUDE.md), so the shared prologue stays where it is read."
   - kind: renamed
-    tokens: 57
+    tokens: 62
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [10, 21]}
-      - {file: host/vdev/src/main.cpp, lines: [32, 42]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [10, 22]}
+      - {file: host/vdev/src/main.cpp, lines: [32, 43]}
     keys:
-      - {key: "b8b507202cb6aaa4", places: [0, 1]}
+      - {key: "0c10229a851184ac", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 54
+    places:
+      - {file: host/libdrivelink/src/session.cpp, lines: [11, 22]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 23]}
+    keys:
+      - {key: "b56c329442d88a23", places: [0, 1]}
+    category: coincidental
+    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+  - kind: renamed
+    tokens: 51
+    places:
+      - {file: host/libdrivelink/src/session.cpp, lines: [12, 26]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [18, 31]}
+    keys:
+      - {key: "6f2911cc02587007", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: exact
     tokens: 53
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [140, 144]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [472, 475]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [154, 158]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [486, 489]}
     keys:
       - {key: "4afb64d706460da0", places: [0, 1]}
     category: disproportionate-cost
@@ -7459,8 +7474,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [386, 390]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [395, 399]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [400, 404]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [409, 413]}
     keys:
       - {key: "272b58219f6c8067", places: [0, 1]}
     category: coincidental
@@ -7468,8 +7483,8 @@ groups:
   - kind: renamed
     tokens: 87
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [1137, 1141]}
       - {file: host/libdrivelink/src/session.cpp, lines: [1154, 1158]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [1171, 1175]}
     keys:
       - {key: "42493241440c53a4", places: [0, 1]}
     category: disproportionate-cost
@@ -7546,15 +7561,6 @@ groups:
       - {key: "fa9ccdb118935517", places: [0, 1]}
     category: coincidental
     reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 27]}
-      - {file: host/vdev/src/main.cpp, lines: [33, 47]}
-    keys:
-      - {key: "ca564a57d374d21c", places: [0, 1]}
-    category: coincidental
-    reason: "Standard-library #include lists of a test harness and the vdev program; each file includes what it uses."
   - kind: renamed
     tokens: 126
     places:
@@ -7876,7 +7882,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1419, 1426]}
+      - {file: host/test/aux_hil_bench.py, lines: [1420, 1427]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
