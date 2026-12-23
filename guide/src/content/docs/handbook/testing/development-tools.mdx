@@ -1,0 +1,124 @@
+---
+title: Development tools
+description: The scripts in the tools folder, what each group of them is for, and how they find the compilers on a computer.
+kind: overview
+sources:
+  - tools
+  - docs/setup.md
+  - docs/development.md
+  - .vscode/tasks.json
+---
+
+DriveLink needs several compilers, the Qt library, the tools of three chip makers and a website builder. Nobody should have to remember how each of them is started. The folder `tools/` therefore contains one Python script for each kind of work. The scripts find the right compiler, set up its environment and run it the same way on every computer.
+
+```mermaid
+flowchart TB
+  accTitle: The groups of tools and the work they belong to
+  accDescr: Setting up a computer comes first. Everyday work uses the start commands, the generators and the checks. From there, a change goes to the bench tools, which use real boards, or to the packaging and release tools. All of them ask one shared part where the compilers are.
+  setup[Set up a computer] --> daily[Build and run]
+  daily --> generate[Generate files]
+  generate --> check[Check a change]
+  check --> bench[Use a board]
+  check --> deliver[Package and release]
+  daily -.-> find[(Where the compilers are)]
+  check -.-> find
+  bench -.-> find
+  deliver -.-> find
+```
+
+## Set up a computer
+
+DriveLink is developed on Windows, usually with a Linux system inside it (WSL), or on Linux. macOS isn't supported.
+
+| Script | Purpose |
+| --- | --- |
+| `setup_windows.py`, `setup_linux.sh` | Install compilers and libraries in the versions the project uses |
+| `doctor.py` | Checks this computer. For each missing tool, it prints the command that installs it. |
+
+`doctor.py` is also the first thing to run when something can't be found.
+
+### How a compiler is found
+
+Many tools can be in different places, or present in several versions. All scripts use the same search, in this order:
+
+1. a path given on the command line;
+2. an environment variable;
+3. a settings file in the working copy;
+4. a settings file for the whole computer;
+5. the usual places.
+
+`doctor.py` shows which of these gave the answer.
+
+## Build and run
+
+| Script | Purpose |
+| --- | --- |
+| `dev.py` | Short commands for daily work: build the ESP32-S3 firmware, build and test the host programs, start the virtual device, the desktop app or this site |
+| `devenv.py` | Runs any single command with the environment of one compiler |
+
+For example, this starts the desktop app together with a [virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/):
+
+```sh
+python tools/dev.py gui --vdev
+```
+
+And this runs a build tool directly, with the ESP32-S3 environment:
+
+```sh
+python tools/devenv.py s3 -- idf.py -C firmware/targets/esp32s3 build
+```
+
+The tasks for the editor VS Code call the same scripts.
+
+## Generate files
+
+Some facts are needed in many places: in the firmware, in the host programs, in the documentation. They are written down once, and a script makes the rest.
+
+| Written by hand | Script | Result |
+| --- | --- | --- |
+| Message and module definitions | `gen/gen.py` | Code for firmware and host, and protocol tables |
+| Descriptions of chips and boards | `hwcaps/gen.py` | Pin tables as code and as documentation |
+| Build settings and platform limits | `handbook/reference.py` | The settings and platform tables of this handbook |
+| Decision logs | `decisions.py` | The decision index |
+
+Generated files are part of the repository, so a build doesn't need the generators. They are never edited by hand. A check runs every generator again and fails if a file differs. The [repository map](/drivelink_v2/handbook/overview/repository-map/) shows where these files are.
+
+## Check a change
+
+| Script | Purpose |
+| --- | --- |
+| `validate.py` | Runs the [checks](/drivelink_v2/handbook/testing/ci/), the same ones as CI |
+| `dup.py` | Finds [copied code](/drivelink_v2/handbook/testing/duplication/) |
+| `agent_docs.py` | Checks the links and decision IDs in the project's internal documentation |
+| `vendor.py` | Compares [third-party code](/drivelink_v2/handbook/platforms/vendor-libraries/) in the repository with its recorded checksums |
+| `guide.py` | Builds and checks this site |
+
+`validate.py` never writes to a board. It is safe to run while one is connected.
+
+## Use a board
+
+These scripts change or stop a real board, so they are separate from the checks.
+
+| Script | Purpose |
+| --- | --- |
+| `bench_fw.py` | Builds firmware and writes it to a board. It identifies the board first. |
+| `hil.py` | Runs the [hardware tests](/drivelink_v2/handbook/testing/hil/) |
+| `jtag.py` | Looks into a running ESP32-S3: the tasks, their stacks, a variable. Also translates a [crash record](/drivelink_v2/handbook/safety/diagnostics/) into lines of source code, without a board. |
+| `wsl_serial.py` | Lends a serial adapter from Windows to its Linux system and takes it back |
+
+A debugger stops both processor cores while it looks, and the control and safety code stops with them. Before using `jtag.py`, cut the motor power or disarm the device.
+
+## Package and release
+
+| Script | Purpose |
+| --- | --- |
+| `package_fw.py`, `package_h723.py`, `package_win.py`, `package_linux.py`, `package_ros.py` | Build one kind of [package](/drivelink_v2/handbook/testing/packaging/) |
+| `apt_repo.py` | Builds, signs and checks the package repository |
+| `version.py` | Prints the version of the working copy |
+| `release.py` | Starts a [release](/drivelink_v2/handbook/testing/releases/) |
+
+## Where to go next
+
+- [Automatic checks](/drivelink_v2/handbook/testing/ci/): what `validate.py` runs, and when.
+- [Repository map](/drivelink_v2/handbook/overview/repository-map/): the folders these scripts work on.
+- In the Guide: [Virtual device](/drivelink_v2/reference/vdev/): the options of the virtual device.

@@ -12,17 +12,7 @@ sources:
 
 **Status:** accepted. The RP2350 took the place of an STM32H723 that was planned as a fixture for later tests.
 
-**Summarises:** the 
-
-- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
-- [Planning on the host](/drivelink_v2/handbook/decisions/host-planner/)
-- [Outputs that share a timer](/drivelink_v2/handbook/decisions/shared-timers/)
-, which have no numbers, and the 
-
-- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
-- [Planning on the host](/drivelink_v2/handbook/decisions/host-planner/)
-- [Outputs that share a timer](/drivelink_v2/handbook/decisions/shared-timers/)
-, with [multi_controller/D-0c](/drivelink_v2/handbook/decisions/#multi_controller-D-0c), [D-53](/drivelink_v2/handbook/decisions/#multi_controller-D-53), [D-155](/drivelink_v2/handbook/decisions/#multi_controller-D-155) and [D-160](/drivelink_v2/handbook/decisions/#multi_controller-D-160).
+**Summarises:** the [HIL decisions](https://github.com/drivelinkorg/drivelink_v2/blob/187b1e5ab68cb6cbe2b5e3d6806dc5d21f83029a/plans/hil_automation/decisions.md), which have no numbers, and the [HIL design](https://github.com/drivelinkorg/drivelink_v2/blob/187b1e5ab68cb6cbe2b5e3d6806dc5d21f83029a/plans/hil_automation/design.md), with [multi_controller/D-0c](/drivelink_v2/handbook/decisions/#multi_controller-D-0c), [D-53](/drivelink_v2/handbook/decisions/#multi_controller-D-53), [D-155](/drivelink_v2/handbook/decisions/#multi_controller-D-155) and [D-160](/drivelink_v2/handbook/decisions/#multi_controller-D-160).
 
 ## Context
 
@@ -37,7 +27,7 @@ A third microcontroller, an RP2350 on a Raspberry Pi Pico 2, is the **fixture**.
 - **The fixture closes the loop.** The board under test isn't wired to itself.
 - **Time comes from devices**, not from the clock of the computer.
 - **One test, two targets.** Tests can run against the virtual device too.
-- **Runs start at night or by hand** and never by themselves for a proposed change.
+- **A proposed change never starts a run by itself.** Runs are meant for every night and for changes that a maintainer picks. Today a person starts them, because no workflow does it yet.
 - **No motor power** during automatic runs. The tests drive only pins that the bench's description lists.
 
 Each main board and the fixture have a lock, so runs on different boards can go on at the same time.
@@ -57,6 +47,8 @@ Each main board and the fixture have a lock, so runs on different boards can go 
 
 ## Related pages
 
+- [Hardware in the loop](/drivelink_v2/handbook/testing/hil/)
+- [Test fixture](/drivelink_v2/handbook/testing/fixture/)
 - [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/)
 - [The core as a virtual device](/drivelink_v2/handbook/decisions/virtual-device/)
 - [Safety model](/drivelink_v2/handbook/safety/safety-model/)

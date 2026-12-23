@@ -29,7 +29,7 @@ The safety rule now says how it can be met: with separate registers, as on the E
 
 ## Alternatives considered
 
-- **A timer for each motor.** The timer's force bits would then belong to one motor alone. The user asked for a better option ([multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67)).
+- **A timer for each motor.** The timer's force bits would then belong to one motor alone. This was turned down in favour of the shared timer ([multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67)).
 - **Use a larger switch.** The main output switch covers a whole timer, and the register for the pin's mode covers 16 pins. Neither belongs to one output, so neither can be a force ([multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67)).
 
 ## Consequences
