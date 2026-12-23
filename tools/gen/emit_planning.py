@@ -70,11 +70,14 @@ def catalogue_type(t: dict, rules: dict, nodes: dict) -> dict:
         item = pin["item"]
         key = (t["type"], item["name"])
         rule = rules.get(key)
-        pin_entries.append({
+        entry = {
             "param": item["id"], "function": item["function"], "group": pin["group"],
             "unit": pin["unit"], "sub_unit": pin["sub_unit"], "remote": item.get("aux_pin", False),
             "required": key not in rules, "spi_slot": rule if is_int(rule) else None,
-        })
+        }
+        if "drive" in item:
+            entry["drive"] = item["drive"]
+        pin_entries.append(entry)
     items = []
     for item in t["items"]:
         if item["retired"] or item["kind"] not in ("param", "signal", "input"):

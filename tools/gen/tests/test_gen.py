@@ -3,7 +3,7 @@
 Stdlib only (the generator itself needs PyYAML). The golden fixtures are in
 tests/fixtures: a registry, a small diag file, a system type and the module types
 (fixture.full, fixture.sensor, and the wiring set actuator.fixture,
-feedback.fixture and fixture.wired).
+feedback.fixture and fixture.wired, fixture.estop and fixture.drive).
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ class GoldenOutput(TempCase):
         self.assertIn("&fixture_sensor::kDesc,", t)
         self.assertIn("static_assert(typeIdsUnique(kTypeTable)", t)
         # The system type comes first: the table is sorted by type id.
-        self.assertIn("std::array<const TypeDesc *, 7> kTypeTable{{\n    &system::kDesc,\n    &fixture_full::kDesc,", t)
+        self.assertIn("std::array<const TypeDesc *, 8> kTypeTable{{\n    &system::kDesc,\n    &fixture_full::kDesc,", t)
         self.assertIn('#include "type_system.hpp"', t)
 
     def test_system_header(self) -> None:
@@ -823,7 +823,7 @@ class SystemType(TempCase):
 
     def test_loads_as_type_zero_with_no_loops(self) -> None:
         types = model.load_defs(self.defs)["types"]
-        self.assertEqual([t["type_id"] for t in types], [0x00, 0x01, 0x02, 0x03, 0x04, 0x06, 0x08])
+        self.assertEqual([t["type_id"] for t in types], [0x00, 0x01, 0x02, 0x03, 0x04, 0x06, 0x08, 0x09])
         system = types[0]
         self.assertEqual(system["type"], "system")
         self.assertEqual(system["ns"], "system")
@@ -838,7 +838,7 @@ class SystemType(TempCase):
     def test_is_optional(self) -> None:
         (self.defs / self.SYS).unlink()
         types = model.load_defs(self.defs)["types"]
-        self.assertEqual([t["type_id"] for t in types], [0x01, 0x02, 0x03, 0x04, 0x06, 0x08])
+        self.assertEqual([t["type_id"] for t in types], [0x01, 0x02, 0x03, 0x04, 0x06, 0x08, 0x09])
         code, _, err = self.run_gen()
         self.assertEqual(code, 0, err)
         self.assertFalse((self.out / GEN_DIR / "type_system.hpp").exists())

@@ -67,6 +67,7 @@ python -m unittest discover -s tools/gen/tests
 |---|---|
 | `test_gen.py` | Output from the fixtures, `--check`, the hashes, every definition error, and the real definitions |
 | `test_planning.py` | The planning catalogue |
+| `test_drive.py` | The `drive` key of a pin and the param it expands to |
 | `test_sources.py` | `kind: source` items and what they expand to |
 | `fixtures/` | A small registry, diag file, system type and module types |
 

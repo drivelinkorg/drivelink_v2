@@ -73,6 +73,7 @@ set(GEN_FIXTURE_HEADERS
     ${GEN_FIXTURE_INCLUDE}/type_feedback_fixture.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_wired.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_estop.hpp
+    ${GEN_FIXTURE_INCLUDE}/type_fixture_drive.hpp
 )
 file(GLOB GEN_SOURCES ${GEN_DIR}/*.py ${GEN_DIR}/../genlib/*.py)
 file(GLOB GEN_FIXTURE_FILES ${GEN_FIXTURE_DEFS}/*.yaml)
@@ -106,6 +107,7 @@ set(TEST_SOURCES
     ${PROTOCOL_DIR}/test/test_aux_update_codec.cpp
     ${HWCAPS_DIR}/test/test_registry.cpp
     ${HWCAPS_DIR}/test/test_mcus.cpp
+    ${HWCAPS_DIR}/test/test_drive.cpp
     ${HWCAPS_DIR}/test/test_checker.cpp
     ${HWCAPS_DIR}/test/test_boards.cpp
     tests/test_core_commands.cpp

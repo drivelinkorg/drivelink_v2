@@ -252,6 +252,19 @@ constexpr bool pinsStrictlySorted() noexcept
 }
 static_assert(pinsStrictlySorted(), "MCU pin codes must be unique and sorted ascending");
 
+constexpr std::array<DriveLevelDesc, 4> kDriveLevels{ {
+    {DriveLevel::Low, 0U, 4U, 50U, 0U, false},
+    {DriveLevel::Medium, 1U, 25U, 50U, 0U, false},
+    {DriveLevel::High, 2U, 50U, 40U, 0U, true},
+    {DriveLevel::VeryHigh, 3U, 100U, 30U, 0U, true},
+} };
+
+constexpr std::array<DrivePin, 3> kDrivePins{ {
+    {0x2DU, DriveLevel::Low, DriveLevel::Low}, // PC13
+    {0x2EU, DriveLevel::Low, DriveLevel::Low}, // PC14
+    {0x2FU, DriveLevel::Low, DriveLevel::Low}, // PC15
+} };
+
 } // namespace
 
 const Mcu kMcuStm32f411ceux{
@@ -261,9 +274,10 @@ const Mcu kMcuStm32f411ceux{
     512U,
     128U,
     false,
-    0x7647E45FU,
+    0x5CC9F70BU,
     kPins,
     std::span<const PeripheralPool>{},
+    {kDriveLevels, DriveLevel::Medium, DriveLevel::Low, kDrivePins},
 };
 
 } // namespace drivelink::hwcaps

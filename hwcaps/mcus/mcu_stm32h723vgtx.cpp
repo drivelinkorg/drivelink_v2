@@ -506,6 +506,19 @@ constexpr bool pinsStrictlySorted() noexcept
 }
 static_assert(pinsStrictlySorted(), "MCU pin codes must be unique and sorted ascending");
 
+constexpr std::array<DriveLevelDesc, 4> kDriveLevels{ {
+    {DriveLevel::Low, 0U, 12U, 50U, 0U, false},
+    {DriveLevel::Medium, 1U, 60U, 50U, 0U, false},
+    {DriveLevel::High, 2U, 85U, 50U, 0U, true},
+    {DriveLevel::VeryHigh, 3U, 100U, 50U, 0U, true},
+} };
+
+constexpr std::array<DrivePin, 3> kDrivePins{ {
+    {0x2DU, DriveLevel::Low, DriveLevel::Low}, // PC13
+    {0x2EU, DriveLevel::Low, DriveLevel::Low}, // PC14
+    {0x2FU, DriveLevel::Low, DriveLevel::Low}, // PC15
+} };
+
 } // namespace
 
 const Mcu kMcuStm32h723vgtx{
@@ -515,9 +528,10 @@ const Mcu kMcuStm32h723vgtx{
     1024U,
     564U,
     false,
-    0x53F5DFE2U,
+    0x63738828U,
     kPins,
     std::span<const PeripheralPool>{},
+    {kDriveLevels, DriveLevel::Medium, DriveLevel::Low, kDrivePins},
 };
 
 } // namespace drivelink::hwcaps

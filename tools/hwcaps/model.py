@@ -18,6 +18,7 @@ else:
     import stm32_xml
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the protocol generator)
+from genlib.drive_levels import AUTO, FIXED_LEVELS  # noqa: E402
 from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
 
 SNAKE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -213,12 +214,77 @@ def _load_manual_pins(where: str, raw_ranges: Any) -> list[dict[str, Any]]:
     return [{"code": c, "name": f"GPIO{c}", "flags": 0, "alt_funcs": []} for c in sorted(codes)]
 
 
+def _load_drive(where: str, raw: Any, pins: list[dict[str, Any]]) -> dict[str, Any]:
+    """The MCU's `drive` table: its fixed levels, the default ones and the pins that differ.
+
+    `levels` may leave a level out, which the chip then lacks. Ratings and currents are on every
+    level or on none, and rise with the level, so `auto` can pick a level from a clock."""
+    where = f"{where}: drive"
+    if not isinstance(raw, dict) or not {"default", "levels"} <= set(raw) or set(raw) - {"default", "open_drain", "levels", "pins"}:
+        fail(where, "must have 'default' and 'levels', and may have 'open_drain' and 'pins'")
+    raw_levels = raw["levels"]
+    if not isinstance(raw_levels, dict) or not raw_levels or set(raw_levels) - set(FIXED_LEVELS):
+        fail(where, f"'levels' must be a non-empty mapping with keys from {', '.join(FIXED_LEVELS)}")
+    levels: list[dict[str, Any]] = []
+    for name in (n for n in FIXED_LEVELS if n in raw_levels):
+        lw = f"{where}.levels.{name}"
+        entry = raw_levels[name]
+        numbers = ("register", "rated_mhz", "load_pf", "current_ma")
+        if not isinstance(entry, dict) or "register" not in entry or set(entry) - {*numbers, "compensation"}:
+            fail(lw, "must have 'register', and may have 'rated_mhz', 'load_pf', 'current_ma' and 'compensation'")
+        for key in numbers:
+            low = 0 if key == "register" else 1
+            if key in entry and (not is_int(entry[key]) or not low <= entry[key] <= 255):
+                fail(lw, f"'{key}' must be {low}..255")
+        if ("rated_mhz" in entry) != ("load_pf" in entry):
+            fail(lw, "'rated_mhz' and 'load_pf' go together: a rating holds for its load")
+        if not isinstance(entry.get("compensation", False), bool):
+            fail(lw, "'compensation' must be true/false")
+        levels.append({"name": name, "compensation": entry.get("compensation", False),
+                       **{key: entry.get(key, 0) for key in numbers}})
+    if len({lv["register"] for lv in levels}) != len(levels):
+        fail(where, "two levels have the same 'register' value")
+    for key in ("rated_mhz", "current_ma"):
+        values = [lv[key] for lv in levels]
+        if any(values) and (not all(values) or any(a >= b for a, b in zip(values, values[1:]))):
+            fail(where, f"'{key}' must be on every level or on none, and rise with the level")
+
+    names = [lv["name"] for lv in levels]
+
+    def level(lw: str, value: Any) -> str:
+        if value not in names:
+            fail(lw, f"{value!r} is not a level of this chip ({', '.join(names)})")
+        return value
+
+    default = level(f"{where}.default", raw["default"])
+    open_drain = level(f"{where}.open_drain", raw["open_drain"]) if "open_drain" in raw else AUTO
+    raw_pins = raw.get("pins", {})
+    if not isinstance(raw_pins, dict):
+        fail(where, "'pins' must be a mapping of pin name: {default, max}")
+    codes = {p["name"]: p["code"] for p in pins}
+    out_pins: list[dict[str, Any]] = []
+    for pin, entry in raw_pins.items():
+        pw = f"{where}.pins.{pin}"
+        if pin not in codes:
+            fail(pw, "unknown pin")
+        if not isinstance(entry, dict) or not entry or set(entry) - {"default", "max"}:
+            fail(pw, "must have 'default', 'max' or both")
+        limit = level(pw, entry.get("max", names[-1]))
+        # A limited pin starts at most at its limit.
+        start = level(pw, entry.get("default", min(default, limit, key=names.index)))
+        if names.index(start) > names.index(limit):
+            fail(pw, f"'default' {start} is above 'max' {limit}")
+        out_pins.append({"code": codes[pin], "name": pin, "default": start, "max": limit})
+    out_pins.sort(key=lambda p: p["code"])
+    return {"default": default, "open_drain": open_drain, "levels": levels, "pins": out_pins}
+
+
 def load_mcu(path: Path, vendor_dir: Path, valid_kinds: set[str]) -> dict[str, Any]:
     doc = _load_yaml(path)
     where = path.name
     if not isinstance(doc, dict):
         fail(where, "must be a mapping")
-    required = {"name", "kind", "part", "source", "cores", "flash_kb", "ram_kb", "gpio_matrix"}
+    required = {"name", "kind", "part", "source", "cores", "flash_kb", "ram_kb", "gpio_matrix", "drive"}
     allowed = required | {"pin_ranges", "pools", "mcu_xml", "encoder_timers"}
     extra = set(doc) - allowed
     if extra:
@@ -275,6 +341,7 @@ def load_mcu(path: Path, vendor_dir: Path, valid_kinds: set[str]) -> dict[str, A
         "gpio_matrix": doc["gpio_matrix"],
         "pins": pins,
         "pools": pools,
+        "drive": _load_drive(where, doc["drive"], pins),
     }
     mcu["hash"] = canonical_crc32(mcu)
     return mcu
