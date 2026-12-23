@@ -75,6 +75,20 @@ constexpr std::array<PeripheralPool, 6> kPools{ {
     {PeripheralKind::Uart, 0U, 3U, 0U, 0U, true},
 } };
 
+constexpr std::array<DriveLevelDesc, 4> kDriveLevels{ {
+    {DriveLevel::Low, 0U, 0U, 0U, 5U, false},
+    {DriveLevel::Medium, 1U, 0U, 0U, 10U, false},
+    {DriveLevel::High, 2U, 0U, 0U, 20U, false},
+    {DriveLevel::VeryHigh, 3U, 0U, 0U, 40U, false},
+} };
+
+constexpr std::array<DrivePin, 4> kDrivePins{ {
+    {0x11U, DriveLevel::Medium, DriveLevel::VeryHigh}, // GPIO17
+    {0x12U, DriveLevel::Medium, DriveLevel::VeryHigh}, // GPIO18
+    {0x13U, DriveLevel::VeryHigh, DriveLevel::VeryHigh}, // GPIO19
+    {0x14U, DriveLevel::VeryHigh, DriveLevel::VeryHigh}, // GPIO20
+} };
+
 } // namespace
 
 const Mcu kMcuEsp32s3{
@@ -84,9 +98,10 @@ const Mcu kMcuEsp32s3{
     16384U,
     512U,
     true,
-    0xED86112DU,
+    0x2C98F164U,
     kPins,
     kPools,
+    {kDriveLevels, DriveLevel::High, DriveLevel::Auto, kDrivePins},
 };
 
 } // namespace drivelink::hwcaps

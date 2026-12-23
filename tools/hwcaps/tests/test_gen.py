@@ -98,7 +98,8 @@ class SyntheticXmlAndGenTest(unittest.TestCase):
                 "name: demo_stm32\nkind: stm32h723\npart: DEMO1\n"
                 "source: stm32_open_pin_data\nmcu_xml: mcu/DEMO1.xml\n"
                 "cores: 1\nflash_kb: 512\nram_kb: 128\ngpio_matrix: false\n"
-                "encoder_timers: [1]\n",
+                "encoder_timers: [1]\n"
+                "drive: {default: low, levels: {low: {register: 0}}}\n",
                 encoding="utf-8",
             )
             (vdir / "stm32_open_pin_data" / "mcu" / "DEMO1.xml").write_text(
@@ -166,6 +167,80 @@ class SyntheticXmlAndGenTest(unittest.TestCase):
             )
             with self.assertRaises(model.SpecError):
                 model.load_hwcaps_defs(defs, gen.DEFAULT_VENDOR)
+
+
+class DriveTableTest(unittest.TestCase):
+    """The MCUs' `drive` tables (pin_drive/D-1)."""
+
+    F411 = "stm32f411ceux.yaml"
+    S3 = "esp32s3.yaml"
+
+    def load(self, file, old="", new=""):
+        """The MCU of `file`, with `old` replaced by `new`."""
+        text = (gen.DEFAULT_DEFS / "mcus" / file).read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / file
+            path.write_text(text.replace(old, new, 1), encoding="utf-8")
+            return model.load_mcu(path, gen.DEFAULT_VENDOR, {"esp32s3", "stm32f411"})
+
+    def test_normalized(self):
+        f4 = self.load(self.F411)["drive"]
+        self.assertEqual((f4["default"], f4["open_drain"]), ("medium", "low"))
+        self.assertEqual([lv["name"] for lv in f4["levels"]], ["low", "medium", "high", "very_high"])
+        self.assertEqual(f4["levels"][2], {"name": "high", "register": 2, "rated_mhz": 50, "load_pf": 40,
+                                           "current_ma": 0, "compensation": True})
+        # A limited pin starts at its limit without saying so.
+        self.assertEqual(f4["pins"][0], {"code": 0x2D, "name": "PC13", "default": "low", "max": "low"})
+        s3 = self.load(self.S3)["drive"]
+        self.assertEqual((s3["default"], s3["open_drain"]), ("high", "auto"))
+        self.assertEqual([(p["code"], p["default"], p["max"]) for p in s3["pins"]],
+                         [(17, "medium", "very_high"), (18, "medium", "very_high"),
+                          (19, "very_high", "very_high"), (20, "very_high", "very_high")])
+
+    def test_levels_come_out_ascending_and_one_may_be_missing(self):
+        low = "    low: {register: 0, current_ma: 5}\n"
+        medium = "    medium: {register: 1, current_ma: 10}\n"
+        self.assertEqual(self.load(self.S3, low + medium, medium + low)["drive"], self.load(self.S3)["drive"])
+        self.assertEqual([lv["name"] for lv in self.load(self.S3, low)["drive"]["levels"]],
+                         ["medium", "high", "very_high"])
+
+    def test_a_drive_value_changes_the_hash(self):
+        real = self.load(self.F411)["hash"]
+        for old, new in (("rated_mhz: 25,", "rated_mhz: 26,"), ("register: 3,", "register: 4,"),
+                         ("open_drain: low", "open_drain: medium"), ("    PC13: {max: low}\n", "")):
+            with self.subTest(new=new):
+                self.assertNotEqual(self.load(self.F411, old, new)["hash"], real)
+
+    def test_rejected(self):
+        medium = "medium: {register: 1, rated_mhz: 25, load_pf: 50}"
+        cases = (
+            ("no drive", self.S3, "drive:\n", "drives:\n", "unknown keys: ['drives']"),
+            ("no levels", self.F411, "  levels:", "  pins2:", "must have 'default' and 'levels'"),
+            ("unknown level", self.F411, medium, medium.replace("medium", "middle", 1), "'levels' must be"),
+            ("auto is no fixed level", self.F411, medium, medium.replace("medium", "auto", 1), "'levels' must be"),
+            ("level without a register", self.F411, "{register: 1, ", "{", "must have 'register'"),
+            ("unknown level key", self.F411, "register: 1,", "register: 1, slew: 1,", "must have 'register'"),
+            ("register too large", self.F411, "register: 1,", "register: 256,", "'register' must be 0..255"),
+            ("rating of 0", self.F411, "rated_mhz: 25,", "rated_mhz: 0,", "'rated_mhz' must be 1..255"),
+            ("current not a number", self.S3, "current_ma: 5}", "current_ma: true}", "'current_ma' must be 1..255"),
+            ("rating without a load", self.F411, "rated_mhz: 25, load_pf: 50}", "rated_mhz: 25}", "go together"),
+            ("compensation not a bool", self.F411, "compensation: true", "compensation: 1", "'compensation' must be"),
+            ("same register twice", self.F411, "register: 1,", "register: 0,", "same 'register'"),
+            ("a level without a rating", self.F411, "rated_mhz: 25, load_pf: 50}", "current_ma: 5}", "on every level"),
+            ("ratings that don't rise", self.F411, "rated_mhz: 25,", "rated_mhz: 50,", "rise with the level"),
+            ("unknown default", self.F411, "default: medium", "default: auto", "'auto' is not a level of this chip"),
+            ("unknown open drain level", self.F411, "open_drain: low", "open_drain: slow", "not a level of this chip"),
+            ("unknown pin", self.F411, "PC13: {max", "PC12: {max", "unknown pin"),
+            ("unknown pin key", self.F411, "PC13: {max", "PC13: {min", "must have 'default', 'max' or both"),
+            ("unknown pin level", self.F411, "PC13: {max: low}", "PC13: {max: none}", "not a level of this chip"),
+            ("default above the limit", self.F411, "PC13: {max: low}", "PC13: {max: low, default: high}", "above 'max'"),
+        )
+        for label, file, old, new, expected in cases:
+            with self.subTest(label), self.assertRaises(model.SpecError) as cm:
+                self.load(file, old, new)
+            with self.subTest(label):
+                self.assertIn(expected, str(cm.exception))
 
 
 S3_MODULE_PINS = set(range(0, 49)) - {19, 20, 22, 23, 24, 25, 43, 44} - set(range(26, 38))

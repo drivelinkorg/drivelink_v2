@@ -15,7 +15,8 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 
 - `defs/registry.yaml`: permanent `McuKind`, `BoardId`, and `LinkTransport` enums.
 - `defs/mcus/*.yaml`: MCU definitions (`esp32s3` manual; `stm32h723vgtx` and
-  `stm32f411ceux` parsed from `vendor/stm32_open_pin_data/`).
+  `stm32f411ceux` parsed from `vendor/stm32_open_pin_data/`), each with its
+  output [drive levels](#drive-levels).
 - `defs/boards/*.yaml`: one board per registry `BoardId` (part, pin overlay with
   flags and labels, host link, LED, external flash). The generator emits
   `boards/board_*.cpp`, `gen/boards.hpp` (`kAllBoards`, `findBoard()`) and the
@@ -29,11 +30,12 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
     on GPIO43/44, the WeAct H723 `usb_cdc` with a UART option on PD8/PD9. A board
     without `uart` has no UART link (`link_tx_pin`/`link_rx_pin` are `kNoPin`).
 - `include/drivelink/hwcaps/`:
-  - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`.
+  - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`, `DriveLevel` and the `DriveTable` types.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
   - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`), and the host link helpers `offersUartLink()` and `offersTransport()`.
   - `checker.hpp`: the incremental `LayoutChecker` (multi_controller/D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
   - `claims.hpp`: `claimsFor()`, which turns a type's pin needs and its param values into `PinClaimRequest`s.
+  - `drive.hpp`: `resolveDrive()`, `findDriveLevel()` and `driveLimit()` ([drive levels](#drive-levels)).
   - `pin_set.hpp`: `PinSet`, a fixed 256-bit set of pin codes.
   - `registry.hpp`: generated registry enums, MCU and board table exports.
 
@@ -42,6 +44,32 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 - **STM32**: `(port - 'A') << 4 | pin` (`PA0 = 0x00`, `PK15 = 0xAF`; `stm32Pin('A', 8)`).
 - **ESP32-S3**: GPIO number (`0..48`, excluding `22..25`).
 - **`kNoPin = 0xFF`**: optional or unset pin (skipped by checker).
+
+## Drive levels
+
+An output pin's drive is a level: `low`, `medium`, `high`, `very_high`, or
+`auto` (`DriveLevel`, pin_drive/D-1). An MCU's `drive` table holds, per level it
+has, the value its GPIO driver writes (`register_value`), whether the chip's I/O
+compensation cell must be on (`compensation`), and what the datasheet gives: a
+maximum clock with its load on STM32, a current on the ESP32-S3 (0: not given).
+It also holds the default levels and the pins that differ, such as the STM32
+backup-domain pins PC13 to PC15, limited to `low`.
+
+`resolveDrive(mcu, pin, fn, setting, spi_hz)` turns a setting into one of those
+entries, the same way for the firmware, the aux link and the host:
+
+- **A fixed level** gives its entry, or `nullptr` when the chip or the pin lacks
+  it. It is never rounded (pin_drive/D-16).
+- **`auto`** (pin_drive/D-9) gives the pin's default. On STM32 that is `medium`,
+  or `low` for `GpioOpenDrain` (reset lines; the I2C pins stay at `medium`); on
+  the ESP32-S3 it is the pin's reset level.
+- **`auto` on an SPI pin** of a chip with ratings rises to the lowest level rated
+  for at least twice `spi_hz`, or to the highest one. A pin's limit
+  (`driveLimit()`) caps it.
+- **`spi_hz`** is the clock the SPI driver reports, not the requested one
+  (pin_drive/D-21); 0 means it isn't known yet and gives the default.
+- A pin the MCU lacks, and an `Mcu` without a drive table (a hand-built one, as in
+  `bus.sim`), give `nullptr`.
 
 ## Checker rules
 

@@ -7,7 +7,8 @@ free of warnings in CI, and its checks and notices registered.
 
 ## 1. Hardware capabilities & vendored SDK
 
-- [ ] Add the MCU and board definitions under `hwcaps/defs/mcus/` and
+- [ ] Add the MCU and board definitions under `hwcaps/defs/mcus/` (with its
+      [drive levels](../tools/hwcaps/README.md#the-drive-key)) and
       `hwcaps/defs/boards/`, then run `python tools/hwcaps/gen.py` and
       `python tools/hwcaps/gen.py --check`.
 - [ ] Pin only the required third-party SDK/RTOS files in `vendor/MANIFEST`,

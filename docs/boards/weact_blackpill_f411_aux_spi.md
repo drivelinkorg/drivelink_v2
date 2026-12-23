@@ -12,7 +12,7 @@ Source: [`hwcaps/defs/boards/weact_blackpill_f411_aux_spi.yaml`](../../hwcaps/de
 | LED | none |
 | External flash | none |
 | Module pins | 16 of 36 |
-| Table hash | `0x57146906` |
+| Table hash | `0x2DFD2FAB` |
 
 ## Reserved peripheral units
 

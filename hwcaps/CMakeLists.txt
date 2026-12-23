@@ -7,6 +7,7 @@ cmake_minimum_required(VERSION 3.16)
 set(DRIVELINK_HWCAPS_SOURCES
     src/mcu.cpp
     src/checker.cpp
+    src/drive.cpp
     mcus/mcu_esp32s3.cpp
     mcus/mcu_stm32f411ceux.cpp
     mcus/mcu_stm32h723vgtx.cpp
