@@ -174,6 +174,9 @@ The boot line ends with the bootloader's handoff:
 - Each image keeps the other's pins reserved.
 - **Driver enable:** PA10, high enables, driven low at boot. The motor driver board
   needs a pull-down on it, as on every aux output: until then the pin floats.
+- **Drive levels** ([PIN_DRIVE](../../../docs/protocol/aux-link.md#pin_drive)) cover
+  MISO, SDA and SCL, in the app and the bootloader, and the app's channel outputs. All
+  start at `medium`; `high` and `very_high` turn the I/O compensation cell on.
 - **Channels** take the module pins of
   [the board table](../../../docs/boards/weact_blackpill_f411_aux_spi.md) on the
   timers CONFIGURE resolved; TIM5 is the system clock.

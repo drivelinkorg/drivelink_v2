@@ -269,13 +269,14 @@ length. DriveLink has one request outstanding at a time.
 | UPDATE_FINISH | `0x0A` | UPDATE_FINISH | `0x8A` |
 | UPDATE_STATUS | `0x0B` | UPDATE_STATUS | `0x8B` |
 | BOOT_APP | `0x0C` | BOOT_APP | `0x8C` |
+| PIN_DRIVE | `0x0D` | PIN_DRIVE | `0x8D` |
 | a known id with a body it refuses | | REJECTED: `request_id u8, reason u8` | `0xFE` |
 | any other id | | UNSUPPORTED: `request_id u8` | `0xFF` |
 
 REJECTED reasons: 1 malformed (the body does not decode), 2 wrong state (for
 example CONFIGURE while it runs its bootloader, or an update request to an
-app). DriveLink raises `LinkDown` and records the reason. The six requests
-from `0x07` are in "Bootloader and updates"; an aux without a bootloader
+app). DriveLink raises `LinkDown` and records the reason, except for
+[PIN_DRIVE](#pin_drive). The six requests from `0x07` to `0x0C` are in "Bootloader and updates"; an aux without a bootloader
 (the S3) answers them UNSUPPORTED.
 
 **Timeout and retries**
@@ -296,13 +297,14 @@ from `0x07` are in "Bootloader and updates"; an aux without a bootloader
    once a cyclic reply's `SEQ` echoes a command that carried it, so the aux
    has reset, and only then starts the mailbox. A DriveLink that reboots
    again during bring-up just starts over.
-2. **HELLO**, **CONFIGURE**, **START** over the mailbox, all with empty
-   cyclic images.
+2. **HELLO**, **PIN_DRIVE**, **CONFIGURE**, **START** over the mailbox, all
+   with empty cyclic images.
 3. **Running.** After START Ok both sides switch to the new layout and
    epoch (see START for when).
 
 DriveLink restarts the session (back to step 1) on the transitions in "Empty
-images", after a request's last retry, or on a REJECTED response.
+images", after a request's last retry, or on a REJECTED response (but see
+[PIN_DRIVE](#pin_drive)).
 
 ### HELLO
 
@@ -327,6 +329,40 @@ DriveLink looks up the reported board and compares its table hash before
 validating the node's pins and units. An unknown board or a table mismatch
 reports `BoardMismatch` and permits only the empty cyclic image. DriveLink
 keeps requested channels unavailable and sends neither CONFIGURE nor START.
+
+### PIN_DRIVE
+
+Sets the output drive levels of the aux's pins (pin_drive/D-6). The aux keeps
+them for the session only.
+
+| Request field | Meaning |
+|---|---|
+| `count u8` | 1 to 34 entries follow |
+| `target u8` | 1 a link role, 2 a channel pin |
+| `id u8` | the role: 1 MISO, 2 SDA, 3 SCL; or the aux's pin code |
+| `level u8` | 1 low, 2 medium, 3 high, 4 very_high |
+
+The response is `result u8, index u8`:
+
+| Result | Value | Meaning |
+|---|---|---|
+| Ok | 0 | the whole list is accepted; `index` is 0 |
+| UnknownTarget | 1 | entry `index` names a role this link lacks or a pin no module may use, or is a channel pin sent to a bootloader |
+| LevelMissing | 2 | the chip or the pin of entry `index` lacks the level |
+
+- **REJECTED:** malformed for a wrong length, a count or level out of range, an
+  unknown target kind or a target listed twice; wrong state while a started
+  configuration has a motor released.
+- **All or nothing.** The aux checks the whole list before it changes anything. An
+  accepted list replaces the last one, and a target it leaves out is at its
+  default level.
+- **Link pins** change once DriveLink has acked the answer's last fragment, so the
+  answer goes out at the old level.
+- **Channel pins** take their level when START opens them.
+- **A new session** (FLAGS bit 1) puts the link pins at their default level and
+  forgets the list, so HELLO always runs at the default. The levels survive another
+  CONFIGURE and START in the same session.
+- **A bootloader** takes link roles only. PIN_DRIVE doesn't end its reset window.
 
 ### CONFIGURE
 
@@ -552,8 +588,8 @@ ARM) and its hold reason as the argument of a `BootloaderHold` record.
 
 A bootloader that a pin reset (NRST) started, with no other reset source,
 answers as `program = 1` with the hold reason Window for about 200 ms and
-then starts the app, unless a request other than UPDATE_STATUS arrives
-(ENTER_BOOTLOADER, or an update request): it then holds with the reason
+then starts the app, unless ENTER_BOOTLOADER or an update request other than
+UPDATE_STATUS arrives: it then holds with the reason
 Requested until BOOT_APP. That is how DriveLink reaches an app that no
 longer answers. Power-up, software and watchdog resets start a valid app at
 once. DriveLink raises nothing for a bootloader in its window.
@@ -578,12 +614,26 @@ master. Where the rules above leave a choice, it does this:
   good reply for the effective watchdog timeout restarts the session too.
 - **Holds.** These hold the link down for 1 s on the empty image, then start a
   new session:
-  - a REJECTED or UNSUPPORTED answer, a refused channel or START;
-  - a HELLO, CONFIGURE or START response that does not decode or carries
+  - a REJECTED or UNSUPPORTED answer (but see Drive levels), a refused channel
+    or START;
+  - a HELLO, PIN_DRIVE, CONFIGURE or START response that does not decode or carries
     another epoch or channel count;
   - a HELLO that reports another link version or firmware `VERSION`.
+- **Drive levels.** After HELLO it resolves each setting with the aux's board table
+  and the bus's real clock, and sends the link's roles and the output pins of the
+  channels it accepts.
+  - A refused list, UNSUPPORTED or REJECTED (malformed) leaves the aux at its
+    default levels: the session goes on and `DriveNotApplied` (a warning) is raised
+    (pin_drive/D-29). So does a link pin that lacks its level, which is left out.
+  - A channel pin that lacks its level refuses the channel (`ConfigRejected`,
+    OutOfRange). A refused channel holds the link down only after the aux has the
+    link pins' levels.
+  - A changed setting starts a new session. One that reaches the loop while armed
+    is kept: the new level applies after the disarm (pin_drive/D-30).
+  - A level that breaks the link keeps `LinkDown` raised until the setting
+    changes; there is no fallback.
 - **Armed.** CONFIGURE, START and the switch run only while disarmed: a
-  HELLO answered while armed waits for the disarm, and a CONFIGURE or START
+  HELLO answered while armed is followed by PIN_DRIVE and waits for the disarm, and a CONFIGURE or START
   answered (or a switch due) while armed holds the link down as above.
 - **Link loss.** While the link is not cyclic, `LinkDown` blocks ARM; it clears
   by itself. A link lost while armed raises `LinkLost` (`disarms`): the whole
@@ -601,15 +651,19 @@ master. Where the rules above leave a choice, it does this:
   once its previous send was acked in full; a send still in flight keeps
   going back on its own, and the stall still counts as an attempt.
 - **No channels.** A node no aux instance uses skips CONFIGURE and START: it
-  runs on the empty image after HELLO (epoch 0, no watchdog on the aux).
+  runs on the empty image (epoch 0, no watchdog on the aux). It is cyclic once a
+  reply follows a command that acked the PIN_DRIVE answer, so at the new level.
 - **Bootloader.** A HELLO with `program = 1` is a bootloader: its version
-  is not compared, no CONFIGURE or START goes out, and DriveLink polls
-  UPDATE_STATUS. Outside the window it raises `AuxInBootloader` and records
+  is not compared, no CONFIGURE or START goes out, and DriveLink sends
+  PIN_DRIVE with the link's roles once per session and polls UPDATE_STATUS. Outside the window it raises `AuxInBootloader` and records
   `BootloaderHold` with the reason; ARM stays refused until an app
   answers HELLO. It sends HELLO again every second, so the app that a
   BOOT_APP, a window's end or a reflash starts is seen.
 - **Updates.** The node drives an [aux update](aux-update.md) from its loop, one
-  exchange per tick, and sends no CONFIGURE until the new app answers HELLO.
+  exchange per tick, and sends no CONFIGURE until the new app answers HELLO. Each
+  session with the bootloader starts with HELLO and PIN_DRIVE for the link's roles;
+  after an NRST pulse ENTER_BOOTLOADER goes first. PIN_DRIVE REJECTED (wrong state)
+  is asked again, five times at most.
 - **Timeout.** The CONFIGURE timeout is the node's `timeout_ms`, or the floor
   of 3 loop periods + 5 ms + one cyclic and one mailbox exchange; a new value
   goes out by a new CONFIGURE, only while disarmed.

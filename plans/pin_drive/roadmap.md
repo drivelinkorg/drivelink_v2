@@ -158,6 +158,18 @@ and their tests.
 
 **Depends on:** P3.
 
+**Notes from P3:**
+- `hwcaps::linkPin(board, function)` gives an aux board's link pin (`Board::link_pins`,
+  in the shared library), for `resolveDrive()` with the role's function. The roles:
+  `miso.drive` is `SpiMiso`, `sda.drive` `I2cSda`, `scl.drive` `I2cScl`.
+- `host/data/planning.json` carries the `drive` ids of the aux types' pins. The link
+  roles have no pin param, so it doesn't name them: P4 adds what the GUI needs of the
+  roles and the link's clock.
+- `link_aux` code 19, `DriveNotApplied`, is a latched warning: show it beside the link's
+  settings.
+- A change while disarmed drops the link for a moment (a new session). A device set
+  while armed answers `LockedWhileArmed`, as for every drive setting.
+
 **Gate:** the affected checks.
 
 ---
@@ -172,7 +184,8 @@ that [bench.md](../../docs/bench.md) requires.
   each confirmed by a register read and a working link or output (D-13).
 - A live change of the link pins on SPI and I2C, a restart of the aux
   returning to the default and then to the setting, and SAVE with a reboot.
-- The F411 bootloader: an update with a changed link level.
+- The F411 bootloader: an update with a changed link level, and an update of an aux
+  whose bootloader predates PIN_DRIVE (it runs at the defaults with `DriveNotApplied`).
 - `high` on the H723 and the F411: the compensation cell reports ready, and the
   H723's flash still reads and writes with it on. On the H723 read READY
   (`SYSCFG_CCCSR` bit 8): its CSI clock comes from another part's manual (design

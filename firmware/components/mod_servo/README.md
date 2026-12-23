@@ -68,6 +68,7 @@ The logic is one compiled class: `createServoPwm(traits)`.
 - A `ServoTraits` names the items the logic binds, its runtime diag codes
   (`DriverFault`, `ConfigInvalid`) and an `open` function that binds the
   type's own hardware params (the GPIO pin here) and opens its backend.
+  `apply_drives` applies a changed [drive setting](../pin_drive/README.md).
 - `kServoPwmTraits` is the local type's. The aux servo type
   (`actuator.aux_servo_pwm`, [mod_aux_link](../mod_aux_link/README.md)) is a
   second instantiation; `ServoHw` holds its `node` ref.

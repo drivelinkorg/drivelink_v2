@@ -110,7 +110,9 @@ and `createQuadrature(traits)`.
 - A traits struct names the items the logic binds, its runtime diag codes
   (`DriverFault`, `ReadFailed`) and an `open` function that binds the type's
   own hardware params (GPIO pins here; aux pins and the node ref for the aux
-  types) and opens its backend.
+  types) and opens its backend. The PWM+DIR one also has `apply_drives`, which
+  applies a changed [drive setting](../pin_drive/README.md): to the pins here, to
+  the node for the aux type.
 - `kPwmDirTraits` and `kQuadratureTraits` are the local types'. The aux types
   (`actuator.aux_pwm_dir`, `feedback.aux_quadrature`;
   [mod_aux_link](../mod_aux_link/README.md)) are second instantiations with
