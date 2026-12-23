@@ -48,7 +48,7 @@ stateDiagram-v2
   accDescr: The configuration starts as saved. A change makes it unsaved. REVERT restores the saved runtime values, and SAVE stores the changes. If the changes need a reboot, the device runs the old values until the reboot.
   state "Waiting for reboot" as Waiting
   [*] --> Saved
-  Saved --> Unsaved: change a setting or the layout
+  Saved --> Unsaved: a change
   Unsaved --> Saved: SAVE or REVERT
   Unsaved --> Waiting: SAVE with a pending copy
   Waiting --> Saved: reboot
