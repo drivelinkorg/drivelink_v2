@@ -1,0 +1,55 @@
+---
+title: How the STM32H723 runs the firmware
+description: The choices for clock, tasks, caches and watchdog that make a second microcontroller behave like the first.
+kind: decision
+sources:
+  - firmware/targets/stm32h723/README.md
+  - firmware/platforms/stm32/config/drivelink_freertos_config.h
+  - firmware/platforms/stm32/cortex_m7/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. [multi_controller/D-109](/drivelink_v2/handbook/decisions/#multi_controller-D-109) replaced the timer chosen in [multi_controller/D-44](/drivelink_v2/handbook/decisions/#multi_controller-D-44).
+
+**Summarises:** [multi_controller/D-0b](/drivelink_v2/handbook/decisions/#multi_controller-D-0b), [D-44](/drivelink_v2/handbook/decisions/#multi_controller-D-44), [D-45](/drivelink_v2/handbook/decisions/#multi_controller-D-45), [D-46](/drivelink_v2/handbook/decisions/#multi_controller-D-46), [D-85](/drivelink_v2/handbook/decisions/#multi_controller-D-85), [D-109](/drivelink_v2/handbook/decisions/#multi_controller-D-109), [D-110](/drivelink_v2/handbook/decisions/#multi_controller-D-110), [D-111](/drivelink_v2/handbook/decisions/#multi_controller-D-111) and [D-119](/drivelink_v2/handbook/decisions/#multi_controller-D-119).
+
+## Context
+
+On the ESP32-S3 the maker's framework, ESP-IDF, brings an operating system, a precise timer and a watchdog that knows each task. The STM32H723 offers only the hardware blocks. The core expects the same services on both.
+
+## Decision
+
+| Topic | Choice |
+| --- | --- |
+| Operating system | FreeRTOS, on which ESP-IDF is based too, with ST's low-level libraries |
+| Time | Timer 5 counts microseconds and also wakes the loops. It is reserved for this. |
+| System tick | 10 ms, as on the ESP32-S3, so one set of rules for waiting fits both |
+| Priorities | 32 levels. The priority of a loop, 1 to 20, is used unchanged. |
+| Processor clock | 480 MHz |
+| Caches | On from the start. Memory for DMA is in a region that isn't cached. |
+| Watchdog | The chip's own, fed by one supervisor task |
+
+**DMA** means that a hardware block reads or writes memory without the processor. A cache can then hold an old copy. With an uncached region, drivers don't have to care.
+
+The **supervisor** feeds the watchdog only while every loop and the important fixed tasks show that they make progress. If one doesn't, the supervisor notes its name and stops feeding. The chip resets, and the name is in the report after the restart.
+
+## Alternatives considered
+
+- **Two small timers, 6 and 7, for clock and alarm.** This was the recommendation. One 32-bit timer took over both, and timer 6 became free ([multi_controller/D-109](/drivelink_v2/handbook/decisions/#multi_controller-D-109)).
+- **520 MHz.** USB needs exactly 48 MHz, which can't be divided from this clock by a whole number ([multi_controller/D-85](/drivelink_v2/handbook/decisions/#multi_controller-D-85)).
+- **Supervising the configuration task as well.** It erases flash, which takes long, so it is left out ([multi_controller/D-111](/drivelink_v2/handbook/decisions/#multi_controller-D-111)).
+
+For FreeRTOS and the caches the rows give no alternatives.
+
+## Consequences
+
+- Loops, priorities and time limits mean the same on both boards.
+- Timer 5 can't drive a motor or count an encoder.
+- A buffer for DMA must be placed in the right region on purpose.
+- A hung task leads to a reset with a name in the report, not to a silent stop.
+
+## Related pages
+
+- [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)
+- [Tasks and the loop tick](/drivelink_v2/handbook/firmware/execution-model/)
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/)

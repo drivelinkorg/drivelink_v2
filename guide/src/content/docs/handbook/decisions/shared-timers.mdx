@@ -1,0 +1,46 @@
+---
+title: Outputs that share a timer
+description: How several motors can use one STM32 timer while each of them can still be forced off alone.
+kind: decision
+sources:
+  - firmware/platforms/stm32/tim/README.md
+  - firmware/components/CLAUDE.md
+  - hwcaps/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. It reworded a safety rule.
+
+**Summarises:** [multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67) and [D-158](/drivelink_v2/handbook/decisions/#multi_controller-D-158).
+
+## Context
+
+When the device disarms, it **forces** each motor output low in hardware. The output then stays low, whatever the control loop still writes. A safety rule says that one output's force or release must never undo another's.
+
+On the ESP32-S3 every motor has an output stage of its own. On an STM32 one timer has up to four outputs, and two of them keep their force bits in one register. Changing one output means reading that register, changing some bits and writing it back. If something else changed the register in between, that change would be lost.
+
+## Decision
+
+Outputs may share a timer if they use the same frequency. The driver changes the force bits with interrupts switched off for a few processor cycles. The chip has one core, so nothing can come in between.
+
+Normal writing of a duty touches only the output's own registers. The force therefore holds without a lock.
+
+The safety rule now says how it can be met: with separate registers, as on the ESP32-S3, or with a change that can't be interrupted, as on the STM32.
+
+## Alternatives considered
+
+- **A timer for each motor.** The timer's force bits would then belong to one motor alone. The user asked for a better option ([multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67)).
+- **Use a larger switch.** The main output switch covers a whole timer, and the register for the pin's mode covers 16 pins. Neither belongs to one output, so neither can be a force ([multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67)).
+
+## Consequences
+
+- One timer can drive up to four motors.
+- They share the timer's frequency. A servo at 50 Hz can't share a timer with a motor at 20 kHz. The layout check refuses that with `FrequencyConflict`.
+- The method relies on a single core. The ESP32-S3 has two, and its driver doesn't guarantee an uninterrupted change, so motors there keep separate output stages.
+- Outputs of the larger timers work too, but their inverted second outputs aren't supported ([multi_controller/D-158](/drivelink_v2/handbook/decisions/#multi_controller-D-158)).
+
+## Related pages
+
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [How DriveLink stays safe](/drivelink_v2/handbook/safety/safety-model/)
+- [Pins and units are explicit](/drivelink_v2/handbook/decisions/explicit-pins-and-units/)

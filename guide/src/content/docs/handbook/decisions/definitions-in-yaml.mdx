@@ -1,0 +1,50 @@
+---
+title: Definitions in YAML
+description: Why every module type and protocol number is defined in one file, from which the code and the reference tables are generated.
+kind: decision
+sources:
+  - docs/protocol/definitions.md
+  - protocol/defs
+  - tools/gen
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted.
+
+**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), with [multi_controller/D-18](/drivelink_v2/handbook/decisions/#multi_controller-D-18), [D-81](/drivelink_v2/handbook/decisions/#multi_controller-D-81), [D-96](/drivelink_v2/handbook/decisions/#multi_controller-D-96) and [D-125](/drivelink_v2/handbook/decisions/#multi_controller-D-125).
+
+## Context
+
+The same facts about a module are needed in many places: the firmware stores a setting under a number, the host shows its name and range, and the documentation lists it. All of them have to agree. Before the core was rebuilt, only the diagnostic codes were generated from a file.
+
+## Decision
+
+Each module type has one YAML file in `protocol/defs/`. The system settings, the diagnostic codes and the numbers of the message types have files there too. A generator turns them into C++ code for the firmware and the host, and into the tables of the documentation.
+
+Three rules go with it:
+
+- **The generated files are committed**, and the checks fail if they don't match their source. Nobody edits them by hand.
+- **Settings, inputs, signals and actions of a type share one series of numbers.** The generator refuses a number that is used twice.
+- **A number is never used again**, even after its item is gone. A saved configuration or an old recording can't come to mean something else.
+
+What a module's pins must be able to do is part of the same file. The generator puts it in the firmware's table of types and in a **planning catalogue**, a data file that the host tools ship with. It isn't sent over the link.
+
+## Alternatives considered
+
+The record doesn't compare YAML with other formats. It does give the options for the needs of the pins:
+
+- **Send them with the descriptions.** This was the first plan. It fell away when [hardware became something the device only names](/drivelink_v2/handbook/decisions/self-describing-device/).
+- **Generate a separate table for the library that checks layouts** ([multi_controller/D-81](/drivelink_v2/handbook/decisions/#multi_controller-D-81)). It was replaced by [multi_controller/D-96](/drivelink_v2/handbook/decisions/#multi_controller-D-96): the needs belong to the type itself, so a type that exists only in a test brings its own.
+- **Compile a table of modules into the host.** The host tools have no list of modules, and the catalogue keeps it that way. The user can also give them another catalogue.
+
+## Consequences
+
+- A new setting is one entry in one file. The firmware's constant, the host's view and the reference tables follow from it.
+- Any change of a definition changes the descriptor hash, even if only a description was reworded. The host sees that the device and its own data differ.
+- Whoever changes a definition has to run the generator and commit its output in the same change.
+
+## Related pages
+
+- [How a device describes itself](/drivelink_v2/handbook/communication/self-description/)
+- [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/)

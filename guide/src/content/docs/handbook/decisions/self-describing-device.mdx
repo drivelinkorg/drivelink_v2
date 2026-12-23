@@ -1,0 +1,49 @@
+---
+title: The device describes itself
+description: Why the host asks the device which modules and settings it has, and why the hardware is only named and not described.
+kind: decision
+sources:
+  - docs/decisions/multi_controller.md
+  - docs/protocol/core.md
+  - docs/protocol/definitions.md
+  - firmware/components/core/src/command_service.cpp
+---
+
+**Status:** accepted. The part about hardware replaces an earlier plan, [multi_controller/D-8](/drivelink_v2/handbook/decisions/#multi_controller-D-8).
+
+**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), written before decisions had numbers, with [multi_controller/D-11](/drivelink_v2/handbook/decisions/#multi_controller-D-11), [D-28](/drivelink_v2/handbook/decisions/#multi_controller-D-28) and [D-29](/drivelink_v2/handbook/decisions/#multi_controller-D-29).
+
+## Context
+
+A robot gets new sensors, actuators and controllers over its life. If the desktop app, the command-line tool and the ROS 2 plugin each had their own code for every module, one new module would mean four or five changes that have to agree with each other.
+
+The firmware was rebuilt around one core with two goals: the host learns everything from the device, and adding a module stays local to the firmware.
+
+When a second microcontroller joined, a new question came up. Should a device also describe its hardware, with all its pins and what they can do?
+
+## Decision
+
+**Modules are described.** The device sends the name, unit, range and default of everything its module types offer, and the host builds its screens and commands from that. The device lists only the types its firmware can run. A **descriptor hash**, a checksum over these descriptions, tells the host when they have changed.
+
+**Hardware is only identified.** The device reports its kind of microcontroller, its number of cores, the number of its board and a checksum of its pin table. The host has the pin tables of all boards itself and looks the board up.
+
+[How a device describes itself](/drivelink_v2/handbook/communication/self-description/) shows the exchange.
+
+## Alternatives considered
+
+- **Describe the hardware too.** The first plan had the device send its pin table and its peripherals in pages. It was dropped when the host got its own copy of the tables, which it also needs to [plan without a device](/drivelink_v2/handbook/decisions/board-capabilities/).
+- **Give up self-description altogether.** This was opened as a question ([multi_controller/D-28](/drivelink_v2/handbook/decisions/#multi_controller-D-28)), in case it made things simpler. The answer kept it for modules.
+- **Keep the descriptions on the host's disk**, found again by their hash. It is put off until connecting becomes slow.
+
+## Consequences
+
+- The command-line tool, the ROS 2 plugin and most of the desktop app work with a module that they have never seen. The desktop app can still have a special panel for one, such as the calibration of an IMU.
+- The host reads the descriptions at every connection.
+- With a board or a pin table that the host doesn't know, everything works except planning pins.
+- The host needs new software before it can plan for a new board.
+
+## Related pages
+
+- [How a device describes itself](/drivelink_v2/handbook/communication/self-description/)
+- [Definitions in YAML](/drivelink_v2/handbook/decisions/definitions-in-yaml/)
+- [Board capabilities as shared data](/drivelink_v2/handbook/decisions/board-capabilities/)

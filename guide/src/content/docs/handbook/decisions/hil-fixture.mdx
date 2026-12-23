@@ -1,0 +1,52 @@
+---
+title: A fixture measures the boards
+description: Why a third microcontroller on the bench watches the outputs, and why no board tests itself.
+kind: decision
+sources:
+  - plans/hil_automation/design.md
+  - plans/hil_automation/decisions.md
+  - fixture/README.md
+  - docs/bench.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. The RP2350 took the place of an STM32H723 that was planned as a fixture for later tests.
+
+**Summarises:** the [HIL decisions](https://github.com/drivelinkorg/drivelink_v2/blob/main/plans/hil_automation/decisions.md), which have no numbers, and the [HIL design](https://github.com/drivelinkorg/drivelink_v2/blob/main/plans/hil_automation/design.md), with [multi_controller/D-0c](/drivelink_v2/handbook/decisions/#multi_controller-D-0c), [D-53](/drivelink_v2/handbook/decisions/#multi_controller-D-53), [D-155](/drivelink_v2/handbook/decisions/#multi_controller-D-155) and [D-160](/drivelink_v2/handbook/decisions/#multi_controller-D-160).
+
+## Context
+
+A test on a computer can't tell whether a pin really carries 20 kHz. Before the fixture, a person ran about 20 scripts one after the other, read the frequency from an oscilloscope and typed the numbers into a file. A pin without a wire could only be tested for "nothing is counted".
+
+"Hardware in the loop" (**HIL**) means that such tests run by themselves on real boards.
+
+## Decision
+
+A third microcontroller, an RP2350 on a Raspberry Pi Pico 2, is the **fixture**. It captures the outputs of the board under test, sends encoder signals to it and can reset it. It has its own firmware and its own protocol.
+
+- **The fixture closes the loop.** The board under test isn't wired to itself.
+- **Time comes from devices**, not from the clock of the computer.
+- **One test, two targets.** Tests can run against the virtual device too.
+- **Runs start at night or by hand** and never by themselves for a proposed change.
+- **No motor power** during automatic runs. The tests drive only pins that the bench's description lists.
+
+Each main board and the fixture have a lock, so runs on different boards can go on at the same time.
+
+## Alternatives considered
+
+- **Wire a board's outputs to its own inputs.** Ruled out. The record doesn't say why.
+- **Let the STM32H723 measure its own outputs.** This was planned for its motor tests. It was dropped when the fixture was on the bench ([multi_controller/D-155](/drivelink_v2/handbook/decisions/#multi_controller-D-155)).
+- **An RP2040**, the older chip of the family. It was the fallback.
+
+## Consequences
+
+- Frequency and pulse width are measured by a clock that isn't part of the device under test.
+- The fixture is one more firmware to maintain, and its wiring has to match the bench's description.
+- Someone must start a run for a risky change, because the proposal itself doesn't.
+- Powered motors, calibration of a real IMU and driving on the floor stay manual.
+
+## Related pages
+
+- [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/)
+- [The core as a virtual device](/drivelink_v2/handbook/decisions/virtual-device/)
+- [Safety model](/drivelink_v2/handbook/safety/safety-model/)

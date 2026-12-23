@@ -1,0 +1,48 @@
+---
+title: Updates on the STM32H723
+description: Why the board has a loader of its own, keeps the update in external flash and writes a journal.
+kind: decision
+sources:
+  - firmware/targets/stm32h723/README.md
+  - firmware/components/fw_update/README.md
+  - firmware/targets/stm32h723/memory_map.json
+  - docs/protocol/ota.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [multi_controller/D-14](/drivelink_v2/handbook/decisions/#multi_controller-D-14), [D-42](/drivelink_v2/handbook/decisions/#multi_controller-D-42), [D-71](/drivelink_v2/handbook/decisions/#multi_controller-D-71), [D-107](/drivelink_v2/handbook/decisions/#multi_controller-D-107), [D-140](/drivelink_v2/handbook/decisions/#multi_controller-D-140), [D-141](/drivelink_v2/handbook/decisions/#multi_controller-D-141), [D-142](/drivelink_v2/handbook/decisions/#multi_controller-D-142), [D-143](/drivelink_v2/handbook/decisions/#multi_controller-D-143), [D-144](/drivelink_v2/handbook/decisions/#multi_controller-D-144) and [D-145](/drivelink_v2/handbook/decisions/#multi_controller-D-145).
+
+## Context
+
+An update must be safe to interrupt, and a bad firmware must not stay. On the ESP32-S3, ESP-IDF provides this with two slots and a bootloader. The STM32H723 has room for one firmware of this size in its own flash, and no such bootloader. Hosts should see the same behaviour on both boards.
+
+## Decision
+
+- **A loader of our own** sits in the first block of the internal flash. It installs an update, goes back to the old firmware, and starts what is there. It has no USB and no link.
+- **The update waits in external flash.** The running firmware stores it there, and the loader installs it at the next restart. The old firmware is kept in external flash too.
+- **A journal** in external flash notes every step. After a power cut the loader continues where it stopped.
+- **One start without confirmation.** If no host has confirmed the new firmware by the next reset, the loader restores the old one, as the ESP32-S3 does.
+
+The loader checks the installed firmware at every start with the chip's CRC unit. The full SHA-256 checksum runs only when it installs or restores.
+
+## Alternatives considered
+
+- **The other external flash chip of the board.** It was recommended. Its select line runs through a solder bridge, which the chosen chip doesn't need ([multi_controller/D-107](/drivelink_v2/handbook/decisions/#multi_controller-D-107)).
+- **Restore the old firmware whenever the installed one is damaged.** The loader does this only while the journal shows unfinished work. Otherwise it waits with a blink code, so that a firmware someone erased on purpose doesn't come back by itself ([multi_controller/D-144](/drivelink_v2/handbook/decisions/#multi_controller-D-144)).
+- **A board without external flash.** It is outside the goals ([multi_controller/D-61](/drivelink_v2/handbook/decisions/#multi_controller-D-61)).
+
+## Consequences
+
+- To the host an update looks the same on both boards. The STM32H723 even reports two slots, which are only a number that changes with each installed firmware.
+- Installing takes longer than switching between two slots, since the firmware is copied.
+- The loader can't be updated over the link, only with the chip's built-in USB programming mode.
+- If the loader and the firmware are both unusable, that built-in mode still works.
+- The parts of the loader that don't touch hardware are a shared library with tests on the computer.
+
+## Related pages
+
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/)
+- [An image says what it is for](/drivelink_v2/handbook/decisions/image-identity/)

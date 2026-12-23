@@ -1,0 +1,70 @@
+---
+title: Platforms, targets and boards
+description: How the firmware is divided so that a second microcontroller could join without a second copy of the core.
+kind: decision
+sources:
+  - docs/decisions/multi_controller.md
+  - firmware/README.md
+  - firmware/platforms
+  - firmware/targets
+  - hwcaps/README.md
+---
+
+**Status:** accepted. The place of the board files in [multi_controller/D-4](/drivelink_v2/handbook/decisions/#multi_controller-D-4) was later replaced by [multi_controller/D-40](/drivelink_v2/handbook/decisions/#multi_controller-D-40).
+
+**Summarises:** [multi_controller/D-4](/drivelink_v2/handbook/decisions/#multi_controller-D-4), [D-6](/drivelink_v2/handbook/decisions/#multi_controller-D-6), [D-7](/drivelink_v2/handbook/decisions/#multi_controller-D-7), [D-13](/drivelink_v2/handbook/decisions/#multi_controller-D-13), [D-31](/drivelink_v2/handbook/decisions/#multi_controller-D-31), [D-32](/drivelink_v2/handbook/decisions/#multi_controller-D-32), [D-40](/drivelink_v2/handbook/decisions/#multi_controller-D-40), [D-57](/drivelink_v2/handbook/decisions/#multi_controller-D-57) and [D-118](/drivelink_v2/handbook/decisions/#multi_controller-D-118), with the [design for several microcontrollers](https://github.com/drivelinkorg/drivelink_v2/blob/1da6004c186a835dc25879442d016ba4bd7b5120/plans/multi_controller/design.md).
+
+## Context
+
+DriveLink began on the ESP32-S3, and its firmware was one ESP-IDF project. Then the STM32H723 became a second main controller. It has another maker, another toolchain and other peripherals. An STM32F411 was planned as an aux controller at the same time.
+
+The goal was one model for many chips: a new one adds its own backend, a project and board data, and never a separate copy of the core.
+
+## Decision
+
+The firmware has shared code and three layers below it:
+
+| Layer | Stands for | Example |
+| --- | --- | --- |
+| **Platform** | A maker's software and the drivers built on it | `esp_idf`, `stm32` |
+| **Target** | One family of chips with a common reference manual; the project that is built | `esp32s3`, `stm32h723` |
+| **Board** | Data only: pins, link, flash, LED, factory layout | the WeAct MiniSTM32H723 |
+
+```mermaid
+flowchart TB
+  accTitle: How platforms, targets and boards relate
+  accDescr: The shared code is at the top. Below it are two platforms, esp_idf and stm32. The target esp32s3 uses the first, and the targets stm32h723 and stm32f411 use the second. Each target takes its board from the board files.
+  shared[Shared code: core and modules]
+  shared --> idf[Platform esp_idf]
+  shared --> stm[Platform stm32]
+  idf --> s3[Target esp32s3]
+  stm --> h7[Target stm32h723]
+  stm --> f4[Target stm32f411, aux]
+  boards[(Board files)] -.-> s3
+  boards -.-> h7
+  boards -.-> f4
+```
+
+What two platforms have in common moves up. Both main controllers use FreeRTOS, so they share the code for tasks, locks and queues, and also the code for the link and the diagnostics. A platform supplies only what differs, such as the clock and the storage.
+
+Settings that are fixed at build time stay with each platform's custom: options of Kconfig on the ESP32-S3, constants in a header on the STM32.
+
+## Alternatives considered
+
+- **Board files inside each target.** This was the first plan. They moved to the [`hwcaps` library](/drivelink_v2/handbook/decisions/board-capabilities/), because the host needs the same data.
+- **Separate STM32 drivers for main and aux controllers.** The rows only record the choice for one shared platform, with one toolchain.
+
+For the other parts the rows give no alternatives.
+
+## Consequences
+
+- A driver written for the STM32H723 also serves the STM32F411 where both chips have the same block.
+- A new board with a known chip needs a board file and a factory layout. A new chip needs a target, and perhaps a platform.
+- The layers have to leave room for chips that nobody has built for yet: the STM32G474, the RP2350, the ESP32-P4 and the STM32H745 with its two unlike cores ([multi_controller/D-57](/drivelink_v2/handbook/decisions/#multi_controller-D-57)). None of them is planned work.
+- Shared code can't use a shortcut that only one chip offers. If it needs something new, the interface grows and every platform has to fill it.
+
+## Related pages
+
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
+- [Compare the platforms](/drivelink_v2/handbook/platforms/comparison/)
+- [Repository map](/drivelink_v2/handbook/overview/repository-map/)

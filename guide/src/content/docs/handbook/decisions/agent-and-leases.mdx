@@ -1,0 +1,68 @@
+---
+title: An agent owns the port on a robot
+description: Why programs on a robot reach the device through a service, and why only one of them may move it.
+kind: decision
+sources:
+  - docs/protocol/agent.md
+  - host/agent/README.md
+  - host/agent/CLAUDE.md
+  - host/ros/drivelink_hardware/README.md
+---
+
+**Status:** accepted.
+
+**Summarises:** the [host design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/host-architecture.md), written before decisions had numbers.
+
+## Context
+
+A serial port belongs to one program at a time. On a bench this is fine: the desktop app opens the port and tunes a motor. On a robot, ROS 2 drives while someone wants to watch from a PC, change a gain, or stop everything. And if ROS 2 is restarted, the others shouldn't lose their connection.
+
+## Decision
+
+On a robot a small service, the **agent**, always owns the ports. ROS 2, the desktop app and the command-line tool are its clients. The ROS 2 plugin can't open a port itself. On a bench the desktop app still can, so no agent is needed there.
+
+```mermaid
+flowchart LR
+  accTitle: Who owns the port on a bench and on a robot
+  accDescr: On a bench the desktop app opens the serial port of the device itself. On a robot the agent owns the port, and ROS 2, the desktop app and the command-line tool connect to the agent over TCP.
+  subgraph bench [Bench]
+    app1[Desktop app] -->|serial port| dev1[Device]
+  end
+  subgraph robot [Robot]
+    ros[ROS 2] -->|TCP| agent[Agent]
+    app2[Desktop app] -->|TCP| agent
+    cli[Command-line tool] -->|TCP| agent
+    agent -->|serial port| dev2[Device]
+  end
+```
+
+Clients use the **same protocol over TCP** as over a serial port, plus a few messages for the agent.
+
+Moving the robot takes a **lease**, which one client holds at a time:
+
+- Only the holder may arm and send commands.
+- Any client may disarm, with or without the lease.
+- Any client may change a live setting.
+- A client can take the lease from another. The agent then stops the old holder's commands, disarms the device and removes the old command groups before it grants the lease.
+
+The agent listens only on its own computer unless it is configured otherwise. Every client has to know a shared token. The connection isn't encrypted, because a trusted network is assumed.
+
+## Alternatives considered
+
+- **gRPC**, a common way to connect programs. Ruled out because of the compiler used on Windows.
+- **Zenoh**, a protocol for robots. It would have added a toolchain for another language, Rust.
+- **Direct access for ROS 2.** Ruled out. The record doesn't say why.
+
+## Consequences
+
+- A tool for the bench works on a robot, since both speak the same protocol.
+- Every robot needs one more service to install and configure. It runs on Linux only.
+- A takeover disarms the device. The new holder has to arm it again.
+- The lease keeps other programs from sending commands, but not from changing a gain while the robot moves. Agree on who does what.
+- Anyone with the token has every right. Don't open the agent to a network you don't trust.
+
+## Related pages
+
+- [The agent protocol](/drivelink_v2/handbook/communication/agent-protocol/)
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/)
+- [Host settings](/drivelink_v2/handbook/configuration/host-settings/)

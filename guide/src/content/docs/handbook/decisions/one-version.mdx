@@ -1,0 +1,48 @@
+---
+title: One version for the repository
+description: Why firmware, host programs and packages carry the same version number, while each protocol has its own.
+kind: decision
+sources:
+  - VERSION
+  - tools/version.py
+  - docs/development.md
+  - host/libdrivelink/README.md
+  - plans/aux_controller/decisions.md
+  - plans/imu_i2c/decisions.md
+---
+
+**Status:** accepted.
+
+**Summarises:** the [host design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/host-architecture.md), with [aux_controller/D-40](/drivelink_v2/handbook/decisions/#aux_controller-D-40) and [imu_i2c/D-30](/drivelink_v2/handbook/decisions/#imu_i2c-D-30).
+
+## Context
+
+A release of DriveLink has many parts: firmware for several boards, a Windows installer, packages for Linux and ROS 2, and the aux firmware. They come from one repository and [work together only if their protocols match](/drivelink_v2/handbook/decisions/no-wire-compatibility/). A user has to know which parts belong together.
+
+## Decision
+
+One file, `VERSION`, holds the version of everything. The build passes it to the firmware, the host programs and the packages. A check fails if a file that repeats the number says something else.
+
+A build that isn't a release adds the commit it was made from.
+
+Protocol versions are separate. They count changes of the messages, not releases. When a host connects, it compares the protocol version and not the release.
+
+## Alternatives considered
+
+The record gives none for the single version. For two related questions the rows do:
+
+- **Raise the version when a module's definition changes.** Not done. The [descriptor hash](/drivelink_v2/handbook/communication/self-description/) already shows the difference ([imu_i2c/D-30](/drivelink_v2/handbook/decisions/#imu_i2c-D-30)).
+- **Let the device refuse aux firmware of another version.** The check is in the host library and the command-line tool. A user can override it, but the device then can't be armed ([aux_controller/D-40](/drivelink_v2/handbook/decisions/#aux_controller-D-40)).
+
+## Consequences
+
+- "Use the same version everywhere" is always right.
+- A part can get a new number although nothing in it changed.
+- Two releases may still work together if the protocol stayed the same. The aux controller is the exception: its version must equal the main controller's.
+- A release is one step for the whole repository. No part can be released alone.
+
+## Related pages
+
+- [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/)
+- [No compatibility between protocol versions](/drivelink_v2/handbook/decisions/no-wire-compatibility/)
+- [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/)

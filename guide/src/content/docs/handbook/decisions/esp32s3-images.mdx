@@ -1,0 +1,58 @@
+---
+title: Three images for the ESP32-S3
+description: Why there is one general image and two that run from extra memory, and why the user picks one.
+kind: decision
+sources:
+  - firmware/targets/esp32s3/README.md
+  - firmware/targets/esp32s3/partitions.csv
+  - tools/s3_images.py
+  - hwcaps/defs/boards/esp32s3_devkit.yaml
+---
+
+**Status:** accepted.
+
+**Summarises:** the [ESP32-S3 image design](https://github.com/drivelinkorg/drivelink_v2/blob/1da6004c186a835dc25879442d016ba4bd7b5120/plans/esp32s3_images/design.md), which has no numbered decisions.
+
+## Context
+
+DriveLink doesn't sell a board. People run it on the ESP32-S3 module they have, and modules differ in their flash and in their extra memory, the **PSRAM**.
+
+An ESP32-S3 can run its program from PSRAM (**XiP**). Measurements on one board with fast PSRAM, without motors, showed the effect on the longest run of a 1 kHz loop:
+
+| Situation | From flash | From PSRAM |
+| --- | --- | --- |
+| Recording 16 signals | 83 µs | 53 µs |
+| Recording during a test signal | 222 µs | 102 µs |
+| Saving while recording, disarmed | 457 µs | 94 µs |
+
+But a program that expects PSRAM can't start on a module without it.
+
+## Decision
+
+There are three images. `esp32s3` runs on every module with ordinary (quad) flash. `esp32s3-r8-xip` and `esp32s3-r2-xip` run from fast (octal) or slower (quad) PSRAM and are recommended for modules that have it.
+
+- The user chooses the image.
+- All images use one division of the flash, made for 4 MB.
+- The rules while armed are the same in all three. SAVE stays refused, even where it would no longer stall the loops.
+- An XiP image stops at the start if its PSRAM is missing. It doesn't run on without it.
+
+Pins that a module uses for PSRAM are opened or closed at each start, depending on the memory the firmware finds.
+
+## Alternatives considered
+
+- **One image for all, without XiP.** This was the state before. XiP existed only as a trial build.
+- **Detect the module and pick the image.** Left out for now.
+- **An image for modules with octal flash.** Left out until someone asks for it.
+- **A larger division for modules with more flash.** The rest of the flash stays unused. Growth is dealt with when it comes, and packaging fails when a firmware fills more than 75 % of its slot.
+
+## Consequences
+
+- Users have to know the letters in their module's name. The [Guide](/drivelink_v2/firmware-images/) has a table for this.
+- Three images have to be built, packaged and tested.
+- With slow PSRAM the gain is uncertain. It mainly removes the stalls during a flash write, and the image for it hasn't run on hardware yet.
+
+## Related pages
+
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/)
+- [ESP32-S3](/drivelink_v2/handbook/platforms/esp32s3/)
+- [An image says what it is for](/drivelink_v2/handbook/decisions/image-identity/)

@@ -1,0 +1,47 @@
+---
+title: Copied code needs a reason
+description: Why a check stops new copies of code, how a copy may stay, and why the list of known copies is our own.
+kind: decision
+sources:
+  - plans/code_duplication/decisions.md
+  - tools/dup/README.md
+  - tools/dup/jscpd.json
+  - tools/dup.py
+---
+
+**Status:** accepted. [code_duplication/D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18) replaced [code_duplication/D-4](/drivelink_v2/handbook/decisions/#code_duplication-D-4) and [code_duplication/D-5](/drivelink_v2/handbook/decisions/#code_duplication-D-5), and [code_duplication/D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23) changed the form of the entries.
+
+**Summarises:** [code_duplication/D-1](/drivelink_v2/handbook/decisions/#code_duplication-D-1), [D-3](/drivelink_v2/handbook/decisions/#code_duplication-D-3), [D-6](/drivelink_v2/handbook/decisions/#code_duplication-D-6), [D-12](/drivelink_v2/handbook/decisions/#code_duplication-D-12), [D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18), [D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22) and [D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23).
+
+## Context
+
+DriveLink has two main controllers, two aux controllers, several host programs and tests for all of them. Similar code can appear in many places. Some of it should be shared. Some is right as it is, for example a test that must not use the code it checks.
+
+## Decision
+
+A check, the **gate**, compares each change with a list of known copies, the **baseline**. It fails if a copy is new or has grown, or if an entry no longer matches anything. The baseline can therefore only follow the code.
+
+A copy may stay if it gets an entry with a category and a reason. "Shared code would be slower" counts only with a measurement or a proper argument.
+
+The gate finds copies that are the same or differ only in names, from 50 tokens and 5 lines on. A **token** is one word or symbol of the code. Looser likeness is reported at night and once a week, but doesn't fail anything.
+
+## Alternatives considered
+
+- **Other tools.** PMD CPD needs Java. A detector of our own would mean maintaining one. The choice, jscpd, comes as a Python package, so no job needs Node.js ([code_duplication/D-1](/drivelink_v2/handbook/decisions/#code_duplication-D-1)).
+- **The baseline that jscpd brings.** This was the first plan. It holds only checksums, so no reason could be attached to an entry ([code_duplication/D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18)).
+- **Compare only with the main branch.** Then there would be no way to accept a copy ([code_duplication/D-4](/drivelink_v2/handbook/decisions/#code_duplication-D-4)).
+- **Another size.** 30 tokens found mostly noise. 80 missed small helpers that really were copied ([code_duplication/D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22)).
+- **An entry for each pair of copies.** With three copies, renaming one would have changed the pairs and failed the check. An entry now lists the whole group ([code_duplication/D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23)).
+
+## Consequences
+
+- Each new copy is either removed or explained, and the reviewer sees the reason.
+- Copies from before the gate are in the baseline too, marked as not judged yet. They are worked off area by area.
+- Removing a copy also means updating the baseline.
+- A developer doesn't have to search for copies in advance. They act when the check reports one ([code_duplication/D-12](/drivelink_v2/handbook/decisions/#code_duplication-D-12)).
+
+## Related pages
+
+- [Repository map](/drivelink_v2/handbook/overview/repository-map/)
+- [Third-party libraries](/drivelink_v2/handbook/platforms/vendor-libraries/)
+- [Platforms, targets and boards](/drivelink_v2/handbook/decisions/layers-and-targets/)

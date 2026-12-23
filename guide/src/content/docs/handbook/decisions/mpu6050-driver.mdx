@@ -1,0 +1,52 @@
+---
+title: Our own driver for the MPU6050
+description: Why the driver was written from the datasheet, leaves out the sensor's motion processor, and restarts the sensor by itself.
+kind: decision
+sources:
+  - plans/imu_i2c/decisions.md
+  - docs/protocol/imu.md
+  - firmware/components/mod_imu_i2c/README.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [imu_i2c/D-1](/drivelink_v2/handbook/decisions/#imu_i2c-D-1), [D-2](/drivelink_v2/handbook/decisions/#imu_i2c-D-2), [D-12](/drivelink_v2/handbook/decisions/#imu_i2c-D-12), [D-16](/drivelink_v2/handbook/decisions/#imu_i2c-D-16), [D-19](/drivelink_v2/handbook/decisions/#imu_i2c-D-19), [D-24](/drivelink_v2/handbook/decisions/#imu_i2c-D-24) and [D-34](/drivelink_v2/handbook/decisions/#imu_i2c-D-34).
+
+## Context
+
+The MPU6050 is an old and common sensor, and many drivers for it exist. DriveLink's driver has to run in a loop that shares its bus with other modules, on two microcontrollers, more than once per device, and under licences that allow DriveLink to ship it.
+
+## Decision
+
+- **Written from the datasheet**, in the same shape as the driver for the BNO055.
+- **Without the motion processor.** The sensor can compute an orientation itself, but only with a program that the host has to load into it. DriveLink doesn't contain this program.
+- **Only the real chip.** The sensor reports an identity number. Any other value than `0x68` stops the start, and the value read is reported.
+- **It recovers while running.** If new data stay away, the settings read back differ or reads fail repeatedly, the driver sets the sensor up again. It does this in small steps between ticks and never waits.
+
+## Alternatives considered
+
+| Option | Why not |
+| --- | --- |
+| Port the driver of Zephyr | Tied to Zephyr's way of describing devices |
+| Port I2Cdevlib | Made for Arduino, with one waiting time for the whole program |
+| Use the maker's driver | Proprietary licence |
+| Load the maker's program into the motion processor | Its licence is proprietary and can't be passed on. For the copy in I2Cdevlib the licence isn't clear. |
+
+Three more options were on the table:
+
+- **Accept compatible chips with other identity numbers.** They can be added later as models of their own, each after a check ([imu_i2c/D-12](/drivelink_v2/handbook/decisions/#imu_i2c-D-12)).
+- **Recover only by a reboot**, as for the BNO055 ([imu_i2c/D-16](/drivelink_v2/handbook/decisions/#imu_i2c-D-16)). The row doesn't say why the two differ.
+- **Disarm, or refuse to arm, when an IMU stops delivering.** The choice was no new safety rule ([imu_i2c/D-19](/drivelink_v2/handbook/decisions/#imu_i2c-D-19)).
+
+## Consequences
+
+- A cheap board with a similar chip under the same name may not start. The error then shows its number.
+- The sensor delivers no orientation.
+- **A sensor that fails while the robot moves doesn't stop it.** A failed start blocks arming. After that, a program that relies on the IMU has to watch `valid` and the age of the sample.
+- The driver has to be tested and maintained here. A [simulated sensor](/drivelink_v2/handbook/decisions/virtual-device/) helps with that.
+
+## Related pages
+
+- [One module type for I2C IMUs](/drivelink_v2/handbook/decisions/one-imu-type/)
+- [Third-party libraries](/drivelink_v2/handbook/platforms/vendor-libraries/)
+- In the Guide: [IMU](/drivelink_v2/pc/imu/)

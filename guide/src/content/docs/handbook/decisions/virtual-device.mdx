@@ -1,0 +1,48 @@
+---
+title: The core as a virtual device
+description: Why the simulator is the real firmware core built for a computer, and why sensors are simulated register by register.
+kind: decision
+sources:
+  - host/vdev/README.md
+  - firmware/components/core_os
+  - firmware/components/i2c_sim/README.md
+  - plans/imu_i2c/decisions.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. [imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23) replaced [imu_i2c/D-6](/drivelink_v2/handbook/decisions/#imu_i2c-D-6).
+
+**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), with [multi_controller/D-54](/drivelink_v2/handbook/decisions/#multi_controller-D-54) and [imu_i2c/D-5](/drivelink_v2/handbook/decisions/#imu_i2c-D-5), [D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23), [D-39](/drivelink_v2/handbook/decisions/#imu_i2c-D-39) and [D-40](/drivelink_v2/handbook/decisions/#imu_i2c-D-40).
+
+## Context
+
+Host programs need a device to talk to, also on a computer without a board and in the automatic checks of each change. A program that only imitates the protocol would have to be kept in step with the firmware by hand.
+
+## Decision
+
+The core of the firmware contains no code for a chip. It reaches the operating system through a [thin layer](/drivelink_v2/handbook/platforms/hardware-layers/), and that layer has a version for an ordinary computer. So the **virtual device** is the real core, with the same checks, safety monitor, saved configuration and safe mode.
+
+- It can play each main board. It then reports that board's identity and checks pins by its rules.
+- **Sensors are simulated at the lowest level.** The real module for an I2C bus and the real IMU driver run on it. Below them, a model of the sensor answers each register access.
+
+Tests can disturb it on purpose: unplug a sensor, hold a bus, make a save fail.
+
+## Alternatives considered
+
+- **Only mock modules**, which invent plausible values. This is how it began. For motors it is still so. For the IMU, a mock would be a second description of the same behaviour that has to be kept in step ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)). The old mock stays until its tests have moved.
+- **No simulated IMU.** Then the parts of the desktop app and ROS 2 that show an IMU would go untested ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)).
+- **Serve the sensors from the simulated bus for aux controllers.** This was the first plan. It would have needed another change of the protocol ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)).
+
+## Consequences
+
+- Host programs are tested against real firmware logic in every change that affects them, for both main boards.
+- A driver's start, calibration and error handling are tested without a sensor.
+- A chip's timing, its drivers and its watchdog aren't covered. That takes [a board and a fixture](/drivelink_v2/handbook/decisions/hil-fixture/).
+- The core has to stay free of anything a computer can't build. This is a constraint on every change of the firmware.
+- The motor in it is a simple model. Gains found there don't fit a real one.
+
+## Related pages
+
+- [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/)
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
+- [Platforms, targets and boards](/drivelink_v2/handbook/decisions/layers-and-targets/)
