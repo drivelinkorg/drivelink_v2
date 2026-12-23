@@ -201,6 +201,10 @@ latches its groups.
 
 - `CommandService::handle()` runs nothing and returns no reply for a closed
   one.
+- Link RX records the disarm generation with each queued command. ARM compares
+  it with the current generation before arming, so a disarm cancels queued ARM
+  requests even when the core was already disarmed. ACK_FAULT and the
+  disarmed monitor's stopping gate do not advance that generation.
 - ARM and ACK_FAULT check again between taking the safety ticket and
   committing.
 - SET and group CLEAR check at acceptance, including on the owning loop for a

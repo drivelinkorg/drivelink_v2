@@ -3,6 +3,7 @@
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include <algorithm>
+#include <deque>
 #include <set>
 #include <mutex>
 
@@ -214,6 +215,10 @@ struct DeviceModel::State : std::enable_shared_from_this<DeviceModel::State>
     uint64_t diag_revision=0;
     uint64_t reload_generation=0;
     bool reload_pending=false;
+    // Until the first snapshot is published and `early` replayed.
+    static constexpr size_t kEarlyFrames=256;
+    bool loading=true,early_lost=false;
+    std::deque<Frame> early;
 
     explicit State(Session &s):session(&s) {}
     void changed(Change change) {
@@ -269,18 +274,19 @@ struct DeviceModel::State : std::enable_shared_from_this<DeviceModel::State>
                 });
         } catch(const Error &) {std::lock_guard lock(mutex);diag_pending=false;}
     }
-};
-
-DeviceModel::DeviceModel(Client &client) : m_session(client.session()),m_state(std::make_shared<State>(client.session())) {
-    reload();
-    m_observer=client.session().observe([weak=std::weak_ptr<State>(m_state)](const Frame &frame) {
-        auto state=weak.lock();if(!state) {return;}
+    // A device frame, or a lost link (type 0), for the snapshot.
+    void receive(const Frame &frame,bool replay=false) {
         bool boot=false,arm=false,loss=false;
         Change change=Change::Model;
         {
-            std::lock_guard lock(state->mutex);if(!state->active) {return;}
-            auto next=std::make_shared<DeviceSnapshot>(*state->snapshot);
-            const auto dropped=state->session->droppedNotifications();loss=dropped!=next->notification_losses;next->notification_losses=dropped;
+            std::lock_guard lock(mutex);if(!active) {return;}
+            if(loading && !replay) {
+                // Nothing to apply it to yet: the constructor replays it.
+                if(early.size()==kEarlyFrames) {early.pop_front();early_lost=true;}
+                early.push_back(frame);return;
+            }
+            auto next=std::make_shared<DeviceSnapshot>(*snapshot);
+            const auto dropped=session->droppedNotifications();loss=dropped!=next->notification_losses;next->notification_losses=dropped;
             if(frame.generation<next->generation) {return;}
             boot=frame.generation!=next->generation;
             try {
@@ -318,18 +324,39 @@ DeviceModel::DeviceModel(Client &client) : m_session(client.session()),m_state(s
             } catch(const Error &) {++next->malformed_events;}
             if(frame.type==0) {next->connected=false;boot=false;change=Change::Link;}
             if(boot) {next->generation=frame.generation;next->ready=false;next->reloading=true;next->status.reset();next->diagnostics.clear();next->capture.reset();next->testgen.clear();}
-            state->snapshot=std::move(next);
+            snapshot=std::move(next);
         }
         if(change==Change::Diagnostic || loss) {
-            {std::lock_guard lock(state->mutex);++state->diag_revision;}
-            state->refreshDiagnostics();
+            {std::lock_guard lock(mutex);++diag_revision;}
+            refreshDiagnostics();
         }
-        state->changed(change);if(arm) {state->changed(Change::ArmState);}
+        changed(change);if(arm) {changed(Change::ArmState);}
         bool refresh=false;
-        {std::lock_guard lock(state->mutex);refresh=state->active && state->snapshot->reloading;}
-        if(refresh) {state->reloadBoot(frame.generation);}
+        {std::lock_guard lock(mutex);refresh=active && snapshot->reloading;}
+        if(refresh) {reloadBoot(frame.generation);}
+    }
+    // The first snapshot is published: apply what arrived while it loaded, in
+    // order, before anything newer.
+    void replayEarly() {
+        for(;;) {
+            Frame frame;
+            {std::lock_guard lock(mutex);
+             if(early.empty()) {loading=false;break;}
+             frame=std::move(early.front());early.pop_front();}
+            receive(frame,true);
+        }
+        if(early_lost) {refreshDiagnostics();}
+    }
+};
 
+DeviceModel::DeviceModel(Client &client) : m_session(client.session()),m_state(std::make_shared<State>(client.session())) {
+    // Observe before loading: a link lost or a Boot after the last discovery
+    // reply must still reach the model.
+    m_observer=m_session.observe([weak=std::weak_ptr<State>(m_state)](const Frame &frame) {
+        if(auto state=weak.lock()) {state->receive(frame);}
     });
+    try {reload();} catch(...) {m_session.unobserve(m_observer);throw;}
+    m_state->replayEarly();
 }
 DeviceModel::~DeviceModel() {
     m_session.unobserve(m_observer);

@@ -290,7 +290,8 @@ Status CommandService::capture(cw::Header h,wire::Reader &r,wire::Writer &w)
     default: return bad(Detail::Unsupported);
     }
 }
-size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t> response,const ConnectionGuard &origin)
+size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t> response,const ConnectionGuard &origin,
+                              std::optional<uint32_t> received_generation)
 {
     m_after=AfterReply::None;
     // A command from a closed connection executes nothing and gets no reply:
@@ -303,7 +304,7 @@ size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t
     wire::Reader r(request.data(),request.size()); cw::Header h;
     const bool parsed=cw::decodeHeader(r,h);
     wire::Writer body(response.data()+cw::kResponseHeader,cap-cw::kResponseHeader);
-    Status st=parsed ? dispatch(h,r,body) : bad();
+    Status st=parsed ? dispatch(h,r,body,received_generation) : bad();
     if (!body.ok()) { st=bad(Detail::BufferTooSmall); m_after=AfterReply::None; }
     wire::Writer header(response.data(),cap);
     cw::response(header,h,st.result,st.detail);
@@ -320,7 +321,7 @@ size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t
     }
     return cw::kResponseHeader+((st.accepted() || offset_body || aux_body || ota_error) ? body.size() : 0);
 }
-Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
+Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std::optional<uint32_t> received_generation)
 {
     switch (static_cast<defs::Family>(h.family)) {
     case defs::Family::Ota:return ota(h,r,w);
@@ -394,7 +395,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             if(m_core.params().armed()) { return Status::fail(Result::Armed,Detail::LockedWhileArmed); }
             m_after=AfterReply::Crash;return {};
         case defs::SystemOp::Save:return m_core.save();
-        case defs::SystemOp::Arm:return m_core.arm(m_origin);
+        case defs::SystemOp::Arm:return m_core.arm(m_origin,received_generation);
         case defs::SystemOp::Disarm:m_core.disarm();return {};
         case defs::SystemOp::AckFault:return m_core.acknowledgeFault(m_origin);
         case defs::SystemOp::Revert:return m_core.revert();

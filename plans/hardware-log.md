@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-23 | HIL bare | 20261223-050938-d9866c8, d9866c8, 13003b000251353036343835 on COM10, normal 0e650f3d737d6c8e | pass (2 pass). Minimum free stack 1872 B. Normal image and layout restored. Original app 623ce819d21d19c8 restored. Evidence: C:/hil/state/20261223-050938-d9866c8/report.json |
+| 2026-12-23 | HIL bare | 20261223-050835-d9866c8, d9866c8, 13003b000251353036343835 on COM10 | error (2 pending). No restore attempted. Original app read and restarted; CubeProgrammer output decoding stopped preflight before any flash write. Evidence: C:/hil/state/20261223-050835-d9866c8/report.json |
 | 2026-12-22 | 10b1 B4/restore | H723 `COM10` + F411 `COM13` (`0a962a92` `hang-i2c`→`i2c`, S3 `COM5` `0x28`): `update --hung`, restore | pass (peer `0` lost, `0` overruns, config reverted). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b4-i2c-hung/report.json` |
 | 2026-12-22 | 10b1 B2/B3/B5 I2C | H723 `COM10` + F411 `COM13` (`0a962a92` `i2c` 400k, S3 `COM5` `0x28` v4): `update` (`i2c_100khz` refused) | pass (full, cut/resume, NRST erase & xfer+recover, peer `0` lost). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b2-i2c-update-nrst/report.json` |
 | 2026-12-22 | 10b1 B4 SPI | H723 `COM10` + F411 `COM13` (`0a962a92` `hang`→`spi`): hung-app recovery via `PD10` NRST window | pass (`6963 ms`, `0` overruns, min stack `1872 B`). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b4-spi-hung-direct/report.json` |

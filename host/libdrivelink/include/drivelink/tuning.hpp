@@ -10,7 +10,7 @@ namespace drivelink {
 struct StepOptions
 {
     double band = 0.02;  // settling band, a fraction of the step size
-    double tail = 0.10;  // steady-state window, a fraction of the samples after the step
+    double tail = 0.10;  // steady-state window, a fraction (0, 1] of the samples after the step
     double end_time = std::numeric_limits<double>::infinity(); // ignore samples after it
 };
 // The response to one step of the target from `from` to `to` at `step_time`.
@@ -33,8 +33,8 @@ StepMetrics stepMetrics(std::span<const double> t, std::span<const double> respo
 //   y(t) = y0 + K·Δu·(1 − exp(−(t − ts − L)/T))  for t > ts + L, else y0.
 struct FopdtOptions
 {
-    double tail = 0.20;         // the final level: the mean of this fraction of the samples after the step
-    double baseline = 0.20;     // the start level: the mean of this fraction of the level before the step
+    double tail = 0.20;         // the final level: the mean of this fraction (0, 1] of the samples after the step
+    double baseline = 0.20;     // the start level: the mean of this fraction (0, 1] of the level before the step
     double settled = 0.05;      // settled when the final window drifts less than this fraction of Δy
     double min_snr = 5.0;       // |Δy| must exceed this many standard errors of the two levels (and one sample's noise)
 };

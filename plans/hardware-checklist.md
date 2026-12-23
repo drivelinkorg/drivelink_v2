@@ -632,6 +632,11 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-23, issue #373's H723 pinless conformance and stack checks passed on
+COM10. The original H723 app `623ce819d21d19c8`, slot 1, and saved layout below
+were verified after restore. COM3 enumerated but did not answer the firmware
+probe. See the [hardware log](hardware-log.md).
+
 On 2026-12-22, `aux_controller` Phase 10b1 Part 2 (PR #353,
 `aux_controller-phase-10b1`, `0a962a92`) left the bench as follows
 (`C:\hil\bench.local.toml` restored from backup; evidence in

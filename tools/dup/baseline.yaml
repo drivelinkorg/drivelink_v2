@@ -684,8 +684,8 @@ groups:
   - kind: exact
     tokens: 86
     places:
-      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [154, 158]}
-      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [173, 177]}
+      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [161, 165]}
+      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [180, 184]}
     keys:
       - {key: "dd09d4e43a82162c", places: [0, 1]}
     category: disproportionate-cost
@@ -700,19 +700,21 @@ groups:
     category: coincidental
     reason: "A run of one-line members with different meanings."
   - kind: renamed
-    tokens: 170
+    tokens: 86
     places:
-      - {file: firmware/components/core/include/core/command_service.hpp, lines: [39, 47]}
-      - {file: firmware/components/core/include/core/command_service.hpp, lines: [41, 49]}
+      - {file: firmware/components/core/include/core/command_service.hpp, lines: [40, 44]}
+      - {file: firmware/components/core/include/core/command_service.hpp, lines: [42, 46]}
+      - {file: firmware/components/core/include/core/command_service.hpp, lines: [46, 50]}
     keys:
-      - {key: "d2c96ed4d396376a", places: [0, 1]}
+      - {key: "ad5b7abc240a8f8d", places: [0, 2]}
+      - {key: "e96971b1d2f460cb", places: [0, 1]}
     category: coincidental
     reason: "A list of per-family handler declarations."
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/components/core/include/core/core.hpp, lines: [198, 205]}
-      - {file: firmware/components/core/include/core/core.hpp, lines: [200, 206]}
+      - {file: firmware/components/core/include/core/core.hpp, lines: [200, 207]}
+      - {file: firmware/components/core/include/core/core.hpp, lines: [202, 208]}
     keys:
       - {key: "761fffa5eb22352e", places: [0, 1]}
     category: coincidental
@@ -793,7 +795,7 @@ groups:
     tokens: 72
     places:
       - {file: firmware/components/core/src/command_service.cpp, lines: [268, 272]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [498, 502]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [499, 503]}
     keys:
       - {key: "08d1f817d4b364ff", places: [0, 1]}
     category: coincidental
@@ -801,8 +803,8 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [425, 429]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [557, 560]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [426, 430]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [558, 561]}
     keys:
       - {key: "095d5ef209ecbf6c", places: [0, 1]}
     category: disproportionate-cost
@@ -3504,7 +3506,7 @@ groups:
     tokens: 74
     places:
       - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [184, 188]}
-      - {file: host/libdrivelink/src/aux_update.cpp, lines: [190, 194]}
+      - {file: host/libdrivelink/src/aux_update.cpp, lines: [191, 195]}
     keys:
       - {key: "23c00edfafccd310", places: [0, 1]}
     category: test-arrange
@@ -3680,7 +3682,7 @@ groups:
     tokens: 101
     places:
       - {file: firmware/test/native/tests/test_core_ota.cpp, lines: [189, 193]}
-      - {file: host/test/test_ota.cpp, lines: [322, 326]}
+      - {file: host/test/test_ota.cpp, lines: [440, 444]}
     keys:
       - {key: "e3c36e00800ce320", places: [0, 1]}
     category: existing
@@ -3742,7 +3744,7 @@ groups:
   - kind: renamed
     tokens: 79
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [24, 28]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 29]}
       - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [22, 26]}
     keys:
       - {key: "48b9afcfbaf9a0c1", places: [0, 1]}
@@ -3751,19 +3753,10 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [31, 35]}
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [38, 42]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [32, 36]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [39, 43]}
     keys:
       - {key: "5338c4494110e8d8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [179, 183]}
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [207, 211]}
-    keys:
-      - {key: "07774d54a1c25767", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -4536,7 +4529,7 @@ groups:
     tokens: 52
     places:
       - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [232, 242]}
-      - {file: host/test/test_model.cpp, lines: [243, 245]}
+      - {file: host/test/test_model.cpp, lines: [245, 247]}
     keys:
       - {key: "7a3719a64586b801", places: [0, 1]}
     category: existing
@@ -7285,7 +7278,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [489, 495]}
+      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [495, 501]}
       - {file: host/libdrivelink/src/client.cpp, lines: [485, 491]}
     keys:
       - {key: "fd346d6aee38f9eb", places: [0, 1]}
@@ -7412,7 +7405,7 @@ groups:
     tokens: 62
     places:
       - {file: host/libdrivelink/src/client.cpp, lines: [242, 246]}
-      - {file: host/libdrivelink/src/groups.cpp, lines: [41, 44]}
+      - {file: host/libdrivelink/src/groups.cpp, lines: [42, 45]}
     keys:
       - {key: "cd40915429f6406e", places: [0, 1]}
     category: disproportionate-cost
@@ -7456,8 +7449,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/libdrivelink/src/model.cpp, lines: [343, 348]}
-      - {file: host/libdrivelink/src/model.cpp, lines: [359, 366]}
+      - {file: host/libdrivelink/src/model.cpp, lines: [370, 375]}
+      - {file: host/libdrivelink/src/model.cpp, lines: [386, 393]}
     keys:
       - {key: "1844b4f2a733c677", places: [0, 1]}
     category: disproportionate-cost
@@ -7483,8 +7476,8 @@ groups:
   - kind: exact
     tokens: 53
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [154, 158]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [486, 489]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [167, 171]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [504, 507]}
     keys:
       - {key: "4afb64d706460da0", places: [0, 1]}
     category: disproportionate-cost
@@ -7492,8 +7485,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [400, 404]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [409, 413]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [418, 422]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [427, 431]}
     keys:
       - {key: "272b58219f6c8067", places: [0, 1]}
     category: coincidental
@@ -7501,8 +7494,8 @@ groups:
   - kind: renamed
     tokens: 87
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [1154, 1158]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [1171, 1175]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [1209, 1213]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [1226, 1230]}
     keys:
       - {key: "42493241440c53a4", places: [0, 1]}
     category: disproportionate-cost
@@ -8603,7 +8596,7 @@ groups:
     tokens: 52
     places:
       - {file: host/test/test_agent_wire.cpp, lines: [406, 412]}
-      - {file: host/test/test_agent_wire.cpp, lines: [791, 796]}
+      - {file: host/test/test_agent_wire.cpp, lines: [821, 826]}
     keys:
       - {key: "84c50cd28bcef287", places: [0, 1]}
     category: existing
@@ -8699,7 +8692,7 @@ groups:
     tokens: 91
     places:
       - {file: host/test/test_async.cpp, lines: [26, 31]}
-      - {file: host/test/test_host.cpp, lines: [36, 44]}
+      - {file: host/test/test_host.cpp, lines: [37, 45]}
     keys:
       - {key: "8c56a07e6f5d2321", places: [0, 1]}
     category: existing
@@ -8708,7 +8701,7 @@ groups:
     tokens: 68
     places:
       - {file: host/test/test_async.cpp, lines: [34, 38]}
-      - {file: host/test/test_host.cpp, lines: [49, 56]}
+      - {file: host/test/test_host.cpp, lines: [50, 57]}
     keys:
       - {key: "6d2a414c96e8037e", places: [0, 1]}
     category: existing
@@ -8716,7 +8709,7 @@ groups:
   - kind: renamed
     tokens: 87
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [169, 174]}
+      - {file: host/test/test_aux_update.cpp, lines: [174, 179]}
       - {file: host/test/test_ota.cpp, lines: [31, 34]}
     keys:
       - {key: "c8473ef05065f607", places: [0, 1]}
@@ -8725,8 +8718,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [277, 283]}
-      - {file: host/test/test_aux_update.cpp, lines: [328, 334]}
+      - {file: host/test/test_aux_update.cpp, lines: [284, 290]}
+      - {file: host/test/test_aux_update.cpp, lines: [341, 347]}
     keys:
       - {key: "ae279b112b1df2aa", places: [0, 1]}
     category: test-arrange
@@ -8734,8 +8727,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [302, 306]}
       - {file: host/test/test_aux_update.cpp, lines: [315, 319]}
+      - {file: host/test/test_aux_update.cpp, lines: [328, 332]}
     keys:
       - {key: "ef3b808557bc48ac", places: [0, 1]}
     category: test-arrange
@@ -8797,8 +8790,8 @@ groups:
   - kind: exact
     tokens: 63
     places:
-      - {file: host/test/test_host.cpp, lines: [110, 115]}
-      - {file: host/test/test_host.cpp, lines: [143, 148]}
+      - {file: host/test/test_host.cpp, lines: [111, 116]}
+      - {file: host/test/test_host.cpp, lines: [144, 149]}
     keys:
       - {key: "691f83cd2f49a33d", places: [0, 1]}
     category: existing
@@ -8806,8 +8799,8 @@ groups:
   - kind: renamed
     tokens: 69
     places:
-      - {file: host/test/test_host.cpp, lines: [266, 271]}
-      - {file: host/test/test_host.cpp, lines: [330, 335]}
+      - {file: host/test/test_host.cpp, lines: [267, 272]}
+      - {file: host/test/test_host.cpp, lines: [331, 336]}
     keys:
       - {key: "3a3c128862b2e69d", places: [0, 1]}
     category: existing
@@ -8815,73 +8808,28 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: host/test/test_host.cpp, lines: [452, 458]}
-      - {file: host/test/test_host.cpp, lines: [474, 480]}
+      - {file: host/test/test_host.cpp, lines: [453, 459]}
+      - {file: host/test/test_host.cpp, lines: [475, 481]}
     keys:
       - {key: "06555e876312a167", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 127
-    places:
-      - {file: host/test/test_ota.cpp, lines: [138, 142]}
-      - {file: host/test/test_ota.cpp, lines: [148, 153]}
-    keys:
-      - {key: "94c770e8aee06b32", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 111
     places:
-      - {file: host/test/test_ota.cpp, lines: [140, 144]}
-      - {file: host/test/test_ota.cpp, lines: [396, 400]}
+      - {file: host/test/test_ota.cpp, lines: [250, 254]}
+      - {file: host/test/test_ota.cpp, lines: [504, 508]}
     keys:
       - {key: "10842d861074ca48", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 66
-    places:
-      - {file: host/test/test_ota.cpp, lines: [154, 159]}
-      - {file: host/test/test_ota.cpp, lines: [194, 199]}
-    keys:
-      - {key: "f6be4d0119d97879", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 149
-    places:
-      - {file: host/test/test_ota.cpp, lines: [166, 173]}
-      - {file: host/test/test_ota.cpp, lines: [186, 193]}
-    keys:
-      - {key: "417b59a4cac95597", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 86
     places:
-      - {file: host/test/test_ota.cpp, lines: [247, 251]}
-      - {file: host/test/test_ota.cpp, lines: [411, 415]}
+      - {file: host/test/test_ota.cpp, lines: [352, 356]}
+      - {file: host/test/test_ota.cpp, lines: [519, 523]}
     keys:
       - {key: "2a4991e652450902", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 117
-    places:
-      - {file: host/test/test_ota.cpp, lines: [280, 285]}
-      - {file: host/test/test_ota.cpp, lines: [302, 306]}
-    keys:
-      - {key: "cb0a4857b489309b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 115
-    places:
-      - {file: host/test/test_ota.cpp, lines: [304, 311]}
-      - {file: host/test/test_ota.cpp, lines: [342, 352]}
-    keys:
-      - {key: "da56f7f848f0b6bf", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -9035,8 +8983,8 @@ groups:
   - kind: exact
     tokens: 86
     places:
-      - {file: host/test/test_tuning.cpp, lines: [121, 125]}
-      - {file: host/test/test_tuning.cpp, lines: [143, 148]}
+      - {file: host/test/test_tuning.cpp, lines: [122, 126]}
+      - {file: host/test/test_tuning.cpp, lines: [144, 149]}
     keys:
       - {key: "9c9259cfd325874a", places: [0, 1]}
     category: existing
@@ -9044,8 +8992,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/test/test_tuning.cpp, lines: [151, 155]}
-      - {file: host/test/test_tuning.cpp, lines: [250, 255]}
+      - {file: host/test/test_tuning.cpp, lines: [152, 156]}
+      - {file: host/test/test_tuning.cpp, lines: [251, 256]}
     keys:
       - {key: "fc705c78b0c56615", places: [0, 1]}
     category: existing
