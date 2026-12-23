@@ -45,7 +45,7 @@ class PlanningCatalogue(TempCase):
         local = types["actuator.servo_pwm"]
         self.assertEqual(local["pins"], [
             {"param": 1, "function": "servo_pwm", "group": 0, "unit": 14, "sub_unit": 15, "remote": False,
-             "required": True, "spi_slot": None},
+             "required": True, "spi_slot": None, "drive": 16},
         ])
         self.assertEqual(local["frequency"], 2)
         self.assertIsNone(local["remote_node"])

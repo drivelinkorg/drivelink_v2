@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
+#include <iostream>
 
 #include "drivelink/hwcaps/drive.hpp"
 #include "pin_drive/pin_drive.hpp"
@@ -56,7 +57,7 @@ core_os::Err pin_drive::set(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc
         // One write from a fixed buffer: a loop's tick may be the caller.
         std::array<char, 48> line{};
         std::snprintf(line.data(), line.size(), "vdev: pin %u drive %s\n", pin, name(level.level));
-        std::fputs(line.data(), stderr);
+        std::cerr << line.data(); // stdio buffers stderr on a Windows pipe
     }
     return core_os::kOk;
 }
