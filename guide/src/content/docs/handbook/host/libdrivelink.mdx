@@ -33,7 +33,7 @@ flowchart TB
   session <-->|serial port or TCP| device[Device or agent]
 ```
 
-The library has no list of module types. It knows the protocol and the numbers of the system's own settings. Everything else it learns from the device's [descriptors](/drivelink_v2/handbook/glossary/#overview), so an older program can work with a module type that was added later.
+The library has no list of module types. It knows the protocol and the numbers of the system's own settings. Everything else it learns from the device's [descriptors](/drivelink_v2/handbook/communication/self-description/), so an older program can work with a module type that was added later.
 
 ## How it works
 
@@ -85,7 +85,7 @@ Loading takes several requests, one after another. If another program changes th
 
 ### Live values
 
-A program subscribes to signals and gets a buffer for them. The communication thread fills the buffer, and the program takes samples out whenever it wants: the newest one, for a display, or each one in order, for a recording. Taking a sample needs no lock and no new memory, so a control loop can do it.
+A program [subscribes to signals](/drivelink_v2/handbook/communication/live-data/) and gets a buffer for them. The communication thread fills the buffer, and the program takes samples out whenever it wants: the newest one, for a display, or each one in order, for a recording. Taking a sample needs no lock and no new memory, so a control loop can do it.
 
 If the program is too slow, samples are lost, and the buffer counts them. Status messages and events have their own queues with their own counters. Nothing is dropped without a trace.
 
@@ -101,7 +101,7 @@ After a restart of the device, the group is dead. The library doesn't send the l
 
 ### Time
 
-Each live value carries the device's time. The library compares the two clocks about once a second and can say what that moment was on the host's clock, with an error margin. If the last comparison is more than 5 s old, it stops giving host times.
+Each live value carries the device's time. The library [compares the two clocks](/drivelink_v2/handbook/communication/time-sync/) about once a second and can say what that moment was on the host's clock, with an error margin. If the last comparison is more than 5 s old, it stops giving host times.
 
 ## Longer jobs
 
@@ -126,14 +126,16 @@ Some tasks need many steps in the right order. The library does them as one job,
 | The device restarts | Fails everything that was waiting and stops all commands. The model loads again. |
 | The connection breaks | Fails everything that was waiting. The session can't be used again. |
 | 64 requests are already waiting (the default limit) | Refuses another one. DISARM still has its own place. |
-| 256 answers were lost on one connection | Refuses further requests until the program connects again. DISARM still goes out. |
+| 256 answers were lost on one connection | Refuses further requests until the program connects again, unless the program allows old numbers again after a pause. DISARM still goes out. |
 | A program reads events too slowly | Drops the oldest and counts them. |
 | The device speaks another protocol version | Refuses to work with it and names both versions. |
 
-The fifth row follows from how answers are matched. Each request has one of 256 numbers, and a number whose answer never came isn't used again on that connection. A late answer can then never be taken for the answer to something else.
+The fifth row follows from how answers are matched. Each request has one of 256 numbers, and a number whose answer never came isn't used again on that connection. A late answer can then never be taken for the answer to something else. The agent, the ROS 2 plugin and the ROS diagnostics node keep a connection for a long time, so they allow such a number again after a pause of at least 30 s.
 
 ## Related pages
 
+- [Requests and replies](/drivelink_v2/handbook/communication/core-operations/), the messages behind the services
+- [The layers of the wire](/drivelink_v2/handbook/communication/wire-layers/)
 - [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/)
 - [How a command travels](/drivelink_v2/handbook/overview/command-path/)
 - [How tasks share data](/drivelink_v2/handbook/firmware/concurrency/), for the same questions on the device

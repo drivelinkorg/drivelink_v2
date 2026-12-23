@@ -38,7 +38,7 @@ TCP is enough for most work. Choose the virtual serial port if the serial link i
 - **The identity.** Every virtual device has the same device ID unless you give it another. Do that if you run more than one.
 - **The memory.** Its saved configuration lies in a folder. Use a new, empty folder for a fresh device and keep a folder to continue later. Each test should have its own, so that no test depends on another.
 
-A new virtual device has the same layout as a new board. For motors and sensors you add mock modules, such as `actuator.mock` and `feedback.mock`, or simulated aux controllers.
+A new virtual device starts with the factory layout of the board it plays. For motors and sensors you add mock modules, such as `actuator.mock` and `feedback.mock`, or simulated aux controllers.
 
 ## Make a failure happen
 
@@ -60,7 +60,7 @@ sequenceDiagram
   Note over P: no answer in time
   P->>V: DISARM
   V-->>P: OK
-  T->>V: is it disarmed?
+  Note over T,V: The test checks that the device is disarmed
 ```
 
 | You want to see | Action |

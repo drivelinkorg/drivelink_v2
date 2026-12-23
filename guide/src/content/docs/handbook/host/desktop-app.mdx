@@ -22,7 +22,7 @@ This page explains why the app behaves as it does. The Guide shows [how to use i
 flowchart TB
   accTitle: The parts of the desktop app
   accDescr: The screens show data from the backend and send it requests. The backend keeps the device model, decides what is allowed at the moment and sends each change once. It uses libdrivelink, which talks to a device or to the agent. A few panels for one module type sit beside the general screens and use the same backend.
-  screens[Screens:<br/>Device, Layout, Tune, Monitor] --> backend[Backend:<br/>what is allowed, what is sent]
+  screens[Screens:<br/>Device, Layout, Tune, Monitor] --> backend[Backend:<br/>what is allowed,<br/>what is sent]
   panels[Panels for one<br/>module type] --> backend
   backend --> lib[libdrivelink]
   lib <-->|serial port or TCP| dev[Device or agent]
@@ -34,7 +34,7 @@ The screens are written in Qt Quick and only draw. What may be sent, and when, i
 
 ### Screens without module knowledge
 
-When the app connects, it reads the [descriptors](/drivelink_v2/handbook/glossary/#overview) and builds its screens from them. A setting with a range becomes a field with that range. A list of choices becomes a menu, and a signal appears in the plot browser. A new module type needs no new version of the app.
+When the app connects, it reads the [descriptors](/drivelink_v2/handbook/communication/self-description/) and builds its screens from them. A setting with a range becomes a field with that range. A list of choices becomes a menu, and a signal appears in the plot browser. A new module type needs no new version of the app.
 
 There are two exceptions:
 
@@ -142,5 +142,5 @@ What the app offers for pins depends on the connected board. For a board that it
 ## Related pages
 
 - [Safety model](/drivelink_v2/handbook/safety/safety-model/)
-- [Capture and test signals](/drivelink_v2/handbook/firmware/loop-services/)
+- [Loop services](/drivelink_v2/handbook/firmware/loop-services/), with captures and test signals
 - In the Guide: [Desktop app reference](/drivelink_v2/reference/gui/)

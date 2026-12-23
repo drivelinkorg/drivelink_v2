@@ -16,7 +16,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 The agent, `drivelink-agent`, is a Linux service that owns the serial ports of up to eight devices. Any number of tools want to look at a robot, but only one should move it. The agent lets several programs watch a device at the same time and gives the right to move it to one of them. That right is the *lease*.
 
-This page is about working with an agent. [libdrivelink](/drivelink_v2/handbook/host/libdrivelink/) takes care of the messages themselves.
+This page is about working with an agent. [The agent protocol](/drivelink_v2/handbook/communication/agent-protocol/) explains the messages, which [libdrivelink](/drivelink_v2/handbook/host/libdrivelink/) handles for a program.
 
 ## Where it fits
 
@@ -64,9 +64,9 @@ stateDiagram-v2
   accDescr: The lease is free at first. A program that takes a free lease holds it at once. When the holder releases it or disconnects, or when another program takes it, the lease is ending. The agent then stops the old holder, disarms the device and removes its command groups. After that the waiting program holds the lease, or it is free if nobody waits.
   [*] --> Free
   Free --> Held: a program takes it
-  Held --> Ending: released, disconnected or taken over
-  Ending --> Held: a program was waiting
-  Ending --> Free: nobody was waiting
+  Held --> Ending: given up or taken
+  Ending --> Held: next program
+  Ending --> Free: nobody waits
 ```
 
 Taking a free lease changes nothing on the device. In particular, **it doesn't arm**. The new holder sets up its commands and then sends ARM itself.
@@ -146,6 +146,7 @@ The agent isn't a safety device. It can only ask the device to stop. The checks 
 
 ## Related pages
 
+- [The agent protocol](/drivelink_v2/handbook/communication/agent-protocol/)
 - [Safety model](/drivelink_v2/handbook/safety/safety-model/)
 - [How a command travels](/drivelink_v2/handbook/overview/command-path/)
 - In the Guide: [Share the device safely](/drivelink_v2/pi/control/)

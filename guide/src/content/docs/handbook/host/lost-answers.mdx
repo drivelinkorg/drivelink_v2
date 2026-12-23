@@ -69,7 +69,7 @@ Two jobs in the library follow this rule by themselves. A firmware update sends 
 
 DISARM may be sent at any time and as often as you like. The library sends it ahead of everything that waits, and the device handles it as soon as it arrives.
 
-That speed has a consequence. ARM waits its turn in the device's queue, and DISARM overtakes it. **DISARM doesn't cancel an ARM that is still waiting.** If a program sends both without waiting for the first answer, the device can answer the DISARM and arm just after it. So:
+That speed has a consequence, which the [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) counts among its limits. ARM waits its turn in the device's queue, and DISARM overtakes it. **DISARM doesn't cancel an ARM that is still waiting.** If a program sends both without waiting for the first answer, the device can answer the DISARM and arm just after it. So:
 
 1. Wait for the answer to ARM before you count on a DISARM.
 2. If no answer comes, send DISARM and keep watching the arm state. Send DISARM again if the device becomes armed.
@@ -96,5 +96,6 @@ If the device restarts while a request waits, the library says so. Changes that 
 ## Related pages
 
 - [libdrivelink](/drivelink_v2/handbook/host/libdrivelink/)
+- [Requests and replies](/drivelink_v2/handbook/communication/core-operations/), on how a request and its answer travel
 - [Changing settings](/drivelink_v2/handbook/firmware/configuration-changes/)
 - [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)
