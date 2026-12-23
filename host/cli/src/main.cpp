@@ -41,7 +41,7 @@ struct InterruptScope {
 };
 constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|serial://COM3 [--json]
   [--baud auto|RATE] [--timeout-ms 1500] COMMAND [ARGS]
-  [--device ALIAS|ID12 --token TOKEN [--client-name NAME]]   (through drivelink-agent)
+  [--device ALIAS|ID --token TOKEN [--client-name NAME]]   (through drivelink-agent)
   [--lease]                    Through an agent: take the control lease first (needs --device)
   agent-devices                Through an agent: list its devices and lease holders (needs --token, no --device)
   agent-clients                Through an agent: list the device's clients and the lease holder (needs --device)
@@ -97,7 +97,7 @@ A write timeout has an unknown outcome.
 JSON is one envelope per command or one per watched event (NDJSON). A command's
 envelope adds "diag", the device's diag records that arrived while it ran; a failed
 command waits 250 ms for them.
-Through an agent: --endpoint tcp://HOST:47620 --device NAME_OR_12HEX --token TOKEN.
+Through an agent: --endpoint tcp://HOST:47620 --device ALIAS|ID --token TOKEN.
 The token may come from DRIVELINK_AGENT_TOKEN; --client-name defaults to drivelink-cli.
 --lease takes the device's control lease (preempting a holder) before the command; it
 ends when this process exits, and the agent then disarms the device and clears this

@@ -14,6 +14,7 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 
 #include <future>
 #include <map>
@@ -35,7 +36,20 @@ std::atomic<uint64_t> next_clock_generation{1};
 constexpr unsigned kDefaultBaud=921600;
 // How long a GET_INFO may take at one rate while the rate is searched.
 constexpr std::chrono::milliseconds kDetectWait{200};
-thread_local std::shared_ptr<detail::Cancellation> service_context;
+// The operation running on this service thread, owned by its job. It must be
+// trivially destructible: MinGW frees a thread's emulated TLS before it runs
+// the thread_local destructors, so an owning pointer here is read after free.
+thread_local const std::shared_ptr<detail::Cancellation> *running_operation=nullptr;
+static_assert(std::is_trivially_destructible_v<decltype(running_operation)>);
+std::shared_ptr<detail::Cancellation> currentOperation() {
+    return running_operation?*running_operation:nullptr;
+}
+struct OperationScope {
+    explicit OperationScope(const std::shared_ptr<detail::Cancellation> &state) {running_operation=&state;}
+    ~OperationScope() {running_operation=nullptr;}
+    OperationScope(const OperationScope &)=delete;
+    OperationScope &operator=(const OperationScope &)=delete;
+};
 
 // Asio 1.30.2 has no 1500000 baud on Linux. Everything else is its own option.
 struct BaudRate {
@@ -669,6 +683,7 @@ struct Session::Impl
                    ClockModel *reply_clock=nullptr,uint64_t *reply_generation=nullptr,uint64_t generation=0) {
         std::unique_lock calls(sync_mutex,std::defer_lock);if(kind!=msg::kDisarm) {calls.lock();}
         if(thread.get_id()==std::this_thread::get_id()) { throw Error(ErrorKind::Usage,"sync request on I/O thread"); }
+        const auto service_context=currentOperation();
         if(service_context && service_context->cancelled) { throw Error(ErrorKind::Cancelled,"operation cancelled"); }
         releaseReply(service_context);
         if(service_context) {
@@ -1006,6 +1021,7 @@ TimeSample Session::timePing() {
     std::lock_guard calls(m_impl->sync_mutex);
     if(m_impl->thread.get_id()==std::this_thread::get_id()) {throw Error(ErrorKind::Usage,"sync ping on I/O thread");}
     auto promise=std::make_shared<std::promise<std::expected<TimeSample,Error>>>();auto future=promise->get_future();
+    const auto service_context=currentOperation();
     m_impl->releaseReply(service_context);
     {std::lock_guard closing(m_impl->close_mutex);
      if(m_impl->closed) {throw Error(ErrorKind::Connection,"session closed");}
@@ -1034,6 +1050,7 @@ std::vector<Reply> Session::requestBatch(uint8_t family,uint8_t op,std::span<con
         throw contextError(ErrorKind::Usage,"batch requires 1..4 read pages or OTA WRITE chunks",family,op,false);
     }
     for(const auto &body:bodies) {if(body.size()+4>maxPayload()) {throw contextError(ErrorKind::Usage,"batch page exceeds payload",family,op,false);}}
+    const auto service_context=currentOperation();
     if(service_context && service_context->cancelled) {throw Error(ErrorKind::Cancelled,"operation cancelled");}
     d.releaseReply(service_context);
     std::vector<std::future<std::expected<Bytes,Error>>> futures;
@@ -1270,7 +1287,7 @@ void Session::enqueueService(const std::shared_ptr<detail::Cancellation> &state,
         if(terminate) {terminate(Error(ErrorKind::Connection,"session closed"));}
     }
     d.services.post([&d,state,task=std::move(task)]() mutable {
-        service_context=state;task();service_context.reset();
+        {const OperationScope scope(state);task();}
         std::lock_guard lock(d.mutex);--d.service_count;
     });
 }

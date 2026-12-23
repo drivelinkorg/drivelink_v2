@@ -41,9 +41,10 @@ The ESP32-S3's HALs, bus masters, UART transport and backends are listed in the
 
 | Change | Source of truth |
 |---|---|
-| UART port, queue depths or task stacks | The owning component's Kconfig, for example [uart_comm/Kconfig](platforms/esp_idf/uart_comm/Kconfig). |
+| UART port, queue depths or task stacks on the ESP32-S3 | The owning component's Kconfig, for example [uart_comm/Kconfig](platforms/esp_idf/uart_comm/Kconfig). |
+| The same on the STM32H723 | The headers in [targets/stm32h723/config](targets/stm32h723/config). |
 | Wire message or stream channel ID | [Protocol registry](../protocol/defs/registry.yaml). |
-| Serial link rate and pins, capacity limits, diagnostic timing, device loop rates, persistent module parameters or layout | Device configuration, edited over UART and saved to NVS. See the [core configuration contract](../docs/protocol/core.md). |
+| Serial link rate and pins, capacity limits, diagnostic timing, device loop rates, persistent module parameters or layout | Device configuration, edited over the host link and saved on the device (NVS on the ESP32-S3, external flash on the STM32H723). See the [core configuration contract](../docs/protocol/core.md). |
 
 ## Build, test and release
 

@@ -32,8 +32,8 @@ runs them as the gate does.
 
 | CTest | Program | Covers |
 |---|---|---|
-| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
-| `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`), run alone | The async client under stress. `-DDRIVELINK_TSAN=ON` instruments it (GNU on Linux only; [library checks](../../docs/development.md#library-checks)) |
+| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp` and `test_thread_exit.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. `-DDRIVELINK_TSAN=ON` instruments it (GNU on Linux only; [library checks](../../docs/development.md#library-checks)) |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |

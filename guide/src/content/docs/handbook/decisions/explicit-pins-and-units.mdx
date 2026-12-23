@@ -1,0 +1,48 @@
+---
+title: Pins and units are explicit
+description: Why a layout names every pin and every timer, and the device never chooses one.
+kind: decision
+sources:
+  - docs/decisions/multi_controller.md
+  - hwcaps/README.md
+  - firmware/components/core/src/layout_validation.cpp
+  - protocol/defs/actuator.servo_pwm.yaml
+---
+
+**Status:** accepted. [multi_controller/D-23](/drivelink_v2/handbook/decisions/#multi_controller-D-23) replaced one part of [multi_controller/D-12](/drivelink_v2/handbook/decisions/#multi_controller-D-12).
+
+**Summarises:** [multi_controller/D-12](/drivelink_v2/handbook/decisions/#multi_controller-D-12), [D-19](/drivelink_v2/handbook/decisions/#multi_controller-D-19), [D-22](/drivelink_v2/handbook/decisions/#multi_controller-D-22), [D-23](/drivelink_v2/handbook/decisions/#multi_controller-D-23), [D-68](/drivelink_v2/handbook/decisions/#multi_controller-D-68), [D-70](/drivelink_v2/handbook/decisions/#multi_controller-D-70) and [D-87](/drivelink_v2/handbook/decisions/#multi_controller-D-87), with the [design for several microcontrollers](https://github.com/drivelinkorg/drivelink_v2/blob/1da6004c186a835dc25879442d016ba4bd7b5120/plans/multi_controller/design.md).
+
+## Context
+
+A motor output needs a pin and also a **peripheral unit**, for example a timer that produces the PWM signal. In the first firmware the user chose the pins, and the firmware took the next free unit.
+
+On an STM32 this no longer works well. The pin decides which timer is possible, and outputs of one timer share its frequency. A free choice for one module can make another one impossible.
+
+## Decision
+
+A saved layout names every pin and every unit. The device checks the layout and doesn't search. If a unit is missing, it refuses the module with `UnitRequired` and doesn't fill in a value.
+
+The word `auto` exists only in configuration files on the host. A [planner on the host](/drivelink_v2/handbook/decisions/host-planner/) replaces it with real values before anything is sent.
+
+The same holds for an aux controller: the main controller tells it the units, and the aux doesn't pick any.
+
+## Alternatives considered
+
+- **A search on the device, with `auto` as a value of the setting.** This was the recommendation: one search that the device and the host share. The choice was that the device only checks ([multi_controller/D-23](/drivelink_v2/handbook/decisions/#multi_controller-D-23)). The row doesn't give the reason.
+- **Settings for pins only, not for units.** This was recommended too ([multi_controller/D-19](/drivelink_v2/handbook/decisions/#multi_controller-D-19)). With a setting for the unit, the user can decide which timer or bus a module gets.
+- **A fixed rule for the timer of a servo on the ESP32-S3.** The recommendation was to derive it from the channel. It became a setting of its own ([multi_controller/D-70](/drivelink_v2/handbook/decisions/#multi_controller-D-70)).
+
+## Consequences
+
+- A layout always means the same thing. The same file gives the same pins and timers after each boot.
+- The device needs no search code, and its check takes a bounded time.
+- A layout written by hand needs more values. The planner exists to take this work away.
+- A layout saved before units were settings can't be used any more: see [No compatibility between protocol versions](/drivelink_v2/handbook/decisions/no-wire-compatibility/).
+- On the ESP32-S3 two of the numbers are only a reservation. ESP-IDF picks the actual motor PWM operator inside a group and the actual pulse counter. The number of modules and their exclusive use still hold ([multi_controller/D-94](/drivelink_v2/handbook/decisions/#multi_controller-D-94)).
+
+## Related pages
+
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Planning on the host](/drivelink_v2/handbook/decisions/host-planner/)
+- [Outputs that share a timer](/drivelink_v2/handbook/decisions/shared-timers/)

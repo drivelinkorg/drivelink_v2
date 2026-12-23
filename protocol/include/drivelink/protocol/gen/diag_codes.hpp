@@ -93,7 +93,7 @@ inline constexpr Code kQueryDropped{9, Source::Diag, 0x0003, Severity::Warning, 
 } // namespace diag
 
 namespace core {
-/// Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out; legacy managers keep running. esp_err gives the loop task error.
+/// Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out. esp_err gives the loop task error.
 /// arg0: stage (1 registry, 2 loop task, 3 retired, 4 boot - Core::boot refused, which is a programming error in main). arg1: for stage 1, the index of the rejected module type; for stage 2, the loop id; else unused.
 inline constexpr Code kInitFailed{10, Source::Core, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// A module instance failed to start. It is left out, and the rest of the core keeps running. esp_err is the one passed to fail(), or 0.

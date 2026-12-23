@@ -67,7 +67,7 @@ Checks 1 and 2 need no payload bytes. A false preamble (from noise, or from insi
 
 Other rules:
 - A candidate whose `MSG_TYPE` is `0xAA` follows a run of four or more start bytes. Rejecting it is part of normal resync and is not counted as an error. A frame with `MSG_TYPE` `0xAA` is still delivered when it is valid.
-- A partial frame that gets no new bytes for 100 ms is stale: the receiver drops its first byte and rescans (a timeout).
+- A partial frame that gets no new bytes for a time is stale: the receiver drops its first byte and rescans (a timeout). The time is 100 ms in the firmware and 250 ms in `libdrivelink`.
 - The window holds two maximum-size frames, so a full window always holds one whole candidate and the scan always makes progress.
 
 The firmware counts each kind of reject (`drivelink::link::ErrorCounters`) and reports the counts as diag counters: `uart_comm.HeaderCrcError`, `LengthError`, `CrcError`, `PartialFrame` and `DiscardedBytes`.

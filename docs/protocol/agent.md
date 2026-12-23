@@ -48,7 +48,7 @@ is outside it: a change to discovery alone doesn't bump the version.
 
 All three MSG_TYPEs are agent-only ([registry.md](registry.md)); the agent
 never forwards them to a device. Version byte `4` is the agent protocol
-version, independent of core (14), time (1) and diag (4). Strings are
+version, independent of core (15), time (1) and diag (4). Strings are
 `length u8 | bytes` (no terminator); integers are little-endian; `f64` is an
 IEEE 754 binary64, little-endian.
 
@@ -369,6 +369,8 @@ Group ids are device resources; the agent gives each client its own view.
   `device_id` and `link_trial_ms > 0`, the agent confirms the trial
   (`LINK_CONFIRM`) after the DISARM, before re-exposing the device; a first connect does not
   auto-confirm (clients may confirm it through the exclusive `LINK_CONFIRM` op).
+- When a device has sent nothing for 3 s, the agent sends it a time ping. No
+  answer within the request timeout counts as a failed link.
 - When the link fails, the device goes offline: its connections get a Closing
   event (DeviceOffline) and are closed; the lobby shows it offline. History
   records Online and Offline.

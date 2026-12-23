@@ -6,10 +6,15 @@ export type ProtocolCodesSection = 'result' | 'detail' | 'diag' | 'all';
 export interface Props {
   /** Which table(s) to render. Defaults to 'all' (includes section headings). */
   section?: ProtocolCodesSection;
+  /** Diagnostic codes only: just those in use that disarm or block arming. */
+  safetyOnly?: boolean;
 }
 
-const { section = 'all' } = Astro.props;
-const { results, details, diagnostics } = generated.protocol;
+const { section = 'all', safetyOnly = false } = Astro.props;
+const { results, details } = generated.protocol;
+const diagnostics = generated.protocol.diagnostics.filter(
+  (entry) => !safetyOnly || (!entry.retired && (entry.blocksArm || entry.disarms)),
+);
 
 const showResult = section === 'all' || section === 'result';
 const showDetail = section === 'all' || section === 'detail';

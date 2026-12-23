@@ -1,0 +1,80 @@
+---
+title: Relating two clocks
+description: How a host works out when, on its own clock, a sample was taken on the device.
+kind: explanation
+sources:
+  - docs/protocol/time.md
+  - protocol/include/drivelink/protocol/time_codec.hpp
+  - firmware/components/link/src/link.cpp
+  - host/libdrivelink/src/time.cpp
+  - host/libdrivelink/include/drivelink/time.hpp
+  - host/libdrivelink/src/session.cpp
+---
+
+A sample says "5000000 µs after I started". When was that on the clock of the computer that receives it?
+
+The device has no idea of the time of day. Its clock starts at 0 with every restart, and it runs a little faster or slower than the host's. The host therefore keeps measuring how the two clocks relate, and converts every device time itself. The device's own clock is never changed.
+
+## One reading
+
+```mermaid
+sequenceDiagram
+  accTitle: One clock reading
+  accDescr: The host notes the time h0 and sends a ping. The device notes the time d1 when the ping has arrived and the time d2 just before the reply leaves. It sends both back. The host notes the time h3 when the reply has arrived. It now has four times, two from each clock.
+  participant H as Host
+  participant D as Device
+  Note over H: h0: the ping leaves
+  H->>D: ping, with a number
+  Note over D: d1: the ping is here
+  Note over D: d2: the reply leaves
+  D-->>H: the same number, d1 and d2
+  Note over H: h3: the reply is here
+```
+
+The host needs two things from these four times.
+
+**How long was the message on the way?** From the host's side the exchange took `h3 - h0`. For part of that, `d2 - d1`, the device was busy with it. The rest is the **round trip**: the time spent on the wire and in drivers.
+
+**Which moments belong together?** If both directions took equally long, the middle of the host's interval and the middle of the device's interval were the same moment. That gives one pair of times, one from each clock.
+
+The device answers in its receive worker, ahead of everything that waits for the configuration task, so a busy device doesn't distort the reading. And `d2` is written into the reply just before the reply is handed to the driver, after any waiting. The time spent in the send queue is therefore known and doesn't count as travel time.
+
+## From readings to a clock model
+
+One pair isn't enough. A reading may be held up by other traffic, and one pair says nothing about how fast the clocks drift apart. The host therefore collects readings: the first after 100 ms, then one every 200 ms for 3 s, and after that one a second.
+
+```mermaid
+flowchart LR
+  accTitle: From readings to a clock model
+  accDescr: Readings of the last 120 seconds are kept. In each 5 second section, only the one with the shortest round trip is used. A straight line is fitted through those. The line converts device times into host times.
+  all[Readings of the<br/>last 120 s] --> best[The fastest one<br/>in every 5 s]
+  best --> line[A straight line<br/>through them]
+  line --> model[Clock model]
+```
+
+A reading with a short round trip had little to wait for, so its middle is the most trustworthy. The host uses only the fastest reading from every 5 s and ignores the others.
+
+The slope of the line is the difference in speed. Crystals differ by some millionths, which adds up to milliseconds within minutes. A slope from readings that lie close together would be guesswork. So until there are 8 selected readings over at least 30 s, the host assumes that both clocks run at the same speed. The model is usable from the first reading and gets better during the first half minute.
+
+## How far to trust a converted time
+
+Each converted time comes with an uncertainty. It grows with the round trip, with the scatter of the readings around the line, with the distance from the readings and with the age of the model.
+
+It is an estimate, not a guarantee, because of one thing the host can't see. If the way to the device always takes longer than the way back, the middle of the interval is wrong by half the difference. The readings still agree with each other perfectly.
+
+The host stops converting when it can't do it properly:
+
+- **No new reading for 5 s.** The model counts as out of date.
+- **The device has restarted.** Its clock is back at 0, so the host throws all readings away and starts over. A reading that was under way during the restart is dropped.
+
+A converted time that isn't valid is marked as such. The original device time is always kept beside it.
+
+## Through an agent
+
+With an agent there are three clocks: the device's, the agent's and the program's. Only the agent pings the device. It sends its clock model to every program and answers pings from them. Each program works out how its own clock relates to the agent's and combines the two. If either of them isn't valid, neither is the result.
+
+## Related pages
+
+- [Live data](/drivelink_v2/handbook/communication/live-data/)
+- [The agent protocol](/drivelink_v2/handbook/communication/agent-protocol/)
+- [libdrivelink](/drivelink_v2/handbook/host/libdrivelink/)

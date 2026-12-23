@@ -190,8 +190,10 @@ It requires and restores a clean loops-only layout with idle groups. See the
   `imu-motion 0`; and `calibration.accel_scale_z`.
 - For `bno055`, the calibration round trip with levels 0 before and 3 after.
 - For `mpu6050`, the MPU6050 checks below, and `--recovery` by `i2c-unplug` and
-  `i2c-replug`, then a sensor reset (`Stalled`), NACKed and timed-out transfers
-  and a held bus, each reported and cleared.
+  `i2c-replug`, then a sensor reset, NACKed and timed-out transfers and a held
+  bus, each reported and cleared. The reset repeats (up to 10 times) until one
+  shows as `Stalled`: a config readback can notice it first, and then only
+  `Reinit` counts.
 - `--missing-sensor` by an unplug before REBOOT.
 - Integration runs the sim smoke for both models, recovery, those faults and a
   missing sensor, in a vdev of its own.

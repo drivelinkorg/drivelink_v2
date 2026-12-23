@@ -169,7 +169,8 @@ struct HistoryChunk
 std::vector<Bytes> encodeHistory(std::span<const HistoryEntry> entries, size_t max_body);
 std::expected<HistoryChunk, Error> decodeHistory(std::span<const uint8_t> body);
 
-// Device ids are written as 12 lowercase hex digits (GET_INFO order).
+// Device ids are written as lowercase hex, two digits per byte (GET_INFO order):
+// 12 digits on the ESP32-S3, 24 on the STM32H723.
 std::string formatDeviceId(const protocol::DeviceId &id);
 bool parseDeviceId(std::string_view text, protocol::DeviceId &id); // 1–16 bytes of hex, either case
 // Constant-time equality for the token (length is not secret).

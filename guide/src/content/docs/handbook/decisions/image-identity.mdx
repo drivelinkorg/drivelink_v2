@@ -1,0 +1,52 @@
+---
+title: An image says what it is for
+description: Why every firmware image carries a small description of itself, and who checks it.
+kind: decision
+sources:
+  - protocol/include/drivelink/protocol/app_descriptor.hpp
+  - docs/protocol/ota.md
+  - docs/decisions/multi_controller.md
+  - host/cli/README.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [multi_controller/D-48](/drivelink_v2/handbook/decisions/#multi_controller-D-48), [D-99](/drivelink_v2/handbook/decisions/#multi_controller-D-99) and [D-116](/drivelink_v2/handbook/decisions/#multi_controller-D-116), with the [ESP32-S3 image design](https://github.com/drivelinkorg/drivelink_v2/blob/1da6004c186a835dc25879442d016ba4bd7b5120/plans/esp32s3_images/design.md).
+
+## Context
+
+With one board, any DriveLink image fitted any device. Now there are two main controllers, several aux boards, and three images for the ESP32-S3 alone. The formats of the chip makers don't help: they know nothing about DriveLink's boards, and the STM32 has no such format at all.
+
+A wrong image must be refused before it is started, and a crash report should say which build crashed.
+
+## Decision
+
+Every image has a **descriptor** within its first 4 KB. It names the microcontroller, the board, the checksum of the board's pin table, the image, the firmware version and the build.
+
+| Difference | What happens |
+| --- | --- |
+| Another microcontroller or board | The host and the device refuse the image. |
+| Same board, changed pin table | Accepted. The host checks the new table after the restart, before it confirms the firmware. |
+| Another image of the same board | The host warns and continues. |
+
+The loader of the STM32H723 reads the same descriptor before it installs. On the ESP32-S3, the checks of ESP-IDF still run as well.
+
+## Alternatives considered
+
+The rows give none for the descriptor itself. For its later part, the name of the image, the design notes:
+
+- **Refuse another image of the same board.** The choice was a warning. An image that doesn't suit the board stops while starting. Nobody can confirm it, so the old firmware comes back. The warning only saves this detour.
+
+## Consequences
+
+- An image for the STM32H723 can't be installed on an ESP32-S3, not even by mistake.
+- A pin table can be corrected with an ordinary update, because the comparison isn't on the table alone.
+- The checks prevent mistakes and don't protect against an attacker. Images aren't signed.
+- When the descriptor got longer for the name of the image, each ESP32-S3 board had to be flashed once over USB. This price was accepted.
+- A crash record names the build that crashed, so a developer can find the matching file for it ([multi_controller/D-116](/drivelink_v2/handbook/decisions/#multi_controller-D-116)).
+
+## Related pages
+
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/)
+- [Three images for the ESP32-S3](/drivelink_v2/handbook/decisions/esp32s3-images/)

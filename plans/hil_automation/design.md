@@ -514,7 +514,7 @@ The RP2350 also replaces the STM32H723 planned for aux Phase 12 (§12.5).
 ### 12.3 Channels
 
 - **Capture.** Up to 4 simultaneous channels in Harness v1 (`GP6` `pwm`, `GP7` `dir`, `GP8` `servo`, `GP2` `loop_rx0`). Each edge is timestamped in lockstep by a shared `pio0` 5-cycle counter at `30.0 MHz` (`33.33 ns/tick`, exact `30 ticks/µs` at `150 MHz` `sys_clk`). Sample spacing during an edge handler can reach 10 clocks. The fixture expires captures at 70 s to keep each trace in a single timestamp epoch. DMA drains into per-channel 4,096-word RAM ring buffers (`FDEBUG.RXSTALL` and ring overwrites reported in `overflow_count`). Firmware reduces edges on-device into `ChannelSummary` and optionally emits `0x81` `BULK_EDGE_STREAM` chunks for host multi-channel correlation.
-- **Outputs.** Firmware-guarded GPIO read/drive (`PinPolicy` rejects driving read-only capture or reset pins inside the fixture), `150 MHz` (`6.67 ns`) `pio1` quadrature + glitch generator (`1 Hz–500 kHz`, `20–50,000 ns` glitches, `TXSTALL` underrun detection, and automatic Hi-Z teardown on disconnect/reset/stop), and the plant emulator (D1).
+- **Outputs.** Firmware-guarded GPIO read/drive (`PinPolicy` rejects driving read-only capture or reset pins inside the fixture), `150 MHz` (`6.67 ns`) `pio1` quadrature + glitch generator (1 to 1,000,000 edges/s, `20–50,000 ns` glitches, `TXSTALL` underrun detection, and automatic Hi-Z teardown on disconnect/reset/stop), and the plant emulator (D1).
 - **Bus targets.** An I2C target (BNO055 register model, faults) and a UART.
 - **Reset lines.** Open-drain only: DriveLink EN and GPIO0, aux EN and GPIO0.
 

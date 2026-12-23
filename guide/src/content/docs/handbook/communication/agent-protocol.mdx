@@ -1,0 +1,136 @@
+---
+title: The agent protocol
+description: How programs reach a device through the agent, and what the agent answers, passes on or changes on the way.
+kind: subsystem
+sources:
+  - docs/protocol/agent.md
+  - host/libdrivelink/include/drivelink/agent.hpp
+  - host/libdrivelink/src/agent_wire.cpp
+  - host/agent/src/agent.cpp
+  - host/agent/src/groups.cpp
+  - host/agent/src/lease.cpp
+  - host/agent/src/ports.cpp
+  - host/agent/src/mdns.cpp
+  - host/agent/src/config.hpp
+---
+
+A serial port has room for one program. The agent holds the port and lets several programs share the device over TCP. It speaks two protocols on one connection: its own, for signing in and for the lease, and the device's, which it passes on almost unchanged. A program that can talk to a device therefore needs little more to talk to one through the agent.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: Two protocols on one connection
+  accDescr: A program has one TCP connection to the agent. Agent messages end at the agent. Device messages go through a set of rules in the agent and on over the serial link to the device. Replies and live values come back the same way.
+  prog[Program] <-->|TCP| agent
+  subgraph agent [Agent]
+    in[Connection] --> own[Agent messages:<br/>answered here]
+    in <--> rules[Device messages:<br/>checked, renumbered]
+  end
+  agent <-->|serial link| dev[Device]
+```
+
+Both use the same [frames](/drivelink_v2/handbook/communication/wire-layers/). Three message types are reserved for the agent, and it never passes those on.
+
+## How it works
+
+### Signing in
+
+```mermaid
+sequenceDiagram
+  accTitle: A program connects to the agent
+  accDescr: The program sends Hello with its protocol versions, the token, the device it wants and its own name. The agent checks them in this order and accepts. It then sends the history of the device and its clock model. After that, the program can use the device as if it were connected directly.
+  participant P as Program
+  participant A as Agent
+  P->>A: Hello: versions, token, device, name
+  Note over A: checks them in this order
+  A-->>P: accepted, with the device's data
+  A->>P: history: what happened before
+  A->>P: clock model of the device
+  Note over P,A: requests, live values and commands
+```
+
+The first message has to be Hello, within 5 s. If a check fails, the agent says which one and closes the connection. Until then nothing from the device reaches the program.
+
+A program may also leave the device empty. It then gets a connection on which it can only ask for the list of devices. This is how a program can offer a choice of devices.
+
+The history holds the last events of the device: diagnostics, arming, changes of the lease, and when it was reachable. A program that connects after a fault can still see how it came about.
+
+Versions must match exactly, both the agent's and the core protocol's. The refusal names the versions the agent speaks, and its form never changes, so any program can read it.
+
+### What the agent does with a message
+
+| From the program | What the agent does |
+| --- | --- |
+| A read, or a change of a setting | Passes it on. |
+| DISARM | Passes it on at once, from every program. |
+| ARM, and setting up or sending commands | Passes it on only from the program that holds the lease. |
+| Save, reboot, layout, captures, test signals, actions, updates | Passes it on from the lease holder. Without a lease holder, from anyone, as long as the device isn't armed. |
+| A clock reading | Drops it. The agent takes the readings and shares its clock model. |
+
+If a program isn't allowed to do something, the agent answers in the device's place with `Busy` and the detail `LeaseRequired`. The device never sees the request. A program without the lease that sends command values gets no answer. They are dropped, as the device would do.
+
+| From the device | Who gets it |
+| --- | --- |
+| Status and events | every program |
+| A reply | the program that asked |
+| Samples of a subscription | the program that set it up |
+
+### Renumbering
+
+Two programs may choose the same number for a request, and each wants its own subscription 0. The agent therefore gives every request a number of its own and puts the original one back into the reply.
+
+It does the same with groups. Each program sees the full set, starting at 0, as if it were alone. The agent notes which group on the device belongs to which program:
+
+```mermaid
+flowchart LR
+  accTitle: Two programs with the same group number
+  accDescr: The desktop app and a robot program both use their subscription 0. The agent keeps the first as subscription 0 of the device and the second as subscription 1.
+  gui[Desktop app:<br/>subscription 0] --> map0
+  ros[Robot program:<br/>subscription 0] --> map1
+  subgraph agent [Agent]
+    map0[device group 0]
+    map1[device group 1]
+  end
+  map0 --> dev[Device]
+  map1 --> dev
+```
+
+The groups on the device are shared, so the limit applies to all programs together. When a program disconnects, the agent removes its groups from the device.
+
+### The lease on the wire
+
+A program asks for the lease and gets it at once if nobody has it. If another program has it, the agent takes it away from that program: it stops passing on its commands, disarms the device and removes its command groups. Only then does it answer the new holder. That takes up to about 9 s if the device doesn't respond.
+
+Every program on the device is told when the lease changes hands. The same steps follow when the holder gives the lease back or its connection breaks. If the device ever reports that it is armed while nobody holds the lease, the agent disarms it.
+
+### When something is lost
+
+- **The device doesn't answer.** The agent sends no reply either. The program's own waiting time runs out, as on a direct connection.
+- **The device restarts.** Every program receives the device's start event and sets up its groups again. The lease stays with its holder.
+- **The serial link breaks.** The agent tells every program that the device is offline and closes their connections. It tries to open the device again every 2 s. Each time it succeeds, it first disarms the device and clears all groups.
+- **A program reads too slowly.** The agent leaves out samples for it. If even replies pile up, it closes that connection. Other programs notice nothing.
+
+### Finding an agent
+
+An agent that listens on the local network announces itself with mDNS, the method printers use. The announcement holds its name, address, protocol version and release. It says nothing about the devices, because their list needs the token. An agent that listens only on its own computer, which is the default, doesn't announce itself.
+
+## Limits and failures
+
+| Limit | Value | Beyond it |
+| --- | --- | --- |
+| Signed-in programs | 64 | Hello is refused. |
+| Programs on one device | 16 | Hello is refused. |
+| Unanswered requests of one program | 32, DISARM not counted | The agent answers `Busy`. |
+| Waiting samples for one program | 256 KiB | Further samples are left out. |
+| Waiting replies for one program | 4 MiB | The connection is closed. |
+
+The token is sent as it is. The connection isn't encrypted, so use the agent only on a network you trust.
+
+## Related pages
+
+- [Requests and replies](/drivelink_v2/handbook/communication/core-operations/)
+- [Relating two clocks](/drivelink_v2/handbook/communication/time-sync/)
+- [The agent and leases](/drivelink_v2/handbook/host/agent-and-leases/)
+- [Host settings](/drivelink_v2/handbook/configuration/host-settings/)
+- In the Guide: [Agent, leases, and tokens](/drivelink_v2/concepts/agent/)

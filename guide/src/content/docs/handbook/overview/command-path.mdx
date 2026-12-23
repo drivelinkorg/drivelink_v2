@@ -1,0 +1,142 @@
+---
+title: How a command travels
+description: The path of one wheel speed from a program on the host to the motor output, how its effect comes back and what can stop it.
+kind: explanation
+sources:
+  - docs/protocol/core.md
+  - docs/protocol/agent.md
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/src/group_service.cpp
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/backend/freertos/src/core_link.cpp
+  - firmware/components/mod_motor/README.md
+  - firmware/components/mod_aux_link/README.md
+  - host/libdrivelink/README.md
+  - host/libdrivelink/src/command.cpp
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A program wants a wheel to turn at 5 rad/s. What happens between that decision and the motor?
+
+The program hands the speed to `libdrivelink`, which sends it to the device in a small frame without waiting for an answer. The device checks the frame and keeps the newest value ready. The next time the control loop runs, it takes that value, computes a motor duty from it and writes the duty to the output.
+
+```mermaid
+sequenceDiagram
+  accTitle: One wheel speed, from the program to the motor and back
+  accDescr: The program writes a speed to libdrivelink, which sends a frame to the link on the device. The link has the value checked and stored in a group. In its next run, the control loop takes the newest value, reads the encoder, computes the duty and writes it to the motor output. At the end of the run it stores a sample of the live values in another group. The link sends the newest sample to libdrivelink, which passes it to the program.
+  autonumber
+  participant P as Program
+  participant H as libdrivelink
+  participant L as Link
+  participant G as Groups
+  participant C as Control loop
+  participant M as Motor output
+  P->>H: 5 rad/s
+  H->>L: frame with the value
+  L->>G: check and store
+  Note over G,M: The next run of the loop
+  C->>G: take the newest value
+  Note over C: read encoder,<br/>compute duty
+  C->>M: duty
+  C->>G: store a sample
+  G->>L: newest sample
+  L-->>H: frame with the sample
+  H-->>P: measured speed
+```
+
+The example is a motor on the device's own pins with a cascade controller (`controller.cascade_pid`) in velocity mode, and a program connected directly.
+
+<Aside type="danger" title="Safety">
+  Following this path on real hardware moves a motor. Keep the wheels off the ground, use a current-limited supply, set a low duty cap and keep a hand on the power switch. The Guide's [First spin](/drivelink_v2/pc/first-spin/) has the full procedure.
+</Aside>
+
+## Before the first command
+
+Two things are set up once.
+
+**A command group.** The program tells the device which inputs it will command, and in which loop. Here that is one input, the controller's `velocity_sp`. The device answers with a channel to send on and a number for this version of the group, the *epoch*. From then on a frame carries only values, in the agreed order, so it stays short.
+
+**[Arming](/drivelink_v2/handbook/safety/safety-model/).** Motors stay off until the program sends ARM. The device refuses it if something is wrong, such as a failed module, a waiting reboot or a missing command group. The controller then holds zero speed until the first fresh command arrives.
+
+## On the host (steps 1 and 2)
+
+The program's write returns at once. The library puts the value in a short queue, and its own communication thread sends it.
+
+No answer comes back for a command frame. Commands repeat many times a second, so a lost one is soon replaced, and waiting for answers would only add delay.
+
+## Into the device (step 3)
+
+The link's receive worker finds the frame and checks its checksum. The frame's channel says which command group it belongs to, and the worker checks it against that group:
+
+- the protocol version and the epoch must match, and the length must fit the group;
+- every value must be valid for its input, so "not a number" is refused;
+- a valid number outside the input's range is moved to the nearest allowed value.
+
+If one value fails, the whole frame is dropped and counted (`core.CommandFrameRejected`). Otherwise the values are stored in the group with their time of arrival. They replace any values the loop has not taken yet.
+
+The worker never touches the controller. That keeps the loop the only one that writes to its modules, so a value can't change halfway through a calculation.
+
+## In the control loop (steps 4 and 5)
+
+At the start of each run the loop takes the stored values, but only if the device is armed and they arrived after it was armed. Older values are thrown away, so a command from before arming can't move anything later.
+
+The modules then run in [the order their wiring asks for](/drivelink_v2/handbook/firmware/modules-and-loops/):
+
+1. The **encoder** module reads the count and works out position and speed.
+2. The **controller** compares the measured speed with the target and computes a duty.
+3. The **motor** module applies its own cap, `duty_limit`, and writes the duty to the PWM hardware.
+
+The motor module has the last say. If the direction changes, it writes zero for one run first. If the device is not armed, it writes nothing but zero, and the hardware output is forced off as well.
+
+So after it arrives, a command normally waits for less than one loop period.
+
+## The way back (steps 6 to 9)
+
+After the modules, the loop copies the live values that hosts have subscribed to, all in the same moment, and stamps them with the time the run began. A separate task sends them. If the link is busy, a newer sample replaces one that has not been sent.
+
+This is how the program learns what its command did. It can compare the measured speed with its target, or read `applied_duty` to see what the motor module really wrote.
+
+## What stops the motor
+
+A [monitor](/drivelink_v2/handbook/safety/safety-model/#the-monitor) checks the device every 10 ms. It runs on its own timer, apart from the loops, so it works even if a loop hangs. On a problem it disarms the device and forces the motor outputs off, and it repeats that for as long as the device is disarmed.
+
+| What happens | What the device does | To move again |
+| --- | --- | --- |
+| No valid command frame arrives for the watchdog time: a crashed program, a pulled cable | Disarms | ARM |
+| A loop stops running | Disarms and latches a fault | Once the loop runs again, acknowledge the fault, then ARM |
+| A part of the device reports a fault that disarms, such as a failing motor driver | Disarms and latches a fault | Clear the cause, acknowledge the fault, then ARM |
+| Any host sends DISARM | Disarms at once, in the receive worker, ahead of waiting requests | ARM |
+
+The watchdog time is `watchdog_ms` in the [settings reference](/drivelink_v2/handbook/configuration/settings/). On a USB link the device doesn't wait for it: losing the connection disarms at once. [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/) lists every cause.
+
+<Aside type="caution" title="A quiet program can keep the motor running">
+  By default `libdrivelink` sends empty frames between commands to feed the watchdog. If the program is alive but its own control code hangs, the motor keeps the last speed. A program that commands from its own loop can turn those frames off, so that only real commands feed the watchdog. The ROS 2 plugin does this.
+</Aside>
+
+## With an agent or an aux controller
+
+**Through the agent**, the frame makes one more stop. The agent passes on command frames only from the program that holds the [lease](/drivelink_v2/handbook/host/agent-and-leases/) and drops all others. Each program numbers its groups as if it were alone, and the agent translates the numbers. When the lease ends, the agent disarms the device.
+
+**On an aux controller**, step 5 writes the duty into a [message](/drivelink_v2/handbook/communication/aux-link/) instead of a pin. After the modules have run, the loop sends that message over SPI or I2C, and the aux controller drives its motor from it. The aux controller has a watchdog of its own, so it stops the motor if the device goes silent.
+
+## Commands and requests
+
+Not everything a host sends takes this path. A setting, a layout change or ARM is a **[request](/drivelink_v2/handbook/communication/core-operations/)**:
+
+| | Command | Request |
+| --- | --- | --- |
+| Example | A target speed | Change a controller gain |
+| Handled by | The receive worker, then the loop | One configuration task, in order of arrival |
+| Answer | None | The result, or the reason for a refusal |
+| If two arrive | The newest wins | Each is handled in turn |
+| Rate | Many times a second | Now and then |
+
+A changed gain still reaches the controller safely: the loop applies it at the start of a run, before the modules.
+
+## Related pages
+
+- [Architecture](/drivelink_v2/handbook/overview/architecture/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
+- [Live data](/drivelink_v2/handbook/communication/live-data/)
+- In the Guide: [Arming and faults](/drivelink_v2/concepts/safety/)
