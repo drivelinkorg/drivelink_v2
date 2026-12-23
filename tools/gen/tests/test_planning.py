@@ -54,6 +54,10 @@ class PlanningCatalogue(TempCase):
         self.assertEqual([p["group"] for p in remote["pins"]], [1, 1])
         self.assertTrue(all(p["remote"] for p in remote["pins"]))
         self.assertTrue(all(p["unit"] is not None for p in remote["pins"]))
+        self.assertTrue(all("drive" not in p for p in remote["pins"]))
+        for name, ids in (("actuator.aux_pwm_dir", [8, 9]), ("actuator.aux_servo_pwm", [17]),
+                          ("controller.aux_cascade_pid", [13, 14, None, None])):
+            self.assertEqual([p.get("drive") for p in types[name]["pins"]], ids)
         self.assertFalse(types["link.aux"]["pins"][0]["required"])
         self.assertEqual(types["link.aux"]["spi_attachment"], {"bus": 1, "slot": 2})
         self.assertEqual([p["spi_slot"] for p in types["bus.spi"]["pins"] if p["function"] == "spi_cs"],
@@ -77,9 +81,9 @@ class PlanningCatalogue(TempCase):
             "description: Bus fixture.\n"
             "realtime: required\n"
             "items:\n"
-            "  - {id: 1, kind: param, name: sclk, type: u8, flags: [reboot_required], gpio: true, function: spi_sclk, group: bus}\n"
-            "  - {id: 2, kind: param, name: cs0, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, group: bus}\n"
-            "  - {id: 3, kind: param, name: cs1, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, group: bus}\n"
+            "  - {id: 1, kind: param, name: sclk, type: u8, flags: [reboot_required], gpio: true, function: spi_sclk, drive: 16, group: bus}\n"
+            "  - {id: 2, kind: param, name: cs0, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, drive: 17, group: bus}\n"
+            "  - {id: 3, kind: param, name: cs1, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, drive: 18, group: bus}\n"
             "  - {id: 4, kind: param, name: unit, type: u8, flags: [reboot_required], unit_of: bus}\n",
             encoding="utf-8",
             newline="\n",

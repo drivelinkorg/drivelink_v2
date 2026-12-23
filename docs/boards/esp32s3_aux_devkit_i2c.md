@@ -8,11 +8,11 @@ Source: [`hwcaps/defs/boards/esp32s3_aux_devkit_i2c.yaml`](../../hwcaps/defs/boa
 |---|---|
 | Board id | `esp32s3_aux_devkit_i2c` (3) |
 | MCU | ESP32-S3 (`esp32s3`) |
-| Host link | I2C slave, on GPIO4, GPIO5 |
+| Host link | I2C slave, on GPIO4 (SDA), GPIO5 (SCL) |
 | LED | none |
 | External flash | none |
 | Module pins | 18 of 45 |
-| Table hash | `0xEB98DF3B` |
+| Table hash | `0x060D89EB` |
 
 ## Pins
 

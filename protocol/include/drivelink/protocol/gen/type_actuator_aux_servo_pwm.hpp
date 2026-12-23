@@ -18,6 +18,8 @@ inline constexpr uint8_t kTypeId = 0x26;
 
 /// param pwm_pin: The aux's servo output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO.
 inline constexpr uint16_t kPwmPin = 0x0001;
+/// param pwm_pin.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kPwmPinDrive = 0x0011;
 /// param pwm_freq_hz: Pulse refresh frequency on the aux.
 inline constexpr uint16_t kPwmFreqHz = 0x0002;
 /// param min_pulse_us: Calibrated minimum pulse width.
@@ -66,16 +68,23 @@ inline constexpr uint16_t kRelease = 0x0300;
 inline constexpr uint16_t kPark = 0x0301;
 
 namespace detail {
+inline constexpr std::array<EnumValue, 5> kValues0011{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
 inline constexpr std::array<EnumValue, 2> kValues000A{{
     {"stop_pwm", 0},
     {"hold_park", 1},
 }};
 inline constexpr std::array<PinNeed, 1> kPinNeeds{{
-    {0x0001U, PinFunction::ServoPwm, 0U, 0x000FU, 0x0010U}, // pwm_pin
+    {0x0001U, PinFunction::ServoPwm, 0U, 0x000FU, 0x0010U, 0x0011U}, // pwm_pin
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 24> kItems{{
+inline constexpr std::array<ItemDesc, 25> kItems{{
     ItemDesc{
         .id = 0x0001,
         .kind = ItemKind::Param,
@@ -90,6 +99,26 @@ inline constexpr std::array<ItemDesc, 24> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0011,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "pwm_pin.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0011,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},

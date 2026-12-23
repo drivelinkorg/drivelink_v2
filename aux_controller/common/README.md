@@ -46,7 +46,7 @@ A target's board file fills a `Board`:
 | `transport` | SPI or I2C |
 | `node_id_base`, `strap_pins` | the node id is the base plus the straps read high (strap *i* adds 1 << *i*), up to 3 straps; on I2C every combination must stay in 0x08–0x77 |
 | `transport_pins`, `driver_enable_pin` | reserved, refused by CONFIGURE |
-| `hardware` | generated `hwcaps::Board` identifying the allowed pins and units. HELLO reports its ID and CRC-32. |
+| `hardware` | generated `hwcaps::Board` identifying the allowed pins and units, and the link pins by function (`link_pins`). HELLO reports its ID and CRC-32. |
 | `max_channels`, `limits` | what CONFIGURE may ask for |
 
 `checkBoard()` checks that the hardware table agrees with the selected transport
@@ -82,6 +82,8 @@ class, encoder reads, the driver enable and the straps.
 
 - Opens leave the output off and may fail (the channel gets its fault bit);
   closes leave the pins as at reset.
+- `setPinDrive` sets a link pin's level. A channel's levels come with its open
+  (`ResolvedChannel::drives`), which sets them before the output can be released.
 - `motorWrite` writes DIR only with a nonzero magnitude.
 - At boot the enable is off.
 - Writes, reads, the enable and the straps never block or allocate. Opens and
@@ -239,6 +241,11 @@ periodic timer.
 - **Requests:** serves `HELLO`, `CONFIGURE` (through `configureNodeValid()`,
   `checkConfigure()` and `checkFrameLimits()` against the identity's frame
   limits), `START`, `COUNTERS`, `REJECTED` and `UNSUPPORTED`.
+- **PIN_DRIVE** ([wire](../../docs/protocol/aux-link.md#pin_drive)) is served here,
+  also in a bootloader, and never reaches the program handler. The list is checked
+  whole. Link pins change once the master acked the answer, by the hook
+  ENTER_BOOTLOADER uses; START gives each channel its levels. Every `kNewSession`
+  command puts the link pins at their defaults and drops the list.
 - **CONFIGURE** is `REJECTED` as
   - `Malformed` when its body or timeout is bad;
   - `WrongState` while `anyMotorReleased()`, or for an epoch that is running or

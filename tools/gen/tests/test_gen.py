@@ -314,7 +314,7 @@ class DescriptorHash(TempCase):
             ("fixture.wired.yaml", "ref: actuator, ref_order: after", "ref: actuator"),
             ("fixture.wired.yaml", "function: gpio_in, name: pin_a, type: u8, flags: [reboot_required], gpio: true",
              "name: pin_a, type: u8, flags: [reboot_required]"),
-            ("fixture.wired.yaml", "function: gpio_in, name: pin_a", "function: gpio_out, name: pin_a"),
+            ("fixture.wired.yaml", "function: gpio_in, name: pin_a", "function: gpio_out, drive: 0x00E0, name: pin_a"),
             ("system.yaml", "unit: s}", "unit: ms}"),
             ("fixture.estop.yaml", "emergency_stop: true\n", ""),
         ]
@@ -340,7 +340,7 @@ class DescriptorHash(TempCase):
     def test_pin_need_change_only_changes_its_type_fingerprint(self) -> None:
         before = model.load_defs(self.defs)
         self.mutate("fixture.wired.yaml", "function: gpio_in, name: pin_a,",
-                    "function: gpio_out, name: pin_a,")
+                    "function: gpio_out, drive: 0x00E0, name: pin_a,")
         after = model.load_defs(self.defs)
         self.assertEqual(descriptor_hash.common_hash(before), descriptor_hash.common_hash(after))
         changed = [old["type_id"] for old, new in zip(before["types"], after["types"], strict=True)
@@ -689,37 +689,37 @@ class PinNeeds(TempCase):
 
     def test_frequency(self) -> None:
         w = self.WIRED
-        self.mutate(w, "function: gpio_in, name: pin_a", "function: motor_pwm, name: pin_a")
+        self.mutate(w, "function: gpio_in, name: pin_a", "function: motor_pwm, drive: 0x00E0, name: pin_a")
         self.mutate(w, "name: gain, type: f32, min: 0, max: 100, default: 1}",
                     "name: gain, type: u32, min: 0, max: 100, default: 1, flags: [reboot_required], frequency: true}")
         self.unit("pin_a")
         code, _, err = self.run_gen()
         self.assertEqual(code, 0, err)
         t = self.read(f"{GEN_DIR}/type_fixture_wired.hpp")
-        self.assertIn("{0x0010U, PinFunction::MotorPwm, 0U, 0x0012U, kNoParam}, // pin_a", t)
+        self.assertIn("{0x0010U, PinFunction::MotorPwm, 0U, 0x0012U, kNoParam, 0x00E0U}, // pin_a", t)
         self.assertIn("{0x0011U, PinFunction::GpioIn, 0U, kNoParam, kNoParam}, // pin_b", t)
         self.assertIn("    .frequency_param_id = 0x0020U,", t)
         self.assertIn("`gain` sets the PWM frequency", self.read("docs/protocol/types/fixture.wired.md"))
 
     def test_sub_unit(self) -> None:
-        self.mutate(self.WIRED, "function: gpio_in, name: pin_a", "function: servo_pwm, name: pin_a")
+        self.mutate(self.WIRED, "function: gpio_in, name: pin_a", "function: servo_pwm, drive: 0x00E0, name: pin_a")
         self.unit("pin_a")
         self.unit("pin_a", key="sub_unit_of", ident=0x13, name="ledc_timer")
         code, _, err = self.run_gen()
         self.assertEqual(code, 0, err)
         t = self.read(f"{GEN_DIR}/type_fixture_wired.hpp")
-        self.assertIn("{0x0010U, PinFunction::ServoPwm, 0U, 0x0012U, 0x0013U}, // pin_a", t)
+        self.assertIn("{0x0010U, PinFunction::ServoPwm, 0U, 0x0012U, 0x0013U, 0x00E0U}, // pin_a", t)
 
     def test_group_needs_one_peripheral(self) -> None:
         w = self.WIRED
-        self.mutate(w, "function: gpio_in, name: pin_a", "function: i2c_sda, group: bus, name: pin_a")
-        self.mutate(w, "function: gpio_in, name: pin_b", "function: spi_sclk, group: bus, name: pin_b")
+        self.mutate(w, "function: gpio_in, name: pin_a", "function: i2c_sda, group: bus, drive: 0x00E0, name: pin_a")
+        self.mutate(w, "function: gpio_in, name: pin_b", "function: spi_sclk, group: bus, drive: 0x00E1, name: pin_b")
         self.assertSpecError(w, "group 'bus' mixes peripherals (i2c, spi)")
 
     def test_group_allows_multiple_spi_cs(self) -> None:
         w = self.WIRED
-        self.mutate(w, "function: gpio_in, name: pin_a", "function: spi_cs, group: bus, name: pin_a")
-        self.mutate(w, "function: gpio_in, name: pin_b", "function: spi_cs, group: bus, name: pin_b")
+        self.mutate(w, "function: gpio_in, name: pin_a", "function: spi_cs, group: bus, drive: 0x00E0, name: pin_a")
+        self.mutate(w, "function: gpio_in, name: pin_b", "function: spi_cs, group: bus, drive: 0x00E1, name: pin_b")
         self.unit("bus")
         code, _, err = self.run_gen()
         self.assertEqual(code, 0, err)
@@ -732,10 +732,10 @@ class PinNeeds(TempCase):
             self.encoder_group()
 
         def pwm() -> None:
-            self.mutate(w, "function: gpio_in, name: pin_a", "function: motor_pwm, name: pin_a")
+            self.mutate(w, "function: gpio_in, name: pin_a", "function: motor_pwm, drive: 0x00E0, name: pin_a")
 
         def servo() -> None:
-            self.mutate(w, "function: gpio_in, name: pin_a", "function: servo_pwm, name: pin_a")
+            self.mutate(w, "function: gpio_in, name: pin_a", "function: servo_pwm, drive: 0x00E0, name: pin_a")
 
         def nothing() -> None:
             pass
@@ -756,7 +756,7 @@ class PinNeeds(TempCase):
              "'unit_of' is only for a u8 param flagged reboot_required"),
             ("with a default", enc, [base + ", unit_of: enc, default: 0"], "'default' is not allowed on a unit param"),
             ("with a max", enc, [base + ", unit_of: enc, max: 3"], "'max' is not allowed on a unit param"),
-            ("on a gpio param", enc, [base + ", gpio: true, function: gpio_out, unit_of: enc"],
+            ("on a gpio param", enc, [base + ", gpio: true, function: gpio_in, unit_of: enc"],
              "'unit_of' is only for a u8 param flagged reboot_required (not a gpio param)"),
             ("sub-unit on an encoder", enc, [base + ", unit_of: enc",
                                              "id: 0x0013, kind: param, name: t, type: u8, flags: [reboot_required], sub_unit_of: enc"],
@@ -860,7 +860,7 @@ class SystemType(TempCase):
             ("reboot_required, read_only", "flags: [reboot_required]}", "flags: [reboot_required, read_only]}",
              "a reboot_required system param must persist"),
             ("gpio", "type: u16, min: 1, max: 100, default: 10, flags: [reboot_required]}",
-             "type: u8, gpio: true, function: gpio_out, flags: [reboot_required]}", "'gpio' is not allowed on a system item"),
+             "type: u8, gpio: true, function: gpio_in, flags: [reboot_required]}", "'gpio' is not allowed on a system item"),
             ("ref", "type: u16, min: 1, max: 100, default: 10, flags: [reboot_required]}",
              "type: u32, ref: fixture, flags: [reboot_required]}", "'ref' is not allowed on a system item"),
         ]

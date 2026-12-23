@@ -113,11 +113,10 @@ TEST_CASE("pin needs: generated into the type descriptors")
 TEST_CASE("pin needs: a pin with the drive key names its setting")
 {
     namespace fx = defs::fixture_drive;
-    constexpr std::array<std::pair<uint16_t, uint16_t>, 4> kSettings{{
+    constexpr std::array<std::pair<uint16_t, uint16_t>, 3> kSettings{{
         {fx::kPwmPin, fx::kPwmPinDrive},
         {fx::kReset, fx::kResetDrive},
         {fx::kSense, defs::kNoParam},
-        {fx::kLed, defs::kNoParam},
     }};
     for (const auto &[pin, setting] : kSettings) {
         CAPTURE(pin);

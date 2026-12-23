@@ -15,13 +15,12 @@ namespace {
 namespace defs = drivelink::protocol::defs;
 namespace d = defs::actuator_pwm_dir;
 namespace codes = defs::diag::codes;
-void onDriveChanged(void *self, uint16_t id);
 
 /// The local type's hardware: GPIO pins on the MCPWM backend.
 std::unique_ptr<hw::PwmDirOutput> openLocal(core::InstanceContext &ctx, PwmDirHw &hw) {
     const bool bound = ctx.bindParam(d::kPwmPin, &hw.pwm_pin) && ctx.bindParam(d::kDirPin, &hw.dir_pin) &&
         ctx.bindParam(d::kPwmFreqHz, &hw.pwm_freq_hz) && ctx.bindParam(d::kUnit, &hw.unit) &&
-        hw.drives.bind(ctx, &onDriveChanged);
+        hw.drives.bind(ctx, &onPwmDirDrivesChanged);
     if (!bound) { return nullptr; }
     return core::openLocalOutput(ctx, hw.pwm_pin != defs::kNoGpio && hw.dir_pin != defs::kNoGpio &&
                                    hw.unit != defs::kNoUnit, hw.drives, [&](core_os::Err &err) {
@@ -110,10 +109,10 @@ public:
         return core::Status::fail(core::Result::InvalidArgument, core::Detail::UnknownRef);
     }
 
-    /// The local type's drive settings changed. Loop side and disarmed, so the PWM pin is
+    /// The drive settings changed. Loop side and disarmed, so the PWM pin is
     /// forced low and DIR holds its level. A failure is a DriverFault until a change succeeds.
     void applyDrives() {
-        m_drive_failed = m_hw.drives.apply() != core_os::kOk;
+        m_drive_failed = m_traits.apply_drives(*m_out, m_hw) != core_os::kOk;
     }
 
 private:
@@ -159,12 +158,12 @@ private:
     float m_limit = 1, m_applied = 0, m_prev_request = 0;
 };
 
-void onDriveChanged(void *self, uint16_t) {
-    static_cast<PwmDirLogic *>(static_cast<core::Instance *>(self))->applyDrives();
-}
-
 core::Instance *make(const core::InstanceConfig &) { return createPwmDir(kPwmDirTraits); }
 } // namespace
+
+void onPwmDirDrivesChanged(void *self, uint16_t) {
+    static_cast<PwmDirLogic *>(static_cast<core::Instance *>(self))->applyDrives();
+}
 
 const PwmDirTraits kPwmDirTraits{
     .invert = d::kInvert,
@@ -173,6 +172,7 @@ const PwmDirTraits kPwmDirTraits{
     .forced = d::kForced,
     .driver_fault = codes::actuator_pwm_dir::kDriverFault,
     .open = openLocal,
+    .apply_drives = [](hw::PwmDirOutput &, const PwmDirHw &hw) { return hw.drives.apply(); },
 };
 core::Instance *createPwmDir(const PwmDirTraits &traits) { return new PwmDirLogic(traits); }
 const core::ModuleType kPwmDirType{d::kDesc, make};

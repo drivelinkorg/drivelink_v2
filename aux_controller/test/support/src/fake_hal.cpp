@@ -6,8 +6,18 @@ namespace {
 std::string ch(const char *op, uint8_t channel) { return std::string(op) + " " + std::to_string(channel); }
 } // namespace
 
-bool FakeHal::motorOpen(uint8_t channel, const ResolvedChannel & /*resolved*/)
+void FakeHal::openDrives(std::initializer_list<uint8_t> pins, const ResolvedChannel &resolved)
 {
+    size_t i = 0;
+    for (const uint8_t pin : pins) {
+        const auto *level = resolved.drives[i++];
+        drives[pin] = level != nullptr ? level->level : drivelink::hwcaps::DriveLevel::Auto;
+    }
+}
+
+bool FakeHal::motorOpen(uint8_t channel, const ResolvedChannel &resolved)
+{
+    openDrives({resolved.config.motor.pwm_pin, resolved.config.motor.dir_pin}, resolved);
     record(ch("motorOpen", channel));
     return !fail_open[channel];
 }
@@ -29,8 +39,9 @@ int32_t FakeHal::encoderRead(uint8_t channel) { return counts[channel]; }
 
 void FakeHal::encoderClose(uint8_t channel) { record(ch("encoderClose", channel)); }
 
-bool FakeHal::servoOpen(uint8_t channel, const ResolvedChannel & /*resolved*/)
+bool FakeHal::servoOpen(uint8_t channel, const ResolvedChannel &resolved)
 {
+    openDrives({resolved.config.servo.pwm_pin}, resolved);
     record(ch("servoOpen", channel));
     return !fail_open[channel];
 }

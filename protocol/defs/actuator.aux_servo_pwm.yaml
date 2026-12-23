@@ -3,7 +3,7 @@ type_id: 0x26
 realtime: any
 description: "A positional RC PWM servo on an aux controller: the logic of actuator.servo_pwm, with the pulse on a channel of the link.aux node it names. Each frame carries the output pulse and the hold_park fallback the aux applies if its watchdog trips."
 items:
-  - {id: 1, kind: param, name: pwm_pin, type: u8, aux_pin: true, function: servo_pwm, flags: [reboot_required], description: "The aux's servo output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO."}
+  - {id: 1, kind: param, name: pwm_pin, type: u8, aux_pin: true, function: servo_pwm, drive: 17, flags: [reboot_required], description: "The aux's servo output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO."}
   - {id: 2, kind: param, name: pwm_freq_hz, type: u16, frequency: true, unit: Hz, min: 50, max: 333, default: 50, flags: [reboot_required], description: "Pulse refresh frequency on the aux."}
   - {id: 3, kind: param, name: min_pulse_us, type: u16, unit: us, min: 300, max: 2700, default: 1000, flags: [locked_while_armed], description: "Calibrated minimum pulse width."}
   - {id: 4, kind: param, name: max_pulse_us, type: u16, unit: us, min: 300, max: 2700, default: 2000, flags: [locked_while_armed], description: "Calibrated maximum pulse width."}

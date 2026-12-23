@@ -70,7 +70,7 @@ core's update buffer is counted once for all nodes.
   new-session flag on the empty image until a reply echoes one; then the
   mailbox starts. Mailbox frames in replies before that are ignored: the aux
   prepared them before it reset its mailbox.
-- **HELLO, CONFIGURE, START** go over the mailbox, one request at a time.
+- **HELLO, PIN_DRIVE, CONFIGURE, START** go over the mailbox, one request at a time.
   - A request stalled for `kRequestStallExchanges` (16) mailbox exchanges is
     sent again (counted in `RequestRetried`). After `kRequestAttempts` (3)
     stalled sends the session restarts.
@@ -88,12 +88,30 @@ core's update buffer is counted once for all nodes.
   layout and cyclic-only. Its reply was prepared in the old layout, so it is
   ignored. The link is `cyclic` at the first good reply in the new epoch.
 - **No channels.** A node that no aux instance uses skips CONFIGURE and
-  START: it runs cyclic on the empty image after HELLO.
+  START: it runs on the empty image, cyclic once a reply shows that the link
+  works at its drive levels.
+
+<a id="drive-levels"></a>**Drive levels**
+([PIN_DRIVE](../../../docs/protocol/aux-link.md#pin_drive)). `miso.drive`,
+`sda.drive` and `scl.drive` are the aux's link pins; the aux types hold their own
+pins' settings and pass them on with `setPinDrive()`.
+
+- The engine resolves them with the aux's board table and `Bus::actualClockHz()`,
+  and sends one list per session.
+- An aux that doesn't take the list, or a link pin that lacks its level, raises
+  `DriveNotApplied`: those pins run at their default.
+- A channel pin that lacks its level refuses its channel (`ConfigRejected`). The
+  core can't check these when they are set: only HELLO names the board.
+- A change starts a new session, one for all the changes of a tick. A change that
+  reaches the loop while armed waits for the disarm (pin_drive/D-30).
+- The new session drops the aux's configuration, so its servos get no pulses until
+  the link is cyclic again, also one held by `hold_park`: a load it holds can move.
 
 **An aux in its bootloader** (a HELLO that reports program 1) gets no
 CONFIGURE, whatever the bootloader's version (aux_controller/D-28).
 
-- The node asks UPDATE_STATUS for the hold reason, keeps the empty image (the
+- The node sends PIN_DRIVE for the link pins once per session, asks
+  UPDATE_STATUS for the hold reason, keeps the empty image (the
   link stays `down`), and asks HELLO again every `kBootloaderRetryUs` (1 s).
 - A hold other than the reset window (where the bootloader starts the app by
   itself) raises `AuxInBootloader` (latched, blocks ARM) with a
@@ -108,8 +126,9 @@ CONFIGURE, whatever the bootloader's version (aux_controller/D-28).
   or no good reply for the effective timeout.
 - **Hold the link down** for `kRetryHoldUs` (1 s) on the empty image (an aux
   that ran a configuration drops it), then restart:
-  - a REJECTED or UNSUPPORTED answer, a refused channel or START;
-  - a HELLO, CONFIGURE or START response that does not decode, or carries
+  - a REJECTED or UNSUPPORTED answer (except the [PIN_DRIVE](#drive-levels) ones
+    that leave the defaults), a refused channel or START;
+  - a HELLO, PIN_DRIVE, CONFIGURE or START response that does not decode, or carries
     another epoch or channel count;
   - another link version or firmware VERSION;
   - a CONFIGURE, START or switch that finds the node armed.
@@ -121,6 +140,8 @@ it at the next tick and the state is `updating` until it ends.
 - `UpdateDriver` replaces the session: it reaches the bootloader, checks the
   aux's MCU and board, streams the image, and has it verified and started. Each
   tick still runs at most one exchange, and one request is open at a time.
+- PIN_DRIVE for the link pins follows each bootloader HELLO; a link that goes
+  silent after it five times ends the update.
 - **Silence** for 1 s restarts the mailbox session; with `nrst` wired it pulses
   the line for 10 ms, up to three times (state `held_in_reset`), then ends
   Unreachable. An aux that restarts after it took image bytes ends LinkLost;
@@ -209,7 +230,7 @@ aux backend on one channel of the node their `node` ref names.
 
 - **Items.** They have their twins' items with the same ids and names (so
   `controller.cascade_pid`, ROS joints and the Tune page find them alike),
-  plus `node`. Their pin params are plain u8 in the aux board's numbering,
+  plus `node`; the `drive` settings have ids of their own. Their pin params are plain u8 in the aux board's numbering,
   with 255 for unset. The node checks them and their explicit units against
   the board reported by HELLO.
 - **Loops.** The motor and encoder are `realtime: required`, so their node's
@@ -302,6 +323,7 @@ Arguments are in [diag codes](../../../docs/protocol/diag-codes.md).
 | `VersionMismatch` (latched, `blocks_arm`) | HELLO had another link version or firmware VERSION (`core_os::firmwareVersion()`); clears when one matches. |
 | `BoardMismatch` | [Board identity](#the-session). |
 | `AuxInBootloader` (latched, `blocks_arm`), `BootloaderHold` (record) | [An aux in its bootloader](#the-session). |
+| `DriveNotApplied` (latched, a warning) | [Drive levels](#drive-levels). |
 | `TimeoutTooShort` (latched, `blocks_arm`) | [Timeout](#timeout). |
 | `AuxReset` (record) | An aux reboot: the old and new session ids. |
 | `ConfigRejectReason` (record) | A refusal: the channel's owner and `kind << 8 \| reason`, also the `last_refusal` signal. |

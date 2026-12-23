@@ -130,6 +130,40 @@ TEST_CASE_FIXTURE(Fixture, "seam hal: a refused motor open releases its pins and
     CHECK(fakeSeams().take().empty());
 }
 
+TEST_CASE_FIXTURE(Fixture, "seam hal: output pins get their drive after the open and before the force is released")
+{
+    constexpr drivelink::hwcaps::DriveLevelDesc low{.level = drivelink::hwcaps::DriveLevel::Low};
+    constexpr drivelink::hwcaps::DriveLevelDesc high{.level = drivelink::hwcaps::DriveLevel::High};
+    auto motor = motorChannel(0);
+    motor.drives = {&low, &high};
+    auto servo = servoChannel(50);
+    servo.drives = {&high};
+    SUBCASE("a motor and a servo")
+    {
+        REQUIRE(hal.motorOpen(0, motor));
+        CHECK(fakeSeams().take() == Lines{"pwm 0 open 4 5 20000 forced", "pwm 0 write 0", "drive 4 1", "drive 5 3",
+                                          "pwm 0 releaseForce"});
+        REQUIRE(hal.servoOpen(1, servo));
+        const Lines lines = fakeSeams().take();
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[1] == "drive 10 3");
+        hal.setPinDrive(13, high);
+        CHECK(fakeSeams().take() == Lines{"drive 13 3"});
+        CHECK(hal.writeErrors().load() == 0);
+    }
+    SUBCASE("a failed drive refuses the open, still forced")
+    {
+        fakeSeams().drive_error = 259;
+        CHECK_FALSE(hal.motorOpen(0, motor));
+        CHECK(fakeSeams().take() == Lines{"pwm 0 open 4 5 20000 forced", "pwm 0 write 0", "drive 4 1", "pwm 0 destroy",
+                                          "io release 4", "io release 5", "io refused motor 0 259"});
+        CHECK_FALSE(hal.servoOpen(1, servo));
+        CHECK(hal.openFailures().load() == 2);
+        hal.setPinDrive(13, high);
+        CHECK(hal.writeErrors().load() == 1);
+    }
+}
+
 TEST_CASE_FIXTURE(Fixture, "seam hal: encoders open on the resolved counter, sample, and close")
 {
     fakeSeams().counts[3] = 42;

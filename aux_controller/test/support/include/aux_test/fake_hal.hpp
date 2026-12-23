@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,12 +33,24 @@ public:
     void servoWrite(uint8_t channel, uint16_t pulse_us) override;
     void servoClose(uint8_t channel) override;
     void setDriverEnable(bool on) override;
+    void setPinDrive(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level) override
+    {
+        drives[pin] = level.level;
+        if (on_drive) {
+            on_drive(pin, level.level);
+        }
+    }
     uint8_t readStraps() override { return straps; }
 
     /// Calls since the last take(), then forgets them.
     std::vector<std::string> take();
 
     std::vector<std::string> log;
+    /// The level of each link pin written and of each output pin opened, Auto
+    /// while never set. Apart from `log`: every new session writes the link's.
+    std::array<drivelink::hwcaps::DriveLevel, 256> drives{};
+    /// Called on each write of a link pin.
+    std::function<void(uint8_t pin, drivelink::hwcaps::DriveLevel level)> on_drive;
     std::array<bool, 16> fail_open{};
     std::array<bool, 16> fail_encoder_open{};
     std::array<bool, 16> fail_sample{};
@@ -46,6 +60,7 @@ public:
 
 private:
     void record(std::string line) { log.push_back(std::move(line)); }
+    void openDrives(std::initializer_list<uint8_t> pins, const ResolvedChannel &resolved);
 };
 
 } // namespace aux_test

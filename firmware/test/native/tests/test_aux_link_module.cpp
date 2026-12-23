@@ -248,6 +248,44 @@ TEST_CASE("link.aux on bus.sim reaches cyclic and arms (SPI and I2C)")
     }
 }
 
+TEST_CASE("link.aux: the link pins' settings, and DriveNotApplied while the aux lacks a level")
+{
+    using drivelink::hwcaps::DriveLevel;
+    using Fn = drivelink::hwcaps::PinFunction;
+    struct Role {
+        uint8_t transport;
+        uint16_t id;
+        Fn fn;
+    };
+    for (const Role &role : {Role{1, la::kMisoDrive, Fn::SpiMiso}, Role{2, la::kSdaDrive, Fn::I2cSda},
+                             Role{2, la::kSclDrive, Fn::I2cScl}}) {
+        CAPTURE(role.id);
+        Options o;
+        o.realtime = true;
+        o.transport = role.transport;
+        o.node_id = role.transport == 2 ? 0x0A : 3;
+        Fixture f(o);
+        const auto level = [&] { return static_cast<DriveLevel>(mod_bus::sim::simLinkDrive(o.node_id, role.fn)); };
+        REQUIRE(f.tickUntil(LinkState::Cyclic));
+        CHECK(level() == DriveLevel::Medium);
+
+        const auto change = [&](DriveLevel setting) {
+            REQUIRE(f.set(kLink, role.id, static_cast<uint32_t>(setting)).ok());
+            REQUIRE(f.tickUntil(LinkState::Cyclic));
+            f.tick();
+        };
+        change(DriveLevel::VeryHigh);
+        CHECK(active(codes::kDriveNotApplied));
+        CHECK(level() == DriveLevel::Medium);
+        REQUIRE(f.armNow().ok()); // a warning
+        f.c.disarm();
+        f.tick();
+        change(DriveLevel::High);
+        CHECK_FALSE(active(codes::kDriveNotApplied));
+        CHECK(level() == DriveLevel::High);
+    }
+}
+
 TEST_CASE("link.aux on a real-time loop: cyclic and armed, allocation-free")
 {
     Options o;

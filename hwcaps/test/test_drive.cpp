@@ -181,6 +181,24 @@ TEST_CASE("hwcaps drive: auto rises on SPI pins past half a level's rating")
            {UINT32_MAX, DriveLevel::VeryHigh}});
 }
 
+TEST_CASE("hwcaps drive: auto keeps an F411 aux's link pins at medium, the level its drivers open them at")
+{
+    const auto linkLevel = [](const Board &board, PinFunction fn, uint32_t spi_hz) {
+        REQUIRE(linkPin(board, fn) != kNoPin);
+        return autoLevel(*board.mcu, linkPin(board, fn), fn, spi_hz);
+    };
+    CHECK(linkLevel(kBoardWeactBlackpillF411AuxI2c, PinFunction::I2cSda, 0) == DriveLevel::Medium);
+    CHECK(linkLevel(kBoardWeactBlackpillF411AuxI2c, PinFunction::I2cScl, 0) == DriveLevel::Medium);
+    for (const uint32_t hz : {0U, 1'000'000U, 10'000'000U, 12'500'000U}) {
+        CAPTURE(hz);
+        CHECK(linkLevel(kBoardWeactBlackpillF411AuxSpi, PinFunction::SpiMiso, hz) == DriveLevel::Medium);
+    }
+    CHECK(linkLevel(kBoardWeactBlackpillF411AuxSpi, PinFunction::SpiMiso, 12'500'001U) == DriveLevel::High);
+    // A main board, and the other transport's roles, have no such pin.
+    CHECK(linkPin(kBoardEsp32s3Devkit, PinFunction::SpiMiso) == kNoPin);
+    CHECK(linkPin(kBoardWeactBlackpillF411AuxSpi, PinFunction::I2cSda) == kNoPin);
+}
+
 TEST_CASE("hwcaps drive: a fixed setting is that level, whatever the function and clock")
 {
     for (const Mcu *mcu : kAllMcus) {

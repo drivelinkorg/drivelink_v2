@@ -466,7 +466,9 @@ TEST_CASE("aux types: encoder counts with measured timing, lost cycles and an au
 TEST_CASE("aux types: a channel the aux refuses raises ConfigRejected and blocks ARM")
 {
     Fixture f(Options{.servo_pin = 30}); // bus.sim's board has GPIO 1..18
-    REQUIRE(f.tickUntil([&] { return active(codes::actuator_aux_servo_pwm::kConfigRejected); }));
+    REQUIRE(f.tickUntil([&] { return f.bits(kLink, la::kLastRefusal) != 0U; }));
+    f.tick();
+    CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
     CHECK_FALSE(active(codes::actuator_aux_pwm_dir::kConfigRejected));
     CHECK(active(codes::link_aux::kLinkDown));
     CHECK((f.bits(kLink, la::kLastRefusal) >> 8U) == mod_aux_link::refusal::kChannel);
@@ -474,6 +476,55 @@ TEST_CASE("aux types: a channel the aux refuses raises ConfigRejected and blocks
     f.tick(200); // held down and refused again: never cyclic
     CHECK(f.linkState() != LinkState::Cyclic);
     CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
+}
+
+TEST_CASE("aux types: the drive settings reach the aux's pins, live and from a saved layout")
+{
+    using drivelink::hwcaps::DriveLevel;
+    using Drives = std::array<uint8_t, 2>;
+    constexpr auto kLow = static_cast<uint8_t>(DriveLevel::Low);
+    constexpr auto kMedium = static_cast<uint8_t>(DriveLevel::Medium);
+    constexpr auto kHigh = static_cast<uint8_t>(DriveLevel::High);
+    SUBCASE("a motor and a servo")
+    {
+        Fixture f(Options{.servo_extra = {{srv::kPwmPinDrive, kLow}}});
+        REQUIRE(f.toCyclic());
+        CHECK(f.sim(kMotorCh).drives == Drives{kMedium, kMedium}); // a layout without the settings: auto
+        CHECK(f.sim(kServoCh).drives[0] == kLow);
+        REQUIRE(f.set(kPwm, pwm::kDirPinDrive, kHigh).ok());
+        REQUIRE(f.set(kServo, srv::kPwmPinDrive, kHigh).ok());
+        CHECK(f.linkState() != LinkState::Cyclic);
+        REQUIRE(f.toCyclic());
+        CHECK(f.sim(kMotorCh).drives == Drives{kMedium, kHigh});
+        CHECK(f.sim(kServoCh).drives[0] == kHigh);
+        CHECK_FALSE(active(codes::link_aux::kDriveNotApplied));
+    }
+    SUBCASE("a closed loop on the aux")
+    {
+        Fixture f(Options{.closed_loop = true});
+        REQUIRE(f.toCyclic());
+        CHECK(f.sim(0).drives == Drives{kMedium, kMedium});
+        REQUIRE(f.set(aux_pid::kTypeId, aux_pid::kPwmPinDrive, kLow).ok());
+        REQUIRE(f.toCyclic());
+        CHECK(f.sim(0).drives == Drives{kLow, kMedium});
+    }
+}
+
+TEST_CASE("aux types: a level the aux's pin lacks raises ConfigRejected until it is changed")
+{
+    constexpr auto kHigh = static_cast<uint32_t>(drivelink::hwcaps::DriveLevel::High);
+    constexpr auto kVeryHigh = static_cast<uint32_t>(drivelink::hwcaps::DriveLevel::VeryHigh);
+    Fixture f(Options{.servo_pin = mod_bus::sim::kWeakPin, .servo_extra = {{srv::kPwmPinDrive, kVeryHigh}}});
+    REQUIRE(f.tickUntil([&] { return f.bits(kLink, la::kLastRefusal) != 0U; }));
+    f.tick();
+    CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
+    CHECK_FALSE(active(codes::actuator_aux_pwm_dir::kConfigRejected));
+    CHECK_FALSE(active(codes::link_aux::kDriveNotApplied));
+    CHECK(f.c.arm().detail == core::Detail::BlocksArm);
+    REQUIRE(f.set(kServo, srv::kPwmPinDrive, kHigh).ok());
+    REQUIRE(f.toCyclic());
+    f.tick();
+    CHECK_FALSE(active(codes::actuator_aux_servo_pwm::kConfigRejected));
 }
 
 TEST_CASE("aux types: a channel past the node's 16 fails start with stage 3")

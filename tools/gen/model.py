@@ -626,6 +626,8 @@ def load_item(file: str, type_name: str, raw: Any) -> dict:
         if item["function"] not in OUTPUT_FUNCTIONS:
             fail(where, "'drive' is only for a gpio param with an output function")
         item["drive"] = raw["drive"]  # only where set, so a type without the key keeps its hash
+    elif item["function"] in OUTPUT_FUNCTIONS:
+        fail(where, "an output pin needs 'drive', the id of its drive setting")
     if "frequency" in raw:
         if not isinstance(raw["frequency"], bool):
             fail(where, "'frequency' must be true/false")

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "common_hash": 3734246843,
+  "common_hash": 1387623612,
   "types": [
     {
       "id": 0,
@@ -1504,7 +1504,7 @@
       "loops": [
         "realtime"
       ],
-      "hash": 3998107177,
+      "hash": 3550018266,
       "items": [
         {
           "id": 1,
@@ -1521,6 +1521,41 @@
           "default_bits": 255
         },
         {
+          "id": 8,
+          "name": "pwm_pin.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
+        },
+        {
           "id": 2,
           "name": "dir_pin",
           "kind": "param",
@@ -1533,6 +1568,41 @@
           "ref": null,
           "values": [],
           "default_bits": 255
+        },
+        {
+          "id": 9,
+          "name": "dir_pin.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
         },
         {
           "id": 3,
@@ -1630,7 +1700,8 @@
           "sub_unit": null,
           "remote": true,
           "required": true,
-          "spi_slot": null
+          "spi_slot": null,
+          "drive": 8
         },
         {
           "param": 2,
@@ -1640,7 +1711,8 @@
           "sub_unit": null,
           "remote": true,
           "required": true,
-          "spi_slot": null
+          "spi_slot": null,
+          "drive": 9
         }
       ],
       "frequency": 5,
@@ -1855,7 +1927,7 @@
         "realtime",
         "non_realtime"
       ],
-      "hash": 1828896228,
+      "hash": 2041280529,
       "items": [
         {
           "id": 1,
@@ -1870,6 +1942,41 @@
           "ref": null,
           "values": [],
           "default_bits": 255
+        },
+        {
+          "id": 17,
+          "name": "pwm_pin.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
         },
         {
           "id": 2,
@@ -2156,7 +2263,8 @@
           "sub_unit": 16,
           "remote": true,
           "required": true,
-          "spi_slot": null
+          "spi_slot": null,
+          "drive": 17
         }
       ],
       "frequency": 2,
@@ -2170,7 +2278,7 @@
         "realtime",
         "non_realtime"
       ],
-      "hash": 3498221498,
+      "hash": 2613017289,
       "items": [
         {
           "id": 1,
@@ -2201,6 +2309,41 @@
           "default_bits": 255
         },
         {
+          "id": 13,
+          "name": "pwm_pin.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
+        },
+        {
           "id": 3,
           "name": "dir_pin",
           "kind": "param",
@@ -2213,6 +2356,41 @@
           "ref": null,
           "values": [],
           "default_bits": 255
+        },
+        {
+          "id": 14,
+          "name": "dir_pin.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
         },
         {
           "id": 4,
@@ -2762,7 +2940,8 @@
           "sub_unit": null,
           "remote": true,
           "required": true,
-          "spi_slot": null
+          "spi_slot": null,
+          "drive": 13
         },
         {
           "param": 3,
@@ -2772,7 +2951,8 @@
           "sub_unit": null,
           "remote": true,
           "required": true,
-          "spi_slot": null
+          "spi_slot": null,
+          "drive": 14
         },
         {
           "param": 4,
@@ -4702,7 +4882,7 @@
         "realtime",
         "non_realtime"
       ],
-      "hash": 3967284563,
+      "hash": 268562154,
       "items": [
         {
           "id": 1,
@@ -4799,6 +4979,111 @@
           "default_bits": 0,
           "min_bits": 0,
           "max_bits": 1000
+        },
+        {
+          "id": 6,
+          "name": "miso.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 7,
+          "name": "sda.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 8,
+          "name": "scl.drive",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "auto",
+              "value": 0
+            },
+            {
+              "name": "low",
+              "value": 1
+            },
+            {
+              "name": "medium",
+              "value": 2
+            },
+            {
+              "name": "high",
+              "value": 3
+            },
+            {
+              "name": "very_high",
+              "value": 4
+            }
+          ],
+          "default_bits": 0
         },
         {
           "id": 256,

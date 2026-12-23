@@ -12020,6 +12020,54 @@
         }
       },
       {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 8,
+        "typeId": 36,
+        "moduleType": "actuator.aux_pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.aux_pwm_dir.yaml"
+        }
+      },
+      {
         "name": "dir_pin",
         "type": "u8",
         "unit": "",
@@ -12041,6 +12089,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.aux_pwm_dir.yaml"
+        }
+      },
+      {
+        "name": "dir_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 9,
+        "typeId": 36,
+        "moduleType": "actuator.aux_pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.aux_pwm_dir.yaml"
@@ -12475,6 +12571,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.aux_servo_pwm.yaml"
+        }
+      },
+      {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 17,
+        "typeId": 38,
+        "moduleType": "actuator.aux_servo_pwm",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.aux_servo_pwm.yaml"
@@ -12951,6 +13095,54 @@
         }
       },
       {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 13,
+        "typeId": 39,
+        "moduleType": "controller.aux_cascade_pid",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/controller.aux_cascade_pid.yaml"
+        }
+      },
+      {
         "name": "dir_pin",
         "type": "u8",
         "unit": "",
@@ -12972,6 +13164,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/controller.aux_cascade_pid.yaml"
+        }
+      },
+      {
+        "name": "dir_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 14,
+        "typeId": 39,
+        "moduleType": "controller.aux_cascade_pid",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/controller.aux_cascade_pid.yaml"
@@ -16292,6 +16532,150 @@
         ],
         "description": "The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed.",
         "itemId": 4,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "miso.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        "itemId": 6,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "sda.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        "itemId": 7,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "scl.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        "itemId": 8,
         "typeId": 72,
         "moduleType": "link.aux",
         "targets": [

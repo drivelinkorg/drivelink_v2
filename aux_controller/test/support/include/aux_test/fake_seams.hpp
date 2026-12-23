@@ -1,7 +1,7 @@
 #pragma once
 
 /// Fake backends of the module hardware seams (`mod_motor::hw::openPwmDir`,
-/// `openQuadrature`, `mod_servo::hw::openServoPwm`) and a fake `BoardIo`,
+/// `openQuadrature`, `mod_servo::hw::openServoPwm`), of `pin_drive::set()` and a fake `BoardIo`,
 /// for the runtime's SeamHal. Every backend call goes to one ordered log of
 /// short strings ("pwm 0 write 0.5", "io release 4"), so tests check the
 /// order of forces, writes, destructions and pin releases. A separate
@@ -32,6 +32,7 @@ struct FakeSeams {
     core_os::Err fail_release = 0;
     /// Every later write, read, stop or writeDuty returns this.
     core_os::Err write_error = 0;
+    core_os::Err drive_error = 0; ///< every pin_drive::set()
     core_os::Err read_error = 0;
     /// Counts per counter unit, and the servo backend's resolution.
     std::array<int32_t, 8> counts{};

@@ -104,6 +104,13 @@ TEST_CASE("s3 boards: transport pins match the slave driver pins")
     const std::array<uint8_t, 2> i2c_pins{i2c.i2c.sda, i2c.i2c.scl};
     CHECK(std::equal(i2c_pins.begin(), i2c_pins.end(), i2c.board.transport_pins.begin(),
                      i2c.board.transport_pins.end()));
+    namespace hc = drivelink::hwcaps;
+    CHECK(hc::linkPin(*spi.board.hardware, hc::PinFunction::SpiNss) == spi.spi.cs);
+    CHECK(hc::linkPin(*spi.board.hardware, hc::PinFunction::SpiSclk) == spi.spi.sclk);
+    CHECK(hc::linkPin(*spi.board.hardware, hc::PinFunction::SpiMosi) == spi.spi.mosi);
+    CHECK(hc::linkPin(*spi.board.hardware, hc::PinFunction::SpiMiso) == spi.spi.miso);
+    CHECK(hc::linkPin(*i2c.board.hardware, hc::PinFunction::I2cSda) == i2c.i2c.sda);
+    CHECK(hc::linkPin(*i2c.board.hardware, hc::PinFunction::I2cScl) == i2c.i2c.scl);
     CHECK(i2c.i2c.port <= 1);
     CHECK(i2c.i2c.clock_hz == 400000);
     // The assumed master clock comes from Kconfig (multi_controller/D-167).

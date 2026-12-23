@@ -23,8 +23,9 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
   pin tables in [`docs/boards/`](../docs/boards/README.md).
   - A board's `hash` is a CRC-32 over the registry, its MCU table and the board.
   - The loader refuses a key repeated in one mapping (a pin listed twice), and a
-    `spi_slave` or `i2c_slave` link needs exactly its 4 or 2 pins marked
-    `link_only`.
+    `spi_slave` or `i2c_slave` link names its pins by role
+    (`pins: {nss, sclk, mosi, miso}` or `{sda, scl}`), which must be exactly
+    the `link_only` pins (`Board::link_pins`, `linkPin()`).
   - `link: {transport: <default>, uart: {tx, rx}}` names the default host link
     and the board's UART option (multi_controller/D-169): the S3 devkit is `uart`
     on GPIO43/44, the WeAct H723 `usb_cdc` with a UART option on PD8/PD9. A board
@@ -32,7 +33,7 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 - `include/drivelink/hwcaps/`:
   - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`, `DriveLevel` and the `DriveTable` types.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
-  - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`), and the host link helpers `offersUartLink()` and `offersTransport()`.
+  - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, `LinkPin`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`), and the host link helpers `offersUartLink()` and `offersTransport()`.
   - `checker.hpp`: the incremental `LayoutChecker` (multi_controller/D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
   - `claims.hpp`: `claimsFor()`, which turns a type's pin needs and its param values into `PinClaimRequest`s.
   - `drive.hpp`: `resolveDrive()`, `findDriveLevel()` and `driveLimit()` ([drive levels](#drive-levels)).

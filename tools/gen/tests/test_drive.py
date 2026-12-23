@@ -39,10 +39,19 @@ class DriveItems(unittest.TestCase):
         self.assertTrue(drive["description"])
         self.assertEqual(after["name"], "gain")
 
-    def test_a_pin_without_the_key_stays_as_it_was(self):
-        items = self.load(pin())
+    def test_an_input_pin_has_no_setting(self):
+        items = self.load(pin("gpio_in"))
         self.assertEqual(len(items), 1)
         self.assertNotIn("drive", items[0])
+
+    def test_every_output_pin_needs_the_key(self):
+        aux = pin(aux_pin=True)
+        del aux["gpio"]
+        with self.assertRaisesRegex(model.SpecError, "an output pin needs 'drive'"):
+            self.load(aux)
+        for function in model.OUTPUT_FUNCTIONS:
+            with self.subTest(function), self.assertRaisesRegex(model.SpecError, "an output pin needs 'drive'"):
+                self.load(*self.with_unit(function))
 
     def test_every_output_function_and_no_input_function(self):
         for function in model.PIN_FUNCTIONS:
@@ -98,7 +107,6 @@ class DriveOutput(TempCase):
         self.assertIn("{0x0001U, PinFunction::MotorPwm, 0U, 0x0002U, kNoParam, 0x0041U}, // pwm_pin", header)
         self.assertIn("{0x0003U, PinFunction::GpioOpenDrain, 0U, kNoParam, kNoParam, 0x0040U}, // reset", header)
         self.assertIn("{0x0004U, PinFunction::GpioIn, 0U, kNoParam, kNoParam}, // sense", header)
-        self.assertIn("{0x0005U, PinFunction::GpioOut, 0U, kNoParam, kNoParam}, // led", header)
         self.assertIn("kPwmPinDrive", header)
         self.assertIn(
             "| 0x0041 | `pwm_pin.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |",
@@ -107,7 +115,7 @@ class DriveOutput(TempCase):
     def test_planning_names_the_setting_only_where_it_exists(self):
         planning = json.loads(emit_planning.emit(model.load_defs(self.defs)))
         pins = {p["param"]: p for t in planning["types"] if t["name"] == "fixture.drive" for p in t["pins"]}
-        self.assertEqual({k: p.get("drive") for k, p in pins.items()}, {1: 0x41, 3: 0x40, 4: None, 5: None})
+        self.assertEqual({k: p.get("drive") for k, p in pins.items()}, {1: 0x41, 3: 0x40, 4: None})
         self.assertNotIn("drive", pins[4])
 
     def test_the_key_changes_the_hash(self):

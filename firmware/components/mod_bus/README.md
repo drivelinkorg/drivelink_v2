@@ -215,7 +215,8 @@ register it: adding one on a device fails with `NoFactory`.
   firmware's common code (`drivelink::aux_common::LinkSlave`, from
   [aux_controller/common](../../../aux_controller/common/README.md)) on a
   built-in ESP32-S3-like board (GPIO 1..18, each a motor PWM, DIR, encoder pin
-  or servo; GPIO 18 unsafe at reset; 6 MCPWM, 8 LEDC on 4 timers, 4 PCNT) with
+  or servo; GPIO 18 unsafe at reset; four drive levels, but no `very_high` on
+  GPIO 17, MISO, SDA and SCL; 6 MCPWM, 8 LEDC on 4 timers, 4 PCNT) with
   a simulated HAL. It reports this firmware's VERSION
   (`core_os::firmwareVersion()`), so the link comes up.
 - **Its program.** The aux boots an image from RAM flash through the F411
@@ -245,7 +246,7 @@ register it: adding one on a device fails with `NoFactory`.
   (every n-th: the same pattern every run), as an absent aux would answer.
 - **The exchange-time estimate:** SPI at 10 MHz plus 26 µs, I2C at 400 kHz
   (nine bits a byte, the addresses and starts) plus 33 µs.
-- **Test access.** `simChannel()` and `setSimEncoder()`
+- **Test access.** `simChannel()`, `simLinkDrive()` and `setSimEncoder()`
   ([`bus_sim.hpp`](src/sim/bus_sim.hpp)) read what a simulated aux drives and
   set what its encoders count, for tests and vdev's plant, on the first running
   bus.sim (the next one once it is destroyed). Any thread but a loop's tick may

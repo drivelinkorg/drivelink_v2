@@ -23,6 +23,8 @@ inline constexpr uint8_t kStartRequest = 0x03;
 inline constexpr uint8_t kCountersRequest = 0x04;
 inline constexpr uint8_t kSetClosedLoopParamsRequest = 0x05;
 inline constexpr uint8_t kResetIntegratorsRequest = 0x06;
+/// The output drive of the aux's pins; the app and the bootloader know it.
+inline constexpr uint8_t kPinDriveRequest = 0x0D;
 inline constexpr uint8_t kResponseBit = 0x80;
 inline constexpr uint8_t kHelloResponse = kHelloRequest | kResponseBit;
 inline constexpr uint8_t kConfigureResponse = kConfigureRequest | kResponseBit;
@@ -30,6 +32,7 @@ inline constexpr uint8_t kStartResponse = kStartRequest | kResponseBit;
 inline constexpr uint8_t kCountersResponse = kCountersRequest | kResponseBit;
 inline constexpr uint8_t kSetClosedLoopParamsResponse = kSetClosedLoopParamsRequest | kResponseBit;
 inline constexpr uint8_t kResetIntegratorsResponse = kResetIntegratorsRequest | kResponseBit;
+inline constexpr uint8_t kPinDriveResponse = kPinDriveRequest | kResponseBit;
 /// The answer to a request id the aux does not know. Body: that id.
 inline constexpr uint8_t kUnsupported = 0xFF;
 /// The answer to a known request it refuses. Body: the id and a RejectReason.
@@ -174,6 +177,57 @@ size_t encodeClosedLoopAddress(const ClosedLoopAddress &address, uint8_t *out, s
 bool decodeClosedLoopAddress(const uint8_t *data, size_t len, ClosedLoopAddress &address);
 size_t encodeClosedLoopParams(const ClosedLoopParams &params, uint8_t *out, size_t capacity);
 bool decodeClosedLoopParams(const uint8_t *data, size_t len, ClosedLoopParams &params);
+
+// ---- PIN_DRIVE --------------------------------------------------------------
+
+/// What a PIN_DRIVE entry names. Wire values; never renumber.
+enum class DriveTarget : uint8_t {
+    LinkRole = 1,   ///< one of the aux's own link pins, as a LinkRole
+    ChannelPin = 2, ///< a pin code of the aux's board
+};
+
+/// An output of the aux's link. Wire values; never renumber.
+enum class LinkRole : uint8_t { Miso = 1, Sda = 2, Scl = 3 };
+
+/// Both roles of an I2C link and two output pins for each channel.
+inline constexpr size_t kMaxPinDrives = 2U + 2U * kMaxChannels;
+
+struct PinDrive {
+    DriveTarget target = DriveTarget::LinkRole;
+    uint8_t id = 0;    ///< a LinkRole (any value decodes: the aux answers UnknownTarget) or a pin code
+    uint8_t level = 0; ///< hwcaps::DriveLevel, 1 (low) to 4 (very_high): never auto
+    bool operator==(const PinDrive &) const = default;
+};
+
+/// The output drive levels of the aux's pins (pin_drive/D-6).
+struct PinDriveRequest {
+    uint8_t count = 0; ///< 1..kMaxPinDrives
+    std::array<PinDrive, kMaxPinDrives> entries{};
+};
+
+inline constexpr size_t kPinDriveEntryBytes = 3;
+inline constexpr size_t kMaxPinDriveBytes = 1U + kMaxPinDrives * kPinDriveEntryBytes;
+
+/// Wire values; never renumber.
+enum class DriveResult : uint8_t {
+    Ok = 0,            ///< the whole list is accepted
+    UnknownTarget = 1, ///< a role this link lacks, or a pin no channel may use
+    LevelMissing = 2,  ///< the chip or the pin lacks the level
+};
+
+struct PinDriveResponse {
+    DriveResult result = DriveResult::Ok;
+    uint8_t index = 0; ///< the first refused entry; 0 with Ok
+};
+
+inline constexpr size_t kPinDriveResponseBytes = 2;
+
+size_t encodePinDriveRequest(const PinDriveRequest &request, uint8_t *out, size_t capacity);
+/// False on a wrong length, a count or level out of range, an unknown target
+/// kind, or a target listed twice.
+bool decodePinDriveRequest(const uint8_t *data, size_t len, PinDriveRequest &request);
+size_t encodePinDriveResponse(const PinDriveResponse &response, uint8_t *out, size_t capacity);
+bool decodePinDriveResponse(const uint8_t *data, size_t len, PinDriveResponse &response);
 
 // ---- START -----------------------------------------------------------------
 

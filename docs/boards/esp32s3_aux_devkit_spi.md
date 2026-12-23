@@ -8,11 +8,11 @@ Source: [`hwcaps/defs/boards/esp32s3_aux_devkit_spi.yaml`](../../hwcaps/defs/boa
 |---|---|
 | Board id | `esp32s3_aux_devkit_spi` (2) |
 | MCU | ESP32-S3 (`esp32s3`) |
-| Host link | SPI slave, on GPIO10, GPIO11, GPIO12, GPIO13 |
+| Host link | SPI slave, on GPIO10 (NSS), GPIO12 (SCLK), GPIO11 (MOSI), GPIO13 (MISO) |
 | LED | none |
 | External flash | none |
 | Module pins | 18 of 45 |
-| Table hash | `0x68E7601F` |
+| Table hash | `0x0171CC78` |
 
 ## Pins
 

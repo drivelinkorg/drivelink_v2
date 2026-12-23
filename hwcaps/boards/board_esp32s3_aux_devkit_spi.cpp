@@ -53,6 +53,13 @@ constexpr bool overlaysStrictlySorted() noexcept
 }
 static_assert(overlaysStrictlySorted(), "board overlay codes must be unique and sorted ascending");
 
+constexpr std::array<LinkPin, 4> kLinkPins{ {
+    {PinFunction::SpiNss, 0x0AU}, // GPIO10
+    {PinFunction::SpiSclk, 0x0CU}, // GPIO12
+    {PinFunction::SpiMosi, 0x0BU}, // GPIO11
+    {PinFunction::SpiMiso, 0x0DU}, // GPIO13
+} };
+
 } // namespace
 
 const Board kBoardEsp32s3AuxDevkitSpi{
@@ -68,6 +75,8 @@ const Board kBoardEsp32s3AuxDevkitSpi{
     true,
     std::span<const ExternalFlash>{},
     std::span<const DefaultInstance>{},
+    std::span<const ReservedUnit>{},
+    kLinkPins,
 };
 
 } // namespace drivelink::hwcaps
