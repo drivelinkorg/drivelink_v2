@@ -137,9 +137,9 @@ The meaning of the requests isn't described either. It belongs to the protocol v
 
 ## Platform differences
 
-A device lists only the types that its firmware can run on its board. An STM32H723 and an ESP32-S3 therefore have different descriptor hashes, even with the same release. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists the types of each.
+A device lists only the types that its firmware can run. The firmware of the ESP32-S3 and that of the STM32H723 have the same types, so their descriptor hashes are equal if both are from the same release. The virtual device has a list of its own. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists the types of each.
 
-One description depends on the board: the defaults of the host link, such as its pins, are those of the board the firmware runs on.
+One description depends on the board: the defaults of the host link, such as its pins, are those of the board the firmware runs on. The descriptor hash leaves this difference out, because the device names its board anyway.
 
 ## Decisions
 
@@ -152,3 +152,5 @@ One description depends on the board: the defaults of the host link, such as its
 - [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
 - [Requests](/drivelink_v2/handbook/communication/core-operations/)
 - [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/)
+- [The device describes itself](/drivelink_v2/handbook/decisions/self-describing-device/) (decision)
+- [Definitions in YAML](/drivelink_v2/handbook/decisions/definitions-in-yaml/) (decision)

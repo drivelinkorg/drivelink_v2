@@ -96,6 +96,8 @@ A suite selects tests by the image they need.
 | `nightly` | Everything above except `recovery`. On the ESP32-S3 also the UART test app, and the normal tests again on the generic image. |
 | `nightly-recovery` | On the STM32H723: `fixture` and `recovery` in one run |
 
+The nightly suites are meant to run every night. Today a person starts them, because no workflow does it yet.
+
 `hil.py affected` picks a suite for a change, the way CI does it for its [checks](/drivelink_v2/handbook/testing/ci/). If the change can't affect a board, nothing runs.
 
 One group of tests deserves a mention. It asks the device for every module type it has, and then tests each of them the same way: default values, limits, refused values, saving, a restart and removal. A new module type is tested without new test code, because the device [describes itself](/drivelink_v2/handbook/overview/at-a-glance/).
@@ -177,3 +179,4 @@ If an ESP32-S3 stops answering for a reason the runner doesn't know, the runner 
 - [Test layers](/drivelink_v2/handbook/testing/test-layers/)
 - [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/): the firmware images and what differs between them
 - [Versions and releases](/drivelink_v2/handbook/testing/releases/)
+- [A fixture measures the boards](/drivelink_v2/handbook/decisions/hil-fixture/) (decision)
