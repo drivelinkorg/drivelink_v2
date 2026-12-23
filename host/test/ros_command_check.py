@@ -1039,7 +1039,7 @@ def main():
     env = os.environ.get
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--agent', default='tcp://127.0.0.1:47620')
-    ap.add_argument('--device', help='device alias or 12-hex id behind the agent')
+    ap.add_argument('--device', help='device alias or hex id behind the agent')
     ap.add_argument('--token')
     ap.add_argument('--token-file', default='/etc/drivelink/token')
     ap.add_argument('--joint', type=parse_pair, action='append', default=[], metavar='NAME=LABEL')

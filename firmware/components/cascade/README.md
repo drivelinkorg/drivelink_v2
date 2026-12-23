@@ -35,7 +35,7 @@ setpoint is captured, not followed:
 | Mode | Does | Holds until a fresh command |
 |---|---|---|
 | `OpenLoop` | Applies the held duty within `duty_limit` | The previous duty |
-| `Velocity` | Runs the velocity PID toward the held velocity within `velocity_limit` | The measured velocity |
+| `Velocity` | Runs the velocity PID toward the held velocity within `velocity_limit` | The measured velocity after a mode change, zero after an arm transition |
 | `Position` | Runs the position PID into the velocity PID | The measured position |
 
 **Freshness belongs to the caller.** The cascade never looks at time.

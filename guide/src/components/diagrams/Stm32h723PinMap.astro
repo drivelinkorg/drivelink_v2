@@ -1,0 +1,101 @@
+---
+// Checked against hwcaps/defs/boards/weact_mini_stm32h723.yaml by guide/tests/test_pin_maps.py.
+import PinMap from './PinMap.astro';
+
+const pins = `
+PA0 free
+PA1 free
+PA2 free
+PA3 free
+PA4 board DCMI_HSYNC
+PA5 free
+PA6 board DCMI_PIXCLK
+PA7 board DCMI_PWDN (SB1)
+PA8 board DCMI_XCLK (MCO1)
+PA9 free
+PA10 free
+PA11 reserved USB_DM
+PA12 reserved USB_DP
+PA13 reserved SWDIO
+PA14 reserved SWCLK
+PA15 input JTDI
+PB0 free
+PB1 free
+PB2 reserved OSPI_CLK
+PB3 reserved FLASH_SCK
+PB4 reserved FLASH_MISO
+PB5 free
+PB6 reserved OSPI_NCS
+PB7 board DCMI_VSYNC
+PB8 board CAM_SCL
+PB9 board CAM_SDA
+PB10 free
+PB11 free
+PB12 free
+PB13 free
+PB14 free
+PB15 free
+PC0 free
+PC1 free
+PC2 free
+PC3 free
+PC4 free
+PC5 free
+PC6 board DCMI_D0
+PC7 board DCMI_D1
+PC8 board SD_D0
+PC9 board SD_D1
+PC10 board SD_D2
+PC11 board SD_D3
+PC12 board SD_CK
+PC13 reserved KEY
+PC14 reserved LSE_IN
+PC15 reserved LSE_OUT
+PD0 free
+PD1 free
+PD2 board SD_CMD
+PD3 board DCMI_D5
+PD4 board SD_CD (SB2)
+PD5 free
+PD6 reserved FLASH_CS
+PD7 reserved FLASH_MOSI
+PD8 free
+PD9 free
+PD10 free
+PD11 reserved OSPI_IO0
+PD12 reserved OSPI_IO1
+PD13 reserved OSPI_IO3
+PD14 free
+PD15 free
+PE0 board DCMI_D2
+PE1 board DCMI_D3
+PE2 reserved OSPI_IO2
+PE3 reserved LED
+PE4 board DCMI_D4
+PE5 board DCMI_D6
+PE6 board DCMI_D7
+PE7 free
+PE8 free
+PE9 free
+PE10 board LCD_LED
+PE11 board LCD_CS
+PE12 board LCD_SCL
+PE13 board LCD_WR_RS
+PE14 board LCD_SDA
+PE15 free
+PH0 reserved HSE_IN
+PH1 reserved HSE_OUT
+`;
+---
+
+<PinMap
+  prefix="pins-h7"
+  heading="WeAct MiniSTM32H723"
+  title="Pins of the STM32H723 main board"
+  desc="A map of the 82 pins of the WeAct MiniSTM32H723 by use, one column per port A to E with the two port H pins below them. The reserved pins are the crystals, the debug and USB pins, both flash chips, the LED and the key. The pins of the display, card and camera headers are free while those headers are unused. PA15 is for inputs only. The rest are free, PD8 and PD9 included, which carry the UART link when one is set up."
+  pins={pins}
+  columns={5}
+  rows={16}
+>
+  Each column is one port, with port H below. PD8 (TX) and PD9 (RX) close to modules only when the device uses a UART as its host link.
+</PinMap>

@@ -24,6 +24,8 @@ See the [README](README.md) for the callers' contract.
 - Callbacks are dispatched FIFO, exactly once and in reply order, never inline
   or on I/O. Bound admission through callback consumption; never drop an
   accepted completion.
+- A `thread_local` must be trivially destructible: MinGW frees a thread's
+  storage before it runs the destructors.
 - DISARM reserves TX space as well as admission and bypasses the ordinary
   service and TX queues.
 

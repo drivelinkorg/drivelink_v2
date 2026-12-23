@@ -1,0 +1,140 @@
+---
+title: The command line tool
+description: How drivelink-cli runs one command at a time, how scripts read its answers, and how it applies a configuration file.
+kind: subsystem
+sources:
+  - host/cli/README.md
+  - host/cli/src/main.cpp
+  - host/cli/src/config_command.cpp
+  - host/config_yaml/README.md
+  - host/libdrivelink/src/config.cpp
+  - host/libdrivelink/src/config_apply.cpp
+---
+
+`drivelink-cli` does one thing per call: it connects, runs one command, prints the answer and ends. It suits scripts, automatic tests and quick looks at a device. It also applies a whole configuration from a file, which is the one job here that takes many steps.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The command line tool between a script and a device
+  accDescr: A person or a script starts drivelink-cli with one command and a configuration file if the command needs one. The tool uses libdrivelink to talk to a device directly or through the agent. It returns text or JSON and an exit code.
+  user[Person or script] -->|one command| cli[drivelink-cli]
+  file[(Configuration file)] <--> cli
+  cli -->|text or JSON,<br/>exit code| user
+  cli --> lib[libdrivelink]
+  lib <-->|serial port or TCP| dev[Device or agent]
+```
+
+The CLI knows no module types. When you name a setting, it asks the device what kind of value the setting takes and reads your input accordingly. A module type that was added yesterday works without a new CLI.
+
+## How it works
+
+### One call, one connection
+
+Each call is a new program with a new connection. Before the command runs, the CLI compares the protocol versions, so it never changes a device that it doesn't understand.
+
+Nothing outlives the call. That is easy to miss when the CLI works through an [agent](/drivelink_v2/handbook/host/agent-and-leases/), where a lease and command groups belong to a connection:
+
+- `--lease` takes the lease, from another program if need be. That program is stopped and the device is disarmed.
+- When the call ends, so does the lease, and the agent disarms the device. Arming with one call and sending commands with the next can't work that way.
+
+For moving a motor there are commands that do everything in one call: `cmd-run` arms, sends the values at a steady pace and disarms at the end. It also disarms when you press Ctrl-C, when something fails, and when the answer to ARM gets lost.
+
+### Answers for people and for scripts
+
+By default the CLI prints readable text. With `--json` it prints one JSON object that says whether the command worked, with the data or the error. Commands that watch something print one such object per line. Recordings can be written as CSV.
+
+The exit code tells a script what kind of failure it was:
+
+| Exit code | Meaning | What a script can do |
+| --- | --- | --- |
+| 0 | Success | Go on |
+| 1 | An error inside the CLI | Report it |
+| 2 | Wrong input, or a file that can't be used | Correct the input |
+| 3 | No connection | Check the port or address, and try again |
+| 4 | No answer in time | [Check the device](/drivelink_v2/handbook/host/lost-answers/) before trying again |
+| 5 | The device or the agent refused | Read the reason |
+| 6 | An answer that makes no sense or another protocol version, or the job was cancelled | Update the older side |
+
+The planner for free pins uses 2 and 4 in its own way, see below.
+
+A refusal often has a second half. The device answers "no" and sends a diagnostic record that says why, such as a full flash. After a refusal or a timeout the CLI waits another 250 ms for such records and adds them to its answer.
+
+The CLI never repeats a change by itself. The only exception is a firmware image, of which it may send the same piece again.
+
+## Applying a configuration file
+
+A configuration file describes the device as you want it: its loops, its modules with their settings, and the settings of the system. It is written in YAML or JSON and uses names, not numbers. You keep it with your project, compare versions and set up a second device from it.
+
+You usually start by exporting the file from a device that works. The CLI can also write a schema for your editor, which then suggests names as you type. The schema matches one firmware, so write it again after an update.
+
+### What the file means
+
+- **A full file is complete.** A loop or module that isn't in the file is removed from the device. With `--patch`, the file only adds and changes.
+- **Loops and modules are matched by their label.** If you rename one in the file, the CLI removes the old one and adds a new one.
+- **What you leave out stays.** A setting of a listed module that the file doesn't mention keeps its value, unless you ask for the defaults with `--reset-defaults`.
+- **The host link isn't part of it.** Its settings need a [trial](/drivelink_v2/handbook/configuration/link-trial/) with someone at the other end, so a file can't change them.
+
+`config diff` shows what a file would change and what stands in the way, without changing anything. Run it first.
+
+### The steps
+
+```mermaid
+flowchart TB
+  accTitle: How a configuration file is applied
+  accDescr: The CLI checks the file and the state of the device first and changes nothing if either is wrong. It then works out the difference, writes it, saves it and reads the device back. If the device refuses a step before the save, the CLI undoes what it wrote. If an answer is lost, it stops and undoes nothing, because it no longer knows the state.
+  check{File valid and<br/>device ready?} -->|no| refuse[Stop, nothing changed]
+  check -->|yes| plan[Work out the difference]
+  plan --> write[Write the changes]
+  write --> save[Save]
+  save --> verify[Read back and compare]
+  verify --> done[Done, or reboot]
+  write -->|refused| undo[Undo the changes]
+  save -->|refused| undo
+  write -->|no answer| stop[Stop, undo nothing]
+  save -->|no answer| stop
+```
+
+[How a configuration is checked](/drivelink_v2/handbook/configuration/validation/) lists what makes a file valid. **Ready** means that the device is disarmed, that nobody left unsaved changes on it, that no trial of a new link is running and that it isn't in safe mode. You can lift two of these with an option: `--discard-pending` throws the unsaved changes away, and `--allow-safe-mode` allows safe mode.
+
+**Undo** drops the pending changes, loads the saved values again and restores what was live before. **An unknown outcome** ends the job without an undo. Run `config diff` then to see how far the device got, and apply the file again. If unsaved changes are left on the device, the second attempt needs `--discard-pending`.
+
+New modules and some settings only start working after a reboot. With `--reboot --wait` the CLI restarts the device, waits until the same device is back and checks that every module runs. Without them, the changes are saved but wait for the next start.
+
+### Choosing free pins
+
+In a file, a pin or a peripheral unit can say `auto`. `config plan` finds values that fit the board and writes a new file with ordinary numbers in it. The other commands don't accept `auto`, so what you apply always shows the real pins.
+
+Planning needs no device if you name the board. With a device connected, it uses the board and the layout it finds there.
+
+| Result | Exit code | Meaning |
+| --- | --- | --- |
+| `optimal` | 0 | This is the best assignment. |
+| `feasible` | 0 | It works, but the search ended before it could prove that nothing is better. |
+| `infeasible` | 2 | No assignment fits this board. |
+| `exhausted` | 4 | The search ended before it found one. That doesn't prove that there is none. |
+
+[Pins and units](/drivelink_v2/handbook/platforms/pins/) explains what makes a pin suitable.
+
+## Limits and failures
+
+- **A file can be right and still do harm.** The CLI checks pins against the board, not against your wiring. Look at the pins before you apply a file from another robot.
+- **Calibration belongs to one sensor.** Leave it out of a file that you use for several devices.
+- **A device ID in the file is a guard.** If you export it along with the rest, the file fits only that device, unless you say otherwise.
+- **`ota-upload` can't take the lease.** Through an agent it works only while nobody holds it.
+- **A command that keeps a motor moving needs a short period.** The CLI refuses one that isn't less than half of the watchdog time.
+
+## Decisions
+
+- [multi_controller/D-128](/drivelink_v2/handbook/decisions/#multi_controller-D-128): only `config plan` resolves `auto`.
+- [multi_controller/D-130](/drivelink_v2/handbook/decisions/#multi_controller-D-130): the search has a limit and says so when it reaches it.
+- [multi_controller/D-138](/drivelink_v2/handbook/decisions/#multi_controller-D-138): the exit codes of the planner.
+
+## Related pages
+
+- [Requests and replies](/drivelink_v2/handbook/communication/core-operations/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/) and [Changing settings](/drivelink_v2/handbook/firmware/configuration-changes/), the device's side
+- [Command-line options](/drivelink_v2/handbook/configuration/command-line-options/)
+- [Planning on the host](/drivelink_v2/handbook/decisions/host-planner/) (decision)
+- In the Guide: [Configure from a file](/drivelink_v2/pc/config/) and the [list of all commands](/drivelink_v2/reference/cli/)

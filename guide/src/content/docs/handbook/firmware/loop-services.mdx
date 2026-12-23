@@ -1,0 +1,151 @@
+---
+title: Loop services
+description: How commands, telemetry, values from other loops, captures and test signals reach a control loop without slowing it down.
+kind: subsystem
+sources:
+  - firmware/components/core/src/group_service.cpp
+  - firmware/components/core/src/source_service.cpp
+  - firmware/components/core/src/capture_service.cpp
+  - firmware/components/core/src/testgen_service.cpp
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core_os/capture_limits.json
+  - protocol/defs/system.yaml
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+Around the modules, each loop offers five services: it takes in commands, sends out live values, copies values from other loops, records fast signals and generates test signals. All of them do their work inside the tick, in a fixed place, and their memory is set aside beforehand. The host sets them up at run time, and none of them is saved.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: The loop services around the modules of one tick
+  accDescr: At the start of a tick, command groups and sources from other loops write values that the modules use, and a test signal can replace one of them. The modules run. At the end of the tick, subscriptions, the capture and the sources for other loops take their copies.
+  sender[Host] -->|commands| cmd[Command groups]
+  other[Other loops] --> src[Sources]
+  gen[Test signal]
+  cmd --> modules[Modules run]
+  src --> modules
+  gen --> modules
+  modules --> sub[Subscriptions]
+  modules --> cap[Capture]
+  modules --> pub[Values for other loops]
+  sub -->|samples| receiver[Host]
+  cap -->|recording| receiver
+```
+
+## How it works
+
+### Command groups
+
+A **command group** is a list of inputs in one loop, such as the speed targets of two motors. The host configures the list once. After that it sends only the values, in the same order, many times a second.
+
+- All values of one message are applied at the start of the same tick, so the two motors get their new targets together.
+- Only the newest message counts. If two arrive between ticks, the first is dropped.
+- The device checks every value before it uses any of them. One bad value rejects the whole message.
+- Values are applied only while the device is armed, and only if they arrived after it was armed.
+- An input can belong to one group only.
+- A message without values is a sign of life: it tells the device that the host is still there.
+
+### Subscriptions
+
+A **subscription** is a list of signals of one loop that the device sends by itself. Its divider sets how often: at 1000 Hz, a divider of 10 gives 100 samples per second.
+
+All values of a sample come from the end of the same tick, with the time at which that tick started. Each sample has a counter, so the host can see gaps. If the link can't keep up, a new sample replaces one that hasn't been sent.
+
+Both kinds of group carry a small number that changes whenever the list changes. A message made for the old list is recognised and dropped.
+
+### Values from other loops
+
+A module can use a signal of another module as a **source**, even from another loop. An IMU in the `sensor` loop can feed a controller in the `control` loop this way.
+
+```mermaid
+sequenceDiagram
+  accTitle: One value crosses from a slow loop to a fast loop
+  accDescr: The sensor loop publishes a complete copy of its values at the end of a tick. The control loop takes it at the start of its next tick and marks it as fresh. In the following ticks there is no new copy, so the control loop keeps the last one and its age grows.
+  participant S as Sensor loop, 100 Hz
+  participant B as Exchange
+  participant C as Control loop, 1000 Hz
+  S->>B: a complete copy, with its time
+  B->>C: new copy: fresh
+  Note over C: following ticks: same values, not fresh, the age grows
+  S->>B: next copy
+  B->>C: new copy: fresh
+```
+
+The receiving module sees four things: the value, whether there has ever been one, whether it is new in this tick, and its age in microseconds. It decides for itself how old is too old.
+
+If the source runs in the same loop, there is no copy to exchange. The core runs the source first and hands over its value from the same tick, with an age of 0.
+
+### Capture
+
+A link is too slow to send every value of a fast loop. A **capture** records them in the device's memory first and lets the host read them afterwards. There is one capture per device. It records signals and inputs of one loop, at that loop's rate or a fraction of it.
+
+```mermaid
+stateDiagram-v2
+  accTitle: The states of a capture
+  accDescr: A configured capture is idle. Arming it starts the recording, which keeps only the newest samples. The trigger fixes the point of interest, and the recording goes on until it is full. Then the capture is done and can be read or armed again. An abort returns to idle.
+  [*] --> Idle: configure
+  Idle --> Armed: arm the capture
+  Armed --> Triggered: trigger
+  Triggered --> Done: memory is full
+  Done --> Armed: arm the capture again
+  Armed --> Idle: abort
+  Triggered --> Idle: abort
+```
+
+"Arming" a capture has nothing to do with [arming the device](/drivelink_v2/handbook/safety/safety-model/).
+
+While armed, the capture overwrites its oldest samples. That is how it can also show what happened before the trigger. The trigger is one of these:
+
+- a request from the host;
+- a signal that changes;
+- a signal that crosses a level, upwards or downwards;
+- the start of a test signal in the same loop.
+
+If ticks were missed during the recording, the result is marked as irregular, because its samples aren't evenly spaced.
+
+### Test signals
+
+To tune or measure a controller you need a known signal at its input. Each loop can generate one: a step, a ramp, a square wave, a sine, or a sine whose frequency rises evenly or by a constant ratio. You set an offset, an amplitude, the frequency, a duration and a number of repeats, where 0 repeats until you stop it.
+
+While it runs, the test signal owns its input. Values that the host sends for that input are ignored, and the other values in the same message still apply. The host still has to keep its commands coming, as at any other time. The signal stays within the input's limits.
+
+A test signal needs an armed device and ends when the device disarms. It never continues by itself after the next arming.
+
+## Configuration
+
+These settings reserve room at boot. Larger values use more [memory](/drivelink_v2/handbook/firmware/memory/).
+
+<SettingsTable names={['limits.sub_groups', 'limits.cmd_groups', 'limits.group_entries', 'limits.link_values', 'limits.capture_refs', 'limits.capture_kb']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A command message is outdated, has the wrong length or has a bad value | Drops it and counts `core.CommandFrameRejected`. |
+| A command message arrives while the loop is using that group | Drops it and counts it the same way. The next message replaces it. |
+| A command group is changed while the device is armed | Refuses it. |
+| A loop is asked for more source values from one other loop than `limits.link_values` | The layout is refused. |
+| The source module doesn't run | The value is marked as not valid, and the receiving module decides what to do. |
+| The capture needs more memory than there is | Refuses the configuration. |
+| A test signal is faster than half the loop's rate | Refuses it. |
+| A firmware update is running | Refuses to start a capture or a test signal. |
+
+## Platform differences
+
+The services are the same everywhere. The memory for a capture differs:
+
+| Platform | Where a capture is kept |
+| --- | --- |
+| ESP32-S3 with PSRAM | External memory, up to `limits.capture_kb` |
+| ESP32-S3 without PSRAM | 32 KB of internal memory |
+| STM32H723 | Internal memory reserved for it, at most 64 KB |
+
+## Related pages
+
+- [Tasks and the loop tick](/drivelink_v2/handbook/firmware/execution-model/)
+- [How tasks share data](/drivelink_v2/handbook/firmware/concurrency/)
+- [Memory](/drivelink_v2/handbook/firmware/memory/)
+- [Live data](/drivelink_v2/handbook/communication/live-data/)

@@ -1,0 +1,105 @@
+---
+title: Repository map
+description: What each folder of the DriveLink repository holds, what builds on what and where to start for a change.
+kind: overview
+sources:
+  - README.md
+  - docs/README.md
+  - firmware/README.md
+  - host/README.md
+  - aux_controller/common/README.md
+  - protocol/README.md
+  - hwcaps/README.md
+  - fixture/README.md
+  - vendor/README.md
+  - docs/protocol/definitions.md
+  - docs/adding-a-module.md
+  - docs/adding-a-target.md
+---
+
+DriveLink lives in one repository: the firmware, the host software, the libraries they share, the tools and the documentation. Everything carries the same version number, from the `VERSION` file at the top. A change that touches both sides of the wire is therefore one change, in one place.
+
+```mermaid
+flowchart TD
+  accTitle: What builds on what
+  accDescr: The device firmware builds on the platform code and the shared firmware components. The aux controller firmware uses some of both. The host programs build on libdrivelink. The virtual device builds on the shared firmware components and on libdrivelink. The shared firmware components and libdrivelink both build on the protocol and hwcaps libraries.
+  targets[Device firmware] --> platforms[Platform code]
+  targets --> components[Firmware components]
+  platforms --> components
+  auxc[Aux controller firmware] --> platforms
+  auxc --> components
+  vdev[Virtual device] --> components
+  vdev --> lib[libdrivelink]
+  programs[Desktop app, CLI, agent, ROS 2 plugin] --> lib
+  components --> shared[protocol and hwcaps]
+  lib --> shared
+```
+
+An arrow points from a part to what it is built on. The virtual device sits in the middle: it is a host program that contains the firmware's core.
+
+## Code
+
+| Folder | What it holds |
+| --- | --- |
+| `firmware/components/` | The shared firmware: the core, the link, diagnostics and the module types |
+| `firmware/platforms/` | The code for each chip family: `esp_idf` and `stm32` |
+| `firmware/targets/` | One folder per device: start-up, memory layout and build settings |
+| `aux_controller/` | The aux controller's firmware, with its own `targets/` |
+| `protocol/` | The frame format, the messages and, in `protocol/defs/`, the definitions of every module type |
+| `hwcaps/` | The [pins and peripherals](/drivelink_v2/handbook/platforms/pins/) of each supported chip and board |
+| `host/` | `libdrivelink`, the programs that use it and the virtual device, one folder each |
+| `fixture/` | Firmware for the RP2350 [board that tests devices](/drivelink_v2/handbook/testing/fixture/) on the bench. It shares no code with the device |
+| `vendor/` | [Code from other projects](/drivelink_v2/handbook/platforms/vendor-libraries/), copied unchanged |
+
+## Around the code
+
+| Folder | What it holds |
+| --- | --- |
+| `docs/` | Specifications and references for developers, starting at `docs/README.md` |
+| `guide/` | This site: the Guide and the handbook |
+| `plans/` | Work in progress, and the hardware checks that are still open |
+| `tools/` | [Set-up](/drivelink_v2/handbook/testing/development-tools/), code generators, checks and packaging, mostly Python scripts |
+| `packaging/` | The signed [package repository](/drivelink_v2/handbook/testing/packaging/) for Ubuntu |
+| `cmake/` | The version number, for every CMake build |
+| `.github/` | The automatic checks and releases |
+| `.claude/`, `.agents/` | Instructions for AI coding agents |
+
+## Tests
+
+Tests sit near the code they test. [Test layers](/drivelink_v2/handbook/testing/test-layers/) explains what each kind can find.
+
+- `firmware/test/` compiles the core, the modules' logic and the `protocol` library for a PC and tests them there.
+- `aux_controller/test/` does the same for the aux controller.
+- `host/test/` tests the host software against the virtual device, and holds the programs that check real boards.
+- `tools/tests/` tests the tools.
+
+## Generated files
+
+Some files are written by a tool and must not be edited by hand. An automatic check fails when one is out of date.
+
+| You edit | You get |
+| --- | --- |
+| `protocol/defs/` | The C++ headers in `protocol/`, the type tables in `docs/protocol/` and the host's planning data |
+| `hwcaps/defs/` | The pin tables as code in `hwcaps/` and as pages in `docs/boards/` |
+
+The tables on this site come from the same definitions.
+
+## Where to start
+
+| You want to | Start in |
+| --- | --- |
+| Add a module type | `docs/adding-a-module.md`, then `protocol/defs/` |
+| Support another board or chip | `docs/adding-a-target.md`, then `hwcaps/defs/` |
+| Change how loops, settings or arming work | `firmware/components/core/` |
+| Change a message | `docs/protocol/`, then `protocol/` |
+| Write a program that uses a device | `host/libdrivelink/` |
+| Fix something in the desktop app | `host/gui/` |
+| Build or test DriveLink | `docs/development.md` |
+
+Each component has a `README.md` with its rules and a map of its files.
+
+## Where to go next
+
+- [Architecture](/drivelink_v2/handbook/overview/architecture/): how these parts work together.
+- [Work in progress](/drivelink_v2/handbook/work-in-progress/): what is being built now.
+- [Decision index](/drivelink_v2/handbook/decisions/): why things are the way they are.

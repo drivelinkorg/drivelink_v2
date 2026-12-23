@@ -5,19 +5,163 @@ kind: reference
 sources:
   - firmware/components/core/README.md
   - firmware/components/core_os/README.md
+  - firmware/components/fw_update/README.md
   - docs/protocol/core.md
   - docs/protocol/definitions.md
+  - docs/protocol/framing.md
+  - docs/protocol/agent.md
+  - docs/protocol/time.md
+  - docs/protocol/ota.md
+  - docs/protocol/aux-link.md
+  - docs/protocol/diag.md
+  - docs/architecture.md
+  - host/libdrivelink/README.md
+  - host/ros/drivelink_hardware/README.md
+  - hwcaps/README.md
+  - firmware/targets/stm32h723/README.md
+  - firmware/targets/esp32s3/README.md
+  - docs/development.md
+  - docs/bench.md
+  - firmware/components/CLAUDE.md
 ---
 
-Terms the handbook uses beyond everyday ones. The Guide has its own [glossary](/drivelink_v2/concepts/glossary/) for terms you meet while using DriveLink.
+The words the handbook uses with a meaning of their own, in one or two sentences each. They are grouped by the section that explains them, and each group is in alphabetical order. If a word isn't here, try the search, or the Guide's [glossary](/drivelink_v2/concepts/glossary/) for the terms you meet while using DriveLink.
+
+## Overview
+
+**Agent**: `drivelink-agent`, the Linux service that owns the serial link of one or more devices and shares it over the network.
+
+**Arming**: allowing the device to drive its motors. Until a host arms it, motor outputs stay off.
+
+**Aux controller**: a second microcontroller that adds motors, servos and encoders to a device.
+
+**Command group**: a set of inputs that a host commands together in one frame. All of them belong to the same loop.
+
+**Descriptor**: the device's own description of a module type: its settings, signals, inputs and actions. Hosts read it when they connect.
+
+**Device**: the board that runs DriveLink's main firmware, an ESP32-S3 or an STM32H723.
+
+**Frame**: one message on the wire, with a start mark, a type, a length and checksums.
+
+**Host**: a computer that talks to the device, or a program on it.
+
+**Lease**: the agent's permission to move a device. One program holds it at a time.
+
+**Target**: the small part of the firmware that belongs to one device board: how it starts and how its memory is laid out.
+
+**Virtual device**: `drivelink-vdev`, the firmware's core with simulated hardware, running as a program on a PC.
+
+**Watchdog**: the check that disarms the device when commands stop arriving.
+
+## Firmware
+
+**Action**: something a module does once, on request, such as clearing a controller's integrators.
+
+**Capture**: a recording of fast signals in the device's memory, which the host reads afterwards.
+
+**Core**: the part of the firmware that owns the layout, the loops, the settings and the safety state. It is the same code on every platform.
+
+**Hardware watchdog**: a timer in the chip that resets it unless the firmware keeps restarting the timer.
+
+**Heartbeat**: a counter that a loop raises at every tick, so that others can see that it still runs.
+
+**Instance**: one module in the layout. Two motors are two instances of the same module type.
+
+**Journal**: the notes the STM32H723's loader keeps while it installs firmware, so that it can continue after a power cut.
+
+**Loader**: the small program that runs before the firmware on the STM32H723. It installs updates and starts the firmware.
+
+**Loop**: a task that runs its modules at a fixed rate.
+
+**Module type**: a kind of module, such as `actuator.pwm_dir`, with its settings, signals and inputs.
+
+**Overrun**: a tick that a loop missed because an earlier one took too long.
+
+**PSRAM**: extra memory beside the ESP32-S3's own, larger but slower.
+
+**Safe mode**: a start with the default limits and without modules or loops, after repeated crashes.
+
+**Source**: a setting that names a signal or input of another module. The core copies its value before each tick.
+
+**Stack**: the memory a task uses for the work in progress. Each task has its own, with a fixed size.
+
+**Subscription**: a list of signals of one loop that the device sends to the host by itself.
+
+**Task**: a thread of the device's operating system, FreeRTOS. Tasks take turns on the processor by priority.
+
+**Tick**: one run of a loop, in which each of its modules runs once.
+
+**Trial**: a start with new firmware or new link settings that a host must confirm. Otherwise the device goes back to the old ones.
+
+## Platforms
+
+**Alternate function**: on an STM32, a fixed connection between a pin and a peripheral unit. A pin has only a few of them.
+
+**Backend**: the code that fulfils an interface of the shared firmware on one platform.
+
+**DFU**: the USB programming mode that ST builds into the STM32 chips. It works even when the flash is empty.
+
+**Image**: one complete firmware as a file, ready to be written to a board.
+
+**Main controller**: the microcontroller of the device. It runs the core and talks to the host, and an aux controller follows it.
+
+**Partition**: a part of the flash with one purpose, such as one copy of the firmware.
+
+**Peripheral unit**: one copy of a hardware block inside the chip, such as a timer or an SPI controller.
+
+**Seam**: a small interface between a module type and its hardware, with one backend per platform.
+
+**Strap pin**: a pin the chip reads during a reset, to choose how it starts.
+
+**XiP** ("execute in place"): running a program from where it is stored. In DriveLink it means running from PSRAM, so that a flash write doesn't stop the program.
+
+## Communication
+
+**App descriptor**: a small block near the start of a firmware file that says which chip, board and build it is for.
+
+**Bootloader**: on an STM32F411 aux controller, the program that starts first and can replace the application.
+
+**Channel**: on the host link, the message type that one subscription or command group uses. On the aux link, one motor, servo or encoder.
+
+**Clock model**: the host's estimate of how the device's clock relates to its own.
+
+**Cyclic exchange**: the pair of short frames that a device and an aux controller exchange on every tick.
+
+**Descriptor hash**: a checksum over all descriptions of a device. Two devices with the same hash have the same module types.
+
+**Detail**: the reason in a reply, beside its result.
+
+**Epoch**: a number that changes with a list of values or channels, so that a frame made for the old list is recognised.
+
+**Mailbox**: the part of the aux link that carries longer messages in pieces.
+
+**Outcome unknown**: what the host reports when a change got no answer. The device may have carried it out or not.
+
+**Payload**: the part of a frame between its header and its last checksum.
+
+**Request**: a message that the device carries out once and answers.
+
+**Result**: the short answer in a reply, such as `Ok` or `Busy`.
+
+**Round trip**: the time a message and its reply spend on the way, without the time the device needs in between.
+
+**Stream**: frames of one kind that repeat, each with the newest values.
 
 ## Configuration
 
 **Commit record**: the last piece of data a save writes. The save counts only once this record is complete.
 
+**Confirmed link**: the settings of the host link that a host has proved to work. The device returns to them when a trial fails.
+
 **CRC**: a checksum stored with a block of data. If the data changes or is cut short, the checksum no longer matches.
 
+**Factory layout**: the loops that a board starts with when no configuration is saved.
+
+**Factory link**: the host link that a new board starts with, such as USB or a serial port at a fixed rate.
+
 **Generation**: one complete saved configuration, with a number that goes up at each save.
+
+**Kconfig**: the menu of build options that ESP-IDF uses. DriveLink's ESP32-S3 firmware is built with it.
 
 **Key-value store**: the storage the firmware saves to. Each value has a namespace and a key.
 
@@ -27,14 +171,50 @@ Terms the handbook uses beyond everyday ones. The Guide has its own [glossary](/
 
 **Slot**: one of the two places a generation can be stored in, `a` or `b`.
 
-## Firmware
+## Safety and diagnostics
 
-**Core**: the part of the firmware that owns the layout, the loops, the settings and the safety state. It is the same code on every platform.
+**Active condition**: a diagnostic code whose cause is still there. Some active conditions block arming.
 
-**Instance**: one module in the layout. Two motors are two instances of the same module type.
+**Crash record**: what the firmware notes about its own crash. The next start can read it.
 
-**Loop**: a task that runs its modules at a fixed rate.
+**Diagnostic code**: a source and a number with a fixed meaning, which the firmware uses to report an event, a count or a condition.
 
-**Module type**: a kind of module, such as `actuator.pwm_dir`, with its settings, signals and inputs.
+**Disarm**: to take back the permission to drive. A host can do it, and so can the device itself.
 
-**Safe mode**: a start with the default limits and without modules or loops, after repeated crashes.
+**Emergency stop**: the monitor's direct call to every motor and servo module to stop its output, without the help of a loop.
+
+**Fault latch**: a mark that stays set after a serious problem, until a host acknowledges it. The device can't be armed before that.
+
+**Keepalive**: a command frame without values. It tells the device that the host is still there.
+
+**Monitor**: the check that runs every 10 ms, apart from the loops, and stops the outputs if a loop stalls or commands stop arriving.
+
+## Host software
+
+**Claim**: the right of one ROS 2 controller to command a joint. The first claim arms the device, and the last release disarms it.
+
+**Hold**: the value a program sends for an input that nobody is commanding, such as zero speed or the present position.
+
+**Observer**: a program that is connected through the agent without the lease. It can watch, change settings and disarm.
+
+**Session**: one open connection of `libdrivelink` to a device. It ends with the connection.
+
+**Snapshot**: a complete copy of what `libdrivelink` knows about a device at one moment. It never changes. News makes a new one.
+
+## Testing and delivery
+
+**Baseline**: the list of known code copies. The duplication gate compares each change with it.
+
+**Check**: one named test or build that can pass or fail, such as `native`. CI selects checks by the files a change touches.
+
+**Deferred**: the result of a hardware test that couldn't run because the bench lacks something. The report says what.
+
+**Fixture**: the separate board that measures the outputs of a board under test and sends it encoder signals.
+
+**HIL** ("hardware in the loop"): automatic tests of real firmware on a real board.
+
+**Inventory**: the file in which a bench describes itself: its boards, its wires and its unconnected pins.
+
+**Native test**: a test of firmware code that runs on a computer, with fakes in place of the hardware.
+
+**Recovery record**: the note a bench run keeps until the board is restored. While it exists, no other run starts.

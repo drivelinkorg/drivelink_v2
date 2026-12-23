@@ -12,7 +12,6 @@
 #include <QGuiApplication>
 #include <QPointer>
 #include <QUrl>
-#include <thread>
 
 namespace drivelink::gui {
 using Phase=OtaJob::Phase;
@@ -39,14 +38,17 @@ QVariantMap LocalConnection::firmware() const {
     facts.layoutInvalid=m_snapshot && m_snapshot->info.layoutInvalid();
     return firmwareView(facts);
 }
-QString LocalConnection::firmwareActionBlocked() const {
-    if(const auto common=commonBlock();!common.isEmpty()) {return common;}
-    // An update reboots the device: plant identification writes its mode back first.
+QString LocalConnection::soleUseBlocked(const QString &common) const {
+    if(!common.isEmpty()) {return common;}
+    // Plant identification writes its mode back first.
     if((m_tuneRun && m_tuneRun->identify) || m_modeRestore) {return tr("Wait for plant identification to write the mode back");}
     if(armState()==1 || m_arming) {return tr("Not allowed while armed; disarm first");}
     if(m_expectReboot) {return tr("The device is rebooting");}
-    // OTA is exclusive through an agent.
-    if(const auto why=exclusiveBlocked();!why.isEmpty()) {return why;}
+    // Both kinds of update are exclusive through an agent.
+    return exclusiveBlocked();
+}
+QString LocalConnection::firmwareActionBlocked() const {
+    if(const auto why=soleUseBlocked(commonBlock());!why.isEmpty()) {return why;}
     if(m_otaStatusPending || !m_otaStatus) {return tr("Reading the update state");}
     return {};
 }
@@ -160,12 +162,7 @@ void LocalConnection::startUpdate(bool confirm) {
                         emit self->changed();
                     });
                 }
-                // Test/screenshot hold, after this progress is shown; abort
-                // and close still end it.
-                while(pause->load()>=0 && percent>=pause->load() && !cancel->load() && !c->retired) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                }
-                return !cancel->load() && !c->retired;
+                return updateGoesOn(*pause,percent,[&] {return cancel->load() || c->retired;});
             });
             return upload;
         },[self,c,run,cancel](std::expected<Upload,Error> result) {

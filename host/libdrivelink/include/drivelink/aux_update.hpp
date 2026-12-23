@@ -43,7 +43,8 @@ struct AuxUpdateOptions
 // the image, FINISH, and the new app's answer. `progress` is called with each
 // status and returns false to cancel. Cancelling, or an error, ABORTs: an
 // aux that was erased then waits in its bootloader, and the next update of
-// the same image goes on where this one stopped. The device must be disarmed.
+// the same image goes on where this one stopped. An ABORT that got no answer
+// sets the error's outcome_unknown. The device must be disarmed.
 AuxUpdateStatus auxUpdate(Client &client, protocol::aux_update::NodeRef node, const AuxImage &image,
                           const AuxUpdateOptions &options = {},
                           const std::function<bool(const AuxUpdateStatus &)> &progress = {});

@@ -1,0 +1,49 @@
+---
+title: Link changes run as a trial
+description: Why a new serial rate, new pins or a new transport must be confirmed by a host over the new link.
+kind: decision
+sources:
+  - docs/protocol/core.md
+  - firmware/components/core/README.md
+  - firmware/targets/stm32h723/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. [multi_controller/D-169](/drivelink_v2/handbook/decisions/#multi_controller-D-169) replaced one part of [multi_controller/D-49](/drivelink_v2/handbook/decisions/#multi_controller-D-49).
+
+**Summarises:** the [runtime settings record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/runtime-settings.md), with [multi_controller/D-49](/drivelink_v2/handbook/decisions/#multi_controller-D-49), [D-169](/drivelink_v2/handbook/decisions/#multi_controller-D-169), [D-170](/drivelink_v2/handbook/decisions/#multi_controller-D-170) and [D-173](/drivelink_v2/handbook/decisions/#multi_controller-D-173).
+
+## Context
+
+The rate and pins of the serial link used to be fixed when the firmware was built. As settings they can be changed over the link itself, and a wrong value cuts that link off. The record calls this the riskiest step of its plan: an error can make a device unreachable.
+
+Later the STM32H723 board got two possible links, USB and a UART. Changing from one to the other carries the same risk.
+
+## Decision
+
+A changed link runs as a **trial** at the next boot. A host has to reach the device over the new link and confirm it. Without that, the device restarts on the old link after 30 s for a new rate, or after 120 s for new pins or another transport.
+
+The transport is a saved setting too, so one firmware image serves both. A board offers the transports that its board file names.
+
+The STM32H723 board also has a key for recovery. Pressed at a reset and let go within 1.5 s, it starts a trial of USB, whatever is saved.
+
+Safe mode and a factory reset keep the confirmed link.
+
+## Alternatives considered
+
+- **One image for USB and one for the UART.** This was the recommendation for the STM32H723. The choice was a setting, made after its drawbacks were discussed ([multi_controller/D-169](/drivelink_v2/handbook/decisions/#multi_controller-D-169)). The row doesn't list them.
+- **Refuse link settings on a USB link** ([multi_controller/D-49](/drivelink_v2/handbook/decisions/#multi_controller-D-49)). This held until the board offered a UART as well.
+- **Recover by reflashing the chip.** This isn't enough on the STM32H723. The link is stored in the external flash, which the chip's built-in USB programming mode can't clear. That is why the key exists ([multi_controller/D-170](/drivelink_v2/handbook/decisions/#multi_controller-D-170)).
+
+## Consequences
+
+- A wrong rate or pin costs about two minutes at most.
+- A trial can't tell whether you will still have the cable tomorrow. Once a link is confirmed, only the recovery of the board leads back.
+- The host has to do something after a change. The desktop app and the agent can confirm by themselves; with the command-line tool you do it.
+- While a trial runs, the device can't be armed or updated.
+
+## Related pages
+
+- [Changing the host link safely](/drivelink_v2/handbook/configuration/link-trial/)
+- [USB as a host link](/drivelink_v2/handbook/decisions/usb-host-link/)
+- [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)

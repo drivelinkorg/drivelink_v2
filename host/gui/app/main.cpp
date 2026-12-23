@@ -54,7 +54,7 @@ int main(int argc,char **argv) {
     // Remote mode (H3b-1): connect through drivelink-agent as an observer.
     parser.addOption({"agent","Connect through drivelink-agent at host[:port] (port 47620 by default).","address"});
     parser.addOption({"token","The agent's token (default: DRIVELINK_AGENT_TOKEN).","token"});
-    parser.addOption({"device","The agent's device: an alias or a 12-hex device id.","device"});
+    parser.addOption({"device","The agent's device: an alias or a device id in hex.","device"});
     parser.addOption({"client-name","The name other agent clients see (default drivelink-gui@<host>).","name"});
     parser.addOption({"take-lease","Screenshots through an agent: take the control lease once ready (prints GUI LEASE MINE when it is this window's)."});
     parser.addOption({"live-edit","live-edit screen: change this live param (KEY=VALUE, KEY as type:instance:item) and capture the held confirmation.","edit"});
@@ -62,6 +62,7 @@ int main(int argc,char **argv) {
     parser.addOption({"out","Render the shell in both sizes and themes, then disconnect.","directory"});
     parser.addOption({"screen","connect, settings (both also without --endpoint), device, layout, tune, monitor, drawer, dialog, rename, reset, unsaved, notice, update, "
                       "update-writing, update-confirmed, update-rolledback (unsaved, notice and update-* change a tcp:// vdev), "
+                      "aux-controllers, aux-update, aux-update-writing or aux-update-failed (the first aux controller; the last two update it, on a tcp:// vdev), "
                       "device-settings (Device, scrolled to the Device settings card; this window changes status.rate_hz live), "
                       "layout-review, layout-add-instance, layout-add-loop, layout-auto-assign, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
                       "Remote screens (through --agent): agent-connect (the Agent tab's listing; --agent/--token optional, no --device), agent-failure (the failed connect), "
@@ -83,7 +84,7 @@ int main(int argc,char **argv) {
     parser.addOption({"identify","Tune screens: arm, show Plant identification, confirm, run the step and wait for the fit (a vdev only; the tune-identify screen implies it)."});
     parser.addOption({"identify-response","Plant identification screens: show the response whose name starts with this text.","text"});
     parser.addOption({"select","Layout screens: select this node (type:instance, e.g. 5:0).","key"});
-    parser.addOption({"image","Firmware image for the update screens (vdev fixtures).","file"});
+    parser.addOption({"image","Image for the update and aux-update screens (vdev fixtures).","file"});
     parser.addOption({"expect-state","Capture when ready, fault, safe or lost.","state","ready"});
     parser.addOption({"settle","Wait this long (ms) after the screen is ready before capturing.","ms","0"});
     parser.addOption({"action","Layout screens: run this action of the selected instance once (an item key, no arguments).","key"});
@@ -92,10 +93,11 @@ int main(int argc,char **argv) {
     const QString screen=parser.value("screen");
     const QString expected=parser.value("expect-state");
     if(!QStringList{"ready","fault","safe","lost"}.contains(expected)) {return 2;}
-    // Pages first (their index is the nav index plus one; Settings is page 4,
+    // Pages first (their index is the nav index plus one; Settings is the last,
     // the rail's footer item), then shell states.
-    const QStringList pages={"connect","device","layout","tune","monitor","settings"};
+    const QStringList pages={"connect","device","layout","tune","monitor","aux-controllers","settings"};
     const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update","update-writing","update-confirmed","update-rolledback",
+                              "aux-update","aux-update-writing","aux-update-failed",
                               "layout-review","layout-add-instance","layout-add-loop","layout-auto-assign","monitor-paused","monitor-budget",
                               "tune-running","tune-disarm","tune-ab","tune-identify",
                               "agent-connect","agent-failure","lease-take","lease-release","live-edit","revoked"};
@@ -110,7 +112,8 @@ int main(int argc,char **argv) {
     const bool leaseDialogScreen=screen=="lease-take" || screen=="lease-release" || screen=="revoked";
     const bool tuneScreen=screen.startsWith("tune") || ((liveEditScreen || leaseDialogScreen) && parser.isSet("tune"));
     const bool update=screen.startsWith("update");
-    if(update && !parser.isSet("image")) {std::fprintf(stderr,"--screen %s needs --image\n",qPrintable(screen));return 2;}
+    const bool auxUpdate=screen.startsWith("aux-update");
+    if((update || auxUpdate) && !parser.isSet("image")) {std::fprintf(stderr,"--screen %s needs --image\n",qPrintable(screen));return 2;}
     const QString liveEditText=parser.value("live-edit");
     const bool takeLease=parser.isSet("take-lease");
     if(remoteScreen && !lobbyScreen && !parser.isSet("agent")) {std::fprintf(stderr,"--screen %s needs --agent\n",qPrintable(screen));return 2;}
@@ -166,7 +169,8 @@ int main(int argc,char **argv) {
         std::fprintf(stderr,"This screen needs --endpoint or --agent; use host/gui/tests/scenarios.py for isolated vdev fixtures\n");return 2;
     }
     // These screens rename (and reboot) the device: vdev only, never a board.
-    if((screen=="unsaved" || screen=="notice" || (update && screen!="update")) && (agentLink || !parser.value("endpoint").startsWith("tcp://"))) {
+    if((screen=="unsaved" || screen=="notice" || (update && screen!="update") ||
+        (auxUpdate && screen!="aux-update")) && (agentLink || !parser.value("endpoint").startsWith("tcp://"))) {
         std::fprintf(stderr,"--screen %s changes the device; use a vdev tcp:// endpoint\n",qPrintable(screen));return 2;
     }
     QDir directory(parser.value("out"));if(!directory.mkpath(".")) {return 2;}
@@ -224,7 +228,7 @@ int main(int argc,char **argv) {
             return;
         }
         if(agentLink && takeLease) {connection.takeLease();}
-        window->setProperty("page",layoutScreen?1:monitorScreen?3:tuneScreen?2:std::max(0,int(pages.indexOf(screen))-1));
+        window->setProperty("page",layoutScreen?1:monitorScreen?3:tuneScreen?2:auxUpdate?4:std::max(0,int(pages.indexOf(screen))-1));
         if(monitorScreen) {
             // Like the user's clicks: rates first, then each signal (a
             // refused one shows its refusal).
@@ -258,9 +262,36 @@ int main(int argc,char **argv) {
             }
         }
     }});
+    if(auxUpdate) {
+        // Ready once the link is up and the update state is read, then as the user's picker leaves it.
+        const auto card=[&] {return connection.auxControllers();};
+        stages.push_back({[card] {
+            const auto rows=card().value("rows").toList();
+            return !rows.isEmpty() && card().value("updateBlocked").toString().isEmpty() && rows.first().toMap().value("conditions").toString().isEmpty();
+        },[&,card] {
+            const auto choice=connection.inspectAuxImage(card().value("rows").toList().first().toMap().value("key").toString(),parser.value("image"));
+            if(screen=="aux-update") {window->property("auxUpdateDialog").value<QObject *>()->setProperty("choice",choice);return;}
+            if(screen=="aux-update-writing") {connection.setAuxUpdatePauseAt(40);}
+            connection.startAuxUpdate(false);
+        }});
+        if(screen=="aux-update-writing") {
+            stages.push_back({[&] {return connection.auxUpdate().value("percent").toInt()>=40;},[] {}});
+        }
+        if(screen=="aux-update-failed") {
+            stages.push_back({[&] {return connection.auxUpdate().value("phase").toString()=="failed" &&
+                                          connection.auxUpdate().value("retryBlocked").toString().isEmpty();},[] {}});
+        }
+    }
+    if(screen=="aux-controllers") {
+        // Ready with the first aux's live status, or at once when it is only staged.
+        stages.push_back({[&] {
+            return connection.auxNode().value("staged").toBool() ||
+                (connection.auxUpdateStatus() && !connection.auxStatus().value("state").toString().isEmpty());
+        },[] {}});
+    }
     if(screen=="layout-auto-assign") {
         stages.push_back({[]{return true;},[&] {
-            connection.declareAuxBoard(int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+            connection.declareAuxBoard(QStringLiteral("72:0"),int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
             auto *dialogs=window->property("layoutDialogs").value<QObject *>();
             QMetaObject::invokeMethod(dialogs,"openHardwareAllocation");
             QStringList keys;

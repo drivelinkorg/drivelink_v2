@@ -9,9 +9,10 @@ D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 `phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
 of E4 the same day. D-42 to D-45 were taken in the planning of E5 on
 2026-12-22. D-46 to D-49 were taken in the planning of E6a on
-2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. The
-evidence is in
-[design.md](design.md).
+2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. D-59
+and D-60 were taken before E7a to E8 started on 2026-12-23. D-61 to D-63 were
+taken by the session that orchestrated E7a to E8 (D-59), for the user to
+review in the PR into `main`. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -67,3 +68,8 @@ evidence is in
 | D-50 | 2026-12-22 | Safety wording | E6b to E6e may reword safety rules as D-47 allows for E6a: conditions, limits and ordering unchanged, and the PR lists each reworded rule, old and new. The session that orchestrates the phases checks every pair before it merges. Chosen over keeping the sentences word for word. Extends D-47. |
 | D-51 | 2026-12-22 | E6 integration | E6a to E6e merge into the branch `handbook-e6`, cut from `aux_controller-phase-10a`, and reach `main` as one PR after #338. The orchestrating session takes the phases' decisions and merges their PRs into that branch. Chosen over merging into the 10a branch, which would mix docs into its bench review, and over merging #338 before its bench steps. |
 | D-58 | 2026-12-22 | GUI design docs | `host/gui/design.md` becomes the current design rules of the GUI (decisions in force, ground rules, state inventory, screen map), without superseded rows, acceptance records and phase IDs. `host/gui/design-figma-history.md` (phase status, handoff notes, node ids per phase, session log) is deleted under D-18; its Figma editing traps move into `design-figma.md`. Chosen over leaving both as historical records and over deleting the traps with the file. |
+| D-59 | 2026-12-23 | E7 and E8 integration | E7a to E7h and E8 run in parallel, one session each, and merge into the branch `handbook-e7`, cut from `main` at `187b1e5a`. The orchestrating session takes the phases' decisions, reviews and merges their PRs into that branch, and opens one PR into `main`, which the user merges. Page paths and the owner of each shared file are fixed in the roadmap before the phases start. Chosen over merging each phase into `main`, where every merge publishes the site and conflicts in the sidebar, the landing page and the generated data. |
+| D-60 | 2026-12-23 | Marker | E7a to E8 write new handbook pages and leave `guide/synced.json` where it is: the Guide's own update for what merged since the marker is a separate `/guide` run. Nine parallel phases can't each move one marker, and moving it would claim Guide coverage that nobody wrote. Until that run, `guide_sync status` also lists the new pages for review. Refines D-9 for these phases. |
+| D-61 | 2026-12-23 | Facts without generated data | Where no definition file holds a fact (tasks, host settings, checks and test suites), the page has a typed table and names the files that hold it in `sources:`, so that `guide_sync` asks for a review when they change. Hand-drawn pin and memory figures are compared with the build's own tables by `guide/tests`. `firmware/performance` marks each number as enforced, measured or design, and says where nothing was measured. `platforms/vendor-libraries` gives no versions and links to the manifest. Chosen over generators for tables that one page uses, and over leaving the facts out. |
+| D-62 | 2026-12-23 | Pages beyond design §5 | Live data, aux controller updates, lost answers and the test fixture have pages of their own, and host settings are three pages, because one page each would pass 1500 words. Pin figures are maps in pin order, because `hwcaps` doesn't know where a pin sits on the board. The flash and RAM tables are in `platforms/images-and-memory` alone; `firmware/memory` links there. Extends design §5. |
+| D-63 | 2026-12-23 | Handbook and reference pages | The host pages explain how the programs behave. Commands and options stay in the reference pages. The testing pages describe the bench by what it does and name no wiring, host, port or private repository, because the site is public. Extends D-10. |

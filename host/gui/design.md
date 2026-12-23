@@ -50,7 +50,7 @@ design system and the screens, and
 
 | Topic | Rule |
 |---|---|
-| App shell | A left nav rail (Device, Layout, Tune, Monitor) and a top status bar on every screen |
+| App shell | A left nav rail (Device, Layout, Tune, Monitor, and Aux when the layout has an aux controller) and a top status bar on every screen |
 | Status bar | Three zones. Left: the DeviceChip (name, ID, port), with the lease chip beside it in remote mode. Centre: the StateChip with the last-disarm reason, the Arm / Ack fault button, the faults badge and the Unsaved and Pending flags. Right: the red DISARM with Esc. The arm state keeps a fixed place in the middle |
 | DISARM key | Esc, always, on every screen, even while a text field has focus (the field's edit is cancelled too). The exception is an open native dialog ([GUI rules](CLAUDE.md#disarm-and-dialogs)) |
 | DISARM availability | While connected, DISARM is always enabled and red, also when the device is already disarmed or in Fault (sending it is harmless). It is disabled only with no link (no device, link lost) |
@@ -60,7 +60,7 @@ design system and the screens, and
 | Save and Revert | While `nvs_dirty` is set, the status bar shows an Unsaved badge followed by small Save and Revert buttons: one click from any screen, disabled with a tooltip while armed |
 | Banners | Page-wide banners (safe mode, pending reboot, ROS driving, first boot) sit full width under the status bar, on every screen they apply to |
 | Faults panel | A right-side drawer that opens from the status bar on every screen and leaves the page visible |
-| Link lost | A modal over the dimmed, frozen page: the device stopped answering, the retry count, Retry now and Disconnect. The StateChip shows Offline |
+| Link lost | A modal over the dimmed, frozen page: the device stopped answering, the reason, Retry and Disconnect. The app doesn't retry by itself. The StateChip shows Offline |
 | Reboot notice | An unexpected reset while connected shows a modal: reset reason, instances, safe-mode count, that the reboot disarmed, whether the model was reloaded, and that unsaved (live-only) changes were lost. A toast says the model was reloaded |
 | Command group | The GUI sets up its own command groups at connect and sends keepalives, so `ARM` is never refused for "no command group" |
 
@@ -231,7 +231,7 @@ The states each area must cover.
 
 | Area | States |
 |---|---|
-| Connection | no ports found, port busy or open failed, connecting, loading the model (`GET_INFO` → version check → types → items → codes → instances → params, with progress), connected, link lost → reconnecting (auto retry), protocol mismatch (refused, host and device versions shown), descriptor hash changed (model reloaded), device rebooted (Boot event: reset reason, instances ok and failed, safe mode) |
+| Connection | no ports found, port busy or open failed, connecting, loading the model (`GET_INFO` → version check → types → items → codes → instances → params, with progress), connected, link lost (Retry or Disconnect), reconnecting after a reboot the user asked for (automatic), protocol mismatch (refused, host and device versions shown), descriptor hash changed (model reloaded), device rebooted (Boot event: reset reason, instances ok and failed, safe mode) |
 | Arm | Disarmed (with the last disarm reason: explicit, watchdog, lease lost, reboot), arming (request in flight), Armed, `ARM` refused with reasons (fault latched, `blocks_arm` code active, layout invalid, pending reboot, instance failed, safe mode, no command group), Fault (latched, with the code), `ACK_FAULT` refused (a `disarms` code is still active) |
 | Device flags | `pending_reboot`, `nvs_dirty`, `layout_invalid`, `safe_mode`, `testgen_running`, capture state, config not loaded from NVS (defaults), no layout yet (zero instances, first boot), CPU load per core, loop overruns rising |
 | Faults (diag) | active, cleared, history, severity, kind (record, latched, counter with its count), `blocks_arm` and `disarms` badges, per instance or device-wide, name and description from the device, from the agent's history (remote) |
@@ -247,6 +247,8 @@ The states each area must cover.
 | Live plots | subscription groups used (n of the limit), link budget %, packet loss (counter gap), paused, signal from a stalled loop |
 | Tune session | new and unsaved, saved to a file; per run: visible or hidden, colour, params snapshot, differs from the current params; export to CSV |
 | OTA | choose image, refused while armed, writing (progress, retries), verifying (SHA-256), rebooting, reconnecting, waiting to confirm, confirmed, rolled back, aborted or failed |
+| Aux controller | no aux in either layout (no page), staged (no status, no update), no link, connecting, configuring, running, held in reset, in its bootloader, updating, no fresh sample, a refusal in words; board not chosen, chosen, reported by the aux |
+| Aux update | choose image, wrong image, another version (needs the checkbox), refused while armed, reaching the bootloader, erasing, writing, verifying, starting, done, done with another version (ARM blocked), aborted or failed (before or after the erase), unfinished from another host (continue or abort), being aborted |
 | Safe mode | banner on every screen; allowed: edit layout and params, factory reset, OTA, exit safe mode; ARM unavailable |
 | Agent (remote) | agent unreachable, agent version mismatch, connected but no device on the agent, client list |
 | Lease (remote) | nobody holds it, held by me, held by ROS (driving), held by another GUI, requesting, granted, revoked (and by whom), lost when I disconnect, param edit while another client drives (warning) |
@@ -267,6 +269,9 @@ The states each area must cover.
 - **Tune:** controller and gains; test signal and capture; runs and overlay;
   session file; plant identification.
 - **Monitor:** live plots, signal browser, manual command.
+- **Aux:** the aux controllers; per aux its live status, settings, board,
+  channels and firmware update; shown only when the running or the pending layout
+  has one.
 - **App settings:** from the bottom of the nav rail.
 
 The key flows are in the FigJam file, one section each: connect and load, arm

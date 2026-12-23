@@ -1,0 +1,59 @@
+---
+title: Planning on the host
+description: Why the host tools have their own search for free pins and units, and what its answers promise.
+kind: decision
+sources:
+  - host/libdrivelink/README.md
+  - host/cli/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted.
+
+**Summarises:** [multi_controller/D-20](/drivelink_v2/handbook/decisions/#multi_controller-D-20), [D-24](/drivelink_v2/handbook/decisions/#multi_controller-D-24), [D-126](/drivelink_v2/handbook/decisions/#multi_controller-D-126), [D-128](/drivelink_v2/handbook/decisions/#multi_controller-D-128), [D-129](/drivelink_v2/handbook/decisions/#multi_controller-D-129), [D-130](/drivelink_v2/handbook/decisions/#multi_controller-D-130), [D-138](/drivelink_v2/handbook/decisions/#multi_controller-D-138) and [D-147](/drivelink_v2/handbook/decisions/#multi_controller-D-147).
+
+## Context
+
+[A layout names every pin and unit](/drivelink_v2/handbook/decisions/explicit-pins-and-units/), and the device never picks one. Finding a set that works by hand is tedious on an STM32, where a pin, its timer and its frequency depend on each other. Something on the host has to do it.
+
+## Decision
+
+The host library has a planner of its own. It fills in every `auto` of a configuration and uses the same check as the device, so its result is one the device will accept.
+
+```mermaid
+flowchart TB
+  accTitle: From auto to a layout the device accepts
+  accDescr: A configuration file may contain the word auto. The planner replaces it, using the board tables and the check of the hwcaps library. The result names every pin and unit. A person reviews it and applies it, and the device runs the same check again.
+  file[File with auto] --> planner[Planner on the host]
+  tables[(Board tables and check)] --> planner
+  planner --> result[Every pin and unit named]
+  result -->|review, apply| device[Device checks again]
+  tables --> device
+```
+
+It follows a few principles:
+
+- **Keep what is there.** Values the user fixed stay. Changes to an existing layout are as few as possible, pins before units.
+- **Same input, same result.** The search counts its steps and doesn't look at the clock.
+- **Say what was found.** There are four outcomes: the best layout, a valid layout that may not be the best, proof that none exists, or no answer within the limit.
+- **Planning changes nothing.** On the command line, only `config plan` resolves `auto`. It prints or writes the result. Applying it is a separate step. The desktop app shows the proposal before it goes to the device.
+
+## Alternatives considered
+
+- **An existing solver.** The rows ask for no new dependency. An external solver only for tests was offered too. The tests try all combinations of small cases instead ([multi_controller/D-129](/drivelink_v2/handbook/decisions/#multi_controller-D-129)).
+- **The desktop app first.** The command line came first, the app in a later step ([multi_controller/D-24](/drivelink_v2/handbook/decisions/#multi_controller-D-24)).
+- **A search on the device.** See [Pins and units are explicit](/drivelink_v2/handbook/decisions/explicit-pins-and-units/).
+
+## Consequences
+
+- The planner works without a device, for any board the host knows. With a device it also checks that the device's modules match its own data, and refuses to plan if they don't.
+- A hard case can end without an answer. The tool then says so with its own exit code (4) and doesn't call the layout impossible (2).
+- The search is code that DriveLink has to maintain.
+- The planner finds what the hardware allows. It doesn't know which connector is easy to reach. The user fixes such pins and lets it plan the rest.
+
+## Related pages
+
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Board capabilities as shared data](/drivelink_v2/handbook/decisions/board-capabilities/)
+- [How a configuration is checked](/drivelink_v2/handbook/configuration/validation/)
+- [The command line tool](/drivelink_v2/handbook/host/cli/)

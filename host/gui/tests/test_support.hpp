@@ -130,6 +130,15 @@ inline QQuickWindow *loadShell(QQmlApplicationEngine &engine,Connection &connect
 }
 // The Shell on a LocalConnection with its own settings file, with Esc wired
 // to DISARM as main.cpp wires it unless asked not to.
+// Opens this picker of the Shell and closes it: ARM is off exactly while it is open.
+inline bool pickerBlocksArm(QQuickWindow *window,LocalConnection &c,const char *name) {
+    auto *picker=window->findChild<QObject *>(name);
+    if(!picker || !c.armEnabled() || !QMetaObject::invokeMethod(picker,"open")) {return false;}
+    const bool blocked=waitFor([&]{return !c.armEnabled() && c.armBlockedReason().contains("file dialog");});
+    c.arm(); // refused, not only greyed out
+    const bool refused=!c.arming();
+    return QMetaObject::invokeMethod(picker,"close") && blocked && refused && waitFor([&]{return c.armEnabled();});
+}
 struct ShellWindow {
     QTemporaryDir dir;
     LocalConnection connection;
@@ -266,6 +275,11 @@ struct Fixture {
         command("stats");QFile file(directory.path()+"/control.stats");
         if(!file.open(QIODevice::ReadOnly)) {throw std::runtime_error("acknowledged stats file missing");}
         return file.readAll().replace("\r\n","\n");
+    }
+    // DISARM requests so far. The other counters move by themselves (keepalives).
+    int disarms() {
+        const auto text=stats();const auto at=text.indexOf("disarms ");
+        return at<0?-1:text.mid(at+8,text.indexOf('\n',at)-at-8).toInt();
     }
     GroupList groupsAfterDisconnect() const {
         // The GUI has closed its socket, but vdev may still be releasing

@@ -44,6 +44,8 @@ Item {
     signal addInstanceRequested()
     signal addLoopRequested()
     signal hardwareAllocationRequested()
+    // Open the Aux page on this aux.
+    signal auxRequested(string key)
     signal labelRequested(string key, string label)
     // Plot the selected node's signals in Monitor.
     signal plotRequested(string key)
@@ -350,21 +352,13 @@ Item {
                         Row {
                             width: parent.width
                             spacing: Theme.space12
-                            DLComboBox {
-                                id: auxBoard
-                                objectName: "layoutAuxBoard"
-                                visible: model.length > 0
-                                width: Math.min(280, parent.width / 2)
-                                model: page.hardware.boards || []
-                                textRole: "name"
-                                currentIndex: Math.max(0, model.findIndex(function(board) { return board.value === page.hardware.declared }))
-                                Accessible.name: qsTr("Declared auxiliary board for %1").arg(page.hardware.auxLabel || "")
-                                onActivated: function(index) {
-                                    page.backend.declareAuxBoard(model[index].value)
-                                    currentIndex = Qt.binding(function() {
-                                        return Math.max(0, auxBoard.model.findIndex(function(board) { return board.value === page.hardware.declared }))
-                                    })
-                                }
+                            // The board is chosen on the Aux page (aux_controller/D-54).
+                            DLButton {
+                                objectName: "layoutChooseBoard"
+                                visible: (page.hardware.boards || []).length > 0
+                                kind: DLButton.Secondary
+                                text: page.hardware.declared ? qsTr("Change board…") : qsTr("Choose board…")
+                                onClicked: page.auxRequested(page.hardware.auxKey)
                             }
                             DLReasonHover {
                                 visible: (page.hardware.fields || []).length > 0
@@ -407,44 +401,10 @@ Item {
                             text: section.toUpperCase()
                             font: Theme.fontLabelCaps; color: Theme.textSecondary
                         }
-                        delegate: DLParamRow {
-                            id: paramRow
-                            required property string key
-                            required name
-                            required unit
-                            required description
-                            required editor
-                            required valueText
-                            required pinName
-                            required pendingText
-                            required isPending
-                            required unsaved
-                            required locked
-                            required readOnly
-                            required rebootRequired
-                            required rangeText
-                            required enums
-                            required valueBits
-                            required editState
-                            required editNote
-                            required editText
-                            readonly property var hardwareRow: (page.hardware.rows || ({}))[key] || ({})
-                            valueChoices: hardwareRow.choices || []
-                            choiceCurrent: hardwareRow.currentText || ""
-                            choicePending: hardwareRow.pendingText || ""
-                            objectName: "param_" + name
+                        delegate: ParamRow {
                             width: paramList.width
-                            nameWidth: Math.min(220, width * 0.25)
-                            editorWidth: Math.min(240, width * 0.3)
-                            blockedReason: hardwareRow.blocked || (rebootRequired ? (page.info.blocked || "") : (page.info.paramBlocked || ""))
-                            onCommitText: function(text) { page.backend.setParamText(key, text) }
-                            onCommitValue: function(bits) { page.backend.setParamValue(key, bits) }
-                            onClearEdit: page.backend.clearParamEdit(key)
-                            onCommittedByEnter: safetyKeys.editCommitted()
-                            Connections {
-                                target: safetyKeys
-                                function onEscapeRequested() { if (paramRow.editing) paramRow.cancel() }
-                            }
+                            backend: page.backend; hardware: page.hardware
+                            rebootBlocked: page.info.blocked || ""; liveBlocked: page.info.paramBlocked || ""
                         }
                     }
                 }

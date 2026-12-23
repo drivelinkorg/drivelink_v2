@@ -1,0 +1,53 @@
+---
+title: Losing USB disarms at once
+description: Why a device on a USB link doesn't wait for its watchdog when the connection goes away.
+kind: decision
+sources:
+  - docs/protocol/core.md
+  - firmware/platforms/stm32/usb/README.md
+  - firmware/targets/stm32h723/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. This is a safety rule.
+
+**Summarises:** [multi_controller/D-36](/drivelink_v2/handbook/decisions/#multi_controller-D-36), [D-73](/drivelink_v2/handbook/decisions/#multi_controller-D-73), [D-106](/drivelink_v2/handbook/decisions/#multi_controller-D-106) and [D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114).
+
+## Context
+
+A device disarms when commands stop arriving for a set time, the time of its **watchdog**. On a UART this is the only sign of a lost host, since a pulled wire looks like silence.
+
+USB gives an earlier sign. The chip notices when the bus is reset, when the computer suspends it and when the cable is pulled.
+
+## Decision
+
+If the USB connection is lost, the device disarms at once and doesn't wait for the watchdog. This holds for a bus reset, a suspend, an unplugged cable and an overflow of the USB events.
+
+The order is fixed:
+
+1. The connection is closed. From now on, every request that came over it has no effect, even if it is already waiting in a queue.
+2. The device disarms.
+
+An ARM checks that its connection is still open right before it takes effect. It can't slip in after the loss.
+
+The loss is treated like a watchdog trip. It doesn't latch a fault, so a host can reconnect and arm again. If the device was armed, it reports `core.UsbLinkLost` once.
+
+The device ignores **DTR**, a signal by which a program on the computer shows that it has opened the port.
+
+## Alternatives considered
+
+- **Wait for the watchdog, as on a UART.** This is what the rule replaces on USB.
+
+The rows give no other alternative, and no reason for ignoring DTR.
+
+## Consequences
+
+- A computer that goes to sleep stops the robot at once.
+- A program that ends or hangs isn't a USB loss. For that the watchdog is still needed, and it works as on every link.
+- The board on the bench is powered by the same cable, so pulling it can't show the rule at work: the board just turns off. The rule was tested by switching the USB device off on the computer. A test with a separate supply is still to be done ([multi_controller/D-73](/drivelink_v2/handbook/decisions/#multi_controller-D-73)).
+
+## Related pages
+
+- [Safety model](/drivelink_v2/handbook/safety/safety-model/)
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [USB as a host link](/drivelink_v2/handbook/decisions/usb-host-link/)

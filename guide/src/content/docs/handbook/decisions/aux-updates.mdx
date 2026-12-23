@@ -1,0 +1,48 @@
+---
+title: Aux firmware through the main controller
+description: Why an aux update is streamed and not stored, and why the aux has a small bootloader of its own.
+kind: decision
+sources:
+  - plans/aux_controller/decisions.md
+  - docs/protocol/aux-update.md
+  - docs/protocol/aux-link.md
+  - firmware/components/mod_aux_link/README.md
+  - host/cli/README.md
+---
+
+**Status:** accepted. [aux_controller/D-31](/drivelink_v2/handbook/decisions/#aux_controller-D-31) and [D-33](/drivelink_v2/handbook/decisions/#aux_controller-D-33) refined earlier rows.
+
+**Summarises:** [aux_controller/D-24](/drivelink_v2/handbook/decisions/#aux_controller-D-24), [D-27](/drivelink_v2/handbook/decisions/#aux_controller-D-27), [D-29](/drivelink_v2/handbook/decisions/#aux_controller-D-29), [D-30](/drivelink_v2/handbook/decisions/#aux_controller-D-30), [D-31](/drivelink_v2/handbook/decisions/#aux_controller-D-31), [D-33](/drivelink_v2/handbook/decisions/#aux_controller-D-33), [D-37](/drivelink_v2/handbook/decisions/#aux_controller-D-37), [D-38](/drivelink_v2/handbook/decisions/#aux_controller-D-38), [D-39](/drivelink_v2/handbook/decisions/#aux_controller-D-39) and [D-40](/drivelink_v2/handbook/decisions/#aux_controller-D-40).
+
+## Context
+
+An aux controller has no connection to the host, only to the main controller. It must run the same firmware version as the main controller, or the device can't be armed. Each update of the main controller therefore calls for an update of the aux as well.
+
+## Decision
+
+- **A bootloader of our own on the aux** speaks the normal aux link. It works over the bus the board already has.
+- **Nothing is stored on the way.** The main controller passes the pieces on as they arrive.
+- **Every request is answered at once.** Erasing and checking flash take longer than the link allows an answer to take. The bootloader works between the messages, and the main controller asks how far it is.
+- **The module that owns the link does the work**, one message per tick of its loop. Other aux controllers on the bus keep running.
+- **The board is checked before anything is erased.** The host sends the chip, board and name of the image, and the main controller compares them with the aux.
+
+## Alternatives considered
+
+- **Only the bootloader that ST builds into the chip.** This was the first plan. It is now meant for recovery. That part isn't finished.
+- **Reuse the update library of the STM32H723**, with its journal and way back. The aux bootloader handles a single image and has a state machine of its own. It shares the flash driver, the checksums and the descriptor ([aux_controller/D-30](/drivelink_v2/handbook/decisions/#aux_controller-D-30)).
+- **Check the board only in the host library.** The main controller checks it instead ([aux_controller/D-38](/drivelink_v2/handbook/decisions/#aux_controller-D-38)).
+- **Send messages back to back.** This would be faster on a loop of 100 Hz, but it would take the bus from the other modules ([aux_controller/D-37](/drivelink_v2/handbook/decisions/#aux_controller-D-37)).
+
+## Consequences
+
+- There is no old firmware to go back to. If an update is cut off, the aux waits in its bootloader, and you repeat it.
+- On a slow I2C loop an update takes longer.
+- If the aux doesn't answer and its reset line is connected, the main controller resets it, up to three times ([aux_controller/D-39](/drivelink_v2/handbook/decisions/#aux_controller-D-39)).
+- The command-line tool refuses an image of another version than the main controller's, unless you insist. The device itself accepts it, but can't be armed with it ([aux_controller/D-40](/drivelink_v2/handbook/decisions/#aux_controller-D-40)).
+- Today this works for the STM32F411 aux. An ESP32-S3 aux has to be flashed directly.
+
+## Related pages
+
+- [Aux controller updates](/drivelink_v2/handbook/communication/aux-updates/)
+- [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/)
+- [Updates on the STM32H723](/drivelink_v2/handbook/decisions/stm32h723-updates/)

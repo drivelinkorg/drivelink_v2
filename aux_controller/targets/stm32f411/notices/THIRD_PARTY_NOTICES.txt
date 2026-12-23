@@ -19,6 +19,7 @@ STM32F4 CMSIS Device Headers                  v2.6.12                           
 STM32F4xx LL Drivers (stm32f4xx-hal-driver)   v1.8.6                                BSD-3-Clause
 FreeRTOS Kernel                               V11.3.3                               MIT
 TinyUSB                                       0.21.0                                MIT
+STM32_open_pin_data                           STM32CubeMX-DB.6.0.190                BSD-3-Clause
 Newlib / newlib-nano C library (libc, libm)   Arm GNU Toolchain 14.3.rel1           BSD and similar permissive licenses (see the newlib text)
 GCC runtime (libgcc, libstdc++)               14.3.1 (Arm GNU Toolchain 14.3.rel1)  GPL-3.0-or-later WITH GCC-exception-3.1
 
@@ -72,13 +73,23 @@ Components
 
    Full-speed USB CDC device stack and Synopsys DWC2 driver.
 
-6. Newlib / newlib-nano C library (libc, libm) Arm GNU Toolchain 14.3.rel1
+6. STM32_open_pin_data STM32CubeMX-DB.6.0.190
+   License: BSD-3-Clause
+   Copyright: Copyright (c) 2020, STMicroelectronics
+   Source: https://github.com/STMicroelectronics/STM32_open_pin_data/tree/45c04599e2e0a788c5ed9b6218dc5a28a36041f7
+   License text: [BSD-3-Clause] in the appendix
+
+   The STM32 pin and alternate-function tables of the hwcaps library, linked
+   into this firmware, are generated from its XML files
+   (vendor/stm32_open_pin_data).
+
+7. Newlib / newlib-nano C library (libc, libm) Arm GNU Toolchain 14.3.rel1
    License: BSD and similar permissive licenses (see the newlib text)
    Copyright: Copyright of various parties, as described in COPYING.NEWLIB
    Source: https://sourceware.org/newlib/
    License text: [newlib] in the appendix
 
-7. GCC runtime (libgcc, libstdc++) 14.3.1 (Arm GNU Toolchain 14.3.rel1)
+8. GCC runtime (libgcc, libstdc++) 14.3.1 (Arm GNU Toolchain 14.3.rel1)
    License: GPL-3.0-or-later WITH GCC-exception-3.1
    Copyright: Copyright (C) Free Software Foundation, Inc.
    Source: https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
