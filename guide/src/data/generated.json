@@ -20129,6 +20129,33 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": []
+        },
+        {
+          "id": "handbook/D-61",
+          "date": "2026-12-23",
+          "area": "Facts without generated data",
+          "text": "Where no definition file holds a fact (tasks, host settings, checks and test suites), the page has a typed table and names the files that hold it in `sources:`, so that `guide_sync` asks for a review when they change. Hand-drawn pin and memory figures are compared with the build's own tables by `guide/tests`. `firmware/performance` marks each number as enforced, measured or design, and says where nothing was measured. `platforms/vendor-libraries` gives no versions and links to the manifest. Chosen over generators for tables that one page uses, and over leaving the facts out.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-62",
+          "date": "2026-12-23",
+          "area": "Pages beyond design §5",
+          "text": "Live data, aux controller updates, lost answers and the test fixture have pages of their own, and host settings are three pages, because one page each would pass 1500 words. Pin figures are maps in pin order, because `hwcaps` doesn't know where a pin sits on the board. The flash and RAM tables are in `platforms/images-and-memory` alone; `firmware/memory` links there. Extends design §5.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-63",
+          "date": "2026-12-23",
+          "area": "Handbook and reference pages",
+          "text": "The host pages explain how the programs behave. Commands and options stay in the reference pages. The testing pages describe the bench by what it does and name no wiring, host, port or private repository, because the site is public. Extends D-10.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
@@ -23478,8 +23505,10 @@
           ],
           "difficulty": "5",
           "importance": "9",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/361"
+          ]
         },
         {
           "id": "E7b",
@@ -23490,8 +23519,10 @@
           ],
           "difficulty": "7",
           "importance": "8",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/364"
+          ]
         },
         {
           "id": "E7c",
@@ -23503,8 +23534,10 @@
           ],
           "difficulty": "6",
           "importance": "7",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/365"
+          ]
         },
         {
           "id": "E7d",
@@ -23515,8 +23548,10 @@
           ],
           "difficulty": "6",
           "importance": "7",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/367"
+          ]
         },
         {
           "id": "E7e",
@@ -23528,8 +23563,10 @@
           ],
           "difficulty": "6",
           "importance": "8",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/368"
+          ]
         },
         {
           "id": "E7f",
@@ -23541,8 +23578,10 @@
           ],
           "difficulty": "7",
           "importance": "9",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/366"
+          ]
         },
         {
           "id": "E7g",
@@ -23553,8 +23592,10 @@
           ],
           "difficulty": "5",
           "importance": "6",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/369"
+          ]
         },
         {
           "id": "E7h",
@@ -23565,8 +23606,10 @@
           ],
           "difficulty": "5",
           "importance": "6",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/370"
+          ]
         },
         {
           "id": "E8",
