@@ -23620,8 +23620,10 @@
           ],
           "difficulty": "5",
           "importance": "7",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/371"
+          ]
         },
         {
           "id": "E9",
