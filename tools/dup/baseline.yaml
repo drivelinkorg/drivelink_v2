@@ -8676,16 +8676,7 @@ groups:
       - {file: host/test/test_async.cpp, lines: [34, 38]}
       - {file: host/test/test_host.cpp, lines: [49, 56]}
     keys:
-      - {key: "3911a3a539053a62", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 90
-    places:
-      - {file: host/test/test_async.cpp, lines: [152, 156]}
-      - {file: host/test/test_async.cpp, lines: [163, 166]}
-    keys:
-      - {key: "4eedb2dff03683d8", places: [0, 1]}
+      - {key: "6d2a414c96e8037e", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
