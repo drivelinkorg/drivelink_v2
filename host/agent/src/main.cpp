@@ -28,6 +28,7 @@ int main(int argc, char **argv)
             std::cout << portListing(ports);
             return 0;
         }
+        loadToken(config);
         validate(config);
         const auto bind = config.bind.find(':') == std::string::npos ? config.bind : "[" + config.bind + "]";
         Agent agent(std::move(config));

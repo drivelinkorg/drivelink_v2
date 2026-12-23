@@ -12,8 +12,8 @@ User=drivelink
 Group=drivelink
 SupplementaryGroups=dialout
 ExecStart=/usr/bin/drivelink-agent --config /etc/drivelink/agent.json
-# SIGTERM closes every client and DISARMs every online device (a request each,
-# 3 s timeout, up to 8 devices) before the agent exits.
+# SIGTERM closes every client and DISARMs every online device, all at once. The
+# agent waits at most 10 s for the answers, so it exits well inside this limit.
 KillSignal=SIGTERM
 TimeoutStopSec=30
 Restart=on-failure

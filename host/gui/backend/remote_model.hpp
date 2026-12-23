@@ -105,8 +105,8 @@ QVariantList clientRows(const std::vector<agent::ClientRecord> &clients,uint16_t
 QVariantList historyRows(const std::vector<agent::HistoryEntry> &entries,const DeviceSnapshot *snapshot,uint16_t self);
 
 // A refused or failed agent connection as the Agent tab shows it:
-// {state: unreachable, version, token, unknownDevice, offline, capacity,
-// other; text; agentVersion; coreVersion}.
+// {state: unreachable, version, token, unknownDevice, ambiguousDevice,
+// offline, capacity, other; text; agentVersion; coreVersion}.
 QVariantMap agentFailure(const Error &error);
 
 // Recent agents, newest first, in the GUI's INI file (beside the recent

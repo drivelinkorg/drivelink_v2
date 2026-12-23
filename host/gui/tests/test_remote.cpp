@@ -528,6 +528,8 @@ Window { width: 800; height: 1200; visible: true
         QCOMPARE(agentFailure(Error(ErrorKind::Timeout,"slow"))["state"].toString(),QString("unreachable"));
         QCOMPARE(agentFailure(refusal(defs::Result::InvalidArgument,defs::Detail::BadToken))["state"].toString(),QString("token"));
         QCOMPARE(agentFailure(refusal(defs::Result::NotFound,defs::Detail::UnknownDevice))["state"].toString(),QString("unknownDevice"));
+        const auto ambiguous=agentFailure(refusal(defs::Result::InvalidArgument,defs::Detail::DuplicateRef));
+        QCOMPARE(ambiguous["state"].toString(),QString("ambiguousDevice"));QVERIFY(ambiguous["text"].toString().contains("alias"));
         QCOMPARE(agentFailure(refusal(defs::Result::Busy,defs::Detail::DeviceOffline))["state"].toString(),QString("offline"));
         QVERIFY(agentFailure(refusal(defs::Result::Busy,defs::Detail::DeviceOffline))["text"].toString().contains("offline"));
         QCOMPARE(agentFailure(refusal(defs::Result::NoMemory,defs::Detail::Capacity))["state"].toString(),QString("capacity"));

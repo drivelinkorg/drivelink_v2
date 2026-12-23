@@ -363,6 +363,70 @@ passing.
 
 ---
 
+## Running E7a to E8 together
+
+The nine phases run in parallel on `handbook-e7` (D-59). Each branches
+`handbook-phase-<id>` from `origin/handbook-e7` and opens its PR into
+`handbook-e7`. The orchestrating session answers their questions, reviews and
+merges.
+
+**Page paths.** All below `/drivelink_v2/handbook/`. A phase may add pages to
+its folder or split one, but keeps these paths, because other sections link
+to them.
+
+| Phase | Folder | Pages |
+|---|---|---|
+| E7a | `overview/` | `at-a-glance`, `architecture`, `command-path`, `repository-map`; it also revises `how-to-read` and the glossary's introduction |
+| E7b | `firmware/` | `execution-model`, `modules-and-loops`, `startup`, `shutdown-and-reboot`, `configuration-changes`, `loop-services`, `memory`, `concurrency`, `performance`, `firmware-updates`; it owns the two existing pages |
+| E7c | `platforms/` | `esp32s3`, `stm32h723`, `virtual-device`, `hardware-layers`, `pins`, `images-and-memory`, `aux-controller`, `vendor-libraries`; it owns `comparison` |
+| E7d | `communication/` | `wire-layers`, `self-description`, `core-operations`, `time-sync`, `aux-link`, `agent-protocol`, `ota-protocol`, `protocol-reference` |
+| E7e | `configuration/` | `model`, `validation`, `link-trial`, `platform-availability`, `host-settings`; it owns `settings` |
+| E7f | `safety/` | `safety-model`, `state-machines`, `faults-and-recovery`, `safe-mode`, `diagnostics`, `troubleshooting` |
+| E7g | `host/` | `libdrivelink`, `cli`, `desktop-app`, `agent-and-leases`, `ros2`, `using-the-virtual-device` |
+| E7h | `testing/` | `test-layers`, `hil`, `ci`, `duplication`, `packaging`, `releases`, `development-tools` |
+| E8 | `decisions/` | 20–30 decision pages; its plan names them |
+
+**Where two sections meet.** The first one named explains; the other gives a
+sentence and links.
+- Persistence and generations: E7b (`saved-configuration`); E7e writes no
+  page of its own for it.
+- How a change is staged and applied: E7b (`configuration-changes`). Which
+  values are valid together: E7e (`validation`).
+- Arming, the watchdog, faults and stops: E7f. E7b covers only when the loop
+  and the start-up run those checks.
+- OTA: E7b (`firmware-updates`) for slots, the loader and rollback; E7d
+  (`ota-protocol`) for the messages.
+- The virtual device: E7c for how it runs the real core; E7g for using it.
+- The agent: E7g for sessions and leases; E7d for its protocol.
+- The aux controller: E7c for the hardware and firmware; E7d for the link.
+- Why something was chosen: E8. Other pages cite the decision's row.
+
+**Shared files.**
+- `guide/astro.config.mjs`: each phase adds or edits only its own group, in
+  the order of design §5 (labels Overview, Firmware, Platforms,
+  Communication, Configuration, Safety and diagnostics, Host software,
+  Testing and delivery, Decisions).
+- `glossary.mdx`: each phase adds its terms under its own section's heading,
+  after checking that no other heading has the term.
+- `guide/tests/test_build.py`: each phase raises the page count by its own
+  pages.
+- The orchestrating session alone edits the landing page
+  (`handbook/index.mdx`), `status.md`, `decisions.md`, `docs/decisions/` and
+  `guide/src/data/generated.json`. A phase records its decisions in its plan
+  and names in its PR any that deserve a row.
+
+**Links to another phase's page** fail the guide check until that page is on
+the branch. Write the sentence without the link and list it in the PR's
+handoff (page, words to link, target path); the links go in once all the
+pages are merged.
+
+**An agent doc that disagrees with the code:** the page says what the code
+does, and the PR lists the mismatch (file, line, what the code does). The
+doc's fix is a separate `/change`. If a safety rule or a limit is involved,
+the phase stops on that point and asks.
+
+---
+
 ## E7a — Handbook: overview (guide)
 
 **Scope:** the Start and Overview sections (design §5): system context,
@@ -375,13 +439,16 @@ glossary.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7a.md](phase-e7a.md)
+
 **Notes from earlier phases:**
 - E5, for every content phase (E7a–E8): the writing rules, page templates
   and component list are in
   [the handbook's CLAUDE.md](../../guide/src/content/docs/handbook/CLAUDE.md),
   with one example page per kind. Register each page in the Handbook groups
-  of `guide/astro.config.mjs`, update the landing page (its "being written"
-  note included) and raise the page count in `guide/tests/test_build.py`.
+  of `guide/astro.config.mjs` and raise the page count in
+  `guide/tests/test_build.py`. The landing page is the orchestrating
+  session's ([Running E7a to E8 together](#running-e7a-to-e8-together)).
 - E5: Mermaid lays a flowchart out without regard to subgraph titles: an
   edge label can cover one. Check every diagram in the built page, in both
   themes. A sequence `Note` doesn't widen for its text; span it over more
@@ -401,6 +468,8 @@ glossary.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7b.md](phase-e7b.md).
+
 ---
 
 ## E7c — Handbook: platforms (guide)
@@ -415,6 +484,8 @@ session, D-12).
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7c.md](phase-e7c.md).
+
 ---
 
 ## E7d — Handbook: communication (guide)
@@ -426,6 +497,8 @@ session, D-12).
 **Depends on:** E5, E6c.
 
 **Gate:** the `guide` check; run with `/guide`.
+
+**Plan:** [phase-e7d.md](phase-e7d.md)
 
 ---
 
@@ -440,6 +513,8 @@ settings inventory.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7e.md](phase-e7e.md).
+
 ---
 
 ## E7f — Handbook: safety and diagnostics (guide)
@@ -453,6 +528,8 @@ settings inventory.
 **Gate:** the `guide` check; run with `/guide`. Safety statements are
 checked against the agent docs and the code, never inferred.
 
+**Plan:** [phase-e7f.md](phase-e7f.md).
+
 ---
 
 ## E7g — Handbook: host software (guide)
@@ -464,6 +541,8 @@ checked against the agent docs and the code, never inferred.
 **Depends on:** E5, E6d.
 
 **Gate:** the `guide` check; run with `/guide`.
+
+**Plan:** [phase-e7g.md](phase-e7g.md).
 
 ---
 
@@ -477,6 +556,8 @@ checked against the agent docs and the code, never inferred.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7h.md](phase-e7h.md).
+
 ---
 
 ## E8 — Handbook: decisions (guide)
@@ -489,6 +570,8 @@ the list agreed in the plan.
 **Depends on:** E2, E5.
 
 **Gate:** the `guide` check; run with `/guide`.
+
+**Plan:** [phase-e8.md](phase-e8.md).
 
 **Notes from earlier phases:**
 - E2: the agent-facing index is `docs/decisions/README.md` (generated by

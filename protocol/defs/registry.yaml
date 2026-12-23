@@ -27,10 +27,10 @@ loop_type_id: 0x05
 
 msg_types:
   # -- core (F3 on) --
-  - {name: core_command,           value: 0x01, direction: host_to_esp, description: "Core command (family, op). Not used until F3."}
+  - {name: core_command,           value: 0x01, direction: host_to_esp, description: "Core command (family, op)."}
   - {name: core_response,          value: 0x41, direction: esp_to_host, description: "Answer to a core command."}
   - {name: disarm,                 value: 0x03, direction: host_to_esp, description: "DISARM fast path, handled in the RX callback and never queued."}
-  - {name: core_event,             value: 0xC1, direction: esp_to_host, description: "Core events: capture done, test signal done, layout applied, OTA state, arm state change."}
+  - {name: core_event,             value: 0xC1, direction: esp_to_host, description: "Core events: capture done, test signal done."}
   - {name: status_stream,          value: 0x80, direction: esp_to_host, description: "System status stream, also the heartbeat."}
 
   # -- diag --

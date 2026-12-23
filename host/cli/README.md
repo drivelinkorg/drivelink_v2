@@ -306,8 +306,8 @@ drivelink-cli --endpoint serial://COM3 link-confirm        # the UART adapter's 
 **`link-confirm`** checks the device ID, sends `LINK_CONFIRM` once and reports
 `confirmed`, `reverted`, `no_trial`, `unconfirmed` or `wrong_device`. Through an
 agent it is an exclusive operation (`--lease` if another client holds the
-lease). An agent with `"baud": "auto"` confirms a trial automatically on
-reconnect to the same device ID.
+lease). An agent confirms a trial by itself when a device that it had online
+before comes back with the same ID.
 
 **Recovery**
 

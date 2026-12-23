@@ -204,8 +204,8 @@ cpu u8 | pc u32 | cause u32 | fault_address u32 | crashed_elf_sha256[32] | task_
 
 SAVE (5), REVERT (6), FACTORY_RESET (7), REBOOT (8) and EXIT_SAFE_MODE (9)
 wrap the core operations. FACTORY_RESET, REBOOT and EXIT_SAFE_MODE reply, wait
-for command TX to drain, then reboot. A drain timeout cancels the reboot and
-logs the failure; a host may retry REBOOT.
+for command TX to drain, then reboot. A drain timeout cancels the reboot
+without a report; a host may retry REBOOT.
 
 REBOOT_TO_LOADER (12) has an empty request and success body. It is refused
 while armed. On the S3 it enters ROM download mode after the reply transmits
@@ -954,6 +954,7 @@ Repeated ARM while already Armed succeeds without extending watchdog grace.
 |---|---|
 | fault latched | Fault/FaultLatched (38) |
 | an active blocking code | Fault/BlocksArm (39) |
+| the core is not running | Busy/NotAtBoot (31) |
 | invalid layout | Fault/LayoutInvalid (40) |
 | a failed instance | Fault/StartFailed (32) |
 | safe mode | Fault/SafeMode (29) |
@@ -974,7 +975,7 @@ ACK_FAULT is refused Armed/LockedWhileArmed while armed, or Fault/FaultActive
 fault latch. DISARM never acknowledges a fault.
 
 **Fast DISARM** uses MSG_TYPE 0x03 with exactly the same four-byte core header:
-`version=14 | seq | family=1 | op=3`, with no body. Its response is the normal
+`version=15 | seq | family=1 | op=3`, with no body. Its response is the normal
 six-byte core response on 0x41. Both this form and system DISARM on 0x01 are
 handled directly on link RX, bypassing the config queue. Malformed requests apply
 nothing. A lost response never undoes the stop.
@@ -1007,9 +1008,11 @@ the S3, `timer_service` on the H723), not on a loop.
   check. Expiry raises and clears `core.WatchdogTimeout`, disarms without Fault
   and permits re-arm. Rejected frames never feed it.
 - **Emergency stop.** On a detected stall or timeout the monitor calls
-  `emergencyStop()` on every actuator. It repeats the force while disarmed,
-  without depending on a loop transition. A stop gate prevents a concurrent ARM
-  commit during those calls.
+  `emergencyStop()` on every type with the
+  [`emergency_stop` flag](definitions.md#type): every actuator and
+  `controller.aux_cascade_pid`. It repeats the force while disarmed, without
+  depending on a loop transition. A stop gate prevents a concurrent ARM commit
+  during those calls.
 - **Task WDT.** Real-time loop tasks also feed the panic-reset Task WDT after each
   completed tick, providing a backstop when the monitor's timer task itself cannot
   run.

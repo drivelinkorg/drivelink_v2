@@ -54,7 +54,7 @@ int main(int argc,char **argv) {
     // Remote mode (H3b-1): connect through drivelink-agent as an observer.
     parser.addOption({"agent","Connect through drivelink-agent at host[:port] (port 47620 by default).","address"});
     parser.addOption({"token","The agent's token (default: DRIVELINK_AGENT_TOKEN).","token"});
-    parser.addOption({"device","The agent's device: an alias or a 12-hex device id.","device"});
+    parser.addOption({"device","The agent's device: an alias or a device id in hex.","device"});
     parser.addOption({"client-name","The name other agent clients see (default drivelink-gui@<host>).","name"});
     parser.addOption({"take-lease","Screenshots through an agent: take the control lease once ready (prints GUI LEASE MINE when it is this window's)."});
     parser.addOption({"live-edit","live-edit screen: change this live param (KEY=VALUE, KEY as type:instance:item) and capture the held confirmation.","edit"});

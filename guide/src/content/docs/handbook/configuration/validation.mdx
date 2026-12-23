@@ -1,0 +1,165 @@
+---
+title: How a configuration is checked
+description: The rules a value and a layout must meet, the order in which they are tested, and who tests them before a configuration runs.
+kind: subsystem
+sources:
+  - firmware/components/core/src/value.cpp
+  - firmware/components/core/src/param_service.cpp
+  - firmware/components/core/src/layout_validation.cpp
+  - firmware/components/core/src/pending_layout.cpp
+  - firmware/components/core/src/boot.cpp
+  - host/libdrivelink/src/config.cpp
+  - host/config_yaml
+  - tools/gen/gen.py
+  - docs/protocol/core.md
+  - host/cli/README.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+A configuration can be wrong in many ways: a value out of range, two motors on one pin, a controller without its encoder. DriveLink looks for such mistakes as early as it can, and in more than one place. The device always has the last word, so a mistake in a host program can't make it run a layout that breaks the rules.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: Where a configuration is checked
+  accDescr: The generator checks the definition files when the software is built. A host program checks a configuration file before it sends anything. The device checks every edit before it accepts it. At boot the device checks the saved layout again. What passes runs.
+  defs[Definition files] --> gen[Generator checks the definitions]
+  gen -->|ranges and rules| host
+  file[Configuration file] --> host[Host checks the file]
+  host -->|edits| edit[Device checks each edit]
+  edit -->|accepted and saved| boot[Device checks again at boot]
+  boot --> run[Running modules]
+```
+
+Each step catches what it can see:
+
+| Who | When | Checks |
+| --- | --- | --- |
+| Generator | Software is built | The definitions themselves: each default lies inside its range, and names and numbers are unique |
+| Host program | Before sending | A whole configuration file, with the names and ranges it read from the device |
+| Device | At each edit | The value, then the whole layout as it would be after the edit |
+| Device | At boot | The saved layout again, because the firmware or the board may have changed since |
+
+## How it works
+
+### Single values
+
+The device checks each value against the description of its setting:
+
+- A number outside the range is moved to the nearest limit, and the answer holds the value that was used.
+- A number that isn't one, or is infinite, is refused.
+- A choice must be one of the listed ones.
+- Read-only settings, and those locked while the device is armed, are refused.
+
+A **configuration file** is judged more strictly. A number outside the range is an error there, and nothing is sent. Someone who moves a slider can see the corrected value at once, but a file should say what the device will do.
+
+### The layout
+
+A layout is a list of loops and modules. The device goes through it one entry at a time and tests each entry in this order:
+
+1. The type exists in this firmware.
+2. There is room for it within the limits on loops and instances.
+3. No other entry has the same type and number.
+4. A loop runs on a core the chip has. A module names a loop that exists and is of the kind its type needs, realtime or not.
+5. Its label is valid and not taken.
+6. Its [pins and peripheral units](/drivelink_v2/handbook/platforms/pins/) are free and suitable.
+7. Its connections lead to modules of the right kind. A controller and the motor output it drives must be in the same loop. A **source**, which is a value taken from another module, must have the right data type.
+
+Then come the rules that need the whole list:
+
+- The number of values that pass from one loop to another stays within its limit.
+- Within one loop, no connections form a circle in which each module waits for the next. Values that pass between two loops may go both ways, because neither loop waits for the other.
+- A module whose partner failed a check fails too.
+
+```mermaid
+flowchart TB
+  accTitle: Checking a layout
+  accDescr: Each entry of the layout is tested alone first. An entry that fails is marked invalid and holds no pins. Then the rules for the whole layout are tested, which are values between loops and circles. Last, entries that depend on a failed entry are marked as missing a dependency. The other entries are valid.
+  entry[Next entry] --> own{Passes its own tests?}
+  own -->|no| invalid[Invalid, holds no pins]
+  own -->|yes| keep[Holds its pins and units]
+  invalid --> more{More entries?}
+  keep --> more
+  more -->|yes| entry
+  more -->|no| whole[Rules for the whole layout]
+  whole --> dep[Mark entries that need a failed one]
+```
+
+### At an edit
+
+The device makes the edit in the pending copy and then checks all of it. It refuses the edit, and takes it back, if the edited entry fails or if an entry that was fine before now fails. The answer names the cause and not one of its victims.
+
+An entry that was already broken doesn't stand in the way. You can therefore repair a bad layout step by step, in any order. Two more rules belong to edits only:
+
+- A module that others still refer to can't be removed.
+- The pending layout must [fit in memory](/drivelink_v2/handbook/firmware/memory/).
+
+A higher limit counts as soon as it is in the pending copy. You can raise the number of loops, add a loop and save both together.
+
+### At boot
+
+At boot nobody is there to correct a mistake, so the device does what it can. The entries that pass are started. The others stay visible in the layout with their reason, and the device reports `core.LayoutInvalid` and [refuses to arm](/drivelink_v2/handbook/safety/safety-model/). A module can also pass every check and still fail to start, for example when its sensor doesn't answer.
+
+### On the host
+
+The host uses the [descriptions it read from the device](/drivelink_v2/handbook/communication/self-description/), so it knows new module types without an update. For a configuration file it tests the whole file at once and lists every problem with its place in the file:
+
+- names of types, settings and labels, and the links between them
+- pins that are used twice or taken by the host link
+- limits on loops, modules and values between loops
+- circles
+- the identity of the device, if the file names one
+
+It also has something the device lacks: it can [choose free pins and units](/drivelink_v2/handbook/platforms/pins/) by itself.
+
+A configuration file can't change the settings of the host link. They need a [trial](/drivelink_v2/handbook/configuration/link-trial/) with a person or program at the other end.
+
+## Configuration
+
+These limits decide how large a layout may be:
+
+<SettingsTable names={['limits.loops', 'limits.instances', 'limits.link_values']} />
+
+## Limits and failures
+
+| Reason in the answer | What it means |
+| --- | --- |
+| `BadValue`, `NonFiniteFloat`, `BadEnum` | The value doesn't fit the setting. |
+| `LockedWhileArmed` | Disarm the device first. |
+| `UnknownType` | This firmware doesn't have the module type. |
+| `Capacity` | A limit is reached. |
+| `BadLabel`, `LabelInUse` | A label has 1 to 16 bytes, and each is used once. |
+| `BadRef` | A connection leads nowhere, or to the wrong kind of module. |
+| `LoopMismatch` | The module is in a loop of the wrong kind, or not in the same loop as its partner. |
+| `WiringCycle` | The connections form a circle. |
+| `Referenced` | Another module still uses the one you want to remove. |
+| `DependencyMissing` | A module it needs is invalid. |
+| `NotEnoughMemory` | The layout needs more memory than the device has. |
+
+The answer also holds a result, a broader class such as "invalid argument" or "busy": see [Requests and replies](/drivelink_v2/handbook/communication/core-operations/). The reasons that concern pins are on [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/), and the [Guide's code tables](/drivelink_v2/reference/codes/) list all of them.
+
+An entry of a type the firmware doesn't know can't be kept, because the device has no description of its settings. The next save drops it. Keep a configuration file of a layout before you change to firmware with other module types.
+
+The checks know the rules but not your robot. They can't tell that a motor is wired the wrong way round, or that a gain is too high.
+
+## Platform differences
+
+The rules are the same code on every platform. What differs is what they compare with: the list of module types, the board's pins and units, the number of cores and the free memory. [What each platform offers](/drivelink_v2/handbook/configuration/platform-availability/) explains these differences.
+
+The pins of an aux controller are the exception. The device checks only that a unit is named. The rest is checked when the aux controller connects, against the board it reports.
+
+## Decisions
+
+- [multi_controller/D-23](/drivelink_v2/handbook/decisions/#multi_controller-D-23): the device checks pins and units and never chooses them.
+- [multi_controller/D-87](/drivelink_v2/handbook/decisions/#multi_controller-D-87): a unit that isn't named is refused.
+- [multi_controller/D-93](/drivelink_v2/handbook/decisions/#multi_controller-D-93): no outputs on pins that aren't safe at reset.
+
+## Related pages
+
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Troubleshooting by symptom](/drivelink_v2/handbook/safety/troubleshooting/)
+- [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
+- In the Guide: [Configure from a file](/drivelink_v2/pc/config/)

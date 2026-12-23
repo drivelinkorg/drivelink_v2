@@ -1,0 +1,51 @@
+---
+title: Motors on a second controller
+description: Why DriveLink gets more pins and timers from an aux controller, and why the host doesn't notice it.
+kind: decision
+sources:
+  - plans/aux_controller/design.md
+  - plans/aux_controller/decisions.md
+  - docs/protocol/aux-link.md
+  - firmware/components/mod_aux_link/README.md
+  - aux_controller/common/README.md
+---
+
+**Status:** accepted. The design changed in several points while it was planned. This page describes the result.
+
+**Summarises:** the [aux controller design](https://github.com/drivelinkorg/drivelink_v2/blob/187b1e5ab68cb6cbe2b5e3d6806dc5d21f83029a/plans/aux_controller/design.md), whose decision table has no numbers, with [aux_controller/D-2](/drivelink_v2/handbook/decisions/#aux_controller-D-2), [D-6](/drivelink_v2/handbook/decisions/#aux_controller-D-6) and [D-11](/drivelink_v2/handbook/decisions/#aux_controller-D-11), and [multi_controller/D-25](/drivelink_v2/handbook/decisions/#multi_controller-D-25) and [D-97](/drivelink_v2/handbook/decisions/#multi_controller-D-97).
+
+## Context
+
+The ESP32-S3 runs out of pins and peripherals before it runs out of computing time. With six motors and four encoders, all its motor PWM operators and pulse counters are in use, and few safe pins are left.
+
+A second microcontroller on the same board, the **aux controller**, can add more of both.
+
+## Decision
+
+- **Hidden from the host.** Its motors, encoders and servos are ordinary modules of the main controller. The host sees one larger device.
+- **Any bus.** The protocol between the two, the **aux link**, doesn't depend on the bus. SPI and I2C were built and tested together.
+- **The aux describes, the main configures.** The aux says which board it is and stores no channel settings. After each start the main controller tells it what to do.
+- **The control loop may run on the aux.** This is the preferred way for motors. The bus then carries only targets, which even a slow bus such as I2C can do. Sending a duty in every cycle is possible too, but needs a fast bus.
+- **Safe on its own.** The aux has its own watchdog, switches its outputs off without help, and makes sure itself that a motor stops before it reverses.
+
+## Alternatives considered
+
+- **SPI first, other buses later.** This was the first plan, with a link made for SPI. It was replaced during planning.
+- **One module type for each kind of bus.** Replaced by one type, `link.aux`, that refers to a bus.
+- **Control loops on the aux later.** They moved into the plan as the preferred way.
+- **Keep the aux link as it was when the second main controller came.** This was recommended. The choice was to use the same board tables and numbers on both ([multi_controller/D-25](/drivelink_v2/handbook/decisions/#multi_controller-D-25)).
+- **No operating system on the STM32F411 aux.** It runs FreeRTOS, like the ESP32-S3 aux ([aux_controller/D-2](/drivelink_v2/handbook/decisions/#aux_controller-D-2)).
+
+## Consequences
+
+- The firmware logic for a motor, an encoder and a servo exists once and is used for local and remote outputs.
+- Main and aux controller must run the same firmware version. Otherwise the device can't be armed.
+- A state from the aux is one exchange old when it arrives. The main controller corrects its time.
+- A lost link is a new kind of fault. If it happens while armed, the device disarms.
+- The bus has a limited capacity. If the planned traffic takes too much of a loop's time, arming is refused.
+
+## Related pages
+
+- [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/)
+- [The aux link](/drivelink_v2/handbook/communication/aux-link/)
+- [Aux firmware through the main controller](/drivelink_v2/handbook/decisions/aux-updates/)

@@ -226,6 +226,8 @@ QVariantMap agentFailure(const Error &e) {
         m["state"]=QStringLiteral("token");say("The agent refused the token: check it on the agent's host.");
     } else if(refused && detail==defs::Detail::UnknownDevice) {
         m["state"]=QStringLiteral("unknownDevice");say("The agent has no device by that alias or id.");
+    } else if(refused && detail==defs::Detail::DuplicateRef) {
+        m["state"]=QStringLiteral("ambiguousDevice");say("The agent has this device id online on more than one port: choose the device by its alias.");
     } else if(refused && detail==defs::Detail::DeviceOffline) {
         m["state"]=QStringLiteral("offline");say("The agent is reachable, but this device is offline: check the board and its cable on the agent's host.");
     } else if(refused && detail==defs::Detail::Capacity) {

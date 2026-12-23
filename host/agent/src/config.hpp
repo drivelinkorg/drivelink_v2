@@ -22,7 +22,7 @@ struct ConfigError : std::runtime_error
 
 struct DeviceConfig
 {
-    std::string alias;               // 1..32 of [a-z0-9_-], starts with a letter, never 12 hex digits
+    std::string alias;               // 1..32 of [a-z0-9_-], starts with a letter, never 2..32 even hex digits
     std::string endpoint;            // serial://<path> or tcp://<numeric-ip>:<port>
     unsigned baud = kBaudAuto;       // serial only; kBaudAuto (0, "auto") or 9600..4000000
 };
@@ -32,6 +32,7 @@ struct AgentConfig
     std::string bind = "127.0.0.1"; // numeric IPv4/IPv6 address
     uint16_t port = 47620;          // 0 = ephemeral (tests)
     std::string token;              // required: 8..128 bytes, printable ASCII 0x21..0x7E
+    std::string token_file;         // the config file's, resolved; loadToken() reads it unless a flag replaced it
     std::chrono::milliseconds hello_timeout{5000}; // 100..60000
     std::chrono::milliseconds retry{2000};         // 100..60000
     std::chrono::milliseconds request_timeout{3000}; // 100..60000, device request timeout
@@ -46,7 +47,8 @@ struct AgentConfig
 // bind, port, token, token_file (relative to base_dir), hello_timeout_ms,
 // retry_ms, request_timeout_ms, history_size, advertise (boolean), name (mDNS
 // instance, 1..63 bytes, see discovery::instanceError), devices: [{alias,
-// endpoint, baud}]. token and token_file are mutually exclusive.
+// endpoint, baud}]. token and token_file are mutually exclusive. Does not read
+// token_file: a flag may replace it (loadToken).
 AgentConfig parseConfig(std::string_view json_text, const std::string &base_dir = ".");
 
 struct CommandLine
@@ -66,6 +68,9 @@ AgentConfig loadConfig(const std::string &path);
 // --request-timeout-ms N, --history-size N, --name NAME, --no-advertise (no
 // value), --list-ports, --help, --version.
 CommandLine parseCommandLine(std::span<const std::string_view> args, AgentConfig &config);
+// Read the config file's token_file when no token flag replaced it. After
+// parseCommandLine, before validate.
+void loadToken(AgentConfig &config);
 // Final checks after flags (token present, at most 8 devices, uniqueness).
 void validate(const AgentConfig &config);
 // Usage text for --help.

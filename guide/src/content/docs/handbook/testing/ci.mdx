@@ -1,0 +1,152 @@
+---
+title: Automatic checks
+description: Which checks run for a change, how they are chosen, where they run and what has to pass before the change is merged.
+kind: subsystem
+sources:
+  - .github/workflows/ci.yml
+  - .github/workflows/docs.yml
+  - .github/workflows/fresh-setup.yml
+  - .github/actions
+  - tools/validate.py
+  - tools/validation
+  - docs/development.md
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Every proposed change to DriveLink is built and tested by GitHub before it is merged. This is called continuous integration, or CI. One script, `tools/validate.py`, holds the list of all checks and their commands. CI and developers call the same script, so a check does the same thing in both places.
+
+A full run builds the firmware, the host programs and the packages for two processor types and several systems. Most changes touch only a small part of that. For a change under review, CI therefore works out which checks the changed files can affect and runs only those.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: From a change to its checks
+  accDescr: A pull request starts the job named changes. It compares the changed files with the inputs of every check and selects the jobs. Each selected job prepares its tools and calls the validation script with its checks. When all of them pass, the change can be merged.
+  pr[Pull request] --> changes[Job: changes]
+  registry[(List of checks and their inputs)] --> changes
+  changes -->|selected jobs| jobs[Jobs]
+  jobs -->|each calls| script[validate.py]
+  script --> pass{All passed?}
+  pass -->|yes| merge[Ready to merge]
+  pass -->|no| fix[Fix and push again]
+```
+
+## How it works
+
+### Checks
+
+A **check** is one thing that can pass or fail. It has a name, a list of steps and a list of inputs: the files and folders that can change its result.
+
+| Group | Checks | What they prove |
+| --- | --- | --- |
+| Repository | `gen`, `docs`, `dup`, `guide` | Generated files are current, links and decision IDs resolve, no code is copied, this site builds |
+| Native tests | `native`, `aux-native`, `hil-unit` | The firmware's logic and the bench tools work, without hardware |
+| Firmware | `fw-s3`, `fw-h723`, `aux-s3`, `aux-f411`, `fixture` and others | Every firmware compiles without a warning and fits its place in flash |
+| Host | `host-win`, `host-linux`, `agent`, `ros` | The host programs build and pass their tests against the virtual device |
+| Packages | `installer`, `deb`, `ros-deb`, `apt-repo`, `ros-deb-install`, `fw-s3-package`, `fw-h723-package` | What users download can be built, installed and started |
+
+A compiler warning in the project's builds counts as a failure.
+
+### Choosing the checks
+
+The first job, `changes`, asks git which files the pull request changes. It compares each path with the inputs of every check. A check is selected if one of its inputs changed. A job runs if one of its checks is selected, or if another selected job needs what it produces.
+
+Some examples:
+
+| Changed | What runs |
+| --- | --- |
+| Only plans or agent instructions | The `docs` job |
+| A page of this site | The site's own workflow, and the native tests job, because it contains `gen` |
+| The desktop app | The host tests on Windows and Linux, the packages that contain the app, the duplication gate and the native tests |
+| A firmware module type | Almost everything, because the virtual device and the host packages contain the module too |
+| The checks themselves | Every job |
+
+The last row is a safety rule: if the list of checks changes, its own answer can't be trusted. For the same reason every job runs when git can't produce the list of files.
+
+### How much runs, and when
+
+| Event | Jobs | Processor types |
+| --- | --- | --- |
+| Pull request | The selected ones | `amd64` |
+| Pull request with the label `ci:full` | All | `amd64` and `arm64` |
+| Push to `main`, a version tag, a start by hand | All | `amd64` and `arm64` |
+| Once a month | All | `amd64` and `arm64` |
+
+Only the Linux and ROS packages are built and installed on both types. The label is for changes that may act differently on `arm64`, or that replace a compiler or library.
+
+A new push to the same pull request stops the run of the previous one.
+
+### Jobs
+
+A job provides the tools, and then calls the script with the names of its checks. The jobs stay independent where they can. The Windows tests and the Windows installer are separate, for example, so a failed test doesn't hide whether the installer builds.
+
+```mermaid
+flowchart LR
+  accTitle: Jobs that wait for other jobs
+  accDescr: Most jobs only wait for the job named changes. The Linux packages and the ROS packages go into a signed test repository. Clean systems then install from it. The preview of this site uses that repository, the firmware packages and the screenshots of the Linux tests.
+  debs[linux-package] --> install[linux-install]
+  debs --> repo[apt-repo]
+  rosdebs[ros-deb] --> repo
+  repo --> aptinstall[apt-install]
+  repo --> preview[guide-preview]
+  fw[firmware-package] --> preview
+  linux[host-linux-tests] --> preview
+```
+
+The site has a workflow of its own, `docs.yml`. For a pull request it builds the site and keeps it as a download for the reviewer. For `main` it also publishes it. A third workflow follows the project's set-up instructions on clean Windows and Ubuntu machines every week.
+
+### Prepared images and caches
+
+Installing compilers and libraries would take longer than many checks. The Linux jobs therefore start from images in which these tools are already installed. A new set of images is built every month and whenever the list of packages changes.
+
+Compiled files and downloaded sources are kept between runs. Pull requests read these caches, and only `main` writes them.
+
+Builds for a release use neither. They install their tools on plain systems and compile everything from the start, so nothing old can end up in a release.
+
+### On your own computer
+
+The same script runs locally:
+
+| Command | Runs |
+| --- | --- |
+| `python tools/validate.py affected` | The checks CI would select for your changes, as far as this computer can run them |
+| `python tools/validate.py --only guide` | One check, or several by name |
+| `python tools/validate.py quick` | A fixed small set |
+| `python tools/validate.py --list` | Shows the checks, runs none |
+
+`affected` also looks at changes you haven't committed. It leaves checks for another system, or for a tool you don't have, to CI and says so.
+
+A check that passed isn't repeated until one of its inputs changes. The script stores a fingerprint of the inputs for this, and all working copies of the repository on the computer share the results. At most two builds run at a time by default, and tests never overlap, because a busy computer can make a timing-sensitive test fail.
+
+## Configuration
+
+What a check runs and which files it depends on is written in `tools/validation/`, and the jobs are in `.github/workflows/ci.yml`. A test compares the two and fails if a job is missing from one of them.
+
+## Limits and failures
+
+| Situation | What happens |
+| --- | --- |
+| A selected job fails | The change isn't merged until it is fixed. Jobs that weren't selected count as passed. |
+| A compiler crashes | The step runs once more, and the result says so. A failed test is never repeated. |
+| A build prints a warning | The check fails. Locally, the next run compiles that part again from the start, so the warning can't disappear by itself. |
+| A tool is missing | The check is reported as unavailable, and that counts as a failure. Only `affected` leaves it to CI. |
+| A check hangs | The job has a time limit. On Windows, the logs are saved even then. |
+| A check's inputs are incomplete | It isn't selected when it should be. The full run on `main` finds this later. |
+
+<Aside type="note" title="No hardware in CI">
+  CI never connects to a board, and neither does the script. Its report always says that hardware was not run. A change that affects a device's behavior also needs a [bench run](/drivelink_v2/handbook/testing/hil/).
+</Aside>
+
+## Decisions
+
+- [code_duplication/D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22): how large a copy must be for the duplication gate.
+- [handbook/D-39](/drivelink_v2/handbook/decisions/#handbook-D-39): the built site as a download for reviewers.
+
+## Related pages
+
+- [Test layers](/drivelink_v2/handbook/testing/test-layers/)
+- [Duplication gate](/drivelink_v2/handbook/testing/duplication/)
+- [Versions and releases](/drivelink_v2/handbook/testing/releases/): what runs after a version tag
+- [Development tools](/drivelink_v2/handbook/testing/development-tools/)

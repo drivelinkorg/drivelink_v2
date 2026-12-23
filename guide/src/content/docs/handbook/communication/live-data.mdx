@@ -1,0 +1,123 @@
+---
+title: Live data
+description: How samples and command values travel many times a second without replies, and how both sides notice what was lost or is out of date.
+kind: subsystem
+sources:
+  - docs/protocol/core.md
+  - firmware/components/core/src/group_service.cpp
+  - firmware/components/core/src/command_service.cpp
+  - firmware/components/core/backend/freertos/src/core_link.cpp
+  - firmware/components/link/src/link.cpp
+  - host/libdrivelink/src/command.cpp
+  - protocol/defs/system.yaml
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+Measured values and commands repeat many times a second. Asking for each value and waiting for each answer would be far too slow, so host and device agree once on a list of values. After that, only the values travel, each side sends when it has something new, and nobody answers.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: What travels without being asked for
+  accDescr: The device sends its status, samples of subscribed signals, diagnostic events and notices that a capture or a test signal has ended. The host sends values for command groups.
+  status[Device:<br/>status] -->|at a fixed rate| host[Host]
+  subs[Device:<br/>subscriptions] -->|every n-th tick| host
+  events[Device:<br/>events] -->|when they happen| host
+  host -->|command<br/>values| cmds[Device:<br/>command groups]
+```
+
+What the loop does with these values is described in [Loop services](/drivelink_v2/handbook/firmware/loop-services/). This page is about the way over the wire.
+
+## How it works
+
+### Agree first, then stream
+
+To set up a subscription or a command group, the host sends a normal request with the addresses of the values it wants, in an order it chooses. The device answers with two numbers:
+
+- a **channel**, which is the message type that the frames of this group will use;
+- an **epoch**, the version number of the list.
+
+From then on a frame holds the epoch, a counter and the values, 4 bytes each. There are no names and no addresses in it. A sample of ten values takes 61 bytes on the wire, checksums included.
+
+### When the list changes
+
+You can change a subscription while its samples are on the way. A sample of the old list could then be read as if it belonged to the new one: the numbers would fit, but a speed would be shown as a current. The epoch prevents this.
+
+```mermaid
+sequenceDiagram
+  accTitle: A subscription changes while samples are under way
+  accDescr: The device sends samples of list 1. The host asks for a different list. The device switches between two ticks and answers with epoch 2. A sample with epoch 1 that was still under way arrives after the answer, and the host drops it. The next sample has epoch 2 and is used.
+  participant H as Host
+  participant D as Device
+  D->>H: sample, epoch 1
+  H->>D: request: a new list
+  Note over D: switches between two ticks
+  D-->>H: reply: epoch 2
+  D->>H: a late sample, epoch 1
+  Note over H: old list, dropped
+  D->>H: sample, epoch 2
+  Note over H: used
+```
+
+It works the same way in the other direction. The device rejects a command frame with an old epoch, so a program can't command a list that has been replaced.
+
+### What the counter is for
+
+Frames can get lost, and the device replaces a sample that has waited too long with a newer one. The counter goes up by one for each sample the device makes, so the host sees a gap as a jump in the numbers. The counter goes on when the list changes. It starts again only when the device restarts.
+
+Samples also carry the time at which their tick started. A plot therefore shows a gap where samples are missing, instead of moving later samples closer. That time is on the device's clock. [Relating two clocks](/drivelink_v2/handbook/communication/time-sync/) explains how a host converts it.
+
+In a command frame the counter is only information. The device doesn't use it to put frames in order.
+
+### No answer to a command
+
+The device never confirms a command frame. If it refuses one, it counts that in `core.CommandFrameRejected`. The host learns of it from that counter, and sees what a command did in the signals it subscribes to.
+
+A frame with an epoch but without values is a sign of life. It tells the device that the host is still there and leaves the last values in force. `libdrivelink` can send such frames by itself between commands.
+
+### Status
+
+The status is the one stream that needs no agreement. The device sends it from the moment it runs, also in safe mode and to a host that has asked for nothing. It says:
+
+- whether the device is [armed](/drivelink_v2/handbook/safety/safety-model/), and why it was last disarmed;
+- whether a fault is latched, something prevents arming, or changes wait for a save or a reboot;
+- whether a test signal or a capture is running;
+- how busy the processor cores are, and how many ticks each loop has missed.
+
+A host also uses it to see that the device is alive.
+
+### Events
+
+[Diagnostic records](/drivelink_v2/handbook/safety/diagnostics/), the end of a capture and the end of a test signal are events. Each of them happens once, so they are treated with more care than samples: they are sent before any stream, and if there is no room to send one, the device tries again.
+
+An event can still be lost with a damaged frame. That is why everything an event reports can also be asked for. A host that connects later finds the finished capture in the capture's status, and the active faults in the list of diagnostics.
+
+### Reading a capture
+
+A capture is too big for one frame. Once it is done, the host reads it in pieces of up to 512 bytes with normal requests, so a lost piece is simply read again. The capture's status gives the time of the trigger and the spacing of the samples, from which the host works out the time of each one.
+
+## Configuration
+
+<SettingsTable names={['status.rate_hz', 'limits.sub_groups', 'limits.cmd_groups', 'limits.group_entries']} />
+
+How often a subscription sends is part of the subscription. It is set in loop ticks, so it follows the loop's rate.
+
+## Limits and failures
+
+| What happens | What follows |
+| --- | --- |
+| The link is too slow for all samples | Older samples are replaced by newer ones, and the counter shows the gap. |
+| A frame is damaged | It is lost, and the counter shows the gap. |
+| A command frame has an old epoch, the wrong length or a bad value | The device rejects the whole frame and counts it. |
+| The list of a command group changes while the device is armed | The device refuses the request. |
+| The connection is lost and comes back | The device keeps its groups. |
+| The device restarts | All groups are gone, and the host sets them up again. |
+| Commands stop arriving while the device is armed | The device disarms after `watchdog_ms`. |
+
+## Related pages
+
+- [Loop services](/drivelink_v2/handbook/firmware/loop-services/)
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/)
+- [Relating two clocks](/drivelink_v2/handbook/communication/time-sync/)

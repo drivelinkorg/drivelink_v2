@@ -48,7 +48,7 @@ stateDiagram-v2
   accDescr: The configuration starts as saved. A change makes it unsaved. REVERT restores the saved runtime values, and SAVE stores the changes. If the changes need a reboot, the device runs the old values until the reboot.
   state "Waiting for reboot" as Waiting
   [*] --> Saved
-  Saved --> Unsaved: change a setting or the layout
+  Saved --> Unsaved: a change
   Unsaved --> Saved: SAVE or REVERT
   Unsaved --> Waiting: SAVE with a pending copy
   Waiting --> Saved: reboot
@@ -60,7 +60,7 @@ SAVE writes the pending copy if there is one, together with the current runtime 
 
 Each instance gets its own namespace in the key-value store, named after its type and number, for example `t21i00`. Inside it are the values of that instance's saved settings. The layout is a separate block that lists every instance, its loop and its label, and also holds the device name.
 
-Every block carries a format number, the generation it belongs to and a CRC. The settings that describe the host link are kept apart, because a wrong link setting could cut the device off.
+Every block carries a format number, the generation it belongs to and a CRC. The settings that describe the [host link](/drivelink_v2/handbook/configuration/link-trial/) are kept apart, because a wrong link setting could cut the device off.
 
 ### Two slots
 
@@ -88,10 +88,10 @@ Saving has no settings of its own. These three show the ways a saved setting tak
 | SAVE while armed | Refuses it. A flash write can stall the whole processor, and with it the control loops. |
 | SAVE during a firmware update | Refuses it until the update ends. |
 | A flash write fails during SAVE | Answers with a fault, reports `core.NvsWriteFailed` and keeps the previous configuration. |
-| Power fails during SAVE | Starts with the previous configuration. |
+| Power fails during SAVE | Starts with the previous configuration, or with the new one if the save had just been completed. |
 | No complete configuration is left | Starts with the factory layout and reports `core.ConfigLoadFailed`. |
 | Flash is blank | Starts with the factory layout. This is normal and not reported. |
-| A saved configuration makes the device crash at boot | Enters safe mode after repeated crashes, with the saved configuration still there to edit. |
+| A saved configuration makes the device crash at boot | Enters [safe mode](/drivelink_v2/handbook/safety/safe-mode/) after repeated crashes, with the saved configuration still there to edit. |
 | FACTORY_RESET | Erases the configuration and drops a link change that is waiting. The confirmed link stays, so the device remains reachable. |
 
 ## Platform differences
@@ -111,6 +111,8 @@ The core uses the same code and format everywhere. Only the store below it diffe
 
 ## Related pages
 
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
 - [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/)
 - [Settings reference](/drivelink_v2/handbook/configuration/settings/)
+- [Two saved generations](/drivelink_v2/handbook/decisions/two-saved-generations/) (decision)
 - In the Guide: [Saving and reverting](/drivelink_v2/concepts/saving/)
