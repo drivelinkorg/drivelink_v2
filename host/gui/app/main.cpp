@@ -284,10 +284,15 @@ int main(int argc,char **argv) {
     }
     if(screen=="aux-controllers") {
         // Ready with the first aux's live status, or at once when it is only staged.
+        // The running one has its board chosen, for its drive levels.
         stages.push_back({[&] {
             return connection.auxNode().value("staged").toBool() ||
                 (connection.auxUpdateStatus() && !connection.auxStatus().value("state").toString().isEmpty());
-        },[] {}});
+        },[&] {
+            if(const auto node=connection.auxNode();!node.value("staged").toBool()) {
+                connection.declareAuxBoard(node.value("key").toString(),int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+            }
+        }});
     }
     if(screen=="layout-auto-assign") {
         stages.push_back({[]{return true;},[&] {

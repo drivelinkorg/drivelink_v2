@@ -239,7 +239,7 @@ Item {
                         Text {
                             width: parent.width; wrapMode: Text.Wrap
                             text: page.boards.length > 0
-                                ? qsTr("Offers the pins and units of the channels on this aux. The choice stays in this window; it isn't sent to the device.")
+                                ? qsTr("Offers the pins and units of the channels on this aux, and tells what its drive levels mean. The choice stays in this window; it isn't sent to the device.")
                                 : qsTr("Wire the bus first: it decides which boards fit.")
                             font: Theme.fontCaption; color: Theme.textSecondary
                         }
