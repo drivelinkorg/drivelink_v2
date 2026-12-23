@@ -45,11 +45,11 @@ sequenceDiagram
 
 The crash counter is read and raised before anything that a saved setting decides. It lives in memory that keeps its content through a reset but not through a power cut. A reset caused by a crash adds one. Any other reset sets it back to 0, and so do 30 s of normal running.
 
-At three crashes in a row the device starts in **safe mode**: default limits, no loops, no modules, no safety monitor. The saved configuration is still loaded, so you can read and correct it. Counting first means that even a crash in the next step is counted.
+At three crashes in a row the device starts in **[safe mode](/drivelink_v2/handbook/safety/safe-mode/)**: default limits, no loops, no modules, no safety monitor. The saved configuration is still loaded, so you can read and correct it. Counting first means that even a crash in the next step is counted.
 
 ## The link comes before the core
 
-The link settings are saved separately from the rest of the configuration. If the link can't be opened with the newest settings, the firmware falls back: from settings on trial to the confirmed ones, and from those to the board's factory link. It reports the fallback as `core.LinkReverted`.
+The link settings are saved separately from the rest of the configuration. If the link can't be opened with the newest settings, the firmware falls back: from settings on [trial](/drivelink_v2/handbook/configuration/link-trial/) to the confirmed ones, and from those to the board's factory link. It reports the fallback as `core.LinkReverted`.
 
 A new link waits while the device has another problem. In safe mode, and on the first start of a new firmware, the device keeps using the confirmed link.
 

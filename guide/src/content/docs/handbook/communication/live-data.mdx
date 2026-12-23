@@ -81,7 +81,7 @@ A frame with an epoch but without values is a sign of life. It tells the device 
 
 The status is the one stream that needs no agreement. The device sends it from the moment it runs, also in safe mode and to a host that has asked for nothing. It says:
 
-- whether the device is armed, and why it was last disarmed;
+- whether the device is [armed](/drivelink_v2/handbook/safety/safety-model/), and why it was last disarmed;
 - whether a fault is latched, something prevents arming, or changes wait for a save or a reboot;
 - whether a test signal or a capture is running;
 - how busy the processor cores are, and how many ticks each loop has missed.
@@ -90,7 +90,7 @@ A host also uses it to see that the device is alive.
 
 ### Events
 
-Diagnostic records, the end of a capture and the end of a test signal are events. Each of them happens once, so they are treated with more care than samples: they are sent before any stream, and if there is no room to send one, the device tries again.
+[Diagnostic records](/drivelink_v2/handbook/safety/diagnostics/), the end of a capture and the end of a test signal are events. Each of them happens once, so they are treated with more care than samples: they are sent before any stream, and if there is no room to send one, the device tries again.
 
 An event can still be lost with a damaged frame. That is why everything an event reports can also be asked for. A host that connects later finds the finished capture in the capture's status, and the active faults in the list of diagnostics.
 

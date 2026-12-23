@@ -82,7 +82,7 @@ Each firmware is built for one link, because the pins of the link and its speed 
 2. The main controller asks who it is. The two must have the same firmware version and link version, and the main controller must know the aux board and its pin table.
 3. The main controller sends the list of channels. The aux checks it with the same [pin check](/drivelink_v2/handbook/platforms/pins/) as every other device, and refuses it if it doesn't fit.
 4. The aux opens the channels, still with the outputs off.
-5. From then on the two exchange a short message in every cycle: commands go out, and encoder counts and states come back.
+5. From then on the two exchange a [short message](/drivelink_v2/handbook/communication/aux-link/) in every cycle: commands go out, and encoder counts and states come back.
 
 ### Control loops on the aux
 
@@ -137,7 +137,7 @@ The settings are in the main controller, on the module that represents the aux:
 | The aux has another firmware version | `VersionMismatch`, and arming is blocked. |
 | The main controller doesn't know the board or its pin table | `BoardMismatch`, and no channel is set up. |
 | A pin or unit doesn't fit | The aux refuses the configuration. |
-| The link is lost | The aux switches its motors off when its watchdog time runs out. |
+| [The link is lost](/drivelink_v2/handbook/safety/faults-and-recovery/) | The aux switches its motors off when its watchdog time runs out. |
 | The aux restarts | The main controller notices it and sets the aux up again. |
 | A channel can't be opened | That channel stays off and reports a fault. |
 | An encoder on a control loop can't be read | Its motor stops until the encoder works again. |
@@ -159,4 +159,6 @@ Either kind works with either main controller. The virtual device [simulates an 
 
 - [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
 - [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [The aux link](/drivelink_v2/handbook/communication/aux-link/)
+- [Aux controller updates](/drivelink_v2/handbook/communication/aux-updates/)
 - In the Guide: [Aux controller](/drivelink_v2/concepts/aux-controller/)

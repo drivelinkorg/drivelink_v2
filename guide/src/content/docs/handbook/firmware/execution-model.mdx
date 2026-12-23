@@ -113,11 +113,11 @@ Each missed period counts as an **overrun** in the loop's statistics. A tick who
 
 Three watchers run outside the loops:
 
-- **The safety monitor** runs every 10 ms on both platforms. While the device is armed, it checks that every loop's heartbeat moves and that commands keep arriving. A loop counts as stalled after three of its periods plus 5 ms.
+- **The [safety monitor](/drivelink_v2/handbook/safety/safety-model/#the-monitor)** runs every 10 ms on both platforms. While the device is armed, it checks that every loop's heartbeat moves and that commands keep arriving. A loop counts as stalled after three of its periods plus 5 ms.
 - **The ESP32-S3's task watchdog** covers loops marked `realtime`. If such a loop never finishes its tick, the watchdog resets the chip.
 - **The STM32H723's watchdog task** covers every loop, the link and USB tasks, the timer service (which runs the safety monitor) and the main task. It feeds the hardware watchdog only while all of them make progress. A loop has the longer of 1 s and four of its periods. The configuration task isn't covered, because erasing flash during a save can take longer than that.
 
-When the STM32H723's watchdog task stops feeding, the chip resets, and the name of the stuck task is reported after the restart.
+When the STM32H723's watchdog task stops feeding, the chip resets, and the name of the stuck task is reported after the restart. [Safe mode](/drivelink_v2/handbook/safety/safe-mode/) describes both hardware watchdogs.
 
 ## Configuration
 

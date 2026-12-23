@@ -75,7 +75,7 @@ Some settings need more than a new number, for example a filter that has to be r
 
 ### What waits for a reboot
 
-Pins, wiring, the list of modules, loop priorities and the device's limits shape how the device is built at boot. Changing one of them edits the **pending copy** of the layout. After each edit the core checks the whole pending layout by the same rules it uses at boot, and undoes the edit if it breaks something. The running modules notice nothing.
+Pins, wiring, the list of modules, loop priorities and the device's limits shape how the device is built at boot. Changing one of them edits the **pending copy** of the layout. After each edit the core checks the whole pending layout by the [same rules](/drivelink_v2/handbook/configuration/validation/) it uses at boot, and undoes the edit if it breaks something. The running modules notice nothing.
 
 SAVE stores the pending copy, and the next boot uses it: see [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/).
 

@@ -41,19 +41,19 @@ Modules find each other through references in the layout. A controller, for exam
 The core owns everything that is not specific to one module type:
 
 - **Layout and lifecycle**: which modules exist, and the order in which they start and run.
-- **Loops**: the tasks that run the modules at a fixed rate.
-- **Settings**: checking a change, applying it at a safe moment, and [saving it](/drivelink_v2/handbook/firmware/saved-configuration/).
-- **Safety**: arming, the fault state, and a monitor that runs apart from the loops.
-- **Loop services**: groups of commands and live values, values passed between loops, fast recording (capture) and test signals.
-- **Firmware updates**: receiving an image and confirming that it works.
+- **[Loops](/drivelink_v2/handbook/firmware/execution-model/)**: the tasks that run the modules at a fixed rate.
+- **[Settings](/drivelink_v2/handbook/firmware/configuration-changes/)**: checking a change, applying it at a safe moment, and [saving it](/drivelink_v2/handbook/firmware/saved-configuration/).
+- **[Safety](/drivelink_v2/handbook/safety/safety-model/)**: arming, the fault state, and a monitor that runs apart from the loops.
+- **[Loop services](/drivelink_v2/handbook/firmware/loop-services/)**: groups of commands and live values, values passed between loops, fast recording (capture) and test signals.
+- **[Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)**: receiving an image and confirming that it works.
 
 The core has no code for a particular module type. That is why a new type doesn't change it.
 
 ### Link and diagnostics
 
-The **link** turns bytes into frames and back. It has one worker for each direction, and the same code runs over a UART or USB. Damaged data is dropped here, so the core sees only complete frames.
+The **link** turns bytes into [frames](/drivelink_v2/handbook/communication/wire-layers/) and back. It has one worker for each direction, and the same code runs over a UART or USB. Damaged data is dropped here, so the core sees only complete frames.
 
-**Diagnostics** collects errors, counters and conditions as numbered codes and reports them to the host. The device's firmware prints no text log.
+**[Diagnostics](/drivelink_v2/handbook/safety/diagnostics/)** collects errors, counters and conditions as numbered codes and reports them to the host. The device's firmware prints no text log.
 
 ### Interfaces and platforms
 
@@ -69,11 +69,12 @@ On top of a platform sits a small **target**. It starts the chip, picks the boar
 
 ## On the host
 
-**`libdrivelink`** opens connections, sends requests, keeps streams flowing and holds a model of the connected device: its types, layout and values. It knows no module type in advance and reads the device's own descriptions instead. The programs add what is specific to them:
+**[`libdrivelink`](/drivelink_v2/handbook/host/libdrivelink/)** opens connections, sends requests, keeps streams flowing and holds a model of the connected device: its types, layout and values. It knows no module type in advance and reads the device's own descriptions instead. The programs add what is specific to them:
 
-- The **desktop app** and the **CLI** share a small library that reads and writes configuration files.
-- The **agent** adds sharing: it routes each program's requests to the device and gives control to one holder at a time.
-- The **ROS 2 plugin** maps modules to joints and sensors. It always connects through the agent.
+- The **[desktop app](/drivelink_v2/handbook/host/desktop-app/)** shows the device to a person, who sets it up, tunes and updates it.
+- The **[CLI](/drivelink_v2/handbook/host/cli/)** runs one command at a time, for terminals and scripts. It also reads and writes configuration files.
+- The **[agent](/drivelink_v2/handbook/host/agent-and-leases/)** adds sharing: it routes each program's requests to the device and gives control to one holder at a time.
+- The **[ROS 2 plugin](/drivelink_v2/handbook/host/ros2/)** maps modules to joints and sensors. It always connects through the agent.
 
 The app has a few screens made for one module type, such as IMU calibration. They are extras on top of the generic screens.
 
@@ -82,11 +83,11 @@ The app has a few screens made for one module type, such as IMU calibration. The
 Two libraries are compiled into the firmware and the host software alike, so the two can't drift apart:
 
 - **`protocol`** holds the frame format, the messages, and the module types as generated from their definition files.
-- **`hwcaps`** describes each supported chip and board: which pins exist, what they can do and which ones the board needs for itself. The device uses it to refuse a layout that can't work, and the host uses it to propose pins before anything is sent.
+- **[`hwcaps`](/drivelink_v2/handbook/platforms/pins/)** describes each supported chip and board: which pins exist, what they can do and which ones the board needs for itself. The device uses it to refuse a layout that can't work, and the host uses it to propose pins before anything is sent.
 
 ## The aux controller
 
-An aux controller runs firmware of its own, with no DriveLink core in it. It opens the channels the device asks for, applies each command and returns measurements. It can also run a motor's control loop itself. If the device goes silent, it stops its motors without waiting to be told.
+An [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) runs firmware of its own, with no DriveLink core in it. It opens the channels the device asks for, applies each command and returns measurements. It can also run a motor's control loop itself. If the device goes silent, it stops its motors without waiting to be told.
 
 On the device, the aux link and its outputs are ordinary modules. A controller doesn't know whether its motor is on the device's own pins or on an aux controller.
 
@@ -106,3 +107,4 @@ These rules shape the parts above:
 - [Repository map](/drivelink_v2/handbook/overview/repository-map/): which folder holds which part.
 - [Platform comparison](/drivelink_v2/handbook/platforms/comparison/): what each platform offers.
 - [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/): one part of the core in depth.
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/): how the same code runs on different chips.

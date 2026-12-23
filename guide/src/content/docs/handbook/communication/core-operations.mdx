@@ -61,7 +61,7 @@ The device checks the whole request before it starts, including whether its repl
 
 ### If no reply comes
 
-A lost reply looks the same to a host as a lost request. `libdrivelink` waits 1.5 s by default. What it does then depends on whether the request can change anything:
+A lost reply looks the same to a host as a lost request. [`libdrivelink`](/drivelink_v2/handbook/host/libdrivelink/) waits 1.5 s by default. What it does then depends on whether the request can change anything:
 
 ```mermaid
 sequenceDiagram
@@ -88,7 +88,7 @@ sequenceDiagram
 - **A read** is repeated, up to two times.
 - **A change** is never repeated on its own. The device may have carried it out already, and doing it twice could be wrong: a second reboot during a firmware trial would undo the update. The library reports the request as *outcome unknown*, and the caller finds out by reading the state.
 
-The number of an unanswered request isn't used again on this connection. If its reply turns up late after all, it can't be mistaken for the answer to a newer request.
+The number of an unanswered request isn't used again on this connection, or only after a long pause if the program allows that. If its reply turns up late after all, it can't be mistaken for the answer to a newer request.
 
 ### Requests that restart the device
 
@@ -128,3 +128,4 @@ The waiting time and the number of repeats are options of `libdrivelink`.
 - [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
 - [Shutdown and restart](/drivelink_v2/handbook/firmware/shutdown-and-reboot/)
 - [How a command travels](/drivelink_v2/handbook/overview/command-path/)
+- [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/)

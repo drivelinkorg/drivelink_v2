@@ -46,10 +46,10 @@ An arrow points from a part to what it is built on. The virtual device sits in t
 | `firmware/targets/` | One folder per device: start-up, memory layout and build settings |
 | `aux_controller/` | The aux controller's firmware, with its own `targets/` |
 | `protocol/` | The frame format, the messages and, in `protocol/defs/`, the definitions of every module type |
-| `hwcaps/` | The pins and peripherals of each supported chip and board |
+| `hwcaps/` | The [pins and peripherals](/drivelink_v2/handbook/platforms/pins/) of each supported chip and board |
 | `host/` | `libdrivelink`, the programs that use it and the virtual device, one folder each |
 | `fixture/` | Firmware for the RP2350 board that tests devices on the bench. It shares no code with the device |
-| `vendor/` | Code from other projects, copied unchanged |
+| `vendor/` | [Code from other projects](/drivelink_v2/handbook/platforms/vendor-libraries/), copied unchanged |
 
 ## Around the code
 

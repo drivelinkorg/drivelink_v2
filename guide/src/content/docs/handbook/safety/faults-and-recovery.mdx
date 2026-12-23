@@ -112,7 +112,7 @@ Three of them deserve a closer look.
 
 **A failed encoder also stops the controller's output.** The module reports "not a number" as position and speed, and the controller answers that with zero duty in the same run. The disarm follows from the diagnostic code.
 
-**A lost aux link leaves two codes behind.** `LinkLost` ends when the device has disarmed, so the fault can be acknowledged soon. `LinkDown` stays active until the link runs again, and it blocks ARM until then. What the [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) does with its own outputs is its own watchdog's decision.
+**A lost [aux link](/drivelink_v2/handbook/communication/aux-link/) leaves two codes behind.** `LinkLost` ends when the device has disarmed, so the fault can be acknowledged soon. `LinkDown` stays active until the link runs again, and it blocks ARM until then. What the [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) does with its own outputs is its own watchdog's decision.
 
 ## After a reset
 

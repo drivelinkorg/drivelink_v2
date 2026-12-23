@@ -59,7 +59,7 @@ The core estimates the memory of the whole pending layout after each edit. It co
 
 The result must stay below the memory that was free just before the core was built, minus a reserve of 24 KB. If it doesn't, the edit is refused with the reason `NotEnoughMemory`. An edit that needs no more than before is always accepted, so you can work your way out of a layout that is too large.
 
-The estimate is careful: it counts more than the device will use. It is made only for edits, never at boot. A saved layout is always tried, and if it does crash the device, [safe mode](/drivelink_v2/handbook/firmware/startup/) is the way back.
+The estimate is careful: it counts more than the device will use. It is made only for edits, never at boot. A saved layout is always tried, and if it does crash the device, [safe mode](/drivelink_v2/handbook/safety/safe-mode/) is the way back.
 
 ### Stacks
 
@@ -74,41 +74,17 @@ A host can also ask for the smallest amount of stack that each task has ever had
 
 ## The ESP32-S3
 
-The images use the first 4 MB of flash, whatever the module has:
-
-| Area of flash | Size | Holds |
-| --- | --- | --- |
-| `nvs` | 24 KB | The saved configuration |
-| `otadata` | 8 KB | Which firmware to start |
-| `phy_init` | 4 KB | Not used by DriveLink's own code |
-| `ota_0`, `ota_1` | 1984 KB each | Two places for a firmware |
+The flash holds two places for a firmware and the saved configuration. [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/#flash-of-the-esp32-s3) shows where each part sits.
 
 Many modules also have external memory, called **PSRAM**. It is large but slower, and changing a shared mark in one step doesn't work there. The firmware therefore never puts ordinary data in it. PSRAM holds two things only: the capture and, in two of the three images, the running code.
 
-| Image | PSRAM | Code runs from | A flash write |
-| --- | --- | --- | --- |
-| `esp32s3` | eight data lines, optional | flash | can stop the code for a moment |
-| `esp32s3-r8-xip` | eight data lines, required | PSRAM | doesn't stop the code |
-| `esp32s3-r2-xip` | four data lines, required | PSRAM | doesn't stop the code |
-
-An image that needs PSRAM stops at boot if it doesn't find any.
+Where the code runs from decides what a write to the flash does. With the general image it runs from flash, and a write can stop it for a moment. With the two images that run from PSRAM it goes on. [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/#why-the-esp32-s3-has-three-images) compares the three.
 
 ## The STM32H723
 
-The chip has several separate memories, and each has a job:
+The chip has several separate memories, and each has a job. Everything the firmware requests at run time, such as stacks and modules, comes from one block of 240 KB. The capture has 64 KB of its own beside it. Fixed data, buffers for the hardware and the crash record are in other blocks. [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/#memory-of-the-stm32h723) shows all of them.
 
-| Memory | Size | Holds |
-| --- | --- | --- |
-| Internal flash, first sector | 128 KB | The loader, which must stay below 96 KB |
-| Internal flash, the rest | 896 KB | The firmware |
-| DTCM, the fastest memory | 128 KB | Fixed data and an 8 KB stack for interrupts |
-| AXI SRAM | 320 KB | 240 KB for everything requested at run time, such as stacks and modules, and 64 KB for the capture |
-| D2 SRAM | 32 KB | Buffers that hardware reads and writes by itself |
-| SRAM4 | 16 KB | 4 KB that survive a reset: the crash record and the crash counter |
-
-The board adds a separate flash chip of 8 MB. It holds the saved configuration (1 MB), a new firmware waiting to be installed (1 MB), the previous firmware (1 MB) and the update journal (64 KB). [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) explains the last three.
-
-A save writes only to this separate chip. The code runs from internal flash and isn't stopped by it.
+The board adds a separate flash chip, which holds the saved configuration and what an [update](/drivelink_v2/handbook/firmware/firmware-updates/) needs. A save writes only to this chip. The code runs from internal flash and isn't stopped by it.
 
 ## Configuration
 

@@ -39,12 +39,12 @@ The device checks in the order of this table and answers with the first reason i
 | `DisarmRaced` | An emergency stop was running, or something disarmed during the check. While the device isn't armed the monitor repeats its stop every 10 ms, so this can also happen by chance. | Check why the device disarmed last, then send ARM again |
 | `NotAtBoot` | The core isn't running yet, or is shutting down | Wait for the start to finish |
 | `SafeMode` | The device is in [safe mode](/drivelink_v2/handbook/safety/safe-mode/) | Repair the cause, then EXIT_SAFE_MODE |
-| `LayoutInvalid` | An entry of the saved layout failed the check at boot | Correct the entry, SAVE, reboot |
-| `LinkTrialActive` | A changed host link is on trial | LINK_CONFIRM, or wait until the trial ends |
+| `LayoutInvalid` | An entry of the saved layout failed the [check at boot](/drivelink_v2/handbook/configuration/validation/) | Correct the entry, SAVE, reboot |
+| `LinkTrialActive` | A changed host link is on [trial](/drivelink_v2/handbook/configuration/link-trial/) | LINK_CONFIRM, or wait until the trial ends |
 | `RebootPending` | A change waits for a reboot | Reboot |
 | `OtaPendingConfirm` | The running firmware isn't confirmed | CONFIRM, or a reset, which returns to the previous firmware |
 | `OtaActive` | A firmware update has begun, is ready, or failed | ABORT, or REBOOT to install a ready image |
-| `AuxUpdateActive` | An aux controller is being updated | Let it finish |
+| `AuxUpdateActive` | An aux controller is [being updated](/drivelink_v2/handbook/communication/aux-updates/) | Let it finish |
 | `StartFailed` | A module or loop isn't running | See [A module is missing](#a-module-is-missing) |
 | `BlocksArm` | A code that disarms or blocks arming is active | See the active codes and [their list](/drivelink_v2/handbook/safety/diagnostics/#codes-that-stop-the-device) |
 | `NoCommandGroup` | No command group is configured | Configure one. An empty group is enough. |
@@ -93,7 +93,7 @@ Send DISARM again. In a program, wait for the answer to ARM before you rely on a
 
 ## It keeps moving although the program hangs
 
-The watchdog feeds on any valid command frame, also an empty one. If the communication thread of a program lives on and sends keepalives, the device keeps the last values. This is how the design works, and the device can't tell the difference. A program that must stop in this case has to send its commands without automatic keepalives.
+The watchdog feeds on any valid command frame, also an empty one. If the communication thread of a program lives on and sends keepalives, the device keeps the last values. This is how the design works, and the device can't tell the difference. A program that must stop in this case has to [send its commands](/drivelink_v2/handbook/host/libdrivelink/#commands) without automatic keepalives.
 
 ## A module is missing
 

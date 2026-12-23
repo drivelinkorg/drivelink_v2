@@ -13,7 +13,7 @@ sources:
 
 import SystemContextDiagram from '../../../../components/diagrams/SystemContextDiagram.astro';
 
-DriveLink is a motion stack for robots: firmware that runs motor control on a microcontroller, and programs on a computer that set it up, command it and watch it. The microcontroller board is called the [device](/drivelink_v2/handbook/glossary/#overview), and everything that talks to it is the host. The device describes itself, so the host programs can work with parts they have never seen before.
+DriveLink is a motion stack for robots: firmware that runs motor control on a microcontroller, and programs on a computer that set it up, command it and watch it. The microcontroller board is called the [device](/drivelink_v2/handbook/glossary/#overview), and everything that talks to it is the host. The device [describes itself](/drivelink_v2/handbook/communication/self-description/), so the host programs can work with parts they have never seen before.
 
 <SystemContextDiagram />
 
@@ -21,19 +21,19 @@ DriveLink is a motion stack for robots: firmware that runs motor control on a mi
 
 The device is an ESP32-S3 or an STM32H723. It reads encoders and IMUs, runs the control loops and drives motors and servos. All of that happens on the device itself: a host sends targets, such as a wheel speed, and never takes part in a loop.
 
-What a device does is set by its **layout**: a list of modules, each running in one loop. A module is one motor output, one encoder, one controller and so on. You change the layout from the host and save it on the device, without building firmware. After a restart the device builds itself again from the saved layout.
+What a device does is set by its **layout**: a list of [modules](/drivelink_v2/handbook/firmware/modules-and-loops/), each running in one loop. A module is one motor output, one encoder, one controller and so on. You change the layout from the host and save it on the device, without building firmware. After a restart the device builds itself again from the saved layout.
 
-The device also decides when it is safe to move. Motor outputs stay off until a host arms the device, and the device switches them off by itself when commands stop arriving, a loop stalls or a part reports a serious fault. A servo can be set to hold a park position in those cases instead.
+The device also decides [when it is safe to move](/drivelink_v2/handbook/safety/safety-model/). Motor outputs stay off until a host arms the device, and the device switches them off by itself when commands stop arriving, a loop stalls or a part reports a serious fault. A servo can be set to hold a park position in those cases instead.
 
 ## The host
 
 | Part | What it is for |
 | --- | --- |
-| Desktop app | Setting up a device, watching it live, tuning and updating it, with a window to click in |
-| CLI (`drivelink-cli`) | Device operations from a terminal or a script |
-| Agent (`drivelink-agent`) | A Linux service that owns the serial link of one or more devices and shares it over the network |
-| ROS 2 hardware plugin | Makes a device's modules available to ROS 2 controllers as joints and sensors |
-| Virtual device (`drivelink-vdev`) | The real firmware core with simulated hardware, running as a program on a PC |
+| [Desktop app](/drivelink_v2/handbook/host/desktop-app/) | Setting up a device, watching it live, tuning and updating it, with a window to click in |
+| [CLI](/drivelink_v2/handbook/host/cli/) (`drivelink-cli`) | Device operations from a terminal or a script |
+| [Agent](/drivelink_v2/handbook/host/agent-and-leases/) (`drivelink-agent`) | A Linux service that owns the serial link of one or more devices and shares it over the network |
+| [ROS 2 hardware plugin](/drivelink_v2/handbook/host/ros2/) | Makes a device's modules available to ROS 2 controllers as joints and sensors |
+| [Virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/) (`drivelink-vdev`) | The real firmware core with simulated hardware, running as a program on a PC |
 
 All of them use one C++ library, `libdrivelink`, so they treat a device in the same way.
 
@@ -49,7 +49,7 @@ All of them use one C++ library, `libdrivelink`, so they treat a device in the s
 
 ## More outputs with an aux controller
 
-A device has a limited number of pins and peripherals. A second microcontroller, the **aux controller**, can add motors, servos and encoders. It is an ESP32-S3 or an STM32F411, connected to the device by SPI or I2C.
+A device has a limited number of pins and peripherals. A second microcontroller, the **[aux controller](/drivelink_v2/handbook/platforms/aux-controller/)**, can add motors, servos and encoders. It is an ESP32-S3 or an STM32F411, connected to the device by SPI or I2C.
 
 The host never talks to an aux controller itself. It sees more modules on the device, and the device passes the commands on.
 

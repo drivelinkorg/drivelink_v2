@@ -80,7 +80,7 @@ What a board keeps in flash, the virtual device keeps in a folder:
 
 A file is written under a temporary name first and then swapped in, so a killed process leaves either the old or the new content. Only one process can use a folder at a time.
 
-Ending the process abruptly counts as a crash, as a watchdog reset does on a board. After three in a row the next start is in safe mode.
+Ending the process abruptly counts as a crash, as a watchdog reset does on a board. After three in a row the next start is in [safe mode](/drivelink_v2/handbook/safety/safe-mode/).
 
 ### Firmware updates
 
@@ -123,4 +123,6 @@ On the virtual serial port, the rate must match the saved one, as on a real wire
 
 - [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
 - [Platform comparison](/drivelink_v2/handbook/platforms/comparison/)
+- [Using the virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/)
+- [Command-line options](/drivelink_v2/handbook/configuration/command-line-options/)
 - In the Guide: [Virtual device (drivelink-vdev)](/drivelink_v2/reference/vdev/), with every option and test control

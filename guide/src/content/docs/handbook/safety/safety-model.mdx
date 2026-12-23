@@ -108,7 +108,7 @@ What "stop" means depends on the module:
 | --- | --- |
 | Motor (`actuator.pwm_dir`) | The PWM pin is forced low in the timer hardware, and the duty is held at zero behind a gate. The direction pin stays as it is. |
 | Servo (`actuator.servo_pwm`) | Follows `disarm_mode`: no pulses, or pulses that hold the park position. A driver fault or an invalid setting always means no pulses. |
-| Motor on an aux controller | The module sets a stop bit in the next message to the aux controller. |
+| Motor on an aux controller | The module sets a stop bit in the [next message](/drivelink_v2/handbook/communication/aux-link/) to the aux controller. |
 
 A motor output is forced low from the moment the module creates it, and only an accepted ARM releases it: zero duty first, then the force, then the gate.
 

@@ -106,7 +106,7 @@ After a refusal the device waits 1 s and starts the session again.
 
 ### The aux controller's own watchdog
 
-The device's [monitor](/drivelink_v2/handbook/firmware/execution-model/) can't switch off a pin on another controller if the wire between them is cut. The aux controller therefore has a watchdog of its own. If no valid command arrives within the agreed time, it stops on its own:
+The device's [monitor](/drivelink_v2/handbook/safety/safety-model/#the-monitor) can't switch off a pin on another controller if the wire between them is cut. The aux controller therefore has a watchdog of its own. If no valid command arrives within the agreed time, it stops on its own:
 
 - **Motors** are switched off. They stay off, even if commands arrive again, until the device has been armed anew.
 - **Servos** go to the pulse that was agreed for this case, or get no pulses at all. They follow new commands as soon as those arrive.

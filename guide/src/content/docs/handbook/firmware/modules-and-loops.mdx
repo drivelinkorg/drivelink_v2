@@ -106,7 +106,7 @@ After boot every instance has one of these states:
 | Invalid | The layout entry breaks a rule, for example it uses a pin that is taken |
 | Dependency missing | The entry is fine, but its loop or a module it refers to isn't running |
 | Failed | The module started and reported an error |
-| Offline | The device is in safe mode, which creates no modules |
+| Offline | The device is in [safe mode](/drivelink_v2/handbook/safety/safe-mode/), which creates no modules |
 
 One bad entry doesn't stop the rest. The other modules run, and you can still read and change the settings of the bad one. The device can't be armed until every instance runs.
 

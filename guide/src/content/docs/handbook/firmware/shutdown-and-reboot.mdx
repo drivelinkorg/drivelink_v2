@@ -56,7 +56,7 @@ Settings you changed but didn't save are lost, as with any restart. The core doe
 
 ## A restart the device decides on
 
-There is one: a link trial that ends without a confirmation. After you save new link settings and restart, the device uses them on trial and waits for a host to confirm them. Without a confirmation it disarms, reports `core.LinkReverted`, waits 0.5 s so that the report can leave, and restarts with the old link.
+There is one: a [link trial](/drivelink_v2/handbook/configuration/link-trial/) that ends without a confirmation. After you save new link settings and restart, the device uses them on trial and waits for a host to confirm them. Without a confirmation it disarms, reports `core.LinkReverted`, waits 0.5 s so that the report can leave, and restarts with the old link.
 
 A trial of a new speed lasts 30 s, and one of new pins or another kind of link lasts 120 s. The start-up task keeps its own, slightly longer timer. It restarts the device even if the core that should have ended the trial never started.
 
@@ -72,7 +72,7 @@ The reset button restarts either board at any moment. On the STM32H723, holding 
 | A loop or task hangs and the hardware watchdog acts | On the STM32H723, the name of the stuck task. On the ESP32-S3, a crash record as above. |
 | Power is cut | Nothing. The device starts with the last saved configuration. |
 
-The record is kept in memory that survives a reset but not a power cut. After the restart a host can read it. Each of these restarts except a power cut also counts towards [safe mode](/drivelink_v2/handbook/firmware/startup/).
+The record is kept in memory that survives a reset but not a power cut. After the restart a host can read it. Each of these restarts except a power cut also counts towards [safe mode](/drivelink_v2/handbook/safety/safe-mode/).
 
 ## Losing the host doesn't restart anything
 

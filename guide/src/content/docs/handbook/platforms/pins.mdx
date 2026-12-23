@@ -94,7 +94,7 @@ The device runs this check when [a layout is changed](/drivelink_v2/handbook/fir
 
 ### Automatic choice on the host
 
-A configuration file on the host can say `auto` for a pin or a unit. The host then searches for values that pass the same check and writes them into the layout it sends. It takes the pins with the fewest other abilities first, so the more useful ones stay free for later. Board-used pins come after the free ones, and the pins of an open PSRAM group come last.
+A [configuration file](/drivelink_v2/handbook/host/cli/#choosing-free-pins) on the host can say `auto` for a pin or a unit. The host then searches for values that pass the same check and writes them into the layout it sends. It takes the pins with the fewest other abilities first, so the more useful ones stay free for later. Board-used pins come after the free ones, and the pins of an open PSRAM group come last.
 
 ## Configuration
 
@@ -143,3 +143,4 @@ The virtual device takes on either board's description, so it refuses the same l
 
 - [Platform comparison](/drivelink_v2/handbook/platforms/comparison/)
 - [Settings reference](/drivelink_v2/handbook/configuration/settings/)
+- [How a configuration is checked](/drivelink_v2/handbook/configuration/validation/)

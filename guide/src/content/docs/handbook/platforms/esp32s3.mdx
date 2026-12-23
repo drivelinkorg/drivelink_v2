@@ -42,7 +42,7 @@ The two loops are the board's factory layout. You can change them, and you choos
 
 ### Host link
 
-The host link is UART 0 on GPIO43 and GPIO44, the pins the development board connects to its USB-to-serial converter. The rate and the pins are saved settings. A change runs as a trial first, so a wrong value doesn't cut the device off for good.
+The host link is UART 0 on GPIO43 and GPIO44, the pins the development board connects to its USB-to-serial converter. The rate and the pins are saved settings. A change runs as a [trial](/drivelink_v2/handbook/configuration/link-trial/) first, so a wrong value doesn't cut the device off for good.
 
 The console output and the logs of ESP-IDF are switched off in every image. They would mix with the protocol on the same wires. The firmware reports everything through its own diagnostic records instead.
 
@@ -84,7 +84,7 @@ A flash write normally stops both cores for a while, because the program itself 
 
 Every real-time loop registers with the chip's task watchdog and reports to it after each pass. A loop that hangs makes the watchdog reset the chip.
 
-After a crash, a small routine stores the place, the cause, the core, the task's name and the build's identity in memory that survives a reset. The next start reads that record, checks it and reports it to the host. The same memory holds the count of crashes, which leads to safe mode when it gets too high. Both are lost when power is removed.
+After a crash, a small routine stores the place, the cause, the core, the task's name and the build's identity in memory that survives a reset. The next start reads that record, checks it and reports it to the host. The same memory holds the count of crashes, which leads to [safe mode](/drivelink_v2/handbook/safety/safe-mode/) when it gets too high. Both are lost when power is removed.
 
 ## Configuration
 
@@ -103,7 +103,7 @@ Most of what you set is part of the modules or the device. A few choices are fix
 | A loop hangs or the firmware crashes | Resets, and reports the crash at the next start. |
 | A PWM frequency is set that the timer can't make exactly | Rounds the period to a whole number of timer steps. |
 
-The firmware doesn't report how much of its task memory is free on this chip.
+The firmware doesn't report how much of its heap, the memory it requests at run time, is free on this chip. It does report the free stack of each task.
 
 ## Platform differences
 
