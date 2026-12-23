@@ -20,6 +20,8 @@ sources:
   - hwcaps/README.md
   - firmware/targets/stm32h723/README.md
   - firmware/targets/esp32s3/README.md
+  - docs/development.md
+  - docs/bench.md
   - firmware/components/CLAUDE.md
 ---
 
@@ -198,3 +200,21 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Session**: one open connection of `libdrivelink` to a device. It ends with the connection.
 
 **Snapshot**: a complete copy of what `libdrivelink` knows about a device at one moment. It never changes. News makes a new one.
+
+## Testing and delivery
+
+**Baseline**: the list of known code copies. The duplication gate compares each change with it.
+
+**Check**: one named test or build that can pass or fail, such as `native`. CI selects checks by the files a change touches.
+
+**Deferred**: the result of a hardware test that couldn't run because the bench lacks something. The report says what.
+
+**Fixture**: the separate board that measures the outputs of a board under test and sends it encoder signals.
+
+**HIL** ("hardware in the loop"): automatic tests of real firmware on a real board.
+
+**Inventory**: the file in which a bench describes itself: its boards, its wires and its unconnected pins.
+
+**Native test**: a test of firmware code that runs on a computer, with fakes in place of the hardware.
+
+**Recovery record**: the note a bench run keeps until the board is restored. While it exists, no other run starts.
