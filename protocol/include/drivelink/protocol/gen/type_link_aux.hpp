@@ -26,6 +26,12 @@ inline constexpr uint16_t kNrst = 0x0003;
 inline constexpr uint16_t kNrstDrive = 0x0005;
 /// param timeout_ms: The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed.
 inline constexpr uint16_t kTimeoutMs = 0x0004;
+/// param miso.drive: Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.
+inline constexpr uint16_t kMisoDrive = 0x0006;
+/// param sda.drive: Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.
+inline constexpr uint16_t kSdaDrive = 0x0007;
+/// param scl.drive: Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.
+inline constexpr uint16_t kSclDrive = 0x0008;
 /// signal state: The link state: down (no session), hello, configuring (CONFIGURE and START), cyclic (running), held in reset, updating.
 inline constexpr uint16_t kState = 0x0100;
 /// signal good_cycles: Good cyclic replies since boot.
@@ -65,6 +71,27 @@ inline constexpr std::array<EnumValue, 5> kValues0005{{
     {"high", 3},
     {"very_high", 4},
 }};
+inline constexpr std::array<EnumValue, 5> kValues0006{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues0007{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues0008{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
 inline constexpr std::array<EnumValue, 6> kValues0100{{
     {"down", 0},
     {"hello", 1},
@@ -93,7 +120,7 @@ inline constexpr std::array<PinNeed, 1> kPinNeeds{{
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 20> kItems{{
+inline constexpr std::array<ItemDesc, 23> kItems{{
     ItemDesc{
         .id = 0x0001,
         .kind = ItemKind::Param,
@@ -188,6 +215,66 @@ inline constexpr std::array<ItemDesc, 20> kItems{{
         .has_min = true,
         .has_max = true,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0006,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "miso.drive",
+        .unit = "",
+        .description = "Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0006,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0007,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "sda.drive",
+        .unit = "",
+        .description = "Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0007,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0008,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "scl.drive",
+        .unit = "",
+        .description = "Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0008,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},

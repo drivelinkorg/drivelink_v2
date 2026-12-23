@@ -180,43 +180,43 @@ inline constexpr Code kConfigInvalid{49, Source::ActuatorServoPwm, 0x0003, Sever
 namespace actuator_aux_pwm_dir {
 /// The instance failed to start. Reported in place of core.InstanceStartFailed. A missing or refusing aux never fails start (ConfigRejected, and the node's LinkDown).
 /// arg0: stage (1 a pin left unset, 2 node unwired or not a link.aux node, 3 the node refused the channel - 16 already; core 0x100..0x103 retain their meaning). arg1: unused.
-inline constexpr Code kInitFailed{85, Source::ActuatorAuxPwmDir, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{86, Source::ActuatorAuxPwmDir, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The aux reports a fault on the motor channel; the output is forced low. Active until a tick without the fault bit; ACK_FAULT is still required.
-inline constexpr Code kDriverFault{86, Source::ActuatorAuxPwmDir, 0x0002, Severity::Error, CodeKind::Latched, true, "DriverFault", false, true};
+inline constexpr Code kDriverFault{87, Source::ActuatorAuxPwmDir, 0x0002, Severity::Error, CodeKind::Latched, true, "DriverFault", false, true};
 /// The aux refused the channel at CONFIGURE (a pin it lacks, one without the needed peripheral, a pin conflict, a frequency its timer can't share). The node's ConfigRejectReason record and last_refusal signal give the reason. Clears when a CONFIGURE accepts it.
-inline constexpr Code kConfigRejected{87, Source::ActuatorAuxPwmDir, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
+inline constexpr Code kConfigRejected{88, Source::ActuatorAuxPwmDir, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
 } // namespace actuator_aux_pwm_dir
 
 namespace feedback_aux_quadrature {
 /// The instance failed to start. Reported in place of core.InstanceStartFailed. A missing or refusing aux never fails start (ConfigRejected, and the node's LinkDown).
 /// arg0: stage (1 a pin left unset, 2 node unwired or not a link.aux node, 3 the node refused the channel - 16 already; core 0x100..0x103 retain their meaning). arg1: unused.
-inline constexpr Code kInitFailed{88, Source::FeedbackAuxQuadrature, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{89, Source::FeedbackAuxQuadrature, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The aux reports a fault on the encoder channel; position and velocity are NaN until a reply without it. Recovery clears active; ACK_FAULT is still required.
-inline constexpr Code kReadFailed{89, Source::FeedbackAuxQuadrature, 0x0002, Severity::Error, CodeKind::Latched, true, "ReadFailed", false, true};
+inline constexpr Code kReadFailed{90, Source::FeedbackAuxQuadrature, 0x0002, Severity::Error, CodeKind::Latched, true, "ReadFailed", false, true};
 /// The aux refused the channel at CONFIGURE (a pin it lacks, one without a counter, a pin conflict). The node's ConfigRejectReason record and last_refusal signal give the reason. Clears when a CONFIGURE accepts it.
-inline constexpr Code kConfigRejected{90, Source::FeedbackAuxQuadrature, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
+inline constexpr Code kConfigRejected{91, Source::FeedbackAuxQuadrature, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
 } // namespace feedback_aux_quadrature
 
 namespace actuator_aux_servo_pwm {
 /// The instance failed to start. Reported in place of core.InstanceStartFailed. A missing or refusing aux never fails start (ConfigRejected, and the node's LinkDown).
 /// arg0: stage (1 pwm_pin unset, 2 node unwired or not a link.aux node, 3 the node refused the channel - 16 already; core 0x100..0x103 retain their meaning). arg1: unused.
-inline constexpr Code kInitFailed{91, Source::ActuatorAuxServoPwm, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{92, Source::ActuatorAuxServoPwm, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The aux reports a fault on the servo channel; output is stopped. Clears on the next tick without the fault bit whose stop succeeded; ACK_FAULT is still required.
-inline constexpr Code kDriverFault{92, Source::ActuatorAuxServoPwm, 0x0002, Severity::Error, CodeKind::Latched, true, "DriverFault", false, true};
+inline constexpr Code kDriverFault{93, Source::ActuatorAuxServoPwm, 0x0002, Severity::Error, CodeKind::Latched, true, "DriverFault", false, true};
 /// Cross-parameter calibration/limit check failed; output is stopped (even in hold_park) and ARM is blocked until parameters are corrected. Clears automatically when valid.
-inline constexpr Code kConfigInvalid{93, Source::ActuatorAuxServoPwm, 0x0003, Severity::Warning, CodeKind::Latched, true, "ConfigInvalid", true, false};
+inline constexpr Code kConfigInvalid{94, Source::ActuatorAuxServoPwm, 0x0003, Severity::Warning, CodeKind::Latched, true, "ConfigInvalid", true, false};
 /// The aux refused the channel at CONFIGURE (a pin it lacks, one without a pulse output, a pin conflict, a frequency its timers can't share). The node's ConfigRejectReason record and last_refusal signal give the reason. Clears when a CONFIGURE accepts it.
-inline constexpr Code kConfigRejected{94, Source::ActuatorAuxServoPwm, 0x0004, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
+inline constexpr Code kConfigRejected{95, Source::ActuatorAuxServoPwm, 0x0004, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
 } // namespace actuator_aux_servo_pwm
 
 namespace controller_aux_cascade_pid {
 /// The closed-loop aux controller failed to start.
 /// arg0: stage (1 a pin left unset, 2 node unwired or not a link.aux node, 3 the node refused the channel; core 0x100..0x103 retain their meaning). arg1: unused.
-inline constexpr Code kInitFailed{95, Source::ControllerAuxCascadePid, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{96, Source::ControllerAuxCascadePid, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The aux reports a hardware fault on the closed-loop channel. Clears on recovery; ACK_FAULT is still required.
-inline constexpr Code kDriverFault{96, Source::ControllerAuxCascadePid, 0x0002, Severity::Error, CodeKind::Latched, true, "DriverFault", false, true};
+inline constexpr Code kDriverFault{97, Source::ControllerAuxCascadePid, 0x0002, Severity::Error, CodeKind::Latched, true, "DriverFault", false, true};
 /// The aux refused the closed-loop channel at CONFIGURE. The node reports the reason. Clears when a CONFIGURE accepts it.
-inline constexpr Code kConfigRejected{97, Source::ControllerAuxCascadePid, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
+inline constexpr Code kConfigRejected{98, Source::ControllerAuxCascadePid, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
 } // namespace controller_aux_cascade_pid
 
 namespace imu_i2c {
@@ -239,48 +239,48 @@ inline constexpr Code kStalled{46, Source::ImuI2c, 0x0006, Severity::Warning, Co
 namespace bus_spi {
 /// The SPI master failed to start. esp_err gives the driver error.
 /// arg0: stage (1 pins, 2 SPI controller, 3 CS slot, 4 BOOT0, 5 a pin's drive; core 0x100..0x103 retain their meaning). arg1: CS slot for stage 3, otherwise unused.
-inline constexpr Code kInitFailed{68, Source::BusSpi, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{69, Source::BusSpi, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Estimated exchanges exceed half the loop time remaining after module ticks.
-inline constexpr Code kBusOverloaded{69, Source::BusSpi, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};
+inline constexpr Code kBusOverloaded{70, Source::BusSpi, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};
 /// The SPI driver returned an unexpected error. Clears after a completed transfer.
-inline constexpr Code kBusFault{70, Source::BusSpi, 0x0003, Severity::Error, CodeKind::Latched, true, "BusFault", true, false};
+inline constexpr Code kBusFault{71, Source::BusSpi, 0x0003, Severity::Error, CodeKind::Latched, true, "BusFault", true, false};
 /// An SPI queue or fetch returned an unexpected error.
-inline constexpr Code kDriverErrors{71, Source::BusSpi, 0x0004, Severity::Warning, CodeKind::Counter, false, "DriverErrors", false, false};
+inline constexpr Code kDriverErrors{72, Source::BusSpi, 0x0004, Severity::Warning, CodeKind::Counter, false, "DriverErrors", false, false};
 /// STM32 SPI DMA transfer errors or an RX stream still undrained at end of transfer.
-inline constexpr Code kDmaErrors{72, Source::BusSpi, 0x0005, Severity::Warning, CodeKind::Counter, false, "DmaErrors", false, false};
+inline constexpr Code kDmaErrors{73, Source::BusSpi, 0x0005, Severity::Warning, CodeKind::Counter, false, "DmaErrors", false, false};
 } // namespace bus_spi
 
 namespace bus_i2c {
 /// The I2C master failed to start. esp_err gives the driver error.
 /// arg0: stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address, 6 a pin's drive; core 0x100..0x103 retain their meaning). arg1: port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused.
-inline constexpr Code kInitFailed{73, Source::BusI2c, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{74, Source::BusI2c, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Estimated exchanges exceed half the loop time remaining after module ticks.
-inline constexpr Code kBusOverloaded{74, Source::BusI2c, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};
+inline constexpr Code kBusOverloaded{75, Source::BusI2c, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};
 /// The I2C lines remain stuck or the controller could not be recovered.
-inline constexpr Code kBusFault{75, Source::BusI2c, 0x0003, Severity::Error, CodeKind::Latched, true, "BusFault", true, false};
+inline constexpr Code kBusFault{76, Source::BusI2c, 0x0003, Severity::Error, CodeKind::Latched, true, "BusFault", true, false};
 /// A bus-clear attempt ran. esp_err gives the result.
 /// arg0: low lines before bus clear (bit 0 SDA, bit 1 SCL). arg1: low lines after bus clear, same mask.
-inline constexpr Code kBusRecovered{76, Source::BusI2c, 0x0004, Severity::Warning, CodeKind::Record, false, "BusRecovered", false, false};
+inline constexpr Code kBusRecovered{77, Source::BusI2c, 0x0004, Severity::Warning, CodeKind::Record, false, "BusRecovered", false, false};
 /// A non-DONE transfer. The synchronous IDF driver groups NACK, timeout and arbitration loss in this status.
-inline constexpr Code kTransferAborted{77, Source::BusI2c, 0x0005, Severity::Warning, CodeKind::Counter, false, "TransferAborted", false, false};
+inline constexpr Code kTransferAborted{78, Source::BusI2c, 0x0005, Severity::Warning, CodeKind::Counter, false, "TransferAborted", false, false};
 /// The I2C driver returned an explicit timeout.
-inline constexpr Code kTimeouts{78, Source::BusI2c, 0x0006, Severity::Warning, CodeKind::Counter, false, "Timeouts", false, false};
+inline constexpr Code kTimeouts{79, Source::BusI2c, 0x0006, Severity::Warning, CodeKind::Counter, false, "Timeouts", false, false};
 /// I2C bus-clear attempts.
-inline constexpr Code kRecoveries{79, Source::BusI2c, 0x0007, Severity::Warning, CodeKind::Counter, false, "Recoveries", false, false};
+inline constexpr Code kRecoveries{80, Source::BusI2c, 0x0007, Severity::Warning, CodeKind::Counter, false, "Recoveries", false, false};
 /// The I2C controller and its attached device handles were recreated successfully.
-inline constexpr Code kBusRecreated{80, Source::BusI2c, 0x0008, Severity::Warning, CodeKind::Counter, false, "BusRecreated", false, false};
+inline constexpr Code kBusRecreated{81, Source::BusI2c, 0x0008, Severity::Warning, CodeKind::Counter, false, "BusRecreated", false, false};
 /// Unexpected I2C driver errors.
-inline constexpr Code kDriverErrors{81, Source::BusI2c, 0x0009, Severity::Warning, CodeKind::Counter, false, "DriverErrors", false, false};
+inline constexpr Code kDriverErrors{82, Source::BusI2c, 0x0009, Severity::Warning, CodeKind::Counter, false, "DriverErrors", false, false};
 /// STM32 I2C master BERR flags cleared while a transfer continued (ES0491 §2.18.2).
-inline constexpr Code kBusErrors{82, Source::BusI2c, 0x000A, Severity::Warning, CodeKind::Counter, false, "BusErrors", false, false};
+inline constexpr Code kBusErrors{83, Source::BusI2c, 0x000A, Severity::Warning, CodeKind::Counter, false, "BusErrors", false, false};
 /// STM32 I2C peripheral resets through PE after arbitration loss or timeout.
-inline constexpr Code kUnitResets{83, Source::BusI2c, 0x000B, Severity::Warning, CodeKind::Counter, false, "UnitResets", false, false};
+inline constexpr Code kUnitResets{84, Source::BusI2c, 0x000B, Severity::Warning, CodeKind::Counter, false, "UnitResets", false, false};
 } // namespace bus_i2c
 
 namespace bus_sim {
 /// The simulated bus failed to start. Reported in place of core.InstanceStartFailed.
 /// arg0: stage (core 0x100..0x103 only: the bus itself has no failing stage). arg1: unused.
-inline constexpr Code kInitFailed{84, Source::BusSim, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+inline constexpr Code kInitFailed{85, Source::BusSim, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 } // namespace bus_sim
 
 namespace link_aux {
@@ -324,6 +324,8 @@ inline constexpr Code kAuxInBootloader{66, Source::LinkAux, 0x0011, Severity::Er
 /// Why the aux holds in its bootloader, each time AuxInBootloader is raised or the reason changes. At most one per second; more are counted in RecordsDropped.
 /// arg0: the hold reason, as UPDATE_STATUS reports it: 1 requested (ENTER_BOOTLOADER), 3 no record, 4 bad image, 5 interrupted update. arg1: unused.
 inline constexpr Code kBootloaderHold{67, Source::LinkAux, 0x0012, Severity::Warning, CodeKind::Record, false, "BootloaderHold", false, false};
+/// The aux did not take the drive settings: its firmware lacks PIN_DRIVE, it refused the list, or its chip or pin lacks a chosen level of miso, sda or scl. The pins left out run at their default levels, and the link works. Clears when the aux accepts every setting.
+inline constexpr Code kDriveNotApplied{68, Source::LinkAux, 0x0013, Severity::Warning, CodeKind::Latched, true, "DriveNotApplied", false, false};
 } // namespace link_aux
 
 namespace actuator_mock {
@@ -350,7 +352,7 @@ inline constexpr Code kInitFailed{25, Source::ImuMock, 0x0001, Severity::Error, 
 
 } // namespace codes
 
-inline constexpr size_t kSlotCount = 98;
+inline constexpr size_t kSlotCount = 99;
 
 /// Every live code, indexed by slot.
 inline constexpr std::array<Code, kSlotCount> kCodeTable = {{
@@ -422,6 +424,7 @@ inline constexpr std::array<Code, kSlotCount> kCodeTable = {{
     codes::link_aux::kBoardMismatch,
     codes::link_aux::kAuxInBootloader,
     codes::link_aux::kBootloaderHold,
+    codes::link_aux::kDriveNotApplied,
     codes::bus_spi::kInitFailed,
     codes::bus_spi::kBusOverloaded,
     codes::bus_spi::kBusFault,
