@@ -401,7 +401,7 @@ void AppRuntime::run() {
     namespace link = drivelink::link;
     namespace os = stm32_core_os;
     constexpr uint64_t kWorkerLimitUs = 1'000'000;
-    // Blank initialization scans 2 MiB and formats two littlefs metadata
+    // Blank initialization scans 1 MiB and formats two littlefs metadata
     // sectors. Allow their worst-case erase times and scheduler delays.
     const auto main_watch = os::watch("h723_main", 5'000'000);
     if (!main_watch || !os::startWatchdog()) {

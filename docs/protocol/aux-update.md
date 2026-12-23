@@ -45,6 +45,7 @@ Repeating the active BEGIN succeeds without effect; another one is refused.
 | the instance has no aux | InvalidArgument/Unsupported |
 | an OTA transaction | Busy/OtaActive (47) |
 | another update is active | Busy/AuxUpdateActive (76) |
+| the core is not running | Busy/NotAtBoot (31) |
 | the image is for another bus or bus clock than the node's | InvalidArgument/AuxUpdateImage (79) |
 
 The image name says the link it is built for: `…_spi`, `…_i2c` (400 kHz) or

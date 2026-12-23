@@ -186,7 +186,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0xF4917724",
+    "descriptorHash": "0x25D44E7D",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -196,7 +196,7 @@
         "name": "core_command",
         "class": "command",
         "direction": "host to ESP",
-        "description": "Core command (family, op). Not used until F3."
+        "description": "Core command (family, op)."
       },
       {
         "value": 2,
@@ -284,7 +284,7 @@
         "name": "core_event",
         "class": "event",
         "direction": "ESP to host",
-        "description": "Core events: capture done, test signal done, layout applied, OTA state, arm state change."
+        "description": "Core events: capture done, test signal done."
       },
       {
         "value": 240,
@@ -903,7 +903,7 @@
         "retired": false,
         "arg0": "stage (1 registry, 2 loop task, 3 retired, 4 boot - Core::boot refused, which is a programming error in main)",
         "arg1": "for stage 1, the index of the rejected module type; for stage 2, the loop id; else unused",
-        "description": "Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out; legacy managers keep running. esp_err gives the loop task error."
+        "description": "Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out. esp_err gives the loop task error."
       },
       {
         "source": "core",
@@ -18911,6 +18911,84 @@
           "cited_by": [
             "docs/protocol/aux-update.md"
           ]
+        },
+        {
+          "id": "aux_controller/D-41",
+          "date": "2026-12-22",
+          "area": "GUI page",
+          "text": "Aux controllers get their own GUI page, shown when the running layout has an aux node. 10b2 puts only the update card there; the new Phase 10b3 adds status, settings and channels. Aux settings are shown on both that page and Layout, which stages the whole layout; only the board choice moves. Built in code only, not in Figma.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-42",
+          "date": "2026-12-22",
+          "area": "GUI update",
+          "text": "An unfinished aux update that the GUI didn't start is offered as Continue (the image with the same SHA-256) or Abort, and blocks ARM, configuration changes and reboots until then. Disconnecting or quitting during the GUI's own update warns, then aborts it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-43",
+          "date": "2026-12-22",
+          "area": "Branch",
+          "text": "10b2 is built on `aux_controller-phase-10b1` before that merges (user request: only 10b1's bench runs remain). 10b1 merges into `main` first, then this PR.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-51",
+          "date": "2026-12-22",
+          "area": "GUI page",
+          "text": "Changes D-41 on when the Aux page shows: also for an aux that is only in the pending layout, because its board must be chosen before the reboot (a declaration ends with one). A staged aux has settings, board and channels, no status and no update. Layout's hint about a missing board opens the page on that node.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-52",
+          "date": "2026-12-22",
+          "area": "GUI rule",
+          "text": "`link.aux` is the one type the GUI's backend knows: `aux_status_model.*` reads its signals by their generated IDs. Chosen over a panel in `gui/modules/link.aux/` and over undecoded signal rows. Other module-specific code stays in `gui/modules/`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/aux_status_model.hpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-53",
+          "date": "2026-12-22",
+          "area": "GUI page",
+          "text": "The Aux page is a list and a detail, as Layout; only the selected aux is live, through the live group Layout uses. Its selection is its own, so a visit neither unloads Layout's custom panel nor takes its param filter.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/connection_aux_page.cpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-54",
+          "date": "2026-12-22",
+          "area": "GUI board",
+          "text": "The board an aux reports in HELLO is offered as \"Use reported board\" when its ID and table hash match a board that fits the bus. It sets the declaration a choice by hand sets; nothing is declared by itself.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/app/LayoutPage.qml"
+          ]
+        },
+        {
+          "id": "aux_controller/D-55",
+          "date": "2026-12-22",
+          "area": "Branch",
+          "text": "10b3 is built on `aux_controller-phase-10b2` before that merges (user request). 10b1 and 10b2 merge into `main` first, then this PR. D-44 to D-50 are Phase 11's, on its own branch.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
@@ -23003,13 +23081,24 @@
         },
         {
           "id": "10b2",
-          "scope": "Aux updates in the GUI",
+          "scope": "Aux updates in the GUI: update card and dialog on a new page ([plan](phase-10b2.md))",
           "depends": [
             "10b1"
           ],
-          "difficulty": "4",
+          "difficulty": "5",
           "importance": "6",
-          "state": "planned",
+          "state": "in progress",
+          "prs": []
+        },
+        {
+          "id": "10b3",
+          "scope": "The GUI's Aux controllers page: status, settings, channels ([plan](phase-10b3.md))",
+          "depends": [
+            "10b2"
+          ],
+          "difficulty": "5",
+          "importance": "5",
+          "state": "in progress",
           "prs": []
         },
         {

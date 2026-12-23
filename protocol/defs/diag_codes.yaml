@@ -15,10 +15,11 @@
 #   - severity: error | warning
 #   - kind: record  (DIAG_ERROR / DIAG_WARN: queued with esp_err and two args)
 #           counter (DIAG_COUNT: an atomic counter, sent as 1 Hz deltas)
+#           latched (DIAG_RAISE / DIAG_CLEAR: a condition with an `active` bit)
 #   - clears: true when the firmware calls DIAG_CLEAR on recovery; the code
-#     then has an `active` bit. Only record codes can clear.
+#     then has an `active` bit. A latched code always clears, a counter never.
 #   - arg0 / arg1: what the args mean ("unused" when not used). Counters
-#     carry no args.
+#     and latched codes carry no args.
 
 sources:
   system: 0x01
@@ -134,7 +135,7 @@ codes:
     clears: false
     arg0: stage (1 registry, 2 loop task, 3 retired, 4 boot - Core::boot refused, which is a programming error in main)
     arg1: for stage 1, the index of the rejected module type; for stage 2, the loop id; else unused
-    description: Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out; legacy managers keep running. esp_err gives the loop task error.
+    description: Core startup failed. Stage 2 leaves the named loop Failed and its modules DependencyMissing; other loops and the config link stay available. Other stages leave the core out. esp_err gives the loop task error.
 
   - source: core
     code: 0x0002

@@ -22,7 +22,7 @@ struct ConfigError : std::runtime_error
 
 struct DeviceConfig
 {
-    std::string alias;               // 1..32 of [a-z0-9_-], starts with a letter, never 12 hex digits
+    std::string alias;               // 1..32 of [a-z0-9_-], starts with a letter, never 2..32 even hex digits
     std::string endpoint;            // serial://<path> or tcp://<numeric-ip>:<port>
     unsigned baud = kBaudAuto;       // serial only; kBaudAuto (0, "auto") or 9600..4000000
 };

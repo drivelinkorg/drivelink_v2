@@ -42,7 +42,7 @@ struct ConnectionConfig
     std::string agent = "tcp://127.0.0.1:47620"; // `agent`: a tcp:// endpoint (host name allowed)
     std::string token;                           // `token`: inline, for tests and vdev; wins over token_file
     std::string token_file = "/etc/drivelink/token"; // `token_file`
-    std::string device;                          // `device`: alias or 12-hex device id; required
+    std::string device;                          // `device`: alias or device id in hex; required
     TakeLease take_lease = TakeLease::Refuse;    // `take_lease`: "refuse" (default) or "preempt"
     double state_rate_hz = 100;                  // `state_rate_hz`: [1, 10000]; the rate the plugin reads at
     // `stale_timeout_ms`: "auto" (default, nullopt), "0" (off) or a positive
