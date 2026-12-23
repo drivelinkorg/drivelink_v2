@@ -86,6 +86,8 @@ auto types = client.types();
 | Submitted mutation times out, disconnects or receives a malformed reply | Inspect `outcome_unknown` and reconcile with device state before deciding whether another action is needed. A local preflight failure occurred before submission |
 | OTA WRITE needs retransmission | Repeat only identical bytes at the same offset. Reconcile uncertain BEGIN, FINISH and CONFIRM through STATUS. Issue REBOOT once |
 | Ordinary core request IDs are exhausted | Reconnect. By default a timed-out ID stays retired for the connection. Long-lived agent links can opt into reuse after `retire_quarantine`. Emergency DISARM can use a retired ID when no free ID remains |
+| DISARM fails with `outcome_unknown` after its reply arrived | Every ID had been lost on an earlier DISARM, so the reply may be an old one's. The new DISARM was sent: check the arm state, then reconnect |
+| An agent command times out | `outcome_unknown` is false when it was still queued: it is dropped and the agent never sees it |
 
 **Asynchronous work**
 
@@ -218,8 +220,10 @@ See the [time contract](../../docs/protocol/time.md).
 - Check validity, uncertainty and boot generation before using mapped
   host-monotonic times.
 - Buffered data retains its receive-time generation. Irregular captures cannot
-  reconstruct valid per-row timestamps.
-- Agent sessions compose the agent clock fit with the device model.
+  reconstruct valid per-row timestamps. `captureData()` refuses a STATUS larger
+  than GET_INFO's `capture_capacity` or with a trigger outside its samples.
+- Agent sessions compose the agent clock fit with the device model. A fit marked
+  valid with unusable numbers is refused; the previous one then ages out.
 - Disable periodic time when taking explicit measurements.
 
 ## Firmware updates
@@ -233,8 +237,10 @@ See the [recovery contract](../../docs/protocol/ota.md).
   then recheck.
 - Hold back automatic confirmation if `layout_invalid` became set after the
   reboot.
-- After cancellation or uncertain cleanup, inspect STATUS before deciding
-  whether to abort.
+- A failed or cancelled `otaUpload` reads STATUS and aborts only its own upload
+  (same size and SHA-256). Another client's is left alone, and so is everything
+  when STATUS can't be read: inspect it before deciding whether to abort, since
+  a staged upload blocks ARM.
 
 ## Aux updates
 

@@ -200,6 +200,9 @@ connect, and to every connection of the device when the agent's model has
 changed (its time pings change it, and a device Boot makes it invalid); the
 agent checks for a change every 500 ms.
 
+With `offset_valid` set, `slope` is finite and above 0, and the residual and
+round-trip times are finite and not negative. A client refuses any other model.
+
 ### History (event 4)
 
 The agent keeps, per device, the most recent entries (256 by default, the

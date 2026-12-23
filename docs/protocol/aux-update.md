@@ -162,14 +162,14 @@ update.
 - **Version check.** They refuse an image whose MAJOR.MINOR.PATCH differs from
   the main's unless told to allow it (aux_controller/D-40). The device takes it,
   and `VersionMismatch` then blocks ARM.
-- **Lost replies.** A WRITE may be repeated with identical bytes at the same
-  offset; STATUS settles a lost BEGIN, WRITE or FINISH. After a lost BEGIN only
-  an active STATUS of the same image shows that it arrived: an ended one may be
-  an earlier update's.
+- **Lost or malformed replies.** A WRITE may be repeated with identical bytes at
+  the same offset; STATUS settles a BEGIN, WRITE or FINISH whose reply was lost
+  or malformed. For BEGIN only an active STATUS of the same image shows that it
+  arrived: an ended one may be an earlier update's.
 - **WrongState** to a WRITE or FINISH means that the update ended since the last
   STATUS: ask it for the reason, and don't ABORT, which clears it.
-- **An unknown BEGIN** (its reply and STATUS lost) is not aborted: the active
-  update may be another host's.
+- **An unknown BEGIN** (neither its reply nor STATUS usable) is not aborted: the
+  active update may be another host's.
 - **Cancelling or an error** aborts the update. The same command goes on
   from there.
 - **Through an agent** every op but STATUS needs the lease, or that nobody holds

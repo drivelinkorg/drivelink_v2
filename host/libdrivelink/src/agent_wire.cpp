@@ -249,6 +249,14 @@ double getF64(Reader &reader)
     return std::bit_cast<double>(reader.readU64Le());
 }
 
+// Whether a fit's numbers can map times: ClockModel::map and uncertainty.
+bool usableFit(const ClockModel &model)
+{
+    const auto bound = [](double value) { return std::isfinite(value) && value >= 0.0; };
+    return std::isfinite(model.slope) && model.slope > 0.0 && bound(model.residual_us) && bound(model.min_rtt_us) &&
+           bound(model.max_rtt_us);
+}
+
 constexpr size_t kClockModelSize = 69;
 constexpr size_t kHistoryHeader = 2;
 constexpr size_t kHistoryEntryFixed = 1 + 8 + 1;
@@ -345,8 +353,6 @@ void appendDeviceRecord(Bytes &out, const DeviceRecord &record)
 
 Bytes encodeHelloAccepted(const HelloAccepted &accepted)
 {
-    if (!accepted.lobby)
-        checkRecord(accepted.device);
     Bytes out = encodeBody(3, [&](Writer &writer) {
         writer.appendU16Le(accepted.client_id);
         writer.appendU8(accepted.lobby ? 0 : 1);
@@ -498,6 +504,8 @@ std::expected<ClockModel, Error> decodeClockModel(std::span<const uint8_t> body)
     model.max_rtt_us = getF64(reader);
     if (!reader.done())
         return bad("malformed agent ClockModel body");
+    if (model.offset_valid && !usableFit(model))
+        return bad("agent ClockModel is marked valid with an unusable fit");
     model.updated_us = 0;
     model.drift_ppm = (model.slope - 1.0) * 1e6;
     return model;
@@ -530,6 +538,12 @@ ClockModel composeClock(const ClockModel &device_to_agent, const ClockModel &age
     const uint64_t extra =
         device_to_agent.age_us > agent_to_client.age_us ? device_to_agent.age_us - agent_to_client.age_us : 0;
     result.updated_us = agent_to_client.updated_us >= extra ? agent_to_client.updated_us - extra : 0;
+    if (!std::isfinite(mapped) || !usableFit(result))
+    {
+        ClockModel invalid;
+        invalid.updated_us = agent_to_client.updated_us;
+        return invalid;
+    }
     return result;
 }
 
