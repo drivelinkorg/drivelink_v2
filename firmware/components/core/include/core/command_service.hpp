@@ -32,8 +32,9 @@ public:
     CommandService &operator=(const CommandService &) = delete;
     /// `origin` is the request's link connection (multi_controller/D-114). From a closed one the
     /// request executes nothing and the result is 0 bytes (no reply); ARM
-    /// commits only while it is still open.
-    size_t handle(std::span<const uint8_t> request, std::span<uint8_t> response, const ConnectionGuard &origin = {});
+    /// commits only while it is still open. A queued request carries the disarm generation from RX.
+    size_t handle(std::span<const uint8_t> request, std::span<uint8_t> response, const ConnectionGuard &origin = {},
+                  std::optional<uint32_t> received_generation = {});
     AfterReply takeAfterReply() { auto a=m_after; m_after=AfterReply::None; return a; }
 private:
     void prepareDescriptors();
@@ -42,7 +43,7 @@ private:
     Status auxUpdate(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                      drivelink::protocol::wire::Writer &w);
     Status dispatch(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
-                    drivelink::protocol::wire::Writer &w);
+                    drivelink::protocol::wire::Writer &w, std::optional<uint32_t> received_generation);
     Status capture(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                    drivelink::protocol::wire::Writer &w);
     Status testgen(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,

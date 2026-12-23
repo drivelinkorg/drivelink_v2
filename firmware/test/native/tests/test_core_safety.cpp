@@ -14,6 +14,7 @@
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "type_fixture_estop.hpp"
 #include "type_fixture_sensor.hpp"
+#include "rtos_sync.hpp"
 #include <atomic>
 #include <span>
 #include <thread>
@@ -137,6 +138,53 @@ std::array<uint8_t, 4> systemRequest(defs::SystemOp op) {
     return {cw::kVersion, 7, static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(op)};
 }
 }
+TEST_CASE("A disarm cancels queued ARM without cancelling later requests") {
+    Safety s;
+    core::CommandService service(s.c, {});
+    struct QueuedCommand {
+        std::array<uint8_t, 4> request;
+        uint32_t disarm_generation;
+    };
+    std::array<uint8_t, 2 * sizeof(QueuedCommand)> storage{};
+    rtos_util::Queue queue(storage, sizeof(QueuedCommand));
+    const auto receive = [&](defs::SystemOp op) {
+        const QueuedCommand command{systemRequest(op), s.c.disarmGeneration()};
+        REQUIRE(queue.send(&command));
+    };
+    const auto execute = [&](core::Result result, core::Detail detail) {
+        QueuedCommand command{};
+        REQUIRE(queue.receive(&command));
+        std::array<uint8_t, cw::kResponseHeader> response{};
+        REQUIRE(service.handle(command.request, response, {}, command.disarm_generation) == response.size());
+        CHECK(response[4] == static_cast<uint8_t>(result));
+        CHECK(response[5] == static_cast<uint8_t>(detail));
+    };
+    const auto disarm = systemRequest(defs::SystemOp::Disarm);
+    std::array<uint8_t, cw::kResponseHeader> reply{};
+
+    receive(defs::SystemOp::Arm);
+    REQUIRE(core::fastDisarm(s.c, disarm, reply) == reply.size());
+    REQUIRE(reply[4] == static_cast<uint8_t>(core::Result::Ok));
+    receive(defs::SystemOp::Arm);
+    execute(core::Result::Busy, core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    execute(core::Result::Ok, core::Detail::None);
+    REQUIRE(s.c.armStatus() == core::ArmStatus::Armed);
+
+    receive(defs::SystemOp::Arm);
+    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected, 0); }
+    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected, 0); }
+    execute(core::Result::Busy, core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    receive(defs::SystemOp::AckFault);
+    receive(defs::SystemOp::Arm);
+    execute(core::Result::Ok, core::Detail::None);
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    s.c.monitor(core_os::nowUs());
+    execute(core::Result::Ok, core::Detail::None);
+    CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+}
+
 TEST_CASE("ARM commits only while its command's connection is open, whenever the loss lands (multi_controller/D-114)") {
     Safety s; LossModel link; link.core = &s.c;
     // Loss before the command is handled: the stale connection cannot ARM.
