@@ -70,7 +70,7 @@ Before the tag, a maintainer also makes sure that a full [hardware run](/driveli
 
 ### After the tag
 
-The tag starts every job, without prepared images or saved compiler results. The step that publishes waits for the native, host, firmware and package jobs. It then checks that:
+The tag starts every job, without prepared images or saved compiler results. The job that publishes waits for the native tests, the host tests, the firmware builds for the main and aux controllers, the packages, their test installations and a preview build of this site. It then checks that:
 
 - the tag and the file `VERSION` say the same;
 - all three firmware files and all 30 Ubuntu and ROS packages are there;
@@ -94,10 +94,11 @@ A build environment that has no git information can pass the full version in the
 | --- | --- |
 | A job that the release waits for fails | Nothing is published. The tag stays, without a release. |
 | A package is missing or has the wrong version | The same |
-| Signing or building the site fails | The GitHub release exists already. The website and the `apt` repository stay as they were. |
+| The preview build of this site fails | Nothing is published, as for any other job the release waits for |
+| Signing the `apt` repository or building the site for the release fails, after that | The GitHub release exists already. The website and the `apt` repository stay as they were. |
 | The tag was made without the script | The number in `VERSION` still has to match, or nothing is published |
 
-Not all jobs hold up a release. The search for copied code, the check of internal links and the tests of the bench tools run for the tag as well, but the release doesn't wait for them. They have already run on the main branch.
+Not all jobs hold up a release. Four jobs run for the tag as well, but the release doesn't wait for them: the search for copied code (`dup`), the check of the internal documentation (`docs`), the tests of the bench tools (`hil-unit`) and the build of the [test fixture's](/drivelink_v2/handbook/testing/fixture/) firmware (`fixture`).
 
 ## Decisions
 
