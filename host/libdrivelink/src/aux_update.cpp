@@ -8,6 +8,7 @@
 
 #include "drivelink/protocol/gen/registry.hpp"
 #include "image_file.hpp"
+#include "ota_internal.hpp"
 
 namespace drivelink {
 namespace p = protocol;
@@ -217,9 +218,10 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
                                           main.firmware_version + "; an aux of another version blocks ARM");
     }
     const auto size = static_cast<uint32_t>(image.bytes.size());
-    // False: ask STATUS where the device is. The reply was lost, or the update
-    // ended or was aborted since the last STATUS. Every request may be sent
-    // again: BEGIN repeats the active update, a WRITE carries the same bytes.
+    // False: ask STATUS where the device is. The reply was lost or malformed, or
+    // the update ended or was aborted since the last STATUS. Every request may
+    // be sent again: BEGIN repeats the active update, a WRITE carries the same
+    // bytes.
     const auto settled = [](const auto &request) {
         try {
             request();
@@ -230,7 +232,7 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
             }
             return false;
         } catch (const Error &e) {
-            if (e.kind != ErrorKind::Timeout) {
+            if (!settledByStatus(e)) {
                 throw;
             }
             return false;
@@ -311,7 +313,7 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
                 e.outcome_unknown = true; // the device may still hold the update
             }
             e.setMessage(message);
-        } else if (e.kind == ErrorKind::Timeout && e.op != 0U) {
+        } else if ((e.kind == ErrorKind::Timeout || e.kind == ErrorKind::Protocol) && e.op != 0U) {
             e.setMessage(std::string(e.what()) + "; the update may have begun: inspect aux-update-status");
         }
         throw;

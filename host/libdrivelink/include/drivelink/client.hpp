@@ -97,7 +97,8 @@ class Client
     OperationResult otaConfirm();
     // Upload/FINISH only. The reboot, reconnect and confirmation follow in
     // drivelink/ota.hpp. Progress returns false to cancel; cancellation or an
-    // error attempts ABORT.
+    // error sends ABORT only when STATUS shows this upload; another client's
+    // is left alone, and an unreadable STATUS leaves the staging as it is.
     OtaStatus otaUpload(std::span<const uint8_t> image,uint8_t window=4,
                    const std::function<bool(const OtaProgress &)> &progress={});
     // An aux controller's firmware; auxUpdate() in drivelink/aux_update.hpp

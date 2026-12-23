@@ -121,11 +121,17 @@ CaptureData Client::captureData()
 try
 {
     const auto capture_generation=m_session.generation();
+    const uint64_t capacity = info().capture_capacity;
     auto status = captureStatus();
     if (status.state != CaptureState::Done) { throw Error(ErrorKind::Usage, "capture is not done"); }
     const size_t width = status.refs.size();
     if(!width) { malformed(); }
+    // STATUS drives the download: it must fit the ring this boot reports.
+    if (4ULL * width * status.samples > capacity) {
+        throw Error(ErrorKind::Protocol, "capture status exceeds the device's capture capacity");
+    }
     const uint32_t recorded = status.recorded;
+    if (status.trigger_index && *status.trigger_index >= recorded) { malformed(); }
     // A reply holds the response and READ headers, then whole samples.
     const auto cap=m_session.maxPayload();
     const size_t room = std::min<size_t>(kReadBytes, cap > 12 ? cap - 12U : 0U);

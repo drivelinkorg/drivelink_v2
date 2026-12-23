@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "drivelink/tuning.hpp"
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 using namespace drivelink;
@@ -258,4 +259,27 @@ TEST_CASE("FOPDT fit: a pre-level still moving, NaN samples, and too few samples
     // The step near the end: too few after it.
     for (int i = 0; i < 50; ++i) { u[size_t(i)] = i < 45 ? 0 : 0.3; }
     CHECK(fitFopdt(t, u, y).problem == "too few samples after the step");
+}
+
+TEST_CASE("sample fractions outside (0, 1] are reported, not measured")
+{
+    const auto r = sample(1.5, [](double t) { return 1 - std::exp(-t / 0.1); });
+    const auto c = capture(0, 0.5, 0.3, 1.0, [](double t, double ts) { return fopdt(6.7, 0.085, 0.006, 0.3, t - ts); });
+    for (const double bad : {1.5, 3.0, 0.0, -0.1, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()})
+    {
+        CAPTURE(bad);
+        StepOptions step; step.tail = bad;
+        const auto m = stepMetrics(r.t, r.y, 0, 0, 1, step);
+        CHECK(m.problem.find("tail") != std::string::npos); CHECK_FALSE(m.steady_error); CHECK_FALSE(m.rise_s);
+        FopdtOptions tail, baseline; tail.tail = bad; baseline.baseline = bad;
+        for (const auto &options : {tail, baseline})
+        {
+            const auto f = fitFopdt(c.t, c.u, c.y, options);
+            CHECK(f.problem.find("options") != std::string::npos); CHECK_FALSE(f.gain);
+        }
+    }
+    StepOptions whole; whole.tail = 1;
+    CHECK(stepMetrics(r.t, r.y, 0, 0, 1, whole).steady_error.has_value());
+    FopdtOptions all; all.tail = 1; all.baseline = 1;
+    CHECK(fitFopdt(c.t, c.u, c.y, all).problem.find("options") == std::string::npos);
 }

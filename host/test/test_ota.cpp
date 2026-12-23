@@ -46,6 +46,32 @@ struct Device {
     ~Device() { worker.join(); }
     std::string endpoint() const { return "tcp://127.0.0.1:"+std::to_string(listener.local_endpoint().port()); }
 };
+// A core whose replies `change` may alter; it returns false to drop one.
+using ChangeReply=std::function<bool(const Bytes &request,Bytes &reply)>;
+void serveCommands(Socket &s,core::Core &core,const core::DeviceInfo &info,const ChangeReply &change) {
+    core::CommandService commands(core,info);std::array<uint8_t,1024> response{};
+    for (;;) {
+        const auto req=readFrame(s);const auto n=commands.handle(req,response);
+        Bytes reply(response.begin(),response.begin()+n);
+        if (change(req,reply)) { send(s,reply); }
+    }
+}
+// The same on an ordinary core, after `prepare`.
+void serveCore(Socket &s,const ChangeReply &change,const std::function<void(core::Core &)> &prepare={},
+               const core::DeviceInfo &info={"native","native",1024,false,4}) {
+    core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());
+    REQUIRE(core.boot(core::prepareBoot(store,drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    if (prepare) { prepare(core); }
+    serveCommands(s,core,info,change);
+}
+// Runs `image` in the other slot, awaiting CONFIRM.
+void bootCandidate(core::Core &core,const OtaImage &image) {
+    auto &ota=core.ota().platform();
+    REQUIRE(ota.begin(static_cast<uint32_t>(image.bytes.size()))==0);REQUIRE(ota.write(image.bytes)==0);
+    REQUIRE(ota.finish()==0);REQUIRE(ota.select()==0);
+    core_os::native::rebootOta(ota);REQUIRE(core.ota().refresh().ok());
+}
+bool isOta(const Bytes &request,p::defs::OtaOp op) { return request[2]==9 && request[3]==static_cast<uint8_t>(op); }
 Bytes body(uint32_t offset) {
     Bytes bytes(7);p::wire::Writer w(bytes.data(),bytes.size());w.appendU32Le(offset);w.appendU16Le(1);w.appendU8(42);return bytes;
 }
@@ -135,6 +161,90 @@ TEST_CASE("SDK reconciles applied BEGIN WRITE and FINISH after lost replies") {
     CHECK(client.otaUpload(image).state==2);CHECK(client.otaStatus().offset==image.size());
     CHECK(client.otaAbort().ok==true);CHECK(client.otaStatus().state==0);
 }
+namespace {
+// An ordinary core that counts the ABORTs it is sent; `change` as ChangeReply.
+struct CoreDevice {
+    std::atomic<int> aborts{0};
+    Device device;
+    explicit CoreDevice(std::function<bool(core::Core &,const Bytes &,Bytes &)> change) : device([this,change](Socket &s) {
+        core::Core *core=nullptr;
+        serveCore(s,[&](const Bytes &req,Bytes &reply) {
+            if (isOta(req,p::defs::OtaOp::Abort)) { ++aborts; }
+            return change(*core,req,reply);
+        },[&](core::Core &c) { core=&c; });
+    }) {}
+};
+// An upload whose replies `change` alters still ends Ready, without an ABORT.
+void checkUploadPrepares(const ChangeReply &change) {
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) { return change(req,reply); });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(client.otaUpload(otaFixture()).state==2);
+    CHECK(peer.aborts==0);CHECK(client.otaStatus().state==2);
+}
+// The DeviceError message of an upload, when `interfere` runs right after the
+// preflight STATUS and BEGIN is then refused; no ABORT may follow.
+struct Refused { std::string message;uint8_t detail=0;OtaStatus left; };
+Refused refusedUpload(const std::function<void(core::Core &)> &interfere,const std::function<void(Client &)> &after={}) {
+    bool started=false;
+    CoreDevice peer([&](core::Core &core,const Bytes &req,Bytes &) {
+        if (isOta(req,p::defs::OtaOp::Status) && !started) { started=true;interfere(core); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);Refused result;
+    try { client.otaUpload(otaFixture());FAIL("accepted a refused BEGIN"); }
+    catch (const DeviceError &e) { CHECK(e.op==1);result.message=e.what();result.detail=e.detail; }
+    CHECK(peer.aborts==0);result.left=client.otaStatus();
+    if (after) { after(client); }
+    return result;
+}
+}
+TEST_CASE("SDK reconciles applied BEGIN and FINISH after malformed replies") {
+    checkUploadPrepares([](const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Begin) || isOta(req,p::defs::OtaOp::Finish)) { reply.push_back(0); }
+        return true;
+    });
+}
+TEST_CASE("SDK keeps a prepared image when the STATUS after FINISH is unusable") {
+    bool finished=false;
+    checkUploadPrepares([&](const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Finish)) { finished=true; }
+        else if (finished && isOta(req,p::defs::OtaOp::Status)) { finished=false;reply.push_back(0); }
+        return true;
+    });
+}
+TEST_CASE("SDK leaves the device alone when STATUS cannot be read after a failure") {
+    std::atomic<bool> unreadable{false};
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Begin)) { unreadable=true;reply.push_back(0); }
+        else if (unreadable && isOta(req,p::defs::OtaOp::Status)) { reply.push_back(0); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    try { client.otaUpload(otaFixture());FAIL("accepted an unreadable STATUS"); }
+    catch (const Error &e) {
+        CHECK(e.outcome_unknown);CHECK(std::string(e.what()).find("use ota-abort")!=std::string::npos);
+    }
+    unreadable=false;
+    CHECK(client.otaStatus().state==1);CHECK(peer.aborts==0);
+}
+TEST_CASE("SDK names the recovery when BEGIN fails before the device stores the upload") {
+    const auto failed=refusedUpload(
+        // The boot info read inside BEGIN fails.
+        [](core::Core &core) { core_os::native::failOtaOperation(core.ota().platform(),"info"); },
+        [](Client &client) { CHECK(client.otaAbort().ok);CHECK(client.otaStatus().state==0); });
+    CHECK(failed.message.find("use ota-abort")!=std::string::npos);
+    CHECK(failed.message.find("another update")==std::string::npos);
+    CHECK(failed.left.state==3);
+}
+TEST_CASE("SDK never aborts another client's upload") {
+    const auto other=otaFixture(4096,3);
+    const auto refused=refusedUpload([&](core::Core &core) {
+        CHECK(core.ota().begin(static_cast<uint32_t>(other.size()),p::sha256(other)).ok());
+    });
+    CHECK(refused.detail==static_cast<uint8_t>(p::defs::Detail::OtaActive));
+    CHECK(refused.message.find("another update")!=std::string::npos);
+    CHECK(refused.left.state==1);CHECK(refused.left.sha256==p::sha256(other));
+}
 TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
     Device device([](Socket &s) {
         core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
@@ -147,13 +257,11 @@ TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
 }
 TEST_CASE("SDK OTA cleanup preserves DeviceError context and dynamic type") {
     Device device([](Socket &s) {
-        core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
-        for (;;) {
-            const auto req=readFrame(s);const auto n=commands.handle(req,response);
-            if(req[2]==9 && req[3]==1) { send(s,{p::core_wire::kVersion,req[1],9,1,1,10}); }
-            else { send(s,Bytes(response.begin(),response.begin()+n)); }
-        }
+        serveCore(s,[](const Bytes &req,Bytes &reply) {
+            // Refused in the reply, yet Receiving in STATUS: this upload's to abort.
+            if(isOta(req,p::defs::OtaOp::Begin)) { reply={p::core_wire::kVersion,req[1],9,1,1,10}; }
+            return true;
+        });
     });
     Session session(device.endpoint(),testOptions());Client client(session);
     try { client.otaUpload(otaFixture());FAIL("accepted BEGIN refusal"); }
@@ -165,15 +273,12 @@ TEST_CASE("SDK OTA cleanup preserves DeviceError context and dynamic type") {
 }
 TEST_CASE("SDK OTA failed reconciliation retains the lost mutation's uncertainty") {
     Device device([](Socket &s) {
-        core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
         bool dropped=false;
-        for (;;) {
-            const auto req=readFrame(s);const auto n=commands.handle(req,response);
-            if(req[2]==9 && req[3]==1) { dropped=true;continue; }
-            if(dropped && req[2]==9 && req[3]==6) { return; }
-            send(s,Bytes(response.begin(),response.begin()+n));
-        }
+        serveCore(s,[&](const Bytes &req,Bytes &) {
+            if(isOta(req,p::defs::OtaOp::Begin)) { dropped=true;return false; }
+            if(dropped && isOta(req,p::defs::OtaOp::Status)) { throw asio::system_error(asio::error::eof); } // hang up
+            return true;
+        });
     });
     SessionOptions options=testOptions();options.timeout=std::chrono::milliseconds(60);options.read_retries=0;
     Session session(device.endpoint(),options);Client client(session);
@@ -275,15 +380,18 @@ TEST_CASE("OTA boot classification confirms only the uploaded build in the new s
     old.pending_confirm=true;CHECK(classifyOtaBoot(candidate,info,old)==OtaBoot::Mismatch);
 }
 TEST_CASE("OTA reboot outcome: a lost reply is uncertain and a refusal throws") {
-    // The peer answers GET_INFO, then refuses or ignores REBOOT.
-    for (const bool refuse : {false,true}) {
-        Device device([refuse](Socket &s) {
+    // The peer answers GET_INFO, then refuses, ignores or garbles REBOOT.
+    enum class Peer { Ignore, Refuse, Garble };
+    for (const auto peer : {Peer::Ignore,Peer::Refuse,Peer::Garble}) {
+        const bool refuse=peer==Peer::Refuse;
+        Device device([peer,refuse](Socket &s) {
             core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
             core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
             for (;;) {
                 const auto req=readFrame(s);
                 if (req[2]==1 && req[3]==8) {
-                    if (!refuse) { continue; }
+                    if (peer==Peer::Ignore) { continue; }
+                    if (!refuse) { send(s,Bytes{p::core_wire::kVersion,req[1],req[2],req[3],0,0,0});continue; }
                     send(s,Bytes{p::core_wire::kVersion,req[1],req[2],req[3],
                                  uint8_t(p::defs::Result::Armed),uint8_t(p::defs::Detail::LockedWhileArmed)});continue;
                 }
@@ -300,12 +408,7 @@ TEST_CASE("OTA reboot outcome: a lost reply is uncertain and a refusal throws") 
 TEST_CASE("OTA confirmation sends nothing for an idle device that never ran the candidate") {
     std::atomic<int> confirms{0};
     Device device([&confirms](Socket &s) {
-        core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
-        for (;;) {
-            const auto req=readFrame(s);if (req[2]==9 && req[3]==5) { ++confirms; }
-            const auto n=commands.handle(req,response);send(s,Bytes(response.begin(),response.begin()+n));
-        }
+        serveCore(s,[&](const Bytes &req,Bytes &) { if(isOta(req,p::defs::OtaOp::Confirm)) { ++confirms; } return true; });
     });
     Session session(device.endpoint(),testOptions());Client client(session);
     const auto running=client.otaStatus();
@@ -313,6 +416,21 @@ TEST_CASE("OTA confirmation sends nothing for an idle device that never ran the 
     const auto result=confirmOtaCandidate(client,{image.elf_sha256,running.running_slot,image.platform},true);
     CHECK(result.verdict==OtaBoot::RolledBack);CHECK_FALSE(result.confirmed);CHECK(confirms==0);
     session.close();
+}
+
+TEST_CASE("OTA confirmation settles a malformed CONFIRM reply through STATUS") {
+    const auto image=describeOtaImage(otaFixture(4096,5));const auto build_id=image.buildId();
+    std::atomic<int> confirms{0};
+    Device device([&](Socket &s) {
+        core::DeviceInfo info;info.build_id=build_id.c_str();
+        serveCore(s,[&](const Bytes &req,Bytes &reply) {
+            if (isOta(req,p::defs::OtaOp::Confirm)) { ++confirms;reply.push_back(0); }
+            return true;
+        },[&](core::Core &core) { bootCandidate(core,image); },info);
+    });
+    Session session(device.endpoint(),testOptions());Client client(session);
+    const auto result=confirmOtaCandidate(client,{image.elf_sha256,0,image.platform,false},true);
+    CHECK(result.verdict==OtaBoot::Confirmed);CHECK(result.confirmed);CHECK(confirms==1);
 }
 
 TEST_CASE("OTA confirmation holds back automatic confirm when layout_invalid becomes set") {
@@ -329,24 +447,14 @@ TEST_CASE("OTA confirmation holds back automatic confirm when layout_invalid bec
         core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());
         REQUIRE(core.boot(core::prepareBoot(store,drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
         REQUIRE(core.layoutInvalid());
-        auto &ota=core.ota().platform();
-        REQUIRE(ota.begin(static_cast<uint32_t>(image.bytes.size()))==0);
-        REQUIRE(ota.write(image.bytes)==0);
-        REQUIRE(ota.finish()==0);
-        REQUIRE(ota.select()==0);
-        core_os::native::rebootOta(ota);
-        REQUIRE(core.ota().refresh().ok());
+        bootCandidate(core,image);
 
         const std::string build_id=image.buildId();
         core::DeviceInfo dev_info;dev_info.build_id=build_id.c_str();
-        core::CommandService commands(core,dev_info);
-        std::array<uint8_t,1024> response{};
-        for (;;) {
-            const auto req=readFrame(s);
-            if (req[2]==9 && req[3]==5) { ++confirms; }
-            const auto n=commands.handle(req,response);
-            send(s,Bytes(response.begin(),response.begin()+n));
-        }
+        serveCommands(s,core,dev_info,[&](const Bytes &req,Bytes &) {
+            if (isOta(req,p::defs::OtaOp::Confirm)) { ++confirms; }
+            return true;
+        });
     });
     Session session(device.endpoint(),testOptions());Client client(session);
     const OtaCandidate candidate{image.elf_sha256,0,image.platform,false};

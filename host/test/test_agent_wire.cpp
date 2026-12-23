@@ -649,7 +649,7 @@ TEST_CASE("agent ClockModel golden bytes and round trip")
     model.samples = 0x0A0B0C0D;
     model.slope = 1.0;
     model.residual_us = 2.0;
-    model.min_rtt_us = -1.0;
+    model.min_rtt_us = 0.25;
     model.max_rtt_us = 0.5;
     const Bytes golden{0x01,
                        0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01,
@@ -659,7 +659,7 @@ TEST_CASE("agent ClockModel golden bytes and round trip")
                        0x0D, 0x0C, 0x0B, 0x0A,
                        0, 0, 0, 0, 0, 0, 0xF0, 0x3F,  // 1.0
                        0, 0, 0, 0, 0, 0, 0x00, 0x40,  // 2.0
-                       0, 0, 0, 0, 0, 0, 0xF0, 0xBF,  // -1.0
+                       0, 0, 0, 0, 0, 0, 0xD0, 0x3F,  // 0.25
                        0, 0, 0, 0, 0, 0, 0xE0, 0x3F}; // 0.5
     REQUIRE(golden.size() == 69);
     CHECK(encodeClockModel(model) == golden);
@@ -670,7 +670,7 @@ TEST_CASE("agent ClockModel golden bytes and round trip")
     CHECK(decoded->device_reference_us == model.device_reference_us);
     CHECK(decoded->samples == model.samples);
     CHECK(decoded->slope == 1.0);
-    CHECK(decoded->min_rtt_us == -1.0);
+    CHECK(decoded->min_rtt_us == 0.25);
     CHECK(decoded->updated_us == 0);
     CHECK(decoded->drift_ppm == 0.0);
 
@@ -696,6 +696,20 @@ TEST_CASE("agent ClockModel golden bytes and round trip")
         bad[0] = flags;
         CHECK_FALSE(decodeClockModel(bad).has_value());
     }
+    // A fit marked valid must be able to map times; an invalid one may hold anything.
+    const double nan = std::numeric_limits<double>::quiet_NaN(), inf = std::numeric_limits<double>::infinity();
+    const auto refused = [&](double ClockModel::*field, double value) {
+        ClockModel wrong = full;
+        wrong.*field = value;
+        CHECK_FALSE(decodeClockModel(encodeClockModel(wrong)).has_value());
+        wrong.offset_valid = false;
+        CHECK(decodeClockModel(encodeClockModel(wrong)).has_value());
+    };
+    for (const double value : {0.0, -1.0, nan, inf})
+        refused(&ClockModel::slope, value);
+    for (const auto field : {&ClockModel::residual_us, &ClockModel::min_rtt_us, &ClockModel::max_rtt_us})
+        for (const double value : {-1.0, nan, inf})
+            refused(field, value);
     ClockModel many = full;
     many.samples = static_cast<size_t>(1) << 40;
     auto saturated = decodeClockModel(encodeClockModel(many));
@@ -769,6 +783,22 @@ TEST_CASE("agent composeClock composes device to agent with agent to client")
     auto partial = composeClock(d2a, noDrift);
     CHECK(partial.offset_valid);
     CHECK_FALSE(partial.drift_valid);
+
+    // Valid parts whose composition leaves the range of a double.
+    ClockModel steep = a2c;
+    steep.slope = std::numeric_limits<double>::max();
+    ClockModel steeper = d2a;
+    steeper.slope = 2;
+    ClockModel noisy = a2c;
+    noisy.residual_us = std::numeric_limits<double>::max();
+    ClockModel noisier = d2a;
+    noisier.residual_us = std::numeric_limits<double>::max();
+    for (const auto &overflow : {composeClock(steeper, steep), composeClock(noisier, noisy)})
+    {
+        CHECK_FALSE(overflow.offset_valid);
+        CHECK_FALSE(overflow.drift_valid);
+        CHECK(overflow.updated_us == a2c.updated_us);
+    }
 }
 
 TEST_CASE("agent History golden chunk and round trip")
