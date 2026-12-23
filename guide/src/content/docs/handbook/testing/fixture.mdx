@@ -78,7 +78,7 @@ This proves the way from pin to result. It can't prove the clock, because both s
 | PWM and servo | Frequency, duty and pulse width over their range |
 | Reversal | The PWM output is low for a full period before the direction signal changes |
 | DISARM | The outputs stop within 10 ms |
-| Watchdog | The outputs stop by themselves when commands stop, 98 to 115 ms after the last one with a 100 ms limit |
+| [Watchdog](/drivelink_v2/handbook/safety/safety-model/) | The outputs stop by themselves when commands stop, 98 to 115 ms after the last one with a 100 ms limit |
 | Encoder | Exact counts, a counter that passes its end, reversed direction, false pulses |
 | Clocks | The board's timing against the fixture's, for at least a minute |
 | ESP32-S3 | After a stall on purpose and a reset, the board starts again with the same firmware, disarmed |
