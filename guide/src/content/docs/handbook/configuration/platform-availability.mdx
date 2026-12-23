@@ -1,0 +1,120 @@
+---
+title: What each platform offers
+description: Why a module type, a setting or a value works on one board and not on another, and how a host program finds out.
+kind: subsystem
+sources:
+  - docs/platforms.md
+  - docs/settings.md
+  - tools/handbook/target_types.yaml
+  - tools/s3_images.py
+  - firmware/components/module_catalog
+  - firmware/components/core/src/layout_validation.cpp
+  - firmware/components/core/src/boot.cpp
+  - firmware/components/core_os/capture_limits.json
+  - hwcaps/README.md
+  - hwcaps/defs
+  - host/vdev/README.md
+  - host/libdrivelink/src/config.cpp
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The same settings and the same core run on every platform, but the platforms don't have the same pins, units, processor cores and memory. So one layout can be valid on one board and refused on another. This page explains what decides that. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) and the Platforms column of the [settings reference](/drivelink_v2/handbook/configuration/settings/) show the result for each platform.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: What decides which settings work on a device
+  accDescr: Four things narrow down what a layout may contain. The firmware's module list decides which types exist. The board description decides which pins, units and cores exist. The memory found at boot decides which pins are closed and how much can be recorded. The limits saved on the device decide how many of each thing there may be.
+  types[Module list of the firmware] --> check
+  board[Board description] --> check
+  memory[Memory found at boot] --> check
+  limits[Saved limits] --> check
+  check{Check on the device} --> ok[Layout that can run]
+```
+
+## How it works
+
+### Module types
+
+Each firmware contains a fixed list of module types. The ESP32-S3 and the STM32H723 share one list. The virtual device has its own: it leaves out the types that need real pins and adds a simulated bus.
+
+A device can only be given modules of the types in its list. It refuses any other with `UnknownType`. A host program asks the device for the list, so it never offers a type that isn't there.
+
+### Pins, units and cores
+
+Every firmware contains the description of its board. The check uses it to answer three questions: does the pin exist and is it free for modules, does the unit exist, and does the processor have that core? A layout for the ESP32-S3 therefore rarely fits the STM32H723 as it is:
+
+- **Pins** have other numbers and other abilities.
+- **Units** differ in kind. A motor output on the ESP32-S3 names a motor control unit, and on the STM32H723 a timer.
+- **Cores**: the STM32H723 has one. A loop that is set to `core_1` is refused there with `LoopCoreUnavailable`.
+
+The other settings, such as gains, limits and labels, carry over. To move a configuration, export it to a file, set the pins and units to `auto` and let the host [choose new ones](/drivelink_v2/handbook/platforms/pins/) for the other board.
+
+### Memory found at boot
+
+ESP32-S3 modules are sold with and without extra memory, **PSRAM**, and one image runs on several of them. The firmware therefore looks at every start which memory it has, and two things follow from it:
+
+- **Pins.** PSRAM uses pins that are free on a module without it. The device [closes them or opens them](/drivelink_v2/handbook/platforms/pins/) accordingly.
+- **Recording.** The capture memory is in PSRAM where there is some, and small otherwise.
+
+| | Largest capture memory |
+| --- | --- |
+| ESP32-S3 with PSRAM | What `limits.capture_kb` allows, as far as PSRAM is free |
+| ESP32-S3 without PSRAM | 32 KB |
+| STM32H723 | 64 KB |
+
+The setting `limits.capture_kb` exists on all of them. Setting it higher than the board allows isn't an error, it just has no further effect.
+
+### Defaults that come from the board
+
+The settings of the host link have the board's defaults, not one default for all. A device sends its own defaults to the host, so "reset to default" gives the right value on each board. The factory layout also differs. On the ESP32-S3 each of its two loops has its own core, and on the STM32H723 they share the only one.
+
+### Build settings
+
+Kconfig options exist only where ESP-IDF is used, which is the ESP32-S3 and an aux controller built on it. The options are fixed in the image. [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/) explains how the three images of the ESP32-S3 differ. A check after each build refuses an image whose options don't match its name.
+
+One build option shows through to a device setting. The largest message the serial link can carry is fixed in the build, and it caps how many values fit in one group or one capture. A saved `limits.group_entries` above that cap is lowered to it.
+
+### How a host program finds out
+
+| Question | Connected to a device | Without a device |
+| --- | --- | --- |
+| Which module types and settings? | Asks the device | Uses the planning file that comes with the program |
+| Which pins and units? | Looks up the board the device names | Uses the board you name |
+| Which pins does PSRAM close? | Asks the device | Treats all of them as closed |
+
+The third answer is on the safe side. A plan made without a device avoids a few pins that may turn out to be free, but it works on every module.
+
+The host program and the device must have the same description of the board. If they differ, or the program doesn't know the board, a configuration file that changes pins is refused. Single settings can still be changed, because the device checks them itself.
+
+## Configuration
+
+These settings depend on the board more than others:
+
+<SettingsTable names={['core', 'link.transport', 'limits.capture_kb', 'limits.group_entries']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A module type the firmware doesn't have is added | Refuses it with `UnknownType`. |
+| A loop is placed on a core the chip doesn't have | Refuses it with `LoopCoreUnavailable`. |
+| A pin is closed, reserved or missing | Refuses it with `GpioNotAllowed`. |
+| A host link is chosen that the board doesn't have | Refuses it with `TransportUnavailable`. |
+| An ESP32-S3 image needs PSRAM and finds none | Stops at startup. |
+| A saved layout no longer fits, for example after a different module was fitted | Starts the modules that still pass, marks the others as invalid and refuses to arm. |
+
+## Decisions
+
+- [multi_controller/D-13](/drivelink_v2/handbook/decisions/#multi_controller-D-13): the STM32 targets use constants in the source, and the ESP32-S3 keeps Kconfig.
+- [multi_controller/D-89](/drivelink_v2/handbook/decisions/#multi_controller-D-89): each board brings its own factory layout.
+- [multi_controller/D-173](/drivelink_v2/handbook/decisions/#multi_controller-D-173): the device tells the host its own board's link defaults.
+
+## Related pages
+
+- [Platform comparison](/drivelink_v2/handbook/platforms/comparison/)
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [How a configuration is checked](/drivelink_v2/handbook/configuration/validation/)
+- In the Guide: [Choose a firmware image](/drivelink_v2/firmware-images/)
