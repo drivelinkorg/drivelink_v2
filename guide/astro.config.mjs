@@ -235,6 +235,18 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Host software',
+          items: [
+            { label: 'libdrivelink', slug: 'handbook/host/libdrivelink' },
+            { label: 'When an answer is lost', slug: 'handbook/host/lost-answers' },
+            { label: 'The agent and leases', slug: 'handbook/host/agent-and-leases' },
+            { label: 'Command line tool', slug: 'handbook/host/cli' },
+            { label: 'Desktop app', slug: 'handbook/host/desktop-app' },
+            { label: 'ROS 2 plugin', slug: 'handbook/host/ros2' },
+            { label: 'Using the virtual device', slug: 'handbook/host/using-the-virtual-device' },
+          ],
+        },
+        {
           label: 'Decisions',
           items: [
             { label: 'Decision index', slug: 'handbook/decisions' },

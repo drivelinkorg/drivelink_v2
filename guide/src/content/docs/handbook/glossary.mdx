@@ -15,6 +15,8 @@ sources:
   - docs/protocol/aux-link.md
   - docs/protocol/diag.md
   - docs/architecture.md
+  - host/libdrivelink/README.md
+  - host/ros/drivelink_hardware/README.md
   - hwcaps/README.md
   - firmware/targets/stm32h723/README.md
   - firmware/targets/esp32s3/README.md
@@ -184,3 +186,15 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Keepalive**: a command frame without values. It tells the device that the host is still there.
 
 **Monitor**: the check that runs every 10 ms, apart from the loops, and stops the outputs if a loop stalls or commands stop arriving.
+
+## Host software
+
+**Claim**: the right of one ROS 2 controller to command a joint. The first claim arms the device, and the last release disarms it.
+
+**Hold**: the value a program sends for an input that nobody is commanding, such as zero speed or the present position.
+
+**Observer**: a program that is connected through the agent without the lease. It can watch, change settings and disarm.
+
+**Session**: one open connection of `libdrivelink` to a device. It ends with the connection.
+
+**Snapshot**: a complete copy of what `libdrivelink` knows about a device at one moment. It never changes. News makes a new one.
