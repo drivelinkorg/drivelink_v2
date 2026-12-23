@@ -68,6 +68,21 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 
 **Depends on:** P1.
 
+**Notes from P1:**
+- Use `hwcaps::resolveDrive()` (`drivelink/hwcaps/drive.hpp`) with
+  `SpiMaster::actualHz()`, and 0 until the bus is open. It returns the entry to
+  write, or nullptr for a level the chip or pin lacks (the refusal of D-16).
+  `PinNeed::drive_param_id` names a pin's setting.
+- An `Mcu` built by hand has no drive table, so everything resolves to
+  nullptr there: `kSimMcu` in `mod_bus/src/sim/bus_sim.cpp` and the test
+  boards. Give one a table where its level matters.
+- `register_value` on the ESP32-S3 is the `gpio_drive_cap_t`. The IDF call
+  swaps values 1 and 2 on GPIO17 and GPIO18 itself.
+- The H723 compensation cell is `SYSCFG_CCCSR` (offset 0x20): EN is bit 0, CS
+  bit 1 (0: the cell's own code), READY bit 8. HSLV, bit 16, must stay 0: above
+  2.5 V the manual calls it possibly destructive (RM0468 Rev 3, pages 515 and 536). Those pages
+  don't say which clock the cell needs: check that (CSI) before writing it.
+
 **Gate:** `ci:full` (every image's descriptors change). No bench runs
 (D-19); the PR names the bare-board checks left to P5.
 
@@ -97,6 +112,16 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 **Size:** about 2000 to 2800 lines. Its plan splits it if it finds more.
 
 **Depends on:** P2.
+
+**Notes from P1:**
+- The generator accepts a missing `drive` key today. Refuse it in
+  `load_item()` for `OUTPUT_FUNCTIONS` (`tools/gen/model.py`), and give the
+  fixtures' output pins the key; `led` in `fixture.drive.yaml` lacks it on
+  purpose.
+- The F411's MISO is an output there: `resolveDrive()` treats `SpiMiso` as an
+  SPI pin, so pass it the link's clock.
+- Bootloader images before this initiative: `boot_spi` 30,056 bytes and
+  `boot_i2c` 30,300 of 32,768.
 
 **Gate:** `ci:full`. The PR records both F411 bootloader images' sizes
 against 32 KB. No bench runs (D-19). It merges before the next release (D-11).
