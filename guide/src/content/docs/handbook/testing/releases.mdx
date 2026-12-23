@@ -23,16 +23,15 @@ sequenceDiagram
   actor M as Maintainer
   participant S as release.py
   participant C as CI
-  participant G as GitHub release
-  participant P as Website and apt
-  M->>S: New version number
-  S->>S: Check the repository, write the version
-  S->>C: Push the commit and the tag
-  C->>C: Run every check, build every package
-  C->>G: Publish the packages with checksums
-  C->>C: Sign the apt repository, build the site
-  C->>G: Add the site as a zip file
-  C->>P: Publish both together
+  participant P as Downloads
+  M->>S: New version
+  S->>S: Check, write the version
+  S->>C: Push commit and tag
+  C->>C: Run checks, build packages
+  C->>P: GitHub release with checksums
+  C->>C: Sign the apt list, build the site
+  C->>P: Site as a zip file
+  C->>P: Website and apt repository
 ```
 
 ## How it works

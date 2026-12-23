@@ -24,7 +24,7 @@ It measures PWM, direction and servo signals, generates encoder signals and can 
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: What the fixture is connected to
   accDescr: A computer talks to the fixture over USB. The fixture has three parts. The capture part reads the outputs of the board under test. The generator sends encoder signals to it. The reset part can only pull the board's reset line low. A guard inside the fixture decides which pin may do what.
   suite[Test suite on a computer] <-->|USB| guard

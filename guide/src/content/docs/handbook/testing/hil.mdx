@@ -21,7 +21,7 @@ The runner knows two boards: the ESP32-S3 and the STM32H723. One run tests one b
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The parts of a bench run
   accDescr: The runner on a computer builds the images, writes them to the board under test and starts the test suite. The suite talks to the board through the command line program, as a user would. It also controls the fixture, which measures the board's outputs, sends encoder signals and can reset the board.
   subgraph pc [Computer]
@@ -31,8 +31,7 @@ flowchart LR
   runner -->|writes firmware| board[Board under test]
   cli <-->|DriveLink protocol| board
   suite <-->|fixture protocol| fixture[Test fixture]
-  board -->|PWM, servo signals| fixture
-  fixture -->|encoder signals, reset| board
+  board <-->|signals, reset| fixture
 ```
 
 The suite uses the same command line program as a user. It sees the board only through the protocol, so it tests the path a host really takes. The same suite also runs against the [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) in CI.
@@ -129,7 +128,7 @@ A test that drives an output could damage something that is connected to it. The
 - the inventory says that the bench is unloaded, with the motor and the driver supply off;
 - the inventory declares every pin the test drives as unconnected.
 
-Everything else needs a person's approval for that run. This includes tests started without the runner, tests on wired pins and resets by hand. A wired set-up has to pass a test of its own before other tests may use it. Powered tests exist, but only a person at a terminal can start them. The runner never does.
+Everything else needs a person's approval for that run. This includes tests started without the runner, tests on wired pins and resets by hand. A wired set-up has to pass a test of its own before other tests may use it. For the STM32H723, the runner defers the tests that measure pins with the fixture until a person confirms the wires for that run. Powered tests exist, but only a person at a terminal can start them. The runner never does.
 
 ### What can go wrong
 
@@ -168,7 +167,6 @@ A release needs a full `nightly` run that passed on exactly the commit to be rel
 | --- | --- | --- |
 | How the runner writes firmware | Over the serial port, with the chip's own loader | As a [firmware update](/drivelink_v2/handbook/firmware/firmware-updates/), with the chip's USB loader as the fallback |
 | Images | Normal, bench, UART test app, generic | Normal, and the recovery images |
-| Tests that measure pins with the fixture | Part of the fixture and nightly suites once the wires have passed their own test | A person confirms the pins for each run. Without that, they are deferred. |
 | Resets through the fixture | One reset, only after a test has stalled the board on purpose | Part of the recovery tests |
 
 If an ESP32-S3 stops answering for a reason the runner doesn't know, the runner doesn't reset it. An unexpected loss of contact never counts as permission.

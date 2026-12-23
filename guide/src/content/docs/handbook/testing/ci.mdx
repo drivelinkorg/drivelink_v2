@@ -21,7 +21,7 @@ A full run builds the firmware, the host programs and the packages for two proce
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: From a change to its checks
   accDescr: A pull request starts the job named changes. It compares the changed files with the inputs of every check and selects the jobs. Each selected job prepares its tools and calls the validation script with its checks. When all of them pass, the change can be merged.
   pr[Pull request] --> changes[Job: changes]
@@ -31,7 +31,6 @@ flowchart LR
   script --> pass{All passed?}
   pass -->|yes| merge[Ready to merge]
   pass -->|no| fix[Fix and push again]
-  fix --> pr
 ```
 
 ## How it works

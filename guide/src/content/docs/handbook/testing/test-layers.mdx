@@ -22,12 +22,14 @@ flowchart BT
   accTitle: The four test layers
   accDescr: Native tests are at the bottom, then tests against the virtual device. Both run in CI without hardware. Above them, hardware in the loop runs on a bench with a board and no motor power. At the top are checks by hand with a motor, a sensor or a robot.
   subgraph ci [In CI, no hardware]
+    direction BT
     native[Native tests] --> vdev[Virtual device tests]
   end
   subgraph bench [On a bench]
+    direction BT
     hil[Hardware in the loop] --> hand[Checks by hand]
   end
-  vdev --> hil
+  ci --> bench
 ```
 
 ## Native tests
