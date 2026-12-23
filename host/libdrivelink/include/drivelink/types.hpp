@@ -197,6 +197,9 @@ struct DiagInfo
 };
 struct DiagEntry
 {
+    // State bits. A latched code that clears keeps kOccurred and drops kActive.
+    static constexpr uint8_t kOccurred = 1, kActive = 2;
+
     uint8_t source = 0;
     uint8_t instance = 0;
     uint16_t code = 0;

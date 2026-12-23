@@ -1,8 +1,11 @@
 #include "doctest.h"
 #include "drivelink/allocation.hpp"
 #include "drivelink/planning_data.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_pwm_dir.hpp"
+#include "drivelink/protocol/gen/type_bus_spi.hpp"
+#include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 
 #include <algorithm>
@@ -622,6 +625,50 @@ TEST_CASE("planning resolves separate auxiliary board identities")
     CHECK_FALSE(resolvePlanningAuxBoard("rear", PlanningBoardIdentity{i2c.id, spi.hash}, i2c.id));
     CHECK_FALSE(resolvePlanningAuxBoard("rear", std::nullopt));
     CHECK_FALSE(resolvePlanningAuxBoard("rear", std::nullopt, hw::BoardId::Esp32s3Devkit));
+}
+
+TEST_CASE("a known aux board mismatch holds only while its diagnostic is active")
+{
+    const auto catalogue = parsePlanningCatalogue(shipped().dump());
+    REQUIRE(catalogue);
+    DeviceSnapshot device;
+    for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::bus_spi::kTypeId, defs::link_aux::kTypeId})
+    {
+        device.types.emplace(id, catalogue->types.at(id).config);
+    }
+    const auto defaults = [&](uint8_t type) {
+        std::map<uint16_t, Value> params;
+        for (const auto &[id, item] : device.types.at(type).items)
+        {
+            const auto &desc = item.descriptor;
+            if (desc.kind == ItemKind::Param) { params.emplace(id, decodeValue(desc.value_type, desc.default_bits)); }
+        }
+        return params;
+    };
+    const auto add = [&](uint8_t type, std::string label) -> ModelInstance & {
+        return device.configured.emplace(InstanceKey{type, 0},
+                                         ModelInstance{{type, 0, 0, 0, std::move(label)}, defaults(type)}).first->second;
+    };
+    device.system_params = device.pending_system_params = defaults(defs::kSystemTypeId);
+    add(defs::kLoopTypeId, "control");
+    add(defs::bus_spi::kTypeId, "bus");
+    add(defs::link_aux::kTypeId, "node").params[defs::link_aux::kBus] = defs::wiringRef(defs::bus_spi::kTypeId, 0);
+    const auto effective = exportConfig(device, {.all_params = true});
+    REQUIRE(effective);
+    CHECK(knownPlanningAuxMismatches(device, *effective).empty());
+
+    constexpr auto code = defs::diag::codes::link_aux::kBoardMismatch;
+    auto &diag = device.diagnostics.emplace_back(DiagEntry{static_cast<uint8_t>(code.source), 0, code.code, 0, 1});
+    const auto mismatched = [&](uint8_t state) {
+        diag.state = state;
+        const auto issues = knownPlanningAuxMismatches(device, *effective);
+        return issues.size() == 1 && issues.front().path == "planning.aux_boards.node";
+    };
+    constexpr uint8_t raised = DiagEntry::kOccurred | DiagEntry::kActive;
+    CHECK(mismatched(raised));
+    CHECK_FALSE(mismatched(DiagEntry::kOccurred)); // Cleared by a matching HELLO.
+    CHECK(mismatched(raised));                     // Active again.
+    CHECK(mismatched(DiagEntry::kActive));         // diag.CLEAR drops occurred, not the condition.
 }
 
 TEST_CASE("allocation SDK covers online success, USB link non-reservation, and unverified-aux severities")

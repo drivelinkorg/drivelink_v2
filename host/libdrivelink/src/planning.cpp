@@ -127,9 +127,8 @@ ConfigIssues knownPlanningAuxMismatches(const DeviceSnapshot &snapshot, const De
     // A latched diagnostic can disprove compatibility without subscribing to
     // HELLO telemetry. Only use it when the same node and bus stay configured.
     constexpr auto mismatch = defs::diag::codes::link_aux::kBoardMismatch;
-    constexpr uint8_t active = 1;
     const auto isMismatch = [&](const DiagEntry &diag) {
-        return diag.source == static_cast<uint8_t>(mismatch.source) && diag.code == mismatch.code && (diag.state & active);
+        return diag.source == static_cast<uint8_t>(mismatch.source) && diag.code == mismatch.code && (diag.state & DiagEntry::kActive);
     };
     if (std::ranges::none_of(snapshot.diagnostics, isMismatch)) { return {}; }
     const auto live = exportConfig(snapshot, {.all_params = true});
