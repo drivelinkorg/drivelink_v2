@@ -50,9 +50,9 @@ A computer isn't a real-time system, so no native test checks how long something
 The [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) runs the real core with simulated hardware, as a program. The host software is tested against it, over the same protocol it uses with a board:
 
 - the host library and the command line, including lost replies and link changes;
-- the desktop app, without a screen;
-- the agent, with several clients;
-- the ROS 2 plugin and its launch files;
+- the [desktop app](/drivelink_v2/handbook/host/desktop-app/), without a screen;
+- the [agent](/drivelink_v2/handbook/host/agent-and-leases/), with several clients;
+- the [ROS 2 plugin](/drivelink_v2/handbook/host/ros2/) and its launch files;
 - the packages, installed on a clean system.
 
 These tests are also the first run of the hardware tests. One suite, written once, runs against the virtual device in CI and against a board on the bench. A new hardware test can therefore be written and corrected before anyone connects a board. Some cases need a real board and are left out here.

@@ -542,6 +542,8 @@ checked against the agent docs and the code, never inferred.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7g.md](phase-e7g.md).
+
 ---
 
 ## E7h — Handbook: testing and delivery (guide)

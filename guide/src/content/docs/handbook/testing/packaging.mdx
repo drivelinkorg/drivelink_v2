@@ -76,7 +76,7 @@ The script builds the programs, collects the libraries they need and starts the 
 
 The Ubuntu packages contain no copies of system libraries. They name the packages they need, and `apt` installs those. Security updates of these libraries then come from Ubuntu.
 
-The agent's package takes special care, because the agent may be connected to a machine that is running. Stopping the agent disarms every device. An upgrade therefore leaves the running agent alone, and the new version starts at the next restart of the service or the computer. Only removing the package stops the agent.
+The package of the [agent](/drivelink_v2/handbook/host/agent-and-leases/) takes special care, because the agent may be connected to a machine that is running. Stopping the agent disarms every device. An upgrade therefore leaves the running agent alone, and the new version starts at the next restart of the service or the computer. Only removing the package stops the agent.
 
 ### ROS 2
 
