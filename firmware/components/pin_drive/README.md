@@ -15,7 +15,7 @@ after it opens its hardware, on a live change, and after a reopen
 
 - The level is an entry of the MCU's `hwcaps` table
   ([drive levels](../../../hwcaps/README.md)). `set()` never resolves `auto` or checks a
-  pin's limit. A module calls `core::applyDrive()`, which does.
+  pin's limit. A module uses [`core::PinDrives`](../core/include/core/pin_drive.hpp), which does.
 - A change affects no other property of the pin. A frame on the wire at that moment may see
   an edge at either level. The settings change only while disarmed, and the buses check
   every frame.

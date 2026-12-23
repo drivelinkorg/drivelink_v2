@@ -296,7 +296,7 @@ Arguments are in [diag codes](../../../docs/protocol/diag-codes.md).
 
 | Code | When |
 |---|---|
-| `InitFailed` (record) | At start: stage 1 the bus ref unwired or not a bus, 2 the bus refused the node id, 3 the NRST pin. A missing or silent aux never fails start. |
+| `InitFailed` (record) | At start: stage 1 the bus ref unwired or not a bus, 2 the bus refused the node id, 3 the NRST pin or its drive. A missing or silent aux never fails start. |
 | `LinkDown` (latched, `blocks_arm`) | The link is not cyclic. Raised at start. |
 | `LinkLost` (latched, `disarms`) | Only while armed; see below. |
 | `VersionMismatch` (latched, `blocks_arm`) | HELLO had another link version or firmware VERSION (`core_os::firmwareVersion()`); clears when one matches. |
@@ -330,7 +330,7 @@ and program from HELLO, its reset count and the last refusal.
   Disarmed, a pause runs and the node keeps its session: the reply waiting
   from before the pause is accepted, and the aux's tripped watchdog clears at
   the next arm (a new arm generation).
-- **NRST** is driven open-drain and held released (high-Z); the node never
+- **NRST** is driven open-drain, at the level of `nrst.drive`, and held released (high-Z); the node never
   holds an aux in reset. `ResetLine` is not copyable
   (`core_os::NonCopyable`). Each open sets up its pin before it makes the
   object, so it doesn't use `core_os::openOrNull()`. The WeAct bench wires

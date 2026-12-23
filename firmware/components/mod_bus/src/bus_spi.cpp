@@ -47,8 +47,10 @@ public:
             !ctx.bindParam(d::kCs1, &m_cs[1]) || !ctx.bindParam(d::kCs2, &m_cs[2]) ||
             !ctx.bindParam(d::kCs3, &m_cs[3]) || !ctx.bindParam(d::kBoot0, &m_boot0_pin) ||
             !ctx.bindParam(d::kSpiMode, &m_mode) || !ctx.bindParam(d::kClockHz, &m_clock_hz) ||
-            !ctx.bindParam(d::kUnit, &m_unit) || !ctx.bindSignal(d::kActualClockHz, &m_actual_clock_hz) ||
-            !m_drives.bind(ctx, &onDriveChanged)) {
+            !ctx.bindParam(d::kUnit, &m_unit)) {
+            return false;
+        }
+        if (!m_drives.bind(ctx, &onDriveChanged) || !ctx.bindSignal(d::kActualClockHz, &m_actual_clock_hz)) {
             return false;
         }
         if (!bus_master::validOutputPin(m_sclk) || !bus_master::validOutputPin(m_mosi) ||

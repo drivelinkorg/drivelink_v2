@@ -45,10 +45,12 @@ public:
     bool start(core::InstanceContext &ctx) override
     {
         bindContext(ctx);
+        if (!m_drives.bind(ctx, &onDriveChanged)) {
+            return false;
+        }
         if (!ctx.bindParam(d::kUnit, &m_unit) || !ctx.bindParam(d::kSda, &m_sda) ||
             !ctx.bindParam(d::kScl, &m_scl) || !ctx.bindParam(d::kBoot0, &m_boot0_pin) ||
-            !ctx.bindParam(d::kClockHz, &m_clock_hz) || !ctx.bindParam(d::kTimeoutMs, &m_timeout_ms) ||
-            !m_drives.bind(ctx, &onDriveChanged)) {
+            !ctx.bindParam(d::kClockHz, &m_clock_hz) || !ctx.bindParam(d::kTimeoutMs, &m_timeout_ms)) {
             return false;
         }
         if (!bus_master::validOutputPin(m_sda) || !bus_master::validOutputPin(m_scl)) {

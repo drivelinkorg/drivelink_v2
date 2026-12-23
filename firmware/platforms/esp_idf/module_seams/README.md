@@ -10,6 +10,7 @@ use the seams without the module components, which require DriveLink's
 | `mod_motor/hardware.hpp` | `mod_motor::hw`: PWM+DIR outputs and quadrature counters |
 | `mod_servo/hardware.hpp` | `mod_servo::hw`: RC servo outputs |
 | `mod_aux_link/reset_line.hpp` | `mod_aux_link::hw`: an aux's NRST line |
+| `pin_drive/pin_drive.hpp` | `pin_drive::set`: a pin's output drive |
 | `core_os/types.hpp` | `core_os::Err` and the other types the seams use |
 
 - Only those headers may be included through this component: the other

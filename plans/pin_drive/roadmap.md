@@ -125,6 +125,20 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 - Bootloader images before this initiative: `boot_spi` 30,056 bytes and
   `boot_i2c` 30,300 of 32,768.
 
+**Notes from P2:**
+- `pin_drive::set(pin, level)` (`firmware/components/pin_drive/`) writes a level on both
+  auxes too. The backends are in `module_adapters` and `module_adapters_idf`,
+  which the aux apps link already. Neither needs DriveLink's core.
+- On the F411 it enables the compensation cell for `high` and `very_high`. The
+  bootloaders don't link `module_adapters`; if they need levels, `stm32_gpio`'s
+  `setSpeed()` and `enableCompensation()` are what to call.
+- `core::PinDrives` binds a type's local pins to the main's MCU. The aux types
+  can't use it: resolve their settings with the aux board's MCU, and check them
+  in `layout_validation.cpp` and `ParamService::driveAccepted()`, which both skip
+  types with `remote_pin_needs`.
+- `Bus::actualClockHz()` is the clock for `resolveDrive()` on the aux link's pins. It
+  is 0 when not known, which gives the default level.
+
 **Gate:** `ci:full`. The PR records both F411 bootloader images' sizes
 against 32 KB. No bench runs (D-19). It merges before the next release (D-11).
 
@@ -156,7 +170,12 @@ that [bench.md](../../docs/bench.md) requires.
   returning to the default and then to the setting, and SAVE with a reboot.
 - The F411 bootloader: an update with a changed link level.
 - `high` on the H723 and the F411: the compensation cell reports ready, and the
-  H723's flash still reads and writes with it on.
+  H723's flash still reads and writes with it on. On the H723 read READY
+  (`SYSCFG_CCCSR` bit 8): its CSI clock comes from another part's manual (design
+  §9). If READY never sets with CSI on, try with HSI also on. If that sets it,
+  fix `enableCompensation()`; if not, record that the two upper levels run
+  without compensation there, and take the choice between keeping and refusing
+  them to the user.
 - A level that breaks the link, if one is found, recovers from the host.
 
 **Size:** about 200 to 400 lines, plus fixes.

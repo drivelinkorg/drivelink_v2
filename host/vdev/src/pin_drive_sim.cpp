@@ -41,7 +41,13 @@ bool isDefault(uint8_t pin, DriveLevel level)
 
 } // namespace
 
-void drivelink::vdev::setPinDriveMcu(const drivelink::hwcaps::Mcu &mcu) { g_mcu.store(&mcu); }
+void drivelink::vdev::resetPinDrive(const drivelink::hwcaps::Mcu &mcu)
+{
+    g_mcu.store(&mcu);
+    for (auto &level : g_levels) {
+        level.store(DriveLevel::Auto);
+    }
+}
 
 core_os::Err pin_drive::set(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level)
 {

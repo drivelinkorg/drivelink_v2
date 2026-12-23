@@ -17,6 +17,7 @@ chip-select and reset pins.
 - `setOpenDrain()` does the same for an open-drain output, where true releases
   the line. The aux reset line and the I2C bus clear use it.
 - `setAnalog()` returns a pin to its reset state: analog, no pull, high-Z.
+- `setSpeed()` changes only the output speed (OSPEEDR) of a pin in any mode.
 - `write()` uses BSRR and `read()` reads IDR. Both are atomic and safe in any
   context.
 
@@ -25,7 +26,19 @@ chip-select and reset pins.
 - Configuration is a read-modify-write of registers that the port's 16 pins
   share, so each call masks interrupts (PRIMASK) for a few dozen cycles. That
   makes it atomic against other tasks on a single-core MCU.
-- Call it at setup time only.
+- Call the mode setters at setup time only. `setSpeed()` may also run on a live pin, in
+  a loop tick.
+
+## Compensation cell
+
+[`compensation.hpp`](include/stm32_gpio/compensation.hpp): `enableCompensation()` turns on
+the I/O compensation cell, which the two upper speeds are rated with. It can be repeated,
+never waits for the cell's ready flag, and nothing turns the cell off again.
+
+| Family | Register | Clocks it turns on |
+|---|---|---|
+| H7 | `SYSCFG_CCCSR` EN. CS and HSLV stay 0 | CSI and SYSCFG. RM0468 doesn't name the cell's clock; CSI comes from RM0455, for the same cell in the STM32H7A3 |
+| F4 | `SYSCFG_CMPCR` CMP_PD | SYSCFG |
 
 ## Shared driver helpers
 
@@ -40,7 +53,7 @@ They live here because the STM32 drivers already link this library.
 ## Families
 
 The register layout is the same on every STM32 since the F2; only the port
-clock differs. `src/gpio.cpp` is common and takes that register from
+clock and the compensation cell differ. `src/gpio.cpp` is common and takes that register from
 `src/family/<family>/gpio_family.hpp`: RCC `AHB4ENR` on the H7, RCC `AHB1ENR` on
 the F4. See [Families](../README.md#families).
 

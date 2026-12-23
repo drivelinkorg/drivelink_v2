@@ -361,7 +361,7 @@ struct Server
             });
         core::CoreConfig config;
         config.board = board;
-        drivelink::vdev::setPinDriveMcu(*board->mcu);
+        drivelink::vdev::resetPinDrive(*board->mcu);
         if (link_trial_ms) { config.link_trial = {link_trial_ms, link_trial_ms}; }
         static core::SystemTypeStorage system_type; // one board per run
         config.system_type = &core::systemTypeFor(*board, system_type);

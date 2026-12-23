@@ -89,7 +89,6 @@ public:
         m_instance = ctx.instanceId();
         const bool bound = ctx.bindParam(d::kBus, &m_bus_ref) && ctx.bindParam(d::kNodeId, &m_node_id) &&
                            ctx.bindParam(d::kNrst, &m_nrst) && ctx.bindParam(d::kTimeoutMs, &m_timeout_ms) &&
-                           m_drives.bind(ctx, &onDriveChanged) &&
                            ctx.bindSignal(d::kState, &m_state) && ctx.bindSignal(d::kGoodCycles, &m_good) &&
                            ctx.bindSignal(d::kLostCycles, &m_lost_cycles) &&
                            ctx.bindSignal(d::kReplyAgeUs, &m_reply_age) &&
@@ -101,7 +100,7 @@ public:
                            ctx.bindSignal(d::kResetCount, &m_reset_count) &&
                            ctx.bindSignal(d::kLastRefusal, &m_last_refusal) &&
                            ctx.bindSignal(d::kBoardId, &m_board_id) && ctx.bindSignal(d::kHwcapsHash, &m_hwcaps_hash);
-        if (!bound) {
+        if (!bound || !m_drives.bind(ctx, &onDriveChanged)) {
             return false;
         }
         core::Instance *ref = ctx.ref(d::kBus);

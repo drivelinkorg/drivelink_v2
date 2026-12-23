@@ -143,6 +143,10 @@ after the gate and cap, before `invert`. `invert` is locked while armed.
   the S3 a higher frequency leaves fewer duty steps; see
   [motor_hal](../../platforms/esp_idf/motor_hal/README.md#kconfig).
 
+**Drive.** `pwm_pin.drive` and `dir_pin.drive` set how hard the pins switch
+([pin_drive](../pin_drive/README.md)). The level is applied while the output is still forced
+low, and live while disarmed. A live change that fails is a `DriverFault` until one succeeds.
+
 **Force and gate.**
 
 - The output is **forced low from creation**, before the PWM actions are set,

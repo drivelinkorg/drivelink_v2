@@ -128,6 +128,10 @@ with the [ESP-IDF backend](../../platforms/esp_idf/bus_master_idf/README.md) or
 the [STM32 backend](../../platforms/stm32/bus_master/README.md). Both hold their
 optional BOOT0 low but during a [ROM recovery](#rom-access).
 
+Their `drive` settings are applied at start and, while disarmed, live. The hook runs in the
+bus's loop. An I2C transfer is never on the wire then. An SPI frame may be, and can have
+an edge at either level; its CRC covers that.
+
 ### Loop budget
 
 - At the end of module ticks the core measures elapsed runtime. The bus adds
@@ -148,7 +152,13 @@ optional BOOT0 low but during a [ROM recovery](#rom-access).
 
 `unit` names the SPI unit (multi_controller/D-87). Transfers use mode 0, at
 10 MHz by default. The loop queues and fetches with zero timeout. Estimates use
-the selected clock plus 26 µs, measured on the S3.
+the real clock plus 26 µs, measured on the S3.
+
+**The real clock** (`Bus::actualClockHz()`, the signal `actual_clock_hz`) is the one the
+unit runs at, at or below `clock_hz`. The `auto` drive of the bus pins follows it
+(pin_drive/D-21). It is 0 while not known, on an S3 bus with no chip select, and `auto`
+then gives the default level. It is fixed from start on: `clock_hz` needs a restart, and
+nothing reopens the unit.
 
 | | ESP32-S3 | STM32H723 |
 |---|---|---|
@@ -179,7 +189,7 @@ Recovery runs on the owning loop.
 1. A stuck line raises `BusFault`.
 2. The bus retains the port claim, closes the controller and uses open-drain
    GPIO to clock up to nine pulses and send STOP when the lines permit.
-3. It reopens and clears `BusFault` once both lines are released and the driver
+3. It reopens, sets the pins' `drive` again, and clears `BusFault` once both lines are released and the driver
    is ready.
 
 **The reply window** starts after a transfer abort or recovery and lasts at

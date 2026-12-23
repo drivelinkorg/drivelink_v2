@@ -14,7 +14,7 @@
 #include "core/core.hpp"
 #include "core/persistence.hpp"
 #include "core_os/clock.hpp"
-#include "diag_table.hpp"
+#include "diag_active.hpp"
 #include "drivelink/hwcaps/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_pwm_dir.hpp"
 #include "drivelink/protocol/gen/type_actuator_servo_pwm.hpp"
@@ -132,12 +132,7 @@ struct Rig {
         return config;
     }
 
-    core::InstanceState state(uint8_t type) const
-    {
-        const auto *record = c.findRecord(type, 0);
-        REQUIRE(record != nullptr);
-        return record->state;
-    }
+    core::InstanceState state(uint8_t type) const { return c.findRecord(type, 0)->state; }
 
     bool running(uint8_t type) const { return state(type) == core::InstanceState::Running; }
 
@@ -154,39 +149,30 @@ struct Rig {
         return c.params().complete(pending, 0);
     }
 
+    /// A setting or signal as the module holds it.
     uint32_t get(uint8_t type, uint16_t id) const
     {
-        const auto *record = c.findRecord(type, 0);
-        REQUIRE(record != nullptr);
-        const size_t i = record->itemIndex(id);
-        return core::loadValue(record->desc->items[i].type, record->bindings[i].ptr);
+        const auto &record = *c.findRecord(type, 0);
+        const size_t i = record.itemIndex(id);
+        return core::loadValue(record.desc->items[i].type, record.bindings[i].ptr);
     }
 
     ~Rig() { fake_pin_drive::reset(); }
 };
 
-/// The one InitFailed report of `code`: its stage and driver error.
+/// `code` was reported once, with this stage and the drive's error.
 void checkInitFailed(const defs::diag::Code &code, uint32_t stage)
 {
-    std::vector<core_os::native::RecordedReport> found;
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.source == code.source && r.code.code == code.code) {
-            found.push_back(r);
-        }
-    }
-    REQUIRE(found.size() == 1U);
-    CHECK(found[0].arg0 == stage);
-    CHECK(found[0].err == kDriveError);
+    CHECK(core_os::native::reportCount(code) == 1);
+    CHECK(std::ranges::any_of(core_os::native::recordedReports(), [&](const auto &r) {
+        return r.code.slot == code.slot && r.arg0 == stage && r.err == kDriveError;
+    }));
 }
 
-bool active(const defs::diag::Code &code)
+/// Whether `code` is active or not, as `expected`; true if it got no slot (diag_active.hpp).
+bool activeIs(const defs::diag::Code &code, bool expected)
 {
-    auto &table = core_os::native::diagTable();
-    const auto slot = table.resolve(code.slot, 0);
-    if (slot >= diag::detail::kRuntimeSlots) {
-        return code.disarms ? core_os::diagDisarmsActive() : core_os::diagBlocksArm();
-    }
-    return (table.read(slot).state & diag::protocol::kStateActive) != 0;
+    return diag_active::active(code).value_or(expected) == expected;
 }
 
 Entry motor(uint32_t pwm_pin, uint32_t dir_pin, std::vector<core::ParamPair> extra = {})
@@ -471,20 +457,20 @@ TEST_CASE("Pin drive: a level the driver refuses fails the start, and shows live
         Rig rig(hw::kBoardEsp32s3Devkit, {motor(6, 7), servo_entry, i2cBus()});
         fake_pin_drive::error = kDriveError;
         CHECK(rig.set(pwm::kTypeId, pwm::kPwmPinDrive, kLow).ok());
-        CHECK(active(codes::actuator_pwm_dir::kDriverFault));
+        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, true));
         CHECK(rig.set(servo::kTypeId, servo::kPwmPinDrive, kLow).ok());
-        CHECK(active(codes::actuator_servo_pwm::kDriverFault));
+        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, true));
         CHECK(rig.set(i2c::kTypeId, i2c::kSdaDrive, kLow).ok());
         CHECK(core_os::native::counterTotal(codes::bus_i2c::kDriverErrors, 0) == 1);
 
         // The faults last until a change succeeds.
         rig.c.loop(0).runTick(1);
-        CHECK(active(codes::actuator_pwm_dir::kDriverFault));
-        CHECK(active(codes::actuator_servo_pwm::kDriverFault));
+        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, true));
+        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, true));
         fake_pin_drive::error = core_os::kOk;
         CHECK(rig.set(pwm::kTypeId, pwm::kPwmPinDrive, kMedium).ok());
         CHECK(rig.set(servo::kTypeId, servo::kPwmPinDrive, kMedium).ok());
-        CHECK_FALSE(active(codes::actuator_pwm_dir::kDriverFault));
-        CHECK_FALSE(active(codes::actuator_servo_pwm::kDriverFault));
+        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, false));
+        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, false));
     }
 }

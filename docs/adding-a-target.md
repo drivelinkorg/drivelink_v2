@@ -29,6 +29,8 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Keep target-independent silicon/CPU code (e.g. MPU, caches, ECC flush,
       fault trampolines, bootloader jump) under `firmware/platforms/<platform>/`
       without duplicating logic across targets.
+- [ ] Implement [`pin_drive::set()`](../firmware/components/pin_drive/README.md) for the
+      drive levels of the MCU's table.
 
 ## 3. Target layout, clocks & startup (`firmware/targets/<target>/`)
 
