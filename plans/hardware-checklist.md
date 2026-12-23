@@ -34,14 +34,6 @@ settings after each run and log the script's PASS output.
 | `aux_bus_bench --confirm-bare-board` and `aux_hil_bench --case bare --confirm-bare-board --out <new-directory>` | User approval and GPIO 4–5 and 10–15 disconnected. Both buses detect and clear overload, LinkDown alone blocks ARM, and `cli task-stats` confirms required stack headroom. Use the [aux bare-board procedure](../docs/bench.md#auxiliary-controller-phase-7). |
 | `ota_smoke --baseline <baseline> --candidate <candidate>` | User approval, matching baseline and distinct candidate images, and the F9 partition table. Confirmation, rollback, NVS preservation and original firmware restoration pass. Use the [OTA procedure](../host/README.md#ota). |
 
-## Issue #373 queued ARM follow-up
-
-- **ESP32-S3:** The COM3 adapter was present, but the device info probe timed
-  out on 2026-12-23. Once it responds, run `python tools/hil.py run --suite bare
-  --only test_smoke_safety_firmware` on the unloaded board with the fix. The
-  mock ARM, DISARM and watchdog checks must pass, with the saved configuration
-  restored and the device left disarmed.
-
 ## Phase A3 automated criteria
 
 | ID | Criterion | Automated by |
