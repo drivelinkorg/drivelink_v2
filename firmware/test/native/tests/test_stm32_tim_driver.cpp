@@ -7,8 +7,12 @@
 #include <cstring>
 #include <cstdint>
 
+#include "drivelink/hwcaps/drive.hpp"
+#include "drivelink/hwcaps/registry.hpp"
+#include "pin_drive/pin_drive.hpp"
 #include "stm32_gpio/compensation.hpp"
 #include "stm32_gpio/gpio.hpp"
+#include "stm32_module_adapters/adapters.hpp"
 #include "stm32_tim/tim_regs.hpp"
 #include "stm32_tim/timer.hpp"
 #include "stm32h7xx.h"
@@ -150,8 +154,6 @@ TEST_CASE("stm32 gpio: a speed change touches only its pin's speed (pin_drive P2
     CHECK(gpio('A').BSRR == 0);
     CHECK(tim_shim::masked_sections == 4);
     CHECK(tim_shim::primask == 0);
-    stm32_gpio::setSpeed(stm32_gpio::fromCode(0xB0), stm32_gpio::Speed::Low); // no such pin
-    CHECK(tim_shim::masked_sections == 4);
 }
 
 TEST_CASE("stm32h7 compensation cell: CSI, the SYSCFG clock, then EN alone (pin_drive P2)")
@@ -170,6 +172,37 @@ TEST_CASE("stm32h7 compensation cell: CSI, the SYSCFG clock, then EN alone (pin_
     tim_shim::syscfg.CCCSR = SYSCFG_CCCSR_HSLV | SYSCFG_CCCSR_CS;
     stm32_gpio::enableCompensation();
     CHECK(tim_shim::syscfg.CCCSR == SYSCFG_CCCSR_EN);
+}
+
+TEST_CASE("stm32 pin drive: a level sets its pin's speed, and only a level that needs the cell turns it on (pin_drive P2)")
+{
+    namespace hw = drivelink::hwcaps;
+    using hw::DriveLevel;
+    stm32_module_adapters::setMcu(hw::kMcuStm32h723vgtx);
+    struct Case {
+        DriveLevel level;
+        uint32_t speed;
+        bool cell;
+    };
+    for (const Case &c : {Case{DriveLevel::Low, 0, false}, Case{DriveLevel::Medium, 1, false},
+                          Case{DriveLevel::High, 2, true}, Case{DriveLevel::VeryHigh, 3, true}}) {
+        const Fresh fresh;
+        gpio('B').OSPEEDR = c.speed == 0 ? 0xFFFF'FFFFU : 0U;
+        const hw::DriveLevelDesc *level = hw::findDriveLevel(hw::kMcuStm32h723vgtx, c.level);
+        REQUIRE(level != nullptr);
+        CHECK(pin_drive::set(code('B', 13), *level) == core_os::kOk);
+        CHECK(gpio('B').OSPEEDR == (c.speed == 0 ? ~(3U << 26) : c.speed << 26));
+        CHECK(tim_shim::syscfg.CCCSR == (c.cell ? SYSCFG_CCCSR_EN : 0U));
+        CHECK(tim_shim::rcc.CR == (c.cell ? RCC_CR_CSION : 0U));
+
+        // Refused before any write: a code that is no pin, and a value OSPEEDR can't hold.
+        const auto sections = tim_shim::masked_sections;
+        CHECK(pin_drive::set(0xB0, *level) != core_os::kOk);
+        hw::DriveLevelDesc bad = *level;
+        bad.register_value = 4;
+        CHECK(pin_drive::set(code('B', 13), bad) != core_os::kOk);
+        CHECK(tim_shim::masked_sections == sections);
+    }
 }
 
 TEST_CASE("stm32 gpio: an I2C pin is open-drain AF with its pull and speed (M11)")

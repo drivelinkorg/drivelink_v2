@@ -651,8 +651,8 @@ TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory l
     // 16 KiB. The estimate keeps 24 KiB in reserve, so what the layout adds
     // must stay under the difference. This host build's pointers are wider
     // than the H723's, so its estimate is the larger one: the bindings, the
-    // most numerous part, count at the H723's size. The bench reads
-    // the real headroom (M11 Session B, B5: 29,408 B). On a UART host link (M14) the
+    // most numerous part, count at the H723's size. On the
+    // bench the layout took 29,408 B and left 44,136 B free (M11 Session B, B5). On a UART host link (M14) the
     // transport's two rings and its object come out of the same heap first.
     constexpr size_t kUartLinkBytes = stm32_usart::kRxRingBytes + stm32_usart::kTxRingBytes + 512U;
     constexpr size_t kH723FactoryFreeBytes = 58'112 + (16U * 1024U) - kUartLinkBytes;

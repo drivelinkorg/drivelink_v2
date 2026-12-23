@@ -53,8 +53,8 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 **Scope:**
 - The `drive` settings of `bus.spi`, `bus.i2c`, `actuator.pwm_dir`,
   `actuator.servo_pwm` and `link.aux` `nrst`.
-- The H723 and ESP32-S3 drivers take a level at open and change it live;
-  the ESP32-S3 I2C reopen keeps it; the compensation cell (design §5).
+- The H723 and ESP32-S3 modules set a level after they open their hardware and
+  change it live (D-27); the I2C reopen keeps it; the compensation cell (design §5).
 - The real-clock signal of `bus.spi` (D-21).
 - The refusal Detail (D-16), and vdev and the native backends recording the
   level applied.
@@ -126,6 +126,8 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
   `boot_i2c` 30,300 of 32,768.
 
 **Notes from P2:**
+- The native test "the H723 bus layout fits the heap" has 472 B left, and each setting
+  of a `link.aux` costs about 56 B a node: three more on its two nodes leave about 136 B.
 - `pin_drive::set(pin, level)` (`firmware/components/pin_drive/`) writes a level on both
   auxes too. The backends are in `module_adapters` and `module_adapters_idf`,
   which the aux apps link already. Neither needs DriveLink's core.

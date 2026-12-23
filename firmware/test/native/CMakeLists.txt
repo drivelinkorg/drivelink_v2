@@ -284,16 +284,19 @@ add_executable(stm32_tim_driver_tests
     tests/test_stm32_tim_driver.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7/compensation.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/pin_drive_stm32.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/pins.cpp
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_tim_driver_tests PRIVATE
     tests/stm32_tim_shim
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7
+    ${STM32_PLATFORM_DIR}/module_adapters/include
     ${STM32_PLATFORM_DIR}/tim/priv_include
 )
 target_include_directories(stm32_tim_driver_tests SYSTEM PRIVATE third_party/doctest)
-target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
+target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math drivelink_pin_drive)
 target_compile_options(stm32_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
 

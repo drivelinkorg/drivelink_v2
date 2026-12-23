@@ -23,4 +23,8 @@ inline drivelink::hwcaps::DriveLevel level(uint8_t pin) { return levels[pin].loa
 
 void reset();
 
+/// The other fakes call it for each output they open: the STM32 drivers' own opens write a
+/// speed, so a level set before the open is lost.
+inline void opened(uint8_t pin) { levels[pin] = drivelink::hwcaps::DriveLevel::Auto; }
+
 } // namespace fake_pin_drive

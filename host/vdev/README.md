@@ -57,7 +57,8 @@ two exist and fail (`src/motor_hw_sim.cpp`).
 
 **Pin drive.** vdev records the drive level of each pin (`src/pin_drive_sim.cpp`). It writes a
 stderr line such as `vdev: pin 4 drive low` when a level isn't the pin's default or changes
-later, so a run with `auto` settings writes none.
+later, so a run with `auto` settings writes none. The reset line's lower default on the H723
+counts as a default of every pin there: a pin opened at `low` writes no line on that board.
 
 ## What runs
 

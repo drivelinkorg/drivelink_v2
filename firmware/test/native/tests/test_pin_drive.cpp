@@ -254,6 +254,9 @@ TEST_CASE("Pin drive: a saved level the pin lacks fails the instance at boot, an
 
     CHECK(rig.set(pwm::kTypeId, pwm::kDirPinDrive, kMedium).detail == Detail::DriveUnavailable);
     CHECK(rig.set(pwm::kTypeId, pwm::kDirPinDrive, kHigh).accepted());
+    // Moved off pin 6, which doesn't run, only the pending pin counts.
+    REQUIRE(rig.set(pwm::kTypeId, pwm::kDirPin, 7).accepted());
+    CHECK(rig.set(pwm::kTypeId, pwm::kDirPinDrive, kVeryHigh).accepted());
 }
 
 TEST_CASE("Pin drive: a pin and its drive are checked together while the pin is pending")
@@ -418,7 +421,6 @@ TEST_CASE("Pin drive: a reopened I2C bus gets its levels back")
     REQUIRE(bus.attach(0x28));
     // A live change counts, not the level at start.
     REQUIRE(rig.set(i2c::kTypeId, i2c::kSclDrive, kVeryHigh).ok());
-    fake_pin_drive::reset(); // as the STM32 driver's own open does
     fake_bus_master::i2c.calls.clear();
     fake_bus_master::i2c.transfer_error = fake_bus_master::kDriverError;
     constexpr std::array<uint8_t, 4> kRequest{1, 2, 3, 4};

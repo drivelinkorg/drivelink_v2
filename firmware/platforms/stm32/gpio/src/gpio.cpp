@@ -86,7 +86,6 @@ void setOpenDrain(Pin pin, bool level, Pull pull) noexcept
 
 void setSpeed(Pin pin, Speed speed) noexcept
 {
-    if (!isValid(pin)) { return; }
     const IrqMask mask;
     setField2(port(pin).OSPEEDR, pin.number, static_cast<uint32_t>(speed));
 }

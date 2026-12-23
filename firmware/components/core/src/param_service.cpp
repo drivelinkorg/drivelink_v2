@@ -69,9 +69,9 @@ ParamService::Target ParamService::lookup(const Ref &ref) const
     return t;
 }
 
-/// False when `t` is a pin's drive setting and the pin lacks the level. A pin that a pending
-/// layout moves must have it too, or the saved layout would be refused at the next boot.
-/// An instance only the pending layout has is checked there.
+/// False when `t` is a pin's drive setting and the pin lacks the level: the running pin,
+/// and the pin a pending layout gives the instance, or the saved layout would be refused at
+/// the next boot. An instance only the pending layout has is checked there.
 bool ParamService::driveAccepted(const Target &t, uint32_t setting) const
 {
     if (t.record == nullptr || t.record->desc->remote_pin_needs) {
@@ -85,15 +85,19 @@ bool ParamService::driveAccepted(const Target &t, uint32_t setting) const
         const auto has = [&](uint32_t code) {
             return driveAvailable(m_mcu, static_cast<uint8_t>(code), need.function, setting);
         };
-        if (!has(t.record->shadow[pin])) {
-            return false;
-        }
+        bool pending = false;
         if (m_pending != nullptr && m_pending->active()) {
             for (const PendingEntry &e : m_pending->entries()) {
-                if (e.origin == t.record && !has(PendingLayout::valueAt(e, pin))) {
-                    return false;
+                if (e.origin == t.record) {
+                    pending = true;
+                    if (!has(PendingLayout::valueAt(e, pin))) {
+                        return false;
+                    }
                 }
             }
+        }
+        if ((t.record->state == InstanceState::Running || !pending) && !has(t.record->shadow[pin])) {
+            return false;
         }
     }
     return true;

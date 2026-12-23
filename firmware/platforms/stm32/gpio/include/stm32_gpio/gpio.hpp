@@ -61,6 +61,8 @@ void setOpenDrain(Pin pin, bool level, Pull pull = Pull::None) noexcept;
 
 /// Change only the speed of a pin that is set up already, in any mode. The pin keeps
 /// driving; an edge at that moment has either speed. Not limited to setup time.
+/// The caller checks the pin: one more isValid() call here makes GCC put it out of line,
+/// which costs the F411 bootloaders 44 bytes for a call they never make.
 void setSpeed(Pin pin, Speed speed) noexcept;
 
 /// Back to the reset state of an STM32 pin: analog, no pull (high-Z).

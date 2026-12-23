@@ -205,7 +205,7 @@ private:
     {
         auto &bus = *static_cast<SpiBus *>(static_cast<core::Instance *>(self));
         if (bus.m_drives.apply(bus.m_actual_clock_hz) != core_os::kOk) {
-            bus.driverError();
+            core_os::countDiag(codes::kDriverErrors, 1, bus.instanceId()); // the bus still works
         }
     }
 

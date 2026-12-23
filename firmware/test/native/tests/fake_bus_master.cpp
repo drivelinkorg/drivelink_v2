@@ -1,4 +1,5 @@
 #include "fake_bus_master.hpp"
+#include "fake_pin_drive.hpp"
 
 #include <algorithm>
 
@@ -42,6 +43,7 @@ core_os::Err Boot0::open(uint8_t pin)
     if (pin != drivelink::protocol::defs::kNoGpio) {
         m_pin = pin;
         boot0 = {pin, false};
+        fake_pin_drive::opened(pin);
     }
     return core_os::kOk;
 }
@@ -68,16 +70,19 @@ SpiMaster::~SpiMaster() { (void)close(); }
 
 uint32_t SpiMaster::dmaErrors() const { return spi.dma_errors; }
 
-core_os::Err SpiMaster::open(uint8_t unit, uint8_t, uint8_t, uint8_t, size_t, uint32_t hz)
+core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t, size_t, uint32_t hz)
 {
+    fake_pin_drive::opened(sclk);
+    fake_pin_drive::opened(mosi);
     spi.unit = unit;
     m_host = unit;
     m_actual_hz = spi.actual_hz.value_or(hz);
     return core_os::kOk;
 }
 
-core_os::Err SpiMaster::add(size_t index, uint8_t, uint8_t)
+core_os::Err SpiMaster::add(size_t index, uint8_t cs, uint8_t)
 {
+    fake_pin_drive::opened(cs);
     m_slots.at(index) = std::make_unique<Slot>();
     return core_os::kOk;
 }
@@ -130,6 +135,8 @@ I2cMaster::~I2cMaster() { (void)close(); }
 core_os::Err I2cMaster::open(uint8_t unit, uint8_t sda, uint8_t scl)
 {
     i2c.calls.push_back({I2cOperation::Open});
+    fake_pin_drive::opened(sda);
+    fake_pin_drive::opened(scl);
     i2c.opened_unit = unit;
     i2c.opened_sda = sda;
     i2c.opened_scl = scl;
