@@ -32,13 +32,6 @@ DeviceSnapshot described() {
     s.types[kLinkAux].items.at(aux::kEffectiveTimeoutMs).descriptor.unit="ms";
     return s;
 }
-ModelInstance instance(uint8_t type,uint8_t id,const char *label,std::map<uint16_t,uint32_t> params={},uint8_t state=0) {
-    ModelInstance entry;entry.instance={type,id,0,state,label};
-    for(const auto &[item,bits]:params) {
-        entry.params[item]=decodeValue(hardwareCatalogue()->types.at(type).config.items.at(item).descriptor.value_type,bits);
-    }
-    return entry;
-}
 QString value(const QVariantMap &status,const char *key) {
     for(const auto &row:status["rows"].toList()) {if(row.toMap()["key"]==key) {return row.toMap()["value"].toString();}}
     return QStringLiteral("(no row)");
@@ -47,12 +40,7 @@ QVariantMap row(LocalConnection &c,const QString &key) {
     for(const auto &r:c.auxControllers()["rows"].toList()) {if(r.toMap()["key"]==key) {return r.toMap();}}
     return {};
 }
-// A param row of the page's table, by role name.
-QVariant param(LocalConnection &c,const QString &key,int role) {
-    auto *model=c.auxParams();
-    for(int i=0;i<model->rowCount();++i) {if(model->index(i,0).data(ParamTable::Key)==key) {return model->index(i,0).data(role);}}
-    return {};
-}
+QVariant param(LocalConnection &c,const QString &key,int role) {return paramRow(*c.auxParams(),key,role);}
 // Two auxes on the bus with a servo on the first, at a rate a desktop can arm.
 void twoAuxes(Client &c,AuxFixture &f) {
     const auto right=c.add(kLinkAux,"right_aux",0).instance;const auto servo=c.add(kAuxServo,"servo",0).instance;

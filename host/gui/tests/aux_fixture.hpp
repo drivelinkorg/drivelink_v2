@@ -6,6 +6,7 @@
 #include <drivelink/protocol/app_descriptor.hpp>
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <string>
 
 namespace drivelink::gui::test {
@@ -62,6 +63,19 @@ struct AuxFixture : Fixture {
         if(!waitFor([&]{return c.auxUpdateStatus().programmed>0;})) {throw std::runtime_error("the aux did not program the first bytes");}
     }
 };
+// An instance of a type in the planning catalogue, for a snapshot made by hand.
+inline ModelInstance instance(uint8_t type,uint8_t id,const char *label,std::map<uint16_t,uint32_t> params={},uint8_t state=0) {
+    ModelInstance entry;entry.instance={type,id,0,state,label};
+    for(const auto &[item,bits]:params) {
+        entry.params[item]=decodeValue(hardwareCatalogue()->types.at(type).config.items.at(item).descriptor.value_type,bits);
+    }
+    return entry;
+}
+// A row of a param table, by its key and role; invalid without the row.
+inline QVariant paramRow(const QAbstractItemModel &model,const QString &key,int role) {
+    for(int i=0;i<model.rowCount();++i) {if(model.index(i,0).data(ParamTable::Key)==key) {return model.index(i,0).data(role);}}
+    return {};
+}
 // A connection with its own settings file.
 struct AuxClient {
     QTemporaryDir dir;LocalConnection c;

@@ -276,6 +276,139 @@ TEST_CASE("planning catalogue rejects malformed or inconsistent data with a path
         typeNamed(data, "feedback.aux_quadrature")["pins"][1]["group"] = 0;
         failsAt(data, "pins");
     }
+    auto &servo = typeNamed(data, "actuator.servo_pwm")["pins"][0];
+    auto &node = typeNamed(data, "link.aux");
+    SUBCASE("an output pin without a drive") { servo.erase("drive"); failsAt(data, "drive"); }
+    SUBCASE("a drive that isn't a drive setting") { servo["drive"] = 2; failsAt(data, "drive"); }
+    SUBCASE("a drive on an input pin")
+    {
+        typeNamed(data, "feedback.aux_quadrature")["pins"][0]["drive"] = 1;
+        failsAt(data, "drive");
+    }
+    SUBCASE("one drive setting for two pins")
+    {
+        auto &pins = typeNamed(data, "actuator.pwm_dir")["pins"];
+        pins[1]["drive"] = pins[0]["drive"];
+        failsAt(data, "pins[1].drive");
+    }
+    SUBCASE("a link drive that is a pin's") { node["link_drives"][0]["param"] = 5; failsAt(data, "link_drives[0].param"); }
+    SUBCASE("a link drive on a pin the aux doesn't drive") { node["link_drives"][0]["function"] = "spi_mosi"; failsAt(data, "link_drives[0].function"); }
+    SUBCASE("two link drives for one pin") { node["link_drives"][1]["function"] = "spi_miso"; failsAt(data, "link_drives[1].function"); }
+    SUBCASE("a link drive without a bus") { node["spi_attachment"] = nullptr; failsAt(data, "link_drives"); }
+    SUBCASE("missing link drives") { node.erase("link_drives"); failsAt(data, "link_drives"); }
+    SUBCASE("a clock that isn't a signal") { typeNamed(data, "bus.spi")["clock"] = 10; failsAt(data, "clock"); }
+}
+
+TEST_CASE("the catalogue names the drive settings of pins and link roles, and a bus's clock")
+{
+    const auto catalogue = parsePlanningCatalogue(shipped().dump());
+    REQUIRE(catalogue.has_value());
+    const auto named = [&](std::string_view name) -> const PlanningType & {
+        return std::ranges::find_if(catalogue->types, [&](const auto &type) {
+            return type.second.config.descriptor.name == name;
+        })->second;
+    };
+    const auto &spi = named("bus.spi");
+    CHECK(spi.config.items.at(spi.clock_signal_id).descriptor.name == "actual_clock_hz");
+    CHECK(named("bus.i2c").clock_signal_id == hw::kNoParamId);
+    const auto &node = named("link.aux");
+    std::map<hw::PinFunction, std::string> roles;
+    for (const auto &role : node.link_drives) { roles[role.function] = node.config.items.at(role.param_id).descriptor.name; }
+    CHECK(roles == std::map<hw::PinFunction, std::string>{{hw::PinFunction::SpiMiso, "miso.drive"},
+        {hw::PinFunction::I2cSda, "sda.drive"}, {hw::PinFunction::I2cScl, "scl.drive"}});
+    // The generated name joins each pin and its setting.
+    for (const auto &[id, type] : catalogue->types)
+    {
+        for (const auto &pin : type.pins)
+        {
+            CHECK(hw::isOutputFunction(pin.function) == (pin.drive_param_id != hw::kNoParamId));
+            if (pin.drive_param_id == hw::kNoParamId) { continue; }
+            CHECK(type.config.items.at(pin.drive_param_id).descriptor.name ==
+                  type.config.items.at(pin.param_id).descriptor.name + ".drive");
+        }
+    }
+}
+
+namespace
+{
+using Fn = hw::PinFunction;
+using Level = hw::DriveLevel;
+
+std::vector<Level> levelsOf(const PinDrive &drive)
+{
+    std::vector<Level> levels;
+    for (const auto *level : drive.levels) { levels.push_back(level->level); }
+    return levels;
+}
+const std::vector<Level> kAllLevels{Level::Low, Level::Medium, Level::High, Level::VeryHigh};
+} // namespace
+
+TEST_CASE("a pin's drive levels and auto's choice are the firmware's")
+{
+    const auto &h723 = *hw::kBoardWeactMiniStm32h723.mcu;
+    const auto pa5 = hw::stm32Pin('A', 5);
+    const auto automatic = [](const hw::Mcu &mcu, uint8_t pin, Fn function, uint32_t hz) {
+        const auto drive = pinDrive(mcu, pin, function, hz);
+        CHECK(drive.automatic == hw::resolveDrive(mcu, pin, function, Level::Auto, hz));
+        return drive.automatic->level;
+    };
+    CHECK(levelsOf(pinDrive(h723, pa5, Fn::SpiSclk)) == kAllLevels);
+    CHECK(automatic(h723, pa5, Fn::SpiSclk, 0) == Level::Medium);
+    CHECK(automatic(h723, pa5, Fn::SpiSclk, 30'000'000) == Level::Medium);
+    CHECK(automatic(h723, pa5, Fn::SpiSclk, 30'000'001) == Level::High);
+    // The aux's own link pins, on its board.
+    const auto &f411 = hw::kBoardWeactBlackpillF411AuxSpi;
+    CHECK(automatic(*f411.mcu, hw::linkPin(f411, Fn::SpiMiso), Fn::SpiMiso, 12'500'000) == Level::Medium);
+    CHECK(automatic(*f411.mcu, hw::linkPin(f411, Fn::SpiMiso), Fn::SpiMiso, 12'500'001) == Level::High);
+    // Only an SPI pin follows the clock.
+    for (const auto function : {Fn::I2cSda, Fn::MotorPwm, Fn::GpioOut, Fn::GpioOpenDrain})
+    {
+        CHECK_FALSE(pinDrive(h723, pa5, function, 60'000'000).follows_clock);
+        CHECK(automatic(h723, pa5, function, 60'000'000) == automatic(h723, pa5, function, 0));
+    }
+    // A pin with a limit, and an unset one.
+    CHECK(levelsOf(pinDrive(h723, hw::stm32Pin('C', 13), Fn::GpioOut)) == std::vector{Level::Low});
+    CHECK(levelsOf(pinDrive(h723, hw::kNoPin, Fn::SpiSclk)) == kAllLevels);
+    CHECK(pinDrive(h723, hw::kNoPin, Fn::SpiSclk).automatic == nullptr);
+    CHECK(pinDrive(h723, 0xF0, Fn::SpiSclk).levels.empty());
+}
+
+TEST_CASE("a level is rated below the clock only on a pin that follows it")
+{
+    const auto below = [](const hw::Mcu &mcu, uint8_t pin, Fn function, Level level, uint32_t hz) {
+        return ratedBelowClock(pinDrive(mcu, pin, function, hz), *hw::findDriveLevel(mcu, level), hz);
+    };
+    const auto &h723 = *hw::kBoardWeactMiniStm32h723.mcu;
+    const auto &f411 = *hw::kBoardWeactBlackpillF411AuxSpi.mcu;
+    const auto pin = hw::stm32Pin('B', 14);
+    for (const auto *mcu : {&h723, &f411})
+    {
+        const Fn function = mcu == &h723 ? Fn::SpiSclk : Fn::SpiMiso;
+        for (const auto &level : mcu->drive.levels)
+        {
+            CAPTURE(int(level.level));
+            const uint32_t rated = level.rated_mhz * 1'000'000U;
+            CHECK_FALSE(below(*mcu, pin, function, level.level, rated - 1U));
+            CHECK_FALSE(below(*mcu, pin, function, level.level, rated));
+            CHECK(below(*mcu, pin, function, level.level, rated + 1U));
+            CHECK_FALSE(below(*mcu, pin, function, level.level, 0));
+        }
+    }
+    for (const auto function : {Fn::I2cSda, Fn::ServoPwm, Fn::GpioOut, Fn::GpioOpenDrain})
+    {
+        CHECK_FALSE(below(h723, pin, function, Level::Low, 60'000'000));
+    }
+    // The ESP32-S3 has currents and no ratings.
+    const auto &s3 = *hw::kBoardEsp32s3Devkit.mcu;
+    const auto drive = pinDrive(s3, 12, Fn::SpiSclk, 80'000'000);
+    CHECK_FALSE(drive.follows_clock);
+    CHECK(drive.automatic->level == Level::High);
+    for (const auto *level : drive.levels)
+    {
+        CHECK(level->current_ma != 0);
+        CHECK_FALSE(ratedBelowClock(drive, *level, 80'000'000));
+    }
+    CHECK(pinDrive(s3, 17, Fn::SpiSclk).automatic->level == Level::Medium);
 }
 
 TEST_CASE("planning catalogue v1 remains readable for metadata")

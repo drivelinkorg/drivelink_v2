@@ -299,7 +299,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 5,
@@ -424,7 +426,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 32,
@@ -760,7 +764,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 33,
@@ -969,7 +975,9 @@
       ],
       "frequency": 5,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 34,
@@ -1158,7 +1166,9 @@
       ],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 35,
@@ -1496,7 +1506,9 @@
       ],
       "frequency": 2,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 36,
@@ -1717,7 +1729,9 @@
       ],
       "frequency": 5,
       "remote_node": 6,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 37,
@@ -1918,7 +1932,9 @@
       ],
       "frequency": null,
       "remote_node": 9,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 38,
@@ -2269,7 +2285,9 @@
       ],
       "frequency": 2,
       "remote_node": 14,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 39,
@@ -2977,7 +2995,9 @@
       ],
       "frequency": 6,
       "remote_node": 1,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 48,
@@ -4029,7 +4049,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 64,
@@ -4549,7 +4571,9 @@
       ],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": 256
     },
     {
       "id": 65,
@@ -4793,7 +4817,9 @@
       ],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 66,
@@ -4873,7 +4899,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 72,
@@ -5194,7 +5222,22 @@
       "spi_attachment": {
         "bus": 1,
         "slot": 2
-      }
+      },
+      "link_drives": [
+        {
+          "param": 6,
+          "function": "spi_miso"
+        },
+        {
+          "param": 7,
+          "function": "i2c_sda"
+        },
+        {
+          "param": 8,
+          "function": "i2c_scl"
+        }
+      ],
+      "clock": null
     },
     {
       "id": 112,
@@ -5305,7 +5348,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 113,
@@ -5429,7 +5474,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 114,
@@ -5992,7 +6039,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     },
     {
       "id": 115,
@@ -6067,7 +6116,9 @@
       "pins": [],
       "frequency": null,
       "remote_node": null,
-      "spi_attachment": null
+      "spi_attachment": null,
+      "link_drives": [],
+      "clock": null
     }
   ]
 }

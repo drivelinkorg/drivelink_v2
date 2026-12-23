@@ -23,6 +23,7 @@ workflows.
 | Aux controllers | [Aux page](app/AuxControllersPage.qml) | [Aux page connection](backend/connection_aux_page.cpp), [aux status model](backend/aux_status_model.cpp) | `gui-aux-page` |
 | Aux controller updates | [Update dialog](app/AuxUpdateDialog.qml), the Aux page | [Aux update connection](backend/connection_aux_update.cpp), [aux update model](backend/aux_update_model.cpp) | `gui-aux-update` |
 | Layout, live values and actions | [Layout](app/LayoutPage.qml), [layout dialogs](app/LayoutDialogs.qml), [param row](app/ParamRow.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
+| Drive settings | [Param row](style/DLParamRow.qml) | [Drive model](backend/drive_model.cpp) | `gui-drive` |
 | Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
 | Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
@@ -173,6 +174,10 @@ Its selection is its own: Layout keeps its node, param filter and custom panel.
   in Layout. It is this window's declaration: nothing is sent, and it ends with a
   reboot or the connection. **Use reported board** is offered when the ID and the
   table hash the aux reports match a board that fits its bus.
+- **Drive levels.** The link pins of the aux itself are rows here:
+  `miso.drive` on an SPI bus, `sda.drive` and `scl.drive` on I2C
+  ([drive levels](#drive-levels)). While the device warns `DriveNotApplied`, the
+  page says that the aux runs those pins at their default.
 - **Channels** are the instances wired to the node in either layout. Each opens
   in Layout, whose **Choose board…** leads back.
 - **A staged aux** has settings, a board and channels, but no status and no update
@@ -224,6 +229,32 @@ The library's `auxUpdate()` runs the whole update and ABORTs it on a cancel or a
   layout.
 - **Catalogue.** The GUI bundles the generated allocation catalogue as a Qt
   resource.
+
+### Drive levels
+
+The setting of an output pin's drive stands beside its pin, in one row that
+counts and is filtered as one. It is live, and locked while armed.
+
+- **Choices** show what a level means on that pin: its rated frequency, or its
+  current on a chip without ratings. They are the levels that both the running
+  and the pending pin have, because the device accepts no other.
+- **The note** describes the pin the row shows, and what `auto` chooses for it.
+  The choice comes from `hwcaps::resolveDrive()`, as in the firmware.
+- **The clock** is the one the SPI bus reports (the catalogue's `clock`). The live
+  group samples it with the node shown, and the value holds until the next boot,
+  the disconnect, or its bus leaving the layout. Without one the note says so.
+- **The warning** shows when the chosen level is rated below that clock. Only the
+  pins that switch with it get one: SCLK, MOSI and CS, and an aux's MISO.
+- **Aux pins** need the aux's board for all of this; until it is chosen the
+  choices are the plain level names. The same holds, with its own note, while the
+  aux reports another board than it should have; the main's pins on its bus and
+  its `nrst` keep their description. Changing an aux's level restarts its link,
+  which the page says above the rows.
+- **A removed instance** keeps its rows, read-only and without notes, until the
+  reboot.
+- **On a device the catalogue doesn't match** each setting is a plain row.
+
+### Rendering the review
 
 Use `scenarios.py --only layout-auto-assign` to render the review with a
 simulated aux board in both themes.

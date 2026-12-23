@@ -381,6 +381,14 @@ Item {
                             font: Theme.fontCaption; color: Theme.textSecondary
                             wrapMode: Text.Wrap
                         }
+                        Text {
+                            objectName: "layoutDriveNotice"
+                            width: parent.width
+                            visible: text.length > 0
+                            text: page.hardware.driveNotice || ""
+                            font: Theme.fontCaption; color: Theme.textSecondary
+                            wrapMode: Text.Wrap
+                        }
                     }
                     ListView {
                         id: paramList

@@ -60,6 +60,9 @@ class PlanningCatalogue(TempCase):
             self.assertEqual([p.get("drive") for p in types[name]["pins"]], ids)
         self.assertFalse(types["link.aux"]["pins"][0]["required"])
         self.assertEqual(types["link.aux"]["spi_attachment"], {"bus": 1, "slot": 2})
+        self.assertEqual(types["link.aux"]["link_drives"], [
+            {"param": 6, "function": "spi_miso"}, {"param": 7, "function": "i2c_sda"}, {"param": 8, "function": "i2c_scl"}])
+        self.assertEqual({t["name"]: t["clock"] for t in data["types"] if t["clock"]}, {"bus.spi": 256})
         self.assertEqual([p["spi_slot"] for p in types["bus.spi"]["pins"] if p["function"] == "spi_cs"],
                          [0, 1, 2, 3])
 
@@ -84,7 +87,9 @@ class PlanningCatalogue(TempCase):
             "  - {id: 1, kind: param, name: sclk, type: u8, flags: [reboot_required], gpio: true, function: spi_sclk, drive: 16, group: bus}\n"
             "  - {id: 2, kind: param, name: cs0, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, drive: 17, group: bus}\n"
             "  - {id: 3, kind: param, name: cs1, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, drive: 18, group: bus}\n"
-            "  - {id: 4, kind: param, name: unit, type: u8, flags: [reboot_required], unit_of: bus}\n",
+            "  - {id: 4, kind: param, name: unit, type: u8, flags: [reboot_required], unit_of: bus}\n"
+            "  - {id: 256, kind: signal, name: real_hz, type: u32, unit: Hz}\n"
+            "  - {id: 257, kind: signal, name: errors, type: u32}\n",
             encoding="utf-8",
             newline="\n",
         )
@@ -97,7 +102,12 @@ class PlanningCatalogue(TempCase):
             "  - {id: 1, kind: param, name: bus, type: u32, flags: [reboot_required], ref: bus}\n"
             "  - {id: 2, kind: param, name: node_id, type: u8, flags: [reboot_required], min: 0, max: 127}\n"
             "  - {id: 3, kind: param, name: wrong_slot, type: u16, flags: [reboot_required], min: 0, max: 10}\n"
-            "  - {id: 4, kind: param, name: wrong_ref, type: u32, flags: [reboot_required], ref: fixture}\n",
+            "  - {id: 4, kind: param, name: wrong_ref, type: u32, flags: [reboot_required], ref: fixture}\n"
+            "  - {id: 5, kind: param, name: nrst, type: u8, flags: [reboot_required], gpio: true, function: gpio_out, drive: 6}\n"
+            "  - {id: 7, kind: param, name: miso.drive, type: enum, values: {auto: 0, low: 1, medium: 2, high: 3, very_high: 4}, default: auto, flags: [locked_while_armed]}\n"
+            "  - {id: 8, kind: param, name: sda.drive, type: enum, values: {auto: 0, low: 1, medium: 2, high: 3, very_high: 4}, default: auto, flags: [locked_while_armed]}\n"
+            "  - {id: 9, kind: param, name: mode, type: enum, values: {idle: 0, busy: 1}, default: idle}\n"
+            "  - {id: 256, kind: signal, name: hz, type: u32, unit: Hz}\n",
             encoding="utf-8",
             newline="\n",
         )
@@ -105,6 +115,7 @@ class PlanningCatalogue(TempCase):
         with self.assertRaisesRegex(model.SpecError, "planning.yaml is required"):
             gen.generate(self.defs, self.out)
 
+        node = "spi_nodes: {link.fixture: {bus: bus, slot: node_id}}\n"
         cases = [
             ("pins: {bus.fixture: {cs0: 0, cs1: 0}}\n", "unique SPI chip-select slot"),
             ("pins: {bus.fixture: {sclk: 0}}\n", "unique SPI chip-select slot"),
@@ -114,6 +125,15 @@ class PlanningCatalogue(TempCase):
             ("spi_nodes: {link.fixture: {bus: wrong_ref, slot: node_id}}\n", "bus reference"),
             ("spi_nodes: {link.fixture: {bus: bus, slot: wrong_slot}}\n", "u8 node slot"),
             ("spi_nodes: {link.fixture: {bus: bus, slot: wrong_ref}}\n", "u8 node slot"),
+            ("link_drives: {link.fixture: {miso.drive: spi_miso}}\n", "need a bus attachment"),
+            (node + "link_drives: {link.fixture: {nrst.drive: spi_miso}}\n", "drive setting that no pin has"),
+            (node + "link_drives: {link.fixture: {mode: spi_miso}}\n", "drive setting that no pin has"),
+            (node + "link_drives: {link.fixture: {missing: spi_miso}}\n", "drive setting that no pin has"),
+            (node + "link_drives: {link.fixture: {miso.drive: spi_mosi}}\n", "different one of"),
+            (node + "link_drives: {link.fixture: {miso.drive: spi_miso, sda.drive: spi_miso}}\n", "different one of"),
+            ("clocks: {bus.fixture: errors}\n", "u32 signal in Hz"),
+            ("clocks: {bus.fixture: missing}\n", "u32 signal in Hz"),
+            ("clocks: {link.fixture: hz}\n", "SPI clock pin"),
         ]
         for content, error_pattern in cases:
             path.write_text(content, encoding="utf-8", newline="\n")
@@ -121,8 +141,12 @@ class PlanningCatalogue(TempCase):
                 gen.generate(self.defs, self.out)
 
         path.write_text(
-            "pins:\n  bus.fixture:\n    cs0: 0\n    cs1: 1\nspi_nodes:\n  link.fixture: {bus: bus, slot: node_id}\n",
+            "pins:\n  bus.fixture:\n    cs0: 0\n    cs1: 1\nspi_nodes:\n  link.fixture: {bus: bus, slot: node_id}\n"
+            "link_drives: {link.fixture: {miso.drive: spi_miso, sda.drive: i2c_sda}}\nclocks: {bus.fixture: real_hz}\n",
             encoding="utf-8",
             newline="\n",
         )
         self.assertEqual(self.run_gen()[0], 0)
+        types = {t["name"]: t for t in json.loads((self.out / emit_planning.PATH).read_text(encoding="utf-8"))["types"]}
+        self.assertEqual(types["link.fixture"]["link_drives"], [{"param": 7, "function": "spi_miso"}, {"param": 8, "function": "i2c_sda"}])
+        self.assertEqual(types["bus.fixture"]["clock"], 256)
