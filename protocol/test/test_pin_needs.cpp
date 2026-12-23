@@ -1,8 +1,13 @@
 #include "doctest.h"
 
+#include <array>
+#include <string_view>
+#include <utility>
+
 #include "drivelink/hwcaps/claims.hpp"
 #include "drivelink/hwcaps/types.hpp"
 #include "drivelink/protocol/gen/types.hpp"
+#include "type_fixture_drive.hpp"
 
 namespace defs = drivelink::protocol::defs;
 namespace hw = drivelink::hwcaps;
@@ -103,6 +108,37 @@ TEST_CASE("pin needs: generated into the type descriptors")
     }
 
     CHECK(findPin(defs::link_aux::kDesc, defs::link_aux::kNrst)->function == defs::PinFunction::GpioOpenDrain);
+}
+
+TEST_CASE("pin needs: a pin with the drive key names its setting")
+{
+    namespace fx = defs::fixture_drive;
+    CHECK(findPin(fx::kDesc, fx::kPwmPin)->drive_param_id == fx::kPwmPinDrive);
+    CHECK(findPin(fx::kDesc, fx::kReset)->drive_param_id == fx::kResetDrive);
+    CHECK(findPin(fx::kDesc, fx::kSense)->drive_param_id == defs::kNoParam);
+    CHECK(findPin(fx::kDesc, fx::kLed)->drive_param_id == defs::kNoParam);
+
+    for (uint16_t id : {fx::kPwmPinDrive, fx::kResetDrive}) {
+        const defs::ItemDesc *drive = defs::findItem(fx::kDesc, id);
+        REQUIRE(drive != nullptr);
+        CHECK(drive->type == defs::ValueType::Enum);
+        // The names and numbers of hwcaps::DriveLevel (pin_drive/D-1). Every drive setting comes
+        // from the one list in tools/genlib/drive_levels.py, so the fixture's stand for all.
+        constexpr std::array<std::pair<std::string_view, hw::DriveLevel>, 5> kLevels{{
+            {"auto", hw::DriveLevel::Auto},
+            {"low", hw::DriveLevel::Low},
+            {"medium", hw::DriveLevel::Medium},
+            {"high", hw::DriveLevel::High},
+            {"very_high", hw::DriveLevel::VeryHigh},
+        }};
+        REQUIRE(drive->enum_values.size() == kLevels.size());
+        for (size_t i = 0; i < kLevels.size(); ++i) {
+            CHECK(std::string_view{drive->enum_values[i].name} == kLevels[i].first);
+            CHECK(drive->enum_values[i].value == static_cast<uint8_t>(kLevels[i].second));
+        }
+        CHECK(drive->default_bits == static_cast<uint32_t>(hw::DriveLevel::Auto));
+        CHECK(drive->flags == defs::flagBits(defs::ItemFlag::Persist, defs::ItemFlag::LockedWhileArmed));
+    }
 }
 
 TEST_CASE("pin needs: match the descriptors' gpio and unit flags")

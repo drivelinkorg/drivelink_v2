@@ -295,8 +295,9 @@ def gen_type(t: dict) -> str:
         w(f"inline constexpr std::array<PinNeed, {len(pins)}> kPinNeeds{{{{")
         for p in pins:
             i = p["item"]
+            drive = f", {param_id_text(i['drive'])}" if "drive" in i else ""
             w(f"    {{0x{i['id']:04X}U, PinFunction::{pascal(i['function'])}, {p['group']}U, "
-              f"{param_id_text(p['unit'])}, {param_id_text(p['sub_unit'])}}}, // {i['name']}")
+              f"{param_id_text(p['unit'])}, {param_id_text(p['sub_unit'])}{drive}}}, // {i['name']}")
         w("}};")
     w("} // namespace detail")
     w("")

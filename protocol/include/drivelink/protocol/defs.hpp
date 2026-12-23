@@ -137,13 +137,15 @@ inline constexpr uint16_t kNoParam = 0xFFFF;
 /// One pin param's hardware need: the function its pin serves, its group
 /// (pins of one group share one peripheral unit; 0 none), the unit param that
 /// names that unit (directly or through the group), and the sub-unit param
-/// (the S3's LEDC timer, multi_controller/D-70), or `kNoParam`.
+/// (the S3's LEDC timer, multi_controller/D-70), or `kNoParam`. `drive_param_id` is
+/// the pin's output drive setting, an enum of `hwcaps::DriveLevel` (pin_drive/D-3).
 struct PinNeed {
     uint16_t param_id;
     PinFunction function;
     uint8_t group;
     uint16_t unit_param_id;
     uint16_t sub_unit_param_id;
+    uint16_t drive_param_id = kNoParam;
 };
 
 /// A module type. `type_id` 0x00 is reserved for the system items.

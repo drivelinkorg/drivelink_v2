@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the hwcaps generator)
+from genlib.drive_levels import AUTO, DRIVE_LEVELS  # noqa: E402
 from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
 
 REGISTRY_FILE = "registry.yaml"
@@ -336,6 +337,13 @@ PIN_FUNCTIONS = (
     "gpio_in", "gpio_out", "gpio_open_drain", "motor_pwm", "servo_pwm", "encoder_a", "encoder_b",
     "i2c_sda", "i2c_scl", "spi_sclk", "spi_mosi", "spi_miso", "spi_nss", "spi_cs", "uart_tx", "uart_rx",
 )
+# The functions that drive their pin (hwcaps::isOutputFunction): these take the 'drive' key.
+OUTPUT_FUNCTIONS = (
+    "gpio_out", "gpio_open_drain", "motor_pwm", "servo_pwm", "i2c_sda", "i2c_scl", "spi_sclk", "spi_mosi", "spi_nss",
+    "spi_cs", "uart_tx",
+)
+# One text for every pin: each type's descriptor carries it, and equal strings share flash.
+DRIVE_DESCRIPTION = "Output drive level of the pin. auto: from its function and SPI clock."
 PWM_FUNCTIONS = ("motor_pwm", "servo_pwm")
 GROUP_FUNCTIONS = tuple(f for f in PIN_FUNCTIONS if not f.startswith("gpio_"))
 # The peripheral a grouped pin needs. Pins of one group share one unit, so they
@@ -346,7 +354,7 @@ GROUP_PERIPHERAL = {f: f.split("_")[0] if f.split("_")[0] in ("encoder", "i2c", 
 COMMON_KEYS = {"id", "kind", "name", "description", "retired"}
 KIND_KEYS = {
     "param": {"type", "unit", "min", "max", "default", "flags", "values", "ref", "ref_order", "persist", "gpio", "tune",
-              "function", "group", "frequency", "unit_of", "sub_unit_of", "aux_pin"},
+              "function", "group", "frequency", "unit_of", "sub_unit_of", "aux_pin", "drive"},
     "signal": {"type", "unit", "min", "max", "values"},
     "input": {"type", "unit", "min", "max", "values", "testgen"},
     "action": {"runs_in", "args", "results", "blob"},
@@ -614,6 +622,10 @@ def load_item(file: str, type_name: str, raw: Any) -> dict:
                 item["group"] = raw["group"]
     if ("function" in raw or "group" in raw) and "gpio" not in flags and not aux_pin:
         fail(where, "'function' and 'group' are only for a gpio param")
+    if "drive" in raw:
+        if item["function"] not in OUTPUT_FUNCTIONS:
+            fail(where, "'drive' is only for a gpio param with an output function")
+        item["drive"] = raw["drive"]  # only where set, so a type without the key keeps its hash
     if "frequency" in raw:
         if not isinstance(raw["frequency"], bool):
             fail(where, "'frequency' must be true/false")
@@ -711,6 +723,15 @@ def check_unit_params(where: str, live: list[dict], groups: dict[str, list[dict]
             fail(where, f"pin '{name}' ({pin['function']}) needs a unit param ('unit_of: {name}')")
 
 
+def drive_item(f: str, type_name: str, pin: dict) -> dict:
+    """The setting that a pin's `drive: <id>` key stands for: the enum param `<pin>.drive`."""
+    return load_item(f, type_name, {
+        "id": pin["drive"], "kind": "param", "name": pin["name"] + ".drive", "type": "enum",
+        "values": {level: number for number, level in enumerate(DRIVE_LEVELS)}, "default": AUTO,
+        "flags": ["locked_while_armed"], "description": DRIVE_DESCRIPTION,
+    })
+
+
 def load_items(f: str, name: str, raw_items: Any, allowed_kinds: tuple[str, ...] = KIND_NAMES) -> list[dict]:
     """Load the items of type `name` from file `f`, with the per-type id and name checks."""
     where = f"{f}: type {name}"
@@ -719,7 +740,10 @@ def load_items(f: str, name: str, raw_items: Any, allowed_kinds: tuple[str, ...]
     items = []
     for raw in raw_items:
         if not isinstance(raw, dict) or raw.get("kind") != "source":
-            items.append(load_item(f, name, raw))
+            item = load_item(f, name, raw)
+            items.append(item)
+            if "drive" in item:
+                items.append(drive_item(f, name, item))
             continue
         where = f"{f}: source {raw.get('name')!r}"
         if name == SYSTEM_TYPE or name == "loop" or name.split(".")[0] in ("actuator", "controller"):

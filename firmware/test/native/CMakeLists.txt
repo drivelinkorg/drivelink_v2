@@ -73,6 +73,7 @@ set(GEN_FIXTURE_HEADERS
     ${GEN_FIXTURE_INCLUDE}/type_feedback_fixture.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_wired.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_estop.hpp
+    ${GEN_FIXTURE_INCLUDE}/type_fixture_drive.hpp
 )
 file(GLOB GEN_SOURCES ${GEN_DIR}/*.py ${GEN_DIR}/../genlib/*.py)
 file(GLOB GEN_FIXTURE_FILES ${GEN_FIXTURE_DEFS}/*.yaml)
