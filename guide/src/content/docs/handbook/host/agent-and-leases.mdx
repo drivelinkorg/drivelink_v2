@@ -64,7 +64,7 @@ stateDiagram-v2
   accDescr: The lease is free at first. A program that takes a free lease holds it at once. When the holder releases it or disconnects, or when another program takes it, the lease is ending. The agent then stops the old holder, disarms the device and removes its command groups. After that the waiting program holds the lease, or it is free if nobody waits.
   [*] --> Free
   Free --> Held: a program takes it
-  Held --> Ending: given up or taken
+  Held --> Ending: it ends
   Ending --> Held: next program
   Ending --> Free: nobody waits
 ```
