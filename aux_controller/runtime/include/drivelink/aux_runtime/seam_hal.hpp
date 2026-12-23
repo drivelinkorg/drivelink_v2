@@ -9,8 +9,9 @@
 ///
 /// Its behaviour is the S3 aux's (aux_controller/D-11, a safety rule; ask before changing
 /// it):
-/// - Open: the seam object (created forced low), a zero write, then the
-///   force released: the output is off until a nonzero command. A refused
+/// - Open: the seam object (created forced low), a zero write, the output
+///   pins' drive levels (the seam's open may write its own), then the force
+///   released: the output is off until a nonzero command. A refused
 ///   open releases every pin of the channel and the channel gets its fault
 ///   bit.
 /// - Close: forced low, the seam object destroyed, then every pin of the
@@ -85,6 +86,7 @@ public:
     void servoClose(uint8_t channel) override;
 
     void setDriverEnable(bool on) override;
+    void setPinDrive(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level) override;
     uint8_t readStraps() override;
 
     /// Driver errors on writes and reads, and refused opens. Failed

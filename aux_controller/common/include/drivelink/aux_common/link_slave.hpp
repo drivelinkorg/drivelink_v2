@@ -158,6 +158,10 @@ private:
     void acknowledgeControl(uint8_t id, const link::ClosedLoopAddress &address);
     bool serviceControl(TimeUs now);
     bool haveStagedParams() const;
+    void handlePinDrive(const uint8_t *body, size_t len);
+    link::DriveResult checkDrive(const link::PinDrive &entry) const;
+    /// Put each output of the link at its level in m_drives, or at its default.
+    void applyLinkDrives();
     void handleCounters();
     void handleProgram(uint8_t id, const uint8_t *body, size_t len, TimeUs now);
     bool bootloader() const { return m_program != nullptr && m_program->program() == link::Program::Bootloader; }
@@ -204,8 +208,13 @@ private:
     std::array<link::ClosedLoopAddress, link::kMaxChannels> m_completed_resets{};
     link::ClosedLoopParams m_control_request;
     uint8_t m_control_id = 0;
-    // The program request whose response the handler waits to see delivered.
+    // The request whose response is waited for to be delivered: PIN_DRIVE, or
+    // one the program handler asked to hear of.
     uint8_t m_notify_id = 0;
+
+    // The accepted PIN_DRIVE list. It lasts for the session: a CONFIGURE and
+    // START of the same session use it again.
+    link::PinDriveRequest m_drives;
 
     // Sequence numbers of the last valid request of each kind.
     uint8_t m_last_cyc_seq = 0;
@@ -239,6 +248,7 @@ private:
     link::Hello m_scratch_hello;
     link::ConfigureRequest m_scratch_configure;
     Plan m_scratch_plan;
+    link::PinDriveRequest m_scratch_drives;
     hwcaps::LayoutChecker m_checker;
 };
 

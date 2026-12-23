@@ -6,6 +6,7 @@
 
 #include "mod_motor/hardware.hpp"
 #include "mod_servo/hardware.hpp"
+#include "pin_drive/pin_drive.hpp"
 
 namespace aux_test {
 namespace {
@@ -162,3 +163,10 @@ std::unique_ptr<ServoOutput> openServoPwm(uint8_t unit, uint8_t ledc_timer, uint
 }
 
 } // namespace mod_servo::hw
+
+core_os::Err pin_drive::set(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level)
+{
+    aux_test::fakeSeams().log.push_back("drive " + std::to_string(pin) + " " +
+                                        std::to_string(static_cast<int>(level.level)));
+    return aux_test::fakeSeams().drive_error;
+}
