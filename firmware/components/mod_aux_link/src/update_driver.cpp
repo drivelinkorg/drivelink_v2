@@ -38,7 +38,7 @@ void UpdateDriver::tick(int64_t now_us, uint32_t period_us)
         awaitRestart(now_us);
     }
     if (m_job->abortRequested() && m_step != Step::Leave && !m_leaving) {
-        const bool in_bootloader = m_step == Step::Survey || m_step == Step::Begin;
+        const bool in_bootloader = m_step == Step::Drives || m_step == Step::Survey || m_step == Step::Begin;
         if (m_acked || (!m_begun && !m_entered && !in_bootloader)) {
             end(State::Idle); // nothing left to start, or its app never stopped
             return;
@@ -97,6 +97,7 @@ void UpdateDriver::sessionStarted()
         m_step = m_pulse == Pulse::Released ? Step::Enter : Step::Hello;
     }
     m_not_before_us = INT64_MIN;
+    m_drives_done = false;
 }
 
 // ---- Requests ----------------------------------------------------------------------
@@ -114,6 +115,9 @@ UpdateDriver::Request UpdateDriver::next(int64_t now_us)
         return {link::msg::kEnterBootloaderRequest, {}};
     case Step::AwaitReset:
         return {};
+    case Step::Drives:
+        ++m_drive_tries;
+        return {link::msg::kPinDriveRequest, {}};
     case Step::Survey:
     case Step::Work:
     case Step::Verify:
@@ -186,7 +190,14 @@ void UpdateDriver::answered(uint8_t request, std::span<const uint8_t> body, int6
             awaitRestart(now_us);
         }
         break;
+    case link::msg::kPinDriveRequest:
+        m_drives_done = true;
+        if (m_step == Step::Drives) { // else aborted meanwhile
+            m_step = Step::Survey;
+        }
+        break;
     case link::msg::kUpdateStatusRequest:
+        m_drive_tries = 0; // the link works at its levels
         onReport(body, now_us);
         break;
     case link::msg::kUpdateBeginRequest:
@@ -226,7 +237,11 @@ void UpdateDriver::onHello(std::span<const uint8_t> body)
             }
             return;
         }
-        m_step = Step::Survey;
+        if (!m_drives_done && m_drive_tries >= kMaxTries) {
+            fail(m_begun ? Error::LinkLost : Error::Unreachable); // silent after each PIN_DRIVE
+            return;
+        }
+        m_step = m_drives_done ? Step::Survey : Step::Drives;
         return;
     }
     if (m_booting) {
@@ -420,7 +435,12 @@ void UpdateDriver::refused(uint8_t request, bool unsupported, uint8_t reason, in
     }
     m_heard_us = now_us;
     m_limit_us = kSilentUs;
-    if (m_step == Step::Leave) {
+    if (request == link::msg::kPinDriveRequest && (m_step != Step::Drives || m_drive_tries < kMaxTries)) {
+        // As ENTER_BOOTLOADER: asked again. An abort goes on without it.
+        if (m_step == Step::Drives) {
+            m_not_before_us = now_us + 10 * kPollUs;
+        }
+    } else if (m_step == Step::Leave) {
         left(); // its app answers already
     } else if (unsupported) {
         fail(Error::Unsupported);

@@ -75,7 +75,8 @@ std::unique_ptr<mod_motor::hw::PwmDirOutput> openMotor(core::InstanceContext &ct
 {
     const bool bound = ctx.bindParam(pwm::kPwmPin, &hw.pwm_pin) && ctx.bindParam(pwm::kDirPin, &hw.dir_pin) &&
                        ctx.bindParam(pwm::kPwmFreqHz, &hw.pwm_freq_hz) && ctx.bindParam(pwm::kNode, &hw.node) &&
-                       ctx.bindParam(pwm::kUnit, &hw.unit);
+                       ctx.bindParam(pwm::kUnit, &hw.unit) &&
+                       hw.drives.bind(ctx, &mod_motor::onPwmDirDrivesChanged);
     if (!bound) {
         return nullptr;
     }
@@ -83,8 +84,12 @@ std::unique_ptr<mod_motor::hw::PwmDirOutput> openMotor(core::InstanceContext &ct
     config.cls = link::ChannelClass::Motor;
     config.motor = {hw.pwm_pin, hw.dir_pin, hw.pwm_freq_hz, hw.unit};
     const bool pins_set = hw.pwm_pin != defs::kNoGpio && hw.dir_pin != defs::kNoGpio;
-    return openChannel<AuxPwmDirOutput>(ctx, pins_set, pwm::kNode, config,
-                                      codes::actuator_aux_pwm_dir::kConfigRejected);
+    auto out = openChannel<AuxPwmDirOutput>(ctx, pins_set, pwm::kNode, config,
+                                            codes::actuator_aux_pwm_dir::kConfigRejected);
+    if (out) {
+        out->setDrives(hw.drives.pins());
+    }
+    return out;
 }
 
 const mod_motor::PwmDirTraits kMotorTraits{
@@ -94,6 +99,11 @@ const mod_motor::PwmDirTraits kMotorTraits{
     .forced = pwm::kForced,
     .driver_fault = codes::actuator_aux_pwm_dir::kDriverFault,
     .open = openMotor,
+    .apply_drives =
+        [](mod_motor::hw::PwmDirOutput &out, const mod_motor::PwmDirHw &hw) {
+            static_cast<AuxPwmDirOutput &>(out).setDrives(hw.drives.pins()); // openMotor() made it
+            return core_os::kOk;
+        },
 };
 
 core::Instance *makeMotor(const core::InstanceConfig &) { return mod_motor::createPwmDir(kMotorTraits); }
@@ -136,15 +146,20 @@ std::unique_ptr<mod_servo::hw::ServoOutput> openServo(core::InstanceContext &ctx
                                                       uint16_t pwm_freq_hz)
 {
     const bool bound = ctx.bindParam(srv::kPwmPin, &hw.pwm_pin) && ctx.bindParam(srv::kNode, &hw.node) &&
-                       ctx.bindParam(srv::kUnit, &hw.unit) && ctx.bindParam(srv::kLedcTimer, &hw.ledc_timer);
+                       ctx.bindParam(srv::kUnit, &hw.unit) && ctx.bindParam(srv::kLedcTimer, &hw.ledc_timer) &&
+                       hw.drives.bind(ctx, &mod_servo::onServoDrivesChanged);
     if (!bound) {
         return nullptr;
     }
     link::ChannelConfig config;
     config.cls = link::ChannelClass::Servo;
     config.servo = {hw.pwm_pin, pwm_freq_hz, hw.unit, hw.ledc_timer};
-    return openChannel<AuxServoOutput>(ctx, hw.pwm_pin != defs::kNoGpio, srv::kNode, config, pwm_freq_hz,
-                                       codes::actuator_aux_servo_pwm::kConfigRejected);
+    auto out = openChannel<AuxServoOutput>(ctx, hw.pwm_pin != defs::kNoGpio, srv::kNode, config, pwm_freq_hz,
+                                           codes::actuator_aux_servo_pwm::kConfigRejected);
+    if (out) {
+        out->setDrives(hw.drives.pins());
+    }
+    return out;
 }
 
 const mod_servo::ServoTraits kServoTraits{
@@ -171,6 +186,11 @@ const mod_servo::ServoTraits kServoTraits{
     .driver_fault = codes::actuator_aux_servo_pwm::kDriverFault,
     .config_invalid = codes::actuator_aux_servo_pwm::kConfigInvalid,
     .open = openServo,
+    .apply_drives =
+        [](mod_servo::hw::ServoOutput &out, const mod_servo::ServoHw &hw) {
+            static_cast<AuxServoOutput &>(out).setDrives(hw.drives.pins()); // openServo() made it
+            return core_os::kOk;
+        },
 };
 
 core::Instance *makeServo(const core::InstanceConfig &) { return mod_servo::createServoPwm(kServoTraits); }

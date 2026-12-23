@@ -78,13 +78,20 @@ constexpr std::array kDriveLevels{
     hw::DriveLevelDesc{.level = hw::DriveLevel::High, .register_value = 2},
     hw::DriveLevelDesc{.level = hw::DriveLevel::VeryHigh, .register_value = 3},
 };
+/// The pins without very_high.
+constexpr std::array kDrivePins{
+    hw::DrivePin{kWeakPin, hw::DriveLevel::Medium, hw::DriveLevel::High},
+    hw::DrivePin{kSpiPins[0], hw::DriveLevel::Medium, hw::DriveLevel::High},
+    hw::DrivePin{kSpiPins[1], hw::DriveLevel::Medium, hw::DriveLevel::High},
+    hw::DrivePin{kSpiPins[3], hw::DriveLevel::Medium, hw::DriveLevel::High},
+};
 constexpr std::array kSpiLinkPins{
     hw::LinkPin{hw::PinFunction::SpiNss, kSpiPins[0]}, hw::LinkPin{hw::PinFunction::SpiSclk, kSpiPins[1]},
     hw::LinkPin{hw::PinFunction::SpiMosi, kSpiPins[2]}, hw::LinkPin{hw::PinFunction::SpiMiso, kSpiPins[3]}};
 constexpr std::array kI2cLinkPins{hw::LinkPin{hw::PinFunction::I2cSda, kI2cPins[0]},
                                   hw::LinkPin{hw::PinFunction::I2cScl, kI2cPins[1]}};
 constexpr hw::Mcu kSimMcu{.kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kPins, .pools = kPools,
-                          .drive = {.levels = kDriveLevels, .default_level = hw::DriveLevel::Medium}};
+                          .drive = {.levels = kDriveLevels, .default_level = hw::DriveLevel::Medium, .pins = kDrivePins}};
 constexpr hw::Board kSimSpi{.id = static_cast<hw::BoardId>(0xF010), .mcu = &kSimMcu,
                             .link_transport = hw::LinkTransport::SpiSlave, .hash = 0xF0100001,
                             .link_pins = kSpiLinkPins};

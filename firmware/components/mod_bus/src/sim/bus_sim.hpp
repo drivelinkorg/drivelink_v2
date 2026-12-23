@@ -20,6 +20,7 @@ extern const core::ModuleType kBusSimType;
 inline constexpr uint8_t kFirstPin = 1;
 inline constexpr uint8_t kLastPin = 18;
 inline constexpr uint8_t kUnsafePin = 18;
+inline constexpr uint8_t kWeakPin = 17; ///< its highest drive level is high, as the link pins'
 
 /// What the simulated aux at `node_id` on the first running bus.sim instance
 /// (in start order; the next one once it is destroyed) drives and reads, for

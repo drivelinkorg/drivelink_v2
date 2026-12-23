@@ -18,16 +18,21 @@
 ///      transfer when the previous command announced one.
 ///
 /// The session: commands carry the new-session flag until a reply echoes
-/// one; then HELLO, CONFIGURE (a new epoch each time) and START over the
-/// mailbox, one request at a time, each sent again after
+/// one; then HELLO, PIN_DRIVE (the drive levels of the aux's pins), CONFIGURE
+/// (a new epoch each time) and START over the mailbox, one request at a time, each sent again after
 /// `kRequestStallExchanges` mailbox exchanges without progress and given up
 /// after `kRequestAttempts` sends. After START Ok one more command goes out
 /// in the old layout without the mailbox flag, then the switch transfer in
 /// the new layout, whose reply is ignored. A node without channels skips
-/// CONFIGURE and START: it runs cyclic on the empty image after HELLO.
+/// CONFIGURE and START: it runs cyclic on the empty image once a reply shows
+/// that the link works at the new levels.
+///
+/// An aux that doesn't take PIN_DRIVE runs at its default levels
+/// (`driveNotApplied()`, pin_drive/D-29).
 ///
 /// An aux whose HELLO reports its bootloader (program 1, aux link v4, aux_controller/D-28)
-/// gets no CONFIGURE: the node asks UPDATE_STATUS for the hold reason, keeps
+/// gets no CONFIGURE: the node sends PIN_DRIVE for the link pins once per
+/// session, asks UPDATE_STATUS for the hold reason, keeps
 /// the empty image, and asks HELLO again every `kBootloaderRetryUs` until
 /// the app answers. A hold other than the reset window (which starts the app
 /// by itself) is `auxInBootloader()`, which only the app's HELLO clears.
@@ -207,6 +212,18 @@ public:
     /// The channel's answer to the last CONFIGURE (Ok before one).
     link::ConfigResult channelResult(size_t channel) const { return m_results[channel]; }
 
+    // ---- Drive levels (start and the loop) ---------------------------------
+
+    /// The setting of one of the aux's link pins. A change starts a new
+    /// session at the next poll(), while armed only after the disarm
+    /// (pin_drive/D-30): the aux takes levels only at the start of one.
+    void setLinkDrive(link::LinkRole role, drivelink::hwcaps::DriveLevel setting);
+    /// The same for a channel's output pin: 0 PWM, 1 DIR.
+    void setPinDrive(size_t channel, size_t output, drivelink::hwcaps::DriveLevel setting);
+    /// The aux did not take every setting: it lacks PIN_DRIVE, refused the
+    /// list, or lacks a link pin's level. The pins left out run at their defaults.
+    bool driveNotApplied() const { return m_drive_not_applied; }
+
     // ---- Timing and arming (the loop) --------------------------------------
 
     /// The loop period and the `timeout_ms` param (0 = automatic). Recomputes
@@ -282,6 +299,8 @@ private:
         Diagnostics, ///< valid v3 session with an unverified board, empty image only
         NewSession, ///< commands carry the new-session flag until a reply echoes one
         Hello,      ///< HELLO request under way
+        Drives,     ///< PIN_DRIVE request under way
+        Refused,    ///< a channel is refused: Hold once the aux has its link levels
         AwaitDisarm, ///< HELLO done while armed: CONFIGURE waits for the disarm
         Configure,  ///< CONFIGURE request under way
         StageParams, ///< initial closed-loop snapshots for the new epoch
@@ -304,6 +323,7 @@ private:
         uint16_t arm_gen = 0;
         uint16_t epoch = 0;
         bool packed = false;       ///< carried a mailbox frame
+        bool after_drives = false; ///< sent in Phase::Running or Refused
         bool ignore_reply = false; ///< the switch transfer: its reply is in the old layout
         uint32_t session = 0;      ///< m_session when sent
         uint32_t control_boundary_revision = 0;
@@ -322,8 +342,22 @@ private:
     uint32_t requestStallBudget() const;
     void handleMessage(int64_t now_us);
     void handleHello(const uint8_t *body, size_t len, int64_t now_us);
+    const drivelink::hwcaps::Board *findAuxBoard(uint16_t board_id) const;
+    void storeDrive(drivelink::hwcaps::DriveLevel &slot, drivelink::hwcaps::DriveLevel setting);
+    /// Send PIN_DRIVE for the link pins of `board`, and with `channels` for
+    /// the accepted channels' output pins. False with nothing to send.
+    bool sendDrives(const drivelink::hwcaps::Board &board, bool channels);
+    void handleDrives(std::span<const uint8_t> body, int64_t now_us);
+    /// PIN_DRIVE is answered: the levels hold, or the aux keeps its defaults.
+    void drivesAnswered(bool applied, int64_t now_us);
+    /// The aux took the acknowledgement of its PIN_DRIVE answer, which made
+    /// it change its pins, and still answers.
+    bool drivesProven() const { return m_prev.after_drives && m_prev.session == m_session && !m_peer_pending; }
+    /// The session goes on after PIN_DRIVE, or without it.
+    void afterDrives(int64_t now_us);
     void handleConfigure(const uint8_t *body, size_t len, int64_t now_us);
     void handleStart(const uint8_t *body, size_t len, int64_t now_us);
+    void report(const Refusal &refusal);
     void refused(const Refusal &refusal, int64_t now_us);
     void sendRequest(uint8_t id, size_t len) { sendRequest(id, std::span(m_request_buf).first(len)); }
     /// `body` must stay valid until the request is answered or given up.
@@ -422,6 +456,14 @@ private:
     link::ConfigureRequest m_configure;
     std::array<uint16_t, link::kMaxChannels> m_owners{};
     std::array<link::ConfigResult, link::kMaxChannels> m_results{};
+
+    // Drive levels.
+    std::array<drivelink::hwcaps::DriveLevel, 3> m_link_drives{}; ///< by LinkRole - 1
+    std::array<std::array<drivelink::hwcaps::DriveLevel, 2>, link::kMaxChannels> m_pin_drives{};
+    bool m_drives_changed = false;    ///< since the session began
+    bool m_drives_sent = false;       ///< PIN_DRIVE is done for this session
+    bool m_drive_left_out = false;    ///< a link pin lacks its level: not in the list
+    bool m_drive_not_applied = false; ///< driveNotApplied()
 
     // Channels.
     std::array<std::atomic<uint32_t>, link::kMaxChannels> m_commands{}; ///< duty, or output | fallback << 16

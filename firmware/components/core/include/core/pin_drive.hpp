@@ -51,6 +51,9 @@ public:
     /// @return the first error. The other pins are set all the same.
     core_os::Err apply(uint32_t spi_hz = 0) const { return applyPinDrives(m_mcu, m_pins, spi_hz); }
 
+    /// The pins in the order of the type's needs, for a type whose pins are another controller's.
+    std::span<const DrivenPin> pins() const { return m_pins; }
+
 private:
     const drivelink::hwcaps::Mcu *m_mcu = nullptr;
     std::array<DrivenPin, N> m_pins{};

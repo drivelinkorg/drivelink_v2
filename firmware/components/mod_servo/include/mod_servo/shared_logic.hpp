@@ -23,7 +23,7 @@ struct ServoHw {
     uint8_t unit = drivelink::protocol::defs::kNoUnit;       ///< the PWM unit (multi_controller/D-87), validated by the core
     uint8_t ledc_timer = drivelink::protocol::defs::kNoUnit; ///< the LEDC timer where the MCU has one (multi_controller/D-70)
     uint32_t node = 0; ///< the aux type's `node` ref (wiringRef), unused locally
-    core::PinDrives<1> drives; ///< the local type's drive setting, unused by the aux type
+    core::PinDrives<1> drives; ///< bound by `open` to onServoDrivesChanged()
 };
 
 struct ServoTraits {
@@ -41,7 +41,13 @@ struct ServoTraits {
     /// backend. On failure return nullptr, having called
     /// `ctx.fail(stage, err)` unless a bind was refused.
     std::unique_ptr<hw::ServoOutput> (*open)(core::InstanceContext &ctx, ServoHw &hw, uint16_t pwm_freq_hz);
+    /// The drive setting changed: apply it to the open `out`. The loop,
+    /// disarmed. An error is a DriverFault until a change succeeds.
+    core_os::Err (*apply_drives)(hw::ServoOutput &out, const ServoHw &hw);
 };
+
+/// The change hook of the type's drive setting.
+void onServoDrivesChanged(void *self, uint16_t id);
 
 /// `actuator.servo_pwm`'s traits: a GPIO pin on the local LEDC backend.
 extern const ServoTraits kServoPwmTraits;

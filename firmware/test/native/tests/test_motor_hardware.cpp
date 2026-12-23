@@ -57,7 +57,8 @@ std::unique_ptr<mod_motor::hw::QuadratureCounter> openTestQuad(core::InstanceCon
 }
 const mod_motor::PwmDirTraits kTestPwmTraits{
     .invert = pwm::kInvert, .duty_limit = pwm::kDutyLimit, .applied_duty = pwm::kAppliedDuty, .forced = pwm::kForced,
-    .driver_fault = codes::actuator_servo_pwm::kDriverFault, .open = openTestPwm};
+    .driver_fault = codes::actuator_servo_pwm::kDriverFault, .open = openTestPwm,
+    .apply_drives = nullptr}; // no drive settings
 const mod_motor::QuadratureTraits kTestQuadTraits{
     .counts_per_rev = quad::kCountsPerRev, .gear_ratio = quad::kGearRatio, .velocity_cutoff = quad::kVelocityCutoff,
     .invert = quad::kInvert, .count = quad::kCount, .velocity = quad::kVelocity, .position = quad::kPosition,

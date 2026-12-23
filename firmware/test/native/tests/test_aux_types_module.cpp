@@ -466,7 +466,9 @@ TEST_CASE("aux types: encoder counts with measured timing, lost cycles and an au
 TEST_CASE("aux types: a channel the aux refuses raises ConfigRejected and blocks ARM")
 {
     Fixture f(Options{.servo_pin = 30}); // bus.sim's board has GPIO 1..18
-    REQUIRE(f.tickUntil([&] { return active(codes::actuator_aux_servo_pwm::kConfigRejected); }));
+    REQUIRE(f.tickUntil([&] { return f.bits(kLink, la::kLastRefusal) != 0U; }));
+    f.tick();
+    CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
     CHECK_FALSE(active(codes::actuator_aux_pwm_dir::kConfigRejected));
     CHECK(active(codes::link_aux::kLinkDown));
     CHECK((f.bits(kLink, la::kLastRefusal) >> 8U) == mod_aux_link::refusal::kChannel);

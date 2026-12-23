@@ -26,7 +26,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 
+#include "core/pin_drive.hpp"
 #include "core_os/diag_sink.hpp"
 #include "core_os/types.hpp"
 #include "mod_aux_link/engine.hpp"
@@ -73,6 +75,8 @@ public:
     core_os::Err forceLow() override;
     core_os::Err releaseForce() override;
     void poll() override;
+    /// Pass the PWM and DIR pins' drive settings to the node.
+    void setDrives(std::span<const core::DrivenPin> pins);
 
     /// The signed wire duty for `duty` in [-1, 1] (clamped, non-finite 0).
     static int16_t wireDuty(float duty);
@@ -126,6 +130,8 @@ public:
     uint32_t resolutionBits() const override { return mod_servo::hw::kDutyResolutionBits; }
     void setFallback(uint32_t duty_ticks) override;
     void poll() override;
+    /// Pass the PWM pin's drive setting to the node.
+    void setDrives(std::span<const core::DrivenPin> pins);
 
     /// The pulse in µs that `duty_ticks` gives at `pwm_freq_hz` (rounded,
     /// at most 65535).
