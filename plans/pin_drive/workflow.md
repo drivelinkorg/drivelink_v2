@@ -2,7 +2,7 @@
 name: Pin drive
 prefix: P
 branch_prefix: pin_drive
-base: main
+base: pin_drive
 roadmap: roadmap.md
 state: active
 ---
@@ -15,17 +15,21 @@ what this initiative adds.
 
 ## Base
 
-The work is based on `aux_controller-phase-11`
-([#355](https://github.com/drivelinkorg/drivelink_v2/pull/355)), which was
-open when it was planned (D-14):
+The phases work on the integration branch `pin_drive` (D-24), cut from
+`aux_controller-phase-11`
+([#355](https://github.com/drivelinkorg/drivelink_v2/pull/355), open) after
+`main` was merged into it:
 
-- Until #355 merges, a phase branches from `origin/aux_controller-phase-11`,
-  with the merged plan in it, and its PR targets that branch. It is merged,
-  or its PR moved to `main`, only by the user.
-- Once #355 has merged, phases branch from `origin/main` and target `main`,
-  and open PRs move there.
-- This exception covers #355 only. A phase here still waits for the phases it
-  depends on to merge.
+- A phase branches from `origin/pin_drive` and its PR targets `pin_drive`.
+- **P1 to P4 run under one orchestrating session** (D-25). It agrees each
+  phase's plan in the user's place, and merges the phase's PR into `pin_drive`
+  once every selected CI job has passed and the review's findings are fixed.
+  A phase session never merges, and asks the orchestrator what it would ask
+  the user.
+- Still the user's: a wire change that isn't approved below, any change to a
+  safety rule, driving pins, and every merge into `aux_controller-phase-11` or
+  `main`. The PR that takes `pin_drive` into `aux_controller-phase-11` is
+  opened after P4 and merged by the user.
 
 ## Read
 
@@ -46,8 +50,9 @@ open when it was planned (D-14):
   PIN_DRIVE message in link v4 (D-6, D-11), the refusal Detail (D-16), the
   real-clock signal of `bus.spi` (D-21) and the `link.aux` warning (D-23). None
   bumps a version, as long as core v15 and link v4 are unreleased.
-  P3's plan agrees the message's exact bytes with the user. Any other wire
-  change, and any change to a safety rule, needs the user's approval first.
+  P3's plan agrees the message's exact bytes with the orchestrator (D-25). Any
+  other wire change, and any change to a safety rule, needs the user's approval
+  first.
 - **`auto` never changes today's level** at a real clock up to half that
   level's rating (D-9, D-21). A test that expects a fixed level at such a clock
   keeps passing unchanged.
