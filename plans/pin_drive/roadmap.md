@@ -22,6 +22,8 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 
 ## P1 — Levels, `auto` and the generator
 
+**Plan:** [phase-p1.md](phase-p1.md).
+
 **Scope:**
 - The level tables for the three MCUs in `hwcaps/defs/` and its generator:
   register values, ratings, pin defaults, pin limits and the compensation

@@ -230,8 +230,10 @@ changed back. No safety rule changes.
 | Fact | Source |
 |---|---|
 | H723 output timing per level, "compensation system enabled" for 10 and 11 | DS13313 Rev 5, table 54 (HSLV off, VDD at least 2.7 V, 50 pF) |
-| F411 output timing per level; compensation cell above 50 MHz | DS10314 Rev 8, table 55 (VDD at least 2.7 V) |
+| F411 output timing per level; compensation cell above 50 MHz, noted on 10 and 11 | DS10314 Rev 8, table 55 (VDD at least 2.7 V) |
 | F411 PC13 to PC15: at most 2 MHz at 30 pF | DS10314 Rev 8, pin notes |
+| H723 PC13 to PC15: at most 2 MHz at 30 pF, one output at a time (its text names PC13 and PC15) | RM0468 Rev 3, backup domain, page 246; the datasheet gives only their 3 mA |
+| ESP32-S3 drive values 0 to 3: about 5, 10, 20 and 40 mA | ESP32-S3 TRM v1.8, IO MUX drive strength |
 | ESP32-S3 default drive: GPIO17 and 18 10 mA, GPIO19 and 20 40 mA, others 20 mA | ESP32-S3 datasheet v2.2, pin overview, note 5 |
 | ESP32-S3 at the top level: 40 mA source, 28 mA sink | ESP32-S3 datasheet v2.2, DC characteristics |
 | GPIO17 and 18 have two register values swapped; the IDF call handles it | IDF 5.5.2, `hal/esp32s3/include/hal/gpio_ll.h` |
@@ -242,6 +244,5 @@ were changed to `medium` lost none. Both ends changed together, so which one
 mattered is unknown. A later closed-loop run at `medium` still lost 24 of
 12800. `medium` is better on that harness, not proven clean.
 
-**Not checked yet** (see [workflow.md](workflow.md#facts-to-check)): the
-5 mA level of the ESP32-S3, the clock the H723 compensation cell needs, and
-the RP2350's exact values.
+**Not checked yet** (see [workflow.md](workflow.md#facts-to-check)): the clock
+the H723 compensation cell needs, and the RP2350's exact values.
