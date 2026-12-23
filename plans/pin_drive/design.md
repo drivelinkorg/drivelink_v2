@@ -7,7 +7,8 @@ Every configurable output pin of a main or aux controller gets a drive
 setting: how hard and how fast the chip switches the pin. It comes from
 [#333](https://github.com/drivelinkorg/drivelink_v2/issues/333), where the
 SPI link between an H723 and an F411 over jumper wires lost cycles at a
-faster fixed level. The default, `auto`, keeps today's levels (D-9).
+faster fixed level. The default, `auto`, keeps today's level on every pin except
+an SPI pin whose real clock exceeds half that level's rating (D-9, D-21).
 
 Out of scope: input pins, pull resistors, the host UART TX, USB, flash, LEDs
 and the aux driver-enable pin (D-5), MCUs DriveLink doesn't run on yet, and
@@ -68,7 +69,8 @@ The same name isn't the same electrical strength on two chips. The host shows
 the chip's own values beside the name (P4).
 
 **A level the chip or pin lacks is refused, never rounded** (D-16). All
-three MCUs of today have all four levels, so only a limited pin can hit it now.
+three MCUs of today have all four levels, and their boards reserve the limited
+pins, so no module pin can hit it now. Its tests need a synthetic table.
 
 ## 3. Settings (D-3, D-4, D-7)
 
@@ -95,22 +97,25 @@ three MCUs of today have all four levels, so only a limited pin can hit it now.
 
 - **Saved layouts** without these params load them as `auto`
   ([core.md](../../docs/protocol/core.md)).
-- The settings change the descriptor hash, not a version.
+- The settings, the signal of §4, the refusal Detail and the new warning code
+  bump no version: the descriptor hash changes, and no release has shipped
+  core v15 or link v4.
 
 ## 4. `auto` (D-9)
 
 One pure function, shared by the firmware and the host, turns a setting into
 a fixed level from the MCU table, the pin, its function and, for SPI, the
-clock:
+real clock:
 
 1. Start at today's level: on STM32 `medium`, or `low` for an open-drain
    reset line; on the ESP32-S3 the pin's own reset default (`medium` on
-   GPIO17 and GPIO18, `high` on the others).
+   GPIO17 and GPIO18, `very_high` on GPIO19 and GPIO20, `high` on the others).
+   A pin with a lower limit (§2) starts, and stays, at most at that limit.
 2. For an SPI pin on a chip with ratings, take the lowest level at or above
    that whose rating is at least twice the clock. Past the last one,
    `very_high`.
 
-| SPI clock | H723 pins | F411 MISO |
+| Real SPI clock | H723 pins | F411 MISO |
 |---|---|---|
 | up to 12.5 MHz | medium | medium |
 | up to 25 MHz | medium | high |
@@ -118,13 +123,21 @@ clock:
 | up to 42.5 MHz | high | very_high |
 | above | very_high | very_high |
 
+**The real clock** (D-21) is the one the SPI driver reports after it opens
+(`SpiMaster::actualHz()`), not `clock_hz`. The H723 only halves its 80 MHz, so
+15 MHz asked runs at 10 MHz. `bus.spi` gets a read-only signal with it, which the
+host uses for the same choice and for the warning of D-17. Before the bus
+runs, the host has no value and says so. On `bus.sim` it is the configured
+clock.
+
 `auto` on the ESP32-S3 writes the pin's default rather than skipping the
 write, since an earlier setting survives a pin reset (§1).
 
 ## 5. Applying a level
 
 - **At open**, each driver takes the resolved level as an argument in place of
-  its constant.
+  its constant. SPI pins open at today's level and get their `auto` level once
+  the driver reports the real clock, before the first transfer.
 - **Live, while disarmed** (D-8). The owning module's change hook writes the
   level of the open pin. That needs one new call per platform that changes
   only the drive: `stm32_gpio::setSpeed()`, and `gpio_set_drive_capability()`
@@ -134,7 +147,9 @@ write, since an earlier setting survives a pin reset (§1).
   The recovery itself stays at `low` on STM32.
 - **Compensation cell** (D-10). The first `high` or `very_high` pin on an
   STM32 enables it; it then stays on until reset. A live change must not wait
-  for its ready flag in a loop tick.
+  for its ready flag in a loop tick. It may also change the H723's flash pins,
+  which already run at `high` without it (`octospi/src/indirect.cpp`); P5 checks
+  the flash with it on.
 - **Shared code** goes through the existing seams: `bus_master`, the
   `mod_motor` and `mod_servo` hardware interfaces and the reset line. The
   modules never name a register.
@@ -146,24 +161,40 @@ aux stores nothing across sessions.
 
 1. **New session.** The aux puts its link pins at the default level and
    forgets channel levels, on the same flag that resets its mailbox. HELLO
-   therefore always runs at a known level.
+   therefore always runs at a known level. The levels survive a further
+   CONFIGURE and START in the same session (a timeout change).
 2. **After HELLO, before CONFIGURE,** DriveLink resolves every level with
-   the aux's board table and its bus clock, and sends the list. It does so
-   also when there are no channels to configure.
+   the aux's board table and the bus's real clock, and sends the list. It does
+   so also when there are no channels to configure. A node without channels
+   then counts as cyclic only after a good reply that followed the change;
+   today it does so at once, so a bad level would make `LinkDown` flap.
 3. **The aux checks the whole list** before it changes anything. It answers
    at the old level and changes the link pins once DriveLink has
    acknowledged the answer. Channel levels take effect when START opens the
-   pins, or at once on an open pin.
-4. **A live change** while disarmed sends the list again in the running
-   session. The aux refuses it (REJECTED, wrong state) while a motor is
-   released.
+   pins. `LinkSlave` learns of the acknowledgement today only for its program
+   handler, which the S3 app lacks, so P3 generalises that.
+4. **A live change** while disarmed restarts the session (D-22), as a changed
+   closed-loop rate does today. `LinkDown` blocks ARM until the link is back,
+   and the new list goes out by steps 1 to 3. An ARM that races the change
+   finds the link down instead of a refused request in a running session.
 
 - **An entry** names a link role or a channel pin, and a fixed level, never
   `auto`. P3's plan fixes the exact bytes with the user.
-- **UNSUPPORTED is tolerated for this request only.** The link goes on at the
-  default levels and a warning says so.
+- **UNSUPPORTED is tolerated for this request only**, in the normal session and
+  in an update. The link goes on at the default levels, and a new latched
+  `link.aux` warning that doesn't block ARM says so (D-23).
 - **The bootloader** accepts link roles and refuses channel pins. It has
-  about 2.4 KB of its 32 KB left.
+  about 2.4 KB of its 32 KB left. The order is HELLO, PIN_DRIVE,
+  UPDATE_STATUS, with PIN_DRIVE once per session, not on each repeated HELLO.
+- **PIN_DRIVE never ends the bootloader's reset window.** `LinkSlave` handles it
+  itself, not the program handler, where any request but UPDATE_STATUS keeps
+  the aux in its bootloader.
+- **Updates.** `UpdateDriver` has its own steps and starts from a new session, so
+  it sends the link roles itself, with the board table of the update's target,
+  once the bootloader answers and before UPDATE_BEGIN. ENTER_BOOTLOADER still
+  goes first after an NRST pulse. After BOOT_APP the normal session follows.
+- **ROM recovery** talks to ST's ROM, so the aux's roles don't apply. The main's
+  own pins keep their settings.
 - **Version.** The link stays v4, which no release has shipped (D-11).
 - **CONFIGURE doesn't change.**
 
@@ -171,11 +202,13 @@ aux stores nothing across sessions.
 
 | Case | Result |
 |---|---|
-| A level the chip or pin lacks | The change is refused with its own Detail (D-16) |
-| A level rated below the SPI clock | Allowed; the host warns (D-17) |
+| A level a main's chip or pin lacks | Refused with its own Detail when set, and by the layout validation (D-16) |
+| A level an aux channel pin lacks | DriveLink knows the board only from HELLO, so the channel is refused then, as for any setting its pin can't serve: `ConfigRejected`, which blocks ARM |
+| A level an aux link pin lacks | The role stays at the default, with the warning of D-23 |
+| A level rated below the real SPI clock | Allowed; the host warns (D-17) |
 | A level changed while armed | Refused, `LockedWhileArmed`, as today |
 | A level that breaks the aux link | `LinkDown`, which blocks ARM, until the setting changes. No automatic fallback (D-18) |
-| An aux without PIN_DRIVE | Default levels and a warning |
+| An aux app or bootloader without PIN_DRIVE | Default levels and the warning of D-23. An app from before P1 has another board table hash and stops at `BoardMismatch` first |
 
 With `LinkDown` the main still answers the host, so the setting can always be
 changed back. No safety rule changes.
@@ -185,8 +218,8 @@ changed back. No safety rule changes.
 - The CLI and generic screens show the settings from their descriptors with
   no new code.
 - The library exposes, for a pin, the levels its chip supports, their
-  ratings or currents and what `auto` picks, from the shared tables. No new
-  wire data.
+  ratings or currents and what `auto` picks, from the shared tables and the
+  real-clock signal of §4.
 - The GUI shows a pin's drive beside the pin instead of as a separate row,
   with that information and the warning of D-17.
 - vdev and `bus.sim` accept the settings and the message, and tests can read

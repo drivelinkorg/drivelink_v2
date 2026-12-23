@@ -43,12 +43,14 @@ open when it was planned (D-14):
 ## Extra rules
 
 - **Approved wire changes:** the `drive` settings (D-3, D-4, D-7), the
-  PIN_DRIVE message in link v4 (D-6, D-11) and the refusal Detail (D-16).
+  PIN_DRIVE message in link v4 (D-6, D-11), the refusal Detail (D-16), the
+  real-clock signal of `bus.spi` (D-21) and the `link.aux` warning (D-23). None
+  bumps a version, as long as core v15 and link v4 are unreleased.
   P3's plan agrees the message's exact bytes with the user. Any other wire
   change, and any change to a safety rule, needs the user's approval first.
-- **`auto` never changes today's level** at a clock that today's level is
-  rated for (D-9). A test that expects a fixed level today keeps passing
-  unchanged.
+- **`auto` never changes today's level** at a real clock up to half that
+  level's rating (D-9, D-21). A test that expects a fixed level at such a clock
+  keeps passing unchanged.
 - **No bench or HIL run before P5** (D-19). P2 and P3 name the bare-board
   checks they skipped in their PRs, and P5 runs them.
 - **No release** between the merges of #355 and P3 (D-11).
@@ -69,7 +71,7 @@ open when it was planned (D-14):
 ## Gate
 
 - `ci:full` on P2 and P3.
-- P3 records both F411 bootloader images' sizes.
+- P1 and P3 record both F411 bootloader images' sizes.
 
 ## Bench
 

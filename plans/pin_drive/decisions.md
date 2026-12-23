@@ -3,7 +3,8 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-15 were taken in the planning
 interview on 2026-12-23; D-16 to D-20 were proposed in the plan the user
-approved the same day. The evidence is in [design.md](design.md).
+approved the same day; D-21 to D-23 in the review of the plans PR
+([#362](https://github.com/drivelinkorg/drivelink_v2/pull/362)) the same day. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -27,3 +28,6 @@ approved the same day. The evidence is in [design.md](design.md).
 | D-18 | 2026-12-23 | Failure | A level that breaks the aux link shows as `LinkDown`, which blocks ARM, until the setting changes. There is no automatic fallback. |
 | D-19 | 2026-12-23 | Phases | An initiative with all bench and HIL work in the last phase (the user's constraint). P2 and P3 merge without the bare-board checks that `CLAUDE.md` asks for when device firmware changes; native tests check that `auto` keeps today's levels. |
 | D-20 | 2026-12-23 | Initiative | Folder `plans/pin_drive/`, phase prefix `P`, branches `pin_drive-phase-<id>`. |
+| D-21 | 2026-12-23 | Auto | `auto` and the rating warning use the real SPI clock that the driver reports, not `clock_hz`, which the H723 rounds down (15 MHz asked runs at 10 MHz). `bus.spi` gets a read-only signal with it so the host makes the same choice. A wire addition, approved by the user. Chosen over a host copy of each chip's divider rule and over the requested clock. |
+| D-22 | 2026-12-23 | Live change | A changed aux level restarts the aux session, as a changed closed-loop rate does, and goes out by the normal startup path. Chosen over sending it in the running session, where an ARM right after the change could end in a refusal, a lost link and a latched Fault. |
+| D-23 | 2026-12-23 | Diagnostics | A new latched `link.aux` warning that doesn't block ARM says the drive settings aren't applied, for D-11. A wire addition, approved by the user. Chosen over showing it only in `last_refusal`. |

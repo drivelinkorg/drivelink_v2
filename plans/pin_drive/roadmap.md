@@ -31,6 +31,9 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 - The `drive` key in `tools/gen`: the expansion, its checks and generator
   tests (design §3). No type uses it yet, so no descriptor changes; the rule
   that an output pin must have the key starts with P3, when all types do.
+- The tables change every board's hwcaps hash, so a main and an aux from
+  different sides of P1 stop at `BoardMismatch` until both are flashed. The
+  F411 bootloader links these tables, so the PR records its images' sizes.
 - The facts of [workflow.md](workflow.md#facts-to-check) marked P1.
 
 **Size:** about 1000 to 1400 lines.
@@ -48,12 +51,14 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
   `actuator.servo_pwm` and `link.aux` `nrst`.
 - The H723 and ESP32-S3 drivers take a level at open and change it live;
   the ESP32-S3 I2C reopen keeps it; the compensation cell (design §5).
+- The real-clock signal of `bus.spi` (D-21).
 - The refusal Detail (D-16), and vdev and the native backends recording the
   level applied.
 - Native tests: `auto` gives today's level for every pin at the default
-  clock, live change, refusal while armed, a saved layout without the
-  settings.
-- `docs/protocol/`, the affected READMEs and
+  clock, `auto` from the real clock where it differs from `clock_hz`, live
+  change, refusal while armed, a saved layout without the settings.
+- `docs/protocol/`, the affected READMEs (the STM32 GPIO one says its calls
+  are for setup only, which `setSpeed()` changes) and
   [adding-a-module.md](../../docs/adding-a-module.md) and
   [adding-a-target.md](../../docs/adding-a-target.md).
 
@@ -70,7 +75,9 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 
 **Scope:**
 - PIN_DRIVE in `protocol/`, `mod_aux_link` and `aux_controller/common/`, with
-  the session rules of design §6.
+  the session rules of design §6, including `UpdateDriver`'s steps and the
+  acknowledged-answer hook in `LinkSlave`.
+- The warning of D-23.
 - The role settings on `link.aux` and the `drive` settings of the aux
   actuators and `controller.aux_cascade_pid`. The generator now requires the
   key on every output pin.
@@ -80,8 +87,10 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
   READMEs.
 - Native tests: codec round trip and malformed lists, order against HELLO
   and CONFIGURE, a new session returning to the default, the change after the
-  acknowledged answer, UNSUPPORTED tolerated, refusal while a motor is
-  released, an empty configuration, and the bootloader's refusals.
+  acknowledged answer, UNSUPPORTED tolerated in a session and in an update, a
+  live change followed at once by ARM, a node without channels whose link
+  breaks at the new level, a level the aux's pin lacks, the bootloader's
+  refusals, and PIN_DRIVE inside the reset window leaving the app to start.
 
 **Size:** about 2000 to 2800 lines. Its plan splits it if it finds more.
 
@@ -117,7 +126,8 @@ that [bench.md](../../docs/bench.md) requires.
 - A live change of the link pins on SPI and I2C, a restart of the aux
   returning to the default and then to the setting, and SAVE with a reboot.
 - The F411 bootloader: an update with a changed link level.
-- `high` on the H723 and the F411: the compensation cell reports ready.
+- `high` on the H723 and the F411: the compensation cell reports ready, and the
+  H723's flash still reads and writes with it on.
 - A level that breaks the link, if one is found, recovers from the host.
 
 **Size:** about 200 to 400 lines, plus fixes.
