@@ -230,6 +230,12 @@ export default defineConfig({
           items: [
             { label: 'Test layers', slug: 'handbook/testing/test-layers' },
             { label: 'Automatic checks', slug: 'handbook/testing/ci' },
+            { label: 'Hardware in the loop', slug: 'handbook/testing/hil', badge: { text: 'Incomplete', variant: 'caution' } },
+            { label: 'Test fixture', slug: 'handbook/testing/fixture', badge: { text: 'Incomplete', variant: 'caution' } },
+            { label: 'Duplication gate', slug: 'handbook/testing/duplication' },
+            { label: 'Packaging', slug: 'handbook/testing/packaging', badge: { text: 'Incomplete', variant: 'caution' } },
+            { label: 'Versions and releases', slug: 'handbook/testing/releases' },
+            { label: 'Development tools', slug: 'handbook/testing/development-tools' },
           ],
         },
         {

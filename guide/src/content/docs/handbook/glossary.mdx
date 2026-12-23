@@ -18,6 +18,8 @@ sources:
   - hwcaps/README.md
   - firmware/targets/stm32h723/README.md
   - firmware/targets/esp32s3/README.md
+  - docs/development.md
+  - docs/bench.md
 ---
 
 The words the handbook uses with a meaning of their own, in one or two sentences each. They are grouped by the section that explains them, and each group is in alphabetical order. If a word isn't here, try the search, or the Guide's [glossary](/drivelink_v2/concepts/glossary/) for the terms you meet while using DriveLink.
@@ -175,3 +177,21 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Keepalive**: a command frame without values. It tells the device that the host is still there.
 
 **Monitor**: the check that runs every 10 ms, apart from the loops, and stops the outputs if a loop stalls or commands stop arriving.
+
+## Testing and delivery
+
+**Baseline**: the list of known code copies. The duplication gate compares each change with it.
+
+**Check**: one named test or build that can pass or fail, such as `native`. CI selects checks by the files a change touches.
+
+**Deferred**: the result of a hardware test that couldn't run because the bench lacks something. The report says what.
+
+**Fixture**: the separate board that measures the outputs of a board under test and sends it encoder signals.
+
+**HIL** ("hardware in the loop"): automatic tests of real firmware on a real board.
+
+**Inventory**: the file in which a bench describes itself: its boards, its wires and its unconnected pins.
+
+**Native test**: a test of firmware code that runs on a computer, with fakes in place of the hardware.
+
+**Recovery record**: the note a bench run keeps until the board is restored. While it exists, no other run starts.
