@@ -1,0 +1,58 @@
+---
+title: Loops are part of the layout
+description: Why the user decides how many loops a device has, and why one flag says which modules may run in each.
+kind: decision
+sources:
+  - protocol/defs/loop.yaml
+  - firmware/components/core/README.md
+  - firmware/components/core/src/layout_validation.cpp
+  - firmware/components/CLAUDE.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted.
+
+**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), with [multi_controller/D-10](/drivelink_v2/handbook/decisions/#multi_controller-D-10), [D-41](/drivelink_v2/handbook/decisions/#multi_controller-D-41) and [D-89](/drivelink_v2/handbook/decisions/#multi_controller-D-89).
+
+## Context
+
+A motor controller has to run at the same short interval every time. Reading a sensor over I2C takes a while and sometimes has to wait. If both share one task, the sensor disturbs the motor.
+
+The first version of the rebuilt core had two fixed loops, `control` and `sensor`. Their rates were system settings, their priorities and stacks were chosen when the firmware was built, and each module type listed the loops it could run in.
+
+## Decision
+
+A **loop** is an entry in the layout, like a module. The user adds and removes loops and sets the rate, priority, stack and processor core of each.
+
+One setting, `realtime`, divides them into two kinds, and each module type states what it needs:
+
+| Requirement | Used for |
+| --- | --- |
+| `required` | Motor outputs, encoders and the cascade controller; the SPI bus |
+| `forbidden` | Modules whose work may have to wait, such as the I2C bus and the IMU |
+| `any` | Modules with short, bounded work, such as a servo output |
+
+A saved layout that breaks this isn't accepted. A motor output and its controller therefore always run in a loop where nothing may block. A control loop that runs [on an aux controller](/drivelink_v2/handbook/decisions/aux-controller/) doesn't need that: only its targets pass through the main controller's loop.
+
+Each board brings its own factory layout with a `control` loop of 1000 Hz and a `sensor` loop of 100 Hz.
+
+## Alternatives considered
+
+- **Two fixed loops.** This is what the decision replaced.
+- **One factory layout for each microcontroller** ([multi_controller/D-10](/drivelink_v2/handbook/decisions/#multi_controller-D-10)). It became one for each board ([multi_controller/D-41](/drivelink_v2/handbook/decisions/#multi_controller-D-41)).
+- **Another way to name processor cores.** The setting kept its values when a chip with a single core joined. On that chip, asking for core 1 is an error in the layout, with a reason of its own.
+
+The record doesn't say why the layout was preferred to more build options.
+
+## Consequences
+
+- A slow sensor can get its own loop without new firmware.
+- Each loop costs memory for its stack and its buffers, so their number has a limit, which is a setting too.
+- A module can't directly use another one in a different loop. It reads a [copied value with its age](/drivelink_v2/handbook/firmware/loop-services/) instead.
+- The rule is enforced in four places: the check of the layout, the services a module can get, a counter for ticks that take too long, and a test that fails when a realtime tick allocates memory or waits. A module that calls a blocking function of the chip maker's library directly isn't caught on the device. That is left to reviews.
+
+## Related pages
+
+- [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
+- [Tasks and the loop tick](/drivelink_v2/handbook/firmware/execution-model/)
+- [Changes are staged](/drivelink_v2/handbook/decisions/staged-changes/)

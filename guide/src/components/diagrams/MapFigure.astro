@@ -1,0 +1,27 @@
+---
+/** The frame the pin and memory maps share: the figure, its canvas and its caption. */
+import DiagramCanvas from './DiagramCanvas.astro';
+
+export interface Props {
+  /** The diagram's ID prefix. */
+  prefix: string;
+  title: string;
+  desc: string;
+  width: number;
+  height: number;
+}
+
+const { prefix, title, desc, width, height } = Astro.props;
+---
+
+<figure class="dl-diagram not-content">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${width} ${height}`} fill="none" role="img" aria-labelledby={`${prefix}-title`} aria-describedby={`${prefix}-desc`}>
+    <title id={`${prefix}-title`}>{title}</title>
+    <desc id={`${prefix}-desc`}>{desc}</desc>
+    <DiagramCanvas prefix={prefix} arrows={[]} width={width} height={height} />
+    <slot />
+  </svg>
+  <figcaption class="dl-diagram__caption">
+    <span><strong>{title}.</strong> <slot name="caption" /></span>
+  </figcaption>
+</figure>

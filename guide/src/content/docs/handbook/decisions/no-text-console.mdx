@@ -1,0 +1,51 @@
+---
+title: No text console
+description: Why the firmware prints no log and reports crashes, stacks and memory over the host link instead.
+kind: decision
+sources:
+  - firmware/CLAUDE.md
+  - docs/protocol/core.md
+  - docs/protocol/diag.md
+  - firmware/targets/esp32s3/README.md
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted. It replaced debugging by console.
+
+**Summarises:** [multi_controller/D-38](/drivelink_v2/handbook/decisions/#multi_controller-D-38), [D-39](/drivelink_v2/handbook/decisions/#multi_controller-D-39), [D-100](/drivelink_v2/handbook/decisions/#multi_controller-D-100), [D-101](/drivelink_v2/handbook/decisions/#multi_controller-D-101) and [D-123](/drivelink_v2/handbook/decisions/#multi_controller-D-123).
+
+## Context
+
+Firmware often prints text to a serial port, and a person reads it. The first ESP32-S3 firmware did so on a second port. The tests read that text as well, to find out how much stack each task had left and on which core a loop ran.
+
+Then the STM32H723 joined. Its board has no debugger, and neither a debug probe nor a spare serial adapter was at hand ([multi_controller/D-30](/drivelink_v2/handbook/decisions/#multi_controller-D-30)).
+
+## Decision
+
+Neither microcontroller has a text console. What was read from it is now data on the host link:
+
+- **Task statistics**: stack left, core and priority of each task, and the free memory.
+- **The last crash**: where and why. It is kept in memory that survives a reset and reported after the restart.
+- **Problems while running**: numbered [diagnostic records](/drivelink_v2/handbook/safety/diagnostics/) with arguments.
+
+Before the link works, the STM32H723 board blinks a code with its LED.
+
+## Alternatives considered
+
+- **Keep the console of the ESP32-S3 for development.** This was the recommendation. The choice was the same rule for both chips ([multi_controller/D-38](/drivelink_v2/handbook/decisions/#multi_controller-D-38)). The row doesn't give a reason.
+- **Buy a debug probe before the start.** Work began without one, using the chip's built-in USB programming mode, the blink code and the crash record. A probe stayed as the next step if that hadn't been enough ([multi_controller/D-39](/drivelink_v2/handbook/decisions/#multi_controller-D-39)).
+- **One reply for statistics and crash.** They are separate, so a test can ask for the statistics often without fetching the crash each time ([multi_controller/D-100](/drivelink_v2/handbook/decisions/#multi_controller-D-100)).
+- **A new request for the free memory, or none at all.** It was added to the task statistics ([multi_controller/D-123](/drivelink_v2/handbook/decisions/#multi_controller-D-123)).
+
+## Consequences
+
+- Every report has a number and arguments, so host programs and tests can evaluate it.
+- Without a host nobody sees a message. The link has to work before the device can say what is wrong.
+- A developer can't add a quick line of output to see a value. They stream a signal, record a capture or add a diagnostic code.
+- The ESP32-S3 doesn't report its free memory. It sends zeros for it.
+
+## Related pages
+
+- [Diagnostics](/drivelink_v2/handbook/safety/diagnostics/)
+- [Safe mode](/drivelink_v2/handbook/safety/safe-mode/)
+- [Troubleshooting by symptom](/drivelink_v2/handbook/safety/troubleshooting/)

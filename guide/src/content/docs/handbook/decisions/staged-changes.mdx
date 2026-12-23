@@ -1,0 +1,50 @@
+---
+title: Changes are staged
+description: Why a loop takes over new settings between two ticks, all or none, and why pins and wiring wait for a reboot.
+kind: decision
+sources:
+  - firmware/components/core/README.md
+  - docs/protocol/core.md
+  - plans/imu_i2c/decisions.md
+---
+
+**Status:** accepted.
+
+**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), with [imu_i2c/D-15](/drivelink_v2/handbook/decisions/#imu_i2c-D-15) as a later example.
+
+## Context
+
+Tuning means changing gains while a motor turns. The new values arrive over the link in one task, and a loop uses them in another. If the loop read them while they were being written, it could run once with a new proportional gain and an old integral gain.
+
+Pins and wiring are a different matter. They decide which hardware is claimed and in what order modules are created.
+
+## Decision
+
+**Settings that can change at runtime** are sent as a batch:
+
+- The device checks the whole batch first. One bad entry refuses all of it, and the answer names the entry.
+- The batch then waits in one place that belongs to the loop. The loop takes all of it at the start of a tick.
+- The host gets its answer only when the loop has taken the batch, or when the batch was withdrawn because the loop didn't take it in time. "OK" therefore means that the values are in use.
+
+**Settings that shape the layout** go to a **pending copy**, which SAVE stores and the next boot uses. The definition of each setting says which kind it is.
+
+## Alternatives considered
+
+- **One batch for several loops.** All loops would have to agree before any of them changes. The record calls this not worth its complexity. A host that wants to change two loops sends two batches.
+- **For the ranges of the MPU6050: change them in the tick, or through an action that pauses the loop.** Both were considered, and the ranges became boot settings instead ([imu_i2c/D-15](/drivelink_v2/handbook/decisions/#imu_i2c-D-15)). The scale factors and offsets stayed changeable at runtime.
+
+The record gives no alternative to the pending copy.
+
+## Consequences
+
+- A controller never runs with half of a change.
+- Two loops can't change at exactly the same moment.
+- The answer to a change takes at least until the loop's next tick.
+- A new pin needs a save and a reboot, even on the bench. Until then the host can show both the running and the pending layout.
+- The device checks the pending layout after every edit, so most mistakes show before the reboot.
+
+## Related pages
+
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
+- [How configuration works](/drivelink_v2/handbook/configuration/model/)
+- [Two saved generations](/drivelink_v2/handbook/decisions/two-saved-generations/)

@@ -1,0 +1,163 @@
+---
+title: The aux link
+description: How a device and an aux controller exchange commands and measurements on every tick, set up a connection and notice when it breaks.
+kind: subsystem
+sources:
+  - docs/protocol/aux-link.md
+  - protocol/include/drivelink/protocol/aux_link
+  - protocol/src/aux_link
+  - firmware/components/mod_aux_link/src/engine.cpp
+  - firmware/components/mod_aux_link/README.md
+  - protocol/defs/link.aux.yaml
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+An aux controller drives motors and servos and reads encoders for a device. The two are connected by SPI or I2C and exchange a pair of short frames on every tick of a control loop. The aux link is the protocol of these frames. A host never sees it: to the host, a motor on an aux controller is a module like any other.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: The aux link between two controllers
+  accDescr: On the device, the modules of the aux motors, servos and encoders use a link.aux module, which uses a bus module. The bus module exchanges frames with the aux controller over SPI or I2C. The aux controller drives its outputs and reads its encoders.
+  subgraph main [Device]
+    mods[Motor, servo and<br/>encoder modules] --> node[link.aux]
+    node --> bus[Bus module]
+  end
+  subgraph aux [Aux controller]
+    link[Aux link] --> outputs[Outputs]
+    link --> inputs[Encoders]
+  end
+  main <-->|SPI or I2C| aux
+```
+
+Each aux controller has its own `link.aux` module in the device's layout. Several of them can share a bus. The device is always the one that starts an exchange. An aux controller only answers.
+
+## How it works
+
+### Two kinds of traffic
+
+| | Cyclic exchange | Mailbox |
+| --- | --- | --- |
+| Carries | outputs down, measurements up | setup, tuning values, firmware |
+| When | every tick | only when there is something to send |
+| If one is lost | the next one replaces it | it is sent again |
+| Size | fixed by the channels in use | 32 bytes per tick in each direction |
+
+The names say it: the **cyclic** exchange repeats in every tick, like a heartbeat. The **mailbox** delivers a longer message piece by piece, in ticks that need it, along with the cyclic frames.
+
+The aux controller has to have its answer ready before an exchange starts, because SPI moves both directions at the same time. So its answer always refers to the exchange before:
+
+```mermaid
+sequenceDiagram
+  accTitle: Three ticks on the aux link
+  accDescr: In tick 1 the device sends command 1 and receives the state that the aux controller prepared earlier. The aux controller applies command 1 and prepares its next answer. In tick 2 the device sends command 2 and receives the answer that confirms command 1. In tick 3 it receives the one that confirms command 2.
+  participant D as Device
+  participant A as Aux controller
+  Note over D,A: Tick 1
+  D->>A: command 1
+  A-->>D: state, answers command 0
+  Note over A: applies command 1,<br/>prepares the next answer
+  Note over D,A: Tick 2
+  D->>A: command 2
+  A-->>D: state, answers command 1
+  Note over A: applies command 2,<br/>prepares the next answer
+  Note over D,A: Tick 3
+  D->>A: command 3
+  A-->>D: state, answers command 2
+```
+
+Every answer names the command it follows. If the device gets back an older number than it expects, it knows that the command in between never arrived.
+
+An encoder count carries the time at which it was taken, measured from the start of an exchange. The device knows when that exchange started, so the count gets a proper time on the device's own clock.
+
+### Setting up a session
+
+A cyclic frame has no names in it and not even a length. Both sides must have agreed on the channels first. They do that over the mailbox, while the cyclic frames stay empty:
+
+```mermaid
+sequenceDiagram
+  accTitle: From power-up to running channels
+  accDescr: The device marks its frames as a new session until the aux controller has seen the mark. It asks who the aux controller is and checks the answer. It sends the list of channels with their pins and the watchdog time, and the aux controller checks each channel. The device then sends the start request. The aux controller opens the channels with all outputs off, and both sides switch to the new frames.
+  participant D as Device
+  participant A as Aux controller
+  D->>A: new session
+  A-->>D: seen
+  D->>A: HELLO
+  A-->>D: versions, board, limits
+  Note over D: checks them
+  D->>A: CONFIGURE: channels, pins, watchdog time
+  A-->>D: result for each channel
+  D->>A: START
+  Note over A: opens the channels, outputs off
+  A-->>D: OK
+  Note over D,A: both switch to the agreed frames
+```
+
+- After HELLO, the device compares the aux link version, the firmware version and the board's pin table with its own. If the aux controller doesn't match, it isn't configured and nothing on it moves.
+- CONFIGURE is all or nothing. If one channel is refused, for example because its pin can't do the job, none is started.
+- CONFIGURE and START happen only while the device is disarmed.
+- For a motor that is controlled on the aux controller itself, the device also sends the controller's settings before START.
+
+Each configuration has a number, the **epoch**, which every cyclic frame repeats. A frame for a different configuration never moves an output.
+
+After a refusal the device waits 1 s and starts the session again.
+
+### The aux controller's own watchdog
+
+The device's [monitor](/drivelink_v2/handbook/safety/safety-model/#the-monitor) can't switch off a pin on another controller if the wire between them is cut. The aux controller therefore has a watchdog of its own. If no valid command arrives within the agreed time, it stops on its own:
+
+- **Motors** are switched off. They stay off, even if commands arrive again, until the device has been armed anew.
+- **Servos** go to the pulse that was agreed for this case, or get no pulses at all. They follow new commands as soon as those arrive.
+
+To tell a new arming from an old one, each command carries a number that goes up at every arming. The watchdog releases the motors only for a higher number than the one it stopped at.
+
+The device notices the break from its side too. If it is armed when the link is lost, it disarms completely, including its own motors, and latches the fault `link_aux.LinkLost`. While there is no working link, `link_aux.LinkDown` prevents arming.
+
+### Sending a long message
+
+The mailbox cuts a message into pieces of up to 21 bytes, at most 1024 bytes in all. The receiver confirms the pieces it got in order. Because each answer is prepared one exchange ahead, a confirmation always comes late. To lose no time, the sender has up to two unconfirmed pieces on the way. If a confirmation is missing when it is due, it goes back and sends from that piece on again.
+
+The device has only one request open at a time. If nothing moves for 16 mailbox exchanges, it sends the request again. After the third attempt it gives up and starts a new session.
+
+## Configuration
+
+These are the settings of `link.aux`. A `timeout_ms` of 0 lets the device choose: three loop periods, 5 ms and the time of the exchange itself.
+
+<SettingsTable groups={['link.aux']} />
+
+## Limits and failures
+
+| What happens | What follows |
+| --- | --- |
+| One exchange is damaged | It counts as a lost cycle. The next tick replaces it. |
+| No good answer within the watchdog time | The session starts again. If the device was armed, it disarms and latches a fault. |
+| The aux controller restarts | The device sees a new session number and sets it up again. |
+| The device restarts | It announces a new session. The aux controller drops its configuration and switches its outputs off. |
+| The firmware versions differ | The aux controller isn't configured, and arming is refused. |
+| The aux controller has another board than expected | The same. |
+| A channel is refused | None of the channels start. The diagnostics name the reason. |
+| More than 16 channels | The modules of the extra channels don't start. |
+
+## Platform differences
+
+| | SPI | I2C |
+| --- | --- | --- |
+| Both directions | at the same time | one after the other |
+| Which aux controller | a select line for each | an address |
+| Padding | up to a multiple of 4 bytes | none |
+
+The frames are the same on both.
+
+## Decisions
+
+- [aux_controller/D-27](/drivelink_v2/handbook/decisions/#aux_controller-D-27): every request is answered at once, so that long work never blocks the link.
+
+## Related pages
+
+- [Aux controller updates](/drivelink_v2/handbook/communication/aux-updates/)
+- [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/), for its hardware and firmware
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/)
+- [Motors on a second controller](/drivelink_v2/handbook/decisions/aux-controller/) (decision)
+- In the Guide: [Aux controller](/drivelink_v2/concepts/aux-controller/)

@@ -1,0 +1,115 @@
+---
+title: ROS 2 settings
+description: The launch arguments, plugin parameters and controller settings that connect a ROS 2 robot to a DriveLink device.
+kind: reference
+sources:
+  - host/ros/drivelink_bringup/launch/example.launch.py
+  - host/ros/drivelink_bringup/config/controllers.yaml
+  - host/ros/drivelink_bringup/urdf/drivelink.ros2_control.xacro
+  - host/ros/drivelink_bringup/src/diagnostics.cpp
+  - host/ros/drivelink_bringup/README.md
+  - host/ros/drivelink_hardware/src/mapping.cpp
+  - host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp
+  - host/ros/drivelink_hardware/README.md
+---
+
+DriveLink has two ROS 2 packages. `drivelink_hardware` is the plugin that connects ros2_control to a device, and `drivelink_bringup` is an example robot with two wheels and an IMU. Neither stores anything by itself: their settings are launch arguments, the robot description (URDF) and a YAML file, which you keep with your robot.
+
+```mermaid
+flowchart LR
+  accTitle: Where the ROS 2 settings go
+  accDescr: The launch arguments of the example are passed to the robot description and to the diagnostics node. The controllers file is read by the controller manager and by the launch file. The robot description holds the parameters of the plugin, its joints and its sensors. The plugin connects to the agent.
+  args[Launch arguments] --> urdf[Robot description]
+  args --> diag[Diagnostics node]
+  yaml[Controllers file] --> cm[Controller manager]
+  yaml -->|distance of the wheels| urdf
+  urdf --> plugin[Plugin]
+  plugin --> agent[Agent]
+  diag --> agent
+```
+
+## How to read the tables
+
+- **Default** is what applies when you leave the setting out.
+- The plugin refuses a parameter it doesn't know, and a value outside its range. It then reports the name of the parameter and doesn't start.
+
+## Launch arguments of the example
+
+These belong to `example.launch.py` in `drivelink_bringup`.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `agent` | `tcp://127.0.0.1:47620` | The agent's address |
+| `device` | `dev` | The device, by its alias or its ID |
+| `token_file` | `/etc/drivelink/token` | The file with the agent's token |
+| `token` | Empty | The token itself. If set, it is used instead of the file. |
+| `left_label` | `left` | The label of the module that drives the left wheel |
+| `right_label` | `right` | The label of the module that drives the right wheel |
+| `imu_label` | `imu` | The label of the IMU. `"''"` means that the robot has none. |
+| `imu_orientation` | `true` | Whether the IMU measures its orientation. Set `false` for one that only measures rotation and acceleration. |
+| `controllers_file` | `controllers.yaml` of the package | The file with the settings of the controllers |
+| `recovery_controllers` | `joint_state_broadcaster`, `imu_sensor_broadcaster`, `diff_drive_controller` | The controllers that a recovery starts again, separated by commas |
+
+## Parameters of the plugin
+
+They stand in the `<hardware>` part of the robot description.
+
+| Parameter | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `device` | Required | An alias or a device ID | The device to use |
+| `agent` | `tcp://127.0.0.1:47620` | A `tcp://` address | The agent. The plugin always connects through one. |
+| `token_file` | `/etc/drivelink/token` | A path | The file with the token. The user that runs ROS must be in the group `drivelink` to read it. |
+| `token` | Empty | Text | The token itself. If set, the file isn't read. |
+| `take_lease` | `refuse` | `refuse` or `preempt` | What to do if another program controls the device: give up, or take control from it |
+| `state_rate_hz` | 100 Hz | 1 to 10000 Hz | How often the plugin needs new measurements, normally the update rate of the controller manager |
+| `stale_timeout_ms` | `auto` | `auto`, or 0 to 60000 ms | How old a measurement may be before the plugin reports an error. `auto` is ten measurement periods, at least 100 ms. 0 turns the check off. |
+| `timeout_ms` | 3000 ms | 100 to 60000 ms | How long the plugin waits for an answer from the agent or the device |
+
+`preempt` takes control from a program that may be moving the machine, and the device is disarmed.
+
+## Parameters of joints and sensors
+
+Each `<joint>` and `<sensor>` of the robot description names one module of the device. The plugin finds everything else by name. The other parameters are for modules whose names differ.
+
+| Parameter | For | Default | Meaning |
+| --- | --- | --- | --- |
+| `instance` | Both | Required | The label of the module on the device |
+| `state.` and an interface | Both | The signal of the same name | The signal to read for this interface |
+| `command.` and an interface | Joint | `position_sp`, `velocity_sp` or `duty_sp` | The input to write for this interface |
+| `mode_param` | Joint | `mode` | The setting that selects the module's mode. `none` leaves the mode alone. |
+| `mode.` and an interface | Joint | `position`, `velocity` or `open_loop` | The mode to select when a controller uses this interface |
+| `orientation` | Sensor | `required` | `required` reports an error if the IMU gives no orientation. `unknown` passes on a neutral orientation instead. |
+
+For the IMU interfaces of ROS, such as `angular_velocity.x`, the default signal is the matching one of DriveLink's IMU modules, here `gyro.x`.
+
+## Diagnostics node
+
+The node `drivelink_diagnostics` watches the device over a connection of its own and offers the recovery service. In the example, the launch file fills in its parameters.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `agent`, `device`, `token_file`, `token` | As in the launch arguments | The connection |
+| `hardware` | `drivelink` | The name of the `<ros2_control>` element in the robot description |
+| `recovery_controllers` | Required | The controllers that a recovery starts again |
+| `controller_manager` | `/controller_manager` | The name of the controller manager |
+| `service_timeout_s` | 30 s | How long to wait for the controller manager, at least 0.1 s |
+
+## Controllers file
+
+`controllers.yaml` holds the settings of standard ROS 2 controllers. Their meaning is explained in the documentation of ros2_controllers. These values of the example have to match your robot:
+
+| Setting | In the example | Meaning |
+| --- | --- | --- |
+| `update_rate` | 100 Hz | How often the controller manager reads and writes |
+| `wheel_separation` | 0.30 m | The distance between the wheels. The launch file also puts it into the robot description. |
+| `wheel_radius` | 0.05 m | The radius of a wheel |
+| `cmd_vel_timeout` | 0.25 s | How long the robot keeps moving after the last velocity command |
+
+The update rate also feeds the device's watchdog, because each write sends a command. It must be comfortably faster than the device's `watchdog_ms` setting requires.
+
+## Related pages
+
+- [Host settings](/drivelink_v2/handbook/configuration/host-settings/)
+- [How configuration works](/drivelink_v2/handbook/configuration/model/)
+- [The ROS 2 plugin](/drivelink_v2/handbook/host/ros2/)
+- In the Guide: [ROS 2 in five minutes](/drivelink_v2/concepts/ros/)

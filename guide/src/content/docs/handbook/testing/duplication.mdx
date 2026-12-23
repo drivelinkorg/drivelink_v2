@@ -1,0 +1,112 @@
+---
+title: Duplication gate
+description: How copied code is found, when a copy fails a change, how a copy may stay, and what the nightly and weekly reports add.
+kind: subsystem
+sources:
+  - tools/dup.py
+  - tools/dup
+  - .github/workflows/dup.yml
+  - tools/requirements-dev.txt
+  - docs/development.md
+---
+
+When the same code exists twice, a mistake fixed in one place stays in the other. DriveLink runs on several chips and has several host programs, so copying is tempting. A check called the duplication gate compares each code change with a list of known copies and fails if the change adds one.
+
+Not every copy is a mistake. The gate doesn't forbid copies. It makes each one a decision, with a written reason.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: From the code to the result of the gate
+  accDescr: The program jscpd searches the code for copies. The script dup.py joins its findings into groups and compares them with the baseline, the list of known copies. A new, grown or stale copy fails the change. The developer then removes the copy, accepts it with a reason or updates the list.
+  code[Code] --> jscpd[jscpd finds copies]
+  jscpd --> dup[dup.py joins and compares]
+  baseline[(Baseline: known copies)] --> dup
+  dup -->|all known| pass[Pass]
+  dup -->|new, grown or stale| fail[Fail]
+  fail --> choice{What to do}
+  choice -->|share the code| code
+  choice -->|accept with a reason, or update| baseline
+```
+
+## How it works
+
+### What counts as a copy
+
+The search itself is done by [jscpd](https://github.com/kucherenko/jscpd), an open-source tool. It reads code as **tokens**, which are the words and symbols of the language, so spaces and line breaks don't matter. A copy is reported if it is at least 50 tokens and 5 lines long.
+
+| Kind | Example | Effect |
+| --- | --- | --- |
+| Exact | The same tokens in two places | Can fail a change |
+| Renamed | The same structure with other names | Can fail a change |
+| Near-miss | Two functions with a similar structure | Reported at night |
+| Semantic | Two functions that do something similar, written differently, also in two languages | Reported weekly |
+
+Generated code and third-party code aren't searched.
+
+### The baseline
+
+The **baseline** is a file with every known copy: where it is, how long it is, its category and the reason why it stays. `tools/dup.py` compares each search with it.
+
+| Finding | Result |
+| --- | --- |
+| The copy is known and not longer than before | Pass |
+| The copy is known but has moved | Pass. The entry can be refreshed. |
+| A copy, or another place of a known one, isn't in the baseline | Fail: **new** |
+| A known copy has more tokens than recorded | Fail: **grown** |
+| An entry describes a copy that no longer exists | Fail: **stale** |
+
+The last row keeps the list honest. If someone removes a copy, its entry has to go too, so nobody can bring the copy back unnoticed.
+
+The message of a failure names each place and the command that solves it. The best solution is usually to move the code to one shared place.
+
+### Copies that may stay
+
+`dup.py accept` adds a copy to the baseline. It needs a category and a reason, and the reviewer of the change sees both.
+
+| Category | For |
+| --- | --- |
+| `per-mcu-hot-path` | Fast code for one chip, where sharing would break a measured limit. "Shared code is slower" isn't enough. |
+| `test-arrange` | Preparations in a test that are easier to read in place |
+| `coincidental` | Code that looks alike but changes for different reasons |
+| `independent-implementation` | A test's own version of something, which must not share code with what it checks |
+| `hardware-sequence` | A sequence of register writes that a chip's manual prescribes |
+| `disproportionate-cost` | Sharing that would be more complicated than the copy |
+| `temporary` | A copy that goes away later. Needs an issue and an end date or event. |
+
+A further category, `existing`, marks the copies that were in the code when the gate was introduced and that nobody has judged yet. No new entry can get it. These entries are reviewed and reduced area by area.
+
+### The reports
+
+Near-miss and semantic copies need a person's judgment, so they never fail anything. One workflow looks for near-miss copies every night and for semantic ones every Sunday. The weekly run compares functions with a language model for code that runs inside the workflow. It also counts how often two copies were changed together and gives each group a priority.
+
+Both runs write to one issue on GitHub with the label `duplication-report`. The issue gets a comment only when something important changed.
+
+## Configuration
+
+| File in `tools/dup/` | Contents |
+| --- | --- |
+| `jscpd.json` | The smallest size of a copy, and the files to leave out |
+| `components.yaml` | Which folder belongs to which part of the project, and pairs of folders that are expected to be alike |
+| `baseline.yaml` | The known copies. Written by the tool; only a category and its reason are edited by hand. |
+
+## Limits and failures
+
+- The gate finds copied text and structure. It doesn't find two different solutions to the same problem. The weekly report finds some of them.
+- A copy shorter than 50 tokens or 5 lines passes. A lower limit was tried, and it reported mostly noise.
+- A `temporary` copy whose date has passed appears in the reports. It doesn't fail a change, because the date would then stop somebody else's work.
+- If the search tool is missing, the check can't run. It never passes without a search.
+
+## Decisions
+
+- [code_duplication/D-3](/drivelink_v2/handbook/decisions/#code_duplication-D-3): three levels, of which only the first can fail a change.
+- [code_duplication/D-6](/drivelink_v2/handbook/decisions/#code_duplication-D-6): which copies are acceptable.
+- [code_duplication/D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22): the smallest size of a copy.
+
+## Related pages
+
+- [Automatic checks](/drivelink_v2/handbook/testing/ci/): where the gate runs
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/): how firmware is shared between chips
+- [Repository map](/drivelink_v2/handbook/overview/repository-map/): where shared code lives
+- [Copied code needs a reason](/drivelink_v2/handbook/decisions/duplication-gate/) (decision)

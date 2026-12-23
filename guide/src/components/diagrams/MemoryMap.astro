@@ -1,0 +1,57 @@
+---
+/**
+ * One or more memories as stacks of named regions, lowest address first. Each memory gives its
+ * regions as text, one `<name> <offset> <size> <colour> <lines> <text>` a line:
+ * guide/tests/test_memory_maps.py checks the names, offsets and sizes against the build's own
+ * tables. `lines` sets a region's height (1 or more text lines): the maps are not to scale.
+ */
+import MapFigure from './MapFigure.astro';
+
+export interface Props {
+  /** The diagram's ID prefix. */
+  prefix: string;
+  title: string;
+  desc: string;
+  memories: { heading: string; regions: string }[];
+}
+
+const { prefix, title, desc, memories } = Astro.props;
+
+const WIDTH = 760;
+const EDGE = 16;
+const GAP = 14;
+const TOP = 34;
+const width = (WIDTH - 2 * EDGE - GAP * (memories.length - 1)) / memories.length;
+const columns = memories.map(({ heading, regions }, column) => {
+  let y = TOP;
+  return {
+    heading,
+    x: EDGE + column * (width + GAP),
+    regions: regions.trim().split('\n').map((line) => {
+      const [name, offset, size, colour, lines, ...text] = line.trim().split(' ');
+      const region = { name, offset, size: size.replace(/(?=[KM]iB)/, ' '), colour, text: text.join(' '), y, height: 24 + 14 * Number(lines) };
+      y += region.height + 4;
+      return region;
+    }),
+    bottom: y,
+  };
+});
+const height = Math.max(...columns.map((column) => column.bottom)) + 10;
+---
+
+<MapFigure prefix={prefix} title={title} desc={desc} width={WIDTH} height={height}>
+  {columns.map((column) => (
+    <g>
+      <text x={column.x} y="23" fill="var(--dg-text)" font-size="12" font-weight="700">{column.heading}</text>
+      {column.regions.map((region) => (
+        <g>
+          <rect x={column.x} y={region.y} width={width} height={region.height} rx="4" fill={`var(--dg-${region.colour}-bg)`} stroke={`var(--dg-${region.colour}-stroke)`} stroke-width="1" />
+          <text x={column.x + 8} y={region.y + 16} class="dg-mono" fill="var(--dg-text)" font-size="10" font-weight="700">{region.name}</text>
+          <text x={column.x + width - 8} y={region.y + 16} text-anchor="end" class="dg-mono" fill={`var(--dg-${region.colour}-text)`} font-size="10" font-weight="700">{region.size}</text>
+          <text x={column.x + 8} y={region.y + 30} fill="var(--dg-text)" font-size="10">{region.text}</text>
+        </g>
+      ))}
+    </g>
+  ))}
+  <Fragment slot="caption"><slot /></Fragment>
+</MapFigure>

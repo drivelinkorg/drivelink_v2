@@ -1,0 +1,102 @@
+---
+title: Test layers
+description: The four ways DriveLink is tested, from the firmware's logic on a computer to a motor on the bench, and what each of them can and can't find.
+kind: overview
+sources:
+  - firmware/test/CLAUDE.md
+  - firmware/test/native/CMakeLists.txt
+  - aux_controller/test/native/CMakeLists.txt
+  - host/test/README.md
+  - host/test/CMakeLists.txt
+  - host/test/hil/README.md
+  - host/agent/CMakeLists.txt
+  - host/gui/tests/CMakeLists.txt
+  - docs/development.md
+  - docs/bench.md
+---
+
+DriveLink is tested in four layers: the firmware's logic compiled for a computer, the host programs against a virtual device, the firmware on a real board, and checks that a person does by hand. The lower layers are fast, need no hardware and run for every change they cover. Each higher layer needs more equipment, runs less often and finds what the layers below it can't see.
+
+```mermaid
+flowchart BT
+  accTitle: The four test layers
+  accDescr: Native tests are at the bottom, then tests against the virtual device. Both run in CI without hardware. Above them, hardware in the loop runs on a bench with a board and no motor power. At the top are checks by hand with a motor, a sensor or a robot.
+  subgraph ci [In CI, no hardware]
+    direction BT
+    native[Native tests] --> vdev[Virtual device tests]
+  end
+  subgraph bench [On a bench]
+    direction BT
+    hil[Hardware in the loop] --> hand[Checks by hand]
+  end
+  ci --> bench
+```
+
+## Native tests
+
+The firmware is written so that most of it doesn't know which chip it runs on. That part is compiled for a computer and tested there, with fakes in place of the hardware. The [hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/) page explains where the line runs.
+
+| Test program | What it covers |
+| --- | --- |
+| Firmware | The core, the logic of the module types, the frame format, the pin tables, parts of the STM32 drivers and the pure logic of the test fixture |
+| Aux controller | The aux controller's shared code, its bootloader's logic and the board files of both aux boards |
+
+These tests can do what is hard on a board: fail a flash write at an exact moment, cut the power between any two writes, or damage a saved block. They also watch the real-time rules. If code that runs in a loop allocates memory or waits where it must not, the test fails.
+
+A computer isn't a real-time system, so no native test checks how long something takes. The tests wait until something has happened, and a time limit only stops a test that hangs.
+
+## Tests against the virtual device
+
+The [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) runs the real core with simulated hardware, as a program. The host software is tested against it, over the same protocol it uses with a board:
+
+- the host library and the command line, including lost replies and link changes;
+- the [desktop app](/drivelink_v2/handbook/host/desktop-app/), without a screen;
+- the [agent](/drivelink_v2/handbook/host/agent-and-leases/), with several clients;
+- the [ROS 2 plugin](/drivelink_v2/handbook/host/ros2/) and its launch files;
+- the packages, installed on a clean system.
+
+These tests are also the first run of the hardware tests. One suite, written once, runs against the virtual device in CI and against a board on the bench. A new hardware test can therefore be written and corrected before anyone connects a board. Some cases need a real board and are left out here.
+
+## Hardware in the loop
+
+"Hardware in the loop" (HIL) means that a program tests real firmware on a real board, with no person involved. A [runner](/drivelink_v2/handbook/testing/hil/) builds the firmware, writes it to the board, runs the suite and puts the board back as it was. A second board, the [test fixture](/drivelink_v2/handbook/testing/fixture/), measures the outputs and plays the part of an encoder.
+
+This layer finds what the first two can't: wrong register settings, timing, memory that runs out on the chip, a flash write that stops a loop, a real watchdog reset. Nothing on the bench has motor power during these runs.
+
+CI doesn't run this layer. CI builds the firmware for every board and tests the runner itself against fakes.
+
+## Checks by hand
+
+Some questions need equipment or judgment that the bench doesn't automate: tracking of a real motor, calibration of a real IMU, a servo under load, a Raspberry Pi with its wiring, a robot on the floor. The project keeps a list of these checks with the steps, the equipment and the pass criteria. A check that can't be done yet stays on the list and doesn't hold up a change.
+
+Every check that moves something needs a person who has agreed to that run.
+
+## Which layer finds what
+
+| Mistake | Found by |
+| --- | --- |
+| A wrong calculation or a missed state | Native tests |
+| A save that doesn't survive a power cut | Native tests |
+| A host program that misreads a reply | Virtual device |
+| Two clients that disturb each other | Virtual device |
+| A PWM output with the wrong frequency | Hardware in the loop, with the fixture |
+| A task whose stack is too small | Hardware in the loop |
+| A controller that oscillates with a real motor | By hand |
+
+## When each layer runs
+
+| Layer | For a change under review | On the main branch and for a release |
+| --- | --- | --- |
+| Native | When the change touches code, definitions or most docs | Always |
+| Virtual device | When the change touches what the host programs are built from | Always |
+| Hardware in the loop | On the bench, when the firmware's behavior on a device changes | A full run of the exact commit is part of the release procedure |
+| By hand | When the equipment is there | When the equipment is there |
+
+[Automatic checks](/drivelink_v2/handbook/testing/ci/) explains how the first two are chosen for a change.
+
+## Where to go next
+
+- [Automatic checks](/drivelink_v2/handbook/testing/ci/): how a change selects its checks.
+- [Hardware in the loop](/drivelink_v2/handbook/testing/hil/): a bench run from start to end.
+- [Test fixture](/drivelink_v2/handbook/testing/fixture/): the board that measures the board.
+- In the Guide: [Virtual device](/drivelink_v2/reference/vdev/), to try DriveLink without hardware.
