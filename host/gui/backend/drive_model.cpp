@@ -18,6 +18,7 @@ struct Setting {
     const ModelItem &item;
     // The chip that has the pin; nullptr while its board isn't known.
     const hw::Mcu *mcu = nullptr;
+    QString unknown;                  // why it isn't, for the note
     hw::PinFunction function = hw::PinFunction::None;
     uint8_t shown_pin = hw::kNoPin;   // the pin the row shows
     uint8_t running_pin = hw::kNoPin;
@@ -27,7 +28,7 @@ struct Setting {
     QString name(const hw::DriveLevelDesc &level) const { return name(uint32_t(level.level)); }
 
     QVariantMap describe(uint32_t bits) const {
-        if (!mcu) { return {{"note", tr("Choose the aux's board to see what the levels mean")}}; }
+        if (!mcu) { return {{"note", unknown}}; }
         const auto drive = pinDrive(*mcu, shown_pin, function, clock_hz);
         QVariantList choices{QVariantMap{{"value", 0}, {"name", drive.automatic
             ? tr("%1 · %2").arg(name(0), name(*drive.automatic)) : name(0)}}};
@@ -85,11 +86,12 @@ std::optional<InstanceKey> driveBus(const PlanningCatalogue &catalogue, const De
     return entry && !type->second.link_drives.empty() ? attachedBus(type->second, *entry) : std::nullopt;
 }
 
-bool storeClocks(const PlanningCatalogue &catalogue, const LivePlan &plan, const LiveValues &live, BusClocks &clocks) {
+bool storeClocks(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot, const LivePlan &plan, const LiveValues &live, BusClocks &clocks) {
     bool changed = false;
     for (const auto &ref : plan.refs) {
         const auto type = catalogue.types.find(ref.type);
-        if (type == catalogue.types.end() || type->second.clock_signal_id != ref.item) { continue; }
+        if (type == catalogue.types.end() || type->second.clock_signal_id != ref.item ||
+            !snapshot.pending.contains({ref.type, ref.instance})) { continue; }
         const auto hz = sampledValue(&plan, &live, ref);
         if (!hz) { continue; }
         auto &clock = clocks[{ref.type, ref.instance}];
@@ -106,7 +108,9 @@ void pruneClocks(const DeviceSnapshot &snapshot, BusClocks &clocks) {
 DriveView driveView(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot, const HardwareEditor &editor,
                     InstanceKey key, const AuxDeclarations &declarations, const BusClocks &clocks) {
     DriveView out;
-    if (!editor.matched || !editor.type || !editor.entry) { return out; }
+    const auto *running = configuredEntry(snapshot, key);
+    const auto *entry = editor.entry ? editor.entry : running;
+    if (!editor.main || !entry) { return out; }
     const auto &type = *editor.type;
     const auto bus = driveBus(catalogue, snapshot, key);
     const auto bus_type = bus ? catalogue.types.find(bus->first) : catalogue.types.end();
@@ -116,32 +120,34 @@ DriveView driveView(const PlanningCatalogue &catalogue, const DeviceSnapshot &sn
     }
     const auto clock = bus ? clocks.find(*bus) : clocks.end();
     const uint32_t clock_hz = clock == clocks.end() ? 0 : clock->second;
+    // A mismatch is about the aux's own pins only; the bus and nrst are on the main.
+    const auto unknown = editor.known_mismatch ? tr("The aux reports another board than it should have, so its levels aren't described")
+        : editor.remote && !editor.aux ? editor.blocked : tr("Choose the aux's board to see what the levels mean");
     const auto describe = [&](uint16_t id, const hw::Board *board, hw::PinFunction function, uint8_t shown, uint8_t running) {
-        const auto bits = editor.entry->params.find(id);
-        if (bits == editor.entry->params.end()) { return; }
-        const Setting setting{type.config.items.at(id), editor.known_mismatch || !board ? nullptr : board->mcu,
-                              function, shown, running, clock_hz};
+        const auto bits = entry->params.find(id);
+        if (!editor.entry || bits == entry->params.end()) { return; }
+        const Setting setting{type.config.items.at(id), board ? board->mcu : nullptr, unknown, function, shown, running, clock_hz};
         out.details[itemKey(key.first, key.second, id)] = setting.describe(valueBits(bits->second));
     };
-    const auto *running = configuredEntry(snapshot, key);
     for (const auto &pin : type.pins) {
         if (pin.drive_param_id == hw::kNoParamId) { continue; }
         out.rows.beside[pin.param_id] = pin.drive_param_id;
         if (editor.remote) { out.notice = restartNotice(); }
-        describe(pin.drive_param_id, editor.board, pin.function, pinOf(editor.entry, pin.param_id), pinOf(running, pin.param_id));
+        describe(pin.drive_param_id, editor.remote ? editor.board : editor.main, pin.function, pinOf(entry, pin.param_id), pinOf(running, pin.param_id));
     }
     if (type.link_drives.empty()) { return out; }
     out.notice = restartNotice();
     // The bus's transport, else the board's on a bus that takes either (pin_drive/D-32).
-    const auto *board = declaredBoard(*editor.entry, declarations);
-    const auto wired = attachedBusType(catalogue, snapshot, type, *editor.entry);
-    auto transport = wired ? busLinkTransport(*wired) : std::nullopt;
+    const auto *board = declaredBoard(*entry, declarations);
+    const auto wired = attachedBus(type, *entry);
+    const auto wired_type = wired ? catalogue.types.find(wired->first) : catalogue.types.end();
+    auto transport = wired_type == catalogue.types.end() ? std::nullopt : busLinkTransport(wired_type->second);
     if (!transport && board) { transport = board->link_transport; }
     for (const auto &role : type.link_drives) {
         if (transport && !servesLink(role.function, *transport)) { out.rows.hidden.insert(role.param_id); continue; }
         out.rows.roles.insert(role.param_id);
         const auto pin = board ? hw::linkPin(*board, role.function) : hw::kNoPin;
-        describe(role.param_id, board, role.function, pin, pin);
+        describe(role.param_id, editor.known_mismatch ? nullptr : board, role.function, pin, pin);
     }
     return out;
 }

@@ -53,9 +53,10 @@ DLParamRow {
     onCommitText: function(text) { backend.setParamText(key, text) }
     onCommitValue: function(bits) { backend.setParamValue(key, bits) }
     onClearEdit: backend.clearParamEdit(key)
+    onClearDriveEdit: backend.clearParamEdit(drive.key)
     onCommittedByEnter: safetyKeys.editCommitted()
     Connections {
         target: safetyKeys
-        function onEscapeRequested() { if (row.editing) row.cancel() }
+        function onEscapeRequested() { if (row.editing || row.refused(row.drive.editState)) row.cancel() }
     }
 }

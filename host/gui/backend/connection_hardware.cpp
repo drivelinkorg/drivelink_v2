@@ -28,6 +28,7 @@ QVariantMap LocalConnection::hardwareView(const QString &node, DriveView &drives
     const auto key = parseNodeKey(node);
     if (!key) { return {}; }
     const auto editor = hardwareEditor(*catalogue, *m_snapshot, *key, m_auxDeclarations);
+    drives = driveView(*catalogue, *m_snapshot, editor, *key, m_auxDeclarations, m_busClocks);
     if (!editor.type || !editor.entry) { return {}; }
     QVariantMap rows;
     QVariantList fields;
@@ -48,7 +49,6 @@ QVariantMap LocalConnection::hardwareView(const QString &node, DriveView &drives
             {"blocked", editor.known_mismatch ? editor.blocked : QString()}};
         fields << QVariantMap{{"key", item_key}, {"name", QString::fromStdString(item.name)}, {"value", pending_text}};
     }
-    drives = driveView(*catalogue, *m_snapshot, editor, *key, m_auxDeclarations, m_busClocks);
     rows.insert(drives.details);
     QVariantMap view{{"rows", rows}, {"fields", fields}, {"blocked", editor.blocked}, {"driveNotice", drives.notice}};
     if (editor.aux) {

@@ -370,8 +370,14 @@ PlanningType readType(const Field &field, bool has_requirements)
         for (size_t i = 0; i < link_count; ++i)
         {
             const auto entry = link_drives.at(i);
-            type.link_drives.push_back({readDrive(entry.member("param"), type.config, drives),
-                                        readName(entry.member("function"), kFunctions)});
+            const auto name = entry.member("function");
+            const auto function = readName(name, kFunctions);
+            if ((function != hw::PinFunction::SpiMiso && function != hw::PinFunction::I2cSda && function != hw::PinFunction::I2cScl) ||
+                std::ranges::find(type.link_drives, function, &PlanningLinkDrive::function) != type.link_drives.end())
+            {
+                name.fail("expected each of the link pins an aux drives once");
+            }
+            type.link_drives.push_back({readDrive(entry.member("param"), type.config, drives), function});
         }
         const auto clock = field.member("clock");
         type.clock_signal_id = clock.param();

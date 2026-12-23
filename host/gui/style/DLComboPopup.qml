@@ -8,8 +8,10 @@ T.Popup {
     id: popup
     required property T.ComboBox combo
     property real maxHeight: 320
+    // Wider than its box, for entries that say more than the box shows.
+    property real minWidth: 0
     y: combo.height + Theme.space4
-    width: combo.width
+    width: Math.max(combo.width, minWidth)
     implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, maxHeight)
     padding: Theme.space4
     modal: false

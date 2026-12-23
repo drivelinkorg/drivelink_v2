@@ -3,6 +3,7 @@
 // the rows of a servo and of an aux on vdev.
 #include "aux_fixture.hpp"
 #include <drivelink/protocol/gen/diag_codes.hpp>
+#include <drivelink/protocol/gen/type_actuator_aux_servo_pwm.hpp>
 #include <drivelink/protocol/gen/type_actuator_servo_pwm.hpp>
 #include <drivelink/protocol/gen/type_bus_spi.hpp>
 #include <drivelink/protocol/gen/type_link_aux.hpp>
@@ -13,14 +14,25 @@ using namespace drivelink::gui::test;
 namespace spi=drivelink::protocol::defs::bus_spi;
 namespace aux=drivelink::protocol::defs::link_aux;
 namespace servo=drivelink::protocol::defs::actuator_servo_pwm;
+namespace channel=drivelink::protocol::defs::actuator_aux_servo_pwm;
 
 namespace {
-constexpr InstanceKey kBus{spi::kTypeId,0},kOtherBus{spi::kTypeId,1},kNode{kLinkAux,0};
+constexpr InstanceKey kBus{spi::kTypeId,0},kOtherBus{spi::kTypeId,1},kNode{kLinkAux,0},kChannel{channel::kTypeId,0};
 constexpr Ref kClock{spi::kTypeId,0,spi::kActualClockHz};
 const uint8_t kPa5=hwcaps::stm32Pin('A',5);
 enum : uint32_t {Auto,Low,Medium,High,VeryHigh};
 
-// An H723 with an SPI bus and one aux on it, and the view of one of them.
+// The registry hash a device with these types reports: a CRC-32 over their ids and hashes.
+uint32_t registryHash(const PlanningCatalogue &catalogue,const DeviceSnapshot &s) {
+    uint32_t crc=~catalogue.common_hash;
+    for(const auto &[id,_]:s.types) {
+        const uint64_t record=id|uint64_t(catalogue.types.at(id).hash)<<8; // and a zero byte
+        for(int bit=0;bit<48;++bit) {crc=crc>>1^(((crc^uint32_t(record>>bit))&1)?0xEDB88320U:0U);}
+    }
+    return ~crc;
+}
+
+// An H723 with an SPI bus, one aux on it and a servo on that, and the view of one of them.
 struct Bench {
     DeviceSnapshot s;
     AuxDeclarations boards;
@@ -29,12 +41,26 @@ struct Bench {
     bool matched=true;
     Bench() {
         s.connected=s.ready=true;
-        for(const uint8_t type:{spi::kTypeId,kBusSim,kLinkAux}) {s.types[type]=hardwareCatalogue()->types.at(type).config;}
+        for(const uint8_t type:{defs::kSystemTypeId,defs::kLoopTypeId,spi::kTypeId,kBusSim,kLinkAux,channel::kTypeId}) {s.types[type]=hardwareCatalogue()->types.at(type).config;}
         s.info.loops={{0,"control",1000,1},{1,"slow",100,0}};
         s.configured={{kBus,instance(spi::kTypeId,0,"spi",{{spi::kSclk,kPa5},{spi::kSclkDrive,Auto},{spi::kBoot0,kPa5},{spi::kBoot0Drive,Auto}})},
             {kNode,instance(kLinkAux,0,"front",{{aux::kBus,defs::wiringRef(spi::kTypeId,0)},{aux::kNrst,255},{aux::kNrstDrive,Auto},
-                {aux::kMisoDrive,Auto},{aux::kSdaDrive,Auto},{aux::kSclDrive,Auto}})}};
+                {aux::kMisoDrive,Auto},{aux::kSdaDrive,Auto},{aux::kSclDrive,Auto}})},
+            {kChannel,instance(channel::kTypeId,0,"steer",{{channel::kNode,defs::wiringRef(kLinkAux,0)},{channel::kPwmPin,hwcaps::stm32Pin('A',0)}})},
+            {{defs::kLoopTypeId,0},instance(defs::kLoopTypeId,0,"control")},{{defs::kLoopTypeId,1},instance(defs::kLoopTypeId,1,"slow")}};
+        for(auto &[key,entry]:s.configured) {defaults(key.first,entry.params);}
+        defaults(defs::kSystemTypeId,s.system_params);s.pending_system_params=s.system_params;
         s.pending=s.configured;
+    }
+    void defaults(uint8_t type,std::map<uint16_t,Value> &params) const {
+        for(const auto &[id,item]:s.types.at(type).items) {
+            const auto &d=item.descriptor;
+            if(d.kind==ItemKind::Param) {params.emplace(id,decodeValue(d.value_type,d.default_bits));}
+        }
+    }
+    void mismatch() {
+        constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;
+        s.diagnostics={{uint8_t(code.source),kNode.second,code.code,3,1}}; // it happened, and is active
     }
     static void put(ModelInstance &entry,uint16_t id,uint32_t bits) {entry.params.at(id)=decodeValue(valueTypeOf(entry,id),bits);}
     static ValueType valueTypeOf(const ModelInstance &entry,uint16_t id) {
@@ -42,10 +68,10 @@ struct Bench {
     }
     void set(InstanceKey key,uint16_t id,uint32_t bits) {put(s.configured.at(key),id,bits);put(s.pending.at(key),id,bits);}
     DriveView view(InstanceKey key) const {
-        HardwareEditor editor;
-        editor.type=&hardwareCatalogue()->types.at(key.first);editor.entry=&s.pending.at(key);
-        editor.board=main;editor.matched=matched;
-        return driveView(*hardwareCatalogue(),s,editor,key,boards,clocks);
+        auto device=s;const auto &catalogue=*hardwareCatalogue();
+        device.info.platform.board_id=uint16_t(main->id);device.info.platform.hwcaps_hash=main->hash;
+        device.info.descriptor_hash=registryHash(catalogue,s)+(matched?0:1);
+        return driveView(catalogue,device,hardwareEditor(catalogue,device,key,boards),key,boards,clocks);
     }
     QVariantMap at(InstanceKey key,uint16_t id) const {return view(key).details[itemKey(key.first,key.second,id)].toMap();}
     QString note(InstanceKey key,uint16_t id) const {return at(key,id)["note"].toString();}
@@ -131,14 +157,44 @@ private slots:
         QCOMPARE(b.note(kNode,aux::kSdaDrive),QString("auto: medium (25 MHz)"));
         b.boards.clear();QCOMPARE(b.view(kNode).rows.roles.size(),size_t(3));QVERIFY(b.view(kNode).rows.hidden.empty());
     }
+    // A channel's pin is the aux's: its board, and its link's restart.
+    void channelPin() {
+        Bench b;b.set(kChannel,channel::kPwmPinDrive,Low);
+        const auto view=b.view(kChannel);
+        QCOMPARE(view.rows.beside,(std::map<uint16_t,uint16_t>{{channel::kPwmPin,channel::kPwmPinDrive}}));
+        QVERIFY(view.notice.contains("restarts its link"));
+        QVERIFY(b.note(kChannel,channel::kPwmPinDrive).contains("Choose the aux's board"));QVERIFY(b.choices(kChannel,channel::kPwmPinDrive).isEmpty());
+        b.boards["front"]=hwcaps::BoardId::WeactBlackpillF411AuxSpi;
+        QCOMPARE(b.note(kChannel,channel::kPwmPinDrive),QString("low: 4 MHz · auto: medium (25 MHz)"));
+        QCOMPARE(b.choices(kChannel,channel::kPwmPinDrive).size(),5);
+        b.set(kChannel,channel::kNode,0);
+        QVERIFY(b.note(kChannel,channel::kPwmPinDrive).contains("Wiring"));
+    }
+    // An aux that reports another board says nothing about the main's pins.
+    void boardMismatch() {
+        Bench b;b.clocks[kBus]=20'000'000;b.boards["front"]=hwcaps::BoardId::WeactBlackpillF411AuxSpi;
+        b.set(kBus,spi::kSclkDrive,Low);b.set(kNode,aux::kNrst,kPa5);b.set(kNode,aux::kMisoDrive,Low);
+        const auto choices=b.choices(kBus,spi::kSclkDrive);const auto nrst=b.at(kNode,aux::kNrstDrive);
+        QCOMPARE(nrst["note"].toString(),QString("auto: low (12 MHz)")); // open drain
+        QVERIFY(!b.warning(kNode,aux::kMisoDrive).isEmpty());
+        b.mismatch();
+        QCOMPARE(b.choices(kBus,spi::kSclkDrive),choices);
+        QCOMPARE(b.warning(kBus,spi::kSclkDrive),QString("low is rated 12 MHz, below the running 20 MHz clock"));
+        QCOMPARE(b.at(kNode,aux::kNrstDrive),nrst);
+        for(const auto &[key,id]:{std::pair{kNode,aux::kMisoDrive},std::pair{kChannel,channel::kPwmPinDrive}}) {
+            QVERIFY(b.note(key,id).contains("reports another board"));
+            QVERIFY(b.choices(key,id).isEmpty() && b.warning(key,id).isEmpty());
+        }
+        QCOMPARE(b.view(kNode).rows.roles,std::set<uint16_t>{aux::kMisoDrive});
+    }
     // A clock holds until the bus leaves the layout, and only for its own bus (pin_drive/D-33).
     void clockBelongsToItsBus() {
         Bench b;const auto &catalogue=*hardwareCatalogue();
         const LivePlan plan{0,1,{{spi::kTypeId,0,spi::kSclk},kClock},0};
         LiveValues live{{99,10'000'000},true};
-        QVERIFY(storeClocks(catalogue,plan,live,b.clocks));QCOMPARE(b.clocks,(BusClocks{{kBus,10'000'000}}));
-        QVERIFY(!storeClocks(catalogue,plan,live,b.clocks));
-        live={{99,20'000'000},false};QVERIFY(!storeClocks(catalogue,plan,live,b.clocks)); // not fresh
+        QVERIFY(storeClocks(catalogue,b.s,plan,live,b.clocks));QCOMPARE(b.clocks,(BusClocks{{kBus,10'000'000}}));
+        QVERIFY(!storeClocks(catalogue,b.s,plan,live,b.clocks));
+        live={{99,20'000'000},false};QVERIFY(!storeClocks(catalogue,b.s,plan,live,b.clocks)); // not fresh
         QCOMPARE(b.clocks.at(kBus),10'000'000u);
 
         b.boards["front"]=hwcaps::BoardId::WeactBlackpillF411AuxSpi;
@@ -149,6 +205,8 @@ private slots:
         QVERIFY(b.note(kNode,aux::kMisoDrive).contains("not known yet"));QVERIFY(!b.view(kNode).clock); // it doesn't run
         pruneClocks(b.s,b.clocks);QCOMPARE(b.clocks.size(),size_t(1));
         b.s.pending.erase(kBus);pruneClocks(b.s,b.clocks);QVERIFY(b.clocks.empty());
+        // It runs, and is sampled, until the reboot.
+        live.fresh=true;QVERIFY(!storeClocks(catalogue,b.s,plan,live,b.clocks));QVERIFY(b.clocks.empty());
     }
     void clockSubscription() {
         Bench b;const auto own=livePlan(b.s,kNode,64);QVERIFY(own);
@@ -171,7 +229,7 @@ private slots:
     }
     // A pin and its drive are one row, for the counts and the filters too.
     void tableRows() {
-        Bench b;Bench::put(b.s.pending.at(kBus),spi::kBoot0,9);
+        Bench b;Bench::put(b.s.pending.at(kBus),spi::kBoot0,9);Bench::put(b.s.pending.at(kBus),spi::kMosiDrive,High);
         const auto s=std::make_shared<DeviceSnapshot>(b.s);const auto rows=b.view(kBus).rows;
         const QString sclk=itemKey(spi::kTypeId,0,spi::kSclk),drive=itemKey(spi::kTypeId,0,spi::kSclkDrive);
         ParamTable table;const auto show=[&](int filter,const QString &text={},bool armed=false) {
@@ -182,8 +240,8 @@ private slots:
         QCOMPARE(beside["key"].toString(),drive);QCOMPARE(beside["valueText"].toString(),QString("auto"));
         QVERIFY(beside["unsaved"].toBool() && !paramRow(table,sclk,ParamTable::Unsaved).toBool());
         QCOMPARE(beside["editState"].toString(),QString("applied"));QVERIFY(!beside["locked"].toBool());
-        QCOMPARE(table.total(),all);QCOMPARE(table.unsavedCount(),1);QCOMPARE(table.pendingCount(),1);QCOMPARE(table.changedCount(),2);
-        QCOMPARE(show(1),2);QCOMPARE(show(2),1);QCOMPARE(show(0,"sclk.drive"),1);
+        QCOMPARE(table.total(),all);QCOMPARE(table.unsavedCount(),1);QCOMPARE(table.pendingCount(),2);QCOMPARE(table.changedCount(),3);
+        QCOMPARE(show(1),3);QCOMPARE(show(2),2);QCOMPARE(show(0,"sclk.drive"),1);
         show(0,{},true);QVERIFY(paramRow(table,sclk,ParamTable::Drive).toMap()["locked"].toBool());
         // Without the view each setting is a row, as on a device nothing describes.
         table.reset(s,kBus,false,{},{},0,{});QVERIFY(table.rowCount()>all);QVERIFY(paramRow(table,drive,ParamTable::Key).isValid());
@@ -192,11 +250,21 @@ private slots:
         const auto miso=itemKey(kLinkAux,0,aux::kMisoDrive);
         QCOMPARE(paramRow(table,miso,ParamTable::Name).toString(),QString("miso.drive"));QVERIFY(paramRow(table,miso,ParamTable::Group).toString().isEmpty());
         QVERIFY(!paramRow(table,itemKey(kLinkAux,0,aux::kSdaDrive),ParamTable::Key).isValid());
+        // Staged for removal, they keep the same rows until the reboot.
+        auto removed=b;removed.s.pending.erase(kBus);removed.s.pending.erase(kNode);
+        const auto gone=std::make_shared<DeviceSnapshot>(removed.s);
+        for(const auto &key:{kBus,kNode}) {
+            const auto view=removed.view(key);QVERIFY(view.details.isEmpty());
+            table.reset(s,key,false,{},{},0,{},b.view(key).rows);const int before=table.total();
+            table.reset(gone,key,false,{},{},0,{},view.rows);QCOMPARE(table.total(),before);
+        }
+        table.reset(gone,kBus,false,{},{},0,{},removed.view(kBus).rows);
+        QVERIFY(paramRow(table,sclk,ParamTable::Drive).toMap()["readOnly"].toBool());
     }
     void notApplied() {
         Bench b;constexpr auto code=defs::diag::codes::link_aux::kDriveNotApplied;
         QVERIFY(auxDriveNote(b.s,kNode).isEmpty());
-        b.s.diagnostics={{uint8_t(code.source),0,code.code,2,1}};QVERIFY(auxDriveNote(b.s,kNode).contains("default"));
+        b.s.diagnostics={{uint8_t(code.source),0,code.code,3,1}};QVERIFY(auxDriveNote(b.s,kNode).contains("default"));
         QVERIFY(auxDriveNote(b.s,{kLinkAux,1}).isEmpty());
         b.s.diagnostics.front().state=1;QVERIFY(auxDriveNote(b.s,kNode).isEmpty()); // it happened, and cleared
     }

@@ -292,6 +292,8 @@ TEST_CASE("planning catalogue rejects malformed or inconsistent data with a path
         failsAt(data, "pins[1].drive");
     }
     SUBCASE("a link drive that is a pin's") { node["link_drives"][0]["param"] = 5; failsAt(data, "link_drives[0].param"); }
+    SUBCASE("a link drive on a pin the aux doesn't drive") { node["link_drives"][0]["function"] = "spi_mosi"; failsAt(data, "link_drives[0].function"); }
+    SUBCASE("two link drives for one pin") { node["link_drives"][1]["function"] = "spi_miso"; failsAt(data, "link_drives[1].function"); }
     SUBCASE("a link drive without a bus") { node["spi_attachment"] = nullptr; failsAt(data, "link_drives"); }
     SUBCASE("missing link drives") { node.erase("link_drives"); failsAt(data, "link_drives"); }
     SUBCASE("a clock that isn't a signal") { typeNamed(data, "bus.spi")["clock"] = 10; failsAt(data, "clock"); }

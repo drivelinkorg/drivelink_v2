@@ -15,8 +15,9 @@ using BusClocks = std::map<InstanceKey, uint32_t>;
 // The bus whose clock the node's drive levels follow: itself, or for an aux the
 // bus it is wired to in the pending layout.
 std::optional<InstanceKey> driveBus(const PlanningCatalogue &, const DeviceSnapshot &, InstanceKey node);
-// Keep the clocks of a sample. True when one changed.
-bool storeClocks(const PlanningCatalogue &, const LivePlan &, const LiveValues &, BusClocks &);
+// Keep the clocks of a sample, but not of a bus that left the pending layout and
+// still runs. True when one changed.
+bool storeClocks(const PlanningCatalogue &, const DeviceSnapshot &, const LivePlan &, const LiveValues &, BusClocks &);
 // Drop the clocks of buses that left the pending layout.
 void pruneClocks(const DeviceSnapshot &, BusClocks &);
 
@@ -30,7 +31,7 @@ struct DriveView {
     std::optional<Ref> clock;
 };
 // Empty on a device the catalogue doesn't describe: its settings stay plain rows
-// (pin_drive/D-34).
+// (pin_drive/D-34). An instance staged for removal keeps its rows, without details.
 DriveView driveView(const PlanningCatalogue &, const DeviceSnapshot &, const HardwareEditor &, InstanceKey,
                     const AuxDeclarations &, const BusClocks &);
 

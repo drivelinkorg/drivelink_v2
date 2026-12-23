@@ -246,8 +246,12 @@ counts and is filtered as one. It is live, and locked while armed.
 - **The warning** shows when the chosen level is rated below that clock. Only the
   pins that switch with it get one: SCLK, MOSI and CS, and an aux's MISO.
 - **Aux pins** need the aux's board for all of this; until it is chosen the
-  choices are the plain level names. Changing one restarts the aux's link, which
-  the page says above the rows.
+  choices are the plain level names. The same holds, with its own note, while the
+  aux reports another board than it should have; the main's pins on its bus and
+  its `nrst` keep their description. Changing an aux's level restarts its link,
+  which the page says above the rows.
+- **A removed instance** keeps its rows, read-only and without notes, until the
+  reboot.
 - **On a device the catalogue doesn't match** each setting is a plain row.
 
 ### Rendering the review

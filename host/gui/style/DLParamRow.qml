@@ -12,7 +12,7 @@ import QtQuick.Templates as T
 //
 // A second, smaller box holds a pin's drive setting (`drive`), in the same row
 // state and note. `infoNote` explains the values shown; `warningNote` stays
-// above every state but a refusal or a value on its way. Where the column beside
+// above every state but a value being typed or sent, refused or clamped. Where the column beside
 // the boxes is too narrow for them, the note goes underneath.
 Item {
     id: row
@@ -61,6 +61,7 @@ Item {
     signal commitValue(var bits)
     signal commitDrive(var bits)
     signal clearEdit()
+    signal clearDriveEdit()
     signal committedByEnter()
 
     readonly property string shown: isPending ? pendingText : valueText
@@ -88,7 +89,8 @@ Item {
         commitText(text)
     }
     function cancel() {
-        if (editState === "rejected" || editState === "uncertain") clearEdit()
+        if (refused(editState)) clearEdit()
+        if (refused(drive.editState)) clearDriveEdit()
         typing = false
         lastSent = ""
         field.text = shown
@@ -200,6 +202,7 @@ Item {
             objectName: "paramDrive"
             width: parent.width; height: parent.height
             enabled: row.driveUsable
+            popupMinWidth: 190
             model: row.driveChoices.length > 0 ? row.driveChoices : row.drive.enums || []
             textRole: "name"
             currentIndex: row.choiceIndex(model, row.drive.valueBits)

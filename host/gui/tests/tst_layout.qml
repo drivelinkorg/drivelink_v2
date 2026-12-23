@@ -148,7 +148,18 @@ TestCase {
         change({ editState: "sending" }); compare(note(row), "Sending…")
         change({ editState: "rejected", editNote: "refused" }); compare(note(row), "refused")
         verify(!findChild(row, "paramWarningIcon").visible)
-        change({}); row.driveBlockedReason = "Needs the control lease"; verify(!box.enabled)
+        const cleared = spy(row, "clearDriveEdit"), pinCleared = spy(row, "clearEdit")
+        row.cancel(); compare(cleared.count, 1); compare(pinCleared.count, 0)
+        change({}); row.cancel(); compare(cleared.count, 1)
+        // The list is wider than its box: no rating is cut.
+        row.width = 800
+        row.driveChoices = [{ value: 0, name: "auto · very_high" }, { value: 1, name: "very_high · 100 MHz" }]
+        box.popup.open()
+        const list = box.popup.contentItem
+        tryCompare(list, "count", 2)
+        for (let i = 0; i < 2; ++i) { list.forceLayout(); verify(!list.itemAtIndex(i).contentItem.truncated) }
+        box.popup.close(); row.width = 1190
+        row.driveBlockedReason = "Needs the control lease"; verify(!box.enabled)
         // Beside the boxes while it fits, else under them.
         compare(row.implicitHeight, Theme.sizeControl)
         row.width = 700; verify(row.implicitHeight > Theme.sizeControl)

@@ -145,9 +145,11 @@ void LocalConnection::pollLive() {
     }
     const bool fresh=!m_liveValues.values.empty() && m_liveSeen.isValid() && m_liveSeen.elapsed()<=window;
     if(fresh!=m_liveValues.fresh) {m_liveValues.fresh=fresh;changed=true;}
+    const auto &catalogue=hardwareCatalogue();
+    const bool clocks=changed && catalogue && m_snapshot && storeClocks(*catalogue,*m_snapshot,m_live->plan,m_liveValues,m_busClocks);
+    if(clocks) {updateHardware();}
     if(changed) {emit liveChanged();}
-    if(const auto &catalogue=hardwareCatalogue();changed && catalogue &&
-       storeClocks(*catalogue,m_live->plan,m_liveValues,m_busClocks)) {updateHardware();emit this->changed();}
+    if(clocks) {emit this->changed();}
 }
 
 std::pair<const LivePlan *,const LiveValues *> LocalConnection::liveOf(const QString &key) const {

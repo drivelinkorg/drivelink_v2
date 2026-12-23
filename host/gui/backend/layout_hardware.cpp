@@ -68,12 +68,6 @@ std::optional<InstanceKey> attachedBus(const PlanningType &type, const ModelInst
     return type.spi_attachment ? wiredTo(aux, type.spi_attachment->bus_param_id) : std::nullopt;
 }
 
-const PlanningType *attachedBusType(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot,
-                                    const PlanningType &type, const ModelInstance &aux) {
-    const auto bus = attachedBus(type, aux);
-    return bus && pendingEntry(snapshot, *bus) ? typeFor(catalogue, bus->first) : nullptr;
-}
-
 const std::expected<PlanningCatalogue, ConfigValidationIssue> &hardwareCatalogue() {
     static const auto catalogue = []() -> std::expected<PlanningCatalogue, ConfigValidationIssue> {
         QFile file(QStringLiteral(":/drivelink/planning.json"));
@@ -91,10 +85,11 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &catalogue, const DeviceSn
     HardwareEditor out;
     out.entry = pendingEntry(snapshot, key);
     out.type = typeFor(catalogue, key.first);
-    if (!out.entry || !out.type || (out.type->pins.empty() && !out.type->spi_attachment)) { return out; }
+    if (!out.type || (out.type->pins.empty() && !out.type->spi_attachment)) { return out; }
     const auto main = verifyPlanningDevice(catalogue, snapshot);
+    if (main) { out.main = *main; }
+    if (!out.entry) { return out; }
     if (!main) { out.blocked = describeIssue(main.error()); return out; }
-    out.matched = true;
     const auto node = auxKey(*out.type, *out.entry, key);
     if (node) { out.aux = pendingEntry(snapshot, *node); }
     const bool remote = out.type->remote_node_param_id != hw::kNoParamId;
@@ -118,7 +113,7 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &catalogue, const DeviceSn
             }
         }
     }
-    out.board = remote ? declaredBoard(*out.aux, declarations) : *main;
+    out.board = remote ? declaredBoard(*out.aux, declarations) : out.main;
     if (!out.board) { out.blocked = tr("Choose the aux's board to get its pin and unit choices."); }
     return out;
 }
@@ -207,7 +202,8 @@ QVariantList auxBoardChoices(const PlanningCatalogue &catalogue, const DeviceSna
     if (!node) { return {}; }
     const auto *aux = pendingEntry(snapshot, *node);
     const auto *aux_type = typeFor(catalogue, node->first);
-    const auto *bus_type = aux && aux_type ? attachedBusType(catalogue, snapshot, *aux_type, *aux) : nullptr;
+    const auto bus = aux && aux_type ? attachedBus(*aux_type, *aux) : std::nullopt;
+    const auto *bus_type = bus && pendingEntry(snapshot, *bus) ? typeFor(catalogue, bus->first) : nullptr;
     if (!bus_type) { return {}; }
     const auto expected = busLinkTransport(*bus_type);
     QVariantList options{QVariantMap{{"value", 0}, {"name", tr("Choose board")}}};
