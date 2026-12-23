@@ -59,7 +59,9 @@ The core refuses an unset unit or timer and a timer named at two frequencies
   `locked_while_armed`. There is no Kconfig.
 - **Drive.** `pwm_pin.drive` sets how hard the pin switches
   ([pin_drive](../pin_drive/README.md)). A change that fails is a `DriverFault` until one
-  succeeds.
+  succeeds. On an aux controller, a changed drive of any of its pins stops the pulses
+  until the link is back, also in `hold_park`: a load the servo holds can move
+  ([Drive levels](../mod_aux_link/README.md#drive-levels)).
 
 ### Shared logic
 

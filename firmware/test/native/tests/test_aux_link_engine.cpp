@@ -1225,6 +1225,63 @@ TEST_CASE("aux link drive: a change and ARM")
     CHECK(rig.hal.drives[kMiso] == DriveLevel::High);
 }
 
+TEST_CASE("aux link drive: a change while armed, at any tick of the start, applies after the disarm")
+{
+    for (int ticks = 0; ticks < 40; ++ticks) {
+        CAPTURE(ticks);
+        Rig rig(link::Transport::Spi);
+        for (int i = 0; i < ticks; ++i) {
+            rig.tick();
+        }
+        rig.engine.setArmed(true);
+        rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+        rig.engine.setPinDrive(0, 0, DriveLevel::Low);
+        for (int i = 0; i < 100; ++i) {
+            rig.tick();
+            REQUIRE(rig.hal.drives[0x08] != DriveLevel::Low); // no CONFIGURE while armed
+        }
+        rig.engine.setArmed(false);
+        rig.tick();
+        REQUIRE(rig.toCyclic(3000));
+        CHECK(rig.hal.drives[kMiso] == DriveLevel::High);
+        CHECK(rig.hal.drives[0x08] == DriveLevel::Low);
+    }
+}
+
+TEST_CASE("aux link drive: the link is cyclic only at its levels, whichever frames of the start are lost")
+{
+    using Kind = aux_test::BusFault::Kind;
+    // A request's last byte is its mailbox frame's when it has one: the cyclic frame arrives.
+    for (const link::Transport transport : {link::Transport::Spi, link::Transport::I2c}) {
+        for (const bool with_channels : {true, false}) {
+            for (const Kind fault : {Kind::DropReply, Kind::CorruptRequestByte}) {
+                for (int first = 0; first < 30; ++first) {
+                    CAPTURE(static_cast<int>(transport));
+                    CAPTURE(with_channels);
+                    CAPTURE(static_cast<int>(fault));
+                    CAPTURE(first);
+                    Rig rig(transport, with_channels);
+                    const auto &pin = rig.hal.drives[transport == link::Transport::Spi ? kMiso : 50];
+                    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+                    rig.engine.setLinkDrive(LinkRole::Sda, DriveLevel::High);
+                    rig.engine.setLinkDrive(LinkRole::Scl, DriveLevel::High);
+                    for (int i = 0; i < 1500; ++i) {
+                        if (i == first) {
+                            rig.bus.setPersistentFault({.kind = fault});
+                        } else if (i == first + 3) {
+                            rig.bus.clearPersistentFault();
+                        }
+                        rig.tick();
+                        REQUIRE((rig.engine.state() != LinkState::Cyclic || pin == DriveLevel::High));
+                    }
+                    CHECK(rig.engine.state() == LinkState::Cyclic);
+                    CHECK_FALSE(rig.engine.driveNotApplied());
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("aux link drive: a refused channel is reported and the link pins get their levels all the same")
 {
     const bool conflict = [] {
@@ -1430,6 +1487,28 @@ TEST_CASE("aux link drive: a level that breaks the link ends an update")
     REQUIRE(s.tickUntil([&] { return !s.job.active(); }));
     CHECK(s.job.status().error == core::AuxUpdateJob::Error::Unreachable);
     CHECK(s.asked(link::msg::kPinDriveRequest) == static_cast<int>(UpdateDriver::kMaxTries));
+}
+
+TEST_CASE("aux link drive: a level that breaks the link after UPDATE_BEGIN ends the update, and an abort of it")
+{
+    for (const bool abort : {false, true}) {
+        CAPTURE(abort);
+        DriveScript s(link::Program::Bootloader); // never answers UPDATE_BEGIN
+        s.startUpdate();
+        REQUIRE(s.askedOnce(link::msg::kUpdateBeginRequest));
+        const int before = s.asked(link::msg::kPinDriveRequest);
+        s.aux.breaks_at_drive = true;
+        if (abort) {
+            s.job.requestAbort();
+        }
+        REQUIRE(s.tickUntil([&] { return !s.job.active(); }));
+        CHECK(s.asked(link::msg::kPinDriveRequest) == before + static_cast<int>(UpdateDriver::kMaxTries));
+        if (abort) {
+            CHECK(s.job.state() == core::AuxUpdateJob::State::Idle);
+        } else {
+            CHECK(s.job.status().error == core::AuxUpdateJob::Error::LinkLost);
+        }
+    }
 }
 
 TEST_CASE("aux link drive: after an NRST pulse ENTER_BOOTLOADER still comes first")

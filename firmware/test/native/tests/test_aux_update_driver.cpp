@@ -422,6 +422,28 @@ TEST_CASE("aux update: lost and corrupted frames only cost time")
     }
 }
 
+TEST_CASE("aux update: a new session while the image streams gets the link pins' levels again")
+{
+    UpdateRig u;
+    REQUIRE(u.cyclic());
+    constexpr auto kHigh = drivelink::hwcaps::DriveLevel::High;
+    const auto image = u.image(9000, 8);
+    u.rig.engine.setLinkDrive(link::LinkRole::Miso, kHigh);
+    u.begin(image);
+    REQUIRE(u.tickUntil([&] { return u.job.status().programmed != 0U; }));
+    const auto &miso = u.rig.hal.drives[drivelink::hwcaps::linkPin(*u.rig.board.hardware, drivelink::hwcaps::PinFunction::SpiMiso)];
+    REQUIRE(miso == kHigh);
+    const int boots = u.boot_boots;
+    u.rig.adapter.rewrite_reply = [](std::vector<uint8_t> &rx) { std::fill(rx.begin(), rx.end(), uint8_t{0xFF}); };
+    REQUIRE(u.tickUntil([&] { return miso != kHigh; }, 1000)); // a new session's default
+    u.rig.adapter.rewrite_reply = nullptr;
+    REQUIRE(u.tickUntil([&] { return miso == kHigh; }, 1000));
+    CHECK(u.job.active());
+    CHECK(u.boot_boots == boots);
+    REQUIRE(u.end());
+    checkUpdated(u, image);
+}
+
 TEST_CASE("aux update: the aux loses power in every state; a new update recovers it")
 {
     for (const State when : {State::Entering, State::Erasing, State::Receiving, State::Verifying, State::Starting}) {

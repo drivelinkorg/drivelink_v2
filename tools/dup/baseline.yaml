@@ -1624,8 +1624,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [328, 337]}
-      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [368, 377]}
+      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [332, 341]}
+      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [372, 381]}
     keys:
       - {key: "e49f00e036c2aea6", places: [0, 1]}
     category: coincidental
@@ -1692,7 +1692,7 @@ groups:
     keys:
       - {key: "17b236a20a98f2a7", places: [0, 1]}
     category: coincidental
-    reason: "The motor and encoder expose different signal sets and backend factories through their traits."
+    reason: "The motor and servo traits have the same shape: each names its own descriptor, diagnostic codes and backend factory."
   - kind: renamed
     tokens: 135
     places:
@@ -1746,7 +1746,7 @@ groups:
     keys:
       - {key: "fb25adec83208922", places: [0, 1]}
     category: coincidental
-    reason: "Motor and encoder factories construct different logic objects from their own generated trait IDs."
+    reason: "The motor and servo factories each construct their own logic object from their own generated trait IDs."
   - kind: renamed
     tokens: 64
     places:
@@ -2913,8 +2913,8 @@ groups:
       - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [274, 286]}
     keys:
       - {key: "3d064537f5348455", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two fixture modules of the core tests: each binds the items of its own descriptor."
   - kind: renamed
     tokens: 64
     places:
@@ -3253,10 +3253,10 @@ groups:
   - kind: renamed
     tokens: 86
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1410, 1415]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1429, 1435]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1467, 1472]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1486, 1492]}
     keys:
-      - {key: "7c977e1078e7055d", places: [0, 1]}
+      - {key: "5963d2ab5f30a5e9", places: [0, 1]}
     category: test-arrange
     reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
   - kind: exact
@@ -3531,7 +3531,7 @@ groups:
     tokens: 50
     places:
       - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [394, 401]}
-      - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [553, 558]}
+      - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [575, 580]}
     keys:
       - {key: "db0a02b89861fe6f", places: [0, 1]}
     category: test-arrange

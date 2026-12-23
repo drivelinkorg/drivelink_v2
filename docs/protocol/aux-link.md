@@ -630,6 +630,9 @@ master. Where the rules above leave a choice, it does this:
     link pins' levels.
   - A changed setting starts a new session. One that reaches the loop while armed
     is kept: the new level applies after the disarm (pin_drive/D-30).
+  - The new session makes the aux drop its configuration. A servo held by
+    `hold_park` gets no pulses until the link is cyclic again, so a load it holds
+    can move. This happens for any pin of the aux, not only the servo's own.
   - A level that breaks the link keeps `LinkDown` raised until the setting
     changes; there is no fallback.
 - **Armed.** CONFIGURE, START and the switch run only while disarmed: a

@@ -237,8 +237,12 @@ void UpdateDriver::onHello(std::span<const uint8_t> body)
             }
             return;
         }
-        if (!m_drives_done && m_drive_tries >= kMaxTries) {
-            fail(m_begun ? Error::LinkLost : Error::Unreachable); // silent after each PIN_DRIVE
+        if (!m_drives_done && m_drive_tries >= kMaxTries) { // silent after each PIN_DRIVE
+            if (m_job->abortRequested()) {
+                left();
+            } else {
+                fail(m_begun ? Error::LinkLost : Error::Unreachable);
+            }
             return;
         }
         m_step = m_drives_done ? Step::Survey : Step::Drives;

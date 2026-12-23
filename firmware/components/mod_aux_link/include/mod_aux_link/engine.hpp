@@ -222,6 +222,8 @@ public:
     void setPinDrive(size_t channel, size_t output, drivelink::hwcaps::DriveLevel setting);
     /// The aux did not take every setting: it lacks PIN_DRIVE, refused the
     /// list, or lacks a link pin's level. The pins left out run at their defaults.
+    /// Kept from the last session that sent its levels: one that ends before
+    /// that (`boardMismatch()`, a bootloader of an unknown board) says nothing new.
     bool driveNotApplied() const { return m_drive_not_applied; }
 
     // ---- Timing and arming (the loop) --------------------------------------

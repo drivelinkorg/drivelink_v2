@@ -104,6 +104,8 @@ pins' settings and pass them on with `setPinDrive()`.
   core can't check these when they are set: only HELLO names the board.
 - A change starts a new session, one for all the changes of a tick. A change that
   reaches the loop while armed waits for the disarm (pin_drive/D-30).
+- The new session drops the aux's configuration, so its servos get no pulses until
+  the link is cyclic again, also one held by `hold_park`: a load it holds can move.
 
 **An aux in its bootloader** (a HELLO that reports program 1) gets no
 CONFIGURE, whatever the bootloader's version (aux_controller/D-28).
