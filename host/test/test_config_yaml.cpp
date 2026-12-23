@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <limits>
+#include <regex>
 
 using namespace drivelink;
 
@@ -281,6 +282,29 @@ TEST_CASE("config emission keeps YAML and JSON strings and scalar syntax intact"
     params.at("numeric").value = std::numeric_limits<double>::infinity();
     CHECK_FALSE(emitConfigYaml(config));
     CHECK_FALSE(emitConfigJson(config));
+}
+
+TEST_CASE("config schema accepts device IDs encoded as lowercase hexadecimal bytes")
+{
+    const auto schema = Json::parse(emitConfigSchema(snapshot()));
+    const auto &id = schema.at("properties").at("device").at("properties").at("id");
+    CHECK(id.at("type") == "string");
+    const auto max_length = id.at("maxLength").get<size_t>();
+    CHECK(max_length == 32);
+    const std::regex pattern(id.at("pattern").get<std::string>());
+    const auto accepts = [&](std::string_view value) {
+        return value.size() <= max_length && std::regex_search(value.begin(), value.end(), pattern);
+    };
+    CHECK(accepts("ab"));
+    CHECK(accepts("02444c000004"));
+    CHECK(accepts("02444c000004000000000000"));
+    CHECK(accepts(std::string(32, 'f')));
+    CHECK_FALSE(accepts(""));
+    CHECK_FALSE(accepts("abc"));
+    CHECK_FALSE(accepts("AB"));
+    CHECK_FALSE(accepts("ag"));
+    CHECK_FALSE(accepts("ab\n"));
+    CHECK_FALSE(accepts(std::string(34, 'f')));
 }
 
 TEST_CASE("exported config round-trips to the same plan and matches descriptor schema fields")
