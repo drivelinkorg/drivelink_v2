@@ -44,6 +44,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROTOCOL_DEFS = ROOT / "protocol" / "defs"
 # Links of a main controller: its board carries the factory layout (multi_controller/D-89).
 MAIN_TRANSPORTS = ("uart", "usb_cdc")
+# The roles of an aux's own link pins, and the function each serves.
+SLAVE_LINK_PINS = {
+    "spi_slave": {"nss": "spi_nss", "sclk": "spi_sclk", "mosi": "spi_mosi", "miso": "spi_miso"},
+    "i2c_slave": {"sda": "i2c_sda", "scl": "i2c_scl"},
+}
 INSTANCE_LABEL_RE = re.compile(r"^[A-Za-z0-9_ ()./+-]{1,16}$")  # core::kLabelBytes is 16
 NO_LOOP = 0xFF  # hwcaps::kNoLoop, core::kNoLoop
 LOOP_TYPE = "loop"
@@ -558,8 +563,8 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     # board, a UART option a saved link setting can switch to on a usb_cdc
     # board (multi_controller/D-169). The pins are the factory UART link pins either way.
     link_tx = link_rx = None
-    if set(link) - {"transport", "uart"}:
-        fail(lw, f"unknown keys: {sorted(set(link) - {'transport', 'uart'})}")
+    if set(link) - {"transport", "uart", "pins"}:
+        fail(lw, f"unknown keys: {sorted(set(link) - {'transport', 'uart', 'pins'})}")
     if transport == "uart" and "uart" not in link:
         fail(lw, "a uart link needs 'uart: {tx, rx}'")
     if "uart" in link:
@@ -587,9 +592,23 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         fail(lw, "the uart tx and rx pins must be exactly the 'link_only' pins")
     if transport in ("none", "usb_cdc") and link_only:
         fail(lw, f"{transport} has no pins, so no pin may be 'link_only' (a UART option's pins stay module pins)")
-    slave_pins = {"spi_slave": 4, "i2c_slave": 2}  # CS/MOSI/SCLK/MISO; SDA/SCL
-    if transport in slave_pins and len(link_only) != slave_pins[transport]:
-        fail(lw, f"{transport} needs exactly its {slave_pins[transport]} pins marked 'link_only'")
+    if ("pins" in link) != (transport in SLAVE_LINK_PINS):
+        fail(lw, f"'pins' is for a slave link, which needs it (transport {transport})")
+    link_pins: list[dict[str, Any]] = []
+    if transport in SLAVE_LINK_PINS:
+        roles = SLAVE_LINK_PINS[transport]
+        pw = f"{lw}.pins"
+        if not isinstance(link["pins"], dict) or set(link["pins"]) != set(roles):
+            fail(pw, f"must be a mapping with exactly {', '.join(roles)}")
+        for role, function in roles.items():
+            pin = _board_pin(pw, pins_by_name, link["pins"][role])
+            if not mcu["gpio_matrix"] and not any(af["fn"] == function for af in pin["alt_funcs"]):
+                fail(pw, f"{pin['name']} can't be {function}")
+            link_pins.append({"fn": function, "code": pin["code"], "pin": pin["name"]})
+        if len({p["code"] for p in link_pins}) != len(link_pins):
+            fail(pw, "each role needs its own pin")
+        if link_only != {p["code"] for p in link_pins}:
+            fail(pw, "must be exactly the 'link_only' pins")
 
     led_pin = None
     led_active_high = True
@@ -679,6 +698,8 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     }
     if default_layout:  # in the hash only where there is one, so aux board hashes stay
         board["default_layout"] = default_layout
+    if link_pins:
+        board["link_pins"] = link_pins
     if reserved:
         board["reserved_units"] = [reserved[key] for key in sorted(reserved)]
     # The hash is of the board with every group closed (design §7: the board
@@ -689,6 +710,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         {k: v for k, v in o.items() if k != "group"} | {"flags": overlay_flags(o["code"])} for o in board["overlays"]
     ]
     board["hash"] = canonical_crc32({"registry": registry["hash"], "mcu": mcu["hash"], "board": hashed})
+    board.setdefault("link_pins", [])
     board.setdefault("reserved_units", [])
     board.setdefault("default_layout", [])
     return board

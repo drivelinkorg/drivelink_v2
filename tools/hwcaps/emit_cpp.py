@@ -386,6 +386,12 @@ def gen_board_source(board: dict[str, Any]) -> str:
         for entry in reserved:
             lines.append(f'    {{{PERIPH_CPP[entry["peripheral"]]}, {entry["unit"]}U, "{entry["label"]}"}},')
         lines.extend(["} };", ""])
+    link_pins = board["link_pins"]
+    if link_pins:
+        lines.append(f"constexpr std::array<LinkPin, {len(link_pins)}> kLinkPins{{ {{")
+        for entry in link_pins:
+            lines.append(f"    {{{FN_CPP[entry['fn']]}, 0x{entry['code']:02X}U}}, // {entry['pin']}")
+        lines.extend(["} };", ""])
     layout = board["default_layout"]
     if layout:
         for i, e in enumerate(layout):
@@ -423,7 +429,8 @@ def gen_board_source(board: dict[str, Any]) -> str:
             f"    {led_high},",
             f"    {flash_span},",
             f"    {layout_span},",
-            *(["    kReservedUnits,"] if reserved else []),
+            *(["    kReservedUnits,"] if reserved else ["    std::span<const ReservedUnit>{},"] if link_pins else []),
+            *(["    kLinkPins,"] if link_pins else []),
             "};",
             "",
             "} // namespace drivelink::hwcaps",

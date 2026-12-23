@@ -9,8 +9,8 @@ explains the pin codes, flags and checker.
 | Board | Id | MCU | Host link | Module pins |
 |---|---|---|---|---|
 | [ESP32-S3-DevKitC-1 (N16R8)](esp32s3_devkit.md) | `esp32s3_devkit` (1) | ESP32-S3 | UART, TX GPIO43, RX GPIO44 | 29 |
-| [ESP32-S3-DevKitC-1 (N16R8), aux on SPI](esp32s3_aux_devkit_spi.md) | `esp32s3_aux_devkit_spi` (2) | ESP32-S3 | SPI slave, on GPIO10, GPIO11, GPIO12, GPIO13 | 18 |
-| [ESP32-S3-DevKitC-1 (N16R8), aux on I2C](esp32s3_aux_devkit_i2c.md) | `esp32s3_aux_devkit_i2c` (3) | ESP32-S3 | I2C slave, on GPIO4, GPIO5 | 18 |
+| [ESP32-S3-DevKitC-1 (N16R8), aux on SPI](esp32s3_aux_devkit_spi.md) | `esp32s3_aux_devkit_spi` (2) | ESP32-S3 | SPI slave, on GPIO10 (NSS), GPIO12 (SCLK), GPIO11 (MOSI), GPIO13 (MISO) | 18 |
+| [ESP32-S3-DevKitC-1 (N16R8), aux on I2C](esp32s3_aux_devkit_i2c.md) | `esp32s3_aux_devkit_i2c` (3) | ESP32-S3 | I2C slave, on GPIO4 (SDA), GPIO5 (SCL) | 18 |
 | [WeAct MiniSTM32H723](weact_mini_stm32h723.md) | `weact_mini_stm32h723` (4) | STM32H723VGT6 | USB CDC (the MCU's own USB); UART option on TX PD8, RX PD9 | 62 |
-| [WeAct Black Pill F411, aux on SPI](weact_blackpill_f411_aux_spi.md) | `weact_blackpill_f411_aux_spi` (5) | STM32F411CEU6 | SPI slave, on PB12, PB13, PB14, PB15 | 16 |
-| [WeAct Black Pill F411, aux on I2C](weact_blackpill_f411_aux_i2c.md) | `weact_blackpill_f411_aux_i2c` (6) | STM32F411CEU6 | I2C slave, on PB3, PB10 | 16 |
+| [WeAct Black Pill F411, aux on SPI](weact_blackpill_f411_aux_spi.md) | `weact_blackpill_f411_aux_spi` (5) | STM32F411CEU6 | SPI slave, on PB12 (NSS), PB13 (SCLK), PB15 (MOSI), PB14 (MISO) | 16 |
+| [WeAct Black Pill F411, aux on I2C](weact_blackpill_f411_aux_i2c.md) | `weact_blackpill_f411_aux_i2c` (6) | STM32F411CEU6 | I2C slave, on PB3 (SDA), PB10 (SCL) | 16 |

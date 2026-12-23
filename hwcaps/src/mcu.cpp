@@ -132,6 +132,16 @@ const char *pinLabel(const Board &board, uint8_t code) noexcept
     return "";
 }
 
+uint8_t linkPin(const Board &board, PinFunction fn) noexcept
+{
+    for (const LinkPin &entry : board.link_pins) {
+        if (entry.fn == fn) {
+            return entry.pin;
+        }
+    }
+    return kNoPin;
+}
+
 bool isModulePinAllowed(const Board &board, uint8_t code, uint8_t closed_groups) noexcept
 {
     if (board.mcu == nullptr || findPin(*board.mcu, code) == nullptr) {

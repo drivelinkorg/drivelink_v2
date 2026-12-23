@@ -307,6 +307,84 @@ TEST_CASE("Aux session: CONFIGURE response")
     CHECK(al::encodeConfigureResponse(s, buf.data(), buf.size()) == 0);
 }
 
+TEST_CASE("Aux session: PIN_DRIVE request")
+{
+    al::PinDriveRequest q;
+    q.count = 3;
+    q.entries[0] = {al::DriveTarget::LinkRole, static_cast<uint8_t>(al::LinkRole::Miso), 3};
+    q.entries[1] = {al::DriveTarget::ChannelPin, 0x08, 1};
+    q.entries[2] = {al::DriveTarget::ChannelPin, 0x01, 4}; // the id of the role above, another target
+    std::array<uint8_t, al::kMaxPinDriveBytes + 1U> buf{};
+    const size_t n = al::encodePinDriveRequest(q, buf.data(), buf.size());
+    REQUIRE(n == 10);
+    const std::array<uint8_t, 10> golden{3, 1, 1, 3, 2, 0x08, 1, 2, 0x01, 4};
+    CHECK(std::equal(golden.begin(), golden.end(), buf.begin()));
+    al::PinDriveRequest got;
+    REQUIRE(al::decodePinDriveRequest(buf.data(), n, got));
+    CHECK(got.count == q.count);
+    CHECK(got.entries == q.entries);
+    CHECK(al::encodePinDriveRequest(q, buf.data(), n - 1U) == 0);
+
+    CHECK_FALSE(al::decodePinDriveRequest(buf.data(), 0, got));
+    CHECK_FALSE(al::decodePinDriveRequest(buf.data(), n - 1U, got));
+    CHECK_FALSE(al::decodePinDriveRequest(buf.data(), n + 1U, got));
+    const auto refused = [&](size_t at, uint8_t value) {
+        auto bad = golden;
+        bad[at] = value;
+        al::PinDriveRequest untouched;
+        return !al::decodePinDriveRequest(bad.data(), bad.size(), untouched) && untouched.count == 0U;
+    };
+    CHECK(refused(0, 0));
+    CHECK(refused(0, 2));
+    CHECK(refused(1, 0)); // target kinds
+    CHECK(refused(1, 3));
+    CHECK(refused(3, 0)); // levels: auto, and past very_high
+    CHECK(refused(3, 5));
+    CHECK(refused(8, 0x08)); // the same pin twice
+    const uint8_t empty = 0;
+    CHECK_FALSE(al::decodePinDriveRequest(&empty, 1, got));
+    CHECK_FALSE(refused(2, 9)); // an unknown role decodes: the aux answers UnknownTarget
+    CHECK(al::encodePinDriveRequest({}, buf.data(), buf.size()) == 0);
+}
+
+TEST_CASE("Aux session: the longest PIN_DRIVE list, and one entry more")
+{
+    al::PinDriveRequest q;
+    q.count = al::kMaxPinDrives;
+    for (uint8_t i = 0; i < q.count; ++i) {
+        q.entries[i] = {al::DriveTarget::ChannelPin, i, 2};
+    }
+    std::array<uint8_t, al::kMaxPinDriveBytes + al::kPinDriveEntryBytes> buf{};
+    REQUIRE(al::encodePinDriveRequest(q, buf.data(), buf.size()) == 103);
+    al::PinDriveRequest got;
+    CHECK(al::decodePinDriveRequest(buf.data(), 103, got));
+    buf[0] = al::kMaxPinDrives + 1U;
+    buf[103] = 2;
+    buf[104] = 99;
+    buf[105] = 2;
+    CHECK_FALSE(al::decodePinDriveRequest(buf.data(), 106, got));
+}
+
+TEST_CASE("Aux session: PIN_DRIVE response")
+{
+    std::array<uint8_t, 3> buf{};
+    REQUIRE(al::encodePinDriveResponse({al::DriveResult::LevelMissing, 5}, buf.data(), buf.size()) == 2);
+    CHECK(buf[0] == 2);
+    CHECK(buf[1] == 5);
+    al::PinDriveResponse got;
+    REQUIRE(al::decodePinDriveResponse(buf.data(), 2, got));
+    CHECK(got.result == al::DriveResult::LevelMissing);
+    CHECK(got.index == 5);
+    CHECK_FALSE(al::decodePinDriveResponse(buf.data(), 1, got));
+    CHECK_FALSE(al::decodePinDriveResponse(buf.data(), 3, got));
+    buf = {3, 0, 0};
+    CHECK_FALSE(al::decodePinDriveResponse(buf.data(), 2, got));
+    buf = {0, 1, 0}; // Ok names no entry
+    CHECK_FALSE(al::decodePinDriveResponse(buf.data(), 2, got));
+    buf = {1, al::kMaxPinDrives, 0};
+    CHECK_FALSE(al::decodePinDriveResponse(buf.data(), 2, got));
+}
+
 TEST_CASE("Aux session: START")
 {
     std::array<uint8_t, 4> buf{};
@@ -437,4 +515,6 @@ TEST_CASE("Aux session: random bodies decode only as bodies that re-encode exact
     fuzzBody<al::StartResponse>(5, 5, al::decodeStartResponse, al::encodeStartResponse);
     fuzzBody<al::Counters>(6, 40, al::decodeCounters, al::encodeCounters);
     fuzzBody<al::Rejected>(7, 3, al::decodeRejected, al::encodeRejected);
+    fuzzBody<al::PinDriveRequest>(8, 16, al::decodePinDriveRequest, al::encodePinDriveRequest);
+    fuzzBody<al::PinDriveResponse>(9, 3, al::decodePinDriveResponse, al::encodePinDriveResponse);
 }

@@ -90,7 +90,7 @@ def _link(board: dict[str, Any], mcu: dict[str, Any]) -> str:
         uart = f"TX {_pin_name(mcu, board['link_tx'])}, RX {_pin_name(mcu, board['link_rx'])}"
         text += f", {uart}" if board["link_transport"] == "uart" else f"; {LINK_NAMES['uart']} option on {uart}"
     else:
-        pins = [o["pin"] for o in board["overlays"] if o["flags"] & model.PIN_FLAGS["link_only"]]
+        pins = [f"{p['pin']} ({p['fn'].split('_')[1].upper()})" for p in board["link_pins"]]
         if pins:
             text += ", on " + ", ".join(pins)
     return text

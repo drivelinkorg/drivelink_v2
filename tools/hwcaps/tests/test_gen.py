@@ -310,6 +310,20 @@ class BoardsTest(unittest.TestCase):
             self.assertEqual(board["reserved_units"], [{"peripheral": unit, "unit": 2, "label": "aux_link"},
                                                        {"peripheral": "timer", "unit": 5, "label": "system_timer"}])
         self.assertEqual(len({b["hash"] for b in self.boards.values()}), 6)
+        roles = {name: {p["fn"]: p["pin"] for p in board["link_pins"]} for name, board in self.boards.items()}
+        self.assertEqual(roles["weact_blackpill_f411_aux_spi"],
+                         {"spi_nss": "PB12", "spi_sclk": "PB13", "spi_mosi": "PB15", "spi_miso": "PB14"})
+        self.assertEqual(roles["esp32s3_aux_devkit_i2c"], {"i2c_sda": "GPIO4", "i2c_scl": "GPIO5"})
+        self.assertEqual(roles["esp32s3_devkit"], {})
+
+    def test_link_pins_are_in_the_board_hash(self):
+        # pin_drive/D-28. On the S3 any pin can take any role, so a swap is a valid board.
+        source = (gen.DEFAULT_DEFS / "boards" / "esp32s3_aux_devkit_i2c.yaml").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "esp32s3_aux_devkit_i2c.yaml"
+            path.write_text(source.replace("{sda: GPIO4, scl: GPIO5}", "{sda: GPIO5, scl: GPIO4}"), encoding="utf-8")
+            swapped = model.load_board(path, self.defs["registry"], self.mcus, self.types)
+        self.assertNotEqual(swapped["hash"], self.boards["esp32s3_aux_devkit_i2c"]["hash"])
 
     def test_pin_groups(self):
         s3 = self.boards["esp32s3_devkit"]
@@ -499,8 +513,17 @@ class BoardsTest(unittest.TestCase):
         self._expect_error(
             "esp32s3_aux_devkit_i2c.yaml",
             i2c.replace("GPIO5: {flags: [link_only], label: I2C_SCL}", "GPIO5: {flags: [board_used], label: I2C_SCL}"),
-            "i2c_slave needs exactly its 2 pins",
+            "must be exactly the 'link_only' pins",
         )
+        i = "esp32s3_aux_devkit_i2c.yaml"
+        self._expect_error(i, i2c.replace("  pins: {sda: GPIO4, scl: GPIO5}\n", ""), "'pins' is for a slave link")
+        self._expect_error(i, i2c.replace("scl: GPIO5}", "miso: GPIO5}"), "exactly sda, scl")
+        self._expect_error(i, i2c.replace("scl: GPIO5}", "scl: GPIO4}"), "its own pin")
+        self._expect_error(f, good.replace("  uart: {tx: GPIO43", "  pins: {sda: GPIO4, scl: GPIO5}\n  uart: {tx: GPIO43"),
+                           "'pins' is for a slave link")
+        f411 = (gen.DEFAULT_DEFS / "boards" / "weact_blackpill_f411_aux_spi.yaml").read_text(encoding="utf-8")
+        self._expect_error("weact_blackpill_f411_aux_spi.yaml", f411.replace("mosi: PB15, miso: PB14", "mosi: PB14, miso: PB15"),
+                           "PB14 can't be spi_mosi")
         weact = (gen.DEFAULT_DEFS / "boards" / "weact_mini_stm32h723.yaml").read_text(encoding="utf-8")
         self._expect_error(
             "weact_mini_stm32h723.yaml",

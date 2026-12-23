@@ -32,6 +32,12 @@ struct ReservedUnit {
     const char* label;
 };
 
+/// One of an aux board's own link pins, and the function it serves.
+struct LinkPin {
+    PinFunction fn = PinFunction::None;
+    uint8_t pin = kNoPin;
+};
+
 inline constexpr uint8_t kNoLoop = 0xFFU; ///< a default-layout loop, which runs in no loop
 
 /// One param of a default-layout instance: a descriptor item id and its slot bits.
@@ -69,7 +75,11 @@ struct Board {
     std::span<const ExternalFlash> external_flash{};
     std::span<const DefaultInstance> default_layout{}; ///< main boards only; loops first
     std::span<const ReservedUnit> reserved_units{};
+    std::span<const LinkPin> link_pins{}; ///< aux boards only: every pin of its link
 };
+
+/// The pin that serves `fn` on the aux board's own link, or kNoPin.
+uint8_t linkPin(const Board &board, PinFunction fn) noexcept;
 
 /// Find the board overlay for `code`, or nullptr.
 const PinOverlay *findOverlay(const Board &board, uint8_t code) noexcept;
