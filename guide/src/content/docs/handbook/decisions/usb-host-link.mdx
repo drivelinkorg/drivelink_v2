@@ -39,7 +39,7 @@ For the USB library the row names no other candidate.
 - One cable from the board to the computer is enough, without a converter.
 - The device can react to a lost connection at once. This led to a [safety rule of its own](/drivelink_v2/handbook/decisions/usb-loss-disarms/).
 - The identity for private development may not be used in a product. The build therefore refuses to make a release package for the STM32H723 until the project has numbers of its own ([multi_controller/D-105](/drivelink_v2/handbook/decisions/#multi_controller-D-105)).
-- Host programs recognise the board by its text names as well as by its numbers.
+- Others may use the same pair of numbers for their own experiments. On Linux, the rule that gives the board a stable port name therefore also compares its text names.
 
 ## Related pages
 

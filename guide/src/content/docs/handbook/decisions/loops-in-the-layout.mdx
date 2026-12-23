@@ -33,11 +33,11 @@ One setting, `realtime`, divides them into two kinds, and each module type state
 
 | Requirement | Used for |
 | --- | --- |
-| `required` | Everything that drives an output or measures for a controller |
-| `forbidden` | Modules that use a bus or may have to wait |
-| `any` | Modules with short, bounded work |
+| `required` | Motor outputs, encoders and the cascade controller; the SPI bus |
+| `forbidden` | Modules whose work may have to wait, such as the I2C bus and the IMU |
+| `any` | Modules with short, bounded work, such as a servo output |
 
-A saved layout that breaks this isn't accepted. Every motor and every controller therefore runs in a loop where nothing may block.
+A saved layout that breaks this isn't accepted. A motor output and its controller therefore always run in a loop where nothing may block. A control loop that runs [on an aux controller](/drivelink_v2/handbook/decisions/aux-controller/) doesn't need that: only its targets pass through the main controller's loop.
 
 Each board brings its own factory layout with a `control` loop of 1000 Hz and a `sensor` loop of 100 Hz.
 
