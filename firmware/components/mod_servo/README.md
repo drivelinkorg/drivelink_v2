@@ -55,8 +55,11 @@ The core refuses an unset unit or timer and a timer named at two frequencies
   backend's `ConfigRejected`). Locally it is a no-op.
 - **Settings.** Only `trim` and `max_speed` are live while armed. `pwm_pin`
   and `pwm_freq_hz` are `reboot_required`. All calibration, limit, `invert`,
-  `disarm_mode` and `park_position` params are `locked_while_armed`. There is
-  no Kconfig.
+  `disarm_mode`, `park_position` and `pwm_pin.drive` params are
+  `locked_while_armed`. There is no Kconfig.
+- **Drive.** `pwm_pin.drive` sets how hard the pin switches
+  ([pin_drive](../pin_drive/README.md)). A change that fails is a `DriverFault` until one
+  succeeds.
 
 ### Shared logic
 

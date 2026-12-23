@@ -46,15 +46,17 @@ uint32_t pulseUsToTicks(float pulse_us, uint16_t pwm_freq_hz, uint32_t resolutio
     return static_cast<uint32_t>(raw);
 }
 
+void onDriveChanged(void *self, uint16_t id);
+
 /// The local type's hardware: a GPIO pin on the LEDC backend.
 std::unique_ptr<hw::ServoOutput> openLocal(core::InstanceContext &ctx, ServoHw &hw, uint16_t pwm_freq_hz)
 {
     if (!(ctx.bindParam(d::kPwmPin, &hw.pwm_pin) && ctx.bindParam(d::kUnit, &hw.unit) &&
-          ctx.bindParam(d::kLedcTimer, &hw.ledc_timer))) {
+          ctx.bindParam(d::kLedcTimer, &hw.ledc_timer) && hw.drives.bind(ctx, &onDriveChanged))) {
         return nullptr;
     }
-    return core::openLocalHardware(ctx, hw.pwm_pin != defs::kNoGpio && hw.unit != defs::kNoUnit,
-                                   [&](core_os::Err &err) {
+    return core::openLocalOutput(ctx, hw.pwm_pin != defs::kNoGpio && hw.unit != defs::kNoUnit, hw.drives,
+                                 [&](core_os::Err &err) {
         return hw::openServoPwm(hw.unit, hw.ledc_timer, hw.pwm_pin, pwm_freq_hz, err);
     });
 }
@@ -143,6 +145,13 @@ public:
     {
         armTransition(armed);
         publishFallback();
+    }
+
+    /// The local type's drive setting changed. Loop side and disarmed; a held park pulse
+    /// keeps running. A failure is a DriverFault until a change succeeds.
+    void applyDrives()
+    {
+        m_drive_failed = m_hw.drives.apply() != core_os::kOk;
     }
 
     void emergencyStop() override
@@ -647,7 +656,7 @@ private:
     /// and last emergency stop both succeeded.
     void updateFault(bool faulty)
     {
-        if (faulty) {
+        if (faulty || m_drive_failed) {
             if (!m_fault_raised.load(std::memory_order_seq_cst)) {
                 raiseFault();
             }
@@ -684,6 +693,7 @@ private:
     float m_limit_min = -1.5707964F;
     float m_limit_max = 1.5707964F;
     bool m_invert = false;
+    bool m_drive_failed = false; ///< loop-owned: the last drive change failed
     DisarmMode m_disarm_mode = DisarmMode::StopPwm;
     float m_park_position = 0.0F;
     float m_trim = 0.0F;
@@ -714,6 +724,11 @@ private:
 
 static_assert(sizeof(ServoPwmLogic) + 128 <= core::kModuleRamBytes,
               "ServoPwmLogic plus HAL state must fit inside core::kModuleRamBytes");
+
+void onDriveChanged(void *self, uint16_t)
+{
+    static_cast<ServoPwmLogic *>(static_cast<core::Instance *>(self))->applyDrives();
+}
 
 core::Instance *make(const core::InstanceConfig &)
 {

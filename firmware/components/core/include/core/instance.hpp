@@ -13,6 +13,10 @@
 #include "core/action.hpp"
 #include "drivelink/protocol/defs.hpp"
 
+namespace drivelink::hwcaps {
+struct Mcu;
+}
+
 namespace core {
 
 /// The label of an instance: at most this many characters.
@@ -172,9 +176,10 @@ public:
             storage ? &storage->age_us : nullptr, storage ? &storage->valid : nullptr,
             storage ? &storage->fresh : nullptr);
     }
-    /// `table` resolves `ref()`; without it every ref reads as unwired.
-    explicit InstanceContext(detail::InstanceRecord &record, const detail::InstanceTable *table = nullptr)
-        : m_record(record), m_table(table)
+    /// `table` resolves `ref()`; without it every ref reads as unwired. `mcu` is the board's.
+    explicit InstanceContext(detail::InstanceRecord &record, const detail::InstanceTable *table = nullptr,
+                             const drivelink::hwcaps::Mcu *mcu = nullptr)
+        : m_record(record), m_table(table), m_mcu(mcu)
     {
     }
 
@@ -215,6 +220,10 @@ public:
     /// type it expects for the ref's category.
     Instance *ref(uint16_t id) const;
 
+    /// The board's MCU, for its pins' drive levels (`core/pin_drive.hpp`). It outlives the
+    /// instance. nullptr in a test without a board.
+    const drivelink::hwcaps::Mcu *mcu() const { return m_mcu; }
+
     /// Opt in to `Instance::endTick()`. Start only.
     void wantEndTick() { m_record.end_tick = true; }
 
@@ -229,6 +238,7 @@ public:
     /// Module stages are below 0x100. The first call wins.
     void fail(uint32_t stage, int32_t err, uint32_t detail = 0);
 
+    const defs::TypeDesc &type() const { return *m_record.desc; }
     uint8_t typeId() const { return m_record.type_id; }
     uint8_t instanceId() const { return m_record.instance; }
     uint8_t loop() const { return m_record.loop; }
@@ -248,6 +258,7 @@ private:
 
     detail::InstanceRecord &m_record;
     const detail::InstanceTable *m_table;
+    const drivelink::hwcaps::Mcu *m_mcu;
     bool m_failed = false;
     uint32_t m_fail_stage = 0;
     int32_t m_fail_err = 0;

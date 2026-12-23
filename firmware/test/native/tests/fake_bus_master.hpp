@@ -32,6 +32,7 @@ struct SpiState {
     unsigned polls = 0;
     unsigned close_errors = 0;
     uint32_t dma_errors = 0;
+    std::optional<uint32_t> actual_hz;        ///< the clock an open runs at; without it the requested one
     bool closed_pending = false;
     uint32_t max_hz = 0;                      ///< the last transfer's limit, 0 for none
     std::vector<uint8_t> tx;                  ///< and its bytes

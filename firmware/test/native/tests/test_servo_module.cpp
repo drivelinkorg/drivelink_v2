@@ -44,7 +44,7 @@ constexpr float kHalfPi = 1.5707964F;
 std::unique_ptr<mod_servo::hw::ServoOutput> openTestServo(core::InstanceContext &ctx, mod_servo::ServoHw &hw, uint16_t)
 {
     if (!ctx.bindParam(srv::kPwmPin, &hw.pwm_pin) || !ctx.bindParam(srv::kUnit, &hw.unit) ||
-        !ctx.bindParam(srv::kLedcTimer, &hw.ledc_timer)) {
+        !ctx.bindParam(srv::kLedcTimer, &hw.ledc_timer) || !hw.drives.bind(ctx, nullptr)) {
         return nullptr;
     }
     core_os::Err err = 0;

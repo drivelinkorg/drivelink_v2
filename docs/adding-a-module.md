@@ -77,6 +77,11 @@ never renumber or reuse it.
       GPIO params go through the core's pin check (the board's module pins,
       [docs/boards/](boards/README.md)), and each needs a `function` in its
       definition ([definitions](protocol/definitions.md)).
+- [ ] Give each output pin a `drive` id in its definition, and hold a
+      `core::PinDrives<N>` for the `N` of them
+      ([pin_drive.hpp](../firmware/components/core/include/core/pin_drive.hpp)): bind it with
+      the other params, apply it once the hardware is open, after every reopen and in its
+      change hook.
 - [ ] If one instance can allocate more than `kModuleRamBytes` (object,
       buffers and driver handles), declare its allowance in
       [ModuleType](../firmware/components/core/include/core/module_type.hpp).

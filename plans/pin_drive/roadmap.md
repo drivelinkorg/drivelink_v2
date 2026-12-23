@@ -48,11 +48,13 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 
 ## P2 — Main controllers
 
+**Plan:** [phase-p2.md](phase-p2.md).
+
 **Scope:**
 - The `drive` settings of `bus.spi`, `bus.i2c`, `actuator.pwm_dir`,
   `actuator.servo_pwm` and `link.aux` `nrst`.
-- The H723 and ESP32-S3 drivers take a level at open and change it live;
-  the ESP32-S3 I2C reopen keeps it; the compensation cell (design §5).
+- The H723 and ESP32-S3 modules set a level after they open their hardware and
+  change it live (D-27); the I2C reopen keeps it; the compensation cell (design §5).
 - The real-clock signal of `bus.spi` (D-21).
 - The refusal Detail (D-16), and vdev and the native backends recording the
   level applied.
@@ -123,6 +125,22 @@ Sizes are changed lines of code, tests and docs, without generated outputs.
 - Bootloader images before this initiative: `boot_spi` 30,056 bytes and
   `boot_i2c` 30,300 of 32,768.
 
+**Notes from P2:**
+- The native test "the H723 bus layout fits the heap" has 472 B left, and each setting
+  of a `link.aux` costs about 56 B a node: three more on its two nodes leave about 136 B.
+- `pin_drive::set(pin, level)` (`firmware/components/pin_drive/`) writes a level on both
+  auxes too. The backends are in `module_adapters` and `module_adapters_idf`,
+  which the aux apps link already. Neither needs DriveLink's core.
+- On the F411 it enables the compensation cell for `high` and `very_high`. The
+  bootloaders don't link `module_adapters`; if they need levels, `stm32_gpio`'s
+  `setSpeed()` and `enableCompensation()` are what to call.
+- `core::PinDrives` binds a type's local pins to the main's MCU. The aux types
+  can't use it: resolve their settings with the aux board's MCU, and check them
+  in `layout_validation.cpp` and `ParamService::driveAccepted()`, which both skip
+  types with `remote_pin_needs`.
+- `Bus::actualClockHz()` is the clock for `resolveDrive()` on the aux link's pins. It
+  is 0 when not known, which gives the default level.
+
 **Gate:** `ci:full`. The PR records both F411 bootloader images' sizes
 against 32 KB. No bench runs (D-19). It merges before the next release (D-11).
 
@@ -154,7 +172,12 @@ that [bench.md](../../docs/bench.md) requires.
   returning to the default and then to the setting, and SAVE with a reboot.
 - The F411 bootloader: an update with a changed link level.
 - `high` on the H723 and the F411: the compensation cell reports ready, and the
-  H723's flash still reads and writes with it on.
+  H723's flash still reads and writes with it on. On the H723 read READY
+  (`SYSCFG_CCCSR` bit 8): its CSI clock comes from another part's manual (design
+  §9). If READY never sets with CSI on, try with HSI also on. If that sets it,
+  fix `enableCompensation()`; if not, record that the two upper levels run
+  without compensation there, and take the choice between keeping and refusing
+  them to the user.
 - A level that breaks the link, if one is found, recovers from the host.
 
 **Size:** about 200 to 400 lines, plus fixes.

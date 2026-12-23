@@ -238,7 +238,7 @@ inline constexpr Code kStalled{46, Source::ImuI2c, 0x0006, Severity::Warning, Co
 
 namespace bus_spi {
 /// The SPI master failed to start. esp_err gives the driver error.
-/// arg0: stage (1 pins, 2 SPI controller, 3 CS slot, 4 BOOT0; core 0x100..0x103 retain their meaning). arg1: CS slot for stage 3, otherwise unused.
+/// arg0: stage (1 pins, 2 SPI controller, 3 CS slot, 4 BOOT0, 5 a pin's drive; core 0x100..0x103 retain their meaning). arg1: CS slot for stage 3, otherwise unused.
 inline constexpr Code kInitFailed{68, Source::BusSpi, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Estimated exchanges exceed half the loop time remaining after module ticks.
 inline constexpr Code kBusOverloaded{69, Source::BusSpi, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};
@@ -252,7 +252,7 @@ inline constexpr Code kDmaErrors{72, Source::BusSpi, 0x0005, Severity::Warning, 
 
 namespace bus_i2c {
 /// The I2C master failed to start. esp_err gives the driver error.
-/// arg0: stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning). arg1: port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused.
+/// arg0: stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address, 6 a pin's drive; core 0x100..0x103 retain their meaning). arg1: port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused.
 inline constexpr Code kInitFailed{73, Source::BusI2c, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Estimated exchanges exceed half the loop time remaining after module ticks.
 inline constexpr Code kBusOverloaded{74, Source::BusI2c, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};
@@ -285,7 +285,7 @@ inline constexpr Code kInitFailed{84, Source::BusSim, 0x0001, Severity::Error, C
 
 namespace link_aux {
 /// The node failed to start. Reported in place of core.InstanceStartFailed; esp_err is the driver error, or -1. A missing or silent aux never fails start (LinkDown instead).
-/// arg0: stage (1 bus unwired or not a bus, 2 node_id refused by the bus - taken or out of its range, 3 NRST pin setup failed; core 0x100..0x103 retain their meaning). arg1: unused.
+/// arg0: stage (1 bus unwired or not a bus, 2 node_id refused by the bus - taken or out of its range, 3 NRST pin setup or its drive failed; core 0x100..0x103 retain their meaning). arg1: unused.
 inline constexpr Code kInitFailed{50, Source::LinkAux, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The link is not cyclic: no aux, HELLO, CONFIGURE or START not done, a refused request (last_refusal and a ConfigRejectReason record give the reason), no good reply for the effective timeout, or the aux's node id does not match. Clears once the link is cyclic.
 inline constexpr Code kLinkDown{51, Source::LinkAux, 0x0002, Severity::Error, CodeKind::Latched, true, "LinkDown", true, false};

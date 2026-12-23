@@ -84,6 +84,12 @@ void setOpenDrain(Pin pin, bool level, Pull pull) noexcept
     setField2(gpio.MODER, pin.number, kModeOutput);
 }
 
+void setSpeed(Pin pin, Speed speed) noexcept
+{
+    const IrqMask mask;
+    setField2(port(pin).OSPEEDR, pin.number, static_cast<uint32_t>(speed));
+}
+
 void setAnalog(Pin pin) noexcept
 {
     if (!isValid(pin)) { return; }

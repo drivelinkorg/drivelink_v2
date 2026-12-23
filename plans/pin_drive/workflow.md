@@ -77,6 +77,9 @@ The phases work on the integration branch `pin_drive` (D-24), cut from
 
 - `ci:full` on P2 and P3.
 - P1 and P3 record both F411 bootloader images' sizes.
+- **One full local run per phase** (D-26): `validate.py affected` runs in full once,
+  before the PR's first push for review. After the review's fixes, only the checks
+  closest to each fix run locally. CI runs the rest before the merge.
 
 ## Bench
 

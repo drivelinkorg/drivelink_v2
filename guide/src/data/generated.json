@@ -11069,6 +11069,53 @@
         }
       },
       {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 7,
+        "typeId": 33,
+        "moduleType": "actuator.pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.pwm_dir.yaml"
+        }
+      },
+      {
         "name": "dir_pin",
         "type": "u8",
         "unit": "",
@@ -11090,6 +11137,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.pwm_dir.yaml"
+        }
+      },
+      {
+        "name": "dir_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 8,
+        "typeId": 33,
+        "moduleType": "actuator.pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.pwm_dir.yaml"
@@ -11458,6 +11552,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.servo_pwm.yaml"
+        }
+      },
+      {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 16,
+        "typeId": 35,
+        "moduleType": "actuator.servo_pwm",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.servo_pwm.yaml"
@@ -15018,6 +15160,53 @@
         }
       },
       {
+        "name": "sclk.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 12,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "mosi",
         "type": "u8",
         "unit": "",
@@ -15039,6 +15228,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
+        "name": "mosi.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 13,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.spi.yaml"
@@ -15099,6 +15335,53 @@
         }
       },
       {
+        "name": "cs0.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 14,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "cs1",
         "type": "u8",
         "unit": "",
@@ -15120,6 +15403,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
+        "name": "cs1.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 15,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.spi.yaml"
@@ -15153,6 +15483,53 @@
         }
       },
       {
+        "name": "cs2.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 16,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "cs3",
         "type": "u8",
         "unit": "",
@@ -15180,6 +15557,53 @@
         }
       },
       {
+        "name": "cs3.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 17,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "boot0",
         "type": "u8",
         "unit": "",
@@ -15201,6 +15625,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
+        "name": "boot0.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 18,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.spi.yaml"
@@ -15342,6 +15813,54 @@
         }
       },
       {
+        "name": "sda.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 7,
+        "typeId": 65,
+        "moduleType": "bus.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.i2c.yaml"
+        }
+      },
+      {
         "name": "scl",
         "type": "u8",
         "unit": "",
@@ -15370,6 +15889,54 @@
         }
       },
       {
+        "name": "scl.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 8,
+        "typeId": 65,
+        "moduleType": "bus.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.i2c.yaml"
+        }
+      },
+      {
         "name": "boot0",
         "type": "u8",
         "unit": "",
@@ -15392,6 +15959,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.i2c.yaml"
+        }
+      },
+      {
+        "name": "boot0.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 9,
+        "typeId": 65,
+        "moduleType": "bus.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.i2c.yaml"
@@ -15610,6 +16225,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "nrst.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 5,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/link.aux.yaml"

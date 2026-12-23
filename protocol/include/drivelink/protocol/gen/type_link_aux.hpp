@@ -22,6 +22,8 @@ inline constexpr uint16_t kBus = 0x0001;
 inline constexpr uint16_t kNodeId = 0x0002;
 /// param nrst: The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional.
 inline constexpr uint16_t kNrst = 0x0003;
+/// param nrst.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kNrstDrive = 0x0005;
 /// param timeout_ms: The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed.
 inline constexpr uint16_t kTimeoutMs = 0x0004;
 /// signal state: The link state: down (no session), hello, configuring (CONFIGURE and START), cyclic (running), held in reset, updating.
@@ -56,6 +58,13 @@ inline constexpr uint16_t kBoardId = 0x010D;
 inline constexpr uint16_t kHwcapsHash = 0x010E;
 
 namespace detail {
+inline constexpr std::array<EnumValue, 5> kValues0005{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
 inline constexpr std::array<EnumValue, 6> kValues0100{{
     {"down", 0},
     {"hello", 1},
@@ -80,11 +89,11 @@ inline constexpr std::array<EnumValue, 3> kValues010A{{
     {"unknown", 255},
 }};
 inline constexpr std::array<PinNeed, 1> kPinNeeds{{
-    {0x0003U, PinFunction::GpioOpenDrain, 0U, kNoParam, kNoParam}, // nrst
+    {0x0003U, PinFunction::GpioOpenDrain, 0U, kNoParam, kNoParam, 0x0005U}, // nrst
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 19> kItems{{
+inline constexpr std::array<ItemDesc, 20> kItems{{
     ItemDesc{
         .id = 0x0001,
         .kind = ItemKind::Param,
@@ -139,6 +148,26 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0005,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "nrst.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0005,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},

@@ -39,7 +39,8 @@ constexpr float kTwoPi = 6.28318530717958647692F;
 // with measured timing) and other diag codes.
 std::unique_ptr<mod_motor::hw::PwmDirOutput> openTestPwm(core::InstanceContext &ctx, mod_motor::PwmDirHw &hw) {
     if (!ctx.bindParam(pwm::kPwmPin, &hw.pwm_pin) || !ctx.bindParam(pwm::kDirPin, &hw.dir_pin) ||
-        !ctx.bindParam(pwm::kPwmFreqHz, &hw.pwm_freq_hz) || !ctx.bindParam(pwm::kUnit, &hw.unit)) { return nullptr; }
+        !ctx.bindParam(pwm::kPwmFreqHz, &hw.pwm_freq_hz) || !ctx.bindParam(pwm::kUnit, &hw.unit) ||
+        !hw.drives.bind(ctx, nullptr)) { return nullptr; }
     core_os::Err err = 0;
     auto out = mod_motor::hw::openPwmDir(hw.unit, hw.pwm_pin, hw.dir_pin, 12345, err);
     if (!out) { ctx.fail(9, err); }

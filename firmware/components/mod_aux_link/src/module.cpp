@@ -9,6 +9,7 @@
 
 #include "core/aux_update.hpp"
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
@@ -99,7 +100,7 @@ public:
                            ctx.bindSignal(d::kResetCount, &m_reset_count) &&
                            ctx.bindSignal(d::kLastRefusal, &m_last_refusal) &&
                            ctx.bindSignal(d::kBoardId, &m_board_id) && ctx.bindSignal(d::kHwcapsHash, &m_hwcaps_hash);
-        if (!bound) {
+        if (!bound || !m_drives.bind(ctx, &onDriveChanged)) {
             return false;
         }
         core::Instance *ref = ctx.ref(d::kBus);
@@ -119,6 +120,9 @@ public:
         if (m_nrst != defs::kNoGpio) {
             core_os::Err err = core_os::kOk;
             auto pin = hw::openResetLine(m_nrst, err);
+            if (pin && (err = m_drives.apply()) != core_os::kOk) {
+                pin.reset();
+            }
             if (!pin) {
                 bus->detach(m_node_id);
                 ctx.fail(kStageReset, err != core_os::kOk ? err : -1);
@@ -209,6 +213,13 @@ public:
     std::shared_ptr<const std::atomic<bool>> lifetime() override { return m_alive; }
 
 private:
+    /// The loop, while disarmed. The line keeps its level. A pin that took its drive at start
+    /// can't refuse another.
+    static void onDriveChanged(void *self, uint16_t)
+    {
+        (void)static_cast<AuxLinkNode *>(static_cast<core::Instance *>(self))->m_drives.apply();
+    }
+
     /// The chip a recovery with an image for `mcu_kind` writes.
     std::optional<mod_bus::RomChip> chipFor(uint8_t mcu_kind) const
     {
@@ -343,6 +354,7 @@ private:
     uint32_t m_bus_ref = 0;
     uint8_t m_node_id = 0;
     uint8_t m_nrst = defs::kNoGpio;
+    core::PinDrives<1> m_drives; ///< of nrst
     uint16_t m_timeout_ms = 0;
 
     // Signals.

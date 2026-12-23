@@ -55,6 +55,11 @@ vdev does not register `actuator.pwm_dir`, `feedback.quadrature` or `bus.spi`.
 It links the shared motor logic for the aux types, so the factories of the first
 two exist and fail (`src/motor_hw_sim.cpp`).
 
+**Pin drive.** vdev records the drive level of each pin (`src/pin_drive_sim.cpp`). It writes a
+stderr line such as `vdev: pin 4 drive low` when a level isn't the pin's default or changes
+later, so a run with `auto` settings writes none. The reset line's lower default on the H723
+counts as a default of every pin there: a pin opened at `low` writes no line on that board.
+
 ## What runs
 
 - **Core services**, generated definitions and loop threads are the real ones,

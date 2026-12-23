@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "stm32_device.h"
+#include "stm32_gpio/compensation.hpp"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_tim/tim_regs.hpp"
 #include "stm32_tim/timer.hpp"
@@ -17,6 +18,7 @@
 namespace f4_shim {
 GPIO_TypeDef gpio[kPorts];
 RCC_TypeDef rcc;
+SYSCFG_TypeDef syscfg;
 uint32_t primask = 0;
 unsigned masked_sections = 0; ///< disableIrq() calls with the mask clear
 void disableIrq()
@@ -84,6 +86,7 @@ struct Fresh {
         for (auto &tim : tims) { clear(tim); }
         for (auto &port : f4_shim::gpio) { clear(port); }
         clear(f4_shim::rcc);
+        clear(f4_shim::syscfg);
         f4_shim::primask = 0;
         f4_shim::masked_sections = 0;
         setClocks(kApb1TimerHz, kApb2TimerHz);
@@ -93,6 +96,19 @@ struct Fresh {
 } // namespace
 
 std::span<const UnitInfo> stm32_tim::units() noexcept { return testUnits(); }
+
+TEST_CASE("stm32 f4 compensation cell: the SYSCFG clock and CMP_PD (pin_drive P2)")
+{
+    const Fresh fresh;
+    f4_shim::rcc.APB2ENR = RCC_APB2ENR_TIM1EN;
+    for (int i = 0; i < 2; ++i) { // the second call changes nothing
+        stm32_gpio::enableCompensation();
+        CHECK(f4_shim::rcc.APB2ENR == (RCC_APB2ENR_TIM1EN | RCC_APB2ENR_SYSCFGEN));
+        CHECK(f4_shim::rcc.CR == 0);
+        CHECK(f4_shim::syscfg.CMPCR == SYSCFG_CMPCR_CMP_PD);
+    }
+    CHECK(f4_shim::primask == 0);
+}
 
 TEST_CASE("stm32 f4 gpio: a port's clock is its bit in AHB1ENR")
 {
