@@ -2,6 +2,8 @@
 
 #include <array>
 #include <initializer_list>
+#include <span>
+#include <tuple>
 
 #include "drivelink/hwcaps/drive.hpp"
 #include "drivelink/hwcaps/registry.hpp"
@@ -16,6 +18,7 @@ constexpr std::array kSpiFunctions{PinFunction::SpiSclk, PinFunction::SpiMosi, P
 /// The output functions whose drive the clock never changes, less the open-drain GPIO.
 constexpr std::array kPlainFunctions{PinFunction::GpioOut, PinFunction::MotorPwm, PinFunction::ServoPwm,
                                      PinFunction::I2cSda, PinFunction::I2cScl, PinFunction::UartTx};
+constexpr std::array kOpenDrain{PinFunction::GpioOpenDrain};
 
 /// The resolved level, or `Auto` for nullptr.
 DriveLevel levelOf(const DriveLevelDesc *entry) { return entry != nullptr ? entry->level : DriveLevel::Auto; }
@@ -30,7 +33,8 @@ bool isBackupPin(uint8_t code)
     return code == stm32Pin('C', 13) || code == stm32Pin('C', 14) || code == stm32Pin('C', 15);
 }
 
-/// The level the firmware ran the pin at before the drive settings (pin_drive design, section 1).
+/// The level the drivers open the pin at without a setting, but `Low` on the backup-domain
+/// pins, which the datasheets limit (pin_drive/D-9).
 DriveLevel stm32Default(uint8_t code) { return isBackupPin(code) ? DriveLevel::Low : DriveLevel::Medium; }
 
 DriveLevel s3Default(uint8_t code)
@@ -41,26 +45,34 @@ DriveLevel s3Default(uint8_t code)
     return code == 19U || code == 20U ? DriveLevel::VeryHigh : DriveLevel::High;
 }
 
-struct Row {
-    DriveLevel level;
-    uint8_t register_value, rated_mhz, load_pf, current_ma;
-    bool compensation;
-};
-
-void checkTable(const Mcu &mcu, const std::array<Row, 4> &rows)
+auto fields(const DriveLevelDesc &d)
 {
-    REQUIRE(mcu.drive.levels.size() == rows.size());
-    for (size_t i = 0; i < rows.size(); ++i) {
+    return std::tuple{d.level, d.register_value, d.rated_mhz, d.load_pf, d.current_ma, d.compensation};
+}
+
+void checkTable(const Mcu &mcu, const std::array<DriveLevelDesc, 4> &expected)
+{
+    REQUIRE(mcu.drive.levels.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
         CAPTURE(i);
-        const DriveLevelDesc *entry = findDriveLevel(mcu, rows[i].level);
+        const DriveLevelDesc *entry = findDriveLevel(mcu, expected[i].level);
         REQUIRE(entry == &mcu.drive.levels[i]);
-        CHECK(entry->register_value == rows[i].register_value);
-        CHECK(entry->rated_mhz == rows[i].rated_mhz);
-        CHECK(entry->load_pf == rows[i].load_pf);
-        CHECK(entry->current_ma == rows[i].current_ma);
-        CHECK(entry->compensation == rows[i].compensation);
+        CHECK(fields(*entry) == fields(expected[i]));
     }
     CHECK(findDriveLevel(mcu, DriveLevel::Auto) == nullptr);
+}
+
+/// `auto` gives `expected` on `pin` for each of `functions` at each of `clocks`.
+void checkAuto(const Mcu &mcu, uint8_t pin, std::span<const PinFunction> functions,
+               std::initializer_list<uint32_t> clocks, DriveLevel expected)
+{
+    for (PinFunction fn : functions) {
+        CAPTURE(static_cast<int>(fn));
+        for (uint32_t spi_hz : clocks) {
+            CAPTURE(spi_hz);
+            CHECK(autoLevel(mcu, pin, fn, spi_hz) == expected);
+        }
+    }
 }
 
 /// A chip without `Medium`, with a pin limited below what a fast clock asks for and one that
@@ -98,24 +110,16 @@ TEST_CASE("hwcaps drive: the tables hold the datasheets' values")
                               {DriveLevel::VeryHigh, 3U, 0U, 0U, 40U, false}}});
 }
 
-TEST_CASE("hwcaps drive: auto keeps today's level on every STM32 pin")
+TEST_CASE("hwcaps drive: auto keeps today's level on every STM32 pin, within its limit")
 {
     for (const Mcu *mcu : {&kMcuStm32h723vgtx, &kMcuStm32f411ceux}) {
         CAPTURE(mcu->part);
         for (const PinDesc &pin : mcu->pins) {
             CAPTURE(pin.name);
-            // Off SPI the clock is ignored.
-            for (PinFunction fn : kPlainFunctions) {
-                CHECK(autoLevel(*mcu, pin.code, fn, 0U) == stm32Default(pin.code));
-                CHECK(autoLevel(*mcu, pin.code, fn, UINT32_MAX) == stm32Default(pin.code));
-            }
-            CHECK(autoLevel(*mcu, pin.code, PinFunction::GpioOpenDrain, 0U) == DriveLevel::Low);
-            CHECK(autoLevel(*mcu, pin.code, PinFunction::GpioOpenDrain, UINT32_MAX) == DriveLevel::Low);
-            // On SPI, with the clock unknown and up to half medium's rating.
-            for (PinFunction fn : kSpiFunctions) {
-                CHECK(autoLevel(*mcu, pin.code, fn, 0U) == stm32Default(pin.code));
-                CHECK(autoLevel(*mcu, pin.code, fn, 10'000'000U) == stm32Default(pin.code));
-            }
+            // Off SPI the clock is ignored; on SPI, unknown and up to half medium's rating.
+            checkAuto(*mcu, pin.code, kPlainFunctions, {0U, UINT32_MAX}, stm32Default(pin.code));
+            checkAuto(*mcu, pin.code, kOpenDrain, {0U, UINT32_MAX}, DriveLevel::Low);
+            checkAuto(*mcu, pin.code, kSpiFunctions, {0U, 10'000'000U}, stm32Default(pin.code));
         }
     }
 }
@@ -135,14 +139,11 @@ TEST_CASE("hwcaps drive: auto keeps each ESP32-S3 pin's reset level, whatever th
 {
     for (const PinDesc &pin : kMcuEsp32s3.pins) {
         CAPTURE(pin.name);
-        for (uint32_t spi_hz : {0U, 10'000'000U, 60'000'000U, 80'000'000U, UINT32_MAX}) {
-            for (PinFunction fn : kPlainFunctions) {
-                CHECK(autoLevel(kMcuEsp32s3, pin.code, fn, spi_hz) == s3Default(pin.code));
-            }
-            for (PinFunction fn : kSpiFunctions) {
-                CHECK(autoLevel(kMcuEsp32s3, pin.code, fn, spi_hz) == s3Default(pin.code));
-            }
-            CHECK(autoLevel(kMcuEsp32s3, pin.code, PinFunction::GpioOpenDrain, spi_hz) == s3Default(pin.code));
+        for (std::span<const PinFunction> functions :
+             {std::span<const PinFunction>{kPlainFunctions}, std::span<const PinFunction>{kSpiFunctions},
+              std::span<const PinFunction>{kOpenDrain}}) {
+            checkAuto(kMcuEsp32s3, pin.code, functions, {0U, 10'000'000U, 60'000'000U, 80'000'000U, UINT32_MAX},
+                      s3Default(pin.code));
         }
     }
 }
@@ -157,9 +158,7 @@ TEST_CASE("hwcaps drive: auto rises on SPI pins past half a level's rating")
         CAPTURE(mcu.part);
         for (const Step &step : steps) {
             CAPTURE(step.spi_hz);
-            for (PinFunction fn : kSpiFunctions) {
-                CHECK(autoLevel(mcu, pin, fn, step.spi_hz) == step.level);
-            }
+            checkAuto(mcu, pin, kSpiFunctions, {step.spi_hz}, step.level);
         }
     };
     check(kMcuStm32h723vgtx, stm32Pin('B', 13),

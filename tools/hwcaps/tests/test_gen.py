@@ -175,9 +175,12 @@ class DriveTableTest(unittest.TestCase):
     F411 = "stm32f411ceux.yaml"
     S3 = "esp32s3.yaml"
 
+    def text(self, file):
+        return (gen.DEFAULT_DEFS / "mcus" / file).read_text(encoding="utf-8")
+
     def load(self, file, old="", new=""):
         """The MCU of `file`, with `old` replaced by `new`."""
-        text = (gen.DEFAULT_DEFS / "mcus" / file).read_text(encoding="utf-8")
+        text = self.text(file)
         self.assertIn(old, text)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / file
@@ -214,8 +217,14 @@ class DriveTableTest(unittest.TestCase):
 
     def test_rejected(self):
         medium = "medium: {register: 1, rated_mhz: 25, load_pf: 50}"
+        s3_drive = "drive:\n" + self.text(self.S3).split("\ndrive:\n")[1]
+        f411_pins = "  pins:\n" + self.text(self.F411).split("\n  pins:\n")[1]
         cases = (
-            ("no drive", self.S3, "drive:\n", "drives:\n", "unknown keys: ['drives']"),
+            ("no drive", self.S3, s3_drive, "", "missing keys: ['drive']"),
+            ("drive not a mapping", self.S3, s3_drive, "drive: low\n", "must have 'default' and 'levels'"),
+            ("pins not a mapping", self.F411, f411_pins, "  pins: [PC13]\n", "'pins' must be a mapping"),
+            ("currents that don't rise", self.S3, "current_ma: 40", "current_ma: 20", "'current_ma' must be"),
+            ("a level without a current", self.S3, ", current_ma: 40", "", "'current_ma' must be"),
             ("no levels", self.F411, "  levels:", "  pins2:", "must have 'default' and 'levels'"),
             ("unknown level", self.F411, medium, medium.replace("medium", "middle", 1), "'levels' must be"),
             ("auto is no fixed level", self.F411, medium, medium.replace("medium", "auto", 1), "'levels' must be"),

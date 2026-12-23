@@ -189,7 +189,7 @@ struct DrivePin {
     DriveLevel max_level = DriveLevel::Auto;
 };
 
-/// An MCU's output drive levels. A default level is the one a pin runs at when nothing sets it.
+/// An MCU's output drive levels. A default level is the one `Auto` starts at.
 struct DriveTable {
     std::span<const DriveLevelDesc> levels{}; ///< ascending; a level that isn't listed is one the chip lacks
     DriveLevel default_level = DriveLevel::Auto;

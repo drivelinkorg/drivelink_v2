@@ -217,8 +217,8 @@ def _load_manual_pins(where: str, raw_ranges: Any) -> list[dict[str, Any]]:
 def _load_drive(where: str, raw: Any, pins: list[dict[str, Any]]) -> dict[str, Any]:
     """The MCU's `drive` table: its fixed levels, the default ones and the pins that differ.
 
-    `levels` may leave a level out, which the chip then lacks. Ratings are on every level or
-    on none, and rise with the level, so `auto` can pick a level from a clock."""
+    `levels` may leave a level out, which the chip then lacks. Ratings and currents are on every
+    level or on none, and rise with the level, so `auto` can pick a level from a clock."""
     where = f"{where}: drive"
     if not isinstance(raw, dict) or not {"default", "levels"} <= set(raw) or set(raw) - {"default", "open_drain", "levels", "pins"}:
         fail(where, "must have 'default' and 'levels', and may have 'open_drain' and 'pins'")
@@ -244,9 +244,10 @@ def _load_drive(where: str, raw: Any, pins: list[dict[str, Any]]) -> dict[str, A
                        **{key: entry.get(key, 0) for key in numbers}})
     if len({lv["register"] for lv in levels}) != len(levels):
         fail(where, "two levels have the same 'register' value")
-    ratings = [lv["rated_mhz"] for lv in levels]
-    if any(ratings) and (not all(ratings) or any(a >= b for a, b in zip(ratings, ratings[1:]))):
-        fail(where, "'rated_mhz' must be on every level or on none, and rise with the level")
+    for key in ("rated_mhz", "current_ma"):
+        values = [lv[key] for lv in levels]
+        if any(values) and (not all(values) or any(a >= b for a, b in zip(values, values[1:]))):
+            fail(where, f"'{key}' must be on every level or on none, and rise with the level")
 
     names = [lv["name"] for lv in levels]
 

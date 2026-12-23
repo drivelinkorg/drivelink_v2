@@ -1208,6 +1208,7 @@ class HilTest(unittest.TestCase):
         for path in ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
                      'hwcaps/defs/mcus/esp32s3.yaml', 'hwcaps/mcus/mcu_esp32s3.cpp',
                      'hwcaps/include/drivelink/hwcaps/pin_set.hpp', 'hwcaps/src/mcu.cpp', 'hwcaps/src/checker.cpp',
+                     'hwcaps/include/drivelink/hwcaps/drive.hpp', 'hwcaps/src/drive.cpp', 'hwcaps/src/find_first.hpp',
                      'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])

@@ -51,9 +51,9 @@ Every MCU file needs one (pin_drive/D-1). The levels' names and numbers are in
 | `default` | The level `auto` starts at |
 | `open_drain` (optional) | The same for a `gpio_open_drain` pin |
 | `levels` | `low`, `medium`, `high`, `very_high`; a level the chip lacks is left out |
-| `levels.<level>.register` | The value the chip's GPIO driver writes, 0 to 255, unique |
+| `levels.<level>.register` | The value the chip's GPIO driver takes, 0 to 255, unique |
 | `levels.<level>.rated_mhz`, `load_pf` (optional) | The maximum clock and its load. On every level or on none, and rising |
-| `levels.<level>.current_ma` (optional) | The current, where the vendor gives that instead |
+| `levels.<level>.current_ma` (optional) | The current, where the vendor gives that instead. On every level or on none, and rising |
 | `levels.<level>.compensation` (optional) | `true`: the I/O compensation cell must be on |
 | `pins.<pin>` (optional) | `default` and `max` of a pin that differs; `default` is at most `max` |
 

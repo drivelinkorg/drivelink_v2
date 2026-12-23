@@ -49,7 +49,7 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 
 An output pin's drive is a level: `low`, `medium`, `high`, `very_high`, or
 `auto` (`DriveLevel`, pin_drive/D-1). An MCU's `drive` table holds, per level it
-has, the value its GPIO driver writes (`register_value`), whether the chip's I/O
+has, the value its GPIO driver takes (`register_value`), whether the chip's I/O
 compensation cell must be on (`compensation`), and what the datasheet gives: a
 maximum clock with its load on STM32, a current on the ESP32-S3 (0: not given).
 It also holds the default levels and the pins that differ, such as the STM32
@@ -154,7 +154,7 @@ duplicate-key YAML loader with the protocol generator, in
 [`tools/genlib/`](../tools/genlib/README.md).
 
 A module type's pin needs (the function of each `gpio` param, its group,
-its unit and sub-unit params and its frequency param) live in the type
+its unit and sub-unit params, its drive setting and its frequency param) live in the type
 descriptor, `protocol::defs::TypeDesc::pin_needs`, generated from
 `protocol/defs/` by `tools/gen/gen.py` (multi_controller/D-96). hwcaps has no protocol
 dependency: callers turn needs into `PinClaimRequest`s.

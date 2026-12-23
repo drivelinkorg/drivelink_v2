@@ -13,7 +13,7 @@ const DrivePin *findDrivePin(const Mcu &mcu, uint8_t pin) noexcept
     return findFirst(mcu.drive.pins, &DrivePin::code, pin);
 }
 
-/// The level `pin` runs at when nothing sets it.
+/// The level `Auto` starts at on `pin`.
 DriveLevel defaultLevel(const Mcu &mcu, uint8_t pin, PinFunction fn) noexcept
 {
     if (fn == PinFunction::GpioOpenDrain && mcu.drive.open_drain_level != DriveLevel::Auto) {

@@ -113,10 +113,16 @@ TEST_CASE("pin needs: generated into the type descriptors")
 TEST_CASE("pin needs: a pin with the drive key names its setting")
 {
     namespace fx = defs::fixture_drive;
-    CHECK(findPin(fx::kDesc, fx::kPwmPin)->drive_param_id == fx::kPwmPinDrive);
-    CHECK(findPin(fx::kDesc, fx::kReset)->drive_param_id == fx::kResetDrive);
-    CHECK(findPin(fx::kDesc, fx::kSense)->drive_param_id == defs::kNoParam);
-    CHECK(findPin(fx::kDesc, fx::kLed)->drive_param_id == defs::kNoParam);
+    constexpr std::array<std::pair<uint16_t, uint16_t>, 4> kSettings{{
+        {fx::kPwmPin, fx::kPwmPinDrive},
+        {fx::kReset, fx::kResetDrive},
+        {fx::kSense, defs::kNoParam},
+        {fx::kLed, defs::kNoParam},
+    }};
+    for (const auto &[pin, setting] : kSettings) {
+        CAPTURE(pin);
+        CHECK(findPin(fx::kDesc, pin)->drive_param_id == setting);
+    }
 
     for (uint16_t id : {fx::kPwmPinDrive, fx::kResetDrive}) {
         const defs::ItemDesc *drive = defs::findItem(fx::kDesc, id);
