@@ -148,11 +148,11 @@ One case remains: the link was confirmed, and later nobody can reach it, for exa
 | Transports | UART | USB or UART |
 | What can be on trial | Rate and pins | Rate, pins and transport |
 | Pins closed to modules | GPIO43 and GPIO44 always, and the pins of any stored UART link | The pins of a stored UART link, and only if that link uses the UART |
-| Way back from an unreachable link | Erase the saved configuration over the board's USB socket with `esptool` | Press K1 during a reset |
+| Way back from an unreachable link | Erase the saved configuration over the board's USB socket with `esptool` | Press K1 during a reset and let go within 1.5 s |
 
 GPIO43 stays closed even when the link is on other pins, because the ESP32-S3 prints on it at every reset.
 
-On the STM32H723 the [recovery key](/drivelink_v2/handbook/platforms/stm32h723/) is a trial too. The board starts on USB for 120 s, and a confirmation makes USB the confirmed link. Without one it returns to its saved link. A changed link that was saved but not tried yet is dropped. Erasing the ESP32-S3 is the harder way: it also removes the layout, all settings and the name.
+On the STM32H723 the [recovery key](/drivelink_v2/handbook/platforms/stm32h723/) is a trial too. Let go of the key within 1.5 s: held for 2 s, it starts the chip's DFU programming mode instead. The board starts on USB for 120 s, and a confirmation makes USB the confirmed link. Without one it returns to its saved link. A changed link that was saved but not tried yet is dropped. Erasing the ESP32-S3 is the harder way: it also removes the layout, all settings and the name.
 
 On the virtual device over TCP a trial runs like on a board, but the connection stays the same. An option shortens the time for tests.
 
