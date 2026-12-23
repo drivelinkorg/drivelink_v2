@@ -21,7 +21,7 @@ sources:
 The host library has a planner of its own. It fills in every `auto` of a configuration and uses the same check as the device, so its result is one the device will accept.
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: From auto to a layout the device accepts
   accDescr: A configuration file may contain the word auto. The planner replaces it, using the board tables and the check of the hwcaps library. The result names every pin and unit. A person reviews it and applies it, and the device runs the same check again.
   file[File with auto] --> planner[Planner on the host]

@@ -22,18 +22,13 @@ A serial port belongs to one program at a time. On a bench this is fine: the des
 On a robot a small service, the **agent**, always owns the ports. ROS 2, the desktop app and the command-line tool are its clients. The ROS 2 plugin can't open a port itself. On a bench the desktop app still can, so no agent is needed there.
 
 ```mermaid
-flowchart LR
-  accTitle: Who owns the port on a bench and on a robot
-  accDescr: On a bench the desktop app opens the serial port of the device itself. On a robot the agent owns the port, and ROS 2, the desktop app and the command-line tool connect to the agent over TCP.
-  subgraph bench [Bench]
-    app1[Desktop app] -->|serial port| dev1[Device]
-  end
-  subgraph robot [Robot]
-    ros[ROS 2] -->|TCP| agent[Agent]
-    app2[Desktop app] -->|TCP| agent
-    cli[Command-line tool] -->|TCP| agent
-    agent -->|serial port| dev2[Device]
-  end
+flowchart TB
+  accTitle: Who owns the port on a robot
+  accDescr: On a robot the agent owns the serial port to the device. ROS 2, the desktop app and the command-line tool connect to the agent over TCP.
+  ros[ROS 2] -->|TCP| agent[Agent]
+  app[Desktop app] -->|TCP| agent
+  cli[Command-line tool] -->|TCP| agent
+  agent -->|serial port| dev[Device]
 ```
 
 Clients use the **same protocol over TCP** as over a serial port, plus a few messages for the agent.
