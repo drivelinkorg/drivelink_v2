@@ -40,5 +40,24 @@ struct GatedDispatcher {
     GatedDispatcher(GatedDispatcher &&)=default;
     void operator()(drivelink::Task task) const {gate->output.dispatcher()(std::move(task));}
 };
-struct OpenGateOnExit {std::shared_ptr<CopyGate> gate;~OpenGateOnExit(){gate->open();}};
+
+struct GatedSession {
+    std::shared_ptr<CopyGate> gate=std::make_shared<CopyGate>();
+    std::future<void> entered=gate->entered.get_future();
+    drivelink::Session session;
+
+    GatedSession(const std::string &endpoint, drivelink::SessionOptions options)
+        : session(endpoint, [&] {
+            options.dispatcher=GatedDispatcher(gate);
+            return options;
+        }()) {}
+    ~GatedSession() { gate->open(); }
+
+    bool pauseOnPeerFrame(std::promise<void> &trigger) {
+        session.observe([](const drivelink::Frame &){});
+        gate->arm();
+        trigger.set_value();
+        return entered.wait_for(std::chrono::seconds(2))==std::future_status::ready;
+    }
+};
 }

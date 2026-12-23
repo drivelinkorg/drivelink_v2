@@ -644,6 +644,18 @@ struct Session::Impl
         p::encodeFrame(r->bytes->data(),r->bytes->size(),r->kind,payload.data(),payload.size());
         pending.emplace(r->seq,r);
         pruneQueued();
+        if (r->kind==msg::kDisarm && r->body.empty()) {
+            // Priority DISARM can pass a queued write. Withdraw any older ARM
+            // it would pass, since the device would see it as a new request.
+            for (auto it=pending.begin(); it!=pending.end();) {
+                auto older=(it++)->second;
+                if (!older->sent && older->kind==msg::kCoreCommand &&
+                    older->family==static_cast<uint8_t>(p::defs::Family::System) &&
+                    older->op==static_cast<uint8_t>(p::defs::SystemOp::Arm)) {
+                    complete(older,std::unexpected(error(older,ErrorKind::Cancelled,"ARM cancelled by DISARM before sending")));
+                }
+            }
+        }
         const auto tx_limit=options.request_capacity+8+(r->kind==msg::kDisarm?1U:0U);
         if(writes.size()>=tx_limit) { complete(r,std::unexpected(error(r,ErrorKind::Connection,"TX queue full")));return; }
         Write queued{r->bytes,r,false,false};

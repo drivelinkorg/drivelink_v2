@@ -305,16 +305,18 @@ TEST_CASE("events that arrive while a new model loads are applied to its first s
 }
 TEST_CASE("a delayed successful Boot reload cannot resurrect a disconnected model") {
     using namespace drivelink_test;
-    ModelPeer peer;auto gate=std::make_shared<CopyGate>();auto entered=gate->entered.get_future();
-    auto options=testOptions();options.dispatcher=GatedDispatcher(gate);
-    Session session(peer.endpoint(),options);OpenGateOnExit cleanup{gate};Client client(session);DeviceModel model(client);
+    ModelPeer peer;
+    GatedSession gated(peer.endpoint(),testOptions());
+    auto &session=gated.session;
+    auto &gate=gated.gate;
+    Client client(session);DeviceModel model(client);
     std::promise<std::thread::id> worker;auto worker_id=worker.get_future();
     session.async<std::thread::id>([]{return std::this_thread::get_id();},[&](auto r){REQUIRE(r);worker.set_value(*r);});
     REQUIRE(gate->output.run());gate->arm(worker_id.get());
     peer.revision=777;peer.close_after_diag=true;peer.inject=2;
     try {(void)client.info();}catch(const Error &) {}
     REQUIRE(gate->output.run()); // Boot starts the reload on the service executor.
-    REQUIRE(entered.wait_for(std::chrono::seconds(3))==std::future_status::ready);
+    REQUIRE(gated.entered.wait_for(std::chrono::seconds(3))==std::future_status::ready);
     while(model.snapshotShared()->connected) {REQUIRE(gate->output.run());}
     CHECK_FALSE(model.snapshotShared()->ready);
     gate->open();
