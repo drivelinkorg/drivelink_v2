@@ -1,0 +1,48 @@
+---
+title: Two saved generations
+description: Why the device keeps two copies of its configuration, and why it saves only when asked.
+kind: decision
+sources:
+  - docs/protocol/core.md
+  - firmware/components/core/README.md
+  - firmware/components/core/src/persistence.cpp
+  - docs/decisions/multi_controller.md
+---
+
+**Status:** accepted.
+
+**Summarises:** the [firmware design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md), with [multi_controller/D-43](/drivelink_v2/handbook/decisions/#multi_controller-D-43), [D-69](/drivelink_v2/handbook/decisions/#multi_controller-D-69) and [D-112](/drivelink_v2/handbook/decisions/#multi_controller-D-112).
+
+## Context
+
+The configuration lives on the device and has to survive two things. Power can fail at any moment, also in the middle of a save. And a firmware update can add or remove settings, so the new firmware may find data that the old one wrote.
+
+## Decision
+
+Every block of the configuration has two slots. A save writes into the older one and leaves the current one alone. All blocks of one save carry the same **generation** number. The layout is written last, as the **commit record**: only when it is there does the new generation count.
+
+Each setting is stored as a pair of its number and its value. The firmware ignores a number it doesn't know and uses the default for one that is missing.
+
+Saving is explicit. A change counts at once but lasts only until the next reboot, unless a host sends SAVE. The device refuses SAVE while it is armed, because a flash write can stall the loops.
+
+The scheme is the same on every platform. Only the store below it differs. On the STM32H723 it is littlefs, a small file system, on the external flash.
+
+## Alternatives considered
+
+- **Store the settings as one structure, as they are sent over the link.** The pairs were preferred for two reasons: they tolerate settings that come and go between firmware versions, and together with the two slots they survive a power loss.
+- **Convert saved layouts when the format changes.** Not done: see [No compatibility between protocol versions](/drivelink_v2/handbook/decisions/no-wire-compatibility/).
+
+The record gives no alternative to an explicit save. For littlefs the row names no other candidate.
+
+## Consequences
+
+- After a power cut the device starts with the old configuration or the new one, never with a mixture.
+- Only one step back exists. The older generation is a safety net and not a history that a user can pick from.
+- You can try values and return to the saved ones with REVERT or a reboot. The price is that unsaved changes are lost at the next reset.
+- A blank external flash on the STM32H723 is formatted at the first start. If it holds something that can't be read, the device reports that and keeps the data ([multi_controller/D-112](/drivelink_v2/handbook/decisions/#multi_controller-D-112)).
+
+## Related pages
+
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
+- [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/)
+- [Changes are staged](/drivelink_v2/handbook/decisions/staged-changes/)
