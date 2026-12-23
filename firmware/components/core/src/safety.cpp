@@ -9,11 +9,9 @@ Status Core::arm(const ConnectionGuard &origin, std::optional<uint32_t> received
     const auto ticket = m_arm.ticket();
     // Sample the ticket first. A disarm after the generation check still
     // invalidates this ticket before the disarm completes.
-    if (received_generation && *received_generation != m_arm.disarmGeneration()) {
-        return Status::fail(Result::Busy, Detail::DisarmRaced);
-    }
-    if (ticket & ArmState::kFault) { return Status::fail(Result::Fault, Detail::FaultLatched); }
-    if (ticket & ArmState::kStopping) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
+    const bool cancelled = received_generation && *received_generation != m_arm.disarmGeneration();
+    if (!cancelled && (ticket & ArmState::kFault)) { return Status::fail(Result::Fault, Detail::FaultLatched); }
+    if (cancelled || (ticket & ArmState::kStopping)) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
     if (!m_running) { return Status::fail(Result::Busy, Detail::NotAtBoot); }
     if (m_safe_mode) { return Status::fail(Result::Fault, Detail::SafeMode); }
     if (m_layout_invalid) { return Status::fail(Result::Fault, Detail::LayoutInvalid); }

@@ -137,6 +137,12 @@ struct LossModel {
 std::array<uint8_t, 4> systemRequest(defs::SystemOp op) {
     return {cw::kVersion, 7, static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(op)};
 }
+
+void latchMockFault() {
+    core_os::RealtimeScope rt(true);
+    core_os::raiseDiag(codes::actuator_mock::kFaultInjected, 0);
+    core_os::clearDiag(codes::actuator_mock::kFaultInjected, 0);
+}
 }
 TEST_CASE("A disarm cancels queued ARM without cancelling later requests") {
     Safety s;
@@ -151,14 +157,17 @@ TEST_CASE("A disarm cancels queued ARM without cancelling later requests") {
         const QueuedCommand command{systemRequest(op), s.c.disarmGeneration()};
         REQUIRE(queue.send(&command));
     };
-    const auto execute = [&](core::Result result, core::Detail detail) {
+    const auto execute = [&](core::Status expected, core::ArmStatus state) {
         QueuedCommand command{};
         REQUIRE(queue.receive(&command));
         std::array<uint8_t, cw::kResponseHeader> response{};
         REQUIRE(service.handle(command.request, response, {}, command.disarm_generation) == response.size());
-        CHECK(response[4] == static_cast<uint8_t>(result));
-        CHECK(response[5] == static_cast<uint8_t>(detail));
+        CHECK(response[4] == static_cast<uint8_t>(expected.result));
+        CHECK(response[5] == static_cast<uint8_t>(expected.detail));
+        REQUIRE(s.c.armStatus() == state);
     };
+    const auto cancelled = core::Status::fail(core::Result::Busy, core::Detail::DisarmRaced);
+    const auto accepted = core::Status::success();
     const auto disarm = systemRequest(defs::SystemOp::Disarm);
     std::array<uint8_t, cw::kResponseHeader> reply{};
 
@@ -166,23 +175,17 @@ TEST_CASE("A disarm cancels queued ARM without cancelling later requests") {
     REQUIRE(core::fastDisarm(s.c, disarm, reply) == reply.size());
     REQUIRE(reply[4] == static_cast<uint8_t>(core::Result::Ok));
     receive(defs::SystemOp::Arm);
-    execute(core::Result::Busy, core::Detail::DisarmRaced);
-    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
-    execute(core::Result::Ok, core::Detail::None);
-    REQUIRE(s.c.armStatus() == core::ArmStatus::Armed);
+    execute(cancelled, core::ArmStatus::Disarmed);
+    execute(accepted, core::ArmStatus::Armed);
 
     receive(defs::SystemOp::Arm);
-    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected, 0); }
-    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected, 0); }
-    execute(core::Result::Busy, core::Detail::DisarmRaced);
-    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    latchMockFault();
+    execute(cancelled, core::ArmStatus::Fault);
     receive(defs::SystemOp::AckFault);
     receive(defs::SystemOp::Arm);
-    execute(core::Result::Ok, core::Detail::None);
-    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    execute(accepted, core::ArmStatus::Disarmed);
     s.c.monitor(core_os::nowUs());
-    execute(core::Result::Ok, core::Detail::None);
-    CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+    execute(accepted, core::ArmStatus::Armed);
 }
 
 TEST_CASE("ARM commits only while its command's connection is open, whenever the loss lands (multi_controller/D-114)") {
@@ -226,8 +229,7 @@ TEST_CASE("Commands from a closed connection execute nothing and get no reply (m
     }
     CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
     // A fault stays latched: a stale ACK_FAULT cannot clear it.
-    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected,0); }
-    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected,0); }
+    latchMockFault();
     CHECK(service.handle(systemRequest(defs::SystemOp::AckFault), response, link.guard(stale)) == 0);
     CHECK(s.c.armStatus() == core::ArmStatus::Fault);
     // The open connection's commands run and reply.
@@ -254,8 +256,7 @@ TEST_CASE("ACK_FAULT, system SET and group CLEAR refuse loss after dispatch") {
         CHECK(response[5] == static_cast<uint8_t>(expected));
     };
 
-    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected, 0); }
-    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected, 0); }
+    latchMockFault();
     after_dispatch_loss(systemRequest(defs::SystemOp::AckFault), core::Detail::DisarmRaced);
     CHECK(s.c.armStatus() == core::ArmStatus::Fault);
     link.lose_after_check = true;

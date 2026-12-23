@@ -177,21 +177,20 @@ TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames 
         drained.set_value();
         untilClosed(s);
     });
-    auto gate=std::make_shared<CopyGate>();auto entered=gate->entered.get_future();
-    auto options=testOptions();options.request_capacity=4;options.dispatcher=GatedDispatcher(gate);
-    Session session(peer.endpoint(),options);OpenGateOnExit cleanup{gate};
-    const auto observer=session.observe([](const Frame &){});gate->arm();trigger.set_value();
-    REQUIRE(entered.wait_for(std::chrono::seconds(2))==std::future_status::ready);
+    auto options=testOptions();options.request_capacity=4;
+    GatedSession gated(peer.endpoint(),options);
+    auto &session=gated.session;
+    REQUIRE(gated.pauseOnPeerFrame(trigger));
     unsigned ordinary=0;bool disarmed=false;
     for(unsigned i=0;i<4;++i) {session.asyncRequest(3,1,{},[&](auto r){CHECK(r.has_value());++ordinary;});}
     const auto payload=commandPayload(1,0,{});
     for(unsigned i=0;i<8;++i) {REQUIRE(session.sendCommandGroup(0,payload));}
     Client client(session);client.disarmAsync([&](auto r){CHECK(r.has_value());disarmed=true;});
-    gate->open();
-    for(unsigned i=0;i<6 && (!disarmed || ordinary<4);++i) {REQUIRE(gate->output.run());}
+    gated.gate->open();
+    for(unsigned i=0;i<6 && (!disarmed || ordinary<4);++i) {REQUIRE(gated.gate->output.run());}
     CHECK(disarmed);CHECK(ordinary==4);
     REQUIRE(all_sent.wait_for(std::chrono::seconds(2))==std::future_status::ready);
-    session.unobserve(observer);session.close();
+    session.close();
 }
 TEST_CASE("DISARM cancels only older ARM requests that have not started writing") {
     using namespace drivelink_test;
@@ -220,16 +219,9 @@ TEST_CASE("DISARM cancels only older ARM requests that have not started writing"
             }
         } catch (const asio::system_error &) {}
     });
-    auto gate=std::make_shared<CopyGate>();
-    auto entered=gate->entered.get_future();
-    auto options=testOptions();
-    options.dispatcher=GatedDispatcher(gate);
-    Session session(peer.endpoint(),options);
-    OpenGateOnExit cleanup{gate};
-    const auto observer=session.observe([](const Frame &){});
-    gate->arm();
-    trigger.set_value();
-    REQUIRE(entered.wait_for(std::chrono::seconds(2))==std::future_status::ready);
+    GatedSession gated(peer.endpoint(),testOptions());
+    auto &session=gated.session;
+    REQUIRE(gated.pauseOnPeerFrame(trigger));
 
     unsigned succeeded=0, cancelled=0;
     const auto success=[&](auto r) { CHECK(r.has_value()); ++succeeded; };
@@ -245,11 +237,10 @@ TEST_CASE("DISARM cancels only older ARM requests that have not started writing"
     });
     session.asyncRequest(system,disarm,{},success);
     session.asyncRequest(system,arm,{},success);
-    gate->open();
-    for (unsigned i=0; i<6 && succeeded+cancelled<5; ++i) { REQUIRE(gate->output.run()); }
+    gated.gate->open();
+    for (unsigned i=0; i<6 && succeeded+cancelled<5; ++i) { REQUIRE(gated.gate->output.run()); }
     CHECK(succeeded==4);
     CHECK(cancelled==1);
-    session.unobserve(observer);
     session.close();
 }
 

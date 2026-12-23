@@ -41,10 +41,6 @@ settings after each run and log the script's PASS output.
   --only test_smoke_safety_firmware` on the unloaded board with the fix. The
   mock ARM, DISARM and watchdog checks must pass, with the saved configuration
   restored and the device left disarmed.
-- **STM32H723:** The CDC port was absent. Once it returns, run the pinless
-  [core conformance check](../docs/bench.md#core-usb-loss-and-crash-checks) on
-  the fixed image. The core must disarm and preserve the saved configuration
-  after the check.
 
 ## Phase A3 automated criteria
 
@@ -635,6 +631,11 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-23, issue #373's H723 pinless conformance and stack checks passed on
+COM10. The original H723 app `623ce819d21d19c8`, slot 1, and saved layout below
+were verified after restore. COM3 enumerated but did not answer the firmware
+probe. See the [hardware log](hardware-log.md).
 
 On 2026-12-22, `aux_controller` Phase 10b1 Part 2 (PR #353,
 `aux_controller-phase-10b1`, `0a962a92`) left the bench as follows
