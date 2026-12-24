@@ -4,8 +4,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
-#include <mutex>
 #include <map>
 #include <utility>
 #include <tuple>
@@ -50,6 +48,11 @@ std::array<std::atomic<uint32_t>, 2> s_diag_timing{};
 // Periodic tasks started under manual scheduling, for native::runManualTask.
 std::mutex s_manual_mutex;
 std::array<detail::PeriodicTaskState *, 32> s_manual_tasks{};
+bool sameName(const char *a, const char *b)
+{
+    while (*a != '\0' && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
 
 } // namespace
 
@@ -101,7 +104,7 @@ bool runManualTask(const char *name, uint32_t elapsed)
         std::lock_guard<std::mutex> lock(s_manual_mutex);
         for (const auto *task : s_manual_tasks) {
             if (task != nullptr && task->running.load() && task->name != nullptr &&
-                std::strcmp(task->name, name) == 0) {
+                sameName(task->name, name)) {
                 fn = task->fn;
                 ctx = task->ctx;
                 break;
