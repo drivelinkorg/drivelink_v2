@@ -250,7 +250,8 @@ def check_receive_unpinned(cli, info):
     ESP-IDF pins a task to its current core at its first FPU use. A loop that then
     stalls that core blocks every command, DISARM included, until the stall ends
     (issue 397). Which core it is changes from boot to boot, so a stall rarely
-    shows it; the pinning itself shows on every boot.
+    shows it; the pinning itself shows on every boot. Only code that ran since the
+    boot counts: this covers setpoints, keepalives, commands and DISARM.
     """
     if is_vdev(info) or info['core_count'] < 2:
         return
