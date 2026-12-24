@@ -1,14 +1,17 @@
 """End-to-end aux firmware update on drivelink-vdev (docs/protocol/aux-update.md).
 
 bus.sim's aux runs the F411's update code over RAM flash behind the real
-link.aux node. This adds a bus.sim and a link.aux on loop 0, then checks:
+link.aux node. This adds a bus.sim and two link.aux on loop 0, then checks:
 
 - refusals: an image for the other bus, one for another board, another
   version without --allow-version-mismatch, an instance without an aux;
 - a full update, after which the aux runs the new image and ARM works;
 - another version blocks ARM until a matching image is installed;
 - the CLI killed mid-update: the update holds and ARM stays refused; an abort
-  leaves the aux in its bootloader, and the same command goes on from there.
+  leaves the aux in its bootloader, and the same command goes on from there;
+- a recovery cut off halfway holds the bus's second aux in reset, and leaves an
+  aux that doesn't start; `aux-recover` brings it back, with its app updated by
+  the same command.
 
 The images are small: Windows may tick vdev's 1 kHz loop at 64 Hz, about
 1.2 KB/s. The native tests cover several sectors.
@@ -28,8 +31,10 @@ import tempfile
 from aux_smoke import BLOCKS_ARM, BUS_SIM, LINK, LINK_DOWN, diag_active, wiring
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
 
-LINK_FW_VERSION = 262           # link.aux signal
-UNSUPPORTED, AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE = 9, 76, 79  # result details
+LINK_STATE, LINK_FW_VERSION = 256, 262          # link.aux signals
+DOWN, CYCLIC, HELD_IN_RESET, UPDATING = 0, 3, 4, 5  # LINK_STATE's values
+# Result details.
+UNSUPPORTED, AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE = 9, 76, 79
 SIM_MCU, SIM_SPI_BOARD, SIM_I2C_BOARD = 1, 0xF010, 0xF011  # mod_bus/src/sim/bus_sim.cpp
 
 
@@ -78,18 +83,21 @@ def run(cli_path, endpoint):
     info, snapshot = preflight(cli)
     assert is_vdev(info), 'aux_update_smoke.py runs on vdev only (bus.sim)'
     version = info['firmware_version'].split('-')[0].split('+')[0]
-    snapshot.temporary = [(BUS_SIM, 'update_bus'), (LINK, 'update_aux')]
+    snapshot.temporary = [(BUS_SIM, 'update_bus'), (LINK, 'update_aux'), (LINK, 'other_aux')]
     with tempfile.TemporaryDirectory() as directory, preserve_layout(cli, info, snapshot):
         def write(filename, *args, **kwargs):
             path = Path(directory) / filename
             path.write_bytes(aux_image(*args, **kwargs))
             return path
 
-        bus, link = (cli('add', type_, label, 0)['instance'] for type_, label in snapshot.temporary)
-        cli('set', f'{LINK}:{link}:1={wiring(BUS_SIM, bus)}', f'{LINK}:{link}:2=0', f'{LINK}:{link}:4=500')
+        bus, link, other = (cli('add', type_, label, 0)['instance'] for type_, label in snapshot.temporary)
+        for node, (node_id, nrst) in {link: (0, 1), other: (1, 2)}.items():
+            cli('set', f'{LINK}:{node}:1={wiring(BUS_SIM, bus)}', f'{LINK}:{node}:2={node_id}',
+                f'{LINK}:{node}:3={nrst}', f'{LINK}:{node}:4=500')
         cli.reboot()
         cli('cmd-config', 0, 0)  # ARM needs a command group; an empty one counts
-        cli('sub-config', 0, 0, 50, f'{LINK}:{link}:{LINK_FW_VERSION}')
+        cli('sub-config', 0, 0, 50, f'{LINK}:{link}:{LINK_FW_VERSION}', f'{LINK}:{link}:{LINK_STATE}',
+            f'{LINK}:{other}:{LINK_STATE}')
 
         def arms():
             cli('arm')
@@ -98,10 +106,14 @@ def run(cli_path, endpoint):
                 cli('ack-fault')
 
         def up():
-            wait_until(lambda: not diag_active(cli, LINK, LINK_DOWN, link), 'the link to come up')
+            for node in link, other:
+                wait_until(lambda: not diag_active(cli, LINK, LINK_DOWN, node), 'the link to come up')
 
         def fw_version():
             return cli('sub-stream', 0)['typed_values'][0]
+
+        def states():
+            return tuple(cli('sub-stream', 0)['typed_values'][1:])
 
         up()
         assert cli('aux-update-status')['state'] == 'idle'
@@ -152,6 +164,29 @@ def run(cli_path, endpoint):
         up()
         arms()
         print('PASS the CLI killed mid-update: ARM refused, abort holds the aux, the same command goes on', flush=True)
+
+        # The bootloader goes, and comes back through the ROM bootloader.
+        boot = write('boot.bin', 2500, '9.8.7', name='sim_boot_spi')  # its version isn't compared
+        app = write('good.bin', 3000, version)
+        refused('update_aux', boot, code=2)
+        cli('aux-recover', 'update_aux', app, code=2)
+        cut_update(cli.argv('aux-recover', 'update_aux', boot), 20)
+        status = cli('aux-update-status')
+        assert (status['kind'], status['state']) == ('recovery', 'receiving'), status
+        assert cli('arm', code=5)['detail'] == AUX_UPDATE_ACTIVE
+        wait_until(lambda: states() == (UPDATING, HELD_IN_RESET), 'the other aux to be held')
+        cli('aux-update-abort')
+        wait_until(lambda: states() == (DOWN, CYCLIC), 'the other aux to come back')
+        # The app for another board fails after the bootloader is back.
+        other_app = write('other_board.bin', 3000, version, board=SIM_I2C_BOARD)
+        failed = cli('aux-recover', 'update_aux', boot, other_app, code=5)
+        assert 'the bootloader is recovered' in failed['error'], failed
+        done = cli('aux-recover', 'update_aux', boot, app)
+        assert done['bootloader']['state'] == 'done' and done['bootloader']['programmed'] == 2500, done
+        assert done['app']['state'] == 'done' and done['app']['kind'] == 'update', done
+        up()
+        arms()
+        print(f'PASS recovery: the bootloader in {done["bootloader"]["elapsed_ms"]} ms, then the app and ARM', flush=True)
 
 
 def main():

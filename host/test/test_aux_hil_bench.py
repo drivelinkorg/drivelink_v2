@@ -149,7 +149,8 @@ class H723ArgsTest(H723Inventory):
         with patch.object(PortSpec, 'resolve', return_value='COM7'):
             args = self.parse('--case', 'steady', '--transport', 'i2c', '--i2c-hz', '100000')
             self.assertEqual(args.aux_console, 'COM7')
-            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000))
+            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000,
+                                                          timeout_ms=20))
             self.assertEqual(args.h723_buses['spi']['unit'], 2)
             self.assertEqual(args.h723_pins['aux_nrst'], 0x3A)
             self.assertEqual(bench.loop_rate(args), 50)
@@ -579,6 +580,42 @@ class PairInventory(H723Inventory):
         self.inventory.write_text(self.f411_only.replace('# peer_console', 'peer_console')
                                   .replace('# peer_node', 'peer_node'), encoding='utf-8')
 
+    def bench_with(self, cli, *extra):
+        cli.argv = Mock(return_value=['cli'])
+        runner = bench.Bench(cli, self.parse(*extra), {})
+        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
+        return runner
+
+    def run_order(self, runner, prompt):
+        """run() asks for the DFU step `prompt` while the H723's aux buses are idle, before the layout, and expects
+        no app to answer after it. Returns the fake Bench and check_f411_boot."""
+        args = runner.args
+        args.device_id, args.out, args.recovery_file = 'abc', Path('out'), Path('recovery.json')
+        events, report = [], {}
+        fake_bench = Mock(loop=1)
+        fake_bench.diagnostics.return_value = []
+        fake_bench.link.return_value = dict(state=3)
+
+        @contextmanager
+        def fake_layout(*_a, **_kw):
+            events.append('layout')
+            yield {'loops': [{'id': 1, 'realtime': False}]}
+
+        with patch.object(bench, 'main_device', return_value=Mock()), \
+                patch.object(bench, 'verify_wiring'), \
+                patch.object(bench, 'checkpoint', side_effect=events.append), \
+                patch.object(bench, 'check_f411_boot') as boot_check, \
+                patch.object(bench, 'saved_layout', side_effect=fake_layout), \
+                patch.object(bench, 'Bench', return_value=fake_bench), \
+                patch.object(bench, 'console_sample', return_value={}), \
+                patch.object(bench, 'measure_waveform'):
+            bench.run(args, report)
+        self.assertIn(prompt, events[0])
+        self.assertEqual(events[1:], ['layout'])
+        fake_bench.cycle.assert_not_called()
+        self.assertEqual(report['aux'], fake_bench.link.return_value)
+        return fake_bench, boot_check
+
     def refused(self, message, *extra, main=('--main', 'h723')):
         with self.subTest(extra=extra), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
             bench.parse_args(['--cli', 'cli', *main, '--inventory', str(self.inventory), '--out', str(self.out),
@@ -787,13 +824,9 @@ class UpdateTest(PairInventory):
         self.link = dict(state=bench.CYCLIC, good_cycles=10, lost_cycles=0, reset_count=1)
 
     def runner(self, *extra, transport='spi', **replies):
-        args = self.parse('--case', 'update', '--transport', transport, '--image', 'new.bin', *extra)
         answers = {'aux-update': dict(size=80_000, elapsed_ms=4_000, state='done'), **replies}
-        cli = Mock(side_effect=lambda *command, **_kw: answers[command[0]])
-        cli.argv = Mock(return_value=['cli'])
-        runner = bench.Bench(cli, args, {})
-        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
-        return runner
+        return self.bench_with(Mock(side_effect=lambda *command, **_kw: answers[command[0]]),
+                               '--case', 'update', '--transport', transport, '--image', 'new.bin', *extra)
 
     @contextmanager
     def patched(self, runner, *, peer_after=None, loop_after=None, active=(False,)):
@@ -842,40 +875,9 @@ class UpdateTest(PairInventory):
     def test_hung_run_prompts_before_layout_and_skips_prechecks(self):
         runner = self.runner('--hung', transport='i2c')
         self.assertTrue(bench.f411_i2c(runner.args))
-        runner.args.device_id = 'abc'
-        runner.args.out = Path('out')
-        runner.args.recovery_file = Path('recovery.json')
-        events = []
-        fake_bench = Mock()
-        fake_bench.loop = 1
-        fake_bench.diagnostics.return_value = []
-        fake_bench.link.return_value = dict(state=3)
-
-        @contextmanager
-        def fake_layout(*_a, **_kw):
-            events.append('layout')
-            yield {'loops': [{'id': 1, 'realtime': False}]}
-
-        def record_checkpoint(msg):
-            events.append(('checkpoint', msg))
-
-        report = {}
-        with patch.object(bench, 'main_device', return_value=Mock()), \
-                patch.object(bench, 'verify_wiring'), \
-                patch.object(bench, 'checkpoint', side_effect=record_checkpoint), \
-                patch.object(bench, 'check_f411_boot') as boot_check, \
-                patch.object(bench, 'saved_layout', side_effect=fake_layout), \
-                patch.object(bench, 'Bench', return_value=fake_bench), \
-                patch.object(bench, 'console_sample', return_value={}), \
-                patch.object(bench, 'measure_waveform'):
-            bench.run(runner.args, report)
-        self.assertEqual(events[0][0], 'checkpoint')
-        self.assertIn('--image i2c --startup-test hang', events[0][1])
-        self.assertEqual(events[1], 'layout')
+        fake_bench, boot_check = self.run_order(runner, '--image i2c --startup-test hang')
         boot_check.assert_not_called()
-        fake_bench.cycle.assert_not_called()
         fake_bench.update.assert_called_once()
-        self.assertEqual(report['aux'], fake_bench.link.return_value)
 
     def interrupted(self, *, codes=(0, 5), resets=3, ends=(dict(state='done'), dict(state='error', error='link_lost'))):
         """update() with the host cut, an NRST pulse during the erase and one during the transfer."""
@@ -910,6 +912,134 @@ class UpdateTest(PairInventory):
                                ('not pressed in time', dict(codes=(0, 0)))):
             with self.subTest(label=label), self.assertRaisesRegex(bench.Pending, label):
                 self.interrupted(**options)
+
+
+class RomRecoveryTest(PairInventory):
+    """aux_controller 11: the F411's erased bootloader comes back through its ROM bootloader (B0-B4)."""
+
+    def test_recover_args_need_both_images_and_the_extra_pins(self):
+        files = ('--image', 'app.bin', '--boot-image', 'boot.bin')
+        args = self.parse('--case', 'recover', '--transport', 'i2c', *files)
+        self.assertEqual((args.peer_node, args.h723_pins['aux_boot0'], args.h723_pins['aux_peer_nrst']),
+                         (0x28, bench.h723_pins.code('PD5'), bench.h723_pins.code('PE15')))
+        self.assertIn((bench.LINK, 'hil_peer'), bench.modules('i2c', 'recover'))
+        self.assertNotIn((bench.LINK, 'hil_peer'), bench.modules('spi', 'recover'))
+        self.refused('--boot-image go together', '--case', 'recover', '--transport', 'spi', '--image', 'app.bin')
+        self.refused('--boot-image go together', '--case', 'update', '--transport', 'spi', *files)
+        self.refused('--image go together', '--case', 'recover', '--transport', 'spi', '--boot-image', 'boot.bin')
+        text = self.inventory.read_text(encoding='utf-8')
+        lines = [line for line in text.splitlines(keepends=True) if not line.startswith('aux_peer_nrst')]
+        self.inventory.write_text(''.join(lines), encoding='utf-8')
+        self.parse('--case', 'recover', '--transport', 'spi', *files)
+        self.refused('recover needs aux_peer_nrst', '--case', 'recover', '--transport', 'i2c', *files)
+
+    def runner(self, transport):
+        return self.bench_with(Mock(), '--case', 'recover', '--transport', transport, '--image', 'app.bin',
+                               '--boot-image', 'boot.bin')
+
+    def test_the_bus_gets_boot0_only_for_a_recovery(self):
+        self.assertEqual(self.runner('spi').bus_config['boot0'], bench.h723_pins.code('PD5'))
+        args = self.parse('--case', 'update', '--transport', 'spi', '--image', 'app.bin')
+        self.assertNotIn('boot0', bench.Bench(Mock(), args, {}).bus_config)
+
+    def recover(self, transport, *, peer_state=bench.HELD_IN_RESET, not_held='rom', loops=((9, 0), (9, 0)),
+                overloads=(0, 0)):
+        runner = self.runner(transport)
+        statuses = iter([dict(state='error', error='unreachable'),
+                         dict(kind='recovery', state='error', error=not_held),
+                         dict(kind='recovery', state='receiving'), dict(state='idle')])
+        details = iter([bench.BLOCKS_ARM, bench.BLOCKS_ARM, bench.AUX_UPDATE_ACTIVE, bench.BLOCKS_ARM])
+        answers = {'aux-update-status': lambda: next(statuses), 'arm': lambda: dict(detail=next(details))}
+        runner.cli.side_effect = lambda *command, **_kw: answers.get(command[0], dict)()
+        stats = iter(loops)
+        with patch.object(runner, 'link', return_value=dict(state=0)), \
+                patch.object(runner, 'count', side_effect=overloads), \
+                patch.object(runner, 'peer_link', return_value=dict(state=peer_state)), \
+                patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)) as cycle, \
+                patch.object(runner, 'loop_stats', side_effect=lambda: next(stats)), \
+                patch.object(runner, 'whole_update', return_value='updated'), \
+                patch.object(runner, 'recovery_with_button', return_value=dict(size=30_000, elapsed_ms=3_000)) as run, \
+                patch.object(bench, 'link_main_stacks', return_value={}), \
+                patch.object(bench, 'checkpoint') as checkpoint:
+            runner.recover()
+        self.assertEqual(run.call_args_list, [call(['cli'], cut_at=20), call(['cli'])])
+        self.assertIn(call('aux-update-abort'), runner.cli.call_args_list)
+        prompts = ' '.join(item.args[0] for item in checkpoint.call_args_list)
+        self.assertNotIn('--erase-bootloader', prompts)  # run() asks for it, before the layout
+        self.assertEqual("S3 aux's EN (PE15) low" in prompts, transport == 'i2c')
+        self.assertEqual(call(peer=True) in cycle.call_args_list, transport == 'i2c')
+        return runner.report['recover']
+
+    def test_the_bootloader_is_erased_before_the_layout(self):
+        for transport in ('spi', 'i2c'):
+            with self.subTest(transport=transport):
+                fake_bench, boot_check = self.run_order(self.runner(transport), f'--image {transport} --erase-bootloader')
+                self.assertEqual(boot_check.called, transport == 'i2c')
+                fake_bench.recover.assert_called_once()
+
+    def test_the_whole_case(self):
+        for transport in ('spi', 'i2c'):
+            with self.subTest(transport=transport):
+                result = self.recover(transport)
+                self.assertEqual(sorted(result), ['aborted', 'erased', 'full', 'not_held', 'update'])
+                self.assertEqual((result['full']['bytes_per_s'], result['update']), (10_000, 'updated'))
+
+    def test_what_fails_the_case(self):
+        for message, options in (('must be held in reset', dict(peer_state=bench.CYCLIC)),
+                                 ('must end in a ROM error', dict(not_held='chip')),
+                                 ('overrun during the recovery', dict(loops=((9, 0), (9, 1)))),
+                                 ('BusOverloaded during', dict(overloads=(0, 1)))):
+            with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
+                self.recover('i2c', **options)
+
+    def button(self, lines, *, cut_at=None, status=None):
+        """A recovery whose CLI prints `lines`; it fails when aux-update-status then answers `status`, or raises it."""
+        runner = self.runner('spi')
+        self.report = runner.report
+        runner.cli.side_effect = [status]
+        output = '{"error": "x"}\n' if status else '{"data": {"bootloader": {"state": "done"}}}'
+        process = Mock(stderr=iter(lines), returncode=5 if status else 0, communicate=Mock(return_value=(output, '')))
+        with patch.object(bench, 'checkpoint'), patch('builtins.print') as shown, \
+                patch.object(bench.subprocess, 'Popen', return_value=process):
+            try:
+                return runner.recovery_with_button(['cli'], cut_at=cut_at)
+            finally:
+                self.assertEqual(shown.call_args_list, [call('RELEASE BOOT0 NOW', flush=True)]
+                                 if any('receiving' in line for line in lines) else [])
+                process.kill.assert_called_once()
+
+    def test_the_button_is_released_once_the_rom_answers(self):
+        lines = ['aux erasing 0%\n', 'aux receiving 0%\n', 'aux receiving 21%\n', 'aux done 100%\n']
+        self.assertEqual(self.button(lines), dict(state='done'))
+        self.assertIsNone(self.button(lines, cut_at=20))
+        self.assertNotIn('recovery_failure', self.report)
+
+    def test_a_failed_recovery_keeps_its_evidence(self):
+        entering, erasing, receiving = 'aux entering 0%\n', 'aux erasing 0%\n', 'aux receiving 0%\n'
+        no_answer, answered = "didn't answer.*no data wires", 'answered, then'
+        for lines, cut_at, code, detail, error, message in (
+                ([entering, 'no answer\n'], 20, 'rom', 1, bench.Pending, no_answer + '.*no answer'),
+                ([entering], None, 'none', 0, bench.Pending, no_answer),
+                ([entering], 20, 'rom', 2, RuntimeError, answered),
+                ([entering], 20, 'chip', 0x431, RuntimeError, answered),
+                ([entering, erasing], 20, 'rom', 1, RuntimeError, answered),
+                ([erasing, receiving], 20, 'flash', 256, RuntimeError, answered),
+                ([erasing, receiving], None, 'flash', 256, RuntimeError, answered),
+                ([erasing, receiving], None, 'start_failed', 0, bench.Pending, 'still held')):
+            status = dict(kind='recovery', state='error', error=code, error_detail=detail)
+            with self.subTest(lines=lines, cut_at=cut_at, error=code):
+                with self.assertRaisesRegex(RuntimeError, message) as raised:
+                    self.button(lines, cut_at=cut_at, status=status)
+                self.assertIs(type(raised.exception), error)
+                self.assertIn(code, str(raised.exception))
+                self.assertEqual(self.report['recovery_failure'],
+                                 dict(progress=[line.strip() for line in lines], output='{"error": "x"}',
+                                      status=status))
+
+    def test_the_evidence_stays_when_the_status_fails_too(self):
+        with self.assertRaisesRegex(RuntimeError, 'link lost'):
+            self.button(['aux entering 0%\n'], status=RuntimeError('link lost'))
+        self.assertEqual(self.report['recovery_failure'], dict(progress=['aux entering 0%'], output='{"error": "x"}'))
 
 
 class RecoveryTest(unittest.TestCase):

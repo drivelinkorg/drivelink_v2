@@ -71,6 +71,7 @@
 #include "drivelink/protocol/aux_link/session.hpp"
 #include "drivelink/protocol/aux_link/transfer.hpp"
 #include "drivelink/protocol/aux_link/update.hpp"
+#include "mod_aux_link/rom_driver.hpp"
 #include "mod_aux_link/update_driver.hpp"
 #include "mod_bus/bus.hpp"
 
@@ -84,7 +85,7 @@ enum class LinkState : uint8_t {
     Hello = 1,       ///< HELLO under way
     Configuring = 2, ///< CONFIGURE, START or the layout switch
     Cyclic = 3,      ///< running: the only state that allows ARM
-    HeldInReset = 4, ///< NRST held low, to reach a hung aux for an update
+    HeldInReset = 4, ///< NRST held low: to reach a hung aux for an update, or for a ROM recovery on its bus
     Updating = 5,    ///< firmware update (`startUpdate()`)
 };
 
@@ -226,6 +227,16 @@ public:
     /// `reset` is the aux's NRST, or null.
     void startUpdate(core::AuxUpdateJob &job, hw::ResetLine *reset, int64_t now_us);
     bool updating() const { return m_updating; }
+    /// The same for a recovery `job`: it writes the aux's bootloader through
+    /// the ROM bootloader of `chip`, then waits for the aux's HELLO.
+    void startRecovery(core::AuxUpdateJob &job, mod_bus::RomAccess &rom, const mod_bus::RomChip &chip,
+                       hw::ResetLine &reset, int64_t now_us);
+
+    /// The node holds its aux in reset while another node of the bus runs a
+    /// recovery: no exchanges, and a new session afterwards.
+    void setHeld(bool held);
+    /// No exchange is under way on the bus.
+    bool quiet() const { return !m_cur.valid || m_cur.polled; }
 
     // ---- The tick ---------------------------------------------------------
 
@@ -394,7 +405,9 @@ private:
 
     // A firmware update.
     UpdateDriver m_update;
-    bool m_updating = false; ///< the driver runs, or ended since the last poll()
+    RomDriver m_rom;
+    bool m_updating = false; ///< a driver runs, or ended since the last poll()
+    bool m_held = false;     ///< setHeld()
 
     // Session data, kept off the loop's stack.
     link::Hello m_hello;

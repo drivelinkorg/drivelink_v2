@@ -517,9 +517,17 @@ F411 I2C image matching `--i2c-hz`):
 | Check | Pass evidence |
 |---|---|
 | F411 I2C link timing | `hello`, `reset`, `watchdog` and `link-loss` with the criteria of the S3 rows above: HELLO duration, the last valid request to safe outputs and the watchdog flag, the servo's stop or park. |
-| F411 I2C closed loop, disarmed | `closed-loop` at `--i2c-hz 100000` on the `i2c_100khz` image, as the [Phase 8c follow-up](#closed-loop-disarmed-follow-up-phase-8c) asks of the S3, with the F411's console timing. |
+| F411 I2C closed loop, disarmed | `closed-loop` at `--i2c-hz 100000` on the `i2c_100khz` image, as the [Phase 8c follow-up](#closed-loop-disarmed-follow-up-phase-8c) asks of the S3, with the F411's console timing. The script sets the H723's `bus.i2c` `timeout_ms` to 20, because the full exchange takes about 14.4 ms; its `Timeouts` counter doesn't grow. |
 | Malformed peer reply at each F411 strap | As the row above, at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed part). |
 | Mid-reply cut on the shared bus | With the F411 and the S3 on one bus (`pair`), cut a read part-way with the fixture. The F411's `partial` grows, its next reply starts at its first byte, both nodes return to clean cyclic and the other node loses no cycles. |
+
+ROM recovery with a wired BOOT0 (aux_controller/D-48): on Phase 11's bench the
+user holds the F411's BOOT0 button and the main's `boot0` pin is unconnected.
+With the H723's `boot0` wired to the F411's BOOT0 (and a pull-down):
+
+| Check | Pass evidence |
+|---|---|
+| F411 recovery over SPI and over I2C | `aux_hil_bench.py --case recover` on each bus with nobody at the button. The F411 enters its ROM bootloader each time and starts its own firmware after the recovery; `boot0` is low at every other time, also while the main reboots. |
 
 ### M2b relocated bus backends
 
@@ -635,6 +643,28 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-24, `aux_controller` Phase 11 Part 2 (PR #355,
+`aux_controller-phase-11`, `1f028eda`) left the bench as follows
+(`C:\hil\bench.local.toml` restored; evidence in
+`C:\hil\state\aux-11-bench-20261223\`):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g1f028ed`, build `d58386c407cb34d7`, slot `1`, USB CDC
+  link, core v15, aux link v4), saved `1000/100 Hz` loops-only layout
+  (`control`, `sensor`), disarmed (`arm_state 0`, `active_errors 0`, `0`
+  overruns). Slot `0` holds a test build of the same I2C fix, made before its
+  commit.
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): running `boot_i2c` (`0.3.2`) + 400 kHz `i2c` app
+  (`0.3.2+gdb667d4`, build `a109262b2f390c0f`, `node_id=0x30`, `straps=0x0`,
+  `i2c_hz=400000`), SPI2 and I2C2 wires connected, `PB0`/`PB1` open.
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): untouched on its I2C
+  image (`0x28`), powered on USB beside the shared I2C bus.
+- H723 `PE15` is still wired to the S3 aux's `EN` (added for this phase);
+  `PD5` (`boot0`) is unconnected.
+- RP2350 Pico 2 (`4bda4c051b115dbb`, `COM11`): idle on Fixture Protocol v4.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): absent. See the
+  [hardware log](hardware-log.md).
 
 On 2026-12-23, issue #373's H723 pinless conformance and stack checks passed on
 COM10. The original H723 app `623ce819d21d19c8`, slot 1, and saved layout below
@@ -1775,3 +1805,44 @@ Part 2 of [Phase 10b1](aux_controller/phase-10b1.md) (PR #353) ran on 2026-12-22
   `boot_i2c` + `i2c` 400 kHz (`cbd288dc1598dace`, `0x30`, `bootloader=0.3.2`,
   `requested=1 installed=1`); S3 aux (`COM5`) on `0a962a92` `i2c` v4 (`0x28`);
   `C:\hil\bench.local.toml` restored.
+
+## Aux controller 11 (ROM recovery of an aux)
+
+Part 2 of [Phase 11](aux_controller/phase-11.md) (PR #355) ran on 2026-12-23 and
+2026-12-24 on `desk-1` with the H723 (`COM10`), the F411 (`COM13`, DFU `355A377A3534`)
+and the S3 aux (`COM5`, `0x28`); evidence in
+`C:\hil\state\aux-11-bench-20261223\` ([hardware log](hardware-log.md)). All
+steps B0-B4 **passed**:
+
+- **B0:** PASS. `PD5` (the H723's `boot0`, unconnected) read low before a
+  recovery, high while one was held and low after it was aborted.
+- **B1 SPI** (`db667d4c`): PASS. `30,068 B` in `12,751 ms` (`2,358 B/s`), then
+  an update of `77,284 B` in `5,979 ms`; the link cyclic again.
+- **B2 I2C 400 kHz** (`1f028eda`): PASS. `30,308 B` in `27,078 ms`
+  (`1,119 B/s`) with the S3 aux held in reset (`PE15` low) and cyclic again
+  afterwards, then an update of `76,656 B`.
+- **B3 failures** (both buses): PASS. BOOT0 not held ended in `rom` (detail 1);
+  a recovery cut off after the erase held ARM and `boot0` until the abort, and
+  a new one succeeded.
+- **B4 timing:** PASS. No loop overrun (max run `97 µs` SPI, `6,253 µs` I2C),
+  lowest free stack `1,872 B` (`main`).
+
+Found on the bench and fixed:
+
+- With a USB data cable, even to a charger, the F411's ROM often did not answer
+  on SPI. Recovery needs a cable without data wires
+  ([protocol](../docs/protocol/aux-update.md#recovery)).
+- The I2C recovery overran the 100 Hz loop when the S3 aux left reset (4 of 50
+  repeats): the H723's I2C unit was left BUSY and the next transfer timed out.
+  The STM32 I2C master now resets the unit when BUSY is set before a START
+  (80 repeats: 6 resets, no timeout or overrun).
+
+Still deferred: recovery with a wired BOOT0 (see the
+[Phase 12 fixture checks](#three-microcontroller-digital-fixture-phase-12)), and
+the checks of the changed I2C master (`1f028eda`, every H723 I2C bus) that
+Phase 11's wired harness ruled out or its cases didn't cover:
+
+| Check | When | Pass evidence |
+|---|---|---|
+| H723 bare-board checks: `aux_hil_bench.py --main h723 --case bare`, which includes the missing `imu.i2c` | Aux Phase 12, before its wiring (`PB8`/`PB9` unconnected) | SPI and I2C bare layouts pass: overload raises and clears, `LinkDown` alone blocks ARM, the missing `imu.i2c` ends in `InitFailed` with ARM refused, and every task keeps over 1 KiB of free stack. The layout is restored, disarmed. |
+| F411 I2C at 400 kHz: `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | Aux Phase 12 | Each case passes as in [Phase 9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus): the held lines raise and clear `BusFault`, and cyclic traffic resumes. Record `UnitResets` and `Timeouts` before and after. |

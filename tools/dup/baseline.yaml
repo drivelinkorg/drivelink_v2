@@ -720,6 +720,15 @@ groups:
     category: coincidental
     reason: "A list of accessors for the core's services."
   - kind: renamed
+    tokens: 51
+    places:
+      - {file: firmware/components/core/include/core/core.hpp, lines: [292, 304]}
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/update_driver.hpp, lines: [143, 153]}
+    keys:
+      - {key: "725f3bde75ab98d6", places: [0, 1]}
+    category: coincidental
+    reason: "Private member declarations of the core and of the aux update driver: unrelated state with the same types in the same order."
+  - kind: renamed
     tokens: 54
     places:
       - {file: firmware/components/core/include/core/link_settings.hpp, lines: [30, 36]}
@@ -1560,6 +1569,15 @@ groups:
       - {key: "f01e91997a30691c", places: [0, 1]}
     category: coincidental
     reason: "Each engine counter is folded into its own diagnostic with its own previously reported count."
+  - kind: exact
+    tokens: 64
+    places:
+      - {file: firmware/components/mod_aux_link/src/rom_driver.cpp, lines: [26, 34]}
+      - {file: firmware/components/mod_bus/src/sim/sim_stm32_rom.cpp, lines: [15, 23]}
+    keys:
+      - {key: "44259e614d6c2335", places: [0, 1]}
+    category: independent-implementation
+    reason: "The simulated STM32 ROM bootloader is what the ROM driver is tested against: it keeps its own command codes and checksum, so a wrong one in the driver fails."
   - kind: renamed
     tokens: 66
     places:
@@ -4039,6 +4057,15 @@ groups:
       - {key: "1657d6d1262d7c4a", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 55
+    places:
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [235, 239]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [275, 278]}
+    keys:
+      - {key: "c442c0c97bf02e28", places: [0, 1]}
+    category: test-arrange
+    reason: "Each bus's pins and fixture for its ROM test; the values differ and read better beside the checks that use them."
   - kind: renamed
     tokens: 50
     places:

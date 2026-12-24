@@ -3,7 +3,8 @@
 // which answers exchanges as a real one would: replies prepared before the
 // request arrives, SPI padding and zero filler, I2C concatenation, a missing
 // I2C address not acknowledged. The aux has the F411's bootloader over a flash
-// in RAM, so a firmware update runs its whole path (sim_aux_program.hpp).
+// in RAM, so a firmware update runs its whole path (sim_aux_program.hpp), and
+// its ROM bootloader, reached over the bus's BOOT0 and the node's NRST.
 
 #include "bus_sim.hpp"
 
@@ -238,6 +239,9 @@ struct SimNode {
     SimAuxProgram program;
     std::optional<ac::LinkSlave> slave; ///< empty while the aux is absent (the loop's)
     std::atomic<bool> present{false};   ///< `slave` is there, for simChannel()
+    bool powered = false;  ///< its present_mask bit, as last applied (the loop's)
+    bool nrst_low = false; ///< the node holds it in reset
+    bool in_rom = false;   ///< it runs its ROM bootloader
     uint16_t boots = 0;
     ExchangeStatus status = ExchangeStatus::Idle;
     std::array<uint8_t, kMaxExchangeBytes> rx{};
@@ -289,7 +293,7 @@ constexpr size_t kMaxSims = 8;
 std::array<BusSim *, kMaxSims> s_sims{};
 size_t s_sim_count = 0;
 
-class BusSim final : public core::Instance, public Bus {
+class BusSim final : public core::Instance, public Bus, public RomAccess {
 public:
     BusSim() = default;
     BusSim(const BusSim &) = delete;
@@ -336,11 +340,12 @@ public:
                 continue;
             }
             const bool want = (m_present_mask & (1U << i)) != 0U;
-            if (want && !node->slave) {
-                boot(*node, t.now_us, true);
-            } else if (!want && node->slave) {
-                node->present.store(false);
-                node->slave.reset();
+            if (want != node->powered) {
+                node->powered = want;
+                stop(*node);
+                if (want && !node->nrst_low) {
+                    boot(*node, t.now_us, true);
+                }
             }
             if (node->slave) {
                 node->serviceTimers(auxTime(t.now_us));
@@ -353,6 +358,59 @@ public:
     }
 
     void *queryInterface(uint32_t id) override { return id == kBusInterface ? static_cast<Bus *>(this) : nullptr; }
+
+    // ---- Recovery: BOOT0 and every aux's ROM bootloader ----
+
+    RomAccess *romAccess() override { return this; }
+    bool boot0Wired() const override { return true; }
+    const RomChip *simulatedChip() const override { return &kSimRomChip; }
+    size_t romBlockBytes() const override { return 256; }
+
+    core_os::Err setBoot0(bool high) override
+    {
+        m_boot0 = high;
+        return core_os::kOk;
+    }
+
+    void resetLine(uint8_t node_id, bool held) override
+    {
+        SimNode *node = this->node(node_id);
+        if (node == nullptr || node->nrst_low == held) {
+            return;
+        }
+        node->nrst_low = held;
+        stop(*node);
+        if (!held && node->powered) {
+            boot(*node, core_os::nowUs(), true);
+        }
+    }
+
+    bool startRom(std::span<const uint8_t> tx, size_t rx_len) override
+    {
+        SimNode *node = this->node(claimant());
+        const bool spi = framing() == Framing::Spi;
+        if (!claimed() || node == nullptr || tx.size() > kMaxExchangeBytes || rx_len > kMaxExchangeBytes ||
+            (spi ? tx.empty() || tx.size() != rx_len : tx.empty() == (rx_len == 0U))) {
+            return false;
+        }
+        ++m_exchanges;
+        const std::span rx = std::span(node->rx).first(rx_len);
+        std::fill(rx.begin(), rx.end(), uint8_t{0});
+        bool done = spi; // SPI clocks zeros when nobody is there
+        if (node->in_rom) {
+            SimStm32Rom &rom = node->program.rom();
+            if (spi) {
+                std::transform(tx.begin(), tx.end(), rx.begin(), [&rom](uint8_t b) { return rom.clock(b); });
+            } else {
+                done = tx.empty() ? rom.read(rx) : rom.write(tx);
+            }
+        }
+        node->rx_len = done ? rx_len : 0U;
+        node->status = done ? ExchangeStatus::Done : ExchangeStatus::Failed;
+        return true;
+    }
+
+    Exchange pollRom() override { return poll(claimant()); }
 
     // ---- Bus ----
 
@@ -380,6 +438,7 @@ public:
             return false;
         }
         if ((m_present_mask & (1U << index)) != 0U) {
+            node->powered = true;
             boot(*node, core_os::nowUs(), true);
         }
         const std::lock_guard<std::mutex> lock(s_sims_mutex);
@@ -491,8 +550,29 @@ private:
         return node_id - first;
     }
 
+    /// Off, or held in reset: nothing answers.
+    static void stop(SimNode &node)
+    {
+        node.present.store(false);
+        node.slave.reset();
+        node.hal.reset();
+        node.in_rom = false;
+    }
+
+    /// Out of a reset (`power`: a power-up or NRST), into the ROM bootloader
+    /// when BOOT0 is high. Without a bootloader nothing starts.
     void boot(SimNode &node, int64_t now_us, bool power)
     {
+        if (m_boot0) {
+            stop(node);
+            node.program.bootRom(framing() == Framing::Spi);
+            node.in_rom = true;
+            return;
+        }
+        if (!node.program.hasBootloader()) {
+            stop(node);
+            return;
+        }
         // A fresh aux: a new session id on every boot, outputs off.
         ++node.boots;
         node.program.boot(power, auxTime(now_us));
@@ -522,6 +602,7 @@ private:
     uint32_t m_exchanges = 0;
     uint32_t m_dropped = 0;
     uint32_t m_loss_acc = 0;
+    bool m_boot0 = false;
     std::array<std::unique_ptr<SimNode>, kMaxNodes> m_nodes{};
 };
 

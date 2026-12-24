@@ -25,6 +25,7 @@
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "mod_aux_link/module.hpp"
+#include "native_reset_line.hpp"
 #include "mod_mock/modules.hpp"
 #include "real_clock.hpp"
 
@@ -45,7 +46,7 @@ using Error = AuxUpdateJob::Error;
 /// An instance (of bus.sim's type, which has few items) that hands the job to the test.
 struct TestNode final : core::Instance, core::AuxUpdateNode {
     static inline TestNode *last = nullptr;
-    static inline bool fits = true;
+    static inline core::AuxUpdateFit fit = core::AuxUpdateFit::Ok;
     core::AuxUpdateJob *job = nullptr;
 
     TestNode() { last = this; }
@@ -60,7 +61,7 @@ struct TestNode final : core::Instance, core::AuxUpdateNode {
     {
         return id == core::kAuxUpdateInterface ? static_cast<core::AuxUpdateNode *>(this) : nullptr;
     }
-    bool auxImageFits(const au::Target &) const override { return fits; }
+    core::AuxUpdateFit auxUpdateFit(AuxUpdateJob::Kind, const au::Begin &) const override { return fit; }
     void startAuxUpdate(core::AuxUpdateJob &j) override { job = &j; }
 
 private:
@@ -119,23 +120,28 @@ struct Fixture {
     core::Core c{core::CoreConfig{}};
     std::unique_ptr<core::CommandService> service;
     std::vector<uint8_t> body; ///< of the last reply
+    int64_t tick_us = 0;       ///< how far each tick moves the clock, besides the time it takes
+
+    using Layout = std::vector<core::persist::StoredInstance>;
 
     explicit Fixture(bool sim, bool node = true)
+        : Fixture(sim, sim    ? Layout{entry(bs::kTypeId, 0, 0, "bus", {}),
+                                       entry(la::kTypeId, 0, 0, "aux0", {{la::kBus, defs::wiringRef(bs::kTypeId, 0)}})}
+                       : node ? Layout{entry(bs::kTypeId, 0, 0, "node", {})}
+                              : Layout{})
+    {
+    }
+
+    Fixture(bool sim, const Layout &more)
     {
         TestNode::last = nullptr;
-        TestNode::fits = true;
-        std::vector<core::persist::StoredInstance> layout{
+        TestNode::fit = core::AuxUpdateFit::Ok;
+        Layout layout{
             entry(defs::kLoopTypeId, 0, core::kNoLoop, "loop0", {{lp::kRateHz, 100}}),
             entry(defs::kLoopTypeId, 1, core::kNoLoop, "loop1", {{lp::kRateHz, 100}, {lp::kRealtime, 1}}),
             entry(defs::actuator_mock::kTypeId, 0, 1, "motor", {}),
         };
-        if (sim) {
-            layout.push_back(entry(bs::kTypeId, 0, 0, "bus", {}));
-            layout.push_back(entry(la::kTypeId, 0, 0, "aux0", {{la::kBus, defs::wiringRef(bs::kTypeId, 0)}}));
-        }
-        if (!sim && node) {
-            layout.push_back(entry(bs::kTypeId, 0, 0, "node", {}));
-        }
+        layout.insert(layout.end(), more.begin(), more.end());
         const std::array<const core::ModuleType *, 6> types{
             sim ? &mod_bus::sim::kBusSimType : &kTestNodeType, &mod_aux_link::kAuxLinkType,
             mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3]};
@@ -145,6 +151,7 @@ struct Fixture {
 
     void tick()
     {
+        core_os::native::skipTime(tick_us);
         c.loop(0).runTick(1);
         c.loop(1).runTick(1);
     }
@@ -172,12 +179,12 @@ struct Fixture {
         st.detail = static_cast<Detail>(reply[5]);
         return st;
     }
-    core::Status begin(const au::Begin &b)
+    core::Status begin(const au::Begin &b, defs::AuxUpdateOp op = defs::AuxUpdateOp::Begin)
     {
         std::vector<uint8_t> payload(au::kBeginBytes);
         p::wire::Writer w(payload.data(), payload.size());
         REQUIRE(au::writeBegin(w, b));
-        return request(defs::AuxUpdateOp::Begin, payload);
+        return request(op, payload);
     }
     core::Status write(uint32_t offset, std::span<const uint8_t> bytes, au::WriteAck *ack = nullptr)
     {
@@ -203,9 +210,10 @@ struct Fixture {
     }
 
     /// As the host does it, to the end.
-    au::Status update(const std::vector<uint8_t> &image, uint32_t stop_at = UINT32_MAX)
+    au::Status update(const std::vector<uint8_t> &image, uint32_t stop_at = UINT32_MAX,
+                      defs::AuxUpdateOp op = defs::AuxUpdateOp::Begin)
     {
-        REQUIRE(begin(beginOf(image)).ok());
+        REQUIRE(begin(beginOf(image), op).ok());
         au::Status s;
         REQUIRE(tickUntil([&] { s = status(); return s.state == State::Receiving || !au::isActive(s.state); }));
         bool finished = false;
@@ -229,16 +237,45 @@ struct Fixture {
         return s;
     }
 
-    uint32_t signal(uint16_t id) const
+    uint32_t signal(uint16_t id, uint8_t instance = 0) const
     {
-        const auto *r = c.findRecord(la::kTypeId, 0);
+        const auto *r = c.findRecord(la::kTypeId, instance);
         const auto i = r->itemIndex(id);
         return core::loadValue(r->desc->items[i].type, r->bindings[i].ptr);
     }
-    bool cyclic()
+    bool is(mod_aux_link::LinkState state, uint8_t instance = 0) const
     {
-        return tickUntil([&] { return signal(la::kState) == static_cast<uint32_t>(mod_aux_link::LinkState::Cyclic); });
+        return signal(la::kState, instance) == static_cast<uint32_t>(state);
     }
+    bool cyclic(uint8_t instance = 0)
+    {
+        return tickUntil([&] { return is(mod_aux_link::LinkState::Cyclic, instance); });
+    }
+};
+
+constexpr auto kRecover = defs::AuxUpdateOp::Recover;
+constexpr uint8_t kNrst0 = 1;
+constexpr uint8_t kNrst1 = 2;
+
+/// Two auxes on one bus.sim, with their NRST lines.
+struct RecoveryFixture : Fixture {
+    explicit RecoveryFixture(bool i2c = false, uint8_t nrst0 = kNrst0, uint8_t nrst1 = kNrst1)
+        : Fixture(true, Layout{entry(bs::kTypeId, 0, 0, "bus", {{bs::kTransport, i2c ? 2U : 1U}}),
+                               node(0, i2c ? 8 : 0, nrst0), node(1, i2c ? 9 : 1, nrst1)}),
+          boot_name(i2c ? "sim_boot_i2c" : "sim_boot_spi"), board(i2c ? 0xF011 : 0xF010)
+    {
+        tick_us = 10'000;
+    }
+
+    static core::persist::StoredInstance node(uint8_t instance, uint8_t id, uint8_t nrst)
+    {
+        return entry(la::kTypeId, instance, 0, instance == 0 ? "aux0" : "aux1",
+                     {{la::kBus, defs::wiringRef(bs::kTypeId, 0)}, {la::kNodeId, id}, {la::kNrst, nrst}});
+    }
+    std::vector<uint8_t> bootImage(uint32_t size = 3000) const { return simImage(size, "0.7.1", boot_name, board); }
+
+    const char *boot_name;
+    uint16_t board;
 };
 
 } // namespace
@@ -255,11 +292,14 @@ TEST_CASE("AuxUpdate: BEGIN's refusals")
     CHECK(f.begin(b).detail == Detail::UnknownRef);
     b.node = {defs::actuator_mock::kTypeId, 0};
     CHECK(f.begin(b).detail == Detail::Unsupported);
-    TestNode::fits = false;
+    TestNode::fit = core::AuxUpdateFit::Image;
     CHECK(f.begin(good).detail == Detail::AuxUpdateImage);
-    TestNode::fits = true;
+    TestNode::fit = core::AuxUpdateFit::Wiring;
+    CHECK(f.begin(good, kRecover).detail == Detail::AuxRecoveryWiring);
+    TestNode::fit = core::AuxUpdateFit::Ok;
     CHECK(f.request(defs::AuxUpdateOp::Begin, std::vector<uint8_t>(au::kBeginBytes - 1U, 1)).detail == Detail::BadValue);
-    CHECK(f.request(static_cast<defs::AuxUpdateOp>(6)).detail == Detail::Unsupported);
+    CHECK(f.request(kRecover, std::vector<uint8_t>(au::kBeginBytes + 1U, 1)).detail == Detail::BadValue);
+    CHECK(f.request(static_cast<defs::AuxUpdateOp>(7)).detail == Detail::Unsupported);
     CHECK(f.request(defs::AuxUpdateOp::Finish, {0}).detail == Detail::BadValue);
     CHECK(f.request(defs::AuxUpdateOp::Status, {}, p::core_wire::kResponseHeader + au::kStatusBytes - 1U).detail ==
           Detail::BufferTooSmall);
@@ -269,6 +309,7 @@ TEST_CASE("AuxUpdate: BEGIN's refusals")
     // Armed: only STATUS.
     REQUIRE(f.c.arm().ok());
     CHECK(f.begin(good).detail == Detail::LockedWhileArmed);
+    CHECK(f.begin(good, kRecover).detail == Detail::LockedWhileArmed);
     CHECK(f.write(0, std::span(image).first(4)).detail == Detail::LockedWhileArmed);
     CHECK(f.request(defs::AuxUpdateOp::Finish).detail == Detail::LockedWhileArmed);
     CHECK(f.request(defs::AuxUpdateOp::Abort).detail == Detail::LockedWhileArmed);
@@ -284,6 +325,7 @@ TEST_CASE("AuxUpdate: BEGIN's refusals")
     CHECK(f.c.arm().detail == Detail::AuxUpdateActive);
     CHECK(f.c.blocksArm());
     CHECK(f.begin(good).ok());
+    CHECK(f.begin(good, kRecover).detail == Detail::AuxUpdateActive); // the same image, another job
     b = good;
     b.sha256[0] ^= 1U;
     CHECK(f.begin(b).detail == Detail::AuxUpdateActive);
@@ -513,4 +555,94 @@ TEST_CASE("AuxUpdate: bus.sim's aux refuses another board's image; an interrupte
     CHECK(f.status().next_offset >= 8000U);
     REQUIRE(f.update(image).state == State::Done);
     REQUIRE(f.cyclic());
+}
+
+TEST_CASE("AuxUpdate: RECOVER writes an aux's bootloader through its ROM while the others are held in reset")
+{
+    using enum mod_aux_link::LinkState;
+    using Line = mod_aux_link::native::ResetLineState;
+    using mod_aux_link::native::resetLine;
+    bool i2c = false;
+    SUBCASE("SPI") {}
+    SUBCASE("I2C") { i2c = true; }
+    RecoveryFixture f(i2c);
+    REQUIRE(f.cyclic(0));
+    REQUIRE(f.cyclic(1));
+    const auto image = f.bootImage();
+
+    // Stopped after the erase, the aux has no bootloader: nothing answers.
+    auto s = f.update(image, 1024, kRecover);
+    REQUIRE(s.state == State::Receiving);
+    CHECK(s.kind == defs::AuxUpdateKind::Recovery);
+    CHECK(s.erase_done == 2U);
+    CHECK(f.is(Updating, 0));
+    CHECK(f.is(HeldInReset, 1));
+    CHECK(resetLine(kNrst0) == Line::Released);
+    CHECK(resetLine(kNrst1) == Line::Held);
+    CHECK(f.c.arm().detail == Detail::AuxUpdateActive);
+    REQUIRE(f.request(defs::AuxUpdateOp::Abort).ok());
+    REQUIRE(f.tickUntil([&] { return !f.c.auxUpdate().active(); }));
+    CHECK(f.status().state == State::Idle);
+    REQUIRE(f.cyclic(1)); // the other one is back at once
+    CHECK(resetLine(kNrst1) == Line::Released);
+    for (int i = 0; i < 300; ++i) {
+        f.tick();
+    }
+    CHECK(f.is(Down, 0));
+    // An update can't reach it.
+    s = f.update(simImage(3000, "0.7.1", i2c ? "sim_i2c" : "sim_spi", f.board));
+    CHECK(s.error == Error::Unreachable);
+
+    // Recovered, its app runs again: it was never touched.
+    s = f.update(image, UINT32_MAX, kRecover);
+    CAPTURE(static_cast<int>(s.error));
+    CAPTURE(s.error_detail);
+    REQUIRE(s.state == State::Done);
+    CHECK(s.kind == defs::AuxUpdateKind::Recovery);
+    CHECK(s.programmed == image.size());
+    REQUIRE(f.cyclic(0));
+    REQUIRE(f.cyclic(1));
+    CHECK(resetLine(kNrst0) == Line::Released);
+    CHECK(f.signal(la::kResetCount, 1) == 0U); // its resets were the node's own
+    f.tick();
+    CHECK(f.c.arm().ok());
+}
+
+TEST_CASE("AuxUpdate: RECOVER's image and wiring refusals")
+{
+    {
+        RecoveryFixture f;
+        REQUIRE(f.cyclic());
+        CHECK(f.begin(beginOf(simImage(3000)), kRecover).detail == Detail::AuxUpdateImage); // an app
+        CHECK(f.begin(beginOf(f.bootImage())).detail == Detail::AuxUpdateImage);            // BEGIN takes no bootloader
+        CHECK(f.begin(beginOf(simImage(3000, "0.7.1", "sim_boot_i2c")), kRecover).detail == Detail::AuxUpdateImage);
+        CHECK(f.begin(beginOf(f.bootImage(4097)), kRecover).detail == Detail::AuxUpdateImage); // larger than its sectors
+        auto b = beginOf(f.bootImage());
+        b.target.mcu_kind = 9; // no known ROM
+        CHECK(f.begin(b, kRecover).detail == Detail::AuxUpdateImage);
+        CHECK_FALSE(f.c.auxUpdate().active());
+        CHECK(f.begin(beginOf(f.bootImage(4096)), kRecover).ok());
+    }
+    {
+        RecoveryFixture f(false, defs::kNoGpio);
+        CHECK(f.begin(beginOf(f.bootImage()), kRecover).detail == Detail::AuxRecoveryWiring);
+    }
+    {
+        // The other aux would start its ROM bootloader too, should it reset.
+        RecoveryFixture f(false, kNrst0, defs::kNoGpio);
+        CHECK(f.begin(beginOf(f.bootImage()), kRecover).detail == Detail::AuxRecoveryWiring);
+        CHECK(f.begin(beginOf(simImage(3000))).ok());
+    }
+}
+
+TEST_CASE("AuxUpdate: RECOVER ends in Board when the recovered aux is another board's")
+{
+    RecoveryFixture f;
+    REQUIRE(f.cyclic());
+    auto image = simImage(3000, "0.7.1", "sim_boot_spi", 0xF0FF);
+    const auto s = f.update(image, UINT32_MAX, kRecover);
+    CHECK(s.state == State::Error);
+    CHECK(s.error == Error::Board);
+    REQUIRE(f.cyclic(0));
+    REQUIRE(f.cyclic(1));
 }

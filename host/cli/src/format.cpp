@@ -270,7 +270,8 @@ Json toJson(const OtaStatus &v)
 }
 Json toJson(const AuxUpdateStatus &v)
 {
-    Json out{{"state", auxUpdateStateName(v.state)},
+    Json out{{"kind", auxUpdateKindName(v.kind)},
+             {"state", auxUpdateStateName(v.state)},
              {"error", auxUpdateErrorName(v.error)},
              {"error_detail", v.error_detail},
              {"node", {{"type", v.node.type}, {"instance", v.node.instance}}},

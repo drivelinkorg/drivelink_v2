@@ -172,6 +172,12 @@ int32_t Master::transfer(uint8_t address, uint32_t timingr, std::span<const uint
     m_result = kOk;
     m_task = os::currentTask();
     os::clearNotify();
+    // A glitch on the lines can look like a START with no STOP after it, which leaves BUSY set: the next START
+    // would wait out the timeout. This is the bus's only master, so BUSY between transfers is stale.
+    if ((i2c.ISR & kIsrBusy) != 0U) {
+        cyclePe(i2c);
+        ++m_unit_resets;
+    }
     i2c.ICR = kIcrAll;
     {
         const IrqMask mask;
@@ -187,10 +193,11 @@ int32_t Master::transfer(uint8_t address, uint32_t timingr, std::span<const uint
         }
     }
 
-    // Two waits at most: a notification that arrives with the transfer still
-    // pending cannot come from this driver, but do not trust a single one.
+    // A wait that times out ends the transfer. A notification that arrives
+    // with the transfer still pending cannot come from this driver, but do not
+    // trust a single one: wait once more, and only once, to stay bounded.
     for (int attempt = 0; attempt < 2 && m_pending; ++attempt) {
-        (void)os::waitNotify(timeout_ms);
+        if (!os::waitNotify(timeout_ms)) { break; }
     }
     bool timed_out = false;
     {

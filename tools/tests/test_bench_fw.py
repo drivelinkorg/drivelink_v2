@@ -1300,6 +1300,23 @@ class F411BenchTest(unittest.TestCase):
                 self.assertIn(message, output)
                 self.assertNotIn('flash', [step.title for step in self.calls])
 
+    def test_erase_bootloader_erases_its_sectors_and_writes_nothing(self):
+        self.write_inventory()
+        serial = bench_fw.stm32_dfu_serial(self.F411_UID)
+        code, output = self.run_f411('--erase-bootloader')
+        self.assertEqual(code, 0, output)
+        self.assertEqual([step.argv for step in self.calls],
+                         [[str(self.prog), '-c', 'port=USB2', f'sn={serial}', '-e', '[0', '1]']])
+        self.assertEqual(len(self.connects), 1)  # the chip is still checked first
+        self.assertIn('record and app are untouched', output)
+        self.calls.clear()
+        code, output = self.run_f411('--erase-bootloader', device_id='0x0483')
+        self.assertEqual((code, self.calls), (1, []), output)
+        code, output = self.run_f411('--erase-bootloader', '--dry-run')
+        self.assertEqual((code, self.calls), (0, []), output)
+        self.assertIn('-e [0 1]', output)
+        self.assertNotIn('cmake', output)
+
     def test_f411_dry_run_shows_the_commands_and_runs_nothing(self):
         self.write_inventory()
         serial = bench_fw.stm32_dfu_serial(self.F411_UID)

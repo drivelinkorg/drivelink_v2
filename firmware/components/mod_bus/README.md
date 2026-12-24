@@ -16,6 +16,7 @@ Diagnostic codes are in [diag codes](../../../docs/protocol/diag-codes.md).
 | Files | Responsibility |
 |---|---|
 | [`bus.hpp`](include/mod_bus/bus.hpp) | [The bus API](#the-bus-api) of aux link nodes |
+| [`rom_access.hpp`](include/mod_bus/rom_access.hpp) | [ROM access](#rom-access), for recovering an aux's bootloader |
 | [`i2c_registers.hpp`](include/mod_bus/i2c_registers.hpp), [`i2c_register_client.hpp`](include/mod_bus/i2c_register_client.hpp) | [I²C register devices](#i²c-register-devices) |
 | `src/bus_spi.cpp`, `src/bus_i2c.cpp` | [The hardware buses](#hardware-buses), over the [master interfaces](../bus_master/README.md) |
 | [`src/sim/`](src/sim/bus_sim.cpp) | [`bus.sim`](#bussim) |
@@ -56,6 +57,26 @@ Rules: `start` and `poll` follow the loop's rules. On a real-time loop neither
 blocks nor allocates (SPI queues and fetches with zero timeout); a bus on a
 non-real-time loop may block in `start` for a bounded time (I2C), so the result
 is ready at the next `poll`.
+
+## ROM access
+
+`Bus::romAccess()` hands out `RomAccess`, over which `link.aux` recovers an
+aux through its STM32 ROM bootloader (aux_controller/D-44). One node claims the
+bus; it runs in the bus's loop like the exchanges.
+
+- **`join(node, resettable)`** at a node's start. `ready(node)` is true when
+  every node that joined can hold its aux in reset (aux_controller/D-47). An aux
+  no node names is not known here, and must not be on a bus with `boot0`.
+- **`claim(node)` / `release()`.** The other nodes see `claimedByOther()`, hold
+  their auxes in reset, stop exchanging and confirm with `held()`. The claimant
+  raises BOOT0 once `othersHeld()`. `release()` lowers it.
+- **`startRom()` / `pollRom()`** run one transfer in the ROM's framing: on SPI
+  full duplex at up to 400 kHz on the node's chip select (the ROM needs 15 µs
+  between bytes; 312.5 kHz on the H723), on I2C one write or read at 0x39 at the
+  bus's clock. SPI needs `spi_mode` 0.
+- An I2C ROM transfer blocks its loop for up to 6 ms (`romBlockBytes()`: 256
+  bytes at 400 kHz, 64 below), and a ROM that doesn't acknowledge starts no
+  [recovery](#i2c-recovery) of the bus. Sensors on the bus keep running.
 
 ## I²C register devices
 
@@ -105,7 +126,7 @@ sequence and the transfers over a scripted `I2cRegisters`.
 Both bus modules use the [shared master interfaces](../bus_master/README.md)
 with the [ESP-IDF backend](../../platforms/esp_idf/bus_master_idf/README.md) or
 the [STM32 backend](../../platforms/stm32/bus_master/README.md). Both hold their
-optional BOOT0 low during operation.
+optional BOOT0 low but during a [ROM recovery](#rom-access).
 
 ### Loop budget
 
@@ -119,7 +140,9 @@ optional BOOT0 low during operation.
   measured and reserved transfer times against the pre-end runtime in its own
   budget check. Excess time, such as clock stretching, still reduces the time
   left for that bus.
-- Startup and paused-action transfers are outside this check.
+- Startup and paused-action transfers are outside this check, and so is a
+  [ROM recovery](#rom-access): the condition stays as it was while a node has
+  claimed the bus.
 
 ### SPI
 
@@ -169,8 +192,9 @@ least 250 ms and three loop periods.
 
 ESP-IDF can group NACK, timeout and arbitration loss in an aborted transfer
 status. On the H723, `BusErrors` counts cleared BERR flags and `UnitResets`
-counts peripheral resets after an I2C timeout or arbitration loss. These
-counters and `DmaErrors` are available through `diag-entries`.
+counts peripheral resets after an I2C timeout or arbitration loss, and those
+that clear a BUSY left set before a transfer. These counters and `DmaErrors` are
+available through `diag-entries`.
 
 ## bus.sim
 
@@ -192,6 +216,12 @@ register it: adding one on a device fails with `NoFactory`.
   firmware's version, `sim_spi` on board 0xF010 or `sim_i2c` on 0xF011. Its
   VERSION is the installed image's. `present_mask` is its power: an update cut
   by it leaves the aux in its bootloader.
+- **Its ROM bootloader.** BOOT0 is always wired. A node's NRST (`nrst`, any pin)
+  resets its aux, and with BOOT0 high the aux runs a simulated F411 ROM
+  bootloader (`src/sim/sim_stm32_rom.cpp`: Get ID, Read, Write and Erase Memory
+  in ST's SPI and I2C framing) over its bootloader's two sectors of 2 KB. Its bootloader
+  images are `sim_boot_spi` and `sim_boot_i2c`. They are never executed: with
+  the sectors erased the aux doesn't start, with anything in them it does.
 - **Replies.** Like a real aux, it answers with the reply it prepared before
   the request: SPI clocks zeros past it, I2C reads 0xFF filler. A missing aux
   clocks zeros on SPI and does not acknowledge its I2C address (`Failed`).

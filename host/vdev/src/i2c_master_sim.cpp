@@ -175,13 +175,15 @@ const int64_t kI2cCallToRequestUs = 33;
 
 Boot0::~Boot0() { reset(); }
 
-core_os::Err Boot0::holdLow(uint8_t pin)
+core_os::Err Boot0::open(uint8_t pin)
 {
     if (pin == drivelink::protocol::defs::kNoGpio) { return core_os::kOk; }
     if (!validOutputPin(pin)) { return kInvalidArg; }
     m_pin = pin; // simulated: nothing to drive
     return core_os::kOk;
 }
+
+core_os::Err Boot0::set(bool) { return core_os::kOk; }
 
 void Boot0::reset() { m_pin = -1; }
 

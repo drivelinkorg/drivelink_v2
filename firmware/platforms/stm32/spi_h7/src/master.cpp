@@ -263,7 +263,7 @@ uint8_t *Master::txBuffer(size_t index) noexcept
     return m_slots[index].tx;
 }
 
-bool Master::queue(size_t index, size_t len, int32_t &error) noexcept
+bool Master::queue(size_t index, size_t len, int32_t &error, uint32_t max_hz) noexcept
 {
     error = kOk;
     if (!isOpen() || index >= kMaxSlots) {
@@ -275,8 +275,18 @@ bool Master::queue(size_t index, size_t len, int32_t &error) noexcept
         error = kErrInvalidArg;
         return false;
     }
+    Divider divider{true, m_mbr, m_hz};
+    if (max_hz != 0U && max_hz < m_hz) {
+        divider = spiDivider(clockHz(*m_info), max_hz);
+        if (!divider.valid) {
+            error = kErrInvalidArg;
+            return false;
+        }
+    }
     const IrqMask mask;
     if (slot.state == State::Queued || slot.state == State::Active) { return false; }
+    slot.mbr = divider.mbr;
+    slot.hz = divider.hz;
     slot.len = len;
     slot.state = State::Queued;
     m_fifo[(m_fifo_head + m_fifo_count) % kMaxSlots] = static_cast<uint8_t>(index);
@@ -355,7 +365,7 @@ void Master::startSlot(size_t index) noexcept
 
     // SPE is 0 here (ES0491 §2.21.1: the unit is off between transfers).
     spi.IFCR = kIfcrAll;
-    spi.CFG1 = kCfg1Base | (static_cast<uint32_t>(m_mbr) << kCfg1MbrPos);
+    spi.CFG1 = kCfg1Base | (static_cast<uint32_t>(slot.mbr) << kCfg1MbrPos);
     uint32_t cfg2 = kCfg2Base;
     if ((slot.mode & 2U) != 0U) { cfg2 |= kCfg2Cpol; }
     if ((slot.mode & 1U) != 0U) { cfg2 |= kCfg2Cpha; }
@@ -384,7 +394,7 @@ void Master::startSlot(size_t index) noexcept
 
     csWrite(slot.cs_pin, false);
     slot.start_us = os::nowUs();
-    os::waitSckPeriod(m_hz); // chip-select setup before the first edge
+    os::waitSckPeriod(slot.hz); // chip-select setup before the first edge
     spi.CR1 = kCr1Ssi | kCr1Spe;
     spi.CR1 = kCr1Ssi | kCr1Spe | kCr1Cstart;
 }
@@ -428,7 +438,7 @@ void Master::onSpi() noexcept
     auto &rx = streamOf(m_info->rx);
     bool drained = false;
     for (int i = 0; i < kRxDrainReads && !drained; ++i) { drained = rx.NDTR == 0U; }
-    os::waitSckPeriod(m_hz); // at least one SCK after EOT (ES0491 §2.21.5)
+    os::waitSckPeriod(m_slots[m_active].hz); // at least one SCK after EOT (ES0491 §2.21.5)
     if (!drained) { ++m_dma_errors; }
     endActive(drained ? kOk : kErrIo);
 }

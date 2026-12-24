@@ -89,6 +89,10 @@ valid record. The next boot then holds (`Interrupted`, or `NoRecord` when the
 record sector's erase was cut), and a new UPDATE_BEGIN starts over. The image
 check at every boot means a record never starts an image it doesn't match.
 
+The bootloader never writes its own sectors. A lost one comes back through the
+ROM bootloader ([Recovery](../../docs/protocol/aux-update.md#recovery)), which
+leaves the record and the app alone.
+
 ## Tests
 
 In [`../test/native/`](../test/native/) (the `aux-native` check):

@@ -966,13 +966,15 @@ reserved device name on Windows, and Git for Windows refuses such paths.
   on X's bus in reset through its NRST (outputs high-Z, so safe; those nodes
   show `LinkDown`), raise the bus's BOOT0, pulse X's NRST, run the ROM
   protocol, lower BOOT0, pulse X's NRST again so it boots its own firmware,
-  release everyone. Only X is ever in ROM mode, so the
-  ROM bootloader's fixed I2C address can't clash. The ROM bootloader can't be
+  release everyone. It writes the aux bootloader only; the app follows with the
+  normal update (D-45). It is refused when the bus has no `boot0`, or X or
+  another aux on the bus no `nrst`. Only X is ever in ROM mode, so the
+  ROM bootloader's fixed I2C address can't clash. The aux's USB data connection
+  must be unplugged, or the ROM picks USB. The ROM bootloader can't be
   bricked, and readout protection level 2 would disable it: the aux must never
   set RDP 2.
 - **Board constraint from ROM recovery:** the link must sit on pins the ROM
-  bootloader serves for that bus (for example SPI2 PB12–15; the I2C pins from
-  AN2606, to verify).
+  bootloader serves for that bus (F411: SPI2 PB12–PB15, I2C2 PB10/PB3).
 - On a version mismatch the node blocks ARM (`VersionMismatch`) until the aux
   is updated.
 - The ESP32-S3 aux used for bring-up is flashed by hand over its USB.

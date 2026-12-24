@@ -22,7 +22,7 @@ inline constexpr uint16_t kUnit = 0x0001;
 inline constexpr uint16_t kSda = 0x0002;
 /// param scl
 inline constexpr uint16_t kScl = 0x0003;
-/// param boot0: Optional shared BOOT0 output, held low.
+/// param boot0: The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.
 inline constexpr uint16_t kBoot0 = 0x0004;
 /// param clock_hz
 inline constexpr uint16_t kClockHz = 0x0005;
@@ -105,7 +105,7 @@ inline constexpr std::array<ItemDesc, 6> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "boot0",
         .unit = "",
-        .description = "Optional shared BOOT0 output, held low.",
+        .description = "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,

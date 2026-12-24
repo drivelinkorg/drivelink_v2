@@ -10,11 +10,15 @@ INCLUDE stm32f411_memory.ld
 SECTIONS
 {
   /* What runs from flash: the reset vectors and the copy loop
-     (src/boot_startup.s). */
+     (src/boot_startup.s). The descriptor behind them says what the image is
+     for, for the host and a recovery (aux_controller/D-49); nothing here
+     reads it. */
   .boot_flash :
   {
     KEEP(*(.boot_vectors))
     KEEP(*(.boot_entry))
+    . = ALIGN(4);
+    KEEP(*(.app_descriptor))
     . = ALIGN(4);
   } >FLASH_BOOT
 

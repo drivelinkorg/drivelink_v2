@@ -36,6 +36,7 @@ inline constexpr uint32_t kIsrTcr = 1U << 7;
 inline constexpr uint32_t kIsrBerr = 1U << 8;
 inline constexpr uint32_t kIsrArlo = 1U << 9;
 inline constexpr uint32_t kIsrOvr = 1U << 10;
+inline constexpr uint32_t kIsrBusy = 1U << 15;
 
 /// ICR clear bits sit at the ISR flag positions.
 inline constexpr uint32_t kIcrNackcf = kIsrNackf;

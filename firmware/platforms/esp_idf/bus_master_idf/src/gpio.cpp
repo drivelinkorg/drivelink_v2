@@ -20,7 +20,7 @@ void Boot0::reset()
     }
 }
 
-core_os::Err Boot0::holdLow(uint8_t pin)
+core_os::Err Boot0::open(uint8_t pin)
 {
     if (pin == drivelink::protocol::defs::kNoGpio) {
         return ESP_OK;
@@ -43,6 +43,11 @@ core_os::Err Boot0::holdLow(uint8_t pin)
         err = gpio_config(&config);
     }
     return err;
+}
+
+core_os::Err Boot0::set(bool high)
+{
+    return m_pin == GPIO_NUM_NC ? ESP_OK : gpio_set_level(static_cast<gpio_num_t>(m_pin), high ? 1U : 0U);
 }
 
 } // namespace bus_master

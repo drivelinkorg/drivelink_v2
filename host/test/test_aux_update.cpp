@@ -22,18 +22,19 @@ namespace p = drivelink::protocol;
 namespace au = p::aux_update;
 using Op = p::defs::AuxUpdateOp;
 using State = p::defs::AuxUpdateState;
+using Kind = p::defs::AuxUpdateKind;
 using Socket = asio::ip::tcp::socket;
 
 constexpr uint8_t kFamily = 10;
 constexpr au::NodeRef kNode{0x48, 0};
 
-Bytes auxImage(size_t size = 3000, const char *version = "1.2.3")
+Bytes auxImage(size_t size = 3000, const char *version = "1.2.3", const char *name = "f411_spi")
 {
     Bytes image(size);
     for (size_t i = 0; i < size; ++i) {
         image[i] = static_cast<uint8_t>(i * 7U);
     }
-    auto d = p::appDescriptorPlaceholder({2, 0x0301, 0, version, "f411_spi"});
+    auto d = p::appDescriptorPlaceholder({2, 0x0301, 0, version, name});
     std::fill(d.begin() + 48, d.begin() + 88, uint8_t{0x5A}); // build ID and ELF SHA-256
     std::copy(d.begin(), d.end(), image.begin() + 512);
     return image;
@@ -44,10 +45,10 @@ struct Device {
     au::Status status;
     Bytes got;
     uint16_t room = 1024;                    ///< `free` after each STATUS
-    std::array<unsigned, 6> seen{};          ///< requests per op
-    std::array<bool, 6> lose{};              ///< drop the op's next reply, after running it
-    std::array<unsigned, 6> garble{};        ///< malform this many of the op's next replies, after running it
-    std::array<unsigned, 6> drop{};          ///< drop this many of the op's next requests, unseen by the device
+    std::array<unsigned, 7> seen{};          ///< requests per op
+    std::array<bool, 7> lose{};              ///< drop the op's next reply, after running it
+    std::array<unsigned, 7> garble{};        ///< malform this many of the op's next replies, after running it
+    std::array<unsigned, 7> drop{};          ///< drop this many of the op's next requests, unseen by the device
     bool dies_on_write = false;              ///< the aux is lost just before the next WRITE
     std::array<uint8_t, 2> refuse_begin{};   ///< result, detail
     State after_finish = State::Done;
@@ -106,7 +107,8 @@ private:
         p::wire::Writer w(body.data(), body.size());
         size_t body_bytes = 0;
         switch (static_cast<Op>(op)) {
-        case Op::Begin: {
+        case Op::Begin:
+        case Op::Recover: {
             au::Begin begin;
             REQUIRE(au::readBegin(r, begin));
             if (refuse_begin[0] != 0U) {
@@ -114,6 +116,7 @@ private:
                 out[5] = refuse_begin[1];
                 break;
             }
+            status.kind = op == static_cast<uint8_t>(Op::Recover) ? Kind::Recovery : Kind::Update;
             status.node = begin.node;
             status.size = begin.size;
             status.sha256 = begin.sha256;
@@ -198,6 +201,8 @@ private:
     }
 };
 
+const AuxUpdateProgress kCancel = [](const AuxUpdateStatus &) { return false; };
+
 SessionOptions quick()
 {
     SessionOptions options = testOptions();
@@ -256,8 +261,8 @@ TEST_CASE("Aux update sends the image in order and reports progress")
 TEST_CASE("Aux update goes on after lost or malformed BEGIN, WRITE and FINISH replies")
 {
     Device device;
-    SUBCASE("lost") { device.lose = {false, true, true, true, false, false}; }
-    SUBCASE("malformed") { device.garble = {0, 1, 100, 1, 0, 0}; }
+    SUBCASE("lost") { device.lose = {false, true, true, true, false, false, false}; }
+    SUBCASE("malformed") { device.garble = {0, 1, 100, 1, 0, 0, 0}; }
     device.start();
     Session session(device.endpoint(), quick());
     Client client(session);
@@ -298,7 +303,7 @@ TEST_CASE("Aux update: another host's update is never aborted when BEGIN's outco
     const char *says = "";
     SUBCASE("STATUS is lost too")
     {
-        device.drop = {0, 1, 0, 0, 0, 1};
+        device.drop = {0, 1, 0, 0, 0, 1, 0};
         says = "may have begun";
     }
     SUBCASE("STATUS is malformed")
@@ -332,6 +337,57 @@ TEST_CASE("Aux update says why the aux was lost between STATUS and WRITE")
     CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image), doctest::Contains("stopped answering"), Error);
     CHECK(device.seen[4] == 0U);
     CHECK(client.auxUpdateStatus().error == p::defs::AuxUpdateError::LinkLost); // still there to read
+}
+
+TEST_CASE("Aux recovery sends RECOVER, goes on after lost replies, and takes only a bootloader")
+{
+    Device device;
+    // An update of the same image is another job.
+    const auto boot = describeAuxImage(auxImage(3000, "0.0.9", "f411_boot_spi")); // no version check
+    CHECK(isAuxBootloader(boot));
+    device.status.node = kNode;
+    device.status.size = static_cast<uint32_t>(boot.bytes.size());
+    device.status.sha256 = boot.sha256;
+    device.status.state = State::Receiving;
+    device.drop[6] = 1;
+    device.lose[2] = true;
+    device.start();
+    Session session(device.endpoint(), quick());
+    Client client(session);
+    const auto app = describeAuxImage(auxImage());
+    CHECK_FALSE(isAuxBootloader(app));
+    CHECK_THROWS_WITH_AS(auxRecover(client, kNode, app), doctest::Contains("not an aux bootloader"), Error);
+    CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, boot), doctest::Contains("only a recovery"), Error);
+    CHECK(device.seen[6] == 0U);
+    const auto status = auxRecover(client, kNode, boot);
+    CHECK(status.state == State::Done);
+    CHECK(status.kind == Kind::Recovery);
+    CHECK(device.got == boot.bytes);
+    CHECK(device.seen[6] == 2U);
+    CHECK(device.seen[1] == 0U);
+}
+
+TEST_CASE("Aux recovery: its refusals, and what a cancelled one leaves")
+{
+    Device device;
+    const auto boot = describeAuxImage(auxImage(3000, "1.2.3", "f411_boot_i2c"));
+    const char *says = "";
+    SUBCASE("wiring")
+    {
+        device.refuse_begin = {5, static_cast<uint8_t>(p::defs::Detail::AuxRecoveryWiring)};
+        says = "needs boot0";
+    }
+    SUBCASE("image")
+    {
+        device.refuse_begin = {5, static_cast<uint8_t>(p::defs::Detail::AuxUpdateImage)};
+        says = "not the bootloader for the aux's bus";
+    }
+    SUBCASE("cancelled") { says = "may have no bootloader"; }
+    device.start();
+    Session session(device.endpoint(), testOptions());
+    Client client(session);
+    CHECK_THROWS_WITH_AS(auxRecover(client, kNode, boot, {}, kCancel), doctest::Contains(says), Error);
+    CHECK(device.seen[4] == (device.refuse_begin[0] == 0U ? 1U : 0U));
 }
 
 TEST_CASE("Aux update resumes where the device is")
@@ -372,8 +428,7 @@ TEST_CASE("Aux update: a refused BEGIN aborts nothing; cancelling and a stall ab
         device.start();
         Session session(device.endpoint(), testOptions());
         Client client(session);
-        CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image, {}, [](const AuxUpdateStatus &) { return false; }),
-                             doctest::Contains("run the same update again"), Error);
+        CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image, {}, kCancel), doctest::Contains("run the same update again"), Error);
         CHECK(device.seen[4] == 1U);
     }
     SUBCASE("cancelled, and the ABORT gets no answer")
@@ -426,10 +481,18 @@ TEST_CASE("Aux update errors all have a message and a name")
     AuxUpdateStatus status;
     CHECK(auxUpdateProblem(status).empty());
     status.state = State::Error;
-    for (uint8_t e = 1; e <= 10; ++e) {
-        status.error = static_cast<p::defs::AuxUpdateError>(e);
-        CHECK(auxUpdateProblem(status).find("(error ") == std::string::npos);
-        CHECK(std::string(auxUpdateErrorName(status.error)) != "unknown");
+    for (const Kind kind : {Kind::Update, Kind::Recovery}) {
+        status.kind = kind;
+        for (uint8_t e = 1; e <= 12; ++e) {
+            status.error = static_cast<p::defs::AuxUpdateError>(e);
+            CHECK(auxUpdateProblem(status).find("(error ") == std::string::npos);
+            CHECK(std::string(auxUpdateErrorName(status.error)) != "unknown");
+        }
     }
+    status.error = p::defs::AuxUpdateError::Rom;
+    status.error_detail = 3;
+    CHECK(auxUpdateProblem(status).find("(erase)") != std::string::npos);
+    status.error_detail = 0;
+    CHECK(auxUpdateProblem(status).find("(0)") != std::string::npos);
     CHECK(std::string(auxUpdateStateName(State::Error)) == "error");
 }

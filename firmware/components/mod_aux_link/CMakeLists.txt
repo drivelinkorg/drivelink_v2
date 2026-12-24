@@ -1,5 +1,5 @@
 set(aux_link_sources
-    "src/engine.cpp" "src/update_driver.cpp" "src/module.cpp" "src/backends.cpp" "src/aux_types.cpp" "src/aux_controller.cpp")
+    "src/engine.cpp" "src/update_driver.cpp" "src/rom_driver.cpp" "src/module.cpp" "src/backends.cpp" "src/aux_types.cpp" "src/aux_controller.cpp")
 
 set(aux_claims_include "${CMAKE_CURRENT_LIST_DIR}/../../../aux_controller/common/include")
 

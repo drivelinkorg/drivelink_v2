@@ -193,6 +193,9 @@ The library's `auxUpdate()` runs the whole update and ABORTs it on a cancel or a
 - **An unfinished update** this window didn't start is offered as Continue (only
   the image with the same size and SHA-256) or Abort. Nothing continues or
   aborts it by itself.
+- **A ROM recovery** (`aux-recover` in the CLI) blocks the same way. A stopped one
+  starts over, so the page names it as a recovery and offers only Abort. The GUI
+  doesn't start one.
 - **After a failure or an abort** the dialog says whether the old firmware is
   erased, and whether the device confirmed the abort. Try again sends the same
   image, which goes on where it stopped. There is no Abort once the new firmware

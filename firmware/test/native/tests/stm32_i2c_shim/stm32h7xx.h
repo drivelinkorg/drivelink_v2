@@ -2,7 +2,8 @@
 // A model of the STM32H7 registers the I2C v2 master touches. CR2, ISR,
 // ICR, RXDR and TXDR call into the test's bus model (test_stm32_i2c_driver.cpp)
 // on every read and write, so the model can act as the peripheral: clear
-// flags on ICR, take bytes from TXDR, start a phase on CR2.START.
+// flags on ICR, take bytes from TXDR, start a phase on CR2.START. A CR1 write
+// calls it too, for the reset that clearing PE is.
 #include <cstddef>
 #include <cstdint>
 
@@ -24,8 +25,23 @@ struct HookedReg {
     }
 };
 
+namespace i2c_shim {
+void writeCr1(void *reg, uint32_t value); ///< the test defines it, as `write`
+} // namespace i2c_shim
+
+/// Reads give a reference, because the driver reads CR1 back through one.
+struct Cr1Reg {
+    uint32_t value = 0;
+    operator const uint32_t &() const { return value; }
+    Cr1Reg &operator=(uint32_t v)
+    {
+        i2c_shim::writeCr1(this, v);
+        return *this;
+    }
+};
+
 struct I2C_TypeDef {
-    uint32_t CR1 = 0;
+    Cr1Reg CR1;
     HookedReg<i2c_shim::Reg::Cr2> CR2;
     uint32_t OAR1 = 0;
     uint32_t OAR2 = 0;
