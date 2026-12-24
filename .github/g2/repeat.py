@@ -153,6 +153,62 @@ def waits():
                 process.kill(); process.wait()
 
 
+def direct(minutes, copies, program, *functions):
+    """Run a Qt test program without CTest. A dead one shows its exit code even while its vdev
+    still holds the output; one that hangs gets the stacks of itself and of every vdev."""
+    names = next(c for c in json.loads(subprocess.run(
+        ['C:/Qt/Tools/CMake_64/bin/ctest.exe', '--show-only=json-v1'], cwd=BUILD, capture_output=True, text=True,
+        check=True).stdout)['tests'] if program in c.get('command', [''])[0])
+    env = dict(steps()['test'].env)
+    path = next(k for k in env if k.upper() == 'PATH')
+    for change in next(q['value'] for q in names['properties'] if q['name'] == 'ENVIRONMENT_MODIFICATION'):
+        name, rest = change.split('=', 1)
+        how, value = rest.split(':', 1)
+        if how == 'set':
+            env[name] = value
+        else:
+            env[path] = value + os.pathsep + env[path]
+    end, bad, total, lock = time.time() + float(minutes) * 60, [], [0], threading.Lock()
+
+    def worker(copy):
+        n = 0
+        while time.time() < end:
+            n += 1
+            log = OUT / f'direct-{copy}-{n}.log'
+            with log.open('wb') as out:
+                process = subprocess.Popen([names['command'][0], *functions], cwd=BUILD, env=env, stdout=out, stderr=out)
+                try:
+                    code = f'{process.wait(140) & 0xffffffff:#x}'
+                except subprocess.TimeoutExpired:
+                    code = 'hung'
+                    listing = subprocess.run(['tasklist', '/fo', 'csv', '/nh', '/fi', 'imagename eq drivelink-vdev.exe'],
+                                             capture_output=True, text=True).stdout
+                    pids = [process.pid] + [int(x.split('","')[1]) for x in listing.splitlines() if x.startswith('"')]
+                    for pid in pids:
+                        text = subprocess.run([GDB, '-batch', '-p', str(pid), '-ex', 'set pagination off',
+                                               '-ex', 'thread apply all bt 40'], capture_output=True, text=True,
+                                              errors='replace', timeout=100).stdout
+                        (OUT / f'stacks-{copy}-{n}-{pid}.txt').write_text(text, encoding='utf-8')
+                        print(f'STACKS {pid}{" (the test)" if pid == process.pid else ""}\n{text[-15000:]}', flush=True)
+                    process.kill()
+            with lock:
+                total[0] += 1
+                if code != '0x0':
+                    bad.append(code)
+                    print(f'RESULT {log.name}: exit {code}\n' + log.read_text(encoding='utf-8', errors='replace'), flush=True)
+    threads = [threading.Thread(target=worker, args=(c,)) for c in range(int(copies))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    print(f'RESULT direct {program} {functions}: {len(bad)} of {total[0]} runs failed {bad}', flush=True)
+    if os.environ.get('GITHUB_ACTIONS'):
+        print(subprocess.run(['pwsh', '-NoProfile', '-Command', "Get-WinEvent -FilterHashtable @{LogName='Application';"
+                          "ProviderName='Application Error','Windows Error Reporting'} -MaxEvents 10 -ErrorAction "
+                          "SilentlyContinue | Format-List TimeCreated,Message"], capture_output=True, text=True).stdout, flush=True)
+    return bad
+
+
 def tcp():
     env = steps()['test'].env
     probe = OUT / 'tcp.exe'
@@ -167,12 +223,17 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode, *args = sys.argv[1:]
     if mode == 'build':
+        if args:
+            with (ROOT / 'host/gui/tests/test_aux_update.cpp').open('a', encoding='utf-8') as test:
+                test.write((ROOT / '.github/g2/crash.cpp').read_text(encoding='utf-8'))
         plan = steps()
         return any(run(plan[title]).returncode for title in ('configure', 'build'))
     if mode == 'waits':
         return waits()
     if mode == 'tcp':
         return tcp()
+    if mode == 'direct':
+        return direct(*args)
     stop = threading.Event()
     watcher = threading.Thread(target=watch, args=(stop,), daemon=True)
     watcher.start()
