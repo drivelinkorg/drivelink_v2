@@ -53,6 +53,7 @@ namespace
 {
 using drivelink_hardware::test::Harness;
 using drivelink_hardware::test::HarnessError;
+using drivelink_hardware::test::ImuSetup;
 using drivelink_hardware::test::WheelLayout;
 using hardware_interface::return_type;
 using LifecycleState = lifecycle_msgs::msg::State;
