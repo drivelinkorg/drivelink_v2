@@ -14,8 +14,8 @@ and importance ratings (1–10) of the agent workflow.
 
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
-| AF0 | Design, decisions, roadmap and status |  | 2 | 7 | in progress | [#398](https://github.com/drivelinkorg/drivelink_v2/pull/398) |
-| AF1 | The feedback command | AF0 | 5 | 8 | planned | |
+| AF0 | Design, decisions, roadmap and status |  | 2 | 7 | merged | [#398](https://github.com/drivelinkorg/drivelink_v2/pull/398) |
+| AF1 | The feedback command | AF0 | 5 | 8 | in progress | |
 | AF2 | Rules for agents | AF1 | 3 | 8 | planned | |
 | AF3 | Triage skill and the harvest | AF1 | 4 | 6 | planned | |
 | AF4 | Summary issue | AF1 | 3 | 4 | planned | |
