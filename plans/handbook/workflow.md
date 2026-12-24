@@ -41,7 +41,7 @@ This file holds only what this initiative adds. Each phase branches
 
 - Implementation and guide phases run in cloud sessions.
 - A phase that adds or changes a check needs no local Windows run; CI's
-  `tools-windows` job covers it (ci_gate/D-10, which replaces that part of D-12).
+  `tools-windows` job covers it (D-66).
 - E7c may take hardware photos in a local session; without them it uses
   `<PhotoSlot>`.
 

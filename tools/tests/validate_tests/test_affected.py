@@ -79,7 +79,7 @@ class AffectedTest(unittest.TestCase):
     def test_tools_and_what_their_tests_read_select_the_tool_tests(self):
         for name in ('tools/phases.py', 'tools/tests/test_phases.py', 'tools/gen/model.py', 'docs/setup.md',
                      'docs/development.md', '.vscode/tasks.json', 'protocol/defs/core.yaml',
-                     'host/test/bench/inventory.py', 'VERSION'):
+                     'host/test/bench/inventory.py', 'firmware/test/uart_comm/protocol.py', 'VERSION'):
             with self.subTest(name):
                 selected_checks, jobs, _ = self.change(name)
                 self.assertIn('tools', selected_checks)

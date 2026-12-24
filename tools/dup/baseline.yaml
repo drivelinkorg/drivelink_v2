@@ -9837,8 +9837,8 @@ groups:
     tokens: 73
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [649, 654]}
-      - {file: tools/tests/test_bench_fw.py, lines: [410, 415]}
-      - {file: tools/tests/test_bench_fw.py, lines: [513, 518]}
+      - {file: tools/tests/test_bench_fw.py, lines: [418, 423]}
+      - {file: tools/tests/test_bench_fw.py, lines: [521, 526]}
     keys:
       - {key: "3cb7a791e0e2b962", places: [0, 1]}
       - {key: "76fd3141c10a8230", places: [0, 2]}
@@ -9847,8 +9847,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1496, 1500]}
+      - {file: tools/tests/test_bench_fw.py, lines: [47, 51]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1504, 1508]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing
@@ -9856,8 +9856,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [164, 168]}
-      - {file: tools/tests/test_bench_fw.py, lines: [831, 836]}
+      - {file: tools/tests/test_bench_fw.py, lines: [172, 176]}
+      - {file: tools/tests/test_bench_fw.py, lines: [839, 844]}
     keys:
       - {key: "056dbfb33b8729ca", places: [0, 1]}
     category: existing
@@ -9865,8 +9865,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [410, 416]}
-      - {file: tools/tests/test_bench_fw.py, lines: [513, 519]}
+      - {file: tools/tests/test_bench_fw.py, lines: [418, 424]}
+      - {file: tools/tests/test_bench_fw.py, lines: [521, 527]}
     keys:
       - {key: "540fcb1f5041fb74", places: [0, 1]}
     category: existing
@@ -9874,9 +9874,9 @@ groups:
   - kind: exact
     tokens: 59
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [532, 536]}
-      - {file: tools/tests/test_bench_fw.py, lines: [570, 574]}
-      - {file: tools/tests/test_bench_fw.py, lines: [615, 619]}
+      - {file: tools/tests/test_bench_fw.py, lines: [540, 544]}
+      - {file: tools/tests/test_bench_fw.py, lines: [578, 582]}
+      - {file: tools/tests/test_bench_fw.py, lines: [623, 627]}
     keys:
       - {key: "b654311de448ab4d", places: [0, 1]}
       - {key: "dc4bbe6416d89a9f", places: [0, 2]}
@@ -9885,8 +9885,8 @@ groups:
   - kind: exact
     tokens: 67
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [533, 537]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1048, 1052]}
+      - {file: tools/tests/test_bench_fw.py, lines: [541, 545]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1056, 1060]}
     keys:
       - {key: "721aecaf8bdff768", places: [0, 1]}
     category: existing
@@ -9894,8 +9894,8 @@ groups:
   - kind: exact
     tokens: 64
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [571, 576]}
-      - {file: tools/tests/test_bench_fw.py, lines: [616, 621]}
+      - {file: tools/tests/test_bench_fw.py, lines: [579, 584]}
+      - {file: tools/tests/test_bench_fw.py, lines: [624, 629]}
     keys:
       - {key: "7fc8484062902174", places: [0, 1]}
     category: existing
@@ -9903,8 +9903,8 @@ groups:
   - kind: exact
     tokens: 55
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [720, 724]}
-      - {file: tools/tests/test_bench_fw.py, lines: [732, 736]}
+      - {file: tools/tests/test_bench_fw.py, lines: [728, 732]}
+      - {file: tools/tests/test_bench_fw.py, lines: [740, 744]}
     keys:
       - {key: "ab8fa4d113b7ba93", places: [0, 1]}
     category: existing
@@ -9912,8 +9912,8 @@ groups:
   - kind: renamed
     tokens: 90
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [1037, 1046]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1061, 1072]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1045, 1054]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1069, 1080]}
     keys:
       - {key: "856e4f30ce19656f", places: [0, 1]}
     category: existing
@@ -9921,8 +9921,8 @@ groups:
   - kind: exact
     tokens: 58
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [1050, 1055]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1076, 1080]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1058, 1063]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1084, 1088]}
     keys:
       - {key: "3314a8e54c3eb93a", places: [0, 1]}
     category: existing

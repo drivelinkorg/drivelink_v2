@@ -9,6 +9,7 @@ import agent_docs  # noqa: E402
 import decisions  # noqa: E402
 import guide_sync  # noqa: E402
 import package_linux  # noqa: E402
+import unit_tests  # noqa: E402
 from validation import checks, ci_affected, config, pathspecs  # noqa: E402
 
 
@@ -27,6 +28,18 @@ class AgentDocsTest(unittest.TestCase):
         scanned = [path for path, _ in decisions.scan_files(repo, settings)]
         self.assertTrue(scanned)
         self.assertEqual([path for path in scanned if not any(pathspecs.matches(path, spec) for spec in specs)], [])
+
+
+class ToolTestsTest(unittest.TestCase):
+    def test_every_test_file_is_run_by_one_check(self):
+        # Here and not in `tools`, which a new file in another check's folder doesn't select.
+        own = {file.path for file in unit_tests.test_files()}
+        elsewhere = ('tools/tests/dup/', 'tools/tests/hil/', 'tools/tests/repo/code/', 'tools/tests/repo/records/')
+        for path in (config.ROOT / 'tools').rglob('test_*.py'):
+            name = path.relative_to(config.ROOT).as_posix()
+            with self.subTest(name):
+                self.assertEqual((name in own) + name.startswith(elsewhere), 1)
+        self.assertLessEqual(set(unit_tests.SLOWEST), own)
 
 
 class GuideMarkerTest(unittest.TestCase):

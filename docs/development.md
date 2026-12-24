@@ -777,7 +777,8 @@ cells.
 the commits of the branch. A change only in `plans/` or the skills selects just
 `docs`. Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
-`.github/` or another file its tests read. `dup` runs for any change to code
+`.github/` or another file its tests read, this page and [setup.md](setup.md)
+among them. `dup` runs for any change to code
 jscpd scans; a new copy fails it
 ([duplication gate](#duplication-gate-toolsduppy)).
 
@@ -1153,7 +1154,9 @@ below.
 | Push to `main`, `v*` tag, `workflow_dispatch`, schedule, or a git error (with a warning) | Every job | Both |
 
 - A plans-only or skills-only PR runs `changes` and `docs`. A docs-only PR adds
-  `native-tests` (for `gen`). Skipped jobs count as passing.
+  `native-tests` (for `gen`), and `tools-linux` and `tools-windows` when it touches
+  a page the tool tests read (this one, `docs/setup.md`, `docs/protocol/`,
+  `docs/boards/`). Skipped jobs count as passing.
 - **The guide:** on a pull request the `guide` check doesn't select
   `guide-preview`, because that job needs `host-linux-tests`, `firmware-package`
   and `apt-repo` (so the Linux and ROS `.deb` builds too). `docs.yml` triggers on

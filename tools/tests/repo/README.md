@@ -6,7 +6,7 @@ which runs only when a tool or a file it reads changes.
 
 | Folder | Checks | Run by |
 |---|---|---|
-| `code/` | Code and its settings: decision IDs and the index, the QML imports' packages, git's pathspec matching on the real files, the S3 partition table, the guide's sync marker | `gen`, which almost every change selects |
+| `code/` | Code and its settings: decision IDs and the index, the QML imports' packages, git's pathspec matching on the real files, the S3 partition table, the guide's sync marker, that each test file under `tools/` belongs to one check | `gen`, which almost every change selects |
 | `records/` | Plans, decision logs, skills and agent configs | `docs`, which a change to any of them selects |
 
 ```bash

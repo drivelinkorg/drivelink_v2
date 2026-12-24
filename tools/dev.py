@@ -199,7 +199,10 @@ class Host:
             ['ctest', '--preset', self.preset, '-R', regex, '--show-only=json-v1'], step.cwd, dict(step.env or os.environ)))
         if not names:
             raise ToolError(f'no host test matches {regex!r}')
-        programs = cmake_tests.programs_of(self.build_dir, names)
+        try:
+            programs = cmake_tests.programs_of(self.build_dir, names)
+        except LookupError as error:
+            raise ToolError(error) from error
         code = self.build(programs) if programs else 0  # a Python test may need none
         return code or run(['ctest', '--preset', self.preset, '-R', regex, '--no-tests=error'], step.cwd, step.env)
 

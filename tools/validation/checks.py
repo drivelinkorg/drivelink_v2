@@ -98,8 +98,11 @@ TOOLS_INPUTS = (
     'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
     *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
     'firmware/test/uart_comm/sdkconfig.defaults', 'firmware/test/uart_comm/smoke_h723_cdc.py',
-    'firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/agent/deploy', 'host/cmake', 'host/gui/installer',
-    'host/superbuild/CMakePresets.json', 'host/test/bench',
+    'firmware/test/uart_comm/smoke_protocol_firmware.py', 'firmware/test/uart_comm/protocol.py',
+    'host/agent/deploy', 'host/cmake', 'host/gui/installer', 'host/superbuild/CMakePresets.json', 'host/test/bench',
+    # only checked to exist
+    'guide/screenshots.json', 'host/gui/theme/gen_theme.py', 'host/test/installed_gui_smoke.py',
+    'host/test/installed_packages_smoke.py',
 )
 
 CHECKS = [

@@ -88,7 +88,7 @@ def affected(rev, local=False):
     revision, a change in SELECTS_ALL, or a git error selects every check and
     job (fail open).
 
-    `local` is the pre-push run (`validate.py affected`): it also counts
+    `local` is `validate.py affected` on a PC: it also counts
     uncommitted and untracked files, and a SELECTS_ALL change doesn't widen
     the selection: the validator's own files (every check lists them so its
     cached pass is dropped) select only `gen` and `tools`, which runs the

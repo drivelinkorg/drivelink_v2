@@ -113,7 +113,8 @@ class HostTest(unittest.TestCase):
         steps = [config.Step(title, [title]) for title in ('configure', 'build', 'test', 'integration (verbose)')]
         plan = mock.Mock(return_value=steps)
         for target, name, value in ((plans, 'plan_host_win', plan), (plans, 'plan_host', plan),
-                                    (toolchains, 'linux_probe', mock.Mock()), (dev, 'run', mock.Mock(return_value=0))):
+                                    (toolchains, 'linux_probe', mock.Mock()), (dev, 'run', mock.Mock(return_value=0)),
+                                    (dev.workspace, 'qt_root', lambda: Path('C:/Qt'))):
             patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -154,6 +155,13 @@ class HostTest(unittest.TestCase):
         dev.run.reset_mock()
         self.filtered(['a-python-test'], [])  # needs no program, so nothing is built
         self.assertEqual(self.ran(), [refresh, ctest])
+
+    def test_a_test_with_an_unknown_command_fails(self):
+        # Nothing would be built for it, and CTest would run the old program.
+        (self.build / 'build.ninja').write_text('', encoding='utf-8')
+        with mock.patch.object(dev, 'output_of', return_value='{"tests": [{"name": "gui-new"}]}'), \
+                self.assertRaisesRegex(dev.ToolError, 'gui-new'):
+            self.tools.test('^gui-')
 
     def test_a_filter_without_a_match_fails(self):
         with self.assertRaisesRegex(dev.ToolError, 'no host test matches'):

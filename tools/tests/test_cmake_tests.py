@@ -85,9 +85,11 @@ class CtestTest(BuildFolder):
 
     def test_programs_a_test_runs_or_is_given(self):
         for names, expected in ((['unit'], ['unit.exe']), (['both'], ['unit.exe', 'sub/driver']),
-                                (['script'], []), (['unknown'], [])):
+                                (['script'], [])):
             with self.subTest(names=names):
                 self.assertEqual(cmake_tests.programs_of(self.root, names), expected)
+        with self.assertRaisesRegex(LookupError, 'unknown'):
+            cmake_tests.programs_of(self.root, ['unit', 'unknown'])
 
     def test_names_come_from_ctests_listing(self):
         self.assertEqual(cmake_tests.ctest_names('{"tests": [{"name": "a"}, {"name": "b", "command": []}]}'), ['a', 'b'])

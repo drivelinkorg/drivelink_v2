@@ -56,6 +56,11 @@ class Result:
     output: str
 
     @property
+    def empty(self):
+        """It ran, but no test: unittest's exit code is 5 then, or 0 before Python 3.12."""
+        return self.code in (0, 5) and self.tests == 0
+
+    @property
     def passed(self):
         return self.code == 0 and self.tests > 0
 
@@ -74,7 +79,7 @@ def select(files, text, root=config.ROOT):
     named = [file for file in files if text in file.path]
     if named:
         return named, None
-    name = re.compile(rf'^\s*(?:def test|class )\w*{re.escape(text)}|^\s*def {re.escape(text)}', re.MULTILINE)
+    name = re.compile(rf'^\s*(?:def (?=test)|class )\w*{re.escape(text)}', re.MULTILINE)
     return [file for file in files if name.search((root / file.path).read_text(encoding='utf-8'))], text
 
 
@@ -92,7 +97,9 @@ def run_file(file, pattern=None, root=config.ROOT):
 
 
 def run(files, pattern=None, jobs=MAX_JOBS, root=config.ROOT, out=None):
-    """Run the files, a failure's output with it. Returns the exit code."""
+    """Run the files, a failure's output with it. Returns the exit code.
+
+    With a `pattern` a file may run no test (a class it names can have none), but not every file."""
     out = out or sys.stdout
     started = time.monotonic()
     results = []
@@ -100,11 +107,13 @@ def run(files, pattern=None, jobs=MAX_JOBS, root=config.ROOT, out=None):
         for future in concurrent.futures.as_completed([pool.submit(run_file, file, pattern, root) for file in files]):
             result = future.result()
             results.append(result)
-            verdict = 'ok' if result.passed else 'NO TESTS RAN' if result.code in (0, 5) else 'FAILED'
+            verdict = 'ok' if result.passed else 'NO TESTS RAN' if result.empty else 'FAILED'
             print(f'{verdict:<6} {result.file.path} ({result.tests} tests, {result.seconds:.1f} s)', file=out, flush=True)
-            if not result.passed:
+            if not (result.passed or result.empty):
                 print(result.output, file=out, flush=True)
-    failed = sorted(result.file.path for result in results if not result.passed)
+    may_be_empty = pattern and any(result.tests for result in results)
+    failed = sorted(result.file.path for result in results
+                    if not (result.passed or result.empty and may_be_empty))
     print(f'{sum(result.tests for result in results)} tests in {len(results)} files, '
           f'{time.monotonic() - started:.1f} s, {jobs} at a time', file=out)
     if failed:

@@ -95,7 +95,12 @@ def ctest_names(listing):
 
 
 def programs_of(build_dir, names):
-    """The programs of this build that the CTest tests `names` run or are given, in build.ninja's order."""
+    """The programs of this build that the CTest tests `names` run or are given, in build.ninja's order.
+
+    A name without a command raises LookupError: its program would not be built and an old one could run."""
     commands = ctest_commands(build_dir)
-    words = {Path(word) for name in names for word in commands.get(name, ())}
+    unknown = sorted(set(names) - set(commands))
+    if unknown:
+        raise LookupError(f"no command in {build_dir}'s CTestTestfile.cmake files for {', '.join(unknown)}")
+    words = {Path(word) for name in names for word in commands[name]}
     return [program for program in programs(build_dir) if Path(build_dir) / program in words]

@@ -23,11 +23,19 @@ def image_of(argv):
     return next((image for image, fragment in s3_images.IMAGES.items() if fragment in defaults), 'generic')
 
 
+def setUpModule():
+    """Name Qt's CMake and Ninja without needing them: nothing here runs a build."""
+    for name in ('qt_cmake', 'qt_ninja'):
+        patch = mock.patch.object(bench_fw.workspace, name, return_value=Path(f'C:/Qt/Tools/{name}.exe'))
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
+
+
 class BenchTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name).resolve()  # a Windows temp folder can have a short name
         self.firmware = self.root / 'firmware'
         self.firmware.mkdir()
         self.normal_config = self.firmware / 'sdkconfig'
@@ -335,7 +343,7 @@ class H723BenchTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name).resolve()  # a Windows temp folder can have a short name
         self.h723 = self.root / 'h723'
         self.h723.mkdir()
         (self.h723 / 'memory_map.json').write_text(
@@ -1135,7 +1143,7 @@ class F411BenchTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name).resolve()  # a Windows temp folder can have a short name
         self.f411 = self.root / 'f411'
         self.f411.mkdir()
         (self.f411 / 'memory_map.json').write_text(
@@ -1490,7 +1498,7 @@ class FixtureFlashTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name).resolve()  # a Windows temp folder can have a short name
         self.fix_dir = self.root / 'fixture'
         self.fix_dir.mkdir()
         for name, value in [('FIXTURE_DIR', self.fix_dir), ('OUT', self.root / 'logs')]:
