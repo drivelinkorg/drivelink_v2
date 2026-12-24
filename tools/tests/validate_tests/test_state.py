@@ -407,10 +407,10 @@ class SharedPassesTest(unittest.TestCase):
         holder = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
         try:
             self.assertTrue(slots._try_lock(holder))
-            with self.assertRaises(TimeoutError), state._lock_file(lock_path, timeout=0.1):
+            with self.assertRaises(TimeoutError), state.lock_file(lock_path, timeout=0.1):
                 self.fail('the lock was taken twice')
             slots._unlock(holder)
-            with state._lock_file(lock_path, timeout=0.1):
+            with state.lock_file(lock_path, timeout=0.1):
                 self.assertFalse(slots._try_lock(holder))
         finally:
             os.close(holder)
