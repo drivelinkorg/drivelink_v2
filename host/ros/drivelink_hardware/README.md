@@ -68,11 +68,14 @@ A sensor's `orientation` param declares whether its IMU gives orientation
   fails, and `read()` returns `ERROR`, on a valid sample whose `available` lacks
   bit 1 (quaternion). The error names the sensor, its instance and the fix.
 - **`unknown`**: `orientation.*` are not subscribed and export the identity
-  quaternion (w = 1). Use it for an IMU without orientation: an MPU6050 before
-  fusion, or a BNO055 mode without fusion. A `state.orientation.*` param is then
+  quaternion (w = 1). Use it for an IMU without orientation, such as a BNO055
+  mode without fusion. A `state.orientation.*` param is then
   refused. The bringup's `imu_orientation:=false` sets it, and sets the
   broadcaster's `static_covariance_orientation` to `-1` (orientation unknown,
   REP-145).
+- An MPU6050's yaw is relative (`available` bit 9), which the plugin does not
+  check. The bringup's `imu_yaw_relative:=true` says so in the covariance
+  (imu_i2c/D-51).
 - Any other value fails configure. A sensor without `orientation.*` interfaces
   is not checked.
 

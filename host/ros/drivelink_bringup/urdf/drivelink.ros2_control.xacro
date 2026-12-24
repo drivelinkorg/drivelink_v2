@@ -28,8 +28,8 @@
       <xacro:if value="${imu_label != ''}">
         <sensor name="imu">
           <param name="instance">${imu_label}</param>
-          <!-- imu_orientation false: no quaternion (an MPU6050 before fusion, a
-               BNO055 mode without fusion); export the identity (imu_i2c/D-31). -->
+          <!-- imu_orientation false: no quaternion (a BNO055 mode without
+               fusion); export the identity (imu_i2c/D-31). -->
           <xacro:unless value="${imu_orientation}">
             <param name="orientation">unknown</param>
           </xacro:unless>
