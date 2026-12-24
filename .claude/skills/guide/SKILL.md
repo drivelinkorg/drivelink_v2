@@ -26,7 +26,7 @@ missing feature found while writing goes to the user as a finding, not a fix.
 3. Read [guide/CLAUDE.md](../../../guide/CLAUDE.md), `guide/astro.config.mjs`
    (the sidebar) and the guide section of `docs/development.md`. For
    handbook pages, also read the handbook's own rules file,
-   `guide/src/content/docs/handbook/CLAUDE.md`, once it exists.
+   `guide/src/content/docs/handbook/CLAUDE.md`.
 4. Run `python tools/guide_sync.py status` (add `--files` for the paths).
    It names the commit the guide describes (`guide/synced.json`), the PRs
    merged since, the changed files by user-facing area and the handbook

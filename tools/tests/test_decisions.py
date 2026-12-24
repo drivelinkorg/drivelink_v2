@@ -1,4 +1,4 @@
-"""tools/decisions.py: the decision logs and their index (plans/handbook/phase-e2.md, step 2).
+"""tools/decisions.py: the decision logs and their index (handbook/D-36).
 
 Decision IDs in this file are built at run time (`ident(18)`), so the bare-ID
 rule of the `docs` check, which scans this file, finds none in its text.

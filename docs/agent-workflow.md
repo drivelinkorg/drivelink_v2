@@ -313,7 +313,7 @@ last update.
   and `guide_sync status` lists the pages to review: those whose sources
   changed since the marker, with the PRs that changed them. Handbook pages
   follow the handbook's own rules file,
-  `guide/src/content/docs/handbook/CLAUDE.md`, once it exists, besides
+  `guide/src/content/docs/handbook/CLAUDE.md`, besides
   [guide/CLAUDE.md](../guide/CLAUDE.md).
 - Implementation PRs don't leave notes for it: the diff is the source.
 - A roadmap may plan a guide phase (for a feature that needs new pages at a

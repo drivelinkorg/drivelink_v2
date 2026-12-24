@@ -1,3 +1,9 @@
+> **Frozen record.** Moved unchanged from
+> `15fc88c8:plans/handbook/decisions.md` when the initiative finished and never
+> edited; its links are not checked (handbook/D-23). Outside `plans/`, cite a
+> row as `handbook/D-<n>`. The index of every decision log is
+> [README.md](README.md).
+
 # Engineering Handbook — Decisions
 
 Every decision taken with the user, in order. A change adds a row and marks

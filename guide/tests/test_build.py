@@ -185,7 +185,8 @@ class GuideTest(unittest.TestCase):
         logs = {log['initiative']: log for log in data['decisions']}
         self.assertTrue(logs['multi_controller']['frozen'])
         self.assertEqual(logs['multi_controller']['path'], 'docs/decisions/multi_controller.md')
-        self.assertFalse(logs['handbook']['frozen'])
+        for log in logs.values():
+            self.assertEqual(log['frozen'], log['path'].startswith('docs/decisions/'), log['path'])
         self.assertEqual(logs['hil_automation']['rows'], [])
         rows = {row['id']: row for log in data['decisions'] for row in log['rows']}
         # An ID built at run time: the docs check refuses bare and unresolved ones in this file's text.
@@ -197,13 +198,19 @@ class GuideTest(unittest.TestCase):
         self.assertTrue(all(s['id'] in rows for row in superseded for s in row['superseded_by']))
         self.assertTrue(any(row['cited_by'] for row in rows.values()))
 
-        initiatives = {i['name']: i for i in data['initiatives']}
-        handbook = initiatives['handbook']
-        self.assertEqual((handbook['title'], handbook['base']), ('Engineering Handbook', 'main'))
-        phases = {phase['id']: phase for phase in handbook['phases']}
-        self.assertEqual(set(phases['E1']), {'id', 'scope', 'depends', 'difficulty', 'importance', 'state', 'prs'})
-        self.assertEqual(phases['E1']['state'], 'merged')
-        self.assertEqual(phases['E2']['depends'], ['E1'])
+        # Any initiative may finish and leave plans/, so no test value names one.
+        self.assertTrue(data['initiatives'])
+        for initiative in data['initiatives']:
+            with self.subTest(initiative=initiative['name']):
+                self.assertEqual(set(initiative), {'name', 'title', 'state', 'base', 'phases'})
+                self.assertTrue(initiative['phases'])
+                ids = {phase['id'] for phase in initiative['phases']}
+                self.assertEqual(len(ids), len(initiative['phases']))
+                for phase in initiative['phases']:
+                    self.assertEqual(set(phase), {'id', 'scope', 'depends', 'difficulty', 'importance', 'state', 'prs'})
+        phases = [phase for initiative in data['initiatives'] for phase in initiative['phases']]
+        self.assertTrue(any(phase['state'] == 'merged' and phase['prs'] for phase in phases))
+        self.assertTrue(any(phase['depends'] for phase in phases))
 
     def test_asset_links_normalize_tilde_for_github_releases(self):
         self.assertEqual(
