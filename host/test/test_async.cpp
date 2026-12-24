@@ -490,6 +490,22 @@ TEST_CASE("close racing typed request admission completes single and batched cal
         }
     }
 }
+TEST_CASE("the last service task can destroy the session with others queued behind it") {
+    // As the GUI after a lost link: only its running service task still holds the Session.
+    for(int round=0;round<200;++round) {
+        Peer peer([](Socket &s) {untilClosed(s);});
+        std::promise<void> running,release;auto started=running.get_future();auto released=release.get_future().share();
+        std::atomic<unsigned> ended{0};
+        auto session=std::make_shared<Session>(peer.endpoint(),testOptions());const std::weak_ptr<Session> alive=session;
+        session->async<int>([session,&running,released] {running.set_value();released.wait();return 1;},[&](auto) {++ended;});
+        for(int i=0;i<3;++i) {session->async<int>([] {return 2;},[&](auto) {++ended;});}
+        REQUIRE(started.wait_for(std::chrono::seconds(10))==std::future_status::ready);
+        session->close();session.reset();CHECK_FALSE(alive.expired());release.set_value();
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+        while((!alive.expired() || ended<4) && std::chrono::steady_clock::now()<deadline) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+        CHECK(alive.expired());CHECK(ended==4);
+    }
+}
 TEST_CASE("a default-dispatch completion can destroy the session") {
     Peer peer([](Socket &s) {auto request=read(s);answer(s,request);untilClosed(s);});
     auto session=std::make_unique<Session>(peer.endpoint(),testOptions());
