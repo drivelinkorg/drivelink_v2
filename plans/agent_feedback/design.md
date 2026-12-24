@@ -72,7 +72,7 @@ python tools/feedback.py search "SAVE fails on the H723"
 python tools/feedback.py add --file report.yaml [--new]
 python tools/feedback.py seen 397 --evidence "..."             # or GHSA-..., a draft advisory
 python tools/feedback.py show 397                               # or GHSA-..., a draft advisory
-python tools/feedback.py list --security                        # the draft advisories (D-34)
+python tools/feedback.py list --security                        # the draft advisories (D-37)
 python tools/feedback.py flush                                  # send the queue
 python tools/feedback.py report                                 # AF4
 ```
@@ -213,7 +213,7 @@ The user runs `/triage`. The skill:
 1. Reads new, critical and seen-again issues, deferred ones whose condition may
    be met, and the draft advisories (`list --security`). An advisory's verdict is
    appended to its draft with `seen GHSA-...`; closing or publishing one stays with
-   the user (D-34).
+   the user (D-37).
 2. Checks each against `main`: still there, already fixed, or not reproducible.
    It reads code and may run a single test. It changes no code.
 3. Merges duplicates and groups related reports.

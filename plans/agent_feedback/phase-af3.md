@@ -2,14 +2,14 @@
 
 Adds the `/triage` skill and fills the feedback with what past PRs already found.
 Design: [design.md](design.md) §4, §5, §7 and §9. Decisions: D-4, D-12, D-16, D-17,
-D-28, D-33 and D-34 in [decisions.md](decisions.md). Agreed with the user on
+D-28, D-36 and D-37 in [decisions.md](decisions.md). Agreed with the user on
 2026-12-24.
 
 ## Steps
 
 | # | Step |
 |---|---|
-| 1 | This plan, D-33 and D-34, the design edits and the status rows |
+| 1 | This plan, D-36 and D-37, the design edits and the status rows |
 | 2 | `tools/feedback.py`: `show GHSA-...` prints a draft advisory as quoted data, `list --security` lists the drafts, and a plain `list` never mentions them (tests: `test_feedback.py`: drafts, no access, `--json`, a wrong ID, a published one) |
 | 3 | The `/triage` skill, its stub and its row in the skills table |
 | 4 | `docs/bench.md`: a board that times out on `info` may run firmware with an older protocol version (from a memory note) |

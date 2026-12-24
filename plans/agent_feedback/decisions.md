@@ -5,7 +5,7 @@ the old one "superseded by D-n". D-1 to D-12 were taken in the planning
 interview on 2026-12-24; D-13 to D-24 were proposed after it and approved with
 the plan. D-25 and D-26 came from the review of the plan, D-27 to D-30 from the
 planning of AF1, D-31 and D-32 from the
-planning of AF2, D-33 and D-34 from the planning of AF3. The evidence is in [design.md](design.md).
+planning of AF2, D-36 and D-37 from the planning of AF3. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -41,5 +41,5 @@ planning of AF2, D-33 and D-34 from the planning of AF3. The evidence is in [des
 | D-30 | 2026-12-24 | Search fallback | The keyword search of D-21 joins the words with `OR` and keeps only results whose title is close to the report's. Without `OR` it finds no reworded problem; without the filter it returns a third of all issues. |
 | D-31 | 2026-12-24 | PR line | The line says `none`, or lists the issues filed or seen, the reports still in the queue (`1 queued`) and those a cloud session couldn't send (`1 not sent`, with their text below the line), as in `Feedback: #397, 1 queued`. So the PR hides no report. Security reports are never counted there; the user is told. Chosen over writing `none` and over waiting until the queue is sent. |
 | D-32 | 2026-12-24 | Reviewer | `/review-pr` stays read-only for the PR it reviews. In its own session it files problems outside that PR with the feedback command; as a subagent it returns them, and the author session files them once. |
-| D-33 | 2026-12-24 | Harvest | The harvest of D-12 also covers the PRs since the measurement and the frozen handoff files of the aux controller and HIL automation. It files critical and normal findings, and minor ones only when several PRs name them; a repeated finding is one issue that lists its PRs. The approval of the list and the first triage are one round: each finding is checked against `main` first and shown with a proposed verdict. Chosen over two rounds over the same items. |
-| D-34 | 2026-12-24 | Triage of advisories | `/triage` reads draft advisories with `list --security` and `show GHSA-...`, which quote them as data; a plain `list` never mentions them. The user's verdict is appended to the draft with `seen GHSA-...`. Closing or publishing an advisory stays with the user, on GitHub. Chosen over raw `gh api` calls in the skill and over a `triage` command for advisories, which are rare. |
+| D-36 | 2026-12-24 | Harvest | The harvest of D-12 also covers the PRs since the measurement and the frozen handoff files of the aux controller and HIL automation. It files critical and normal findings, and minor ones only when several PRs name them; a repeated finding is one issue that lists its PRs. The approval of the list and the first triage are one round: each finding is checked against `main` first and shown with a proposed verdict. Chosen over two rounds over the same items. |
+| D-37 | 2026-12-24 | Triage of advisories | `/triage` reads draft advisories with `list --security` and `show GHSA-...`, which quote them as data; a plain `list` never mentions them. The user's verdict is appended to the draft with `seen GHSA-...`. Closing or publishing an advisory stays with the user, on GitHub. Chosen over raw `gh api` calls in the skill and over a `triage` command for advisories, which are rare. |

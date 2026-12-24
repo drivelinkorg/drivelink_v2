@@ -71,8 +71,8 @@ report or writes `none`, without further instructions.
 
 **Scope:**
 - The `/triage` skill (design §7), its stub and its row in the skills table.
-- Reading draft advisories with the command (D-34).
-- The harvest (D-12, D-33): the descriptions of the 200 PRs of design §1 and of the
+- Reading draft advisories with the command (D-37).
+- The harvest (D-12, D-36): the descriptions of the 200 PRs of design §1 and of the
   newer ones, two frozen handoff files and the memory notes. What is already fixed
   is dropped, and repeats become one report that lists its PRs.
 - The user approves the list before it is filed. Memory notes that hold a lesson
