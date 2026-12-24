@@ -11,7 +11,9 @@ with `/`. Only REST: cloud sessions refuse the `gh` commands that use GraphQL
 
 A call that fails raises one of the GitHubError classes, so a caller can tell
 "try later" (Unavailable, RateLimited) from "GitHub said no" (Refused). After
-Unavailable a write may still have arrived: look for it before repeating it.
+Unavailable with `maybe_sent` a write may still have arrived: look for it before
+repeating it, but not at once. GitHub's lists show a write some seconds late
+(about 3 s when measured on 2026-12-24).
 """
 import dataclasses
 import json
@@ -41,7 +43,9 @@ class GitHubError(Exception):
 
 
 class Unavailable(GitHubError):
-    """No usable answer: offline, no login, no gh, or a server error. A write may have arrived."""
+    """No usable answer: offline, no login, no gh, or a server error."""
+
+    maybe_sent = False  # the request was a write, and it may have arrived
 
 
 class RateLimited(GitHubError):
@@ -155,13 +159,17 @@ class GitHub:
         if body is not None:
             args += ['--input', '-']
             text = json.dumps(body)
-        code, output, error = self.run(args, text)
-        response = parse(output)
-        if response is None:
-            if code == GH_NEEDS_LOGIN:
-                raise Unavailable('gh has no login; run: gh auth login')
-            raise Unavailable(error.strip() or f'gh ended with exit code {code} and no answer')
-        check(response, self.clock())
+        try:
+            code, output, error = self.run(args, text)
+            response = parse(output)
+            if response is None:
+                if code == GH_NEEDS_LOGIN:
+                    raise Unavailable('gh has no login; run: gh auth login')
+                raise Unavailable(error.strip() or f'gh ended with exit code {code} and no answer')
+            check(response, self.clock())
+        except Unavailable as failure:
+            failure.maybe_sent = method != 'GET'
+            raise
         return response
 
     def get(self, path, params=None):

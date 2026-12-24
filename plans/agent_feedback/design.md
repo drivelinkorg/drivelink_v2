@@ -106,7 +106,8 @@ python tools/feedback.py report                                 # AF4
   GitHub allows 10 of those requests a minute; over the limit the command uses
   keyword search and keeps the results with a close title (D-30).
 - New issues may not be searchable yet, so `add` also compares titles with the
-  feedback issues of the last day, read from the issue list.
+  feedback issues of the last day, read from the issue list. That list lags too, by
+  about 3 seconds.
 - The hidden JSON of an issue counts only when its author has write access: the user
   may label a stranger's issue after reading just its visible text.
 - Two sessions can still file the same problem at the same moment. Triage merges
@@ -125,6 +126,8 @@ python tools/feedback.py report                                 # AF4
   succeeded without an answer isn't sent twice: a report in the recent feedback
   issues, a sighting in the comments of its issue or the text of its advisory, a
   security report in the list of draft advisories.
+- After a lost answer the ID is looked for only 30 seconds later, because GitHub's
+  lists show a write late.
 - A queued report that has close matches by the time it is sent is filed anyway,
   with those matches listed in it for triage. The agent that could choose is gone.
 - **In a cloud session** the queue is lost with the machine, so the command
@@ -283,6 +286,8 @@ Read or tried on 2026-12-24.
 | A draft advisory can be created over REST by a repository admin or security manager | [REST advisories](https://docs.github.com/en/rest/security-advisories/repository-advisories) |
 | The user's issues have the association `MEMBER`; the Actions bot has `CONTRIBUTOR` | Read from #397 and #315 |
 | `MEMBER` means a member of the organisation, whose base permission here is `read`, so it doesn't prove write access | [GraphQL issues](https://docs.github.com/en/graphql/reference/issues) and the organisation's settings over REST |
+| The issue list shows a new or closed issue about 3 seconds late, with or without a label filter | Timed on #402 |
+| `duplicate_issue_id` takes the `id` of an issue, not its number | #403, closed as a duplicate of #402 |
 | A cloud session comments as the user, through the Claude app | Read from #331 and #292 |
 | Secret scanning, push protection and private vulnerability reporting are off | The repository's settings over REST |
 

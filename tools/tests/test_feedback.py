@@ -169,12 +169,16 @@ class FeedbackCase(unittest.TestCase):
         self.queue = self.folder / 'git' / 'drivelink-feedback'
         self.hub = FakeGitHub()
         self.env = {'AI_AGENT': 'test-agent'}
+        self.clock = NOW
+
+    def later(self, seconds=feedback.SETTLE):
+        self.clock += datetime.timedelta(seconds=seconds)
 
     def app(self, stdin='', **options):
         def git(*args):
             return b'topic\n' if args[0] == 'branch' else b'abc123\n'
         return feedback.App(github=github_rest.GitHub('o/r', self.hub, clock=lambda: 0), root=self.root,
-                            queue=self.queue, env=self.env, now=lambda: NOW, inventory=self.inventory,
+                            queue=self.queue, env=self.env, now=lambda: self.clock, sleep=self.later, inventory=self.inventory,
                             stdin=io.StringIO(stdin), git=git, **options)
 
     def run_main(self, *argv, stdin=''):
@@ -513,6 +517,12 @@ class AddTest(FeedbackCase):
         self.assertEqual(code, feedback.MATCHES)
         self.assertIn(f'seen {recent} ', out)
 
+    def test_the_issue_that_stays_comes_before_its_duplicate(self):
+        copy = self.hub.issue('Copy', state='closed', reason='duplicate')
+        stays = self.hub.issue('Stays')
+        self.hub.hybrid = [copy, stays]
+        self.assertIn(f'seen {stays} ', self.add()[1])
+
     def test_a_report_too_long_for_github_is_refused(self):
         code, out = self.add({**REPORT, 'evidence': '>' * 15000})  # each one grows in the hidden JSON
         self.assertEqual(code, feedback.REFUSED)
@@ -623,6 +633,7 @@ class SecurityTest(FeedbackCase):
     def test_a_queued_security_report_is_sent_once_and_only_as_an_advisory(self):
         self.hub.fail('POST', 'security-advisories', OFFLINE, arrives=True)
         self.assertEqual(self.add(SECURITY, '--new')[0], feedback.ACT)
+        self.later()
         code, out = self.run_main('flush')
         self.assertEqual(code, feedback.DONE)
         self.assertIn('GHSA-aaaa-bbbb-0000', out)
@@ -663,6 +674,7 @@ class SecurityTest(FeedbackCase):
         self.assertTrue(self.hub.advisories[ghsa]['description'].startswith(first.rstrip()))
         self.hub.fail('PATCH', 'security-advisories/.*', OFFLINE, arrives=True)
         self.assertEqual(self.run_main('seen', ghsa, '--evidence', 'third')[0], feedback.ACT)
+        self.later()
         self.assertEqual(self.run_main('flush')[0], feedback.DONE)
         self.assertEqual(self.hub.advisories[ghsa]['description'].count('drivelink-feedback-sighting'), 2)
 
@@ -736,6 +748,7 @@ class QueueTest(FeedbackCase):
         code, out = self.add(None, '--new')
         self.assertEqual(code, feedback.DONE)
         self.assertIn('waits in the queue', out)
+        self.later()
         self.hub.fail('POST', 'issues', limited(), times=2)
         self.add({**REPORT, 'title': 'Second problem elsewhere'}, '--new')
         self.assertEqual(len(self.waiting()), 2)
@@ -749,14 +762,38 @@ class QueueTest(FeedbackCase):
         self.hub.fail('POST', 'issues', OFFLINE, arrives=True)
         self.add()
         self.assertEqual(len(self.waiting()), 1)
+        late = self.hub.issues.pop(100)  # GitHub's lists don't show it yet
+        self.later(5)
+        code, out = self.run_main('flush')
+        self.assertEqual(code, feedback.ACT)
+        self.assertIn('flush again in 25 s', out)
+        self.assertEqual(self.hub.issues, {})
+        self.hub.issues[100] = late
+        self.later()
         self.assertEqual(self.run_main('flush')[0], feedback.DONE)
         self.assertEqual(len(self.hub.issues), 1)
         self.assertEqual(self.waiting(), [])
+
+    def test_an_answer_lost_during_a_flush_also_settles_first(self):
+        self.queued()
+        self.hub.fail('POST', 'issues', OFFLINE, arrives=True)
+        self.assertEqual(self.run_main('flush')[0], feedback.ACT)
+        self.assertIn('may still arrive', self.run_main('flush')[1])
+        self.later()
+        self.assertEqual(self.run_main('flush')[0], feedback.DONE)
+        self.assertEqual(len(self.hub.issues), 1)
+
+    def test_a_report_that_was_never_sent_goes_out_at_once(self):
+        self.hub.fail('GET', 'search/issues')
+        self.add()
+        self.assertEqual(self.run_main('flush')[0], feedback.DONE)
+        self.assertEqual(len(self.hub.issues), 1)
 
     def test_a_lost_answer_for_a_sighting_still_flags_the_issue(self):
         number = self.hub.issue('Closed', state='closed', reason='completed')
         self.hub.fail('POST', 'issues/.*/comments', OFFLINE, arrives=True)
         self.assertEqual(self.run_main('seen', number, '--evidence', 'x')[0], feedback.DONE)
+        self.later()
         self.assertEqual(self.run_main('flush')[0], feedback.DONE)
         self.assertEqual(len(self.hub.comments[number]), 1)
         self.assertEqual(self.hub.names(number), {'feedback:seen-again'})

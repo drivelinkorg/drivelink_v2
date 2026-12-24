@@ -57,6 +57,13 @@ class RequestTest(unittest.TestCase):
         self.fails(Unavailable, answer(502, {'message': 'Bad gateway'}))
         self.fails(Unavailable, answer(401, {'message': 'Bad credentials'}))
 
+    def test_only_a_write_without_an_answer_may_have_arrived(self):
+        for method, maybe_sent in (('GET', False), ('POST', True), ('PATCH', True)):
+            for result in ((1, '', 'offline'), answer(502, {})):
+                with self.assertRaises(Unavailable) as caught:
+                    GitHub(run=Gh(result)).request(method, 'issues')
+                self.assertEqual(caught.exception.maybe_sent, maybe_sent)
+
     def test_a_refusal_keeps_the_status_and_the_fields(self):
         error = self.fails(Refused, answer(422, {'message': 'Validation Failed', 'errors': [
             {'resource': 'Label', 'field': 'name', 'code': 'already_exists'}, 'plain']}))

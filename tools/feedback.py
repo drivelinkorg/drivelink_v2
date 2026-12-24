@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import tomllib
 import uuid
 
@@ -65,6 +66,7 @@ LIST_LIMIT = 10
 MAX_MATCHES = 5
 
 TIME = '%Y-%m-%dT%H:%M:%SZ'  # as GitHub writes it, always UTC
+SETTLE = 30  # seconds until GitHub's lists surely show a write; about 3 when measured
 QUEUE_DIR = 'drivelink-feedback'  # in the shared git folder
 GHSA = re.compile(r'GHSA(-[0-9a-z]{4}){3}', re.IGNORECASE)
 
@@ -500,6 +502,8 @@ class Queue:
         if (item['kind'] == 'advisory') != (data.get('category') == 'security') and item['kind'] != 'advisory-sighting':
             raise ValueError('a security report queued as a public one')
         parse_time(data['reported'])
+        if item.get('tried') is not None:
+            parse_time(str(item['tried']))
         return item
 
     def set_aside(self, path):
@@ -523,13 +527,14 @@ class App:
     """One run of the command. Tests replace what reaches outside it."""
 
     def __init__(self, github=None, root=ROOT, queue=None, env=None, now=None, inventory=None, stdin=None,
-                 git=state.git):
+                 git=state.git, sleep=time.sleep):
         self.github = github or github_rest.GitHub()
         self.root = root
         self.env = os.environ if env is None else env
         self.now = now or (lambda: datetime.datetime.now(datetime.timezone.utc))
         self.stdin = stdin or sys.stdin
         self.git = git
+        self.sleep = sleep
         self._queue = queue
         self._inventory = inventory
         self._permissions = {}
@@ -696,7 +701,9 @@ class App:
                 if similar(report['title'], issue.title):
                     recent.append(issue)
         numbers = {issue.number for issue in recent}
-        return (recent + [issue for issue in found if issue.number not in numbers])[:MAX_MATCHES]
+        close = recent + [issue for issue in found if issue.number not in numbers]
+        # A duplicate last: evidence belongs on the issue that stays.
+        return sorted(close, key=lambda issue: issue.state == 'duplicate')[:MAX_MATCHES]
 
     def drafts(self):
         return [advisory for advisory in self.github.pages('security-advisories')
@@ -785,6 +792,9 @@ class App:
     def park(self, item, error):
         """What happens to a report GitHub didn't take (agent_feedback/D-18, agent_feedback/D-26)."""
         why, saved, data = self.reason(error), None, item['data']
+        maybe_sent = getattr(error, 'maybe_sent', False)
+        if maybe_sent:
+            item['tried'] = self.now().strftime(TIME)
         if not self.cloud and self.queue:
             try:
                 saved = self.queue.save(item)
@@ -793,7 +803,8 @@ class App:
         lines = [f'Not sent: {why}']
         if saved:
             lines.append(f'It waits in the queue on this PC ({saved.name}); the next add, seen or flush sends it.')
-        else:  # nothing will look for a lost answer later, so do it now
+        elif maybe_sent:  # nothing will look for it later, so do it now
+            self.sleep(SETTLE)
             try:
                 name = self.arrived(item)
             except (github_rest.GitHubError, FeedbackError):
@@ -889,12 +900,18 @@ class App:
                     continue
                 self.private = item['kind'] in PRIVATE_KINDS
                 self.rule = self.rule or self.private
+                left = self.settling(item)
+                if left:
+                    waiting.append(f'{path.name}: its last try may still arrive; flush again in {left} s')
+                    continue
                 try:
                     sent.append(self.deliver(item))
                     path.unlink()  # when this fails, the next try finds the report by its ID
                 except (Unavailable, RateLimited) as error:
                     stopped = self.reason(error)
                     waiting.append(f'{path.name}: {stopped}')
+                    if getattr(error, 'maybe_sent', False):
+                        state.write_json_atomic(path, {**item, 'tried': self.now().strftime(TIME)}, prefix='item-')
                 except Refused as error:
                     if error.status == 422:
                         aside.append(f'{self.queue.set_aside(path)}: {self.reason(error)}')
@@ -907,6 +924,16 @@ class App:
             except Exception as error:  # one file must not block the others; it is kept
                 aside.append(f'{self.queue.set_aside(path)}: {type(error).__name__}')
         self.private = private
+
+    def settling(self, item):
+        """Seconds until a lost write of this item would show up in GitHub's lists.
+
+        A search for its ID before that finds nothing, and it would be sent twice.
+        """
+        if not item.get('tried'):
+            return 0
+        age = (self.now() - parse_time(item['tried'])).total_seconds()
+        return SETTLE - int(age) if 0 <= age < SETTLE else 0
 
     def note_queue(self):
         """Send the queue before a new report, and say what happened to it."""

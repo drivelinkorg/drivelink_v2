@@ -70,10 +70,13 @@ the user in your closing message.
 
 A report GitHub didn't take waits in `drivelink-feedback/` in the shared git
 folder, which all worktrees of a PC use. The next `add`, `seen` or `flush` sends
-it, after a search for its ID in case the first try arrived. A damaged file, or
-one GitHub will never take, moves to `rejected/` there. One from a checkout with a
-newer format waits for such a checkout. Don't copy text from these files into a
-public place: they may hold a security report.
+it, after a search for its ID in case the first try arrived. After a lost answer it
+waits 30 seconds before that, because GitHub's lists show a write late.
+
+- A damaged file, or one GitHub will never take, moves to `rejected/` there.
+- A file in a newer format waits for a checkout that can read it.
+- Don't copy text from these files into a public place: they may hold a security
+  report.
 
 A Claude cloud session (`CLAUDE_CODE_REMOTE=true`) keeps no queue. The command
 prints the report for the PR description, but never a security report.
