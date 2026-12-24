@@ -293,18 +293,19 @@ I5 (D-43).
 
 ---
 
-## I7 — FIFO, gyro-bias action and self-test
+## I7 — FIFO and the gyro-bias action
 
 **Scope:**
 - `attachRegisters` with a transfer count, keeping aux budgets unchanged
   (D-17).
-- FIFO reads: condensing or per-sample fusion, overflow (`FifoOverflow`),
-  reconstructed timestamps, and a default output rate within the bus
-  budget.
-- The paused `calibrate_gyro_bias` action (D-13).
-- Optionally, a self-test action with the datasheet limits.
+- FIFO reads at 200 Hz by default, with every sample fused and the newest one
+  published, overflow (`FifoOverflow`), reconstructed sample times, and
+  `InitFailed` stage 7 above 1 kHz (D-58 to D-60).
+- The paused `calibrate_gyro_bias` action (D-13, D-61).
 
-**Size:** about 1500–2500 lines.
+The self-test and the real-sensor checks moved to I9 (D-63).
+
+**Size:** about 1800–2300 lines.
 
 **Depends on:** I3, I6.
 
@@ -327,12 +328,10 @@ I5 (D-43).
 
 **Gate:**
 - The affected checks.
-- Size and `max_run_us` deltas.
-- Part 2: the real breakout's FIFO rate, overflow, bias action, SAVE and
-  reboot; aux budgets on a shared bus if an aux is wired.
-- Part 2 also runs what I6 deferred (D-52): the real breakout on the S3 and
-  on the H723 with the [I3 and I6 checks](../hardware-checklist.md#mpu6050),
-  and the sensor loop's `max_run_us` with fusion.
+- Size deltas.
+- Part 2: bare-board checks on the S3 and the H723 (D-63).
+
+**Plan:** [phase-i7.md](phase-i7.md) (D-58 to D-63).
 
 ---
 
@@ -348,3 +347,26 @@ note under I4).
 **Depends on:** I7.
 
 **Gate:** the affected checks (the GUI jobs).
+
+---
+
+## I9 — Real MPU6050 and self-test (optional)
+
+**Scope:**
+- Every check with a real MPU6050, on the S3 and then the H723 (D-63): what
+  I3 (D-37) and I6 (D-52) deferred, and I7's FIFO rate, overflow, sample age,
+  bias action with SAVE and reboot, and the sensor loop's `max_run_us`. The
+  fixes they need.
+- Optionally a paused `self_test` action. RM rev 4.0 §4.1: gyro at ±250 °/s
+  and accel at ±8 g; the response is the output with self-test on minus off;
+  its change from the factory trim (registers 0x0D–0x10) must stay within
+  ±14 % (PS rev 3.4 §6.1, §6.2). A trim code of 0 gives no trim to compare
+  with. A wire change: ask first.
+
+**Size:** about 400–800 lines.
+
+**Depends on:** I7, and an MPU6050 breakout that holds its configuration
+(I3's GY-521 fell back to sleep).
+
+**Gate:** the affected checks, and the real breakout with the
+[hardware checklist](../hardware-checklist.md#mpu6050).
