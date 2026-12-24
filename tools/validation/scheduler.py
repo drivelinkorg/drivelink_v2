@@ -2,32 +2,40 @@
 import contextlib
 import os
 import threading
+import time
 
 from . import checks, config, report, runner, state
 
 
 class _CheckStepGate:
-    """Coordinate step build/test slots for one check, using a pre-reserved first slot."""
+    """Coordinate step build/test slots for one check, using a pre-reserved first slot.
 
-    def __init__(self, cond, can_acquire, reserve, release, first_kind, on_fail=None):
+    Entering it gives the seconds the step waited for its slot; `first_wait` is how
+    long the check waited for the pre-reserved one before it started."""
+
+    def __init__(self, cond, can_acquire, reserve, release, first_kind, on_fail=None, first_wait=0.0):
         self._cond = cond
         self._can_acquire = can_acquire
         self._reserve = reserve
         self._release = release
         self._first_unused = first_kind
         self._on_fail = on_fail
+        self._first_wait = first_wait
 
     @contextlib.contextmanager
     def __call__(self, kind, *, first=False):
         with self._cond:
             if first and self._first_unused is not None:
                 self._first_unused = None
+                waited = self._first_wait
             else:
+                started = time.monotonic()
                 while not self._can_acquire(kind):
                     self._cond.wait()
                 self._reserve(kind)
+                waited = time.monotonic() - started
         try:
-            yield
+            yield waited
         except BaseException:
             with self._cond:
                 if self._on_fail is not None:
@@ -209,6 +217,7 @@ def run_scheduled(work, records, report_doc, worktree_state, state_file, passes_
         failed = True
 
     threads = []
+    slot_wanted = {}  # check name: when only its first step's slot was missing
     line_prefix_tpl = '[{name}] ' if (verbose and not config.GROUPS) else ''
 
     def worker(item, gate):
@@ -270,14 +279,17 @@ def run_scheduled(work, records, report_doc, worktree_state, state_file, passes_
                         reserve(first_kind)
                     running += 1
                     dispatched = True
+                    now = time.monotonic()
                     gate = _CheckStepGate(cond, can_acquire, reserve, release, first_kind,
-                                          on_fail=mark_failed)
+                                          on_fail=mark_failed, first_wait=now - slot_wanted.get(check.name, now))
                     report._console_print(f'  {check.name:<11} running...')
                     thread = threading.Thread(target=worker, args=(item, gate),
                                               name=f'validate-{check.name}')
                     threads.append(thread)
                     thread.start()
                 else:
+                    if deps_ready and locks_free:
+                        slot_wanted.setdefault(check.name, time.monotonic())
                     remaining.append(item)
             pending = remaining
             if not dispatched:
