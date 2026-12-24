@@ -127,6 +127,13 @@ bound to `127.0.0.1`, as above, never does.
   could leave that request unread for a whole loop stall. With the fix, a
   stall on core 0 (the factory `sensor` loop) still delays the reply and the
   status frames: `core_cfg`, which sends them, is pinned there.
+- **A silent board can be an old one.** A board that enumerates but times out on
+  `info` may run firmware with an earlier protocol version: there is no wire
+  backward compatibility, so a board unused since a version change doesn't answer.
+  Before calling it unresponsive, compare the protocol version in its last
+  [board state](../plans/hardware-checklist.md#board-state) with `kVersion` in
+  `protocol/include/drivelink/protocol/core_codec.hpp`. Flashing the current
+  firmware fixes it; ask first.
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
   each CLI process first sends GET_INFO at 921600. If no answer comes within
   200 ms, it tries the seven other rates for 200 ms each and hears nothing
