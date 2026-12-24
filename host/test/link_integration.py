@@ -107,12 +107,13 @@ def check_cli(device):
         else:
             raise AssertionError('wrong fixed baud unexpectedly connected')
 
-    # disarm waits for no GET_INFO. On the PTY its rate search would miss one this
-    # late, so DISARM itself finds the 460800.
+    # disarm waits for no GET_INFO, which comes too late here for its timeout and,
+    # on the PTY, for the rate search: DISARM itself finds the 460800.
     device.inject('slow 1000')
     before = device.count('disarms')
-    cli('disarm')
-    assert device.count('disarms') == before + (2 if device.pty else 1)
+    cli('--timeout-ms', '500', 'disarm')
+    sent = device.count('disarms') - before
+    assert sent >= 2 if device.pty else sent == 1, sent
     device.inject('slow 0')
 
     # Unconfirmed trial reverts back to 460800.

@@ -217,6 +217,24 @@ Json errorJson(const Error &error, int code)
     return out;
 }
 
+// What a failed `disarm` means for the device: whether DISARM went out and what
+// became of it. `found_rate`: the rate search's DISARM was answered.
+void explainDisarm(Error &e, bool found_rate)
+{
+    if (e.kind == ErrorKind::Usage) { return; }
+    const std::string what = e.what();
+    const bool request = e.has_request_context && e.family == static_cast<uint8_t>(protocol::defs::Family::System) &&
+                         e.op == static_cast<uint8_t>(protocol::defs::SystemOp::Disarm);
+    if (found_rate) { e.setMessage(what + "; the device answered a first DISARM, but not the one that repeats it"); }
+    else if (request && e.outcome_unknown)
+    {
+        e.setMessage(e.kind == ErrorKind::Timeout ? "DISARM was sent but not answered; the device may still be armed"
+                                                  : what + "; DISARM was sent, and the device may still be armed");
+    }
+    else if (request && e.peer_version) { e.setMessage(what + "; the device refused DISARM"); }
+    else if (e.kind != ErrorKind::Rejected || !request) { e.setMessage(what + "; this command sent no DISARM"); }
+}
+
 int emitConfig(const cli::ConfigCommandResult &result, bool json)
 {
     if (!result.error)
@@ -575,22 +593,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         }
         return out;
     }
-    if (cmd == "disarm")
-    {
-        try
-        {
-            return toJson(client.disarm());
-        }
-        catch (Error &e)
-        {
-            if (e.kind == ErrorKind::Timeout && e.outcome_unknown)
-            {
-                e.setMessage("DISARM was sent but not answered; the device may still be armed");
-            }
-            throw;
-        }
-    }
-    const std::map<std::string, uint8_t> ops{{"arm", 2}, {"ack-fault", 4}, {"save", 5}, {"revert", 6}, {"factory-reset", 7},
+    const std::map<std::string, uint8_t> ops{{"arm", 2}, {"disarm", 3}, {"ack-fault", 4}, {"save", 5}, {"revert", 6}, {"factory-reset", 7},
                                              {"exit-safe-mode", 9}, {"bench-crash", 254},
                                              {"reboot-to-loader", static_cast<uint8_t>(protocol::defs::SystemOp::RebootToLoader)}};
     if (auto it = ops.find(cmd); it != ops.end())
@@ -1139,6 +1142,7 @@ int main(int argc, char **argv)
         }
     }
     const auto diag = std::make_shared<DiagCapture>();
+    bool disarm = false, found_rate = false;
     try
     {
 #ifdef _WIN32
@@ -1320,10 +1324,11 @@ int main(int argc, char **argv)
         // config task's core starves it, while link RX still serves DISARM. Its
         // own reply shows another core version, so nothing is read first, and
         // the arguments are checked before the rate search can send it.
-        const bool disarm = args[0] == "disarm";
+        disarm = args[0] == "disarm";
         if (disarm && args.size() != 1) { usage("disarm takes no arguments"); }
         options.detect_with_disarm = disarm;
         Session session(endpoint, options);
+        found_rate = !tcp && options.baud == kBaudAuto;
         Client client(session);
         if (!disarm) { client.info(); }
         if (lease) { agentLeaseTake(session); }
@@ -1365,8 +1370,9 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    catch (const Error &e)
+    catch (Error &e)
     {
+        if (disarm) { explainDisarm(e, found_rate); }
         const int code = exitCode(e);
         const auto records = diag->take();
         if (json)

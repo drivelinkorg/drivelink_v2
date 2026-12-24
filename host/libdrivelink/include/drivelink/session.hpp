@@ -56,8 +56,9 @@ struct SessionOptions
     // kBaudAuto: search with DISARM instead of GET_INFO, for a session opened
     // to disarm. A device whose config task is starved answers only DISARM. The
     // probe that finds the rate has already disarmed the device. A probe is a
-    // mutation: once one is sent, a failed search sets outcome_unknown, and an
-    // answer of another core version throws Protocol with peer_version.
+    // mutation: once one is sent, a failed search sets outcome_unknown. An
+    // answer of another core version is a refusal and throws Protocol with
+    // peer_version.
     bool detect_with_disarm = false;
     std::chrono::milliseconds timeout{1500};
     unsigned read_retries = 2;
@@ -121,8 +122,9 @@ class Session
     // response whatever its result. Throws Usage off an agent connection, for
     // Hello or TimePing (the Session sends those) and on the I/O thread;
     // Timeout after `timeout` (0: the session timeout), or Connection. Either
-    // sets outcome_unknown when the command was sent (the agent may still act
-    // on it); one that was still queued is dropped.
+    // sets outcome_unknown when a command other than a read (ListDevices,
+    // ClientList) was sent, as the agent may still act on it; one that was
+    // still queued is dropped.
     agent::Response agentRequest(uint8_t op, std::span<const uint8_t> body = {},
                                  std::chrono::milliseconds timeout = std::chrono::milliseconds(0));
     ClockModel clockModel() const;

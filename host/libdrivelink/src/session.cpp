@@ -34,7 +34,7 @@ Error openError(const asio::error_code &ec) {
 }
 std::atomic<uint64_t> next_clock_generation{1};
 constexpr unsigned kDefaultBaud=921600;
-// How long a GET_INFO may take at one rate while the rate is searched.
+// How long an answer may take at one rate while the rate is searched.
 constexpr std::chrono::milliseconds kDetectWait{200};
 // The operation running on this service thread, owned by its job. It must be
 // trivially destructible: MinGW frees a thread's emulated TLS before it runs
@@ -455,7 +455,7 @@ struct Session::Impl
         thread=std::thread([this]{io.run();});
     }
     // Before the I/O thread starts: find the rate the device answers GET_INFO
-    // at. The port stays open and only its rate changes, because opening a port
+    // (or DISARM, detect_with_disarm) at. The port stays open and only its rate changes, because opening a port
     // can reset the board.
     void detectBaud() {
         std::vector<unsigned> rates;
@@ -471,16 +471,14 @@ struct Session::Impl
             bool any=false;
             for(const auto rate:rates) {
                 const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now());
-                if(left.count()<=0) {throw detectError(ErrorKind::Timeout,options.detect_with_disarm
-                    ? "DISARM was sent but not answered at any baud rate; the device may still be armed"
-                    : "no device answered at any baud rate");}
+                if(left.count()<=0) {throw detectError(ErrorKind::Timeout,"no device answered at any baud rate");}
                 asio::error_code ec;
                 serial.set_option(BaudRate{rate},ec);
                 if(ec) {continue;} // the adapter does not have this rate
                 any=true;
                 if(answersAt(static_cast<uint8_t>(sequence++%256),std::min(left,kDetectWait))) {baud=rate;return;}
             }
-            if(!any) {throw Error(ErrorKind::Connection,"the serial port refused every baud rate");}
+            if(!any) {throw detectError(ErrorKind::Connection,"the serial port refused every baud rate");}
         }
     }
     // A failed search. With DISARM probes the device may have received one.
@@ -524,7 +522,7 @@ struct Session::Impl
                     while(!found && scanner.next(f)) {
                         if(f.msg_type!=msg::kCoreResponse || f.len<2) {continue;}
                         // A device can't echo the ID of a version it doesn't read.
-                        if(disarm && f.payload[0]!=p::core_wire::kVersion) {refused_by=f.payload[0];found=true;continue;}
+                        if(disarm && f.len>=6 && f.payload[0]!=p::core_wire::kVersion) {refused_by=f.payload[0];found=true;continue;}
                         if(f.payload[1]!=seq) {continue;}
                         found=f.payload[0]!=p::core_wire::kVersion ||
                             (f.len>=6 && f.payload[2]==request[2] && f.payload[3]==request[3]);
@@ -541,6 +539,7 @@ struct Session::Impl
         if(failed) {throw detectError(ErrorKind::Connection,"serial port: "+failed.message());}
         if(refused_by) {
             auto e=detectError(ErrorKind::Protocol,"incompatible core protocol; expected v"+std::to_string(p::core_wire::kVersion));
+            e.outcome_unknown=false; // refused, so nothing was applied
             e.peer_version=*refused_by;throw e;
         }
         return found;
@@ -608,7 +607,9 @@ struct Session::Impl
     }
     void failAgent(AgentPending &request,ErrorKind kind,const std::string &why) {
         request.completed=true;request.timer.cancel();
-        Error e(kind,why);e.outcome_unknown=request.sent;
+        const auto op=static_cast<p::defs::AgentOp>(request.op);
+        const bool read=op==p::defs::AgentOp::ListDevices || op==p::defs::AgentOp::ClientList;
+        Error e(kind,why);e.outcome_unknown=request.sent && !read;
         request.promise.set_exception(std::make_exception_ptr(e));
     }
     // A queued frame whose owner no longer wants it sent.
@@ -977,6 +978,8 @@ struct Session::Impl
                     ? "incompatible core protocol; expected v"+std::to_string(expected)
                     : "incompatible protocol version or truncated response header");
                 if(wrong_version) {failure.peer_version=f.payload[0];}
+                // A device applies nothing of a core version it doesn't read.
+                if(core && !truncated) {failure.outcome_unknown=false;}
                 complete(r,std::unexpected(failure),true);return;
             }
             if(core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}

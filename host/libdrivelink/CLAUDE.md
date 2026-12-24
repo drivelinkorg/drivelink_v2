@@ -78,7 +78,8 @@ See the [README](README.md) for the callers' contract.
   first. If none is left, send it and report the outcome as unknown.
 - Preserve the request family/op and `outcome_unknown` through service parsing
   and OTA cleanup. Malformed mutation replies are uncertain; local preflight
-  errors are not.
+  errors are not, nor is a complete reply of another core version (a refusal:
+  the device applied nothing).
 
 ## Time
 

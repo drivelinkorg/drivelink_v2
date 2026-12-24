@@ -59,7 +59,8 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 
 **Unknown outcome.** When a write was sent and may have taken effect (a lost or
 malformed reply, a lost connection), the JSON error envelope also has
-`"outcome_unknown": true`. Other errors omit it; `config` errors always have it.
+`"outcome_unknown": true`. Other errors omit it. A `config` command that got as
+far as a result always has it, true or false.
 
 ## Writes
 
@@ -86,9 +87,13 @@ that answers everything else.
   answered has disarmed the device; `disarm` then sends it once more for the
   result. With `--baud RATE` or `tcp://` it goes out once.
 - **No reply** is exit 4 with an unknown outcome: the device may still be armed.
-  Run `disarm` again or cut the motor supply.
-- **`--lease`** still takes the lease before DISARM. DISARM needs no lease, so
-  omit it unless the command should also stop the holder.
+  Run `disarm` again or cut the motor supply. Every error says whether DISARM was
+  sent.
+- **`--lease`** still takes the lease before DISARM, and sends no DISARM of its own
+  when that fails. DISARM needs no lease, so omit it unless the command should
+  also stop the holder.
+- **Through an agent**, the agent must have the device online. It reads INFO when
+  it opens a device, so one that it lost can't be reached until it answers INFO.
 
 ### Pending edits
 

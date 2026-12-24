@@ -92,7 +92,7 @@ auto types = client.types();
 | OTA WRITE needs retransmission | Repeat only identical bytes at the same offset. Reconcile uncertain BEGIN, FINISH and CONFIRM through STATUS. Issue REBOOT once |
 | Ordinary core request IDs are exhausted | Reconnect. By default a timed-out ID stays retired for the connection. Long-lived agent links can opt into reuse after `retire_quarantine`. Emergency DISARM can use a retired ID when no free ID remains |
 | DISARM fails with `outcome_unknown` after its reply arrived | Every ID had been lost on an earlier DISARM, so the reply may be an old one's. The new DISARM was sent: check the arm state, then reconnect |
-| An agent command times out | `outcome_unknown` is false when it was still queued: it is dropped and the agent never sees it |
+| An agent command times out | `outcome_unknown` is false for a read (the device and client lists), and when the command was still queued: it is dropped and the agent never sees it |
 
 **Asynchronous work**
 

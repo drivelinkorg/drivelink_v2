@@ -342,7 +342,8 @@ DISARM_FRAME, GET_INFO_FRAME = (3, 1, 3), (1, 1, 1)  # message type, family, op
 def run_starved(cli, command, answers, serial=False):
     """Run `command` against a device whose config task is starved: it never
     answers GET_INFO, and link RX alone serves DISARM. `answers`: 'disarm',
-    'older' (a device of another core version, which refuses it) or 'nothing'.
+    'older' (a device of another core version, which refuses it), 'close' (the
+    connection drops instead) or 'nothing'.
     `serial` uses a pseudo-terminal, where the CLI also has to find the rate.
     Returns the finished process and the (type, family, op) of every frame."""
     frames, errors = [], []
@@ -395,6 +396,9 @@ def run_starved(cli, command, answers, serial=False):
                         write(encode_frame(65, bytes([V, payload[1], 1, 3, 0, 0])))
                     elif answers == 'older':
                         write(encode_frame(65, bytes([V - 1, 0, 255, 255, 1, 1])))
+                    elif answers == 'close':
+                        handle.close()
+                        return
         except ConnectionError:
             pass  # the CLI closed
         except Exception as error:
@@ -403,7 +407,7 @@ def run_starved(cli, command, answers, serial=False):
     worker = threading.Thread(target=serve, daemon=True)
     worker.start()
     try:
-        run = subprocess.run([cli, '--endpoint', endpoint, '--timeout-ms', '300', *command],
+        run = subprocess.run([cli, '--endpoint', endpoint, *command],
                              capture_output=True, text=True, timeout=30)
     finally:
         done.set()
@@ -417,12 +421,14 @@ def run_starved(cli, command, answers, serial=False):
 def check_disarm(cli):
     """disarm needs no GET_INFO reply, and says when its outcome is unknown."""
     for serial in (False, True) if sys.platform.startswith('linux') else (False,):
-        # On a serial port the DISARM that finds the rate comes first.
+        # On a serial port the DISARM that finds the rate comes first. One whose
+        # answer this process gives too late is followed by another.
         run, frames = run_starved(cli, ['--json', 'disarm'], 'disarm', serial)
         assert run.returncode == 0 and json.loads(run.stdout)['ok'] is True, (run, frames)
-        assert frames == [DISARM_FRAME] * (2 if serial else 1), frames
+        assert set(frames) == {DISARM_FRAME}, frames
+        assert len(frames) >= 2 if serial else len(frames) == 1, frames
 
-        run, frames = run_starved(cli, ['--json', 'disarm'], 'nothing', serial)
+        run, frames = run_starved(cli, ['--timeout-ms', '300', '--json', 'disarm'], 'nothing', serial)
         body = json.loads(run.stdout)
         assert run.returncode == body['exit_code'] == 4 and body['outcome_unknown'] is True, (run, frames)
         assert 'may still be armed' in body['error'], body
@@ -431,16 +437,24 @@ def check_disarm(cli):
         run, frames = run_starved(cli, ['--json', 'disarm'], 'older', serial)
         body = json.loads(run.stdout)
         assert run.returncode == body['exit_code'] == 6 and f'expected v{V}' in body['error'], (run, frames)
-        assert frames == [DISARM_FRAME], frames
+        assert 'refused DISARM' in body['error'] and 'outcome_unknown' not in body, body
+        assert set(frames) == {DISARM_FRAME} and (serial or len(frames) == 1), frames
 
         # Bad arguments are found before anything is sent.
         run, frames = run_starved(cli, ['disarm', 'now'], 'disarm', serial)
         assert run.returncode == 2 and not frames, (run, frames)
 
-    run, _ = run_starved(cli, ['disarm'], 'nothing')
+    run, frames = run_starved(cli, ['--json', 'disarm'], 'close')
+    body = json.loads(run.stdout)
+    assert run.returncode == body['exit_code'] == 3 and body['outcome_unknown'] is True, (run, frames)
+    assert 'may still be armed' in body['error'] and frames == [DISARM_FRAME], (body, frames)
+    run = run_offline(cli, '--endpoint', 'tcp://127.0.0.1:{port}', '--json', 'disarm')
+    body = json.loads(run.stdout)
+    assert run.returncode == 3 and 'sent no DISARM' in body['error'] and 'outcome_unknown' not in body, run
+    run, _ = run_starved(cli, ['--timeout-ms', '300', 'disarm'], 'nothing')
     assert run.returncode == 4 and run.stdout == '' and 'may still be armed' in run.stderr, run
     # Every other command still reads the version first and sends nothing without it.
-    run, frames = run_starved(cli, ['--json', 'arm'], 'disarm')
+    run, frames = run_starved(cli, ['--timeout-ms', '300', '--json', 'arm'], 'disarm')
     assert run.returncode == 4 and 'outcome_unknown' not in json.loads(run.stdout), run
     assert set(frames) == {GET_INFO_FRAME}, frames
 
