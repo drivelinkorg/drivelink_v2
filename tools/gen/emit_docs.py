@@ -84,7 +84,11 @@ def registry_block(defs: dict, hash_value: int) -> str:
             f"| `{r['name']}` | 0x{r['first']:02X}-0x{r['last']:02X} | {r['usable_count']} | "
             f"{DIRECTION_TEXT[r['direction']]} | {md_cell(r['description'])} |"
         )
-    rows += ["", f"The system type id is 0x{reg['system_type_id']:02X}; the built-in loop type id is 0x{reg['loop_type_id']:02X}.", "", REGISTRY_END]
+    rows += ["", f"The system type id is 0x{reg['system_type_id']:02X}; the built-in loop type id is 0x{reg['loop_type_id']:02X}."]
+    if reg["retired_types"]:
+        rows += ["", "## Retired module types", "", "Their ids and names are never reused.", "", "| Type id | Name |", "|---|---|"]
+        rows += [f"| 0x{r['id']:02X} ({r['id']}) | `{r['name']}` |" for r in reg["retired_types"]]
+    rows += ["", REGISTRY_END]
     return "\n".join(rows)
 
 

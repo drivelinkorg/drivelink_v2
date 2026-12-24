@@ -25,13 +25,12 @@
 #include "type_link_aux.hpp"
 #include "type_actuator_mock.hpp"
 #include "type_feedback_mock.hpp"
-#include "type_imu_mock.hpp"
 #include "type_fusion_mock.hpp"
 
 namespace drivelink::protocol::defs {
 
 /// The system type (0x00, from system.yaml) and every module type, by type id.
-inline constexpr std::array<const TypeDesc *, 19> kTypeTable{{
+inline constexpr std::array<const TypeDesc *, 18> kTypeTable{{
     &system::kDesc,
     &loop::kDesc,
     &controller_cascade_pid::kDesc,
@@ -49,7 +48,6 @@ inline constexpr std::array<const TypeDesc *, 19> kTypeTable{{
     &link_aux::kDesc,
     &actuator_mock::kDesc,
     &feedback_mock::kDesc,
-    &imu_mock::kDesc,
     &fusion_mock::kDesc,
 }};
 
@@ -76,7 +74,6 @@ constexpr uint32_t descriptorTypeHash(uint8_t type_id)
     case 0x48: return 0xC54819D5U;
     case 0x70: return 0xFB118641U;
     case 0x71: return 0xB4B5DA86U;
-    case 0x72: return 0xC71DA6CFU;
     case 0x73: return 0x488E2686U;
     default: return 0;
     }

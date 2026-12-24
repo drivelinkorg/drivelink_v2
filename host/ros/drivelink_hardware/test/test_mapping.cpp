@@ -113,7 +113,7 @@ drivelink::DeviceSnapshot makeDevice()
                 {12, "mid", ItemKind::Signal, ValueType::U16},
                 {13, "reset", ItemKind::Action, ValueType::None},
             });
-    addType(snap, kImu, "imu.mock",
+    addType(snap, kImu, "imu.i2c",
             {
                 {0, "quaternion.w", ItemKind::Signal, ValueType::F32},
                 {1, "quaternion.x", ItemKind::Signal, ValueType::F32},

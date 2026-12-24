@@ -44,8 +44,7 @@ factory list, and the host integration test checks the full list through
 
 | Types | Backend |
 |---|---|
-| `actuator.mock`, `feedback.mock` | `mod_mock`, with plant parameters: deadband, saturation, optional one-tick delay, seeded encoder noise |
-| `imu.mock`, `fusion.mock` | `mod_mock`; `imu.mock` uses the shared IMU state and calibration codec |
+| `actuator.mock`, `feedback.mock`, `fusion.mock` | `mod_mock`, with plant parameters: deadband, saturation, optional one-tick delay, seeded encoder noise |
 | `controller.cascade_pid` | The real controller |
 | `actuator.servo_pwm` | The real module over a simulated LEDC of 8 channels and 4 timers |
 | `bus.i2c`, `imu.i2c` | The real modules; see [Simulated I2C sensors](#simulated-i2c-sensors) |

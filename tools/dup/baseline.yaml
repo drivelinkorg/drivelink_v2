@@ -2874,8 +2874,8 @@ groups:
     tokens: 52
     places:
       - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [161, 165]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [299, 303]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [301, 305]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [307, 311]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [309, 313]}
     keys:
       - {key: "75236044549ca147", places: [0, 2]}
       - {key: "f61a2e0c894a9815", places: [0, 1]}
@@ -2884,8 +2884,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [254, 266]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [272, 284]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [262, 274]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [280, 292]}
     keys:
       - {key: "caac1334f3ced60a", places: [0, 1]}
     category: existing
@@ -2893,8 +2893,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [260, 267]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [294, 301]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [268, 275]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [302, 309]}
     keys:
       - {key: "bb34000be9fa84ca", places: [0, 1]}
     category: existing
@@ -2902,8 +2902,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [271, 284]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [287, 300]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [279, 292]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [295, 308]}
     keys:
       - {key: "72f0eaf27c04592c", places: [0, 1]}
     category: existing
@@ -2911,8 +2911,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [346, 359]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [351, 364]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [354, 367]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [359, 372]}
     keys:
       - {key: "6896c1397bdba361", places: [0, 1]}
     category: existing
@@ -2920,8 +2920,8 @@ groups:
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [364, 368]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [365, 369]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [372, 376]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [373, 377]}
     keys:
       - {key: "f6f22c1b45619098", places: [0, 1]}
     category: existing
@@ -3219,8 +3219,8 @@ groups:
   - kind: exact
     tokens: 74
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [79, 83]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [498, 502]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [80, 84]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [501, 505]}
     keys:
       - {key: "decdf01422509d57", places: [0, 1]}
     category: existing
@@ -3228,7 +3228,7 @@ groups:
   - kind: exact
     tokens: 103
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [143, 154]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [144, 155]}
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [222, 233]}
     keys:
       - {key: "3a57c5010e839326", places: [0, 1]}
@@ -3237,7 +3237,7 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [150, 156]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [151, 157]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [164, 170]}
     keys:
       - {key: "5e6828357e7c3319", places: [0, 1]}
@@ -3246,7 +3246,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [156, 160]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [157, 161]}
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [285, 289]}
     keys:
       - {key: "68a33a610c7881a7", places: [0, 1]}
@@ -3255,7 +3255,7 @@ groups:
   - kind: renamed
     tokens: 112
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [164, 179]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [165, 180]}
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [248, 264]}
     keys:
       - {key: "0908df988ebbb0ac", places: [0, 1]}
@@ -3264,7 +3264,7 @@ groups:
   - kind: renamed
     tokens: 82
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [168, 177]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [169, 178]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [172, 181]}
     keys:
       - {key: "1eb67f492f837b78", places: [0, 1]}
@@ -3273,7 +3273,7 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [182, 191]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [183, 192]}
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [293, 301]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [166, 176]}
     keys:
@@ -3284,7 +3284,7 @@ groups:
   - kind: renamed
     tokens: 209
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [182, 209]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [183, 210]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [218, 245]}
     keys:
       - {key: "24ebd1e4ecb46aa3", places: [0, 1]}
@@ -3293,7 +3293,7 @@ groups:
   - kind: renamed
     tokens: 132
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [191, 209]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [192, 210]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [176, 191]}
     keys:
       - {key: "d58397592c06938f", places: [0, 1]}
@@ -3302,9 +3302,9 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [423, 428]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [433, 438]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [451, 456]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [424, 429]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [434, 439]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [452, 457]}
     keys:
       - {key: "87ce237c36ccb19a", places: [0, 2]}
       - {key: "cb2e2f77f39fc3f6", places: [0, 1]}
@@ -3313,30 +3313,30 @@ groups:
   - kind: renamed
     tokens: 71
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [481, 489]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [483, 491]}
       - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [513, 521]}
     keys:
-      - {key: "60ab8872be52bdde", places: [0, 1]}
+      - {key: "8515737c37199a3a", places: [0, 1]}
     category: test-arrange
     reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
   - kind: exact
     tokens: 87
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [505, 509]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [508, 512]}
       - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [55, 59]}
       - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [119, 123]}
     keys:
-      - {key: "042a60be6bdb9ef6", places: [0, 1]}
+      - {key: "541c7c77464b15cf", places: [0, 1]}
       - {key: "b1c25c7a6f13f535", places: [1, 2]}
     category: test-arrange
     reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
   - kind: renamed
     tokens: 82
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [505, 510]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [508, 513]}
       - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [119, 124]}
     keys:
-      - {key: "d1a52293d19bf593", places: [0, 1]}
+      - {key: "dd58a8d4ab53bf85", places: [0, 1]}
     category: test-arrange
     reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
   - kind: exact
@@ -3591,8 +3591,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [415, 420]}
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [420, 425]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [431, 436]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [436, 441]}
     keys:
       - {key: "5c9cdf2ee617b0db", places: [0, 1]}
     category: existing
@@ -6731,7 +6731,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/remote_scenarios.py, lines: [149, 156]}
-      - {file: host/gui/tests/scenarios.py, lines: [232, 239]}
+      - {file: host/gui/tests/scenarios.py, lines: [235, 242]}
     keys:
       - {key: "70c19f975ac17979", places: [0, 1]}
     category: test-arrange
@@ -6739,8 +6739,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/scenarios.py, lines: [230, 238]}
-      - {file: host/test/installed_gui_smoke.py, lines: [161, 169]}
+      - {file: host/gui/tests/scenarios.py, lines: [233, 241]}
+      - {file: host/test/installed_gui_smoke.py, lines: [162, 170]}
     keys:
       - {key: "1ff74564c70e3732", places: [0, 1]}
     category: existing
@@ -6954,7 +6954,7 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1704, 1715]}
       - {file: host/gui/tests/test_backend.cpp, lines: [2084, 2094]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [565, 579]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [558, 572]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
       - {key: "92db9ab04b64bcc0", places: [0, 3]}
@@ -6986,7 +6986,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1659, 1664]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [575, 580]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [568, 573]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
     category: test-arrange
@@ -7997,8 +7997,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/test/hil/_conformance.py, lines: [648, 654]}
-      - {file: host/test/hil/_conformance.py, lines: [665, 671]}
+      - {file: host/test/hil/_conformance.py, lines: [645, 651]}
+      - {file: host/test/hil/_conformance.py, lines: [662, 668]}
     keys:
       - {key: "242f1a874f1471c4", places: [0, 1]}
     category: existing
@@ -9730,8 +9730,8 @@ groups:
   - kind: exact
     tokens: 57
     places:
-      - {file: tools/gen/tests/test_gen.py, lines: [413, 418]}
-      - {file: tools/gen/tests/test_gen.py, lines: [613, 618]}
+      - {file: tools/gen/tests/test_gen.py, lines: [457, 462]}
+      - {file: tools/gen/tests/test_gen.py, lines: [657, 662]}
     keys:
       - {key: "89aebaed7a26c096", places: [0, 1]}
     category: existing
@@ -9739,8 +9739,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: tools/gen/tests/test_gen.py, lines: [413, 420]}
-      - {file: tools/gen/tests/test_gen.py, lines: [808, 815]}
+      - {file: tools/gen/tests/test_gen.py, lines: [457, 464]}
+      - {file: tools/gen/tests/test_gen.py, lines: [852, 859]}
     keys:
       - {key: "c82b24302bf98e80", places: [0, 1]}
     category: existing
@@ -9748,8 +9748,8 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: tools/gen/tests/test_gen.py, lines: [611, 618]}
-      - {file: tools/gen/tests/test_gen.py, lines: [806, 813]}
+      - {file: tools/gen/tests/test_gen.py, lines: [655, 662]}
+      - {file: tools/gen/tests/test_gen.py, lines: [850, 857]}
     keys:
       - {key: "ef3551bf731e4591", places: [0, 1]}
     category: existing

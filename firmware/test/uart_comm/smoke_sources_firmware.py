@@ -86,8 +86,9 @@ def main():
             created.clear()
             add_failed = modified = False
             return
-        # Consumers first, so producer removal respects Referenced.
-        for type_, instance in sorted(created, key=lambda entry: entry[0] != 115):
+        # Newest first: consumers are added after their producers, so producer
+        # removal respects Referenced.
+        for type_, instance in reversed(created):
             c.request(2,3,bytes((type_,instance)),accepted=(0,2))
         c.request(1,5)
         info = c.reboot()
@@ -98,15 +99,24 @@ def main():
     report = {'seconds_per_run': args.seconds, 'loops': original['loops'], 'runs': []}
     try:
         feedback = add(113,'f4c_feedback',control)
-        imu = add(114,'f4c_imu',sensor)
+        # The cross-loop source: another fusion.mock, on the sensor loop,
+        # that passes on the feedback's position. Encoder noise (up to 100
+        # counts, 0.44 rad) keeps every value moving, so zeros can't pass.
+        producer = add(115,'f4c_producer',sensor)
         fusion = add(115,'f4c_fusion',control)
-        set_sources([(fusion,1,(113<<24)|(feedback<<16)|256), (fusion,2,(114<<24)|(imu<<16)|256)])
+        set_sources([(producer,1,(113<<24)|(feedback<<16)|257),
+                     (fusion,1,(113<<24)|(feedback<<16)|257), (fusion,2,(115<<24)|(producer<<16)|260)])
+        c.request(4,2,bytes((1,))+struct.pack('<BBHf',113,feedback,5,100.0),accepted=(0,8)) # noise_counts
         c.request(1,5); c.reboot()
         epoch, channel = subscribe(control,[(115,fusion,item) for item in range(256,261)])
-        values = sample(epoch,channel,5)
-        assert values[1] == 0 and values[3] != 0xFFFFFFFF, values
-        floats = [struct.unpack('<f',struct.pack('<I',values[i]))[0] for i in (0,2,4)]
-        assert abs(floats[2] - (floats[0]+floats[1])) < 1e-5, floats
+        for _ in range(20): # noise can round to 0 in a few samples, not in all
+            values = sample(epoch,channel,5)
+            assert values[1] == 0, values
+            floats = [struct.unpack('<f',struct.pack('<I',values[i]))[0] for i in (0,2,4)]
+            assert abs(floats[2] - (floats[0]+floats[1])) < 1e-5, floats
+            if floats[0] and floats[1]:
+                break
+        assert values[3] != 0xFFFFFFFF and floats[0] and floats[1], (values, floats)
         cleanup()
         producers = [add(113,f'f4c_p{i}',control) for i in range(8)]
         consumers = [add(115,f'f4c_c{i}',sensor) for i in range(8)]

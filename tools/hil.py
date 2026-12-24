@@ -112,7 +112,7 @@ AFFECTED_RULES = (
       'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'), 'bare',
      ('test_aux', 'test_hardware_smoke', 'test_conformance')),
     (('firmware/components/mod_mock/',), 'bare',
-     ('test_core', 'test_capture', 'test_testgen', 'test_motor_mock', 'test_imu_mock', 'test_conformance')),
+     ('test_core', 'test_capture', 'test_testgen', 'test_motor_mock', 'test_conformance')),
     (('host/cli/', 'host/libdrivelink/', 'firmware/'), 'bare', None),
 )
 # What differs between the S3 images: a change here also runs the `bare` cases

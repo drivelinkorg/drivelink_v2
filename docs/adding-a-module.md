@@ -56,7 +56,8 @@ where they differ.
       generated `docs/protocol/types/<type>.md`.
 
 Ids, once published, are permanent. Retire an item or code (`retired: true`);
-never renumber or reuse it.
+never renumber or reuse it. Removing a whole type lists its id and name in
+`retired_types` ([registry.yaml](protocol/definitions.md#registryyaml)).
 
 ## 2. Firmware
 

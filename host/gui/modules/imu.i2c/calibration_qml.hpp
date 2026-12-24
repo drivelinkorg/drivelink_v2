@@ -56,7 +56,7 @@ public:
     // model value ("" when the instance has no model row).
     Q_INVOKABLE QVariantMap panelContent(const QString &typeName,const QString &model) const;
     // The running model from Layout's node map (`backend.layout.node`); "" for
-    // a null node or one without a model (imu.mock).
+    // a null node or one without a model.
     Q_INVOKABLE QString runningModel(const QVariant &node) const;
     // The blob as hex text for runAction; {ok, cal | error}.
     Q_INVOKABLE QString encodeBlob(const QVariantMap &cal) const;

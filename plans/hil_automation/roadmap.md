@@ -190,7 +190,7 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   ([README](../../firmware/components/i2c_sim/README.md)), with an
   address-keyed register bus, its fault hooks (NACK, timeout, unplug,
   reset, a held SDA) and one motion source; the real `bus.i2c` and
-  `imu.i2c` run on vdev over it. I5 retires `imu.mock`. D2's fixture
+  `imu.i2c` run on vdev over it. I5 retired `imu.mock`. D2's fixture
   register model and tests should target `imu.i2c` and may reuse those
   models ([imu_i2c design](../imu_i2c/design.md) §8).
 
