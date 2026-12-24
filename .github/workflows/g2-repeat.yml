@@ -16,9 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: claims old waits, build: old.patch, args: claims 90}
-          - {name: claims now, build: '', args: claims 90}
-          - {name: claims priority, build: priority.patch, args: claims 90}
+          - {name: stage 1, build: '', args: stage 4}
+          - {name: stage 2, build: '', args: stage 4}
+          - {name: stage 3, build: '', args: stage 4}
+          - {name: stage 4, build: '', args: stage 4}
+          - {name: stage 5, build: '', args: stage 4}
     env:
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:

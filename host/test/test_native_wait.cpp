@@ -10,6 +10,15 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -72,3 +81,33 @@ TEST_CASE("native 5 ms waits are not rounded up to the 64 Hz timer")
         CHECK(waits.fine());
     }
 }
+
+#ifdef _WIN32
+// Without it, vdev's loops miss most of their ticks on a busy PC (ci_gate/D-21).
+TEST_CASE("native loops and timers run before ordinary threads")
+{
+    std::atomic<int> priority{THREAD_PRIORITY_ERROR_RETURN};
+    const auto check = [&](auto &periodic) {
+        const auto until = Clock::now() + 10s; // a hang guard
+        while (priority == THREAD_PRIORITY_ERROR_RETURN && Clock::now() < until) { std::this_thread::sleep_for(1ms); }
+        periodic.stop();
+        CHECK(priority == THREAD_PRIORITY_TIME_CRITICAL);
+    };
+    SUBCASE("PeriodicTask")
+    {
+        core_os::PeriodicTask task;
+        REQUIRE(task.start("t", 4096, 5, core_os::kNoAffinity, 1000, [](void *ctx, uint32_t) {
+            *static_cast<std::atomic<int> *>(ctx) = GetThreadPriority(GetCurrentThread());
+        }, &priority) == core_os::kOk);
+        check(task);
+    }
+    SUBCASE("PeriodicTimer")
+    {
+        core_os::PeriodicTimer timer;
+        REQUIRE(timer.start("t", 1000, [](void *ctx) {
+            *static_cast<std::atomic<int> *>(ctx) = GetThreadPriority(GetCurrentThread());
+        }, &priority) == core_os::kOk);
+        check(timer);
+    }
+}
+#endif

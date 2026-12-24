@@ -181,6 +181,7 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
 
     detail::PeriodicTaskState *state = &m_state;
     m_state.thread = std::thread([state]() {
+        detail::preemptOthers();
         auto period = std::chrono::microseconds(state->period_us.load());
         Clock::time_point next = Clock::now() + period;
         std::unique_lock<std::mutex> lock(state->mutex);

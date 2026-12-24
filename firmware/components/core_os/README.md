@@ -26,7 +26,9 @@ The owner serializes task and timer lifecycle calls.
   [TimedWait](backend/native/include/core_os/detail/timed_wait.hpp). On Windows
   it uses a high-resolution waitable timer, because MinGW ends a timed condition
   variable wait on a 15.6 ms step whatever timer resolution the process requests
-  (ci_gate/D-19).
+  (ci_gate/D-19). There the PeriodicTask and PeriodicTimer threads also run at
+  time-critical priority, so other programs don't take their CPU time
+  (ci_gate/D-21).
 - **STM32H723:** TIM5 wakes periodic tasks and the callback service.
   Cancelling either callback timer fences the callback from other tasks. The
   watchdog and timer ownership rules are in the

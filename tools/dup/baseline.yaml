@@ -1001,7 +1001,7 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [337, 342]}
+      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [338, 343]}
       - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
     keys:
       - {key: "00a5580fc8e6f5ca", places: [0, 1]}

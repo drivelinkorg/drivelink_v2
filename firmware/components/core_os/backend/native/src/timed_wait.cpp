@@ -21,6 +21,13 @@ namespace core_os::detail {
 
 #ifdef _WIN32
 
+void preemptOthers()
+{
+    if (!SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL)) {
+        std::abort();
+    }
+}
+
 TimedWait::TimedWait()
     : m_event(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
       m_timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS))
@@ -55,6 +62,7 @@ void TimedWait::waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady
 
 #else
 
+void preemptOthers() {}
 TimedWait::TimedWait() = default;
 TimedWait::~TimedWait() = default;
 void TimedWait::notify() { m_cv.notify_one(); }

@@ -51,4 +51,9 @@ private:
 #endif
 };
 
+/// Run the calling thread before ordinary threads, as a device's loop and
+/// timer tasks do. On Windows it gets time-critical priority: on a busy PC the
+/// loops otherwise miss most of their ticks (ci_gate/D-21). No effect elsewhere.
+void preemptOthers();
+
 } // namespace core_os::detail

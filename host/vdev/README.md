@@ -252,7 +252,7 @@ ctest is run.
 |---|---|
 | `DRIVELINK_VDEV_NO_SYNC=1` | Keeps the atomic replace but skips the flushes for every file vdev writes: KV blobs, `boot.state` and the OTA metadata in `ota.bin`. State still survives a killed process, not an OS crash. A flush per blob made SAVE outlast the host's 1.5 s request deadline on Windows CI runners |
 | `DRIVELINK_VDEV_TEST_TRACE=1` | Writes a stderr line when a SAVE starts and ends, and when vdev disarms or enters Fault |
-| `DRIVELINK_VDEV_TEST_PRIORITY=1` | Set on Windows only: moves normal-priority vdev processes to above-normal, which gives the loop and request threads earlier CPU time under load while they use the core's usual deadlines |
+| `DRIVELINK_VDEV_TEST_PRIORITY=1` | Set on Windows only: moves normal-priority vdev processes to above-normal, which gives the request threads earlier CPU time under load while they use the core's usual deadlines. The loops and the safety monitor always run at time-critical priority on Windows (ci_gate/D-21) |
 
 Reading a trace line:
 

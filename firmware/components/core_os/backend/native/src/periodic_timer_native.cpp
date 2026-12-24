@@ -9,6 +9,7 @@ Err PeriodicTimer::start(const char *, uint32_t period_us, OneShotFn fn, void *c
     if (native::manualScheduling()) { return kOk; }
     m_state.stop = false;
     m_state.thread = std::thread([this, period_us, fn, ctx] {
+        detail::preemptOthers();
         std::unique_lock lock(m_state.mutex);
         const auto period = std::chrono::microseconds(period_us);
         while (!m_state.wake.waitUntil(lock, std::chrono::steady_clock::now() + period,
