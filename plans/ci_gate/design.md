@@ -134,27 +134,34 @@ in the slowest. Starting the test program takes 0.1 s.
 
 ## 7. Cloud sessions (G4)
 
-From Anthropic's docs on
-[cloud environments](https://code.claude.com/docs/en/cloud-environments), read
-on 2026-12-24 and not yet tried, except where a PR is named.
+Measured on 2026-12-24 in a cloud session whose environment had full network
+access. What the session couldn't show is from Anthropic's docs on
+[cloud environments](https://code.claude.com/docs/en/cloud-environments), marked
+"docs".
 
 | Fact | Effect here |
 |---|---|
-| Ubuntu 24.04, about 4 CPUs, 16 GB RAM and 30 GB disk | The GUI needs Qt 6.10, from Ubuntu 26.04 |
-| Docker is installed, and `ghcr.io` is on the default allowlist | The public CI images can run there: `base` 228 MB, `host` 382 MB, `arm` 501 MB compressed |
-| `developer.arm.com`, `dl.espressif.com` and `packages.ros.org` are not on it | `setup_linux.sh arm` and `ros` can't install; the images hold those tools |
-| A setup script runs as root, and its result is kept for about two days if it ends within about five minutes | It pulls the images |
-| The proxy rejects GraphQL, so `gh pr` commands fail and `gh api` works | Most skills and `tools/phases.py` need another way |
-| Playwright's browser download was off (#343); Chrome is installed | The guide check could use that Chrome |
+| Ubuntu 24.04, 4 CPUs, 15 GB RAM, 60 GB free disk, root | The GUI needs Qt 6.10, from Ubuntu 26.04 |
+| GCC 13.3, CMake, Ninja, Node 22 and Python 3.13 are there; jscpd, pyserial and ccache are not | Native tests run without a container: one took 96 s from a clean checkout |
+| Docker's daemon isn't running; `service docker start` fails, `dockerd` works | The tools start it |
+| `base`, `host` and `arm` pull in 9, 28 and 17 s | They are pulled when first needed |
+| A container's HTTPS downloads fail until it has the session's CA certificate (`SSL_CERT_FILE`) | It is mounted |
+| In the images, a host test took 164 s and `fw-h723` 271 s, both from a clean checkout | Both are usable while coding |
+| `ghcr.io` sends downloads to `pkg-containers.githubusercontent.com`, which isn't on the default allowlist (docs); neither is `cdn.playwright.dev` | An environment with limited network access has to add both |
+| A setup script in the environment's settings reruns when its text changes or after about two days (docs) | It would lag behind the repo, so a hook in the repo does the setup (D-26) |
+| The proxy rejects GraphQL, so `gh pr` and `gh issue` fail; REST reads and writes work | The skills and tools use REST (D-28) |
+| `POST /repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review` marks a PR ready. Only the proxy knows it; its GraphQL refusal names it, the docs don't | `tools/pr.py ready` uses it, and tells the session to ask the user when it is refused |
+| Creating a security advisory is refused (403); creating an issue works | agent_feedback/D-29 |
+| Playwright's browser download took 22 s | The guide needs no change here (D-29) |
 
-- **`validate.py` and `dev.py`** run a Linux check in its CI image when the
-  machine lacks the toolchain and has Docker. The image tag comes from
-  `ci_images.py`, so a session builds with what CI uses.
-- **Setup:** a `tools/cloud_setup.sh`, which the user names in the environment's
-  settings, and a `doctor.py` goal that reports what is missing.
-- **Pull requests:** the skills read and edit PRs through REST. REST has
-  [no way to mark a draft ready](https://docs.github.com/en/rest/pulls/pulls);
-  only GraphQL has. The session uses a GitHub tool that can, or asks the user to
-  click it.
+- **CI images** (D-27): on Linux without the toolchain and with Docker,
+  `validate.py` and `dev.py` run themselves again in the check's CI image. The
+  tag comes from `ci_images.py`, so a session builds with what CI uses. The tag
+  changes every month; until CI has built the new one, last month's is used.
+- **Setup** (D-26): a SessionStart hook runs `tools/cloud_setup.sh`, and
+  `doctor.py --for cloud` reports what is missing.
+- **Pull requests** (D-28): `tools/pr.py` holds the commands the skills need, the
+  same on the PC and in the cloud.
 - **ESP-IDF** builds are left to CI (D-17), and Windows and bench work to the PC.
-- One `test_ccache` test fails in cloud containers (#324, #343). G4 fixes it.
+- One `test_ccache` test failed in cloud containers (#324, #343): it read the
+  session's real home folder.

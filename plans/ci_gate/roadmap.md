@@ -97,21 +97,22 @@ the times with the targets. The issue is tried on a test run before the merge.
 ## G4 — Cloud sessions
 
 **Scope:**
-- First, a trial in a real cloud session of what design §7 read in the docs. If a
-  fact is wrong, the design changes before any code.
-- `tools/cloud_setup.sh` and the `doctor.py` goal.
+- A trial in a real cloud session of what design §7 had read in the docs (done
+  before the plan).
 - Linux checks and single tests in the CI images.
-- REST in the skills and `tools/phases.py`, and the way to mark a PR ready.
-- The guide check with the installed Chrome, if the trial shows it works.
+- `tools/pr.py` for the skills, and REST in `tools/phases.py`.
+- `tools/cloud_setup.sh`, the hook that runs it, and the `doctor.py` goal.
 - The `test_ccache` failure.
-- A short setup page for cloud sessions under `docs/`.
+- A short page for cloud sessions under `docs/`.
 
-**Size:** about 700 to 1200 lines.
+**Size:** about 900 to 1200 lines.
 
 **Depends on:** G1 (`quick` and the single-test commands).
 
 **Gate:** in a cloud session: `quick`, one `native` test, one Linux host test and
-an H723 build pass, and a PR is opened and updated.
+an H723 build pass, and the PR is updated.
+
+**Plan:** [phase-g4.md](phase-g4.md).
 
 **Notes from earlier phases:**
 - [Agent feedback](../agent_feedback/roadmap.md) AF1 adds a small REST module for
