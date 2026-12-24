@@ -49,6 +49,19 @@ class GateTest(unittest.TestCase):
         with mock.patch.dict('os.environ', env), mock.patch('sys.stdout', io.StringIO()):
             self.assertEqual(ci_result.main(['gate']), 1)
 
+    def test_only_a_cancelled_draft_run_passes_without_a_result(self):
+        selected = json.dumps({'jobs': {'docs': True}})
+        for draft, results, run, code in (
+                ('true', {'docs': 'cancelled'}, selected, 0),
+                ('true', {'changes': 'cancelled', 'docs': 'skipped'}, '', 0),
+                ('true', {'docs': 'cancelled', 'dup': 'failure'}, selected, 1),
+                ('true', {'docs': 'skipped'}, selected, 1),
+                ('false', {'docs': 'cancelled'}, selected, 1),
+                ('', {'docs': 'cancelled'}, selected, 1)):
+            env = {'NEEDS': json.dumps(needs(**results)), 'SELECTED': run, 'DRAFT': draft}
+            with mock.patch.dict('os.environ', env), mock.patch('sys.stdout', io.StringIO()):
+                self.assertEqual(ci_result.main(['gate']), code, (draft, results))
+
 
 class FakeGitHub:
     repo = 'o/r'

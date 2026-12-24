@@ -1259,17 +1259,17 @@ jobs:
 
   # The one result a merge needs (ci_gate/D-23): it fails unless every selected job
   # passed. A check counts for the commit, whichever run made it, and a skipped one
-  # counts as passed. So a run that would be called `CI passed` always gets this job, and
-  # it has another name when the run says nothing about a merge into main: on a draft,
-  # for a label that starts no CI, and with another base (a base change starts no run).
-  # A draft's run that is cancelled, as when the PR is marked ready, needs no result.
+  # counts as passed. So this job always runs, and has another name when its run says
+  # nothing about a merge into main: on a draft, for a label that starts no CI, and with
+  # another base (a base change starts no run). A draft's run that is cancelled, as when
+  # the PR is marked ready, passes: no later run would replace a red `Draft checks`.
   ci-passed:
-    name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks passed' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
+    name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
             firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, native-tests, tools-linux,
             tools-windows, docs]
-    if: always() && !(cancelled() && github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full'))
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1279,6 +1279,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           SELECTED: ${{ needs.changes.outputs.run }}
+          DRAFT: ${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') }}
         run: python3 tools/ci_result.py gate
 
   # One issue, labelled main-broken, while CI fails on main (ci_gate/D-11).

@@ -1,10 +1,11 @@
 """The result of a CI run (.github/workflows/ci.yml): the merge gate and the issue for a red main.
 
-    python tools/ci_result.py gate               # the job `CI passed`; reads NEEDS and SELECTED
+    python tools/ci_result.py gate               # the job `CI passed`; reads NEEDS, SELECTED and DRAFT
     python tools/ci_result.py main-issue RUN_ID  # after a run of main
 
 `gate` fails unless every job that --affected selected succeeded: GitHub counts a
-skipped job as passed, also when it was skipped because a job it needs failed.
+skipped job as passed, also when it was skipped because a job it needs failed. A
+draft's cancelled run passes, because it says nothing about a merge.
 
 `main-issue` keeps one open issue with the label `main-broken` while CI fails on
 main (ci_gate/D-11). A cancelled run, or one whose commit is no longer the head of
@@ -40,9 +41,14 @@ def gate_problems(needs, selected):
 
 
 def gate(env):
+    needs = json.loads(env['NEEDS'])
+    results = {need['result'] for need in needs.values()}
+    if env.get('DRAFT') == 'true' and 'cancelled' in results and 'failure' not in results:
+        print('::notice::This draft run was cancelled; the newer run reports.')
+        return 0
     run = env.get('SELECTED', '').strip()
     selected = json.loads(run)['jobs'] if run else None
-    problems = gate_problems(json.loads(env['NEEDS']), selected)
+    problems = gate_problems(needs, selected)
     for line in problems:
         print(f'::error::{line}')
     if not problems:
@@ -110,7 +116,7 @@ def main_issue(github, run_id):
 def main(argv=None, github=None):
     parser = argparse.ArgumentParser(description='The result of a CI run: the merge gate and the issue for a red main.')
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('gate', help='fail unless every selected job passed (reads NEEDS and SELECTED)')
+    commands.add_parser('gate', help='fail unless every selected job passed (reads NEEDS, SELECTED and DRAFT)')
     issue = commands.add_parser('main-issue', help=f'keep the {LABEL} issue after a run of main')
     issue.add_argument('run_id', type=int)
     args = parser.parse_args(argv)

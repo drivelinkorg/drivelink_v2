@@ -1196,8 +1196,8 @@ Both use `tools/ci_result.py` (tests: `python tools/unit_tests.py test_ci_result
   force-pushing `main`.
 - **Its name changes** when the run says nothing about a merge into `main`. GitHub
   keeps a check with the commit, whichever run made it, and counts a skipped one as
-  passed. So it is `Draft checks passed` on a draft without `ci:affected` or
-  `ci:full`, `No CI for this label` when a label without the prefix `ci:` was added,
+  passed. So it is `Draft checks` on a draft without `ci:affected` or `ci:full` (green when the
+  run was cancelled, as `gh pr ready` does), `No CI for this label` when a label without the prefix `ci:` was added,
   and `Checks passed, base is not main` on a PR into another branch.
 - **After a base change to `main`** `CI passed` is missing, because the change starts
   no run. Push, or close and reopen the PR.

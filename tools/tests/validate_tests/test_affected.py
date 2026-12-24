@@ -842,16 +842,16 @@ class CiJobsTest(unittest.TestCase):
     def test_ci_passed_waits_for_every_job_and_runs_whatever_they_did(self):
         gate = self.jobs['ci-passed']
         self.assertEqual(set(self.needs(gate)), {'changes', 'images-build', 'images', *ci_affected.CI_JOBS})
-        # GitHub counts a skipped required check as passed, so only a draft's run may go without it.
         draft = ("github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') "
                  "&& !contains(github.event.pull_request.labels.*.name, 'ci:full')")
-        self.assertEqual(gate['if'], f'always() && !(cancelled() && {draft})')
+        self.assertEqual(gate['if'], 'always()')  # GitHub counts a skipped required check as passed
         [check] = [step for step in gate['steps'] if 'ci_result.py gate' in str(step.get('run', ''))]
         self.assertEqual(check['if'], f'${{{{ !({self.OTHER_LABEL}) }}}}')
-        self.assertEqual(check['env'], {'NEEDS': '${{ toJSON(needs) }}', 'SELECTED': '${{ needs.changes.outputs.run }}'})
+        self.assertEqual(check['env'], {'NEEDS': '${{ toJSON(needs) }}', 'SELECTED': '${{ needs.changes.outputs.run }}',
+                                        'DRAFT': f'${{{{ {draft} }}}}'})
         # Only a run that checked everything has the name that a merge requires.
         self.assertEqual(gate['name'], (
-            f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || {draft} && 'Draft checks passed' "
+            f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || {draft} && 'Draft checks' "
             "|| github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' "
             f"&& 'Checks passed, base is not main' || '{ci_result.GATE}' }}}}"))
 
