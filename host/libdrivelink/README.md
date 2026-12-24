@@ -175,8 +175,10 @@ handling and reboot orchestration.
 **Verification**
 
 - `verifyConfig` also accepts a freshly loaded snapshot after reboot. Pass the
-  earlier diagnostics to report newly active entries and enable the
-  running-state check when verifying a reboot.
+  earlier diagnostics to report new entries and enable the running-state
+  check when verifying a reboot. New entries are codes that became active, and
+  record or counter codes that occurred for the first time. A latched code
+  that already cleared is not reported.
 - `Client::waitForFreshStatusAtDeviceRate()` uses the live status rate to bound
   the wait for a fresh frame with room for scheduling delays.
 

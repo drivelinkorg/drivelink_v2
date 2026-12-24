@@ -731,7 +731,7 @@ private slots:
         QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));
         auto mismatch=*c.snapshot();mismatch.configured=mismatch.pending;
         constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;
-        mismatch.diagnostics.push_back({uint8_t(code.source),0,code.code,1,1});
+        mismatch.diagnostics.push_back({uint8_t(code.source),0,code.code,DiagEntry::kOccurred|DiagEntry::kActive,1});
         QVERIFY(hardwareEditor(*catalogue,mismatch,{0x26,0},{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi}}).known_mismatch);
 
         // An aux node's own pin is on the main board: moved UART link pins stay reserved.

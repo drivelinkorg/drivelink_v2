@@ -1,8 +1,11 @@
 #include "doctest.h"
 #include "drivelink/allocation.hpp"
 #include "drivelink/planning_data.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_pwm_dir.hpp"
+#include "drivelink/protocol/gen/type_bus_spi.hpp"
+#include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 
 #include <algorithm>
@@ -646,6 +649,40 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
             }
         }
     };
+
+    SUBCASE("a known aux board mismatch holds only while its diagnostic is active")
+    {
+        DeviceSnapshot device;
+        for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::bus_spi::kTypeId, defs::link_aux::kTypeId})
+        {
+            device.types.emplace(id, catalogue->types.at(id).config);
+        }
+        const auto add = [&](uint8_t type, std::string label) -> ModelInstance & {
+            ModelInstance entry{{type, 0, 0, 0, std::move(label)}, {}};
+            loadDefaults(device.types.at(type), entry.params);
+            return device.configured.emplace(InstanceKey{type, 0}, std::move(entry)).first->second;
+        };
+        loadDefaults(device.types.at(defs::kSystemTypeId), device.system_params);
+        add(defs::kLoopTypeId, "control");
+        add(defs::bus_spi::kTypeId, "bus");
+        add(defs::link_aux::kTypeId, "node").params[defs::link_aux::kBus] = defs::wiringRef(defs::bus_spi::kTypeId, 0);
+        const auto effective = exportConfig(device, {.all_params = true});
+        REQUIRE(effective);
+        CHECK(knownPlanningAuxMismatches(device, *effective).empty());
+
+        constexpr auto code = defs::diag::codes::link_aux::kBoardMismatch;
+        auto &diag = device.diagnostics.emplace_back(DiagEntry{static_cast<uint8_t>(code.source), 0, code.code, 0, 1});
+        const auto mismatched = [&](uint8_t state) {
+            diag.state = state;
+            const auto issues = knownPlanningAuxMismatches(device, *effective);
+            return issues.size() == 1 && issues.front().path == "planning.aux_boards.node";
+        };
+        constexpr uint8_t raised = DiagEntry::kOccurred | DiagEntry::kActive;
+        CHECK(mismatched(raised));
+        CHECK_FALSE(mismatched(DiagEntry::kOccurred)); // Cleared by a matching HELLO.
+        CHECK(mismatched(raised));                     // Active again.
+        CHECK(mismatched(DiagEntry::kActive));         // diag.CLEAR drops occurred, not the condition.
+    }
 
     SUBCASE("online UART pending preferences and four-pin link reservation on auto pins")
     {
