@@ -191,3 +191,8 @@ class GitHub:
             # Only the query of the next link: its path names the repository by number, which
             # a proxy that allows this repository by name may refuse.
             params = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(link[1]).query)) if link else None
+
+    def open_issue(self, label):
+        """The open issue a workflow keeps under its own label, or None. The oldest, should there ever be two."""
+        return min((issue for issue in self.pages('issues', {'labels': label, 'state': 'open'})
+                    if 'pull_request' not in issue), key=lambda issue: issue['number'], default=None)

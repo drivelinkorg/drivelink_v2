@@ -1411,9 +1411,7 @@ class App:
 
         def body(reminded):
             return summary_body(entries, no_pr, pulls, since, now, reminded, url)
-        # The oldest, should there ever be two.
-        current = min((raw for raw in self.github.pages('issues', {'labels': SUMMARY, 'state': 'open'})
-                       if not raw.get('pull_request')), key=lambda raw: raw['number'], default=None)
+        current = self.github.open_issue(SUMMARY)
         before = bool(current and (unpack(SUMMARY_STATE, current.get('body')) or {}).get('reminded'))
         waiting = body(before)[1]
         reminded = waiting >= REMIND_AT

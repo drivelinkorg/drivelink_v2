@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ci_result
-from github_rest import Refused, Response
+from github_rest import GitHub, Refused, Response
 
 OLD, NEW = 'a' * 40, 'b' * 40
 
@@ -65,6 +65,7 @@ class GateTest(unittest.TestCase):
 
 class FakeGitHub:
     repo = 'o/r'
+    open_issue = GitHub.open_issue  # over the pages() below
 
     def __init__(self, jobs, issues=(), conclusion=None, head=NEW):
         self.jobs = [{'name': name, 'conclusion': result, 'html_url': f'https://github.com/o/r/job/{name}'}
