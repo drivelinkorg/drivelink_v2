@@ -75,7 +75,8 @@ Basic.ApplicationWindow {
     // The same for the aux controller with this row key: a new update, or the unfinished one.
     function chooseAuxImage(node) {
         const card = connection.auxControllers
-        if (((card.unfinished || {}).key === node ? card.actionBlocked : card.updateBlocked) !== "") return
+        const unfinished = card.unfinished || {}
+        if ((unfinished.key === node && !unfinished.recovery ? card.actionBlocked : card.updateBlocked) !== "") return
         auxUpdateDialog.node = node
         auxImagePicker.open()
     }

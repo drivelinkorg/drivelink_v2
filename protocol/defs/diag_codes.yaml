@@ -753,7 +753,7 @@ codes:
     severity: error
     kind: record
     clears: false
-    arg0: "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0; core 0x100..0x103 retain their meaning)"
+    arg0: "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning)"
     arg1: "port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused"
     description: The I2C master failed to start. esp_err gives the driver error.
   - {source: bus_i2c, code: 2, name: BusOverloaded, severity: error, kind: latched, blocks_arm: true, description: "Estimated exchanges exceed half the loop time remaining after module ticks."}
@@ -765,7 +765,7 @@ codes:
   - {source: bus_i2c, code: 8, name: BusRecreated, severity: warning, kind: counter, description: "The I2C controller and its attached device handles were recreated successfully."}
   - {source: bus_i2c, code: 9, name: DriverErrors, severity: warning, kind: counter, description: "Unexpected I2C driver errors."}
   - {source: bus_i2c, code: 10, name: BusErrors, severity: warning, kind: counter, description: "STM32 I2C master BERR flags cleared while a transfer continued (ES0491 §2.18.2)."}
-  - {source: bus_i2c, code: 11, name: UnitResets, severity: warning, kind: counter, description: "STM32 I2C peripheral resets through PE after arbitration loss or timeout."}
+  - {source: bus_i2c, code: 11, name: UnitResets, severity: warning, kind: counter, description: "STM32 I2C peripheral resets through PE after arbitration loss or timeout, or to clear a BUSY left set before a transfer."}
 
   # bus.sim diagnostics (the simulated aux bus, native builds only)
   - source: bus_sim

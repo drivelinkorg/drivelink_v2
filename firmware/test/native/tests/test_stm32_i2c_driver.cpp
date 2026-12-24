@@ -85,6 +85,9 @@ struct BusModel {
     unsigned stopf_raised = 0;
     unsigned irqs = 0;
     bool notified = false;
+    unsigned waits = 0;
+    unsigned stray_wakes = 0;        ///< waits that end notified before the bus moves
+    bool complete_after_wait = false; ///< the next wait times out, then the transfer completes
     std::string violation;
 };
 
@@ -96,7 +99,7 @@ I2C_TypeDef *ownerOf(const void *reg, size_t offset)
     return reinterpret_cast<I2C_TypeDef *>(const_cast<char *>(static_cast<const char *>(reg)) - offset);
 }
 
-bool pe() { return (bus.i2c->CR1 & kCr1Pe) != 0U; }
+bool pe() { return (bus.i2c->CR1.value & kCr1Pe) != 0U; }
 uint32_t &isr() { return bus.i2c->ISR.value; }
 
 void irq(bool error)
@@ -251,6 +254,20 @@ uint32_t i2c_shim::read(const void *reg, Reg which)
     return 0;
 }
 
+void i2c_shim::writeCr1(void *reg, uint32_t value)
+{
+    I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, CR1));
+    i2c->CR1.value = value;
+    if ((value & kCr1Pe) != 0U) { return; }
+    // RM0468's software reset: the transfer stops and the flags, BUSY too, take their reset values.
+    i2c->ISR.value = kIsrTxe;
+    if (i2c == bus.i2c) {
+        bus.active = false;
+        bus.stop_pending = false;
+        bus.txdr_full = false;
+    }
+}
+
 void i2c_shim::write(void *reg, Reg which, uint32_t value)
 {
     switch (which) {
@@ -260,6 +277,8 @@ void i2c_shim::write(void *reg, Reg which, uint32_t value)
         if (i2c != bus.i2c) { return; }
         const uint32_t nbytes = (value & kCr2Nbytes) >> kCr2NbytesPos;
         if ((value & kCr2Start) != 0U) {
+            // The model sets BUSY only for a stale one: the START then waits for a bus that never gets free.
+            if ((i2c->ISR.value & kIsrBusy) != 0U) { return; }
             StartLog log;
             log.address = static_cast<uint8_t>((value >> 1U) & 0x7FU);
             log.read = (value & kCr2RdWrn) != 0U;
@@ -327,7 +346,16 @@ void stm32_i2c::os::clearNotify() noexcept { bus.notified = false; }
 
 bool stm32_i2c::os::waitNotify(uint32_t) noexcept
 {
+    ++bus.waits;
+    if (bus.stray_wakes != 0U) {
+        --bus.stray_wakes;
+        return true;
+    }
     run();
+    if (bus.complete_after_wait) {
+        bus.complete_after_wait = false;
+        return false; // the notification stays set, as the interrupt came after the wait
+    }
     const bool got = bus.notified;
     bus.notified = false;
     return got;
@@ -349,7 +377,7 @@ TEST_CASE("stm32 i2c: open enables the unit, its interrupts at priority 6, and c
     CHECK(master.unit() == 1);
     CHECK((i2c_shim::rcc.APB1LENR & (1U << 21)) != 0U);
     CHECK((i2c_shim::rcc.APB1LRSTR & (1U << 21)) == 0U); // the reset pulse ended
-    CHECK(units_regs[0].CR1 == (kCr1Interrupts | kCr1Pe));
+    CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe));
     for (const int irq : {31, 32}) {
         CHECK(i2c_shim::nvic_enabled[irq]);
         CHECK(i2c_shim::nvic_priority[irq] == 6U);
@@ -365,7 +393,7 @@ TEST_CASE("stm32 i2c: open enables the unit, its interrupts at priority 6, and c
     master.close();
     CHECK_FALSE(master.isOpen());
     CHECK((i2c_shim::rcc.APB1LENR & (1U << 21)) == 0U);
-    CHECK(units_regs[0].CR1 == 0U);
+    CHECK(units_regs[0].CR1.value == 0U);
     CHECK_FALSE(i2c_shim::nvic_enabled[31]);
     CHECK_FALSE(i2c_shim::nvic_enabled[32]);
     CHECK((i2c_shim::rcc.APB1LENR & (1U << 22)) != 0U); // I2C2 untouched
@@ -411,11 +439,11 @@ TEST_CASE("stm32 i2c: open configures pins after claim and before PE")
     Master other;
     int configured = 0;
     const auto configure = [](void *context) noexcept {
-        CHECK((units_regs[0].CR1 & kCr1Pe) == 0U);
+        CHECK((units_regs[0].CR1.value & kCr1Pe) == 0U);
         ++*static_cast<int *>(context);
     };
     REQUIRE(master.open(1, configure, &configured) == kOk);
-    CHECK((units_regs[0].CR1 & kCr1Pe) != 0U);
+    CHECK((units_regs[0].CR1.value & kCr1Pe) != 0U);
     CHECK(other.open(1, configure, &configured) == kErrBusy);
     CHECK(configured == 1);
 }
@@ -431,8 +459,8 @@ TEST_CASE("stm32 i2c: TIMINGR is written with PE cleared, once per value")
     std::array<uint8_t, 1> in{};
     REQUIRE(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
     CHECK(units_regs[0].TIMINGR == kTimingr);
-    CHECK((units_regs[0].CR1 & kCr1Pe) != 0U);
-    CHECK(units_regs[0].CR1 == (kCr1Interrupts | kCr1Pe));
+    CHECK((units_regs[0].CR1.value & kCr1Pe) != 0U);
+    CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe));
 }
 
 TEST_CASE("stm32 i2c: a one-byte read")
@@ -578,7 +606,7 @@ TEST_CASE("stm32 i2c: a timeout resets PE and the unit works again")
     CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
     CHECK(bus.violation.empty());
     CHECK(master.unitResets() == 1);
-    CHECK(units_regs[0].CR1 == (kCr1Interrupts | kCr1Pe)); // PE back on
+    CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe)); // PE back on
 
     // A late event after the timeout is cleared and ignored.
     units_regs[0].ISR.value |= kIsrStopf;
@@ -592,6 +620,30 @@ TEST_CASE("stm32 i2c: a timeout resets PE and the unit works again")
     CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
     CHECK(in == bus.to_send);
     CHECK(master.unitResets() == 1);
+}
+
+TEST_CASE("stm32 i2c: a BUSY left set before a transfer resets PE and the transfer runs")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.to_send = pattern(2, 3);
+    std::array<uint8_t, 2> in{};
+    // The first transfer writes TIMINGR, whose own PE cycle would clear BUSY.
+    REQUIRE(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(master.unitResets() == 0);
+
+    units_regs[0].ISR.value |= kIsrBusy; // a START seen on the lines, with no STOP
+    in = {};
+    bus.send_pos = 0;
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(std::equal(in.begin(), in.end(), bus.to_send.begin()));
+    CHECK(master.unitResets() == 1);
+    CHECK((units_regs[0].ISR.value & kIsrBusy) == 0U);
+
+    bus.send_pos = 0;
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(master.unitResets() == 1); // one reset for one stale BUSY
 }
 
 TEST_CASE("stm32 i2c: a BERR is cleared and counted and the transfer goes on (ES0491 2.18.2)")
@@ -636,7 +688,66 @@ TEST_CASE("stm32 i2c: arbitration loss gives kErrIo and resets the unit")
     CHECK(bus.violation.empty());
     CHECK(master.unitResets() == 1);
     CHECK((units_regs[0].ISR.value & kIsrArlo) == 0U);
-    CHECK(units_regs[0].CR1 == (kCr1Interrupts | kCr1Pe));
+    CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe));
+}
+
+TEST_CASE("stm32 i2c: a timeout costs one wait")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.stall_at = 0;
+    std::array<uint8_t, 4> in{};
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
+    CHECK(bus.violation.empty());
+    CHECK(bus.waits == 1);
+    CHECK(master.unitResets() == 1);
+}
+
+/// A four-byte read that must succeed after `waits` waits.
+static void checkRead(Master &master, unsigned waits)
+{
+    bus.to_send = pattern(4, 6);
+    bus.send_pos = 0;
+    bus.wire_index = 0;
+    bus.waits = 0;
+    std::vector<uint8_t> in(4);
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(bus.violation.empty());
+    CHECK(in == bus.to_send);
+    CHECK(bus.waits == waits);
+    CHECK(master.unitResets() == 0);
+}
+
+TEST_CASE("stm32 i2c: a stray wake-up does not end a pending transfer")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.stray_wakes = 1;
+    checkRead(master, 2);
+
+    // Stray wake-ups cannot hold the caller: the second wait is the last.
+    bus.stray_wakes = 5;
+    bus.stall_at = 0;
+    bus.waits = 0;
+    std::array<uint8_t, 4> in{};
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
+    CHECK(bus.waits == 2);
+    CHECK(master.unitResets() == 1);
+}
+
+TEST_CASE("stm32 i2c: a transfer that completes as its wait times out returns its result")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.complete_after_wait = true;
+    checkRead(master, 1);
+    CHECK(bus.notified); // left over
+
+    // The next transfer drops the leftover notification before it waits.
+    checkRead(master, 1);
 }
 
 TEST_CASE("stm32 i2c: interrupts for a closed unit do nothing")

@@ -15,6 +15,13 @@ void UpdateDriver::start(core::AuxUpdateJob &job, hw::ResetLine *reset, int64_t 
     m_heard_us = now_us;
 }
 
+void UpdateDriver::startRecovered(core::AuxUpdateJob &job, int64_t now_us)
+{
+    start(job, nullptr, now_us);
+    m_booting = m_recovered = true;
+    awaitRestart(now_us);
+}
+
 // ---- Time ------------------------------------------------------------------------
 
 void UpdateDriver::tick(int64_t now_us, uint32_t period_us)
@@ -208,7 +215,7 @@ void UpdateDriver::onHello(std::span<const uint8_t> body)
         fail(Error::Board, hello.board_id);
         return;
     }
-    if (hello.program == link::Program::Bootloader) {
+    if (hello.program == link::Program::Bootloader && !m_recovered) {
         if (m_booting) {
             // It never saw that its answer to BOOT_APP arrived, or it did not
             // start the image it installed.

@@ -82,6 +82,7 @@ PeriodicStartObserver setPeriodicStartObserver(PeriodicStartObserver observer)
     s_periodic_start_observer = observer;
     return previous;
 }
+void skipTime(int64_t us) { s_boot_offset.fetch_sub(us); }
 bool manualScheduling() { return s_manual_scheduling.load(); }
 void failPeriodicStartAfter(int32_t successes) { s_start_after.store(successes); }
 void failNextPeriodChange() { s_period_after.store(0); }

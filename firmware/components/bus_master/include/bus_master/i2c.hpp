@@ -46,7 +46,7 @@ public:
     core_os::Err remove(Device &device);
 
     // Blocking, bounded per driver wait. A nonempty RX span requests a
-    // repeated START and read. Driver counts describe this transfer, or are
+    // repeated START and read; with an empty TX span, a read alone. Driver counts describe this transfer, or are
     // zero where unavailable. Callers serialize I/O and device changes.
     core_os::Err transfer(const Device &device, std::span<const uint8_t> tx,
                           std::span<uint8_t> rx, uint16_t timeout_ms, int64_t *called_at_us = nullptr,

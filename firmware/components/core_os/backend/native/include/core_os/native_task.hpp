@@ -13,6 +13,8 @@ void failPeriodChangeAfter(int32_t successes);
 // Deterministic tests only. Change only while all tasks/timers are stopped.
 void setManualScheduling(bool manual);
 bool manualScheduling();
+// Move nowUs() ahead: a manually scheduled test spans seconds without waiting them out.
+void skipTime(int64_t us);
 // Capture memory: the capacity a later Core reports, and one failing allocation.
 void setCaptureCapacity(size_t bytes);
 void failNextCaptureAlloc();

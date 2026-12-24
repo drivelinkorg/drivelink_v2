@@ -136,7 +136,8 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
 
 - The library runs the update (`drivelink/aux_update.hpp`). The GUI never
   continues or aborts an update it didn't start without the user, and continues
-  one only with its own image (size and SHA-256).
+  one only with its own image (size and SHA-256). A ROM recovery is never
+  continued, only aborted.
 - An active update, whoever runs it, blocks ARM, configuration actions, reboots
   and OTA.
 - Esc never aborts a running update. Disconnect and quit warn, then abort it

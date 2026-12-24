@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x25D44E7D",
+    "descriptorHash": "0x9918DEB4",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -695,6 +695,10 @@
       {
         "code": 79,
         "name": "AuxUpdateImage"
+      },
+      {
+        "code": 80,
+        "name": "AuxRecoveryWiring"
       }
     ],
     "diagnostics": [
@@ -2428,7 +2432,7 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0; core 0x100..0x103 retain their meaning)",
+        "arg0": "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning)",
         "arg1": "port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused",
         "description": "The I2C master failed to start. esp_err gives the driver error."
       },
@@ -2600,7 +2604,7 @@
         "retired": false,
         "arg0": "-",
         "arg1": "-",
-        "description": "STM32 I2C peripheral resets through PE after arbitration loss or timeout."
+        "description": "STM32 I2C peripheral resets through PE after arbitration loss or timeout, or to clear a BUSY left set before a transfer."
       },
       {
         "source": "bus_sim",
@@ -7902,7 +7906,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "Optional shared BOOT0 output, held low."
+            "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional."
           },
           {
             "id": 9,
@@ -8042,7 +8046,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "Optional shared BOOT0 output, held low."
+            "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional."
           },
           {
             "id": 5,
@@ -8249,7 +8253,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "The aux's reset line, driven open-drain and held released. Optional."
+            "description": "The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional."
           },
           {
             "id": 4,
@@ -15206,7 +15210,7 @@
           "persist",
           "gpio"
         ],
-        "description": "Optional shared BOOT0 output, held low.",
+        "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.",
         "itemId": 8,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15396,7 +15400,7 @@
           "persist",
           "gpio"
         ],
-        "description": "Optional shared BOOT0 output, held low.",
+        "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.",
         "itemId": 4,
         "typeId": 65,
         "moduleType": "bus.i2c",
@@ -15614,7 +15618,7 @@
           "persist",
           "gpio"
         ],
-        "description": "The aux's reset line, driven open-drain and held released. Optional.",
+        "description": "The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional.",
         "itemId": 3,
         "typeId": 72,
         "moduleType": "link.aux",
@@ -18068,6 +18072,7 @@
             "aux_controller/targets/stm32f411/src/main.cpp",
             "aux_controller/targets/stm32f411/src/shared_region.hpp",
             "docs/bench.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/rom_driver.hpp",
             "firmware/test/native/tests/test_stm32_flash.cpp",
             "tools/bench_fw.py"
           ]
@@ -18317,6 +18322,89 @@
           "cited_by": []
         },
         {
+          "id": "aux_controller/D-44",
+          "date": "2026-12-22",
+          "area": "Branch",
+          "text": "Phase 11 is built on `aux_controller-phase-10b1` before that merges (user request: only its bench runs remain). 10b1 merges into `main` first, then this PR.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_bus/README.md"
+          ]
+        },
+        {
+          "id": "aux_controller/D-45",
+          "date": "2026-12-22",
+          "area": "What ROM recovery writes",
+          "text": "Only the aux bootloader (sectors 0–1). The app then goes in with the normal update, which checks it and writes its record; the CLI does both in one command when given an app image. Changes the Phase 11 scope, which had the ROM write both.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-46",
+          "date": "2026-12-22",
+          "area": "Recovery on the wire",
+          "text": "A new op RECOVER in family 10 with BEGIN's body; WRITE, FINISH, ABORT and STATUS are shared, and STATUS says which kind is running. Inside the unreleased core v15, without another bump. Chosen over a mode byte in BEGIN.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "protocol/defs/registry.yaml"
+          ]
+        },
+        {
+          "id": "aux_controller/D-47",
+          "date": "2026-12-22",
+          "area": "Other auxes without `nrst`",
+          "text": "A recovery is refused before anything is touched when another aux on the bus has no `nrst`, on SPI too: BOOT0 is shared, so an aux that resets meanwhile would start its own ROM bootloader. No override.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-update.md",
+            "firmware/components/core/include/core/aux_update.hpp",
+            "firmware/components/mod_aux_link/src/module.cpp",
+            "firmware/components/mod_bus/README.md"
+          ]
+        },
+        {
+          "id": "aux_controller/D-48",
+          "date": "2026-12-22",
+          "area": "BOOT0 on the bench",
+          "text": "The user holds the F411's BOOT0 button by hand when the bench case asks. The `boot0` output is checked on an unconnected pin, and its wired check is deferred to Phase 12. Changes the Phase 11 gate, which deferred nothing.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md",
+            "host/test/aux_hil_bench.py",
+            "host/test/bench/h723_pins.py"
+          ]
+        },
+        {
+          "id": "aux_controller/D-49",
+          "date": "2026-12-22",
+          "area": "Bootloader images",
+          "text": "The aux bootloader images carry the app descriptor under their own names, so a normal update refuses them and a recovery accepts only the one for the aux's board and bus.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/targets/stm32f411/CMakeLists.txt",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/linker/boot.ld",
+            "aux_controller/targets/stm32f411/src/app_descriptor.cpp",
+            "docs/protocol/aux-update.md",
+            "protocol/include/drivelink/protocol/aux_update_codec.hpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-50",
+          "date": "2026-12-22",
+          "area": "Recovery in the GUI",
+          "text": "Phase 11 ends at the library and CLI. The GUI's part is a note for its own phases, as 10b2 is being built at the same time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
           "id": "aux_controller/D-51",
           "date": "2026-12-22",
           "area": "GUI page",
@@ -18363,6 +18451,15 @@
           "date": "2026-12-22",
           "area": "Branch",
           "text": "10b3 is built on `aux_controller-phase-10b2` before that merges (user request). 10b1 and 10b2 merge into `main` first, then this PR. D-44 to D-50 are Phase 11's, on its own branch.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-56",
+          "date": "2026-12-23",
+          "area": "Recovery in the GUI",
+          "text": "Changes D-50: 10b2's Aux page merged without knowing recoveries, so Phase 11 makes it show an unfinished one as a recovery and offer only Abort. Starting a recovery stays with the CLI.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -22269,6 +22366,220 @@
           "cited_by": []
         }
       ]
+    },
+    {
+      "initiative": "pin_drive",
+      "path": "plans/pin_drive/decisions.md",
+      "frozen": false,
+      "rows": [
+        {
+          "id": "pin_drive/D-1",
+          "date": "2026-12-23",
+          "area": "Levels",
+          "text": "Named levels `auto`, `low`, `medium`, `high`, `very_high`. A table per MCU in `hwcaps` maps them to registers and rated MHz, so a new controller only adds a table.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-2",
+          "date": "2026-12-23",
+          "area": "Scope",
+          "text": "All configurable output pins now: SPI, I2C, motor, servo, BOOT0 and reset pins of the mains, and the aux's link and channel outputs. Wider than #333, which asked for SPI only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-3",
+          "date": "2026-12-23",
+          "area": "Granularity",
+          "text": "Every pin has its own setting.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-4",
+          "date": "2026-12-23",
+          "area": "Definitions",
+          "text": "The setting is generated beside its pin (`sclk.drive`) from one YAML key on the pin item, as `source` items expand.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-5",
+          "date": "2026-12-23",
+          "area": "Exclusions",
+          "text": "Host UART TX, USB, flash, LEDs and the aux driver-enable pin keep fixed levels. Open-drain I2C and reset lines are included.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-6",
+          "date": "2026-12-23",
+          "area": "Aux delivery",
+          "text": "A separate aux link message after HELLO and before CONFIGURE carries the levels of the link pins and of all aux channel pins. Each session starts at a safe default level and the aux stores nothing. CONFIGURE doesn't change. A wire change, approved by the user.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-7",
+          "date": "2026-12-23",
+          "area": "Link pins",
+          "text": "The aux's link pins are named by role, so the message serves SPI, I2C and a later UART link. `link.aux` has one setting per role: MISO, SDA and SCL now, TX later.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-8",
+          "date": "2026-12-23",
+          "area": "Timing",
+          "text": "A level changes live while disarmed (`locked_while_armed`) and persists with SAVE. #333 proposed `reboot_required`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-9",
+          "date": "2026-12-23",
+          "area": "Auto",
+          "text": "`auto` is the default and keeps today's level. It rises only on SPI pins, when the clock exceeds half the level's rated MHz at 50 pF. The ESP32-S3 has no ratings and stays at its default.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-10",
+          "date": "2026-12-23",
+          "area": "Compensation",
+          "text": "The STM32 I/O compensation cell is enabled only when a pin first uses `high` or `very_high`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-11",
+          "date": "2026-12-23",
+          "area": "Link version",
+          "text": "The message extends aux link v4 without a bump, since no release has shipped v4. An UNSUPPORTED answer to it leaves the aux at its default level with a warning. It must land before the next release.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-12",
+          "date": "2026-12-23",
+          "area": "Bootloader",
+          "text": "The aux bootloader accepts the levels of its link pins only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-13",
+          "date": "2026-12-23",
+          "area": "Bench",
+          "text": "A smoke check only: the default and one override per board. It shows that the settings work, not that they reduce errors or which end of a link matters.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-14",
+          "date": "2026-12-23",
+          "area": "Base",
+          "text": "The work starts from `aux_controller-phase-11` (#355, still open), an exception to \"Never stack on an open branch\", as aux_controller/D-44 was. The PRs move to `main` once #355 merges.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-15",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "The host works out the supported levels and `auto`'s choice from the shared tables, and a small GUI phase shows the drive beside its pin.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-16",
+          "date": "2026-12-23",
+          "area": "Validation",
+          "text": "A level the chip or pin lacks is refused with its own wire Detail, never rounded to another level.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-17",
+          "date": "2026-12-23",
+          "area": "Validation",
+          "text": "A level rated below the SPI clock is allowed, with a warning on the host: a rating assumes a load the firmware can't know.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-18",
+          "date": "2026-12-23",
+          "area": "Failure",
+          "text": "A level that breaks the aux link shows as `LinkDown`, which blocks ARM, until the setting changes. There is no automatic fallback.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-19",
+          "date": "2026-12-23",
+          "area": "Phases",
+          "text": "An initiative with all bench and HIL work in the last phase (the user's constraint). P2 and P3 merge without the bare-board checks that `CLAUDE.md` asks for when device firmware changes; native tests check that `auto` keeps today's levels.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-20",
+          "date": "2026-12-23",
+          "area": "Initiative",
+          "text": "Folder `plans/pin_drive/`, phase prefix `P`, branches `pin_drive-phase-<id>`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-21",
+          "date": "2026-12-23",
+          "area": "Auto",
+          "text": "`auto` and the rating warning use the real SPI clock that the driver reports, not `clock_hz`, which the H723 rounds down (15 MHz asked runs at 10 MHz). `bus.spi` gets a read-only signal with it so the host makes the same choice. A wire addition, approved by the user. Chosen over a host copy of each chip's divider rule and over the requested clock.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-22",
+          "date": "2026-12-23",
+          "area": "Live change",
+          "text": "A changed aux level restarts the aux session, as a changed closed-loop rate does, and goes out by the normal startup path. Chosen over sending it in the running session, where an ARM right after the change could end in a refusal, a lost link and a latched Fault.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-23",
+          "date": "2026-12-23",
+          "area": "Diagnostics",
+          "text": "A new latched `link.aux` warning that doesn't block ARM says the drive settings aren't applied, for D-11. A wire addition, approved by the user. Chosen over showing it only in `last_refusal`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        }
+      ]
     }
   ],
   "initiatives": [
@@ -22547,13 +22858,13 @@
         },
         {
           "id": "11",
-          "scope": "ROM recovery",
+          "scope": "ROM recovery ([plan](phase-11.md))",
           "depends": [
             "10b1"
           ],
-          "difficulty": "7",
+          "difficulty": "8",
           "importance": "7",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {
@@ -23306,6 +23617,81 @@
           ],
           "difficulty": "4",
           "importance": "4",
+          "state": "planned",
+          "prs": []
+        }
+      ]
+    },
+    {
+      "name": "pin_drive",
+      "title": "Pin drive",
+      "state": "active",
+      "base": "main",
+      "phases": [
+        {
+          "id": "P0",
+          "scope": "Design, decisions, roadmap and status",
+          "depends": [],
+          "difficulty": "2",
+          "importance": "7",
+          "state": "in progress",
+          "prs": []
+        },
+        {
+          "id": "P1",
+          "scope": "Levels, `auto` and the generator",
+          "depends": [
+            "P0"
+          ],
+          "difficulty": "4",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "P2",
+          "scope": "Main controllers",
+          "depends": [
+            "P1"
+          ],
+          "difficulty": "6",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "P3",
+          "scope": "Aux link and aux controllers",
+          "depends": [
+            "P2"
+          ],
+          "difficulty": "7",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "P4",
+          "scope": "Host library and GUI",
+          "depends": [
+            "P3"
+          ],
+          "difficulty": "4",
+          "importance": "5",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "P5",
+          "scope": "Bench",
+          "depends": [
+            "P1",
+            "P2",
+            "P3",
+            "P4"
+          ],
+          "difficulty": "5",
+          "importance": "8",
           "state": "planned",
           "prs": []
         }

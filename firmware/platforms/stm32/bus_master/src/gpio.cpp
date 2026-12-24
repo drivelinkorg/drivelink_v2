@@ -27,7 +27,7 @@ void Boot0::reset()
     }
 }
 
-core_os::Err Boot0::holdLow(uint8_t pin)
+core_os::Err Boot0::open(uint8_t pin)
 {
     if (pin == drivelink::protocol::defs::kNoGpio) {
         return core_os::kOk;
@@ -38,6 +38,14 @@ core_os::Err Boot0::holdLow(uint8_t pin)
     // setOutput() loads the latch low before MODER enables the output.
     m_pin = pin;
     stm32_gpio::setOutput(stm32_gpio::fromCode(pin), false);
+    return core_os::kOk;
+}
+
+core_os::Err Boot0::set(bool high)
+{
+    if (m_pin >= 0) {
+        stm32_gpio::write(stm32_gpio::fromCode(static_cast<uint8_t>(m_pin)), high);
+    }
     return core_os::kOk;
 }
 

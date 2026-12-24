@@ -125,6 +125,9 @@ core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> 
     if (called_at_us) {
         *called_at_us = core_os::nowUs();
     }
+    if (tx.empty()) {
+        return i2c_master_receive(handle, rx.data(), rx.size(), wait_ms);
+    }
     if (rx.empty()) {
         return i2c_master_transmit(handle, tx.data(), tx.size(), wait_ms);
     }

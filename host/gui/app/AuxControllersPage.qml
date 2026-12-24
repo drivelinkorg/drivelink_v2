@@ -89,7 +89,8 @@ Item {
             width: detail.width
             spacing: Theme.space24
 
-            // The update another host left unfinished, on whichever aux it is.
+            // The update another host left unfinished, on whichever aux it is. A
+            // recovery starts over, from the CLI: here it is only aborted.
             Callout {
                 objectName: "auxUnfinished"
                 visible: page.unfinished.key !== undefined
@@ -105,13 +106,17 @@ Item {
                 }
                 Text {
                     width: parent.width; wrapMode: Text.Wrap
-                    text: qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. Continue with the same image, or abort it.")
+                    objectName: "auxUnfinishedNote"
+                    text: page.unfinished.recovery
+                        ? qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. It can't be continued: abort it, then run aux-recover in the CLI again.")
+                        : qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. Continue with the same image, or abort it.")
                     font: Theme.fontCaption; color: Theme.textSecondary
                 }
                 DLProgressBar { width: parent.width; value: page.unfinished.progress || 0 }
                 Row {
                     spacing: Theme.space8
                     DLReasonHover {
+                        visible: !page.unfinished.recovery
                         reason: page.card.actionBlocked || ""
                         DLButton {
                             objectName: "auxContinueButton"

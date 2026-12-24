@@ -61,7 +61,7 @@ table:
   builds from `firmware/components/`.
 - `ci:full` and one local Windows run for a phase that adds or changes a
   check or a toolchain: Phase 9a (`aux-f411` and the Arm toolchain) and
-  Phases 10a and 10b1 (the `aux-f411` build and `tools/version.py`; the
+  Phases 10a, 10b1 and 11 (the `aux-f411` build and `tools/version.py`; the
   core version).
 
 ## Bench

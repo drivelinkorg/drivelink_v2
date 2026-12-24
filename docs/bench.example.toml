@@ -60,7 +60,8 @@ unconnected = []
 # aux on SPI2 and I2C1, with its EN on PD10. Declare these only once the harness is
 # wired and checked; the pins stay out of unconnected, roles and fixture_roles, and
 # need the boards.aux table below. PB8/PB9 are the camera header (no camera fitted)
-# with 2 kohm pull-ups to 3V3. aux_hil_bench.py --main h723 reads them.
+# with 2 kohm pull-ups to 3V3. aux_hil_bench.py --main h723 reads them. The last two
+# are optional, only for its case recover (docs/bench.md "F411 recovery case").
 # [boards.h723.harness.aux_roles]
 # aux_sclk = "PB13"     # SPI2 SCK  -> aux GPIO12
 # aux_mosi = "PB15"     # SPI2 MOSI -> aux GPIO11
@@ -69,6 +70,8 @@ unconnected = []
 # aux_sda = "PB9"       # I2C1 SDA <-> aux GPIO4
 # aux_scl = "PB8"       # I2C1 SCL  -> aux GPIO5
 # aux_nrst = "PD10"     # open-drain -> aux EN
+# aux_boot0 = "PD5"     # the buses' BOOT0 output, wired to nothing
+# aux_peer_nrst = "PE15" # open-drain -> S3 aux EN, with the F411 on PD10
 
 [boards.h723.equipment]
 # Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]

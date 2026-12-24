@@ -85,7 +85,7 @@ private slots:
     }
     // Every reason the device or the library gives is a sentence, without the CLI's advice.
     void failureTexts() {
-        for(int e=1;e<=10;++e) {
+        for(int e=1;e<=12;++e) {
             AuxUpdateStatus s;s.state=State::Error;s.error=protocol::defs::AuxUpdateError(e);
             const auto text=auxFailureText(Error(ErrorKind::Rejected,"x"),s);
             QVERIFY2(text.endsWith('.') && text[0].isUpper() && !text.contains("error "+QString::number(e)),qPrintable(text));
@@ -112,6 +112,9 @@ private slots:
         QVERIFY(view["ok"].toBool());QVERIFY(view["resume"].toString().contains("1.0 KB") || view["resume"].toString().contains("1 KB"));
         left.sha256[0]^=1;view=auxImageView(*image,"aux.bin","left_aux",main,left);
         QVERIFY(!view["ok"].toBool());QVERIFY(view["problem"].toString().contains("unfinished update"));
+        // Not even its own image goes on with a recovery.
+        left.sha256=image->sha256;left.kind=protocol::defs::AuxUpdateKind::Recovery;view=auxImageView(*image,"aux.bin","left_aux",main,left);
+        QVERIFY(!view["ok"].toBool() && view["resume"].toString().isEmpty());QVERIFY(view["problem"].toString().contains("recovery"));
         // The main controller's own image is not an aux image.
         view=auxImageView(*describe(imageBytes(4096,"1.2.3","esp32s3")),"main.bin","left_aux",main,{});
         QVERIFY(!view["ok"].toBool());QVERIFY(view["problem"].toString().contains("esp32s3"));
@@ -129,6 +132,13 @@ private slots:
         QCOMPARE(card["unfinished"].toMap()["key"].toString(),QString("72:1"));QCOMPARE(card["unfinished"].toMap()["progress"].toDouble(),0.25);
         f.aborting=true;QVERIFY(auxCardView(f)["unfinished"].toMap()["text"].toString().startsWith("Aborting"));
         f.own=true;QVERIFY(auxCardView(f)["unfinished"].toMap().isEmpty());
+        // A recovery is named as one, and its failure in the library's words.
+        f.own=f.aborting=false;u.kind=protocol::defs::AuxUpdateKind::Recovery;f.status=u;card=auxCardView(f);
+        QVERIFY(card["unfinished"].toMap()["recovery"].toBool());QVERIFY(card["unfinished"].toMap()["text"].toString().startsWith("A recovery of left_aux"));
+        f.aborting=true;QCOMPARE(auxCardView(f)["unfinished"].toMap()["text"].toString(),QString("Aborting the recovery of left_aux"));f.aborting=false;
+        u.state=State::Error;u.error=protocol::defs::AuxUpdateError::Board;f.status=u;card=auxCardView(f);
+        QVERIFY2(card["lastProblem"].toString().startsWith("The last recovery of left_aux failed. The bootloader is written"),qPrintable(card["lastProblem"].toString()));
+        u.kind=protocol::defs::AuxUpdateKind::Update;
         f.own=f.aborting=false;u.state=State::Error;u.error=protocol::defs::AuxUpdateError::LinkLost;f.status=u;card=auxCardView(f);
         QVERIFY(card["unfinished"].toMap().isEmpty());QVERIFY(card["lastProblem"].toString().contains("left_aux failed. The aux stopped"));
     }
@@ -344,15 +354,30 @@ private slots:
         QVERIFY(waitFor([&]{return removed && c.ready() && !shownItem(window,"navAuxControllers") && window->property("page").toInt()==0;},20000));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
-    // The unfinished update on the page: its text and both choices, and the abort from there.
+    // The unfinished update on the page: its text and both choices, and the abort
+    // from there. A ROM recovery that the CLI left blocks the same way, but
+    // nothing continues it.
+    void unfinishedInShell_data() {
+        QTest::addColumn<bool>("recovery");QTest::newRow("update")<<false;QTest::newRow("recovery")<<true;
+    }
     void unfinishedInShell() {
+        QFETCH(bool,recovery);
         initShellResources();
-        AuxFixture fixture;fixture.leaveUnfinished(fixture.image(4000));ShellWindow shell;auto &c=shell.connection;
+        AuxFixture fixture([](Client &client,AuxFixture &f) {setParams(client,{{{kLinkAux,f.link,3},1}});});
+        const auto bytes=recovery?imageBytes(2500,fixture.version.c_str(),"sim_boot_spi"):fixture.image(4000);
+        fixture.leaveUnfinished(bytes,recovery?defs::AuxUpdateKind::Recovery:defs::AuxUpdateKind::Update);
+        ShellWindow shell;auto &c=shell.connection;
         QVERIFY(shell.show(1920,1080));auto *window=shell.window;
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && !unfinished(c).isEmpty();},15000));
+        QCOMPARE(unfinished(c)["recovery"].toBool(),recovery);QVERIFY(!c.armEnabled());
+        QCOMPARE(c.actionBlocked()["reboot"].toString().contains("recovery is unfinished: abort it"),recovery);
         window->setProperty("page",4);
         const auto enabled=[&](const char *name) {auto *item=shownItem(window,name);return item && item->isEnabled();};
-        QVERIFY(waitFor([&]{return enabled("auxDiscardButton") && enabled("auxContinueButton");}));
+        QVERIFY(waitFor([&]{return enabled("auxDiscardButton") && (recovery || enabled("auxContinueButton"));}));
+        QCOMPARE(shownItem(window,"auxContinueButton")==nullptr,recovery);
+        QCOMPARE(shownItem(window,"auxUnfinishedNote")->property("text").toString().contains("aux-recover"),recovery);
+        QCOMPARE(c.inspectAuxImage(fixture.key,write(shell.dir,"same.bin",bytes))["ok"].toBool(),!recovery);
+        if(recovery) {c.startAuxUpdate(false);QVERIFY(c.auxUpdate().isEmpty());}
         QVERIFY(!enabled("auxUpdateButton"));QTest::qWait(50);
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,"auxDiscardButton")));
         QVERIFY(waitFor([&]{return !shownItem(window,"auxUnfinished") && enabled("auxUpdateButton");}));
