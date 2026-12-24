@@ -103,6 +103,12 @@ instances:
         layout = dest.read_text(encoding='utf-8')
         assert ('drive:' in layout) == expand and ('loops:' in layout) == expand, layout
         assert 'second:' in layout and 'auto' not in layout, layout
+    # A baseline pin is kept, unless the plan may reassign it.
+    moved = save(root / 'moved.json', loops={'control': {}}, instances={'drive': servo(17, 5, 3)})
+    options = ['--board', s3, '--baseline', moved]
+    kept = plan(source, *options)['data']['assignments']
+    assert {'path': 'instances.drive.params.pwm_pin', 'value': 17} in kept, kept
+    assert plan(source, *options, '--reassign')['data']['assignments'] == assignments
     return source, solved
 
 

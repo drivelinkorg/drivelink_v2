@@ -34,18 +34,39 @@ QVariantList auxBoardChoices(const PlanningCatalogue &, const DeviceSnapshot &, 
 // board (rewired). Returns how many were dropped.
 size_t pruneAuxDeclarations(const PlanningCatalogue &, const DeviceSnapshot &, AuxDeclarations &);
 
+// The fields Auto-assign all assigns on one instance: required pins (with the
+// chip selects its aux nodes use) and optional pins already set, each with its
+// units. Only the unset ones, unless `reassign`.
+std::vector<uint16_t> fieldsToAssign(const DeviceSnapshot &, const HardwareEditor &, InstanceKey, bool reassign);
+
+// Why Auto-assign all can't plan this instance; empty when it can. Beyond the
+// editor's own block, a bus whose aux nodes clash on their chip selects, or that
+// can't get a pin it needs, blocks itself and the instances behind it.
+QString assignAllBlocked(const PlanningCatalogue &, const DeviceSnapshot &, const HardwareEditor &, InstanceKey,
+                         const AuxDeclarations &);
+
+struct HardwareRequest {
+    std::map<InstanceKey, std::vector<uint16_t>> fields;
+    // Don't prefer the current values of these fields.
+    bool reassign = false;
+};
+
 struct HardwareProposal {
     std::shared_ptr<const DeviceSnapshot> snapshot;
-    InstanceKey key;
-    std::vector<Ref> refs;
-    std::vector<uint32_t> values;
+    // The Layout selection it belongs to; none for Auto-assign all.
+    std::optional<InstanceKey> key;
+    std::vector<AllocationBatch> batches;
     std::vector<std::string> affected_aux;
     QVariantList changes;
     QStringList warnings;
     QString problem;
 };
 
-HardwareProposal proposeHardware(const PlanningCatalogue &, std::shared_ptr<const DeviceSnapshot>, InstanceKey,
-                                 const QStringList &fields, const AuxDeclarations &);
+// The batches that stage these boards' changes: one while they fit, else one per
+// board. None when a single board has too many for a batch.
+std::optional<std::vector<AllocationBatch>> batchBoards(std::vector<AllocationBatch> boards);
+
+HardwareProposal proposeHardware(const PlanningCatalogue &, std::shared_ptr<const DeviceSnapshot>,
+                                 const HardwareRequest &, const AuxDeclarations &);
 
 }

@@ -64,7 +64,7 @@ int main(int argc,char **argv) {
                       "update-writing, update-confirmed, update-rolledback (unsaved, notice and update-* change a tcp:// vdev), "
                       "aux-controllers, aux-update, aux-update-writing or aux-update-failed (the first aux controller; the last two update it, on a tcp:// vdev), "
                       "device-settings (Device, scrolled to the Device settings card; this window changes status.rate_hz live), "
-                      "layout-review, layout-add-instance, layout-add-loop, layout-auto-assign, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
+                      "layout-review, layout-add-instance, layout-add-loop, layout-auto-assign, layout-assign-all, layout-assign-all-review, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
                       "Remote screens (through --agent): agent-connect (the Agent tab's listing; --agent/--token optional, no --device), agent-failure (the failed connect), "
                       "lease-take, lease-release (needs --take-lease), live-edit (needs --live-edit; on Tune with --tune, else Layout) and revoked "
                       "(needs --take-lease; prints GUI LEASE MINE, then waits for another client to take the lease); "
@@ -98,7 +98,7 @@ int main(int argc,char **argv) {
     const QStringList pages={"connect","device","layout","tune","monitor","aux-controllers","settings"};
     const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update","update-writing","update-confirmed","update-rolledback",
                               "aux-update","aux-update-writing","aux-update-failed",
-                              "layout-review","layout-add-instance","layout-add-loop","layout-auto-assign","monitor-paused","monitor-budget",
+                              "layout-review","layout-add-instance","layout-add-loop","layout-auto-assign","layout-assign-all","layout-assign-all-review","monitor-paused","monitor-budget",
                               "tune-running","tune-disarm","tune-ab","tune-identify",
                               "agent-connect","agent-failure","lease-take","lease-release","live-edit","revoked"};
     // Remote screens: the live edit renders on Tune with --tune, else on Layout.
@@ -289,23 +289,36 @@ int main(int argc,char **argv) {
                 (connection.auxUpdateStatus() && !connection.auxStatus().value("state").toString().isEmpty());
         },[] {}});
     }
-    if(screen=="layout-auto-assign") {
+    if(screen=="layout-auto-assign" || screen=="layout-assign-all" || screen=="layout-assign-all-review") {
         stages.push_back({[]{return true;},[&] {
             connection.declareAuxBoard(QStringLiteral("72:0"),int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
             auto *dialogs=window->property("layoutDialogs").value<QObject *>();
+            if(screen!="layout-auto-assign") {
+                QMetaObject::invokeMethod(dialogs,"openAssignAll");
+                if(screen=="layout-assign-all") {return;}
+                QStringList instances;
+                for(const auto &row:connection.hardwareInstances()) {
+                    const auto fields=row.toMap();
+                    if(fields.value("unset").toInt()>0) {instances<<fields.value("key").toString();}
+                }
+                connection.previewHardwareAssignAll(instances,false);
+                return;
+            }
             QMetaObject::invokeMethod(dialogs,"openHardwareAllocation");
             QStringList keys;
             const auto fields=connection.layout().value("hardware").toMap().value("fields").toList();
             for(const auto &field:fields) {keys<<field.toMap().value("key").toString();}
             connection.previewHardwareAllocation(keys);
         }});
-        stages.push_back({[&] {return connection.layout().contains("hardwareProposal");},[&] {
-            const auto proposal=connection.layout().value("hardwareProposal").toMap();
-            if(proposal.value("changes").toList().isEmpty()) {
-                std::fprintf(stderr,"Auto-assign screenshot needs proposed changes: %s\n",qPrintable(proposal.value("problem").toString()));
-                app.exit(2);
-            }
-        }});
+        if(screen!="layout-assign-all") {
+            stages.push_back({[&] {return connection.layout().contains("hardwareProposal");},[&] {
+                const auto proposal=connection.layout().value("hardwareProposal").toMap();
+                if(proposal.value("changes").toList().isEmpty()) {
+                    std::fprintf(stderr,"Auto-assign screenshot needs proposed changes: %s\n",qPrintable(proposal.value("problem").toString()));
+                    app.exit(2);
+                }
+            }});
+        }
     }
     // Remote screens. The lobby listing ends ok or failed; a failed connect is
     // captured by the first stage; the others follow the lease: the agent's

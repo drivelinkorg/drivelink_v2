@@ -1,3 +1,4 @@
+#include "drivelink/allocation.hpp"
 #include "drivelink/config.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_servo_pwm.hpp"
@@ -182,6 +183,52 @@ void armedGuard(Client &client)
     check(get(client, watchdog) == 1000, "armed refusal sent no SET");
 }
 
+// Allocation batches are staged in order; a failure keeps the earlier ones.
+void stageBatches(Client &client)
+{
+    constexpr auto type = defs::actuator_servo_pwm::kTypeId;
+    for (const auto *label : {"first", "second"}) { client.add(type, label, 0); }
+    const auto pin = [&](uint8_t instance) { return get(client, {type, instance, defs::actuator_servo_pwm::kPwmPin}, true); };
+    const auto batch = [&](uint8_t instance, uint32_t gpio) {
+        return AllocationBatch{{{type, instance, defs::actuator_servo_pwm::kPwmPin},
+                                {type, instance, defs::actuator_servo_pwm::kUnit},
+                                {type, instance, defs::actuator_servo_pwm::kLedcTimer}},
+                               {gpio, instance, 0}};
+    };
+    const auto refused = [&](const std::vector<AllocationBatch> &batches, auto allowed) {
+        try
+        {
+            static_cast<void>(stageAllocation(client, snapshot(client), batches, {}, allowed));
+        }
+        catch (const Error &error)
+        {
+            return error.kind == ErrorKind::Rejected;
+        }
+        return false;
+    };
+    const auto always = [] { return true; };
+
+    auto oversized = batch(1, 5);
+    oversized.refs.resize(kMaxAllocationBatch + 1, oversized.refs.front());
+    oversized.values.resize(kMaxAllocationBatch + 1, oversized.values.front());
+    check(refused({batch(0, 4), oversized}, always) && pin(0) == defs::kNoGpio, "an oversized batch stages nothing");
+    check(refused({batch(0, 4)}, [] { return false; }) && pin(0) == defs::kNoGpio, "a guard before the first batch throws");
+
+    int calls = 0;
+    const std::vector both{batch(0, 4), batch(1, 5)};
+    const auto stopped = stageAllocation(client, snapshot(client), both, {}, [&] { return ++calls == 1; });
+    check(stopped.batches == 1 && stopped.error && stopped.error->kind == ErrorKind::Rejected && pin(0) == 4 &&
+          pin(1) == defs::kNoGpio, "a guard between batches keeps the first");
+
+    const std::vector clash{batch(0, 6), batch(1, 6)};
+    const auto device = stageAllocation(client, snapshot(client), clash);
+    check(device.batches == 1 && device.error && device.error->has_request_context && !device.error->outcome_unknown &&
+          pin(0) == 6 && pin(1) == defs::kNoGpio, "a device refusal keeps the first batch");
+
+    const auto done = stageAllocation(client, snapshot(client), both);
+    check(done.batches == 2 && !done.error && pin(0) == 4 && pin(1) == 5, "both batches are staged");
+}
+
 void dirtyGuard(Client &client)
 {
     save(client);
@@ -318,6 +365,7 @@ int main(int argc, char **argv)
         if (scenario == "stage-layout") { stageLayout(client); }
         else if (scenario == "change-layout") { changeLayout(client); }
         else if (scenario == "armed-guard") { armedGuard(client); }
+        else if (scenario == "stage-batches") { stageBatches(client); }
         else if (scenario == "dirty-guard") { dirtyGuard(client); }
         else if (scenario == "no-saved-discard") { discardWithoutSaved(client); }
         else if (scenario == "safe-mode") { safeMode(client); }
