@@ -149,6 +149,20 @@
       "lightUrl": "/drivelink_v2/images/screenshots/layout-calibration-applied-light.png",
       "darkUrl": "/drivelink_v2/images/screenshots/layout-calibration-applied-dark.png"
     },
+    "aux-controllers": {
+      "alt": "The Aux page lists two aux controllers and shows the settings, board, channels and live status of the selected one.",
+      "caption": "Two simulated aux controllers on one bus.",
+      "available": false,
+      "lightUrl": "/drivelink_v2/images/screenshots/aux-controllers-light.png",
+      "darkUrl": "/drivelink_v2/images/screenshots/aux-controllers-dark.png"
+    },
+    "aux-update-writing": {
+      "alt": "The aux update dialog shows the write step in progress for the selected aux.",
+      "caption": "Writing new firmware to a simulated aux. ARM is refused until the update ends.",
+      "available": false,
+      "lightUrl": "/drivelink_v2/images/screenshots/aux-update-writing-light.png",
+      "darkUrl": "/drivelink_v2/images/screenshots/aux-update-writing-dark.png"
+    },
     "update-confirmed": {
       "alt": "The firmware update dialog shows Confirmed after reconnecting.",
       "caption": "The example virtual device has booted and confirmed its new image.",
@@ -20156,6 +20170,27 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": []
+        },
+        {
+          "id": "handbook/D-64",
+          "date": "2026-12-24",
+          "area": "Marker",
+          "text": "E9 includes the Guide's own update for what merged since the marker (IMU models, aux updates, agent and CLI changes), then moves the marker to the commit it describes. Chosen over splitting the update into a phase of its own and over leaving the marker for a later `/guide` run, because the cross-links touch the same pages. Refines D-60.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-65",
+          "date": "2026-12-24",
+          "area": "Accessibility",
+          "text": "The accessibility review is one axe-core scan of every built page in both themes and a keyboard check, recorded in the E9 PR. The guide check keeps its figure rule (D-38). Chosen over a permanent axe test, which adds a dependency and CI time, and over a manual sample.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "guide/src/markdown/empty-headers.mjs",
+            "guide/src/scripts/scroll-focus.ts"
+          ]
         }
       ]
     },
@@ -20565,6 +20600,7 @@
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
             "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
             "firmware/test/native/tests/test_imu_mpu6050.cpp",
+            "host/test/imu_smoke.py",
             "protocol/defs/diag_codes.yaml"
           ]
         },
@@ -23649,9 +23685,9 @@
             "E7h",
             "E8"
           ],
-          "difficulty": "3",
-          "importance": "6",
-          "state": "planned",
+          "difficulty": "5",
+          "importance": "7",
+          "state": "in progress",
           "prs": []
         }
       ]

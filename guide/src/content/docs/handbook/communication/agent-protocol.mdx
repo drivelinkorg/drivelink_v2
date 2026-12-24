@@ -100,7 +100,7 @@ The groups on the device are shared, so the limit applies to all programs togeth
 
 ### The lease on the wire
 
-A program asks for the lease and gets it at once if nobody has it. If another program has it, the agent takes it away from that program: it stops passing on its commands, disarms the device and removes its command groups. Only then does it answer the new holder. That takes up to about 9 s if the device doesn't respond.
+A program asks for the lease and gets it at once if nobody has it. If another program has it, the agent takes it away from that program: it stops passing on its commands, disarms the device and removes its command groups. Only then does it answer the new holder. That takes up to about 12 s if the device doesn't respond.
 
 Every program on the device is told when the lease changes hands. The same steps follow when the holder gives the lease back or its connection breaks. If the device ever reports that it is armed while nobody holds the lease, the agent disarms it.
 

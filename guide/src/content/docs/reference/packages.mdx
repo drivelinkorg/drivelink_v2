@@ -37,3 +37,5 @@ These values are for the ESP32-S3 board. Other boards have different hardware.
 | Up to 6 PWM + DIR instances and 4 quadrature feedback instances | Check the [reference build](/drivelink_v2/reference/bench/) for usable pins and electrical limits. |
 | Up to 8 RC PWM servo instances (`actuator.servo_pwm`) sharing up to 4 LEDC frequency timers | Uses LEDC, separate from the 6 MCPWM DC motor channels. See [Add and calibrate an RC servo](/drivelink_v2/pc/servo/). |
 | UART link at 921,600 baud by default (configurable in Device settings) | Applies to a board linked by UART. See [Device settings](/drivelink_v2/pc/settings/) and [Pi UART wiring](/drivelink_v2/pi/wire/). |
+
+To learn how this works inside, read [Packaging](/drivelink_v2/handbook/testing/packaging/) in the Engineering Handbook.

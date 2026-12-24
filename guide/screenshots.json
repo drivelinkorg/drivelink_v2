@@ -10,6 +10,8 @@
   "tune",
   "tune-identify",
   "layout-calibration-applied",
+  "aux-controllers",
+  "aux-update-writing",
   "update-confirmed",
   "remote-agent-found",
   "remote-agent",

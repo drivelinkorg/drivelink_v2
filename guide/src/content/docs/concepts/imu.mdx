@@ -1,14 +1,35 @@
 ---
 title: IMU
-description: Learn what an inertial measurement unit (IMU) adds to DriveLink, how I²C connects it, and what BNO055 calibration stores.
+description: Learn what an inertial measurement unit (IMU) adds to DriveLink, which sensors it supports, how I²C connects them, and what BNO055 calibration stores.
 ---
+
+import Incomplete from '../../../components/Incomplete.astro';
 
 If you’re deciding whether to add a sensor, this page explains what an IMU adds to the bench and what calibration does.
 
 An **inertial measurement unit** (IMU) measures motion. The reference BNO055 combines an accelerometer, a gyroscope, and a magnetometer. It uses their readings to estimate its orientation, or which way it faces. A wheel encoder still measures the wheel’s own rotation.
 
-The board reads the BNO055 over **I²C**, a two-wire connection with a data wire and a clock wire. In your layout, a `bus.i2c` instance owns the I²C pins, hardware unit, clock speed, and transfer timeout, and `imu.bno055` wires to that bus with its 7-bit address (`0x28` by default). An I²C [aux controller](/drivelink_v2/concepts/aux-controller/) on the same loop can share the same `bus.i2c` instance at a different address. How you mount the sensor determines which direction each of its axes points.
+The board reads the BNO055 over **I²C**, a two-wire connection with a data wire and a clock wire. In your layout, a `bus.i2c` instance owns the I²C pins, hardware unit, clock speed, and transfer timeout. An `imu.i2c` instance wires to that bus with the sensor’s 7-bit address (`0x28` by default), and its `model` parameter names the sensor. An I²C [aux controller](/drivelink_v2/concepts/aux-controller/) on the same loop can share the same `bus.i2c` instance at a different address. How you mount the sensor determines which direction each of its axes points.
 
-**Calibration** lets the sensor learn corrections. The app shows system, gyroscope, accelerometer, and magnetometer levels from 0 to 3. The saved profile belongs to that sensor and its mounting. Check the readings again if you move it or change nearby metal or magnetic parts.
+## Which sensor to use
+
+| | BNO055 (`model` = `bno055`, the default) | MPU6050 (`model` = `mpu6050`) |
+| --- | --- | --- |
+| Measures | Rotation rate, acceleration, magnetic field, temperature | Rotation rate, acceleration, temperature |
+| Orientation | Yes, estimated on the sensor | No |
+| Calibration | Four levels and a saved profile | Bias and offset values you enter |
+| Addresses | `0x28` or `0x29` | `0x68` or `0x69` |
+
+<Incomplete>
+**Works today:** the firmware reads an MPU6050’s rotation rate, acceleration and temperature, and restarts the sensor by itself after a fault. The virtual device simulates it.
+
+**Not yet:** orientation from an MPU6050, its calibration in the app, and a sustained run signed off on real hardware. Use a BNO055 when you need orientation.
+</Incomplete>
+
+## Calibration
+
+**Calibration** lets the BNO055 learn corrections. The app shows system, gyroscope, accelerometer, and magnetometer levels from 0 to 3. The saved profile belongs to that sensor and its mounting. Check the readings again if you move it or change nearby metal or magnetic parts.
 
 See the [Adafruit sensor guide](https://learn.adafruit.com/adafruit-bno055-absolute-orientation-sensor) for the breakout board, or [add and calibrate the IMU](/drivelink_v2/pc/imu/) in DriveLink.
+
+To learn how this works inside, read [One module type for I2C IMUs](/drivelink_v2/handbook/decisions/one-imu-type/) and [Our own driver for the MPU6050](/drivelink_v2/handbook/decisions/mpu6050-driver/) in the Engineering Handbook.

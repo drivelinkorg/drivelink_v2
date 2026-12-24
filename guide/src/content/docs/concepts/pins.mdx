@@ -86,7 +86,7 @@ Instead of picking pins and units one by one, you can ask the app to choose free
 
 ### Aux boards in Layout
 
-For a `link.aux` node or any instance wired to one, **Layout** shows a **Choose board** selector above the parameter list so you can declare which aux board is attached (for example `ESP32-S3-DevKitC-1 (N16R8), aux on SPI` or `ESP32-S3-DevKitC-1 (N16R8), aux on I2C`). Once declared, the app enables board-filtered pin and unit pickers and **Auto-assign…** for that node's instances, and shows **Unverified board for `<label>`** because the app cannot read the aux board's live identity yet. The declaration clears when the device reboots, the connection closes, or the node is removed or rewired to a bus that does not accept that board. If the connected controller already reports an auxiliary board mismatch for that node, the app blocks planning for it.
+For a `link.aux` node or any instance wired to one, **Layout** shows **Choose board…** above the parameter list. It opens the [**Aux** page](/drivelink_v2/concepts/aux-controller/#the-aux-page), where you choose which aux board is attached (for example `ESP32-S3-DevKitC-1 (N16R8), aux on SPI` or `WeAct Black Pill F411, aux on I2C`). If the aux already answers, **Use reported board** picks it for you. Once chosen, the app enables board-filtered pin and unit pickers and **Auto-assign…** for that node's instances, and shows **Unverified board for `<label>`** because planning trusts your choice and does not check it against the aux. The declaration clears when the device reboots, the connection closes, or the node is removed or rewired to a bus that does not accept that board. If the connected controller already reports an auxiliary board mismatch for that node, the app blocks planning for it.
 
 [Build the layout](/drivelink_v2/pc/layout/) walks through the pins and units for one wheel.
 
@@ -168,5 +168,7 @@ instances:
 <Incomplete>
 **Works today:** pin/unit pickers and **Auto-assign…** in the app, and `config plan` in the CLI, fill pins, units and timers for both supported main boards and for aux nodes.
 
-**Not yet:** connected planning in the app and CLI can't read an aux board's live identity. It trusts the board you declare and warns that the declaration is unverified, so check the aux hardware yourself before you rely on the plan.
+**Not yet:** connected planning in the app and CLI doesn't check an aux board's live identity. It trusts the board you declare and warns that the declaration is unverified, so check the aux hardware yourself before you rely on the plan.
 </Incomplete>
+
+To learn how this works inside, read [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/) in the Engineering Handbook.

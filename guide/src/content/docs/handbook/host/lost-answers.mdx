@@ -69,10 +69,12 @@ Two jobs in the library follow this rule by themselves. A firmware update sends 
 
 DISARM may be sent at any time and as often as you like. The library sends it ahead of everything that waits, and the device handles it as soon as it arrives.
 
-That speed has a consequence, which the [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) counts among its limits. ARM waits its turn in the device's queue, and DISARM overtakes it. **DISARM doesn't cancel an ARM that is still waiting.** If a program sends both without waiting for the first answer, the device can answer the DISARM and arm just after it. So:
+On its way DISARM can overtake an ARM that was sent before it. **An overtaken ARM is cancelled**, wherever it waits:
 
-1. Wait for the answer to ARM before you count on a DISARM.
-2. If no answer comes, send DISARM and keep watching the arm state. Send DISARM again if the device becomes armed.
+- If it hasn't left the library yet, the library drops it and reports it as cancelled. The outcome is known: the device never saw it.
+- If it waits in the device's queue, the device refuses it with `DisarmRaced` when its turn comes.
+
+So if no answer to ARM comes, send DISARM. Once that is answered, the earlier ARM can't take effect any more. A new ARM can, from this program or another one, so keep [watching the arm state](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures).
 
 ## When the outcome is known after all
 
@@ -80,9 +82,9 @@ Not every error leaves a doubt. The outcome is known, and nothing has changed, i
 
 - the device answered with a refusal;
 - the program's own check failed before anything was sent;
-- the library can tell that the request never left the host.
+- the library can tell that the request never left the host. A command for an agent that runs out of time while it still waits to be sent is dropped, so this holds for it too.
 
-An answer that arrives but can't be read is as good as no answer: the outcome is unknown. Giving up a request that has been sent doesn't take it back either. It only stops the waiting.
+An answer that arrives but can't be read is as good as no answer: the outcome is unknown. A firmware update then asks for the status, just as after a lost answer. Giving up a request that has been sent doesn't take it back either. It only stops the waiting.
 
 If the device restarts while a request waits, the library says so. Changes that weren't saved are then gone, whatever the answer would have been.
 
@@ -99,3 +101,4 @@ If the device restarts while a request waits, the library says so. Changes that 
 - [Requests and replies](/drivelink_v2/handbook/communication/core-operations/), on how a request and its answer travel
 - [Changing settings](/drivelink_v2/handbook/firmware/configuration-changes/)
 - [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)
+- In the Guide: [CLI (drivelink-cli)](/drivelink_v2/reference/cli/)

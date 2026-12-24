@@ -592,16 +592,19 @@ the list agreed in the plan.
 
 ## E9 — Completion audit (guide)
 
-**Scope:** the coverage audit against design §5; cross-links between the
-Guide's concept pages and the handbook; accessibility review; the offline
-zip served and checked; the marker moved; the completion criteria (design
-§13) recorded in the PR.
+**Scope:** the Guide's update for what merged since the marker (D-64); the
+handbook pages that later PRs made wrong; the coverage audit against design
+§5; cross-links between the Guide's concept pages and the handbook;
+accessibility review; the offline zip served and checked; the marker moved;
+the completion criteria (design §13) recorded in the PR.
 
-**Size:** about 500–1500 lines.
+**Size:** about 1300–2200 lines.
 
 **Depends on:** E1–E8.
 
 **Gate:** the `guide` check; run with `/guide`.
+
+**Plan:** [phase-e9.md](phase-e9.md).
 
 **Notes from earlier phases:**
 - E2: the bare-ID rule does not scan the guide's human content (D-28,

@@ -56,7 +56,7 @@ Services come in two forms:
 - **Waiting**: the call returns when the answer is there. These calls go out one after another.
 - **In the background**: the program hands over the work and is told once when it is done. The desktop app works this way, so its window never freezes.
 
-DISARM is the exception to the order. It doesn't wait for other calls, it has a place of its own in the queue, and it goes out ahead of whatever is waiting there.
+DISARM is the exception to the order. It doesn't wait for other calls, it has a place of its own in the queue, and it goes out ahead of whatever is waiting there. An ARM that it overtakes in the queue is [cancelled](/drivelink_v2/handbook/host/lost-answers/#arm-and-disarm) and never sent.
 
 If a read isn't answered, the library asks again in most cases. After an unanswered change it doesn't, because the device may have carried it out. [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/) explains what a program does then.
 
@@ -81,7 +81,7 @@ stateDiagram-v2
 
 An old snapshot stays readable after a restart or a lost connection. A program therefore checks that the current one is marked as connected and ready before it acts on it.
 
-Loading takes several requests, one after another. If another program changes the layout in the middle, the result can mix old and new. After a change of its own, a program asks the model to read the layout and the settings again. That is quicker than a full load, because the descriptors stay the same until the device restarts.
+Loading takes several requests, one after another. Status and events that arrive in the meantime are kept and applied at the end. If another program changes the layout in the middle, the result can mix old and new. After a change of its own, a program asks the model to read the layout and the settings again. That is quicker than a full load, because the descriptors stay the same until the device restarts.
 
 ### Live values
 
@@ -126,7 +126,7 @@ Some tasks need many steps in the right order. The library does them as one job,
 | The device restarts | Fails everything that was waiting and stops all commands. The model loads again. |
 | The connection breaks | Fails everything that was waiting. The session can't be used again. |
 | 64 requests are already waiting (the default limit) | Refuses another one. DISARM still has its own place. |
-| 256 answers were lost on one connection | Refuses further requests until the program connects again, unless the program allows old numbers again after a pause. DISARM still goes out. |
+| 256 answers were lost on one connection | Refuses further requests until the program connects again, unless the program allows old numbers again after a pause. DISARM still goes out. If every number was already lost on an earlier DISARM, its outcome is reported as unknown, because its answer could belong to the old one. |
 | A program reads events too slowly | Drops the oldest and counts them. |
 | The device speaks another protocol version | Refuses to work with it and names both versions. |
 
