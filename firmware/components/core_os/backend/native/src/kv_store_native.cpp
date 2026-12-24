@@ -334,8 +334,9 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void 
     detail::OneShotState *state = &m_state;
     m_state.thread = std::thread([state, delay_us, fn, ctx]() {
         std::unique_lock<std::mutex> lock(state->mutex);
-        const bool cancelled = state->cv.wait_for(lock, std::chrono::microseconds(delay_us),
-                                                  [state] { return state->cancel; });
+        const bool cancelled = state->wake.waitUntil(
+            lock, std::chrono::steady_clock::now() + std::chrono::microseconds(delay_us),
+            [state] { return state->cancel; });
         if (!cancelled) {
             lock.unlock();
             fn(ctx);
@@ -346,7 +347,7 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void 
 
 void OneShotTimer::cancel()
 {
-    native_backend::endThread(m_state.mutex, m_state.cv, m_state.cancel, m_state.thread);
+    native_backend::endThread(m_state.mutex, m_state.wake, m_state.cancel, m_state.thread);
 }
 
 } // namespace core_os

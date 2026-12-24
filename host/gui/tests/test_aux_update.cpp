@@ -14,7 +14,7 @@ using State=AuxUpdateState;
 using Phase=AuxUpdateJob::Phase;
 
 namespace {
-constexpr int kUpdateMs=40000; // Windows may tick vdev's loop at 64 Hz: about 1.2 KB/s
+constexpr int kUpdateMs=40000; // a hang guard: an update takes a few seconds
 std::shared_ptr<const AuxImage> describe(const Bytes &bytes) {return std::make_shared<const AuxImage>(describeAuxImage(bytes));}
 QString stepState(const QVariantMap &view,int i) {return view["steps"].toList().value(i).toMap()["state"].toString();}
 QString describeJob(LocalConnection &c) {const auto v=c.auxUpdate();return v["phase"].toString()+": "+v["note"].toString()+" / "+c.lastError()["text"].toString();}

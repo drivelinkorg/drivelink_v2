@@ -1,0 +1,54 @@
+#pragma once
+
+// The native backend's timed wait: how its worker threads and events wait for
+// a deadline or a notification.
+
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+
+namespace core_os::detail {
+
+/// A condition variable for one waiter whose deadlines are kept to about 1 ms.
+///
+/// On Windows it waits on a high-resolution waitable timer: MinGW's timed
+/// condition variable waits end on a 15.6 ms step (64 Hz), whatever
+/// timeBeginPeriod() asked for (ci_gate/D-19). Elsewhere it is a
+/// std::condition_variable.
+class TimedWait {
+public:
+    TimedWait();
+    ~TimedWait();
+    TimedWait(const TimedWait &) = delete;
+    TimedWait &operator=(const TimedWait &) = delete;
+
+    /// Wake the waiter. Change what it waits for under the mutex first.
+    void notify();
+
+    /// Wait until `ready()` or `deadline`. `lock` is held around `ready()` and
+    /// on return. @return ready()
+    template <class Ready>
+    bool waitUntil(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline, Ready ready)
+    {
+        while (!ready()) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return false;
+            }
+            waitOnce(lock, deadline);
+        }
+        return true;
+    }
+
+private:
+    /// Return after a notification, at `deadline` or spuriously.
+    void waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline);
+
+#ifdef _WIN32
+    void *m_event = nullptr; ///< auto-reset: a notification before the wait is kept
+    void *m_timer = nullptr;
+#else
+    std::condition_variable m_cv;
+#endif
+};
+
+} // namespace core_os::detail

@@ -11,7 +11,8 @@ Err PeriodicTimer::start(const char *, uint32_t period_us, OneShotFn fn, void *c
     m_state.thread = std::thread([this, period_us, fn, ctx] {
         std::unique_lock lock(m_state.mutex);
         const auto period = std::chrono::microseconds(period_us);
-        while (!m_state.cv.wait_for(lock, period, [this] { return m_state.stop; })) {
+        while (!m_state.wake.waitUntil(lock, std::chrono::steady_clock::now() + period,
+                                       [this] { return m_state.stop; })) {
             lock.unlock();
             { RealtimeScope guard(true); fn(ctx); }
             lock.lock();
@@ -21,7 +22,7 @@ Err PeriodicTimer::start(const char *, uint32_t period_us, OneShotFn fn, void *c
 }
 void PeriodicTimer::stop() {
     { std::lock_guard lock(m_state.mutex); m_state.stop = true; }
-    m_state.cv.notify_one();
+    m_state.wake.notify();
     if (m_state.thread.joinable()) { m_state.thread.join(); }
 }
 }

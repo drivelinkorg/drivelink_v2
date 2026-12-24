@@ -124,7 +124,7 @@ void Event::signal()
         std::lock_guard<std::mutex> lock(m_state.mutex);
         m_state.set = true;
     }
-    m_state.cv.notify_one();
+    m_state.wake.notify();
 }
 
 bool Event::wait(uint32_t timeout_us)
@@ -132,7 +132,8 @@ bool Event::wait(uint32_t timeout_us)
     recordRealtimeViolation();
     std::unique_lock<std::mutex> lock(m_state.mutex);
     if (!m_state.set && timeout_us > 0U) {
-        (void)m_state.cv.wait_for(lock, std::chrono::microseconds(timeout_us), [this] { return m_state.set; });
+        (void)m_state.wake.waitUntil(lock, Clock::now() + std::chrono::microseconds(timeout_us),
+                                     [this] { return m_state.set; });
     }
     const bool was_set = m_state.set;
     m_state.set = false;
@@ -184,7 +185,7 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
         Clock::time_point next = Clock::now() + period;
         std::unique_lock<std::mutex> lock(state->mutex);
         while (!state->stop) {
-            state->cv.wait_until(lock, next, [state] { return state->stop || state->period_changed; });
+            state->wake.waitUntil(lock, next, [state] { return state->stop || state->period_changed; });
             if (state->stop) {
                 break;
             }
@@ -223,7 +224,7 @@ Err PeriodicTask::setPeriod(uint32_t period_us)
         m_state.period_us.store(period_us);
         m_state.period_changed = true;
     }
-    m_state.cv.notify_one();
+    m_state.wake.notify();
     return kOk;
 }
 
@@ -232,7 +233,7 @@ void PeriodicTask::stop()
     if (!m_state.running.load()) {
         return;
     }
-    native_backend::endThread(m_state.mutex, m_state.cv, m_state.stop, m_state.thread);
+    native_backend::endThread(m_state.mutex, m_state.wake, m_state.stop, m_state.thread);
     m_state.running.store(false);
 }
 

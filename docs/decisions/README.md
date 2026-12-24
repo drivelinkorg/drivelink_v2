@@ -96,6 +96,8 @@ Log: [plans/ci_gate/decisions.md](../../plans/ci_gate/decisions.md) (live).
 | ci_gate/D-15 | 2026-12-24 | Single-test command | It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs. | active |  |
 | ci_gate/D-16 | 2026-12-24 | Label | The label of D-6 is `ci:affected`. `ci:full` keeps its meaning. | active |  |
 | ci_gate/D-17 | 2026-12-24 | ESP-IDF in the cloud | ESP-IDF builds are left to CI: the image is 4.3 GB compressed. | active |  |
+| ci_gate/D-19 | 2026-12-24 | Native timed waits | On Windows the native backend of `core_os` waits on high-resolution waitable timers, so vdev's loops run at their set rate. Chosen over lower loop rates in the tests, which leave vdev wrong for the next test. | active | [firmware/components/core_os/README.md](../../firmware/components/core_os/README.md) |
+| ci_gate/D-20 | 2026-12-24 | Refused ARM in tests | Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged. | active | [host/agent/test/agent_integration.py](../../host/agent/test/agent_integration.py), [host/test/bench/cli.py](../../host/test/bench/cli.py), [host/test/config_cli_integration.py](../../host/test/config_cli_integration.py) |
 
 ## code_duplication
 

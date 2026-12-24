@@ -87,8 +87,7 @@ device.
 - **Updates.** Each aux boots a factory image from RAM flash and takes
   [aux updates](../../docs/protocol/aux-update.md) like an F411: MCU 1, image
   `sim_spi` for board 0xF010 or `sim_i2c` for 0xF011
-  (`aux_update_smoke.py` builds such images). Windows may tick a 1 kHz loop at
-  64 Hz, which makes an update about 16 times slower.
+  (`aux_update_smoke.py` builds such images).
 - **Faults.** `present_mask` on `bus.sim` makes an aux vanish and come back
   freshly booted; `loss_permille` drops exchanges.
 - **Units.** Set a `unit` for each motor, encoder and servo, and an
@@ -290,9 +289,11 @@ and the [host OTA campaign](../README.md#bare-board-regression).
 
 - **Timer.** On Windows, vdev requests 1 ms timer resolution before starting the
   core and releases it after all core threads stop; startup fails if Windows
-  refuses. This keeps coarse default waits from dominating short loop periods
-  but does not make scheduling real-time. Period accounting, overruns and all
-  control and safety rules are unchanged.
+  refuses. The loops, the safety monitor and the aux plant wait on
+  high-resolution timers of their own
+  ([native backend](../../firmware/components/core_os/README.md#scheduling-and-callback-lifetime)),
+  so a loop runs at its set rate up to 1 kHz. Scheduling is still not real-time;
+  period accounting, overruns and all control and safety rules are the core's.
 - **Jitter.** Native scheduling jitters more than a board. The safety monitor
   disarms when a loop misses three periods plus 5 ms, and a busy PC can pause
   vdev for over 100 ms.

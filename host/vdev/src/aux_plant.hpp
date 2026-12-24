@@ -6,8 +6,10 @@
 // and only uses bus.sim's simChannel()/setSimEncoder(), which any thread but
 // a loop's tick may call.
 
-#include <atomic>
+#include <mutex>
 #include <thread>
+
+#include "core_os/detail/timed_wait.hpp"
 
 namespace vdev {
 
@@ -26,7 +28,9 @@ public:
 private:
     void run();
 
-    std::atomic<bool> m_stop{false};
+    std::mutex m_mutex; ///< guards m_stop
+    core_os::detail::TimedWait m_wake;
+    bool m_stop = false;
     std::thread m_thread;
 };
 
