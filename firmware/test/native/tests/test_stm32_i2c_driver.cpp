@@ -664,24 +664,34 @@ TEST_CASE("stm32 i2c: a timeout costs one wait")
     CHECK(master.unitResets() == 1);
 }
 
+/// A four-byte read that must succeed after `waits` waits.
+static void checkRead(Master &master, unsigned waits)
+{
+    bus.to_send = pattern(4, 6);
+    bus.send_pos = 0;
+    bus.wire_index = 0;
+    bus.waits = 0;
+    std::vector<uint8_t> in(4);
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(bus.violation.empty());
+    CHECK(in == bus.to_send);
+    CHECK(bus.waits == waits);
+    CHECK(master.unitResets() == 0);
+}
+
 TEST_CASE("stm32 i2c: a stray wake-up does not end a pending transfer")
 {
     Fresh fresh;
     Master master;
     REQUIRE(master.open(1) == kOk);
-    bus.to_send = pattern(4, 6);
     bus.stray_wakes = 1;
-    std::vector<uint8_t> in(4);
-    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
-    CHECK(bus.violation.empty());
-    CHECK(in == bus.to_send);
-    CHECK(bus.waits == 2);
-    CHECK(master.unitResets() == 0);
+    checkRead(master, 2);
 
     // Stray wake-ups cannot hold the caller: the second wait is the last.
     bus.stray_wakes = 5;
     bus.stall_at = 0;
     bus.waits = 0;
+    std::array<uint8_t, 4> in{};
     CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
     CHECK(bus.waits == 2);
     CHECK(master.unitResets() == 1);
@@ -692,23 +702,12 @@ TEST_CASE("stm32 i2c: a transfer that completes as its wait times out returns it
     Fresh fresh;
     Master master;
     REQUIRE(master.open(1) == kOk);
-    bus.to_send = pattern(4, 8);
     bus.complete_after_wait = true;
-    std::vector<uint8_t> in(4);
-    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
-    CHECK(bus.violation.empty());
-    CHECK(in == bus.to_send);
-    CHECK(bus.waits == 1);
-    CHECK(master.unitResets() == 0);
+    checkRead(master, 1);
     CHECK(bus.notified); // left over
 
     // The next transfer drops the leftover notification before it waits.
-    bus.send_pos = 0;
-    bus.wire_index = 0;
-    bus.waits = 0;
-    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
-    CHECK(in == bus.to_send);
-    CHECK(bus.waits == 1);
+    checkRead(master, 1);
 }
 
 TEST_CASE("stm32 i2c: interrupts for a closed unit do nothing")
