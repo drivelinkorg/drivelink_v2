@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DriveLink's decision logs and their index (plans/handbook/design.md §3 and §7).
+"""DriveLink's decision logs and their index (handbook/D-20, handbook/D-35 and handbook/D-36).
 
 The logs are `plans/*/decisions.md` (live) and `docs/decisions/*.md` other than
 README.md (frozen, restored from finished initiatives). A log's initiative is

@@ -147,7 +147,7 @@ export default defineConfig({
             { label: 'About DriveLink', slug: 'about' },
           ],
         },
-        // The Engineering Handbook, in the order of plans/handbook/design.md §5.
+        // The Engineering Handbook, in reading order (handbook/D-15).
         {
           label: 'Start',
           items: [

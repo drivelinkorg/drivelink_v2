@@ -587,7 +587,7 @@ def prepare_astro(args, *, public_dir=None, output=None):
         'protocol': protocol_data(),
         **reference,
         # Every decision log's rows with their status and citing files, and each initiative's
-        # phase table from its status.md (plans/handbook/design.md §3, handbook/D-36).
+        # phase table from its status.md (handbook/D-36).
         'decisions': decisions.site_decisions(),
         'initiatives': decisions.site_initiatives(),
     }

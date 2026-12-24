@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check DriveLink's agent docs (plans/handbook/design.md §10).
+"""Check DriveLink's agent docs (handbook/D-19).
 
 The agent docs are every tracked Markdown file outside the human guide and the
 vendored libraries, plus every CLAUDE.md (tools/agent_docs.yaml says which).
