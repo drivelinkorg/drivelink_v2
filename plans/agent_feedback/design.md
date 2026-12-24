@@ -297,5 +297,6 @@ Read or tried on 2026-12-24.
 | A cloud session comments as the user, through the Claude app | Read from #331 and #292 |
 | Secret scanning, push protection and private vulnerability reporting are off | The repository's settings over REST |
 
-**Not checked yet:** whether a cloud session can create issues and advisories. The
-CI gate's G4 tries it (D-29).
+**From a cloud session** (D-29, tried by the CI gate's G4 on 2026-12-24): creating,
+commenting on and closing an issue works over REST. Creating a security advisory is
+refused with 403 by the session's proxy, so a security finding goes to the user.

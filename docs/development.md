@@ -434,11 +434,12 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | `bench` | Host CLI environment and resolved flash utilities |
 | `debug` | Arm GDB and the configured OpenOCD installation |
 
-**Doctor:** `python tools/doctor.py --for setup|quick|fw|host|bench|debug|guide|all`
+**Doctor:** `python tools/doctor.py --for setup|quick|fw|host|bench|debug|guide|cloud|all`
 with one goal.
 
 - `guide` checks Node 22, PyYAML, the guide's npm dependencies and Chromium;
   `all` only informs about those.
+- `cloud` checks a [Claude cloud session](cloud.md).
 - `--json` reports each result and its fix.
 - `--for bench` expects a connected bench. `--probe` explicitly checks whether
   the configured probe USB serial enumerates. The Arm probe configuration is
@@ -1195,6 +1196,8 @@ list.
   `ubuntu:`/`ros:` image and the job installs its profile.
 - **`v*` tag builds** always pass `--stock` and install on stock images, so
   releases never depend on mutable GHCR tags.
+- **Outside CI,** a Linux machine without a check's toolchain runs it in the same
+  image ([cloud sessions](cloud.md#cis-images)).
 - **Always stock:** `linux-install`, `apt-install`, `release`, `apt-publish` and
   `guide-deploy`, so the clean-system install checks remain authentic;
   `firmware`, `aux-s3` and `firmware-package` use `espressif/idf:v5.5.2`;

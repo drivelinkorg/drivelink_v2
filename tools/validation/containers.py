@@ -63,8 +63,8 @@ def image(key):
             return ref
         problems.append((done.stderr.strip().splitlines() or ['no message'])[-1])
     raise config.Unavailable(
-        f'no CI image could be pulled ({"; ".join(dict.fromkeys(problems))}). CI builds a new one after a change to '
-        'tools/setup_linux.sh; a cloud environment with limited network access must allow '
+        f'no CI image could be pulled ({"; ".join(dict.fromkeys(problems))}). CI builds a new one '
+        'when a change to tools/setup_linux.sh is on main; a cloud environment with limited network access must allow '
         'pkg-containers.githubusercontent.com (docs/cloud.md)')
 
 

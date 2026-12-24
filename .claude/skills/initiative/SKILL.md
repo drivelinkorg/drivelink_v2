@@ -71,5 +71,5 @@ and change what the user asks before opening the PR.
    write the `Feedback:` line (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`. Tell the user the PR link and the first phase to run
+3. `python tools/pr.py ready <n>`. Tell the user the PR link and the first phase to run
    with `/phase <name>` once it merges. Then stop.

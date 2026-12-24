@@ -18,8 +18,8 @@ Hard rules), unless the PR changes the guide. The code and the
 
 ## 1. Gather
 
-1. `gh pr view <n> --json number,title,body,baseRefName,headRefName,isDraft,files,commits`
-   and `gh pr diff <n>`. Check out the head (`gh pr checkout <n>`) only in a
+1. `python tools/pr.py view <n>` (state, branches, commits, files, description)
+   and `python tools/pr.py diff <n>`. Check out the head branch only in a
    worktree with no work of its own; otherwise read files with
    `git show <head>:<path>`.
 2. Read the plan the description links (`plans/<initiative>/phase-<id>.md`),
@@ -27,7 +27,7 @@ Hard rules), unless the PR changes the guide. The code and the
    `/change` PR, the plan is the summary in the description.
 3. Read each `CLAUDE.md` along the paths of the changed files, and the
    READMEs of the components changed.
-4. Read the CI result (`gh pr checks <n>`) and the Validation section.
+4. Read the CI result (`python tools/pr.py checks <n>`) and the Validation section.
 
 ## 2. Check
 

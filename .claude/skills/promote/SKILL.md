@@ -56,5 +56,5 @@ Hard rules), except to resolve a merge conflict in it. The code and the
    `Feedback:` line (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`. Tell the user the PR link and what to look at. Then
+3. `python tools/pr.py ready <n>`. Tell the user the PR link and what to look at. Then
    stop.

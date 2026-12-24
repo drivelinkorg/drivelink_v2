@@ -16,8 +16,8 @@ Hard rules). The code and the
 
 ## 1. Orient
 
-1. `git fetch origin`. Check out the PR's branch (`gh pr checkout <n>`) and
-   pull. If the session sits on unrelated uncommitted work, stop.
+1. `git fetch origin`. Switch to the PR's branch (`python tools/pr.py view <n>`
+   names it) and pull. If the session sits on unrelated uncommitted work, stop.
 2. Read the PR description (the Part 2 steps and what Part 1 left), the plan
    (`phase-<id>.md`, its bench section and exit criteria), the initiative's
    `workflow.md` (Bench, Extra rules), `docs/bench.md`, and the board state
@@ -61,5 +61,5 @@ Hard rules). The code and the
 4. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.
-5. If every required step passed, `gh pr ready <n>`. Tell the user the
+5. If every required step passed, `python tools/pr.py ready <n>`. Tell the user the
    results, what is deferred and the PR link. Then stop.

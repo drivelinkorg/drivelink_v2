@@ -392,8 +392,10 @@ on the bench", and the user decides whether to rerun them.
 
 ## PR description
 
-The PR is the record. Edit it with `gh pr edit <n> --body-file <file>`
-(editing the description runs no CI).
+The PR is the record. Open it with `python tools/pr.py create --draft` and edit it
+with `python tools/pr.py edit <n> --body-file <file>` (editing the description runs
+no CI). Use `tools/pr.py` in place of `gh pr`, which
+[cloud sessions](cloud.md#github) refuse.
 
 ```markdown
 <summary>. Plan: plans/<initiative>/phase-<id>.md.
