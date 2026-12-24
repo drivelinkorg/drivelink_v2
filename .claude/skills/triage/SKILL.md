@@ -86,7 +86,8 @@ was seen, the cost of the fix and how critical the area is.
    python tools/feedback.py triage 397 duplicate --of 380 --reason "..."
    ```
 
-   A verdict that fails halfway can run again.
+   A verdict that fails halfway can run again. A closed issue that should wait takes
+   two: `reopen`, then `defer`.
 4. **A draft advisory** has no labels. Append the verdict to it:
    `python tools/feedback.py seen GHSA-... --evidence "Verdict: accept. <reason>"`.
    Closing or publishing it is the user's, on GitHub: give them the link.
