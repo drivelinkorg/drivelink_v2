@@ -20187,7 +20187,10 @@
           "text": "The accessibility review is one axe-core scan of every built page in both themes and a keyboard check, recorded in the E9 PR. The guide check keeps its figure rule (D-38). Chosen over a permanent axe test, which adds a dependency and CI time, and over a manual sample.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "guide/src/markdown/empty-headers.mjs",
+            "guide/src/scripts/scroll-focus.ts"
+          ]
         }
       ]
     },
