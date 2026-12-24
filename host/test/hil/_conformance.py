@@ -77,6 +77,7 @@ ACTION_POLICY: dict[tuple[str, str], Run | Skip] = {
     ('controller.aux_cascade_pid', 'params_ready'): Run(),
     ('feedback.mock', 'sample'): Run(),
     ('imu.i2c', 'calibration_apply'): Skip('writes calibration to the sensor; full IMU checks are Phase D2'),
+    ('imu.i2c', 'calibrate_gyro_bias'): Skip('MPU6050 only, and pauses the loop for about 1 s; imu_smoke.py runs it'),
 }
 
 # Catalog for the real targets. Describe only reports registered types, so check

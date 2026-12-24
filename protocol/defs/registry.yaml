@@ -159,6 +159,8 @@ wire_enums:
     AuxUpdateImage: 79
     # ROM recovery (aux_controller/D-46).
     AuxRecoveryWiring: 80
+    # A sensor calibration needs the sensor at rest (imu_i2c I7, imu_i2c/D-61).
+    SensorMoving: 81
   ErrorCategory:
     Ok: 0
     Fail: 1

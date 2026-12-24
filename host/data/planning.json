@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "common_hash": 871738205,
+  "common_hash": 100086500,
   "types": [
     {
       "id": 0,
@@ -2697,7 +2697,7 @@
       "loops": [
         "non_realtime"
       ],
-      "hash": 2174384822,
+      "hash": 2546023238,
       "items": [
         {
           "id": 3,
@@ -3451,7 +3451,7 @@
           "unit": "",
           "ref": null,
           "values": [],
-          "default_bits": 0,
+          "default_bits": 4,
           "min_bits": 0,
           "max_bits": 255
         },
