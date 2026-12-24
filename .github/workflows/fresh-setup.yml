@@ -3,7 +3,7 @@
 # (tools/setup_steps.py); this file only adds what a reader does by hand or
 # what a runner lacks. No repository caches: every run starts clean.
 # On pull requests it stops after the installs and the doctor; the uncached
-# builds (validate quick, fw-s3) run weekly and on workflow_dispatch.
+# builds (the validate blocks: native, host and fw-s3) run weekly and on workflow_dispatch.
 name: Fresh setup
 
 on:

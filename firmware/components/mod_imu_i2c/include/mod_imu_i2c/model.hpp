@@ -7,18 +7,31 @@
 #include "core_os/types.hpp"
 #include "mod_bus/i2c_register_client.hpp"
 #include "mod_imu_i2c/bno055/state.hpp"
+#include "mod_imu_i2c/divisors.hpp"
 #include "mod_imu_i2c/mpu6050/config.hpp"
 
 namespace mod_imu_i2c {
 
 // The published sample and the signal state of type 48. They keep the
 // BNO055's layout, which holds every signal of the type (imu_i2c/D-4); a model fills
-// the parts it measures. Every instance also binds the MPU6050's params,
-// whatever its model (I3).
+// the parts it measures. Every instance binds every param, whatever its
+// model (I3).
 using Sample = bno055::Sample;
+
+/// The live settings of the fusion on the controller (imu_i2c/D-50), for
+/// models without on-chip fusion.
+struct FusionParams {
+    float gain = 0.5F;
+    float accel_rejection_deg = 10.0F; ///< 0 = off
+};
+
 struct State : bno055::State {
     mpu6050::Params mpu6050;
-    bool bind(core::InstanceContext &ctx) { return bno055::State::bind(ctx) && mpu6050.bind(ctx); }
+    FusionParams fusion;
+    /// The divisors of the published gyro and accel. A model that fuses on the
+    /// controller applies them to its fusion input too (imu_i2c/D-49).
+    AxisDivisors gyro_divisors, accel_divisors;
+    bool bind(core::InstanceContext &ctx);
 };
 
 /// The `model` param's values (imu.i2c.yaml).
@@ -75,8 +88,8 @@ public:
     /// measure (BNO055 CONFIG mode).
     virtual bool sampling() const = 0;
     /// The tick's one read. On `Fresh`, `out` holds the sample, already offset
-    /// by the model's calibration params; the module applies the divisors and
-    /// publishes it.
+    /// by the model's calibration params; the module applies the divisors to
+    /// every field and publishes it.
     virtual ReadOutcome readSample(const TickInfo &tick, Sample &out) = 0;
     /// The published `available` bits for the sensor's current state.
     virtual uint16_t availability() const = 0;

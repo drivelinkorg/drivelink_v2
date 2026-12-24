@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check this PC's tools for DriveLink work and say how to fix what is missing.
 
-    python tools/doctor.py [--for quick|fw|host|guide|all] [--json] [--write-presets] [--write-jtag]
+    python tools/doctor.py [--for setup|quick|fw|host|bench|debug|guide|all] [--json] [--write-presets] [--write-jtag]
 
 One line per item: found (where, which version, and whether a variable,
 workspace.local.toml or detection found it), missing, or the wrong version,
@@ -9,8 +9,7 @@ each with the exact fix. Toolchain locations come from
 tools/validation/workspace.py, as tools/validate.py finds them; the template
 for the local file is docs/workspace.example.toml.
 
-  --for quick   Python packages, jscpd, CMake and Ninja, the native compilers and this
-                OS's host toolchain (what `validate.py quick` needs)
+  --for quick   Python packages and jscpd (what `validate.py quick` needs; it compiles nothing)
   --for fw      ESP-IDF v5.5.2 and its tools folder (the fw-s3 checks)
   --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
                 Windows, the Linux packages elsewhere
@@ -531,6 +530,7 @@ def goal_lines(goal, settings):
     lines = []
     if goal in ('setup', 'quick', 'all'):
         lines += [packages_line(), jscpd_line(settings)]
+    if goal in ('setup', 'all'):
         if windows:
             lines += qt_tools_lines(settings)
             lines.append(ucrt_line(settings))
@@ -538,7 +538,7 @@ def goal_lines(goal, settings):
             lines += path_tools_lines(('cmake', 'ctest', 'ninja'), 'CMake and Ninja',
                                       'sudo sh tools/setup_linux.sh base')
             lines += path_tools_lines(('gcc', 'g++'), 'Native compilers (GCC)', 'sudo sh tools/setup_linux.sh base')
-    if goal in ('setup', 'quick', 'host', 'all'):
+    if goal in ('setup', 'host', 'all'):
         if windows:
             if goal == 'host':  # host-win and the installer use Qt's CMake and Ninja too
                 lines += qt_tools_lines(settings)

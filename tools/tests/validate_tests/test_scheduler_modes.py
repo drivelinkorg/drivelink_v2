@@ -178,6 +178,28 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
         self.assertEqual(report['concurrency'], 'builds')
         self.assert_no_test_overlaps(self, report)
 
+    def test_test_steps_record_their_wait_for_the_test_lock(self):
+        hold = 0.3
+        fake_checks = [
+            config.Check('holder', '', lambda _j: [self.py_step('test', f'import time; time.sleep({hold})', kind='test')]),
+            config.Check('starts-late', '', lambda _j: [self.py_step('test', kind='test')]),
+            config.Check('builds-first', '', lambda _j: [self.py_step('build', kind='build'),
+                                                         self.py_step('test', kind='test')]),
+        ]
+        for mode, waits in (('builds', True), ('full', False), ('serial', False)):
+            with self.subTest(mode=mode):
+                code, report, _, _ = self.run_scheduler(fake_checks, ['full', '--force', '--concurrency', mode])
+                self.assertEqual(code, 0)
+                steps = {record['name']: record['steps'] for record in report['checks']}
+                self.assertEqual(steps['holder'][0]['lock_wait_seconds'], 0)
+                self.assertNotIn('lock_wait_seconds', steps['builds-first'][0])
+                late = steps['starts-late'][0]['lock_wait_seconds']  # waited before its check was started
+                if waits:
+                    self.assertGreaterEqual(late, hold / 2)
+                    self.assertIn('lock_wait_seconds', steps['builds-first'][1])
+                else:
+                    self.assertLess(late, hold / 2)
+
     def test_full_mode_overlaps_tests_while_capping_builds(self):
         fake_checks = [
             config.Check(name, '', lambda _jobs: [

@@ -11,11 +11,17 @@ from validation import checks, config, plans, runner, toolchains, workspace
 
 
 class SelectTest(unittest.TestCase):
-    def test_quick_is_the_fast_checks_for_this_os(self):
-        self.assertEqual(checks.select('quick', None, None, windows=True)[0],
-                         ['gen', 'hil-unit', 'native', 'aux-native', 'host-win'])
-        self.assertEqual(checks.select('quick', None, None, windows=False)[0],
-                         ['gen', 'hil-unit', 'native', 'aux-native', 'host-linux', 'agent'])
+    def test_quick_is_the_same_on_every_os_and_compiles_nothing(self):
+        by_name = {check.name: check for check in checks.CHECKS}
+        for windows in (True, False):
+            chosen = checks.select('quick', None, None, windows=windows)[0]
+            self.assertEqual(chosen, ['gen', 'dup', 'docs'])
+        with mock.patch.object(workspace, 'require', return_value='jscpd'), \
+                mock.patch.object(workspace, 'jscpd_version', return_value=workspace.JSCPD_VERSION), \
+                mock.patch.object(toolchains, 'need_yaml'):
+            steps = [step for name in chosen for step in by_name[name].plan('4')]
+        self.assertEqual({step.kind for step in steps}, {'test'})
+        self.assertEqual({step.argv[0] for step in steps}, {config.python()})
 
     def test_full_is_every_check_of_this_os(self):
         chosen, left_out = checks.select('full', None, None, windows=True)

@@ -10,134 +10,96 @@ import unittest
 from unittest import mock
 
 from ._helpers import Output
-import agent_docs
-import decisions
-from validation import checks, ci_affected, cli, config, pathspecs
+from validation import checks, ci_affected, cli, config, pathspecs, state
+
+EVERYTHING = [check.name for check in checks.CHECKS]
+
+
+def running(jobs):
+    return {job for job, on in jobs.items() if on}
+
+
+def selection():
+    """(checks, {job: run} on a PR, reason) for the changes since `base`."""
+    selected_checks, own, reason = ci_affected.affected('base')
+    return selected_checks, ci_affected.ci_jobs(selected_checks, own, pr=True), reason
+
+
+def run_cli(*args):
+    """The JSON and the stderr of `validate.py --affected ARGS`."""
+    out, err = Output(), io.StringIO()
+    with mock.patch('sys.stdout', out), mock.patch('sys.stderr', err):
+        code = cli.main(['--affected', *args])
+    if code != 0:
+        raise AssertionError(f'exit {code}: {err.getvalue()}')
+    return json.loads(out.getvalue()), err.getvalue()
 
 
 class AffectedTest(unittest.TestCase):
-    """--affected: the real CHECKS, CI_JOBS, and CI_MATRICES against a scratch repo."""
+    """--affected: the real CHECKS, CI_JOBS, and CI_MATRICES on given file names, without git."""
     AUX_MOTOR_FILES = ('firmware/components/cascade/src/cascade.cpp',
                        'firmware/components/pid/include/pid_kernel.hpp',
                        'firmware/components/velocity_estimator/src/velocity_estimator.cpp')
     AUX_SEAM_FILES = ('firmware/components/mod_motor/include/mod_motor/hardware.hpp',
                       'firmware/components/core_os/include/core_os/types.hpp')
-    FILES = ('firmware/targets/esp32s3/main/app.cpp', 'firmware/components/core/core.cpp', 'protocol/frame.h',
-             'firmware/targets/esp32s3/notices/notices.json', 'firmware/targets/esp32s3/partitions.csv',
-             'firmware/targets/esp32s3/main/Kconfig.projbuild',
-             'firmware/components/module_catalog/src/module_types.cpp',
-             'firmware/test/uart_comm/main/test_uart_comm_main.cpp',
-             'protocol/defs/core.yaml', 'host/gui/main.cpp', 'host/ros/node.cpp', 'docs/development.md',
-             'tools/decisions.py', 'tools/tests/test_decisions.py', 'docs/decisions/README.md',
-             'guide/index.md', 'plans/status.md', '.claude/skill.md', '.github/workflows/ci.yml',
-             '.claude/skills/jscpd/LICENSE', '.agents/plugins/jscpd/plugin.json',
-             'tools/validate.py', 'tools/validation/config.py', 'tools/setup_linux.sh', 'tools/setup_windows.py',
-             'tools/apt_repo.py', 'tools/package_fw.py', 'tools/s3_images.py', 'tools/ci.Dockerfile',
-             'tools/ros.Dockerfile',
-             'README.md', 'host/test/installed_packages_smoke.py',
-             'aux_controller/common/src/channel_bank.cpp', 'aux_controller/test/native/test_x.cpp',
-             'aux_controller/test/support/src/fake_bus.cpp', 'aux_controller/targets/esp32s3/main/app_main.cpp',
-             'aux_controller/runtime/src/link_runner.cpp',
-             'firmware/platforms/esp_idf/module_seams/CMakeLists.txt',
-             'firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp', 'firmware/components/core/src/core.cpp',
-             'firmware/components/core_os/include/core_os/clock.hpp', 'hwcaps/src/checker.cpp',
-             'hwcaps/defs/boards/esp32s3_devkit.yaml',
-             'firmware/platforms/stm32/boot/src/handoff.cpp',
-             'firmware/targets/stm32h723/app/main.cpp',
-             'firmware/targets/stm32h723/notices/notices.json',
-             'tools/package_h723.py', 'firmware/components/fw_update/src/engine.cpp',
-             'vendor/cmsis_core/Include/core_cm7.h', 'vendor/littlefs/lfs.c',
-             'vendor/tinyusb/src/tusb.c', 'fixture/common/src/cobs.cpp',
-             'fixture/src/main.cpp', 'fixture/notices/notices.json', 'tools/bin2uf2.py',
-             'tools/dup/baseline.yaml', 'host/gui/qml/Main.qml',
-             'aux_controller/targets/stm32f411/src/main.cpp',
-             'aux_controller/targets/stm32f411/notices/notices.json',
-             'aux_controller/common/src/link_slave.cpp', 'aux_controller/runtime/stm32/src/stm32_adapters.cpp',
-             'firmware/platforms/stm32/tim/src/tim_math.cpp', 'firmware/platforms/stm32/spi_v1_slave/src/slave.cpp',
-             'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
-             'vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c',
-             'aux_controller/bootloader/src/updater.cpp', 'firmware/components/fw_update/src/flash.cpp',
-             'tools/stamp_h723_descriptor.py',
-             *AUX_MOTOR_FILES, *AUX_SEAM_FILES)
-    EVERYTHING = [check.name for check in checks.CHECKS]
-
-    @classmethod
-    def setUpClass(cls):
-        # One scratch repo, copied for each test: git processes are slow on Windows.
-        folder = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(folder.cleanup)
-        cls.template = Path(folder.name) / 'repo'
-        cls.template.mkdir()
-        cls.git_in(cls.template, 'init', '-q')
-        for name in cls.FILES:
-            (cls.template / name).parent.mkdir(parents=True, exist_ok=True)
-            (cls.template / name).write_text('v1')
-        cls.git_in(cls.template, 'add', '.')
-        cls.git_in(cls.template, 'commit', '-q', '-m', 'base')
-        cls.git_in(cls.template, 'tag', 'base')
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name) / 'repo'
-        shutil.copytree(self.template, self.root)
-        patch = mock.patch.object(config, 'ROOT', self.root)
+        self.changed = ()
+        patch = mock.patch.object(state, 'git', side_effect=self.git_diff)
         patch.start()
         self.addCleanup(patch.stop)
 
-    @staticmethod
-    def git_in(root, *args):
-        subprocess.run(['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com', *args],
-                       cwd=root, check=True, capture_output=True)
-
-    def git(self, *args):
-        self.git_in(self.root, *args)
+    def git_diff(self, *args):
+        self.assertEqual(args[0], 'diff')
+        return '\0'.join(self.changed).encode()
 
     def change(self, *names):
-        for name in names:
-            (self.root / name).write_text('v2')
-        self.git('commit', '-q', '-am', 'change')
-        selected_checks, own, reason = ci_affected.affected('base')
-        return selected_checks, ci_affected.ci_jobs(selected_checks, own, pr=True), reason
-
-    def run_cli(self, *args):
-        out, err = Output(), io.StringIO()
-        with mock.patch('sys.stdout', out), mock.patch('sys.stderr', err):
-            code = cli.main(['--affected', *args])
-        self.assertEqual(code, 0)
-        return json.loads(out.getvalue()), err.getvalue()
-
-    def running(self, jobs):
-        return {job for job, on in jobs.items() if on}
+        """What `affected` selects when the commits since `base` touch these files."""
+        self.changed = names
+        return selection()
 
     def test_plans_and_skills_select_only_the_docs_check(self):
         selected_checks, jobs, _ = self.change('plans/status.md', '.claude/skill.md')
         self.assertEqual(selected_checks, ['docs'])
-        self.assertEqual(self.running(jobs), {'docs'})
+        self.assertEqual(running(jobs), {'docs'})
 
     def test_a_skill_file_that_is_not_markdown_selects_the_docs_check(self):
         # The citation scan reads it, and gen doesn't cover the skills.
         for name in ('.claude/skills/jscpd/LICENSE', '.agents/plugins/jscpd/plugin.json'):
             with self.subTest(name):
-                self.git('switch', '-q', '--detach', 'base')
                 selected_checks, jobs, _ = self.change(name)
                 self.assertEqual(selected_checks, ['docs'])
-                self.assertEqual(self.running(jobs), {'docs'})
-
-    def test_a_file_moved_out_of_a_check_s_inputs_still_selects_it(self):
-        self.git('mv', 'firmware/targets/stm32h723/app/main.cpp', 'plans/main.cpp')
-        self.git('commit', '-q', '-m', 'move')
-        selected_checks, own, _ = ci_affected.affected('base')
-        self.assertIn('fw-h723', selected_checks)
-        self.assertTrue(ci_affected.ci_jobs(selected_checks, own, pr=True)['fw-h723'])
+                self.assertEqual(running(jobs), {'docs'})
 
     def test_docs_select_gen_and_the_docs_check(self):
-        selected_checks, jobs, _ = self.change('docs/development.md', 'README.md')
+        selected_checks, jobs, _ = self.change('docs/bench.md', 'README.md')
         self.assertEqual(selected_checks, ['gen', 'docs'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
+        self.assertEqual(running(jobs), {'native-tests', 'docs'})
 
-    def test_the_decision_tool_selects_the_docs_check(self):
-        for name in ('tools/decisions.py', 'tools/tests/test_decisions.py'):
+    def test_tools_and_what_their_tests_read_select_the_tool_tests(self):
+        for name in ('tools/phases.py', 'tools/tests/test_phases.py', 'tools/gen/model.py', 'docs/setup.md',
+                     'docs/development.md', '.vscode/tasks.json', 'protocol/defs/core.yaml',
+                     'host/test/bench/inventory.py', 'firmware/test/uart_comm/protocol.py', 'VERSION'):
+            with self.subTest(name):
+                selected_checks, jobs, _ = self.change(name)
+                self.assertIn('tools', selected_checks)
+                self.assertTrue(jobs['tools-linux'] and jobs['tools-windows'])
+        # The other test folders have their own check, and most changes touch none of it.
+        for name in ('tools/tests/hil/test_runner.py', 'tools/tests/dup/test_dup.py', 'tools/tests/repo/code/test_code.py',
+                     'firmware/components/core/src/core.cpp', 'host/gui/qml/Main.qml', 'docs/bench.md', 'README.md'):
+            with self.subTest(name):
+                selected_checks, jobs, _ = self.change(name)
+                self.assertNotIn('tools', selected_checks)
+                self.assertFalse(jobs['tools-linux'] or jobs['tools-windows'])
+
+    def test_a_workflow_change_reruns_the_tool_tests_locally(self):
+        # Their pass is reused until an input changes, and .github is no input of the other checks.
+        reads = {check.name for check in checks.CHECKS
+                 if pathspecs.matches('.github/workflows/ci.yml', checks.check_pathspec(check))}
+        self.assertEqual(reads, {'tools'})
+
+    def test_what_reads_the_plans_and_logs_selects_the_docs_check(self):
+        for name in ('tools/decisions.py', 'tools/phases.py', 'tools/tests/repo/records/test_records.py'):
             with self.subTest(name=name):
                 selected_checks, jobs, _ = self.change(name)
                 self.assertIn('docs', selected_checks)
@@ -147,7 +109,7 @@ class AffectedTest(unittest.TestCase):
         # The guide's generated data has a decisions section (docs.yml builds it on a PR).
         selected_checks, jobs, _ = self.change('docs/decisions/README.md')
         self.assertEqual(selected_checks, ['gen', 'docs', 'guide'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
+        self.assertEqual(running(jobs), {'native-tests', 'docs'})
 
     def test_code_selects_the_duplication_gate_and_docs_do_not(self):
         # Docs, YAML definitions and vendored code (which jscpd.json ignores) don't.
@@ -156,7 +118,6 @@ class AffectedTest(unittest.TestCase):
                  'hwcaps/defs/boards/esp32s3_devkit.yaml': False, 'vendor/littlefs/lfs.c': False}
         for name, selected in cases.items():
             with self.subTest(name):
-                self.git('switch', '-q', '--detach', 'base')
                 selected_checks, jobs, _ = self.change(name)
                 self.assertEqual('dup' in selected_checks, selected)
                 self.assertEqual(jobs['dup'], selected)
@@ -166,23 +127,23 @@ class AffectedTest(unittest.TestCase):
         self.assertEqual(selected_checks, ['gen', 'dup', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
         # firmware-package builds and packages all three images; firmware (the
         # HIL test app) does not build the firmware app.
-        self.assertEqual(self.running(jobs), {'native-tests', 'dup', 'firmware-package'})
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'firmware-package'})
 
     def test_s3_partition_table_also_selects_hil_unit(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/partitions.csv')
-        self.assertEqual(selected_checks, ['gen', 'hil-unit', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip',
-                                           'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'fw-s3', 'fw-s3-r8-xip',
+                                           'fw-s3-r2-xip', 'fw-s3-package'])
 
     def test_the_image_table_selects_every_s3_image_build(self):
         selected_checks, _, _ = self.change('tools/s3_images.py')
         # hil-unit too: bench_fw.py checks each image's settings with it; guide: its
         # download links name each image's zip.
-        self.assertEqual(selected_checks, ['gen', 'hil-unit', 'dup', 'guide', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip',
-                                           'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'dup', 'guide', 'fw-s3', 'fw-s3-r8-xip',
+                                           'fw-s3-r2-xip', 'fw-s3-package'])
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')
-        self.assertEqual(selected_checks, ['gen', 'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'fw-s3-package'])
 
     def test_uart_hil_app_selects_its_build(self):
         selected_checks, _, _ = self.change('firmware/test/uart_comm/main/test_uart_comm_main.cpp')
@@ -198,7 +159,7 @@ class AffectedTest(unittest.TestCase):
     def test_aux_native_tests_select_only_aux_native(self):
         selected_checks, jobs, _ = self.change('aux_controller/test/native/test_x.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'dup'})
+        self.assertEqual(running(jobs), {'native-tests', 'dup'})
 
     def test_hwcaps_changes_reach_everything_that_links_it(self):
         # Core checks pins on the hwcaps board, libdrivelink links it and the
@@ -217,33 +178,27 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fw-h723'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('firmware/targets/stm32h723/app/main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'fw-h723', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('firmware/targets/stm32h723/notices/notices.json')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('tools/package_h723.py')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('firmware/components/fw_update/src/engine.cpp')
         self.assertIn('fw-h723', selected_checks)
         self.assertIn('native', selected_checks)
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/cmsis_core/Include/core_cm7.h')
         self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertTrue(jobs['fw-h723'])
 
         # The H7 drivers are the H723's alone.
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c')
         self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package'])
 
@@ -251,15 +206,13 @@ class AffectedTest(unittest.TestCase):
         # aux-native tests the F411 clock plan; the image builds in the H723's job (same toolchain).
         selected_checks, jobs, _ = self.change('aux_controller/targets/stm32f411/src/main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native', 'aux-f411'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'dup', 'fw-h723'})
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'fw-h723'})
 
         # Its notices are not built.
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, _, _ = self.change('aux_controller/targets/stm32f411/notices/notices.json')
         self.assertNotIn('aux-f411', selected_checks)
 
         # module_adapters compiles the aux link's reset-line seam.
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, _, _ = self.change('firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp')
         self.assertIn('aux-f411', selected_checks)
         self.assertIn('fw-h723', selected_checks)
@@ -268,30 +221,25 @@ class AffectedTest(unittest.TestCase):
         # the runtime with its STM32 adapters.
         for path in ('aux_controller/common/src/link_slave.cpp', 'aux_controller/runtime/stm32/src/stm32_adapters.cpp',
                      'aux_controller/runtime/src/link_runner.cpp', 'firmware/components/cascade/src/cascade.cpp'):
-            self.git('reset', '-q', '--hard', 'base')
             selected_checks, _, _ = self.change(path)
             self.assertIn('aux-f411', selected_checks, path)
 
         # The bootloader (10a): its pure part has native tests and builds into the
         # F411's images, on fw_update; the app build stamps its descriptor.
         for path in ('aux_controller/bootloader/src/updater.cpp', 'firmware/components/fw_update/src/flash.cpp'):
-            self.git('reset', '-q', '--hard', 'base')
             selected_checks, _, _ = self.change(path)
             self.assertIn('aux-native', selected_checks, path)
             self.assertIn('aux-f411', selected_checks, path)
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, _, _ = self.change('tools/stamp_h723_descriptor.py')
         self.assertIn('aux-f411', selected_checks)
         self.assertIn('fw-h723', selected_checks)
 
         # aux-native checks the F411 board limits against the TIM math.
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, _, _ = self.change('firmware/platforms/stm32/tim/src/tim_math.cpp')
         self.assertIn('aux-native', selected_checks)
         self.assertIn('native', selected_checks)
 
         # The SPI slave driver: its tests are native, its image the F411's.
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, _, _ = self.change('firmware/platforms/stm32/spi_v1_slave/src/slave.cpp')
         self.assertIn('native', selected_checks)
         self.assertIn('aux-f411', selected_checks)
@@ -307,7 +255,8 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/fw_update', 'firmware/components/link', 'firmware/components/rtos_util',
              'firmware/components/core', 'firmware/components/diag', 'firmware/components/mod_mock',
              'firmware/components/mod_motor', 'firmware/components/mod_servo',
-             'firmware/components/mod_imu_i2c', 'firmware/components/cascade', 'firmware/components/pid',
+             'firmware/components/mod_imu_i2c', 'firmware/components/imu_fusion',
+             'firmware/components/cascade', 'firmware/components/pid',
              'firmware/components/velocity_estimator',
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
@@ -351,7 +300,7 @@ class AffectedTest(unittest.TestCase):
         # aux-native tests the S3 board files and pure helpers.
         selected_checks, jobs, _ = self.change('aux_controller/targets/esp32s3/main/app_main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native', 'aux-s3'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'dup', 'aux-s3'})
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'aux-s3'})
 
     def test_firmware_hals_select_the_aux_s3_build(self):
         selected_checks, _, _ = self.change('firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp')
@@ -361,7 +310,6 @@ class AffectedTest(unittest.TestCase):
     def test_motor_control_dependencies_select_both_aux_checks(self):
         for path in self.AUX_MOTOR_FILES + self.AUX_SEAM_FILES:
             with self.subTest(path=path):
-                self.git('switch', '--detach', 'base')
                 selected_checks, jobs, _ = self.change(path)
                 self.assertIn('aux-native', selected_checks)
                 self.assertIn('aux-s3', selected_checks)
@@ -378,7 +326,6 @@ class AffectedTest(unittest.TestCase):
         # The runtime's SeamHal builds against the seam headers and core_os types (AUX_SEAM_FILES).
         for path in self.AUX_SEAM_FILES:
             with self.subTest(path=path):
-                self.git('switch', '--detach', 'base')
                 selected_checks, _, _ = self.change(path)
                 self.assertIn('fw-s3', selected_checks)
 
@@ -406,51 +353,59 @@ class AffectedTest(unittest.TestCase):
                                            'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
                                            'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertNotIn('fw-s3', selected_checks)
-        self.assertIn('native-tests', self.running(jobs))
-        self.assertIn('host-windows-tests', self.running(jobs))
-        self.assertIn('aux-s3', self.running(jobs))
+        self.assertIn('native-tests', running(jobs))
+        self.assertIn('host-windows-tests', running(jobs))
+        self.assertIn('aux-s3', running(jobs))
 
     def test_littlefs_vendor_update_selects_native_and_h723(self):
         selected, _, _ = self.change('vendor/littlefs/lfs.c')
         self.assertIn('native', selected)
         self.assertIn('fw-h723', selected)
 
+    def test_the_fusion_library_and_its_component_select_what_links_the_imu(self):
+        # Both main controllers, the native tests and everything that builds vdev (imu_i2c/D-53).
+        for name in ('vendor/xio_fusion/Fusion/FusionAhrs.c',
+                     'firmware/components/imu_fusion/src/orientation_filter.cpp'):
+            with self.subTest(name):
+                selected, _, _ = self.change(name)
+                for check in ('native', 'host-win', 'installer', 'host-linux', 'agent', 'deb', 'apt-repo', 'ros',
+                              'ros-deb-install', 'fw-s3', 'fw-s3-package', 'fw-h723', 'fw-h723-package'):
+                    self.assertIn(check, selected)
+                for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
+                    self.assertNotIn(check, selected)
+
     def test_fixture_and_vendor_tinyusb_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('fixture/src/main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'fixture'])
         self.assertTrue(jobs['fixture'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('fixture/common/src/cobs.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'native', 'fixture'])
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fixture'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('fixture/notices/notices.json')
         self.assertEqual(selected_checks, ['gen'])
         self.assertFalse(jobs['fixture'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/tinyusb/src/tusb.c')
         self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'aux-f411', 'fixture'])
         self.assertTrue(jobs['fw-h723'])
         self.assertTrue(jobs['fixture'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('tools/bin2uf2.py')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'fixture'])
         self.assertTrue(jobs['fixture'])
 
     def test_protocol_selects_everything_but_the_guide(self):
         selected_checks, _, _ = self.change('protocol/frame.h')
         self.assertEqual(selected_checks,
-                         [name for name in self.EVERYTHING if name not in ('docs', 'guide', 'fixture')])
+                         [name for name in EVERYTHING if name not in ('tools', 'docs', 'guide', 'fixture')])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
         # The definitions are YAML, which the duplication gate doesn't scan.
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('fixture', 'dup', 'docs')])
+        self.assertEqual(selected_checks, [name for name in EVERYTHING if name not in ('fixture', 'dup', 'docs')])
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
@@ -470,14 +425,13 @@ class AffectedTest(unittest.TestCase):
                      'tools/ci.Dockerfile'):
             with self.subTest(name):
                 selected_checks, jobs, reason = self.change(name)
-                self.assertEqual(selected_checks, self.EVERYTHING)
+                self.assertEqual(selected_checks, EVERYTHING)
                 self.assertIn('every check', reason)
                 self.assertTrue(all(jobs.values()))
-                result, _ = self.run_cli('base')
+                result, _ = run_cli('base')
                 self.assertEqual(result['arches'], ['amd64'])
-                result_full, _ = self.run_cli('base', '--full')
+                result_full, _ = run_cli('base', '--full')
                 self.assertEqual(result_full['arches'], ['amd64', 'arm64'])
-                self.git('reset', '-q', '--hard', 'base')
 
     def test_setup_linux_and_ros_dockerfile_select_their_jobs(self):
         selected_checks, jobs, _ = self.change('tools/setup_linux.sh')
@@ -495,9 +449,8 @@ class AffectedTest(unittest.TestCase):
                     'firmware-package'):
             self.assertFalse(jobs[job], job)
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('tools/ros.Dockerfile')
-        self.assertEqual(selected_checks, ['gen', 'ros', 'ros-jazzy', 'ros-deb', 'ros-deb-install'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'ros', 'ros-jazzy', 'ros-deb', 'ros-deb-install'])
         self.assertTrue(jobs['ros'])
         self.assertTrue(jobs['ros-deb'])
         self.assertTrue(jobs['apt-install'])
@@ -513,26 +466,26 @@ class AffectedTest(unittest.TestCase):
 
     def test_a_job_pulls_in_the_jobs_it_needs(self):
         selected_checks, jobs, _ = self.change('tools/package_fw.py')
-        self.assertIn('guide-preview', self.running(jobs))
+        self.assertIn('guide-preview', running(jobs))
         self.assertTrue({'host-linux-tests', 'firmware-package', 'apt-repo',
-                         'linux-package', 'ros-deb'} <= self.running(jobs))
+                         'linux-package', 'ros-deb'} <= running(jobs))
 
     def test_a_guide_change_on_a_pr_leaves_the_guide_preview_to_docs_yml(self):
         selected_checks, jobs, _ = self.change('guide/index.md')
         self.assertEqual(selected_checks, ['gen', 'guide'])
-        self.assertEqual(self.running(jobs), {'native-tests'})
+        self.assertEqual(running(jobs), {'native-tests'})
         # Pushes, tags and workflow_dispatch (no base) and ci:full still run it.
         self.assertTrue(ci_affected.ci_jobs(selected_checks)['guide-preview'])
-        result, _ = self.run_cli('base')
+        result, _ = run_cli('base')
         self.assertFalse(result['jobs']['guide-preview'])
-        result, _ = self.run_cli('base', '--full')
+        result, _ = run_cli('base', '--full')
         self.assertTrue(all(result['jobs'].values()))
-        result, _ = self.run_cli()
+        result, _ = run_cli()
         self.assertTrue(all(result['jobs'].values()))
 
     def test_setup_windows_selects_windows_jobs(self):
         selected_checks, jobs, _ = self.change('tools/setup_windows.py')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'host-win', 'installer'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'host-win', 'installer'])
         self.assertTrue(jobs['host-windows-tests'])
         self.assertTrue(jobs['host-windows-package'])
 
@@ -541,46 +494,104 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('apt-repo', selected_checks)
         self.assertTrue(jobs['guide-preview'])
 
-        self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('tools/package_fw.py')
         self.assertIn('fw-s3-package', selected_checks)
         self.assertTrue(jobs['firmware-package'])
         self.assertTrue(jobs['guide-preview'])
+
+    def test_checks_that_read_a_generator_also_read_its_shared_driver(self):
+        # tools/gen and tools/hwcaps import tools/genlib (code_duplication/D-42).
+        for check in checks.CHECKS:
+            inputs = check.inputs or ()
+            if 'tools/gen' in inputs or 'tools/hwcaps' in inputs:
+                with self.subTest(check=check.name):
+                    self.assertIn('tools/genlib', inputs)
+
+
+class AffectedGitTest(unittest.TestCase):
+    """--affected against a scratch repository: what git reports as changed."""
+    FILES = ('firmware/targets/esp32s3/main/app.cpp', 'firmware/targets/stm32h723/app/main.cpp', 'docs/bench.md',
+             'plans/status.md', 'tools/validation/config.py', 'aux_controller/common/src/channel_bank.cpp')
+
+    @classmethod
+    def setUpClass(cls):
+        # One scratch repo, copied for each test: git processes are slow on Windows.
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.template = Path(folder.name) / 'repo'
+        cls.template.mkdir()
+        cls.git_in(cls.template, 'init', '-q')
+        for name in cls.FILES:
+            (cls.template / name).parent.mkdir(parents=True, exist_ok=True)
+            (cls.template / name).write_text('v1')
+        cls.git_in(cls.template, 'add', '.')
+        cls.git_in(cls.template, 'commit', '-q', '-m', 'base')
+        cls.git_in(cls.template, 'tag', 'base')
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name) / 'repo'
+        shutil.copytree(self.template, self.root)
+        patch = mock.patch.object(config, 'ROOT', self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def git_in(root, *args):
+        subprocess.run(['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com', *args],
+                       cwd=root, check=True, capture_output=True)
+
+    def git(self, *args):
+        self.git_in(self.root, *args)
+
+    def change(self, *names):
+        for name in names:
+            (self.root / name).write_text('v2')
+        self.git('commit', '-q', '-am', 'change')
+        return selection()
+
+    def test_a_file_moved_out_of_a_check_s_inputs_still_selects_it(self):
+        self.git('mv', 'firmware/targets/stm32h723/app/main.cpp', 'plans/main.cpp')
+        self.git('commit', '-q', '-m', 'move')
+        selected_checks, own, _ = ci_affected.affected('base')
+        self.assertIn('fw-h723', selected_checks)
+        self.assertTrue(ci_affected.ci_jobs(selected_checks, own, pr=True)['fw-h723'])
 
     def test_only_commits_count(self):
         (self.root / 'firmware/targets/esp32s3/main/app.cpp').write_text('uncommitted')
         self.assertEqual(ci_affected.affected('base')[0], [])
 
     def test_the_local_run_counts_uncommitted_and_untracked_files(self):
-        (self.root / 'docs/development.md').write_text('uncommitted')
+        (self.root / 'docs/bench.md').write_text('uncommitted')
         self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'docs'])
         (self.root / 'aux_controller/common/src/new_file.cpp').write_text('untracked')
         self.assertIn('aux-native', ci_affected.affected('base', local=True)[0])
 
     def test_the_local_run_does_not_widen_to_every_check(self):
         selected_checks, _, _ = self.change('tools/validation/config.py')
-        self.assertEqual(selected_checks, self.EVERYTHING)
-        # gen, and dup because config.py is Python the duplication gate scans.
-        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'dup'])
+        self.assertEqual(selected_checks, EVERYTHING)
+        # gen, the validator's tests, and dup because config.py is Python the duplication gate scans.
+        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'tools', 'dup'])
 
     def test_changes_on_the_base_after_the_fork_do_not_count(self):
         self.git('checkout', '-q', '-b', 'topic')
-        self.change('docs/development.md')
+        self.change('docs/bench.md')
         self.git('checkout', '-q', '-B', 'main', 'base')
         self.change('firmware/targets/esp32s3/main/app.cpp')
         self.git('checkout', '-q', 'topic')
         self.assertEqual(ci_affected.affected('main')[0], ['gen', 'docs'])
 
     def test_no_revision_or_a_git_error_selects_everything(self):
-        self.assertEqual(ci_affected.affected(None)[0], self.EVERYTHING)
+        self.assertEqual(ci_affected.affected(None)[0], EVERYTHING)
         selected_checks, _, reason = ci_affected.affected('no-such-revision')
-        self.assertEqual(selected_checks, self.EVERYTHING)
+        self.assertEqual(selected_checks, EVERYTHING)
         self.assertIn('git diff failed', reason)
 
         for args in ((), ('no-such-revision',)):
             with self.subTest(args=args), mock.patch.object(config, 'GROUPS', True):
-                result, err = self.run_cli(*args)
-                self.assertEqual(result['checks'], self.EVERYTHING)
+                result, err = run_cli(*args)
+                self.assertEqual(result['checks'], EVERYTHING)
                 self.assertTrue(all(result['jobs'].values()))
                 self.assertEqual(result['arches'], ['amd64', 'arm64'])
                 for job in ci_affected.CI_MATRICES:
@@ -590,7 +601,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_the_cli_prints_one_json_line_and_filters_pr_matrices_to_amd64(self):
         self.change('firmware/targets/esp32s3/main/app.cpp')
-        result, err = self.run_cli('base')
+        result, err = run_cli('base')
         self.assertEqual(result['checks'], ['gen', 'dup', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
         self.assertFalse(result['jobs']['firmware'])
         self.assertTrue(result['jobs']['firmware-package'])
@@ -605,8 +616,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_full_selects_every_check_and_job_on_every_arch(self):
         self.change('firmware/targets/esp32s3/main/app.cpp')
-        result, err = self.run_cli('base', '--full')
-        self.assertEqual(result['checks'], self.EVERYTHING)
+        result, err = run_cli('base', '--full')
+        self.assertEqual(result['checks'], EVERYTHING)
         self.assertTrue(all(result['jobs'].values()))
         self.assertEqual(result['arches'], ['amd64', 'arm64'])
         for job in ci_affected.CI_MATRICES:
@@ -617,19 +628,11 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('ci:full: every check', err)
 
     def test_full_ignores_an_untouched_branch(self):
-        result, _ = self.run_cli('base', '--full')
-        self.assertEqual(result['checks'], self.EVERYTHING)
+        result, _ = run_cli('base', '--full')
+        self.assertEqual(result['checks'], EVERYTHING)
         self.assertTrue(all(result['jobs'].values()))
-        plain, _ = self.run_cli('base')
+        plain, _ = run_cli('base')
         self.assertFalse(any(plain['jobs'].values()))
-
-    def test_checks_that_read_a_generator_also_read_its_shared_driver(self):
-        # tools/gen and tools/hwcaps import tools/genlib (code_duplication/D-42).
-        for check in checks.CHECKS:
-            inputs = check.inputs or ()
-            if 'tools/gen' in inputs or 'tools/hwcaps' in inputs:
-                with self.subTest(check=check.name):
-                    self.assertIn('tools/genlib', inputs)
 
 
 class CiJobsTest(unittest.TestCase):
@@ -718,16 +721,6 @@ class CiJobsTest(unittest.TestCase):
                              for name in ci_affected.CI_JOBS[need].checks}
                 self.assertEqual(found, expected)
 
-    def test_every_file_scanned_for_citations_selects_a_check_of_the_index(self):
-        # A new or removed citation makes docs/decisions/README.md stale. docs checks the index, and
-        # so does gen, through test_agent_docs. A SELECTS_ALL change runs both.
-        specs = [checks.check_pathspec(c) for c in checks.CHECKS if c.name in ('gen', 'docs')]
-        specs.append(ci_affected.SELECTS_ALL)
-        repo, settings = agent_docs.Repo.load(config.ROOT), agent_docs.load_config(config.ROOT)
-        scanned = [path for path, _ in decisions.scan_files(repo, settings)]
-        self.assertTrue(scanned)
-        self.assertEqual([path for path in scanned if not any(pathspecs.matches(path, spec) for spec in specs)], [])
-
     def test_docs_yml_checks_every_guide_input_on_prs(self):
         # On a PR the guide check doesn't select guide-preview, so docs.yml must run for its inputs.
         import yaml
@@ -764,53 +757,30 @@ class CiJobsTest(unittest.TestCase):
                 for s in doc.get('runs', {}).get('steps', [])
             ]
 
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            subprocess.run(['git', 'init', '-q'], cwd=root, check=True, capture_output=True)
-            all_scripts = set()
-            job_scripts = {}
-            for job, spec in self.filtered.items():
-                is_win_job = 'windows' in str(spec.get('runs-on', '')).lower()
-                scripts = set()
-                for step in spec.get('steps', []):
-                    scripts.update(script_re.findall(str(step.get('run', ''))))
-                    uses = str(step.get('uses', ''))
-                    for cond, found in action_steps.get(uses, ()):
-                        if "runner.os == 'Windows'" in cond and not is_win_job:
-                            continue
-                        if "runner.os != 'Windows'" in cond and is_win_job:
-                            continue
-                        scripts.update(found)
-                job_scripts[job] = scripts
-                all_scripts.update(scripts)
-            for rel in sorted(all_scripts):
-                (root / rel).parent.mkdir(parents=True, exist_ok=True)
-                (root / rel).write_text('v1', encoding='utf-8')
-            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@e', 'add', '.'],
-                           cwd=root, check=True, capture_output=True)
-            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'base'],
-                           cwd=root, check=True, capture_output=True)
-            subprocess.run(['git', 'tag', 'base'], cwd=root, check=True, capture_output=True)
-
-            with mock.patch.object(config, 'ROOT', root):
-                for job, scripts in job_scripts.items():
-                    for rel in sorted(scripts):
-                        with self.subTest(job=job, script=rel):
-                            (root / rel).write_text('v2', encoding='utf-8')
-                            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@e',
-                                            'commit', '-q', '-am', 'edit'],
-                                           cwd=root, check=True, capture_output=True)
-                            selected_checks, own, _ = ci_affected.affected('base')
-                            jobs = ci_affected.ci_jobs(selected_checks, own)
-                            self.assertTrue(jobs[job], f'changing {rel} did not select {job}')
-                            pr_jobs = ci_affected.ci_jobs(selected_checks, own, pr=True)
-                            if not pr_jobs[job]:
-                                # Only a job its checks don't select on PRs (guide-preview),
-                                # for a script docs.yml checks on the PR instead.
-                                self.assertFalse(ci_affected.CI_JOBS[job].pr_checks, rel)
-                                self.assertIn(rel, guide_inputs, rel)
-                            subprocess.run(['git', 'reset', '-q', '--hard', 'base'],
-                                           cwd=root, check=True, capture_output=True)
+        for job, spec in self.filtered.items():
+            is_win_job = 'windows' in str(spec.get('runs-on', '')).lower()
+            scripts = set()
+            for step in spec.get('steps', []):
+                scripts.update(script_re.findall(str(step.get('run', ''))))
+                uses = str(step.get('uses', ''))
+                for cond, found in action_steps.get(uses, ()):
+                    if "runner.os == 'Windows'" in cond and not is_win_job:
+                        continue
+                    if "runner.os != 'Windows'" in cond and is_win_job:
+                        continue
+                    scripts.update(found)
+            for rel in sorted(scripts):
+                with self.subTest(job=job, script=rel), \
+                        mock.patch.object(state, 'git', return_value=rel.encode()):
+                    selected_checks, own, _ = ci_affected.affected('base')
+                    jobs = ci_affected.ci_jobs(selected_checks, own)
+                    self.assertTrue(jobs[job], f'changing {rel} did not select {job}')
+                    pr_jobs = ci_affected.ci_jobs(selected_checks, own, pr=True)
+                    if not pr_jobs[job]:
+                        # Only a job its checks don't select on PRs (guide-preview),
+                        # for a script docs.yml checks on the PR instead.
+                        self.assertFalse(ci_affected.CI_JOBS[job].pr_checks, rel)
+                        self.assertIn(rel, guide_inputs, rel)
 
     def test_every_check_but_the_local_only_ones_runs_in_ci(self):
         in_ci = {name for spec in ci_affected.CI_JOBS.values() for name in spec.checks}

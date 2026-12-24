@@ -11,10 +11,9 @@ namespace {
 namespace d = drivelink::protocol::defs::imu_i2c;
 namespace codes = drivelink::protocol::defs::diag::codes::imu_i2c;
 
-// The live measurement divisors, in bind order (the temperature divisor is separate).
-constexpr std::array<AxisDivisorRow<Sample>, 5> kDivisors{{
-    {&Sample::gyro, {d::kCalibrationGyroScaleX, d::kCalibrationGyroScaleY, d::kCalibrationGyroScaleZ}},
-    {&Sample::accel, {d::kCalibrationAccelScaleX, d::kCalibrationAccelScaleY, d::kCalibrationAccelScaleZ}},
+// The live measurement divisors only the publisher needs, in bind order (the
+// temperature divisor is separate).
+constexpr std::array<AxisDivisorRow<Sample>, 3> kDivisors{{
     {&Sample::linear_accel, {d::kCalibrationLinearAccelScaleX, d::kCalibrationLinearAccelScaleY,
                              d::kCalibrationLinearAccelScaleZ}},
     {&Sample::gravity, {d::kCalibrationGravityScaleX, d::kCalibrationGravityScaleY, d::kCalibrationGravityScaleZ}},
@@ -22,18 +21,21 @@ constexpr std::array<AxisDivisorRow<Sample>, 5> kDivisors{{
 }};
 } // namespace
 
+bool State::bind(core::InstanceContext &ctx)
+{
+    return bno055::State::bind(ctx) && mpu6050.bind(ctx) &&
+           ctx.bindParam(d::kFusionGain, &fusion.gain) &&
+           ctx.bindParam(d::kFusionAccelRejection, &fusion.accel_rejection_deg) &&
+           gyro_divisors.bind(ctx, {d::kCalibrationGyroScaleX, d::kCalibrationGyroScaleY,
+                                    d::kCalibrationGyroScaleZ}) &&
+           accel_divisors.bind(ctx, {d::kCalibrationAccelScaleX, d::kCalibrationAccelScaleY,
+                                     d::kCalibrationAccelScaleZ});
+}
+
 bool SamplePublisher::bind(core::InstanceContext &ctx)
 {
     return bindAxisDivisors(ctx, kDivisors, m_divisors) &&
            ctx.bindParam(d::kCalibrationTemperatureScale, &m_temperature_scale);
-}
-
-void SamplePublisher::setDivisors(float value)
-{
-    for (auto &divisors : m_divisors) {
-        divisors.value.fill(value);
-    }
-    m_temperature_scale = value;
 }
 
 void SamplePublisher::tick(Model &model, State &state, const TickInfo &tick, uint8_t instance)
@@ -52,6 +54,8 @@ void SamplePublisher::tick(Model &model, State &state, const TickInfo &tick, uin
     switch (outcome.kind) {
     case ReadOutcome::Kind::Fresh: {
         const auto sample_us = SampleStatus::readMidpointUs(before, core_os::nowUs());
+        state.gyro_divisors.apply(sample.gyro);
+        state.accel_divisors.apply(sample.accel);
         applyAxisDivisors(kDivisors, m_divisors, sample);
         sample.temperature = static_cast<int32_t>(std::lround(
             static_cast<float>(sample.temperature) / m_temperature_scale));

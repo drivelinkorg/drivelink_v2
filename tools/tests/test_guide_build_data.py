@@ -12,7 +12,7 @@ import guide
 class GuideBuildDataTest(unittest.TestCase):
     def test_build_uses_temporary_data_and_preserves_tracked_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()  # a Windows temp folder can have a short name
             site = root / 'guide'
             (site / 'node_modules').mkdir(parents=True)
             dist = site / 'dist'

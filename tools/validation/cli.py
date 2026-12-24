@@ -12,8 +12,8 @@ DESCRIPTION = 'Run DriveLink\'s validation checks: one list, used locally and by
 def build_parser():
     parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument('mode', nargs='?', choices=['quick', 'full', 'affected'], default='quick',
-                        help='affected: the checks CI would select for the changes since --base, '
-                             'uncommitted ones included, that this OS can run (the pre-push run)')
+                        help='quick: before a push, gen, dup and docs (compiles nothing); affected: the checks CI would select for the changes since --base, '
+                             'uncommitted ones included, that this OS can run; full: every check')
     parser.add_argument('--base', default='origin/main', metavar='REV',
                         help='with the affected mode, the revision to compare with (default origin/main)')
     parser.add_argument('--only', nargs='+', metavar='CHECK', help='run just these checks')
@@ -149,7 +149,7 @@ def main(argv=None):
         if result and result.startswith('UNAVAILABLE'):
             print(f"  {check.name} cannot run here ({result.partition(': ')[2]})", flush=True)
     if args.mode == 'affected':
-        # The pre-push run leaves what this PC can't run to CI instead of failing on it.
+        # This run leaves what this PC can't run to CI instead of failing on it.
         missing = [item for item in work if item[3] and item[3].startswith('UNAVAILABLE')]
         left_to_ci += [f"{item[0].name} ({item[3].partition(': ')[2]})" for item in missing]
         work = [item for item in work if item not in missing]

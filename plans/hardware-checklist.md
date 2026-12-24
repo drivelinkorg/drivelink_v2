@@ -29,6 +29,7 @@ settings after each run and log the script's PASS output.
 
 | Deferred check | Equipment and pass criteria |
 |---|---|
+| `python tools/hil.py run --suite bare-bench --only test_motor_mock_stall` | ESP32-S3 with a loops-only layout. The stall check passes on its first attempt with the fixed-rate status reader of #396; before it, about 1 in 15 failed. |
 | `loop_affinity_smoke --stacks` | Working DriveLink connection. Every required task, including the two temporary loops, has more than 1 KiB free. |
 | `imu_smoke --modules real --missing-sensor --sda 8 --scl 9` | User approval and GPIO 8/9 disconnected. InitFailed appears and ARM is refused. |
 | `aux_bus_bench --confirm-bare-board` and `aux_hil_bench --case bare --confirm-bare-board --out <new-directory>` | User approval and GPIO 4–5 and 10–15 disconnected. Both buses detect and clear overload, LinkDown alone blocks ARM, and `cli task-stats` confirms required stack headroom. Use the [aux bare-board procedure](../docs/bench.md#auxiliary-controller-phase-7). |
@@ -288,7 +289,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ## MPU6050
 
-### MPU6050 breakout (imu_i2c I3)
+### MPU6050 breakout (imu_i2c I3 and I6)
 
 - **Status.** Deferred (2026-12-21, I3 Part 2 B3 attempt): tested on a GY-521
   (`WHO_AM_I = 0x68` on `SDA 41`, `SCL 42`, `AD0 = GND`). Without external
@@ -303,23 +304,35 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   and sensor loop `max_run_us = 684 µs` (`0` overruns vs `22 µs` empty).
   Rerun with another MPU6050 breakout or after inspecting the GY-521 power/caps.
 - **Needs.** An MPU6050 breakout wired to the S3: SDA 41, SCL 42, 3V3, GND,
-  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware from
-  the I3 branch; the user watches the unplug and replug.
+  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware with
+  the fusion (imu_i2c I6 or later); the user watches the unplug and replug,
+  and tilts the breakout.
 - **Run.** `python host/test/imu_smoke.py --cli <cli> --endpoint serial://COM3
   --modules real --model mpu6050 --sda 41 --scl 42 --address 0x68`, then the
   same with `--recovery`. Record the sensor loop's `max_run_us` with and
-  without the instance. The script restores the original layout.
+  without the instance. The script restores the original layout. Then, with
+  the gyro bias set as [imu.md](../docs/protocol/imu.md#mpu6050-orientation)
+  says, stream `roll`, `pitch` and `yaw` while the breakout lies flat, is
+  held against a marked angle (such as a 45° square) about X and then Y, and
+  turns by 90° counter-clockwise seen from above.
 - **Pass.** The instance starts. Samples are valid and fresh with
   `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
   is under 0.1 rad/s, with temperature between 0 and 60 °C, and the axes
   match the datasheet's figure (face up, `accel.z` about +9.81 m/s²).
-  `available` is exactly bits 4, 5 and 7. A BNO055 action is refused with
+  `available` is exactly `0x2BF`. With the bias set, the script finds the
+  fused tilt within 2° of the accel's, a unit quaternion and |linear_accel|
+  under 1 m/s². By hand: the marked angle reads within 3°, positive by the
+  right-hand rule about each axis; the turn reads +90° ± 5°; and flat again,
+  roll and pitch return within 2°. `max_run_us` with the instance stays under
+  a tenth of the sensor loop's period, with no overruns. A BNO055 action is refused with
   `WrongModel`. `calibration.accel_scale_z` 2 halves `accel.z`. The MPU6050
   params survive SAVE and reboot. With `--recovery`, the unplug raises
   `ReadFailed` or `Stalled`, `Reinit` is counted, and valid samples return
   after the replug.
-- **Deferred.** An MPU6050 breakout on the STM32H723 waits for the phase that
-  wires it (named in imu_i2c I6's Part 2).
+- **Deferred** to imu_i2c I7 (imu_i2c/D-52): this check on the S3 with the
+  orientation part, and the same on an STM32H723 with a breakout wired to it.
+  Bare boards never get a sample, so the fusion's run time is unmeasured until
+  then.
 
 ## Pi UART, agent and published packages
 
@@ -631,6 +644,21 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-24, `imu_i2c` Phase I6 Part 2 (PR #390, `imu_i2c-phase-i6`) left
+the bench as follows (evidence in `C:\hil\state\i6-bench-20261224\`;
+`bench.local.toml` not edited):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g01b0f69`, build `28b1a4b762d6a2d4`, slot `0`), saved
+  `1000/100 Hz` loops-only layout, disarmed. The user disconnected the aux
+  lines (PB8, PB9, PB12–PB15, PD10) for the bare run; they are still off.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
+  (`0.3.2+g6df0322`, build `3249fa90b660941c`, slot `0`, protocol `v15`),
+  disarmed. It had `0.3.2+gac48c98` (`v14`), which the current CLI cannot
+  read. Its saved layout is the one found on it (three `actuator.pwm_dir`
+  `jhg`/`fd`/`hh`, `bus.spi` `spi`, `link.aux` `aux`, which reports LinkDown):
+  set aside for B1 and written back from an NVS dump.
+- F411, S3 aux and Pico 2: not used; the F411 did not enumerate a serial port.
 
 On 2026-12-24, `aux_controller` Phase 11 Part 2 (PR #355,
 `aux_controller-phase-11`, `1f028eda`) left the bench as follows

@@ -67,7 +67,7 @@ the repository root through the file's containing directory.
   commit generated headers/docs. Never hand-edit generated outputs.
 - One version for the repo: the root `VERSION` (firmware, host, `package.xml`,
   installer, `.deb`); `tools/version.py --check` enforces it.
-- **CI is the PR gate** ([checks before a PR](docs/development.md#checks-before-a-pr)):
+- **CI is the only PR gate** ([checks before a PR](docs/development.md#checks-before-a-pr)):
   - On every pull request, CI runs only the jobs whose inputs its changes
     touch (`tools/validate.py --affected`), in their `amd64` cells, with
     zero-warning builds. A skipped job counts as passing. A guide change
@@ -78,17 +78,20 @@ the repository root through the file's containing directory.
     architectures (see
     [CI](docs/development.md#ci-githubworkflowsciyml-and-githubworkflowsdocsyml)).
   - Every selected job must pass before a PR is merged.
-- **Local checks are for iterating**, not a second gate:
-  - `--only` the check closest to the change (for example,
-    `python tools/validate.py --only guide`) while iterating, and
-    `python tools/validate.py affected` before pushing: the checks CI will
-    select for the change, reusing passes. Don't also run `quick`.
-  - Run a new or changed check once locally on Windows, because CI runs only
-    its own runners.
+- **What a session runs:**
+  - While coding, the one test closest to the change:
+    `python tools/dev.py native|aux-native|host test "<filter>"`, or
+    `python tools/unit_tests.py <file>` for the tools. Not a suite.
+  - Before a push, `python tools/validate.py quick` (generated files, docs,
+    copies; about a minute, no compiling).
+  - After a push, turn on Auto-fix for the PR where the app has it. Don't wait
+    for or poll CI. Without Auto-fix, stop; the user brings a failure back.
+  - When the same CI job still fails after two fix attempts, stop and tell the
+    user.
   - Run the bare-board checks locally if firmware behavior on the device
     changes.
-  - No local `full`.
-  - Name in the PR what ran locally and what is left to CI.
+  - `validate.py affected`, `full` and `--only` are optional.
+  - Name in the PR which tests ran locally.
   Update affected API/Kconfig READMEs in the same PR;
   new components need a README. Pure-logic changes need native tests.
 

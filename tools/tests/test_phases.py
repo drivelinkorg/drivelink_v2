@@ -9,8 +9,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import phases
 
-ROOT = Path(__file__).resolve().parents[2]
-
 WORKFLOW = """---
 name: Demo work
 prefix: X
@@ -171,20 +169,6 @@ class PhasesTest(unittest.TestCase):
         self.assertIn('1/5 rows merged', out)
         with self.assertRaises(SystemExit):
             phases.find('nothing', self.root)
-
-    def test_the_repository_initiatives_parse(self):
-        for initiative in phases.discover(ROOT):
-            with self.subTest(initiative=initiative.folder):
-                self.assertIn(initiative.state, ('active', 'paused', 'finished'))
-                self.assertTrue(initiative.settings.get('branch_prefix'))
-                _, rows = phases.parse_status((initiative.path / 'status.md').read_text(encoding='utf-8'))
-                self.assertTrue(rows)
-                ids = {row.phase.lower() for row in rows}
-                resolve = phases.other_state(ROOT)
-                for row in rows:
-                    for dep in row.depends:
-                        known = dep.lower() in ids or resolve(dep) is not None
-                        self.assertTrue(known, f'{row.phase} depends on unknown {dep}')
 
 
 if __name__ == '__main__':

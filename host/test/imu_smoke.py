@@ -34,7 +34,9 @@ MISSING_STAGES = {'bno055': (2, 3), 'mpu6050': (5,)}
 INIT_FAILED, READ_FAILED, REINIT, STALLED = 1, 2, 4, 6  # imu_i2c diag codes
 BUS_FAULT, TRANSFER_ABORTED, TIMEOUTS, RECOVERIES = 3, 5, 6, 7  # bus_i2c diag codes
 ACTIVE = 2  # diag entry state bit: the condition is active now
-MPU6050_AVAILABLE = (1 << 4) | (1 << 5) | (1 << 7)  # accel, gyro, temperature
+# Fused Euler, quaternion, linear_accel and gravity; accel, gyro, temperature; yaw relative (imu_i2c/D-45).
+MPU6050_AVAILABLE = 0x2BF
+GYRO_BIAS = ('mpu6050.gyro_bias_x', 'mpu6050.gyro_bias_y', 'mpu6050.gyro_bias_z')
 INVALID_ARGUMENT, WRONG_MODEL = 1, 75  # action result and detail
 STANDARD_GRAVITY = 9.80665
 RESET_TRIES = 10  # simulated resets allowed until one is noticed as a stall
@@ -274,8 +276,8 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
 
 
 def motion_checks(cli, model, stream_frame, scenario):
-    """vdev's simulated motion (imu_i2c/D-40): gyro.z at the rate, the BNO055's yaw turning
-    at it over device time, and a stopped gyro at rate 0."""
+    """vdev's simulated motion (imu_i2c/D-40): gyro.z at the rate, the yaw turning at it
+    over device time (the MPU6050's is fused on the controller), and a stopped gyro at rate 0."""
     names = ['valid', 'gyro.z', 'yaw', 'accel.z']
     first = wait_until(lambda: (f := stream_frame(names))['typed_values'][0] and f, 'valid simulated samples', timeout=10)
     time.sleep(1.5)
@@ -284,17 +286,15 @@ def motion_checks(cli, model, stream_frame, scenario):
         valid, gyro_z, _yaw, accel_z = frame['typed_values']
         assert valid and math.isclose(gyro_z, SIM_RATE, rel_tol=.05), ('gyro.z', frame)
         assert abs(accel_z - STANDARD_GRAVITY) <= .2, ('accel.z', frame)
-    if model == 'bno055':
-        dt = (second['timestamp_us'] - first['timestamp_us']) / 1e6
-        turned = math.remainder(second['typed_values'][2] - first['typed_values'][2], 2 * math.pi)
-        assert dt > 0.5 and abs(turned / dt - SIM_RATE) <= .3 * SIM_RATE, ('yaw rate', turned, dt)
+    dt = (second['timestamp_us'] - first['timestamp_us']) / 1e6
+    turned = math.remainder(second['typed_values'][2] - first['typed_values'][2], 2 * math.pi)
+    assert dt > 0.5 and abs(turned / dt - SIM_RATE) <= .3 * SIM_RATE, ('yaw rate', turned, dt)
     scenario('imu-motion 0')
     wait_until(lambda: abs(stream_frame(['gyro.z'])['typed_values'][0]) < 1e-3, 'gyro.z at rest', timeout=10)
     scenario(f'imu-motion {SIM_RATE}')
     wait_until(lambda: math.isclose(stream_frame(['gyro.z'])['typed_values'][0], SIM_RATE, rel_tol=.05),
                'gyro.z turning again', timeout=10)
-    print(f'PASS simulated {model} follows the motion: gyro.z {SIM_RATE} rad/s, 0 at rest'
-          + (', yaw turning at the rate' if model == 'bno055' else ''), flush=True)
+    print(f'PASS simulated {model} follows the motion: gyro.z {SIM_RATE} rad/s, 0 at rest, yaw turning at the rate', flush=True)
 
 
 def divisor_check(cli, ref, stream):
@@ -315,6 +315,32 @@ def sim_unplug(scenario, unit, address):
     yield 'replugged'
 
 
+def mpu6050_orientation(cli, ref, stream):
+    """The fused orientation at rest, once the averaged gyro is set as the bias (imu_i2c/D-46).
+
+    The tilt is compared with the measured accel, so the breakout may lie at any angle."""
+    names = ['valid', 'quaternion.w', 'quaternion.x', 'quaternion.y', 'quaternion.z', 'gravity.x', 'gravity.y',
+             'gravity.z', 'accel.x', 'accel.y', 'accel.z', 'linear_accel.x', 'linear_accel.y', 'linear_accel.z']
+    gyro = [stream(['gyro.x', 'gyro.y', 'gyro.z']) for _ in range(20)]
+    bias = tuple(sum(axis) / len(gyro) for axis in zip(*gyro))
+    cli('set', *(f'{ref(name)}={value:.6f}' for name, value in zip(GYRO_BIAS, bias)))
+
+    def settled():
+        values = stream(names)
+        gravity, accel = values[5:8], values[8:11]
+        cosine = (sum(g * a for g, a in zip(gravity, accel)) /
+                  max(1e-9, math.hypot(*gravity) * math.hypot(*accel)))
+        tilt = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+        return (values, tilt) if values[0] and tilt < 2.0 else None
+    # The tilt that the bias caused decays with the gain, over a few seconds.
+    values, tilt = wait_until(settled, 'the fused tilt within 2 degrees of the accel', timeout=30, interval=.5)
+    assert abs(math.hypot(*values[1:5]) - 1) < 1e-3, ('quaternion norm', values[1:5])
+    assert abs(math.hypot(*values[5:8]) - STANDARD_GRAVITY) < 0.02, ('|gravity|', values[5:8])
+    assert math.hypot(*values[11:14]) < 1.0, ('|linear_accel| at rest', values[11:14])
+    print('PASS MPU6050 orientation: gyro bias {:.4f} {:.4f} {:.4f} rad/s set, tilt {:.2f}° from the accel, |linear_accel| {:.2f} m/s²'
+          .format(*bias, tilt, math.hypot(*values[11:14])), flush=True)
+
+
 def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_recovery=None):
     """The real MPU6050 at rest (imu_i2c I3 step 8)."""
     records = cli('instances')
@@ -330,8 +356,9 @@ def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_reco
         assert abs(accel - STANDARD_GRAVITY) <= 1.0, ('|accel| at rest', accel, values)
         assert gyro < 0.1, ('|gyro| at rest', gyro, values)
         assert 0 <= values[9] <= 60, ('temperature', values[9])
-    print('PASS MPU6050 started: valid fresh samples, |accel| {:.2f} m/s², |gyro| {:.3f} rad/s, {:.1f} °C, available 0x{:02X}'
+    print('PASS MPU6050 started: valid fresh samples, |accel| {:.2f} m/s², |gyro| {:.3f} rad/s, {:.1f} °C, available 0x{:03X}'
           .format(math.hypot(*second[3:6]), math.hypot(*second[6:9]), second[9], second[2]), flush=True)
+    mpu6050_orientation(cli, ref, stream)
     # A BNO055 action on another model answers WrongModel, with nothing sent.
     refused = action('set_mode', 0, code=5)
     assert (refused['result'], refused['detail']) == (INVALID_ARGUMENT, WRONG_MODEL), refused

@@ -65,14 +65,15 @@ ReadOutcome Mpu6050::sample(const TickInfo &tick, Sample &out)
         }
         return ReadOutcome::noNewData();
     }
-    m_last_ready_us = tick.now_us;
-    m_read_fresh = true;
     const auto &offsets = m_state.mpu6050.offsets;
     for (size_t i = 0; i < 3; ++i) {
         out.gyro[i] -= offsets.gyro_bias[i];
         out.accel[i] -= offsets.accel_offset[i];
     }
-    if (decoded.saturated) {
+    fuse(tick, decoded.gyro_saturated, out);
+    m_last_ready_us = tick.now_us;
+    m_read_fresh = true;
+    if (decoded.saturated()) {
         core_os::countDiag(codes::kSaturated, 1, m_instance); // the sample stays valid (imu_i2c/D-35)
     }
     if (m_stalled) {
@@ -80,6 +81,33 @@ ReadOutcome Mpu6050::sample(const TickInfo &tick, Sample &out)
         core_os::clearDiag(codes::kStalled, m_instance);
     }
     return ReadOutcome::fresh();
+}
+
+void Mpu6050::fuse(const TickInfo &tick, bool gyro_saturated, Sample &out)
+{
+    auto gyro = out.gyro;
+    auto accel = out.accel;
+    m_state.gyro_divisors.apply(gyro);
+    m_state.accel_divisors.apply(accel);
+    const uint32_t sample_us = config().samplePeriodUs();
+    m_filter.configure({.sample_period_s = static_cast<float>(std::max(sample_us, tick.period_us)) * 1e-6F,
+                        .gain = m_state.fusion.gain,
+                        .accel_rejection_deg = m_state.fusion.accel_rejection_deg});
+    // The rotation during a gap is unknown: take the tilt again, with the nearest heading (imu_i2c/D-48).
+    const int64_t elapsed_us = tick.now_us - m_last_ready_us;
+    if (!m_fusing || elapsed_us > static_cast<int64_t>(stallTimeUs(sample_us, tick.period_us))) {
+        m_filter.relevel(accel);
+        m_fusing = true;
+    } else {
+        m_filter.update(gyro, accel, static_cast<float>(elapsed_us) * 1e-6F, gyro_saturated);
+    }
+    const auto orientation = m_filter.orientation(accel);
+    out.yaw = orientation.yaw;
+    out.pitch = orientation.pitch;
+    out.roll = orientation.roll;
+    out.quaternion = orientation.quaternion;
+    out.gravity = orientation.gravity;
+    out.linear_accel = orientation.linear_accel;
 }
 
 ReadOutcome Mpu6050::readback(int64_t now_us)
@@ -127,6 +155,7 @@ void Mpu6050::enterSampling(int64_t now_us)
     m_started = true;
     m_failures = 0;
     m_read_fresh = false;
+    m_fusing = false;
     m_readback_power = false;
     m_last_ready_us = now_us;
     m_last_readback_us = now_us;

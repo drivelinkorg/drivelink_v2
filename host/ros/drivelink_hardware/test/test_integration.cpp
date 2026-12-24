@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -39,6 +40,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numbers>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -52,6 +54,7 @@ namespace
 {
 using drivelink_hardware::test::Harness;
 using drivelink_hardware::test::HarnessError;
+using drivelink_hardware::test::ImuSetup;
 using drivelink_hardware::test::WheelLayout;
 using hardware_interface::return_type;
 using LifecycleState = lifecycle_msgs::msg::State;
@@ -401,12 +404,12 @@ class Integration : public ::testing::Test
     // TCP vdev by default; IntegrationPty serves it on a PTY, which survives a reboot.
     virtual bool pty() const { return false; }
     virtual WheelLayout wheels() const { return WheelLayout::Mock; }
-    virtual int imuStartupMode() const { return -1; } // the default, NDOF
+    virtual ImuSetup imu() const { return {}; } // the BNO055 in NDOF
     void SetUp() override
     {
         try
         {
-            h = Harness::start(pty(), wheels(), imuStartupMode());
+            h = Harness::start(pty(), wheels(), imu());
         }
         catch (const HarnessError &e)
         {
@@ -527,7 +530,14 @@ class IntegrationPty : public Integration
 class IntegrationAmg : public Integration
 {
   protected:
-    int imuStartupMode() const override { return 7; }
+    ImuSetup imu() const override { return {.startup_mode = 7}; }
+};
+
+// The IMU is a simulated MPU6050 at 0x68, with the default orientation=required.
+class IntegrationMpu6050 : public Integration
+{
+  protected:
+    ImuSetup imu() const override { return {.mpu6050 = true}; }
 };
 
 class IntegrationAux : public Integration, public testing::WithParamInterface<WheelLayout>
@@ -570,7 +580,7 @@ TEST_F(Integration, ConfigureActivateAndReadFiniteValues)
 }
 
 // imu_i2c/D-31: imu.i2c started in AMG (BNO055 mode 7) publishes valid samples
-// without available bit 1 (quaternion), as an MPU6050 does before I6.
+// without available bit 1 (quaternion).
 TEST_F(IntegrationAmg, OrientationRequiredRefusesASampleWithoutQuaternion)
 {
     std::this_thread::sleep_for(std::chrono::milliseconds(300)); // valid samples in AMG
@@ -601,6 +611,44 @@ TEST_F(IntegrationAmg, OrientationUnknownExportsTheIdentityQuaternion)
         EXPECT_EQ(r.value(std::string("imu/orientation.") + axis).value_or(NAN), 0.0) << axis;
     }
     EXPECT_TRUE(std::isfinite(r.value("imu/angular_velocity.x").value_or(NAN)));
+}
+
+// imu_i2c I6: the device fuses the MPU6050's samples, so it passes the default
+// orientation=required, and its yaw follows vdev's 0.1 rad/s turn about +z.
+TEST_F(IntegrationMpu6050, ReportsTheFusedOrientation)
+{
+    Rm &r = makeRm();
+    bringUp(r);
+    r.claimAll();
+    const auto quaternion = [&r] {
+        std::array<double, 4> q{};
+        const std::array<const char *, 4> axes{"w", "x", "y", "z"};
+        for (size_t i = 0; i < q.size(); ++i)
+        {
+            q[i] = r.value(std::string("imu/orientation.") + axes[i]).value_or(NAN);
+        }
+        return q;
+    };
+    const auto yaw = [](const std::array<double, 4> &q) {
+        return std::atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]));
+    };
+    ASSERT_TRUE(r.cycle());
+    const double first = yaw(quaternion());
+    // Until it has turned by 0.1 rad: 1 s on vdev, 30 s as a hang guard.
+    double turned = 0;
+    const auto start = Clock::now();
+    while (turned < 0.1 && since(start) < 30s)
+    {
+        ASSERT_TRUE(r.cycle()) << "read failed";
+        const auto q = quaternion();
+        ASSERT_NEAR(std::hypot(std::hypot(q[0], q[1]), std::hypot(q[2], q[3])), 1.0, 1e-3);
+        ASSERT_NEAR(q[1], 0.0, 0.02) << "the level sensor reads tilted";
+        ASSERT_NEAR(q[2], 0.0, 0.02) << "the level sensor reads tilted";
+        turned = std::remainder(yaw(q) - first, 2 * std::numbers::pi);
+        ASSERT_GT(turned, -0.02) << "yaw turned clockwise";
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_GE(turned, 0.1) << "yaw did not follow the sensor";
 }
 
 TEST_F(Integration, StateFollowsTheDevice)

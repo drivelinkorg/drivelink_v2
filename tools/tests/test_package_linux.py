@@ -86,27 +86,6 @@ class DependsTest(unittest.TestCase):
         self.assertEqual(package_linux.all_depends(AGENT, ['libc6'], 'v'), ['libc6', 'passwd'])
         self.assertEqual(package_linux.all_depends(CLI, ['libc6'], 'v'), ['libc6'])
 
-    def test_every_qml_import_has_a_package(self):
-        # A module the GUI imports must be in Depends, or a clean install fails to load it.
-        modules = {'QtQuick': 'qml6-module-qtquick', 'QtQuick.Controls': 'qml6-module-qtquick-controls',
-                   'QtQuick.Templates': 'qml6-module-qtquick-templates',
-                   'QtQuick.Layouts': 'qml6-module-qtquick-layouts', 'QtQuick.Window': 'qml6-module-qtquick-window',
-                   'QtQuick.Dialogs': 'qml6-module-qtquick-dialogs', 'QtCore': 'qml6-module-qtcore',
-                   'QtQml.Models': 'qml6-module-qtqml-models', 'QtQml': 'qml6-module-qtqml'}
-        root = package_linux.ROOT / 'host/gui'
-        imports = set()
-        for qml in root.rglob('*.qml'):
-            if 'tests' in qml.parts:
-                continue
-            for line in qml.read_text(encoding='utf-8').splitlines():
-                if line.startswith('import Qt') and not line.startswith('import QtTest'):
-                    name = line.split()[1]
-                    imports.add('QtQuick.Controls' if name.startswith('QtQuick.Controls') else name)
-        unknown = sorted(name for name in imports if name not in modules)
-        self.assertEqual(unknown, [], 'add the package to QML_PACKAGES and this table')
-        for name in imports:
-            self.assertIn(modules[name], package_linux.QML_PACKAGES, name)
-
 
 class ControlTest(unittest.TestCase):
     def test_fields(self):

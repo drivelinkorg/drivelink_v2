@@ -10,7 +10,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import guide_sync
 
-ROOT = Path(__file__).resolve().parents[2]
 OLD = 'a' * 40
 NEW = 'b' * 40
 
@@ -135,10 +134,6 @@ class GuideSyncTest(unittest.TestCase):
             guide_sync.main(['mark', 'origin/main'], run=FakeGit(head=NEW), root=self.root)
         self.assertEqual(guide_sync.read_marker(self.root), {**guide_sync.read_marker(self.root),
                                                             'commit': NEW, 'date': '2026-12-17'})
-
-    def test_the_repository_marker(self):
-        marker = guide_sync.read_marker(ROOT)
-        self.assertRegex(marker['commit'], r'^[0-9a-f]{40}$')
 
 
 if __name__ == '__main__':

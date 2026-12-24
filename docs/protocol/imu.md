@@ -92,7 +92,7 @@ A ROS consumer must account for the sensor frame and convention.
 | 6 | Magnetometer |
 | 7 | Temperature (accelerometer source, only with accelerometer enabled) |
 | 8 | Calibration status |
-| 9 | Yaw relative (reserved for MPU6050 fusion; no firmware sets it) |
+| 9 | Yaw relative: measured from where the sensor started, and drifting. Set by the MPU6050 only: the BNO055 never reports it, although its yaw is relative too in the modes that fuse without the magnetometer (IMU) |
 
 ### Validity and age
 
@@ -134,7 +134,10 @@ sections 3.3, 3.6–3.7, 3.11 and 4.3.
 
 Each `imu.i2c` instance has live, persistent `f32` divisors for its
 published measurements, whatever its model. The board divides decoded values before publishing.
-Euler angles and quaternions continue to report the BNO055's fused orientation.
+The BNO055's Euler angles and quaternion keep reporting its on-chip orientation.
+The MPU6050's orientation is computed from the divided gyro and accel, so those
+divisors change it too; the `linear_accel` and `gravity` divisors only scale
+those signals.
 
 | Parameters | Published measurements |
 |---|---|
@@ -170,17 +173,20 @@ reboot.
 | `mpu6050.sample_rate_div` (106) | 0–255, default 0 | reboot |
 | `mpu6050.gyro_bias_x/y/z` (107–109) | rad/s, ±10, default 0 | next sample |
 | `mpu6050.accel_offset_x/y/z` (110–112) | m/s², ±50, default 0 | next sample |
+| `fusion.gain` (113) | 0–5, default 0.5 | next sample |
+| `fusion.accel_rejection` (114) | degrees, 0–90, default 10, 0 = off | next sample |
 
 The sensor samples at its gyro output rate divided by `1 + sample_rate_div`:
 8 kHz with `hz_260`, 1 kHz otherwise. The defaults (`hz_44`, divider 0) give
 1 kHz, with the filter below half the 100 Hz sensor loop's rate.
 
 **Signals.** `accel.x/y/z` (m/s², raw / LSB per g × 9.80665), `gyro.x/y/z`
-(rad/s), `temperature` (raw / 340 + 36.53 °C, then rounded as above),
+(rad/s), `temperature` (raw / 340 + 36.53 °C, then rounded as above), the
+[orientation](#mpu6050-orientation) signals,
 `valid`, `sample_age_us`, `sample_count` and `available`, which is exactly
-bits 4, 5 and 7. The model publishes no orientation, gravity, linear
-acceleration, magnetometer or calibration levels;
-those signals keep their defaults and `available` leaves their bits clear.
+bits 0–5, 7 and 9 (`0x2BF`). The model publishes no magnetometer or
+calibration levels; those signals keep their defaults and `available` leaves
+their bits clear.
 The values are in the sensor's native frame, the axes of the datasheet's
 orientation figure (PS-MPU-6000A §7.1): X and Y in the package plane, Z out of
 the top, positive rotation by the right-hand rule. Face up and at rest,
@@ -229,8 +235,47 @@ default: activation, and `read()` on a valid sample, fail when `available`
 lacks bit 1) or `unknown` (the identity quaternion, with no orientation
 interfaces read from the device). Bringup's `imu_orientation:=false` sets
 `unknown` and marks the broadcaster's orientation covariance unknown
-(`static_covariance_orientation[0] = -1`). Use it for the MPU6050
-and for BNO055 modes without fusion.
+(`static_covariance_orientation[0] = -1`). Use it for BNO055 modes without
+fusion. The MPU6050 passes `required`; give bringup `imu_yaw_relative:=true`
+for it, which sets a very large yaw variance.
+
+### MPU6050 orientation
+
+The main controller fuses each fresh sample with x-io Fusion
+([imu_fusion](../../firmware/components/imu_fusion/README.md)). The input is
+the published gyro and accel, after the offsets and divisors.
+
+| Signal | Meaning |
+|---|---|
+| `quaternion.w/x/y/z` | Turns sensor axes into Earth axes: Z up, X where the sensor's X pointed at the start |
+| `yaw`, `pitch`, `roll` | The quaternion's right-handed Z-Y-X angles in rad: yaw counter-clockwise in ±π, pitch ±π/2, roll ±π. The BNO055's differ in sign and range ([Signals](#signals)) |
+| `gravity.x/y/z` | m/s² in the sensor frame; +9.81 on Z when level, as `accel` reads at rest |
+| `linear_accel.x/y/z` | `accel` − `gravity` |
+
+- **Yaw is relative** (`available` bit 9). There is no magnetometer, so yaw is
+  the integrated gyro: 0 at the first sample, and drifting by the gyro's Z bias.
+- **Set the gyro bias first.** The MPU6050's zero-rate output can be off by up
+  to ±20 °/s. At the default gain each °/s left on X or Y tilts the result by
+  about 2°, and on Z turns the yaw by 1° each second. Hold the sensor still,
+  average `gyro.x/y/z` over a few seconds, add the averages to
+  `mpu6050.gyro_bias_x/y/z` and SAVE. (With a gyro divisor other than 1,
+  multiply each average by it first.)
+- **Start.** The first sample already has a tilt, taken from its accel. For the
+  next 3 s the accel corrects the tilt faster than later on, so a start in
+  motion settles.
+- **`fusion.gain`** is how fast the accel corrects the tilt. A higher gain
+  shrinks the bias tilt in proportion and lets more of the accelerations of
+  motion through; 0 leaves the tilt to the gyro after the start.
+- **`fusion.accel_rejection`** ignores the accel while it points more than this
+  angle away from the estimated gravity, as in a push or a turn. After 5 s of
+  that the accel is trusted again.
+- **Gaps.** After a reinit, or a gap longer than the stall time, the tilt is
+  taken from the accel again, with the heading that turns the sensor least from
+  its last orientation. So a sensor that didn't move keeps its orientation, and
+  a turn about the vertical during the gap is missing. If roll and pitch both
+  changed, the `yaw` angle shifts too: by 1° for 10° each, by 9° for 20° and 50°.
+- **A clipped gyro** (`Saturated`) restarts the fast 3 s tilt correction and
+  keeps the yaw; the part of the turn above the range is lost.
 
 References: MPU-6000/MPU-6050 Product Specification PS-MPU-6000A-00 rev 3.4
 and Register Map RM-MPU-6000A-00 rev 4.0 (TDK InvenSense).

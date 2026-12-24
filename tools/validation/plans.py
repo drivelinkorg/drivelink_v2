@@ -132,8 +132,7 @@ def plan_hil_unit(_jobs):
         config.Step('HIL harness unit tests',
                     [py, '-m', 'pytest', '-c', 'host/test/hil/pytest.ini', 'host/test/hil/tests'], env=env),
         config.Step('HIL runner tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/hil'], env=env),
-        # tools/tests/test_bench_fw.py, test_h723_ota.py and test_wsl_serial.py run in
-        # gen's discovery of tools/tests, which every code change selects.
+        # tools/tests/test_bench_fw.py, test_h723_ota.py and test_wsl_serial.py run in the tools check.
     ]
 
 
@@ -164,11 +163,8 @@ def plan_gen(jobs):
         config.Step('hwcaps generated files are current', [py, 'tools/hwcaps/gen.py', '--check']),
         config.Step('handbook references are current', [py, 'tools/handbook/reference.py', '--check']),
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
-        config.Step('generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/gen/tests']),
-        config.Step('hwcaps generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/hwcaps/tests']),
-        config.Step('handbook reference tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/handbook/tests']),
-        config.Step('shared generator driver tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/genlib/tests']),
-        config.Step('validate.py tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests'], env=unit_test_env()),
+        config.Step('rules of the whole tree', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/code'],
+                    env=unit_test_env()),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
         config.Step('GUI Theme is current', [py, 'host/gui/theme/gen_theme.py', '--check']),
         config.Step('GUI Theme generator tests', [py, '-m', 'unittest', 'discover',
@@ -192,6 +188,12 @@ def plan_gen(jobs):
         config.Step('notices generator tests', [py, '-m', 'unittest', 'discover',
                                                 '-s', 'host/gui/notices', '-p', 'test_*.py']),
     ]
+
+
+def plan_tools(_jobs):
+    """The tests of the scripts and generators, several files at a time (tools/unit_tests.py)."""
+    toolchains.need_yaml()
+    return [config.Step('script and generator tests', [config.python(), 'tools/unit_tests.py'])]
 
 
 def plan_native(jobs):
@@ -495,16 +497,15 @@ def plan_ros_deb_install(jobs):
 
 
 def plan_docs(_jobs):
-    """The agent-doc check (tools/agent_docs.py, plans/handbook/design.md §10) and its tests, with the
-    decision tool's (tools/decisions.py)."""
+    """The agent-doc check (tools/agent_docs.py, plans/handbook/design.md §10), then what the plans,
+    decision logs and skills must keep true."""
     toolchains.need_yaml()
     py = config.python()
     return [
-        config.Step('agent-doc check and decision tool unit tests',
-                    [py, '-m', 'unittest', 'tools/tests/test_agent_docs.py', 'tools/tests/test_decisions.py'],
-                    env=unit_test_env()),
         config.Step('agent docs: links, AGENTS.md symlinks, component READMEs, index, decision IDs',
                     [py, 'tools/agent_docs.py', 'check']),
+        config.Step('plans, decision logs, skills and agent configs',
+                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/records'], env=unit_test_env()),
     ]
 
 

@@ -44,6 +44,8 @@ merged.
 **Gate:** the PR selects every job. It records the times of `quick`, `gen` and
 `tools` before and after, on Windows and in CI.
 
+**Plan:** [phase-g1.md](phase-g1.md).
+
 ---
 
 ## G2 — Reliable Windows host tests
