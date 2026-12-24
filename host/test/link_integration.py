@@ -43,11 +43,14 @@ class LinkScenario:
         self.sequence += 1
         self.vdev.scenario(self.scenario, self.sequence, action)
 
-    def confirms(self):
+    def count(self, requests):
         self.inject('stats')
         stats = dict(line.split(' ', 1) for line in Path(f'{self.scenario}.stats').read_text().splitlines()
                      if not line.startswith('group'))
-        return int(stats['confirms'])
+        return int(stats[requests])
+
+    def confirms(self):
+        return self.count('confirms')
 
     def probe(self, *command, ok=True, timeout=60):
         result = subprocess.run([self.args.probe, self.endpoint, *map(str, command)], capture_output=True, text=True,
@@ -103,6 +106,14 @@ def check_cli(device):
             assert error.exit_code not in (None, 0), error
         else:
             raise AssertionError('wrong fixed baud unexpectedly connected')
+
+    # disarm waits for no GET_INFO. On the PTY its rate search would miss one this
+    # late, so DISARM itself finds the 460800.
+    device.inject('slow 1000')
+    before = device.count('disarms')
+    cli('disarm')
+    assert device.count('disarms') == before + (2 if device.pty else 1)
+    device.inject('slow 0')
 
     # Unconfirmed trial reverts back to 460800.
     cli('set', '0:0:48=0')

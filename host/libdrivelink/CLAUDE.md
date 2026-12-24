@@ -69,6 +69,9 @@ See the [README](README.md) for the callers' contract.
 - Classify a request (mutation, automatic retry) in `requestPolicy()` only.
 - Retry only known-idempotent reads; a mutation timeout has an uncertain
   outcome. Read classification and automatic retry eligibility are separate.
+- The rate search with `detect_with_disarm` repeats DISARM, a mutation sent
+  again without a reply (user decision 2026-12-24): repeating it only disarms.
+  Once one is sent, a failed search has an uncertain outcome.
 - Retire timed-out IDs until reconnect, or an opt-in `retire_quarantine` for
   the agent's links that never reconnect. Fail explicitly on exhaustion,
   except DISARM, which may reuse a retired ID: one not retired by a DISARM

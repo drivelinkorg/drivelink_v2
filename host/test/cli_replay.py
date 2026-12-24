@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import socket
 import signal
 import struct
@@ -21,6 +22,9 @@ import subprocess
 import sys
 import threading
 import time
+
+if os.name != 'nt':
+    import tty
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION as V, DIAG_PROTOCOL_VERSION as D, encode_frame
@@ -332,6 +336,115 @@ def check_parsing(cli):
     return checks
 
 
+DISARM_FRAME, GET_INFO_FRAME = (3, 1, 3), (1, 1, 1)  # message type, family, op
+
+
+def run_starved(cli, command, answers, serial=False):
+    """Run `command` against a device whose config task is starved: it never
+    answers GET_INFO, and link RX alone serves DISARM. `answers`: 'disarm',
+    'older' (a device of another core version, which refuses it) or 'nothing'.
+    `serial` uses a pseudo-terminal, where the CLI also has to find the rate.
+    Returns the finished process and the (type, family, op) of every frame."""
+    frames, errors = [], []
+    done = threading.Event()
+    if serial:
+        master, slave = os.openpty()
+        tty.setraw(slave)  # and keep it open: the CLI's close is then no error here
+        endpoint = f'serial://{os.ttyname(slave)}'
+        close = [lambda: os.close(master), lambda: os.close(slave)]
+    else:
+        listener = socket.create_server(('127.0.0.1', 0))
+        listener.settimeout(.1)
+        endpoint = f'tcp://127.0.0.1:{listener.getsockname()[1]}'
+        close = [listener.close]
+
+    def connect():
+        if serial:
+            return (lambda: os.read(master, 4096)), (lambda data: os.write(master, data)), master
+        while not done.is_set():
+            try:
+                peer = listener.accept()[0]
+            except TimeoutError:
+                continue
+            close.append(peer.close)
+            return (lambda: peer.recv(4096)), peer.sendall, peer
+        return None
+
+    def serve():
+        try:
+            link = connect()
+            if link is None:
+                return
+            read, write, handle = link
+            data = b''
+            while True:
+                if not select.select([handle], [], [], .1)[0]:
+                    if done.is_set():
+                        return
+                    continue
+                chunk = read()
+                if not chunk:
+                    return
+                data += chunk
+                while len(data) >= 7 and len(data) >= (size := 9 + int.from_bytes(data[4:6], 'little')):
+                    kind, payload, data = data[3], data[7:size - 2], data[size:]
+                    frames.append((kind, *payload[2:4]))
+                    if frames[-1] != DISARM_FRAME:
+                        continue
+                    if answers == 'disarm':
+                        write(encode_frame(65, bytes([V, payload[1], 1, 3, 0, 0])))
+                    elif answers == 'older':
+                        write(encode_frame(65, bytes([V - 1, 0, 255, 255, 1, 1])))
+        except ConnectionError:
+            pass  # the CLI closed
+        except Exception as error:
+            errors.append(error)
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    try:
+        run = subprocess.run([cli, '--endpoint', endpoint, '--timeout-ms', '300', *command],
+                             capture_output=True, text=True, timeout=30)
+    finally:
+        done.set()
+        worker.join(timeout=10)
+        for action in close:
+            action()
+    assert not worker.is_alive() and not errors, errors
+    return run, frames
+
+
+def check_disarm(cli):
+    """disarm needs no GET_INFO reply, and says when its outcome is unknown."""
+    for serial in (False, True) if sys.platform.startswith('linux') else (False,):
+        # On a serial port the DISARM that finds the rate comes first.
+        run, frames = run_starved(cli, ['--json', 'disarm'], 'disarm', serial)
+        assert run.returncode == 0 and json.loads(run.stdout)['ok'] is True, (run, frames)
+        assert frames == [DISARM_FRAME] * (2 if serial else 1), frames
+
+        run, frames = run_starved(cli, ['--json', 'disarm'], 'nothing', serial)
+        body = json.loads(run.stdout)
+        assert run.returncode == body['exit_code'] == 4 and body['outcome_unknown'] is True, (run, frames)
+        assert 'may still be armed' in body['error'], body
+        assert set(frames) == {DISARM_FRAME} and (len(frames) > 1) == serial, frames
+
+        run, frames = run_starved(cli, ['--json', 'disarm'], 'older', serial)
+        body = json.loads(run.stdout)
+        assert run.returncode == body['exit_code'] == 6 and f'expected v{V}' in body['error'], (run, frames)
+        assert frames == [DISARM_FRAME], frames
+
+        # Bad arguments are found before anything is sent.
+        run, frames = run_starved(cli, ['disarm', 'now'], 'disarm', serial)
+        assert run.returncode == 2 and not frames, (run, frames)
+
+    run, _ = run_starved(cli, ['disarm'], 'nothing')
+    assert run.returncode == 4 and run.stdout == '' and 'may still be armed' in run.stderr, run
+    # Every other command still reads the version first and sends nothing without it.
+    run, frames = run_starved(cli, ['--json', 'arm'], 'disarm')
+    assert run.returncode == 4 and 'outcome_unknown' not in json.loads(run.stdout), run
+    assert set(frames) == {GET_INFO_FRAME}, frames
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cli', required=True)
@@ -367,8 +480,9 @@ def main():
         interrupted = run_case(args.cli, run, True)
         assert interrupted['stdout'] == [{'ok': True, 'data': {'status': None, 'interrupted': True}}], interrupted
     contracts = check_parsing(args.cli)
+    check_disarm(args.cli)
     print(f'PASS {len(actual)} deterministic CLI replay outputs (events, action, capture, subscription, CSV, '
-          f'info, types, items, get/set and errors) and {contracts} parsing contracts')
+          f'info, types, items, get/set and errors), {contracts} parsing contracts and disarm on a starved device')
 
 
 if __name__ == '__main__':

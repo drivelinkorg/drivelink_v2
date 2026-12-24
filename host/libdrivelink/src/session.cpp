@@ -303,6 +303,7 @@ struct Session::Impl
     std::optional<agent::HelloAccepted> hello;
     unsigned sequence=0;
     unsigned baud=0; // of an open serial port
+    bool disarm_probed=false; // detectBaud() has sent a DISARM
     struct AgentPending {
         uint8_t op=0;
         std::chrono::milliseconds timeout{0};
@@ -470,7 +471,9 @@ struct Session::Impl
             bool any=false;
             for(const auto rate:rates) {
                 const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now());
-                if(left.count()<=0) {throw Error(ErrorKind::Timeout,"no device answered at any baud rate");}
+                if(left.count()<=0) {throw detectError(ErrorKind::Timeout,options.detect_with_disarm
+                    ? "DISARM was sent but not answered at any baud rate; the device may still be armed"
+                    : "no device answered at any baud rate");}
                 asio::error_code ec;
                 serial.set_option(BaudRate{rate},ec);
                 if(ec) {continue;} // the adapter does not have this rate
@@ -480,8 +483,15 @@ struct Session::Impl
             if(!any) {throw Error(ErrorKind::Connection,"the serial port refused every baud rate");}
         }
     }
-    // One GET_INFO at the port's rate; true when its answer came. The answer of
-    // a device with another core version counts too: the rate is right.
+    // A failed search. With DISARM probes the device may have received one.
+    Error detectError(ErrorKind kind,const std::string &why) {
+        if(!options.detect_with_disarm) {return Error(kind,why);}
+        return contextError(kind,why,static_cast<uint8_t>(p::defs::Family::System),
+                            static_cast<uint8_t>(p::defs::SystemOp::Disarm),disarm_probed);
+    }
+    // One GET_INFO (or DISARM, detect_with_disarm) at the port's rate; true when
+    // its answer came. The answer of a device with another core version counts
+    // too: the rate is right. After a DISARM it is the refusal, and throws.
     bool answersAt(uint8_t seq,std::chrono::milliseconds wait) {
         // The adapter may still hold bytes of the rate before.
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -491,14 +501,17 @@ struct Session::Impl
         ::tcflush(serial.native_handle(),TCIOFLUSH);
 #endif
         scanner=p::Scanner(p::kMaxPayload);
+        const bool disarm=options.detect_with_disarm;
         const std::array<uint8_t,4> request{p::core_wire::kVersion,seq,static_cast<uint8_t>(p::defs::Family::System),
-                                            static_cast<uint8_t>(p::defs::SystemOp::GetInfo)};
+                                            static_cast<uint8_t>(disarm ? p::defs::SystemOp::Disarm : p::defs::SystemOp::GetInfo)};
         Bytes frame(p::frameSize(request.size()));
-        p::encodeFrame(frame.data(),frame.size(),msg::kCoreCommand,request.data(),request.size());
+        p::encodeFrame(frame.data(),frame.size(),disarm ? msg::kDisarm : msg::kCoreCommand,request.data(),request.size());
+        std::optional<uint8_t> refused_by; // the core version that refused DISARM
         bool found=false,expired=false;asio::error_code failed;
         auto cancel=[&] {asio::error_code ignored;serial.cancel(ignored);};
         asio::steady_timer timer(io,wait);
         timer.async_wait([&](auto ec) {if(!ec) {expired=true;cancel();}});
+        disarm_probed=disarm;
         asio::async_write(serial,asio::buffer(frame),[&](auto ec,size_t) {if(ec && !expired && !found) {failed=ec;}});
         std::function<void()> next=[&] {
             serial.async_read_some(asio::buffer(input),[&](auto ec,size_t n) {
@@ -509,7 +522,10 @@ struct Session::Impl
                     std::copy_n(input.data()+offset,count,dst);scanner.commit(count);offset+=count;
                     p::Scanner::Frame f;
                     while(!found && scanner.next(f)) {
-                        if(f.msg_type!=msg::kCoreResponse || f.len<2 || f.payload[1]!=seq) {continue;}
+                        if(f.msg_type!=msg::kCoreResponse || f.len<2) {continue;}
+                        // A device can't echo the ID of a version it doesn't read.
+                        if(disarm && f.payload[0]!=p::core_wire::kVersion) {refused_by=f.payload[0];found=true;continue;}
+                        if(f.payload[1]!=seq) {continue;}
                         found=f.payload[0]!=p::core_wire::kVersion ||
                             (f.len>=6 && f.payload[2]==request[2] && f.payload[3]==request[3]);
                     }
@@ -522,7 +538,11 @@ struct Session::Impl
         while(!found && !expired && !failed && io.run_one()) {}
         timer.cancel();cancel();
         io.run();io.restart();
-        if(failed) {throw Error(ErrorKind::Connection,"serial port: "+failed.message());}
+        if(failed) {throw detectError(ErrorKind::Connection,"serial port: "+failed.message());}
+        if(refused_by) {
+            auto e=detectError(ErrorKind::Protocol,"incompatible core protocol; expected v"+std::to_string(p::core_wire::kVersion));
+            e.peer_version=*refused_by;throw e;
+        }
         return found;
     }
     void dispatch(Task task) {

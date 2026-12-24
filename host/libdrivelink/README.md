@@ -60,6 +60,11 @@ auto types = client.types();
   rounds; then `Timeout`). The port stays open throughout.
 - An answer of another core version counts: the rate is right, and `info()`
   reports the mismatch.
+- `detect_with_disarm` searches with DISARM instead, for a session opened to
+  disarm: a device whose config task is starved answers only that. The answered
+  probe has disarmed the device. A failed search that sent one sets
+  `outcome_unknown`, and a device of another core version throws `Protocol` with
+  `peer_version` from the constructor.
 - `Session::baud()` is the rate in use; keep it as the next `last_baud`.
 - Opening blocks for up to `detect_timeout`, so do it off a UI thread.
 

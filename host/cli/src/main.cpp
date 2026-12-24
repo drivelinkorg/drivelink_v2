@@ -95,8 +95,10 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
 REF is TYPE:INSTANCE:ITEM; IDs accept decimal or 0xHEX.
 --baud defaults to auto (finds the serial rate; give a number for a fixed rate).
 Values use device descriptors: true/false, integers, floats, enum names.
-Writes are never retried, except ota-upload, aux-update and aux-recover resending identical chunks after STATUS.
-A write timeout has an unknown outcome.
+disarm is sent at once, without reading the device first; with --baud auto it also finds the rate.
+Writes are never retried, except ota-upload, aux-update and aux-recover resending identical chunks after STATUS,
+and disarm while it finds the rate.
+A write timeout has an unknown outcome (JSON: "outcome_unknown": true).
 JSON is one envelope per command or one per watched event (NDJSON). A command's
 envelope adds "diag", the device's diag records that arrived while it ran; a failed
 command waits 250 ms for them.
@@ -205,11 +207,14 @@ int exitCode(const Error &error)
     return 6;
 }
 
-// The JSON error envelope: what failed, the exit code and the device's result and detail.
+// The JSON error envelope: what failed, the exit code, the device's result and
+// detail, and whether a write that was sent may have taken effect.
 Json errorJson(const Error &error, int code)
 {
-    return {{"ok", false}, {"error", error.what()}, {"exit_code", code}, {"result", error.result},
-            {"detail", error.detail}};
+    Json out{{"ok", false}, {"error", error.what()}, {"exit_code", code}, {"result", error.result},
+             {"detail", error.detail}};
+    if (error.outcome_unknown) { out["outcome_unknown"] = true; }
+    return out;
 }
 
 int emitConfig(const cli::ConfigCommandResult &result, bool json)
@@ -570,7 +575,22 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         }
         return out;
     }
-    const std::map<std::string, uint8_t> ops{{"arm", 2}, {"disarm", 3}, {"ack-fault", 4}, {"save", 5}, {"revert", 6}, {"factory-reset", 7},
+    if (cmd == "disarm")
+    {
+        try
+        {
+            return toJson(client.disarm());
+        }
+        catch (Error &e)
+        {
+            if (e.kind == ErrorKind::Timeout && e.outcome_unknown)
+            {
+                e.setMessage("DISARM was sent but not answered; the device may still be armed");
+            }
+            throw;
+        }
+    }
+    const std::map<std::string, uint8_t> ops{{"arm", 2}, {"ack-fault", 4}, {"save", 5}, {"revert", 6}, {"factory-reset", 7},
                                              {"exit-safe-mode", 9}, {"bench-crash", 254},
                                              {"reboot-to-loader", static_cast<uint8_t>(protocol::defs::SystemOp::RebootToLoader)}};
     if (auto it = ops.find(cmd); it != ops.end())
@@ -1296,9 +1316,16 @@ int main(int argc, char **argv)
         {
             return emitConfig(cli::runConfig(args, endpoint, options, lease, json), json);
         }
+        // DISARM must reach a device that can't answer GET_INFO: a stall on the
+        // config task's core starves it, while link RX still serves DISARM. Its
+        // own reply shows another core version, so nothing is read first, and
+        // the arguments are checked before the rate search can send it.
+        const bool disarm = args[0] == "disarm";
+        if (disarm && args.size() != 1) { usage("disarm takes no arguments"); }
+        options.detect_with_disarm = disarm;
         Session session(endpoint, options);
         Client client(session);
-        client.info();
+        if (!disarm) { client.info(); }
         if (lease) { agentLeaseTake(session); }
         const auto observer = session.observe([diag](const Frame &frame) { diag->add(frame); });
         if (args[0] == "agent-clients")
