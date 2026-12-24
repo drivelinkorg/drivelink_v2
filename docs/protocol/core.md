@@ -176,7 +176,8 @@ kinds; only the H723 reports USB service and watchdog.
 - A `free_stack_bytes` of zero means unavailable, on the native backend.
 - Placement uses -2 for unavailable and -1 for unrestricted affinity. The S3
   guarded build also reports the initial and first effective pinned placement
-  for the affinity smoke.
+  for the affinity smoke. The tasks other than loops report only `effective`,
+  the core each is pinned to now.
 - The heap block (multi_controller/D-123) holds the RTOS task heap's free
   bytes, the least free since boot and the largest free block. The H723 reports
   its FreeRTOS heap; the S3 and the native build report zeros (unavailable).

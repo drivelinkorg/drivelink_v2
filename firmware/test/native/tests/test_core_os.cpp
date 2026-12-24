@@ -407,23 +407,28 @@ TEST_CASE("core_os fixed-task rows: existing tasks in table order, until the row
                                                       {p::TaskKind::LinkTx, "tx"},
                                                       {p::TaskKind::Diag, "diag"}}};
     // Task 1 ("rx") doesn't exist; each handle is its index plus one, and its
-    // free stack ten times that.
+    // free stack ten times that. Only task 0 is pinned, to core 1.
     const auto handle_of = [](size_t i) -> uintptr_t { return i == 1 ? 0 : i + 1; };
     const auto free_bytes = [](uintptr_t handle) { return static_cast<uint32_t>(handle * 10); };
+    const auto pinned_core = [](uintptr_t handle) -> int8_t { return handle == 1 ? 1 : -1; };
 
     std::array<p::TaskStats, 4> rows{};
     rows[0].loop = 3; // reset by the fill
-    REQUIRE(core_os::detail::fillFixedTaskRows(names, rows, handle_of, free_bytes) == 3);
+    rows[0].placement.requested = 0;
+    REQUIRE(core_os::detail::fillFixedTaskRows(names, rows, handle_of, free_bytes, pinned_core) == 3);
     CHECK(rows[0].kind == p::TaskKind::Main);
     CHECK(rows[0].free_stack == 10);
     CHECK(rows[0].loop == 255);
+    CHECK(rows[0].placement.effective == 1);
+    CHECK(rows[0].placement.requested == p::kUnknownPlacement);
+    CHECK(rows[1].placement.effective == -1);
     CHECK(rows[1].kind == p::TaskKind::LinkTx);
     CHECK(rows[1].free_stack == 30);
     CHECK(rows[2].kind == p::TaskKind::Diag);
     CHECK(rows[2].free_stack == 40);
 
     std::array<p::TaskStats, 2> two{};
-    REQUIRE(core_os::detail::fillFixedTaskRows(names, two, handle_of, free_bytes) == 2);
+    REQUIRE(core_os::detail::fillFixedTaskRows(names, two, handle_of, free_bytes, pinned_core) == 2);
     CHECK(two[1].kind == p::TaskKind::LinkTx);
 }
 
