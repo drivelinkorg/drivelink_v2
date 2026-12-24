@@ -320,7 +320,7 @@ class CiImagesTest(unittest.TestCase):
         self.assertEqual(
             descendants,
             self.PROFILED_JOBS | {'linux-install', 'apt-install', 'guide-preview',
-                                  'release', 'apt-publish', 'guide-deploy'},
+                                  'release', 'apt-publish', 'guide-deploy', 'ci-passed', 'main-issue'},
         )
         for job in descendants:
             cond = str(jobs[job].get('if', ''))

@@ -6,7 +6,7 @@ on:
     # A v<VERSION> tag also publishes a GitHub Release (job release).
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   schedule:
     # Monthly prebuilt CI image refresh (1st of each month, 03:00 UTC).
     - cron: '0 3 1 * *'
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full' && format('ci-noop-{0}', github.run_id) || format('ci-{0}', github.ref) }}
+  group: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && format('ci-noop-{0}', github.run_id) || format('ci-{0}', github.ref) }}
   cancel-in-progress: true
 
 # The commands of every check are in tools/validate.py, which is also what
@@ -24,14 +24,15 @@ concurrency:
 jobs:
   # On every pull request, each job runs only when the PR's commits touch one
   # of its checks' inputs or a running job needs it (tools/validate.py
-  # --affected) and only its amd64 matrix cells. Labelling a PR `ci:full` runs
-  # every job on every architecture, on demand (--affected --full). Pushes to
-  # main, tags, and workflow_dispatch run every job on every architecture.
+  # --affected) and only its amd64 matrix cells. A draft leaves out the slow jobs
+  # (--draft, ci_gate/D-6): they run once the PR is ready, or on a draft labelled
+  # `ci:affected`. The label `ci:full` runs every job on every architecture
+  # (--full). Pushes to main, tags, and workflow_dispatch do so too.
   # A guide change alone doesn't select guide-preview on a PR; docs.yml is the
   # guide's PR check.
   changes:
     name: Select the jobs to run
-    if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:full'
+    if: ${{ !(github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -61,6 +62,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          CI_DRAFT: ${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') }}
           REPO_OWNER: ${{ github.repository_owner }}
           GHCR_TOKEN: ${{ github.token }}
         run: |
@@ -68,6 +70,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             if [ "$CI_FULL" = true ]; then
               run=$(python3 tools/validate.py --affected "$BASE_SHA" --full)
+            elif [ "$CI_DRAFT" = true ]; then
+              run=$(python3 tools/validate.py --affected "$BASE_SHA" --draft)
             else
               run=$(python3 tools/validate.py --affected "$BASE_SHA")
             fi
@@ -391,7 +395,10 @@ jobs:
         env:
           DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
         run: python3 tools/validate.py --only host-linux
+      # Only guide-preview and a release use them, but they also show that every GUI
+      # scenario renders, so only a draft goes without (ci_gate/D-24).
       - name: Render guide screenshots
+        if: ${{ !fromJSON(needs.changes.outputs.run).draft }}
         run: |
           set -eu
           export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
@@ -405,6 +412,7 @@ jobs:
             --agent "$build/agent/drivelink-agent" --out build/guide-screenshots \
             --only $(python3 -c 'import json; print(*(name for name in json.load(open("guide/screenshots.json")) if name.startswith("remote-")))')
       - uses: actions/upload-artifact@v4
+        if: ${{ !fromJSON(needs.changes.outputs.run).draft }}
         with:
           name: guide-screenshots
           path: build/guide-screenshots/
@@ -1248,6 +1256,46 @@ jobs:
           path: build/guide-preview/
           include-hidden-files: true
           if-no-files-found: error
+
+  # The one result a merge needs (ci_gate/D-23): it fails unless every selected job
+  # passed. A check counts for the commit, whichever run made it, and a skipped one
+  # counts as passed. So this job always runs, and has another name when its run says
+  # nothing about a merge: on a draft, and for a label that starts no CI.
+  ci-passed:
+    name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks passed' || 'CI passed' }}
+    needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
+            ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
+            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, native-tests, tools-linux,
+            tools-windows, docs]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the result of every selected job
+        if: ${{ !(github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')) }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          SELECTED: ${{ needs.changes.outputs.run }}
+        run: python3 tools/ci_result.py gate
+
+  # One issue, labelled main-broken, while CI fails on main (ci_gate/D-11).
+  main-issue:
+    name: Issue for a red main
+    needs: ci-passed
+    if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open, edit or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_result.py main-issue "$GITHUB_RUN_ID"
 
   # On a v<VERSION> tag, after every check and package passed: one GitHub
   # Release with the firmware, the Windows installer and the Linux .deb.
