@@ -842,22 +842,23 @@ class CiJobsTest(unittest.TestCase):
     def test_ci_passed_waits_for_every_job_and_runs_whatever_they_did(self):
         gate = self.jobs['ci-passed']
         self.assertEqual(set(self.needs(gate)), {'changes', 'images-build', 'images', *ci_affected.CI_JOBS})
-        self.assertEqual(gate['if'], 'always()')  # GitHub counts a skipped required check as passed
+        # GitHub counts a skipped required check as passed, so only a draft's run may go without it.
+        draft = ("github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') "
+                 "&& !contains(github.event.pull_request.labels.*.name, 'ci:full')")
+        self.assertEqual(gate['if'], f'always() && !(cancelled() && {draft})')
         [check] = [step for step in gate['steps'] if 'ci_result.py gate' in str(step.get('run', ''))]
         self.assertEqual(check['if'], f'${{{{ !({self.OTHER_LABEL}) }}}}')
         self.assertEqual(check['env'], {'NEEDS': '${{ toJSON(needs) }}', 'SELECTED': '${{ needs.changes.outputs.run }}'})
         # Only a run that checked everything has the name that a merge requires.
-        name = gate['name']
-        self.assertTrue(name.startswith(f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || github.event.pull_request.draft"))
-        for label in ('ci:affected', 'ci:full'):
-            self.assertIn(f"!contains(github.event.pull_request.labels.*.name, '{label}')", name)
-        self.assertTrue(name.endswith(f"&& 'Draft checks passed' || '{ci_result.GATE}' }}}}"))
+        self.assertEqual(gate['name'], (
+            f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || {draft} && 'Draft checks passed' "
+            "|| github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' "
+            f"&& 'Checks passed, base is not main' || '{ci_result.GATE}' }}}}"))
 
-    def test_the_issue_for_a_red_main_follows_pushes_to_main_only(self):
+    def test_the_issue_for_a_red_main_follows_every_run_of_main(self):
         job = self.jobs['main-issue']
         self.assertEqual(self.needs(job), ['ci-passed'])
-        self.assertEqual(job['if'], "always() && !cancelled() && github.event_name == 'push' "
-                                    "&& github.ref == 'refs/heads/main'")
+        self.assertEqual(job['if'], "always() && !cancelled() && github.ref == 'refs/heads/main'")
         self.assertEqual(job['permissions'], {'contents': 'read', 'actions': 'read', 'issues': 'write'})
 
     def test_only_a_draft_goes_without_the_guide_screenshots(self):

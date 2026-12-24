@@ -801,7 +801,7 @@ an optional `--only` run.
 | `firmware/platforms/stm32/` | `fw-h723`, `fw-h723-package`, `aux-f411` and `native` |
 | `aux_controller/targets/stm32f411/`, `aux_controller/bootloader/` | `aux-f411` and `aux-native` (only `gen` when `notices/` changes) |
 | `aux_controller/targets/esp32s3/`, or the firmware HALs it uses (`motor_hal`, `rotary_encoder_hal`, `servo_hal`, `rtos_util`) | `aux-s3` and `aux-native` (the board files and pure helpers) |
-| `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
+| `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev-aux`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
 | Host library, CLI, vdev or GUI | `host-win`; `host-linux` for Linux, serial or PTY code |
@@ -1188,19 +1188,27 @@ Both use `tools/ci_result.py` (tests: `python tools/unit_tests.py test_ci_result
 
 - **`CI passed`** (job `ci-passed`) runs last and always. It fails when a job failed
   or was cancelled, and when a selected job was skipped, as `linux-install` is after
-  a failed `linux-package`. The ruleset of `main` can require this one check
-  (ci_gate/D-23): Settings → Rules → `main_protection` → Require status checks to
-  pass, with `CI passed` from GitHub Actions, and Repository admin in the bypass
-  list, because `tools/release.py` pushes the version commit straight to `main`.
-- **Its name changes** when the run says nothing about a merge. GitHub keeps a check
-  with the commit, whichever run made it, and counts a skipped one as passed. So it
-  is `Draft checks passed` on a draft, and `No CI for this label` when a label
-  without the prefix `ci:` was added.
+  a failed `linux-package`. A ruleset can require this one check on `main`
+  (ci_gate/D-23): Require status checks to pass, with `CI passed` from GitHub
+  Actions, and Repository admin in the bypass list, because `tools/release.py`
+  pushes the version commit straight to `main`. Give it a ruleset of its own: a
+  bypass covers its whole ruleset, and `main_protection` also forbids deleting and
+  force-pushing `main`.
+- **Its name changes** when the run says nothing about a merge into `main`. GitHub
+  keeps a check with the commit, whichever run made it, and counts a skipped one as
+  passed. So it is `Draft checks passed` on a draft without `ci:affected` or
+  `ci:full`, `No CI for this label` when a label without the prefix `ci:` was added,
+  and `Checks passed, base is not main` on a PR into another branch.
+- **After a base change to `main`** `CI passed` is missing, because the change starts
+  no run. Push, or close and reopen the PR.
+- **`ci:full`** isn't enforced: a `CI passed` from before the label stays valid while
+  the full run goes. Wait for that run.
 - **`docs.yml` isn't covered:** it is a workflow of its own, which most PRs don't
   start. Look at its result in a PR that touches the guide's inputs.
-- **`main-issue`** runs after a push to `main` (ci_gate/D-11). While CI fails there, one
+- **`main-issue`** runs after every run on `main` (ci_gate/D-11), also a scheduled or
+  manual one. While CI fails there, one
   open issue labelled `main-broken` names the commit, the failed jobs and the first
-  red run. Each push edits it, and the first green run closes it with a comment. A
+  red run. Each run edits it, and the first green run closes it with a comment. A
   cancelled run, or one whose commit is no longer the head of `main`, changes
   nothing.
 

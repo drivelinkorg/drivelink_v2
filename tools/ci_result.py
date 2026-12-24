@@ -1,7 +1,7 @@
 """The result of a CI run (.github/workflows/ci.yml): the merge gate and the issue for a red main.
 
     python tools/ci_result.py gate               # the job `CI passed`; reads NEEDS and SELECTED
-    python tools/ci_result.py main-issue RUN_ID  # after a push to main
+    python tools/ci_result.py main-issue RUN_ID  # after a run of main
 
 `gate` fails unless every job that --affected selected succeeded: GitHub counts a
 skipped job as passed, also when it was skipped because a job it needs failed.
@@ -20,7 +20,7 @@ from github_rest import PER_PAGE, GitHub, GitHubError
 
 LABEL = 'main-broken'
 TITLE = 'CI fails on main'
-GATE = 'CI passed'  # the job's name in ci.yml; it only repeats what the others say
+GATE = 'CI passed'  # the job's name in ci.yml
 # A job that hits its time limit can end as cancelled. A cancelled run doesn't get this far.
 BAD = ('failure', 'timed_out', 'cancelled')
 SINCE = re.compile(r'<!-- red since ([0-9a-f]{40}) (\d+) -->')
@@ -69,7 +69,7 @@ def issue_body(github, sha, run_id, failed, since):
     lines = [f'CI fails on `main` at {commit_and_run(github, sha, run_id)}.', '', 'Failed jobs:']
     lines += [f"- [{job['name']}]({job['html_url']})" for job in failed]
     lines += ['', f'The first red run was at {commit_and_run(github, *since)}.', '',
-              'CI edits this issue after each push to `main` and closes it when `main` passes '
+              'CI edits this issue after each run on `main` and closes it when `main` passes '
               '(`tools/ci_result.py`).', '', f'<!-- red since {since[0]} {since[1]} -->']
     return '\n'.join(lines)
 
@@ -82,10 +82,14 @@ def main_issue(github, run_id):
         return 'the run was cancelled: nothing to do'
     if github.get('commits/main').data['sha'] != sha:
         return 'main has moved on: its newer run reports'
-    failed = [job for job in run_jobs(github, run_id) if job['conclusion'] in BAD and job['name'] != GATE]
+    jobs = run_jobs(github, run_id)
+    gate = [job for job in jobs if job['name'] == GATE]
+    failed = [job for job in jobs if job['conclusion'] in BAD and job['name'] != GATE]
+    passed = not failed and any(job['conclusion'] == 'success' for job in gate)
+    failed = failed or gate  # the gate repeats what the others say, unless it failed alone
     issue = next((item for item in github.pages('issues', {'labels': LABEL, 'state': 'open'})
                   if 'pull_request' not in item), None)
-    if not failed:
+    if passed:
         if issue is None:
             return 'main passes and no issue is open'
         number = issue['number']
@@ -107,7 +111,7 @@ def main(argv=None, github=None):
     parser = argparse.ArgumentParser(description='The result of a CI run: the merge gate and the issue for a red main.')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('gate', help='fail unless every selected job passed (reads NEEDS and SELECTED)')
-    issue = commands.add_parser('main-issue', help=f'keep the {LABEL} issue after a push to main')
+    issue = commands.add_parser('main-issue', help=f'keep the {LABEL} issue after a run of main')
     issue.add_argument('run_id', type=int)
     args = parser.parse_args(argv)
     if args.command == 'gate':

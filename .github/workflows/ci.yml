@@ -221,7 +221,7 @@ jobs:
           & $lld --version
           if ($LASTEXITCODE -ne 0) { throw "lld missing at $lld" }
           "DRIVELINK_LLD=$lld" >> $env:GITHUB_ENV
-      - name: Install pytest for host-hil-vdev
+      - name: Install pytest for the host-hil-vdev tests
         run: python -m pip install --disable-pip-version-check pytest==9.0.2
       - name: Compiler cache
         id: ccache
@@ -1259,15 +1259,17 @@ jobs:
 
   # The one result a merge needs (ci_gate/D-23): it fails unless every selected job
   # passed. A check counts for the commit, whichever run made it, and a skipped one
-  # counts as passed. So this job always runs, and has another name when its run says
-  # nothing about a merge: on a draft, and for a label that starts no CI.
+  # counts as passed. So a run that would be called `CI passed` always gets this job, and
+  # it has another name when the run says nothing about a merge into main: on a draft,
+  # for a label that starts no CI, and with another base (a base change starts no run).
+  # A draft's run that is cancelled, as when the PR is marked ready, needs no result.
   ci-passed:
-    name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks passed' || 'CI passed' }}
+    name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks passed' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
             firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, native-tests, tools-linux,
             tools-windows, docs]
-    if: always()
+    if: always() && !(cancelled() && github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1283,7 +1285,7 @@ jobs:
   main-issue:
     name: Issue for a red main
     needs: ci-passed
-    if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

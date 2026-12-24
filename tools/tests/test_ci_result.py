@@ -121,6 +121,11 @@ class MainIssueTest(unittest.TestCase):
                          [('POST', 'issues/7/comments'), ('PATCH', 'issues/7')])
         self.assertEqual(github.writes[1][2]['state'], 'closed')
 
+    def test_a_gate_that_failed_alone_is_red(self):
+        github = FakeGitHub([('docs', 'success'), ('CI passed', 'failure'), ('Issue', None)], [{'number': 7, 'body': ''}])
+        self.assertEqual(ci_result.main_issue(github, 50), 'updated issue 7')
+        self.assertIn('- [CI passed]', github.writes[0][2]['body'])
+
     def test_a_green_run_without_an_issue_writes_nothing(self):
         github = FakeGitHub(GREEN)
         ci_result.main_issue(github, 50)

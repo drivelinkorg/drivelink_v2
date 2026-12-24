@@ -242,7 +242,7 @@ CI is the only gate. The rules are in the root `CLAUDE.md` and
   such as a Part 2, gets the label `ci:affected`, which runs those jobs on it:
   `gh pr edit <n> --add-label ci:affected`.
 - Every CI job that runs must pass before the user merges; the job `CI passed` of a
-  ready PR says so (the guide's `docs.yml` apart). `ci:full` only when
+  ready PR into `main` says so (the guide's `docs.yml` apart). `ci:full` only when
   that section or the initiative's `workflow.md` says so.
 - A plan's gate names only what the affected jobs don't cover: `ci:full` and
   bench runs.
