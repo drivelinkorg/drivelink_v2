@@ -87,6 +87,7 @@ struct BusModel {
     bool notified = false;
     unsigned waits = 0;
     unsigned stray_wakes = 0;        ///< waits that end notified before the bus moves
+    bool complete_after_wait = false; ///< the next wait times out, then the transfer completes
     std::string violation;
 };
 
@@ -335,6 +336,10 @@ bool stm32_i2c::os::waitNotify(uint32_t) noexcept
         return true;
     }
     run();
+    if (bus.complete_after_wait) {
+        bus.complete_after_wait = false;
+        return false; // the notification stays set, as the interrupt came after the wait
+    }
     const bool got = bus.notified;
     bus.notified = false;
     return got;
@@ -680,6 +685,30 @@ TEST_CASE("stm32 i2c: a stray wake-up does not end a pending transfer")
     CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
     CHECK(bus.waits == 2);
     CHECK(master.unitResets() == 1);
+}
+
+TEST_CASE("stm32 i2c: a transfer that completes as its wait times out returns its result")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.to_send = pattern(4, 8);
+    bus.complete_after_wait = true;
+    std::vector<uint8_t> in(4);
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(bus.violation.empty());
+    CHECK(in == bus.to_send);
+    CHECK(bus.waits == 1);
+    CHECK(master.unitResets() == 0);
+    CHECK(bus.notified); // left over
+
+    // The next transfer drops the leftover notification before it waits.
+    bus.send_pos = 0;
+    bus.wire_index = 0;
+    bus.waits = 0;
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(in == bus.to_send);
+    CHECK(bus.waits == 1);
 }
 
 TEST_CASE("stm32 i2c: interrupts for a closed unit do nothing")

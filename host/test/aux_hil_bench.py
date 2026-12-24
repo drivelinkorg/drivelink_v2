@@ -38,6 +38,8 @@ S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'CO
 # loop, or at 100 kHz on the 50 Hz loop with the aux image built for 100 kHz.
 H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
+# bus.i2c's timeout_ms by clock: a full closed-loop exchange at 100 kHz takes about 14.4 ms, and 10 only waits 10-20 ms.
+H723_I2C_TIMEOUT_MS = {400_000: 10, 100_000: 20}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
                         'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor',
                         'boot', 'hold', 'update'})
@@ -175,7 +177,8 @@ def h723_buses(inventory, i2c_hz):
     buses = {
         'spi': dict(cs0=pins['aux_cs0'], mosi=pins['aux_mosi'], sclk=pins['aux_sclk'], miso=pins['aux_miso'],
                     unit=spi_unit, clock_hz=H723_SPI_HZ),
-        'i2c': dict(unit=i2c_unit, sda=pins['aux_sda'], scl=pins['aux_scl'], clock_hz=i2c_hz),
+        'i2c': dict(unit=i2c_unit, sda=pins['aux_sda'], scl=pins['aux_scl'], clock_hz=i2c_hz,
+                    timeout_ms=H723_I2C_TIMEOUT_MS[i2c_hz]),
     }
     return buses, pins
 
