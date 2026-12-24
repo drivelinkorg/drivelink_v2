@@ -332,11 +332,15 @@ plans hardware assignments without device I/O.
   assignment. Required pins and units need explicit values or `auto`. An
   optional pin may retain its unset value. An automatic LEDC timer resolves to
   `null` on a board with no such frequency unit.
+- **Previous assignments.** An `auto` field keeps its baseline value when it
+  can. Set `reassign = true` to place `auto` fields without that preference;
+  fixed values still stay.
 
-**One instance.** Set `target_instance` for a patch to one existing instance.
+**Selected instances.** Set `target_instances` for a patch to exactly those
+existing instances. They are planned together.
 
-- This mode keeps fixed claims in the relevant resource domain and checks the
-  selected instance's bus dependencies.
+- This mode keeps fixed claims in the relevant resource domains and checks the
+  selected instances' bus dependencies.
 - Unset required pins on independent instances can remain unset. When such an
   instance has a fixed pin without its unit, or a fixed unit or LEDC timer
   without its pins, the solver reserves a fitting placeholder for the missing
@@ -346,10 +350,13 @@ plans hardware assignments without device I/O.
 
 **Staging.** `knownPlanningAuxMismatches` identifies reported incompatibilities
 for nodes whose bus and address still match the running connection.
-`stageAllocation` rechecks a reviewed snapshot and sends a single pending
-parameter batch for one instance. The caller holds the configuration lease,
-reports uncertain writes and reads back the pending layout. Save and reboot are
-separate actions.
+`stageAllocation` rechecks a reviewed snapshot and sends pending parameter
+batches in order, each at most `kMaxAllocationBatch` entries. The device checks
+the layout after a whole batch, so instances in one batch can swap pins. Each
+batch must leave a valid layout by itself: a failure keeps the earlier ones
+staged, and the result says how many and why it stopped. It throws when the
+first batch fails. The caller holds the configuration lease, reports uncertain
+writes and reads back the pending layout. Save and reboot are separate actions.
 
 **Results.** On success, `layouts.resolved` keeps the input shape with its
 assignments filled in, and `layouts.effective` includes inherited entries for
@@ -373,6 +380,9 @@ form. Only complete validated layouts accompany results.
   Automatic domains receive fair-share slices ordered from simpler domains (such
   as GPIO-matrix aux nodes) to harder ones, rolling unused budget forward into
   remaining domains.
+- **Fixed alternate functions** (STM32). Up to a quarter of a domain's budget
+  first places the instances one by one in several repeatable orders. The joint
+  search then only accepts a layout that beats the best of those.
 
 ## Tests
 

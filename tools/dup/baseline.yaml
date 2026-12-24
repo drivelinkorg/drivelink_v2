@@ -5861,11 +5861,11 @@ groups:
     tokens: 62
     places:
       - {file: host/gui/app/AuxControllersPage.qml, lines: [46, 53]}
-      - {file: host/gui/app/LayoutPage.qml, lines: [110, 116]}
+      - {file: host/gui/app/LayoutPage.qml, lines: [125, 131]}
     keys:
-      - {key: "e2309a3915501035", places: [0, 1]}
+      - {key: "1ac8612b512078f5", places: [0, 1]}
     category: coincidental
-    reason: "A card's title and the geometry of its own ListView; the Aux page and Layout list different models."
+    reason: "Two list cards place their list below the text or button above it; the anchors and the rows differ."
   - kind: renamed
     tokens: 66
     places:
@@ -6276,8 +6276,8 @@ groups:
     tokens: 52
     places:
       - {file: host/gui/backend/connection.hpp, lines: [223, 235]}
-      - {file: host/gui/backend/connection.hpp, lines: [295, 301]}
-      - {file: host/gui/backend/connection.hpp, lines: [308, 320]}
+      - {file: host/gui/backend/connection.hpp, lines: [299, 305]}
+      - {file: host/gui/backend/connection.hpp, lines: [312, 324]}
     keys:
       - {key: "ca101bcaac0ae0dc", places: [0, 2]}
       - {key: "f72edb5cf1248ad2", places: [1, 2]}
@@ -6296,8 +6296,8 @@ groups:
     tokens: 78
     places:
       - {file: host/gui/backend/connection.hpp, lines: [223, 239]}
-      - {file: host/gui/backend/connection.hpp, lines: [284, 292]}
-      - {file: host/gui/backend/connection.hpp, lines: [293, 301]}
+      - {file: host/gui/backend/connection.hpp, lines: [288, 296]}
+      - {file: host/gui/backend/connection.hpp, lines: [297, 305]}
     keys:
       - {key: "043ddfc6aba955c7", places: [0, 1]}
       - {key: "cbedd9f747a62e07", places: [0, 2]}
@@ -6307,7 +6307,7 @@ groups:
     tokens: 50
     places:
       - {file: host/gui/backend/connection.hpp, lines: [228, 235]}
-      - {file: host/gui/backend/connection.hpp, lines: [287, 292]}
+      - {file: host/gui/backend/connection.hpp, lines: [291, 296]}
     keys:
       - {key: "fa1b8f1446600cbe", places: [0, 1]}
     category: coincidental
@@ -6315,8 +6315,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [403, 407]}
-      - {file: host/gui/backend/connection.hpp, lines: [404, 408]}
+      - {file: host/gui/backend/connection.hpp, lines: [407, 411]}
+      - {file: host/gui/backend/connection.hpp, lines: [408, 412]}
     keys:
       - {key: "4172f8eb6e351d37", places: [0, 1]}
     category: coincidental
@@ -6353,7 +6353,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [403, 408]}
+      - {file: host/gui/backend/connection_layout.cpp, lines: [404, 409]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [175, 178]}
     keys:
       - {key: "91e7422ba491d951", places: [0, 1]}
@@ -6736,7 +6736,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/remote_scenarios.py, lines: [149, 156]}
-      - {file: host/gui/tests/scenarios.py, lines: [223, 230]}
+      - {file: host/gui/tests/scenarios.py, lines: [232, 239]}
     keys:
       - {key: "70c19f975ac17979", places: [0, 1]}
     category: test-arrange
@@ -6744,7 +6744,7 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/scenarios.py, lines: [221, 229]}
+      - {file: host/gui/tests/scenarios.py, lines: [230, 238]}
       - {file: host/test/installed_gui_smoke.py, lines: [161, 169]}
     keys:
       - {key: "1ff74564c70e3732", places: [0, 1]}
@@ -6827,8 +6827,8 @@ groups:
   - kind: exact
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [259, 263]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [406, 410]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [278, 282]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [425, 429]}
     keys:
       - {key: "488442ff70cd379f", places: [0, 1]}
     category: test-arrange
@@ -6836,7 +6836,7 @@ groups:
   - kind: renamed
     tokens: 171
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [552, 562]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [571, 581]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [438, 448]}
     keys:
       - {key: "8cab44e2c35fe1dc", places: [0, 1]}
@@ -6845,7 +6845,7 @@ groups:
   - kind: renamed
     tokens: 78
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [664, 668]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [683, 687]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [525, 529]}
     keys:
       - {key: "6b03aa264767eb47", places: [0, 1]}
@@ -6854,8 +6854,8 @@ groups:
   - kind: exact
     tokens: 82
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [838, 844]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [853, 859]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [977, 983]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [992, 998]}
     keys:
       - {key: "030541246a3dd05e", places: [0, 1]}
     category: test-arrange
@@ -6863,8 +6863,8 @@ groups:
   - kind: renamed
     tokens: 103
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [868, 877]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1807, 1818]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1007, 1016]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1946, 1957]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -6872,8 +6872,8 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [990, 994]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1127, 1131]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1129, 1133]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1266, 1270]}
     keys:
       - {key: "c3fa8c4e363e1a69", places: [0, 1]}
     category: test-arrange
@@ -6881,8 +6881,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1076, 1080]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1276, 1278]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1215, 1219]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1415, 1417]}
     keys:
       - {key: "ea9dd39046d4c603", places: [0, 1]}
     category: test-arrange
@@ -6890,9 +6890,9 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1165, 1169]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1238, 1240]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2231, 2234]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1304, 1308]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1377, 1379]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2436, 2439]}
     keys:
       - {key: "42435019e322f8a5", places: [0, 1]}
       - {key: "b752c9af35517047", places: [0, 2]}
@@ -6901,8 +6901,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1200, 1205]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1257, 1262]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1339, 1344]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1396, 1401]}
     keys:
       - {key: "c4a02297415d3436", places: [0, 1]}
     category: test-arrange
@@ -6910,8 +6910,8 @@ groups:
   - kind: renamed
     tokens: 98
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1200, 1206]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1221, 1226]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1339, 1345]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1360, 1365]}
     keys:
       - {key: "f670c7ae2b30d1dc", places: [0, 1]}
     category: test-arrange
@@ -6919,8 +6919,8 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1201, 1206]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1303, 1308]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1340, 1345]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1442, 1447]}
     keys:
       - {key: "cd9c21971cdbc426", places: [0, 1]}
     category: test-arrange
@@ -6928,8 +6928,8 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1527, 1533]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1579, 1585]}
     keys:
       - {key: "ca1d9cdc768a6826", places: [0, 1]}
     category: test-arrange
@@ -6937,8 +6937,8 @@ groups:
   - kind: renamed
     tokens: 105
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1447]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1480]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1579, 1586]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1611, 1619]}
     keys:
       - {key: "4c733e01a60a731e", places: [0, 1]}
     category: test-arrange
@@ -6946,7 +6946,7 @@ groups:
   - kind: renamed
     tokens: 89
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1511, 1525]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1650, 1664]}
       - {file: host/gui/tests/test_tune.cpp, lines: [1521, 1549]}
     keys:
       - {key: "9e2b9a4258d51034", places: [0, 1]}
@@ -6955,9 +6955,9 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1524]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1945, 1955]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1651, 1663]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1704, 1715]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2084, 2094]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
       - {file: host/gui/tests/test_panels.cpp, lines: [565, 579]}
     keys:
@@ -6970,7 +6970,7 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1525]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1651, 1664]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1070, 1088]}
       - {file: host/gui/tests/test_tune.cpp, lines: [1677, 1693]}
     keys:
@@ -6981,8 +6981,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1519, 1524]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2414, 2419]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1658, 1663]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2619, 2624]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -6990,7 +6990,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1659, 1664]}
       - {file: host/gui/tests/test_panels.cpp, lines: [575, 580]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
@@ -6999,8 +6999,8 @@ groups:
   - kind: exact
     tokens: 56
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1577]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2415, 2420]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1711, 1716]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2620, 2625]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -7008,8 +7008,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1578]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1951, 1957]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1711, 1717]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2090, 2096]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [961, 967]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -7019,7 +7019,7 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1685, 1689]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1824, 1828]}
       - {file: host/gui/tests/test_remote.cpp, lines: [371, 375]}
     keys:
       - {key: "230b31077317eee6", places: [0, 1]}
@@ -7028,8 +7028,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1914, 1918]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1922, 1925]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2053, 2057]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2061, 2064]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -7037,8 +7037,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2430, 2435]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2439, 2444]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2635, 2640]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2644, 2649]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -7296,8 +7296,8 @@ groups:
   - kind: exact
     tokens: 69
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [347, 353]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [410, 416]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [350, 356]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [413, 419]}
     keys:
       - {key: "ae7ecbab523575ec", places: [0, 1]}
     category: coincidental
@@ -7305,8 +7305,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [366, 370]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [371, 375]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [369, 373]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [374, 378]}
     keys:
       - {key: "a607a2b5feffa98d", places: [0, 1]}
     category: disproportionate-cost
@@ -7314,8 +7314,8 @@ groups:
   - kind: renamed
     tokens: 115
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [748, 762]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [794, 808]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [751, 765]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [797, 811]}
     keys:
       - {key: "a64636fd9902c798", places: [0, 1]}
     category: disproportionate-cost
@@ -7323,8 +7323,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [761, 770]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [809, 817]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [764, 773]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [812, 820]}
     keys:
       - {key: "0c15349f32eafee0", places: [0, 1]}
     category: disproportionate-cost
@@ -7332,8 +7332,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [813, 822]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1193, 1199]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [816, 825]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1196, 1202]}
     keys:
       - {key: "2ebaf9633a9ea40a", places: [0, 1]}
     category: coincidental
@@ -7341,8 +7341,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [952, 956]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [969, 973]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [955, 959]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [972, 976]}
     keys:
       - {key: "a96f3283ca79eb9b", places: [0, 1]}
     category: coincidental
@@ -7350,8 +7350,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1092, 1099]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1094, 1101]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1095, 1102]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1097, 1104]}
     keys:
       - {key: "3ac6c5a2f536ff73", places: [0, 1]}
     category: coincidental
@@ -7359,8 +7359,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1108, 1114]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1121, 1127]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1111, 1117]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1124, 1130]}
     keys:
       - {key: "7757892968d45c69", places: [0, 1]}
     category: disproportionate-cost
@@ -7368,7 +7368,7 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1267, 1272]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1270, 1275]}
       - {file: host/test/test_allocation_solver.cpp, lines: [68, 73]}
     keys:
       - {key: "c1c753cc289f1021", places: [0, 1]}
@@ -7984,8 +7984,8 @@ groups:
   - kind: renamed
     tokens: 83
     places:
-      - {file: host/test/config_apply_probe.cpp, lines: [285, 289]}
-      - {file: host/test/config_apply_probe.cpp, lines: [295, 300]}
+      - {file: host/test/config_apply_probe.cpp, lines: [332, 336]}
+      - {file: host/test/config_apply_probe.cpp, lines: [342, 347]}
     keys:
       - {key: "57933fc10a60994c", places: [0, 1]}
     category: existing
@@ -8736,8 +8736,8 @@ groups:
   - kind: renamed
     tokens: 159
     places:
-      - {file: host/test/test_config.cpp, lines: [21, 36]}
-      - {file: host/test/test_config_yaml.cpp, lines: [45, 60]}
+      - {file: host/test/test_config.cpp, lines: [22, 37]}
+      - {file: host/test/test_config_yaml.cpp, lines: [46, 61]}
     keys:
       - {key: "ebb0fed03dfb389b", places: [0, 1]}
     category: existing
@@ -8745,8 +8745,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/test_config.cpp, lines: [254, 258]}
-      - {file: host/test/test_config.cpp, lines: [370, 374]}
+      - {file: host/test/test_config.cpp, lines: [255, 259]}
+      - {file: host/test/test_config.cpp, lines: [371, 375]}
     keys:
       - {key: "23a7a1138c06ca80", places: [0, 1]}
     category: existing
@@ -8754,8 +8754,8 @@ groups:
   - kind: exact
     tokens: 70
     places:
-      - {file: host/test/test_config.cpp, lines: [282, 288]}
-      - {file: host/test/test_config.cpp, lines: [326, 332]}
+      - {file: host/test/test_config.cpp, lines: [283, 289]}
+      - {file: host/test/test_config.cpp, lines: [327, 333]}
     keys:
       - {key: "99b9580a85644dd8", places: [0, 1]}
     category: existing
@@ -8763,8 +8763,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/test/test_config.cpp, lines: [301, 309]}
-      - {file: host/test/test_config.cpp, lines: [394, 403]}
+      - {file: host/test/test_config.cpp, lines: [302, 310]}
+      - {file: host/test/test_config.cpp, lines: [395, 404]}
     keys:
       - {key: "86aaeb2cf9fd3a99", places: [0, 1]}
     category: existing
@@ -8772,8 +8772,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/test/test_config.cpp, lines: [537, 541]}
-      - {file: host/test/test_config.cpp, lines: [552, 556]}
+      - {file: host/test/test_config.cpp, lines: [538, 542]}
+      - {file: host/test/test_config.cpp, lines: [553, 557]}
     keys:
       - {key: "7b8504b9cff76d67", places: [0, 1]}
     category: existing
@@ -8781,8 +8781,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/test/test_config_yaml.cpp, lines: [69, 75]}
-      - {file: host/test/test_planning.cpp, lines: [641, 647]}
+      - {file: host/test/test_config_yaml.cpp, lines: [70, 76]}
+      - {file: host/test/test_planning.cpp, lines: [685, 691]}
     keys:
       - {key: "8117c90399fcbd4c", places: [0, 1]}
     category: existing
@@ -8833,19 +8833,10 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/test/test_planning.cpp, lines: [148, 152]}
-      - {file: host/test/test_planning.cpp, lines: [234, 238]}
-    keys:
-      - {key: "44698d8abc20ff72", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 62
     places:
-      - {file: host/test/test_planning.cpp, lines: [315, 319]}
-      - {file: host/test/test_planning.cpp, lines: [690, 694]}
+      - {file: host/test/test_planning.cpp, lines: [359, 363]}
+      - {file: host/test/test_planning.cpp, lines: [768, 772]}
     keys:
       - {key: "048a3ef9b54635b6", places: [0, 1]}
     category: existing
@@ -8853,8 +8844,8 @@ groups:
   - kind: renamed
     tokens: 71
     places:
-      - {file: host/test/test_planning.cpp, lines: [388, 392]}
-      - {file: host/test/test_planning.cpp, lines: [410, 414]}
+      - {file: host/test/test_planning.cpp, lines: [432, 436]}
+      - {file: host/test/test_planning.cpp, lines: [454, 458]}
     keys:
       - {key: "7fc19c5e52f9df72", places: [0, 1]}
     category: existing
@@ -8862,9 +8853,9 @@ groups:
   - kind: exact
     tokens: 53
     places:
-      - {file: host/test/test_planning.cpp, lines: [448, 454]}
-      - {file: host/test/test_planning.cpp, lines: [502, 508]}
-      - {file: host/test/test_planning.cpp, lines: [627, 633]}
+      - {file: host/test/test_planning.cpp, lines: [492, 498]}
+      - {file: host/test/test_planning.cpp, lines: [546, 552]}
+      - {file: host/test/test_planning.cpp, lines: [671, 677]}
     keys:
       - {key: "71fb6c6693854fc0", places: [0, 1]}
       - {key: "7a594b190fff037d", places: [0, 2]}
@@ -8873,9 +8864,9 @@ groups:
   - kind: renamed
     tokens: 198
     places:
-      - {file: host/test/test_planning.cpp, lines: [448, 466]}
-      - {file: host/test/test_planning.cpp, lines: [650, 668]}
-      - {file: host/test/test_planning.cpp, lines: [704, 722]}
+      - {file: host/test/test_planning.cpp, lines: [492, 510]}
+      - {file: host/test/test_planning.cpp, lines: [728, 746]}
+      - {file: host/test/test_planning.cpp, lines: [782, 800]}
     keys:
       - {key: "33658743fdb9fb56", places: [0, 1]}
       - {key: "4bc9546aa2b75f71", places: [0, 2]}
@@ -8884,8 +8875,8 @@ groups:
   - kind: exact
     tokens: 144
     places:
-      - {file: host/test/test_planning.cpp, lines: [455, 466]}
-      - {file: host/test/test_planning.cpp, lines: [509, 520]}
+      - {file: host/test/test_planning.cpp, lines: [499, 510]}
+      - {file: host/test/test_planning.cpp, lines: [553, 564]}
     keys:
       - {key: "4bb28b90163f1f54", places: [0, 1]}
     category: existing
@@ -8893,8 +8884,8 @@ groups:
   - kind: exact
     tokens: 110
     places:
-      - {file: host/test/test_planning.cpp, lines: [476, 483]}
-      - {file: host/test/test_planning.cpp, lines: [669, 676]}
+      - {file: host/test/test_planning.cpp, lines: [520, 527]}
+      - {file: host/test/test_planning.cpp, lines: [747, 754]}
     keys:
       - {key: "cf8ed4b53981c32a", places: [0, 1]}
     category: existing
@@ -8902,8 +8893,8 @@ groups:
   - kind: renamed
     tokens: 105
     places:
-      - {file: host/test/test_planning.cpp, lines: [489, 493]}
-      - {file: host/test/test_planning.cpp, lines: [542, 546]}
+      - {file: host/test/test_planning.cpp, lines: [533, 537]}
+      - {file: host/test/test_planning.cpp, lines: [586, 590]}
     keys:
       - {key: "c7507e05c5776be7", places: [0, 1]}
     category: existing
@@ -8911,8 +8902,8 @@ groups:
   - kind: renamed
     tokens: 69
     places:
-      - {file: host/test/test_planning.cpp, lines: [491, 495]}
-      - {file: host/test/test_planning.cpp, lines: [1022, 1026]}
+      - {file: host/test/test_planning.cpp, lines: [535, 539]}
+      - {file: host/test/test_planning.cpp, lines: [1100, 1104]}
     keys:
       - {key: "5d4a99c609073530", places: [0, 1]}
     category: existing
@@ -8920,8 +8911,8 @@ groups:
   - kind: renamed
     tokens: 74
     places:
-      - {file: host/test/test_planning.cpp, lines: [491, 496]}
-      - {file: host/test/test_planning.cpp, lines: [958, 964]}
+      - {file: host/test/test_planning.cpp, lines: [535, 540]}
+      - {file: host/test/test_planning.cpp, lines: [1036, 1042]}
     keys:
       - {key: "5488348e8e49dda5", places: [0, 1]}
     category: existing
@@ -8929,8 +8920,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: host/test/test_planning.cpp, lines: [496, 500]}
-      - {file: host/test/test_planning.cpp, lines: [549, 553]}
+      - {file: host/test/test_planning.cpp, lines: [540, 544]}
+      - {file: host/test/test_planning.cpp, lines: [593, 597]}
     keys:
       - {key: "b6fbf91766466055", places: [0, 1]}
     category: existing
@@ -8938,8 +8929,8 @@ groups:
   - kind: renamed
     tokens: 94
     places:
-      - {file: host/test/test_planning.cpp, lines: [577, 581]}
-      - {file: host/test/test_planning.cpp, lines: [688, 692]}
+      - {file: host/test/test_planning.cpp, lines: [621, 625]}
+      - {file: host/test/test_planning.cpp, lines: [766, 770]}
     keys:
       - {key: "d939392b9b71c9a4", places: [0, 1]}
     category: existing
@@ -8947,8 +8938,8 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: host/test/test_planning.cpp, lines: [665, 670]}
-      - {file: host/test/test_planning.cpp, lines: [760, 765]}
+      - {file: host/test/test_planning.cpp, lines: [743, 748]}
+      - {file: host/test/test_planning.cpp, lines: [838, 843]}
     keys:
       - {key: "51726c0f8e407ab9", places: [0, 1]}
     category: existing
@@ -8956,8 +8947,8 @@ groups:
   - kind: exact
     tokens: 68
     places:
-      - {file: host/test/test_planning.cpp, lines: [773, 778]}
-      - {file: host/test/test_planning.cpp, lines: [826, 831]}
+      - {file: host/test/test_planning.cpp, lines: [851, 856]}
+      - {file: host/test/test_planning.cpp, lines: [904, 909]}
     keys:
       - {key: "4fb03ff3d10ba8ba", places: [0, 1]}
     category: existing
@@ -8965,8 +8956,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/test/test_planning.cpp, lines: [864, 870]}
-      - {file: host/test/test_planning.cpp, lines: [876, 881]}
+      - {file: host/test/test_planning.cpp, lines: [942, 948]}
+      - {file: host/test/test_planning.cpp, lines: [954, 959]}
     keys:
       - {key: "28abe1ca0f5f7079", places: [0, 1]}
     category: existing
@@ -8974,8 +8965,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/test/test_planning.cpp, lines: [1037, 1041]}
-      - {file: host/test/test_planning.cpp, lines: [1050, 1054]}
+      - {file: host/test/test_planning.cpp, lines: [1115, 1119]}
+      - {file: host/test/test_planning.cpp, lines: [1128, 1132]}
     keys:
       - {key: "e960765f0159b85f", places: [0, 1]}
     category: existing
@@ -10033,7 +10024,7 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [294, 302]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [306, 314]}
       - {file: tools/validation/checks.py, lines: [36, 45]}
     keys:
       - {key: "683e9d268c8ccc02", places: [0, 1]}
@@ -10042,8 +10033,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [570, 574]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [596, 600]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [582, 586]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [608, 612]}
     keys:
       - {key: "9bd6af1e28497d55", places: [0, 1]}
     category: existing

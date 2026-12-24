@@ -192,6 +192,9 @@ drivelink-cli config plan changes.yaml --board esp32s3_devkit --patch --baseline
   warning before relying on the plan.
 - **Baseline.** Use a full `--baseline FILE` to preserve prior assignments
   offline. Offline patches require one.
+- **Reassign.** An `auto` field keeps its value from the baseline or the pending
+  layout when it can. `--reassign` drops that preference and may move pins that
+  are already wired. Fields without `auto` stay fixed.
 - **Patches.** `--patch` writes a patch for `config apply --patch`. Add
   `--expand` to write the full merged file for ordinary apply.
 - **Catalogue.** `--planning-data FILE` selects a custom version 2 planning
