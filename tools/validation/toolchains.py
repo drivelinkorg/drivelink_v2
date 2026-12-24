@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 from . import config, workspace
 
@@ -54,12 +55,32 @@ def need_guide_chromium():
         raise config.Unavailable(f"the guide's Chromium (Playwright) is missing; run: {guide_chromium_fix()}")
 
 
+def docker_running():
+    return subprocess.run(['docker', 'info', '--format', '{{.ServerVersion}}'],
+                          capture_output=True, text=True, errors='replace').returncode == 0
+
+
+def start_docker(wait=30):
+    """Start the daemon of a cloud session, which has Docker but runs no services. It
+    outlives this command; its log is /tmp/dockerd.log."""
+    with open('/tmp/dockerd.log', 'ab') as log:
+        subprocess.Popen(['dockerd'], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if docker_running():
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def need_docker():
     need('docker')
-    alive = subprocess.run(['docker', 'info', '--format', '{{.ServerVersion}}'],
-                           capture_output=True, text=True, errors='replace')
-    if alive.returncode != 0:
+    if docker_running():
+        return
+    if not (config.CLOUD and shutil.which('dockerd')):
         raise config.Unavailable('Docker is not running: start Docker Desktop or the Docker daemon')
+    if not start_docker():
+        raise config.Unavailable('dockerd did not start in this cloud session: see /tmp/dockerd.log')
 
 
 def parse_env(text, marker):

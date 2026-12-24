@@ -101,7 +101,7 @@ def check_ccache_status(check_name, steps):
     """Return 'on', 'off', or None for a check's executed steps."""
     if check_name not in CCACHE_CHECKS or not steps:
         return None
-    if check_name in DOCKER_CCACHE_CHECKS:
+    if check_name in DOCKER_CCACHE_CHECKS or steps[0].argv[0] == 'docker':
         return 'off' if os.environ.get('CCACHE_DISABLE') == '1' else 'on'
     if check_name in IDF_CCACHE_CHECKS:
         env = steps[0].env or os.environ

@@ -21,10 +21,12 @@ F411_LINK_IMAGES = ('spi', 'i2c', 'i2c_100khz')
 F411_I2C_BUILD_DIRS = {'i2c': 'build/i2c', 'i2c_100khz': 'build/i2c-100khz'}
 # The hang image with the I2C bootloader, for updates of a hung app over I2C (aux_controller 10b1).
 F411_I2C_HANG_BUILD_DIR = 'build/startup-hang-i2c'
-OUT = ROOT / 'build' / 'validate'  # ignored by .gitignore (build/)
+OUT_VARIABLE = 'DRIVELINK_VALIDATE_OUT'  # set for a run inside another one (containers.py)
+OUT = ROOT / (os.environ.get(OUT_VARIABLE) or 'build/validate')  # ignored by .gitignore (build/)
 WINDOWS = os.name == 'nt'
 CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))
 GROUPS = bool(os.environ.get('GITHUB_ACTIONS'))
+CLOUD = os.environ.get('CLAUDE_CODE_REMOTE') == 'true'  # a Claude cloud session (docs/cloud.md)
 
 SHARED_PASSES_DIR = 'drivelink-validate'
 SHARED_PASSES_FILE = 'passes.json'
