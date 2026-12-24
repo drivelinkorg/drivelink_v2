@@ -24,10 +24,10 @@ The tables list every type DriveLink defines. A board offers only some of them, 
 | `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | Yes | Yes | Yes |
 | `bus.sim` | No | No | Yes |
 
-The virtual device offers the same types whatever board its `--board` option names. The two ESP32-S3 aux board variants (aux on SPI, aux on I²C) run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
+The virtual device offers the same types whatever board its `--board` option names. The aux boards run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
 
 <Incomplete>
-**Works today:** both the ESP32-S3 DevKitC-1 and the WeAct MiniSTM32H723 offer all hardware, bus, `link.aux` and aux module types, and drive an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/) and [STM32H723](/drivelink_v2/reference/h723/).
+**Works today:** both the ESP32-S3 DevKitC-1 and the WeAct MiniSTM32H723 offer all hardware, bus, `link.aux` and aux module types, and drive an ESP32-S3 or WeAct Black Pill aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/) and [STM32H723](/drivelink_v2/reference/h723/).
 
 **Not yet:** downloadable firmware for aux controllers and the WeAct MiniSTM32H723 (both build from source today), and powered-motor sign-off on aux controller outputs.
 </Incomplete>

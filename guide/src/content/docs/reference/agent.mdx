@@ -13,12 +13,12 @@ The packaged agent reads `/etc/drivelink/agent.json` at startup. Edit it while t
 | --- | --- | --- |
 | `bind` | `127.0.0.1` | Address the agent listens on, as a numeric IPv4 or IPv6 address. Use the Pi’s LAN address to share it with your PC. |
 | `port` | `47620`, range 0–65535 | TCP port clients use to connect. `0` picks a free port each start, which is only useful for tests. |
-| `token_file` | `token` | Path to the token. A relative path is taken from the configuration file’s directory. The agent reads the first line. Use either `token_file` or `token`, not both. |
+| `token_file` | `token` | Path to the token. A relative path is taken from the configuration file’s directory. The agent reads the first line. Use either `token_file` or `token`, not both. The file is not read when `--token` or `--token-file` replaces it. |
 | `token` | 8–128 printable ASCII bytes, no spaces | Inline alternative to `token_file`. Keep the token private. |
 | `devices` | Empty list, up to 8 devices | Each entry names an `alias`, `endpoint`, and optional `baud`, and nothing else. The list has to fit the agent’s 1,024-byte device reply. With no devices, the agent only answers device lists. |
 | `devices[].alias` | 1–32 characters | Start with a lowercase letter, then use lowercase letters, digits, underscores, or hyphens. An even-length hexadecimal string of 2–32 characters is reserved for a device ID. |
 | `devices[].endpoint` | `serial:///dev/ttyAMA0` for the reference Pi | Path to the protocol port, such as `serial:///dev/drivelink/<serial>` for a USB board. A virtual device can use `tcp://IP:PORT`, where `IP` is a numeric IPv4 address and `PORT` is 1–65535. |
-| `devices[].baud` | `"auto"` (or `9600`–`4000000`) | Serial link speed. `"auto"` detects the board’s rate, remembers it across reconnects, and confirms serial link trials when the same device ID reconnects. Leave it out for a `tcp://` endpoint. |
+| `devices[].baud` | `"auto"` (or `9600`–`4000000`) | Serial link speed. `"auto"` detects the board’s rate, remembers it across reconnects, and keeps it. With `"auto"` or a fixed rate, the agent confirms a serial link trial when a device it has already had online reconnects. Leave it out for a `tcp://` endpoint. |
 | `name` | Host name | Name shown in discovery. Use 1–63 bytes of UTF-8 with no period. |
 | `advertise` | `true` | Advertise non-loopback addresses using multicast DNS (mDNS), a local discovery protocol. |
 | `hello_timeout_ms` | `5000`, range 100–60000 | Time allowed for a client’s first request. |
@@ -26,7 +26,7 @@ The packaged agent reads `/etc/drivelink/agent.json` at startup. Edit it while t
 | `request_timeout_ms` | `3000`, range 100–60000 | Time allowed for a device request. |
 | `history_size` | `256`, range 16–4096 | Number of recent entries retained per device. |
 
-A client picks a device by its alias or by its device ID. A device ID is 2–32 lowercase hexadecimal digits, the ID the board reports about itself. `drivelink-cli agent-devices` prints each device’s ID once the agent has read it.
+A client picks a device by its alias or by its device ID. A device ID is 2–32 lowercase hexadecimal digits, the ID the board reports about itself. `drivelink-cli agent-devices` prints each device’s ID once the agent has read it. If two online ports report the same ID, use the alias: the agent refuses the ID as `DuplicateRef`.
 
 ## Command-line flags
 
@@ -61,4 +61,4 @@ You can also write a value as `--flag=value`.
 
 The ESP32-S3’s native USB port is for JTAG and flashing. The DriveLink protocol on an ESP32-S3 runs on its UART, which a dev board brings out through its CH343 adapter.
 
-Stopping or restarting the service disarms each online device. See [upgrade or remove the agent](/drivelink_v2/pi/maintenance/) for how package updates affect the service.
+Stopping or restarting the service disarms every online device at once. The agent exits when they have answered, or after 10 seconds, and logs any device that did not confirm. See [upgrade or remove the agent](/drivelink_v2/pi/maintenance/) for how package updates affect the service.

@@ -149,6 +149,20 @@
       "lightUrl": "/drivelink_v2/images/screenshots/layout-calibration-applied-light.png",
       "darkUrl": "/drivelink_v2/images/screenshots/layout-calibration-applied-dark.png"
     },
+    "aux-controllers": {
+      "alt": "The Aux page lists two aux controllers and shows the settings, board, channels and live status of the selected one.",
+      "caption": "Two simulated aux controllers on one bus.",
+      "available": false,
+      "lightUrl": "/drivelink_v2/images/screenshots/aux-controllers-light.png",
+      "darkUrl": "/drivelink_v2/images/screenshots/aux-controllers-dark.png"
+    },
+    "aux-update-writing": {
+      "alt": "The aux update dialog shows the write step in progress for the selected aux.",
+      "caption": "Writing new firmware to a simulated aux. ARM is refused until the update ends.",
+      "available": false,
+      "lightUrl": "/drivelink_v2/images/screenshots/aux-update-writing-light.png",
+      "darkUrl": "/drivelink_v2/images/screenshots/aux-update-writing-dark.png"
+    },
     "update-confirmed": {
       "alt": "The firmware update dialog shows Confirmed after reconnecting.",
       "caption": "The example virtual device has booted and confirmed its new image.",

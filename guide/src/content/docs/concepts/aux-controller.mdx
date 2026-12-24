@@ -5,20 +5,20 @@ description: Add motors, encoders and servos through a second microcontroller th
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 import Incomplete from '../../../components/Incomplete.astro';
+import GuiScreenshot from '../../../components/GuiScreenshot.astro';
 
 Read this when your main board runs out of pins or peripherals and you want to add a second board for more motors, encoders or servos.
 
 An **aux controller** ("aux") is a second microcontroller that the main board drives over an SPI or I²C bus. The main board stays in charge. It runs your layout, talks to your computer and decides when to arm. Every loop tick it sends the aux the motor and servo commands and reads back encoder counts. Your computer never talks to the aux directly. In the app and the CLI the aux shows up as ordinary instances on the main board.
 
 <Incomplete>
-**Works today:** an ESP32-S3 devkit as the aux, on SPI or I²C, driven by either an ESP32-S3 or WeAct MiniSTM32H723 main board, with motor, encoder, servo and closed-loop channels. It passes the bench tests with the motor supply off and nothing connected to its outputs. You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
+**Works today:** an ESP32-S3 devkit or a WeAct Black Pill (STM32F411) as the aux, on SPI or I²C, driven by either an ESP32-S3 or WeAct MiniSTM32H723 main board, with motor, encoder, servo and closed-loop channels. The bench tests ran with the motor supply off and nothing connected to the outputs. The main board can update a Black Pill aux ([Update the aux firmware](#update-the-aux-firmware)). You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
 
 **Not yet:**
 - Aux firmware in the downloads. You build it from source (see [Get the aux firmware](#get-the-aux-firmware)).
 - Tests with a powered motor. Driving a real, powered motor through an aux, open or closed loop, has not been signed off yet. Treat every aux output as untested under load.
-- Other aux boards. The ESP32-S3 is the only aux today. An STM32F411 aux is planned.
-- Updating the aux through the main board. Flash it over its own USB port.
-- A live aux identity check in **Layout** or `config plan`. Connected planning doesn't read the aux's live identity, so it warns that a declared aux board is unverified (see [Pins, units, and planning](/drivelink_v2/concepts/pins/#aux-boards-in-layout)).
+- Updating an ESP32-S3 aux through the main board. Flash it over its own USB port.
+- A live aux identity check in **Auto-assign…** or `config plan`. The **Aux** page shows the board the aux reports, but planning trusts the board you choose and warns that it is unverified (see [Pins, units, and planning](/drivelink_v2/concepts/pins/#aux-boards-in-layout)).
 </Incomplete>
 
 ## The pieces
@@ -52,6 +52,8 @@ Aux pins and units use the aux's own numbering, not the main board's. Pin `1` me
 
 ## Wire the aux
 
+The table is for an ESP32-S3 aux. For a Black Pill, see [Wire a Black Pill aux](#wire-a-black-pill-aux).
+
 The aux firmware has three builds: SPI (default), 400 kHz I²C, and 100 kHz I²C (`sdkconfig.i2c_100khz`). Each bus uses fixed link pins on the aux. The pin tables are in [the SPI aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) and [the I²C aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md). The main-board pins below are the ones tested on an ESP32-S3 main board; on a WeAct MiniSTM32H723, pick free pins that reach `SPI1`–`SPI4` or `I2C1`–`I2C5` (for example SPI2 on PB12–PB15 or I2C1 on PB9/PB8 with external pull-ups). With both boards unpowered, join each bus wire to the matching GPIO on the aux, plus GND.
 
 | | SPI build (default) | I²C builds (400 kHz or 100 kHz) |
@@ -61,7 +63,19 @@ The aux firmware has three builds: SPI (default), 400 kHz I²C, and 100 kHz I²C
 | Aux `node_id` | `0` (wired to `cs0`) | `0x28` (enter `40`). Tie aux GPIO 15 high to add 1 and GPIO 16 high to add 2, read at boot: `0x28` to `0x2B` |
 | Driver enable | Aux GPIO 14, high enables. Fit a pull-down on it | Aux GPIO 14, the same |
 
-On the aux, these 18 pins can carry channels: 0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41, 42, 45, 46 and 47. Pins 0, 3, 45 and 46 are boot straps and are refused as outputs. On the main board, GPIO 4, 5 and 10 to 13 are also motor and encoder pins in the [reference wiring](/drivelink_v2/pc/wire/), so give each pin only one job. Leave `nrst` and `boot0` unset unless you wire the aux's reset or boot pin.
+On the ESP32-S3 aux, these 18 pins can carry channels: 0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41, 42, 45, 46 and 47. Pins 0, 3, 45 and 46 are boot straps and are refused as outputs. On the main board, GPIO 4, 5 and 10 to 13 are also motor and encoder pins in the [reference wiring](/drivelink_v2/pc/wire/), so give each pin only one job. Leave `nrst` and `boot0` unset unless you wire the aux's reset or boot pin.
+
+### Wire a Black Pill aux
+
+The WeAct Black Pill (STM32F411CEU6, 25 MHz crystal) has the same three firmware builds. With both boards unpowered, join each bus wire to the matching pin on the aux, plus GND.
+
+| | SPI build (default) | I²C builds (400 kHz or 100 kHz) |
+| --- | --- | --- |
+| Link pins on the aux | PB12 CS, PB13 SCLK, PB14 MISO, PB15 MOSI | PB3 SDA, PB10 SCL. Fit pull-up resistors to 3V3 on both lines |
+| Aux `node_id` | `0` (wired to `cs0`) | `0x30` (enter `48`). Tie PB0 to 3V3 to add 1 and PB1 to add 2, read at boot: `0x30` to `0x33` |
+| Driver enable | PA10, high enables. Fit a pull-down on it | PA10, the same |
+
+The channel pins are in [the SPI board table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_spi.md) and [the I²C board table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_i2c.md). To let the main board recover an aux that stops answering, wire the aux's reset pin to a free main-board pin and set `nrst` to it.
 
 ## Set it up in the app
 
@@ -73,13 +87,26 @@ You need the app connected to a disarmed main board, the aux flashed and wired, 
 
 2. Add a `link.aux` on the same loop. In **Wiring**, choose the bus. In **Params**, set `node_id`. Leave `timeout_ms` at `0`.
 
-3. Add the aux channels on the same loop, for example `actuator.aux_pwm_dir` and `feedback.aux_quadrature`, or one `controller.aux_cascade_pid`. In **Wiring**, choose the `link.aux` node. In **Params**, choose the aux board from **Choose board** above the parameter list so **Layout** can offer board-filtered pin and unit pickers and **Auto-assign…** (see [Aux boards in Layout](/drivelink_v2/concepts/pins/#aux-boards-in-layout)), or type each aux pin and unit as a plain number (`255` means unset). Set a low `duty_limit` for a first run.
+3. Add the aux channels on the same loop, for example `actuator.aux_pwm_dir` and `feedback.aux_quadrature`, or one `controller.aux_cascade_pid`. In **Wiring**, choose the `link.aux` node. Select **Choose board…** above the parameter list. It opens the **Aux** page, where you pick the aux board so **Layout** can offer board-filtered pin and unit pickers and **Auto-assign…** (see [Aux boards in Layout](/drivelink_v2/concepts/pins/#aux-boards-in-layout)). Or type each aux pin and unit as a plain number (`255` means unset). Set a low `duty_limit` for a first run.
 
-4. Use **Review**, then **Save and reboot**. After the app reconnects, select the `link.aux` instance. Its `state` signal should read `cyclic`, and **Faults** should show no `link_aux.LinkDown`.
+4. Use **Review**, then **Save and reboot**. After the app reconnects, open **Aux** on the left. **Status · live** should read **Running**, and **Faults** should show no `link_aux.LinkDown`.
 
 </Steps>
 
 To try this without hardware, use `bus.sim` in vdev in place of the real bus. See [Aux controllers in vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev).
+
+## The Aux page
+
+**Aux** appears on the left once the layout has a `link.aux` node.
+
+<GuiScreenshot scenario="aux-controllers" />
+
+| Card | Use it to |
+| --- | --- |
+| **Settings** | Change the node's `node_id`, `nrst` and `timeout_ms`, as in **Layout**. |
+| **Board** | Choose which board the aux is. **Use reported board** picks the one the aux reports. The choice stays in this window and ends with a reboot or a disconnect. |
+| **Channels** | See the motors, encoders and servos on this aux, and open each one in **Layout**. |
+| **Status · live** | Check the link state, the aux's version, build and board, lost cycles and resets. |
 
 ## Signals worth watching
 
@@ -87,13 +114,14 @@ The `link.aux` instance shows how the link is doing:
 
 | Signal | What to look for |
 | --- | --- |
-| `state` | `cyclic` when the link runs. `down`, `hello` or `configuring` while it comes up. |
-| `link_version` | `3`, the aux link version. `0` before the aux answers. |
+| `state` | `cyclic` when the link runs. `down`, `hello` or `configuring` while it comes up. `held_in_reset` or `updating` during a firmware update. |
+| `program` | `app` for the normal firmware, `bootloader` while the aux waits for an update. |
+| `link_version` | `4`, the aux link version. `0` before the aux answers. |
 | `fw_version` | The aux firmware version as one number, major × 65536 + minor × 256 + patch. It must match the main board's. |
 | `good_cycles`, `lost_cycles` | Good and lost exchanges since boot. Lost ones should stay rare. |
 | `reply_age_us`, `effective_timeout_ms` | Time since the last good reply, and the watchdog timeout in use. |
 | `reset_count`, `last_refusal` | How often the aux restarted, and why it last refused a request. |
-| `mcu`, `transport`, `board_id` | What the aux reports about itself. |
+| `mcu`, `transport`, `board_id`, `build_id` | What the aux reports about itself. |
 
 Error counters such as `ReplyCrcError` and `BusError` appear in [Diagnostics](/drivelink_v2/reference/diagnostics/).
 
@@ -102,7 +130,7 @@ Error counters such as `ReplyCrcError` and `BusError` appear in [Diagnostics](/d
 The main board and the aux each guard the motors (see [Link loss](/drivelink_v2/concepts/safety/#link-loss)):
 
 - If the link drops while armed, `link_aux.LinkLost` disarms the board and latches a fault. Acknowledge it once the board has disarmed.
-- While the link is not running, `link_aux.LinkDown` blocks **ARM**. So do `VersionMismatch` and `TimeoutTooShort`. See [Troubleshooting](/drivelink_v2/troubleshooting/) for each.
+- While the link is not running, `link_aux.LinkDown` blocks **ARM**. So do `VersionMismatch`, `TimeoutTooShort` and `AuxInBootloader`. See [Troubleshooting](/drivelink_v2/troubleshooting/) for each.
 - The aux has its own watchdog. If the main board's commands stop for `effective_timeout_ms`, the aux forces its motors off and sends each servo to its fallback: no pulses, or `park_position` with `disarm_mode` set to `hold_park`. The motors stay off until the main board arms again.
 
 <Aside type="danger" title="Safety">
@@ -113,4 +141,42 @@ From here, a first run works as in [First spin](/drivelink_v2/pc/first-spin/), u
 
 ## Get the aux firmware
 
-Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) and the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md). The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.
+Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md), the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md) and the [STM32F411 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/stm32f411/README.md). Flash a Black Pill the first time over its own USB port, in the chip's DFU mode. The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.
+
+## Update the aux firmware
+
+The main board can install new firmware on a Black Pill aux over the same bus. The main board keeps running and does not reboot.
+
+<Incomplete>
+**Works today:** updating a WeAct Black Pill aux from the app or the CLI, with an image you build from source.
+
+**Not yet:** aux images in the downloads, and updating an ESP32-S3 aux this way. It has no DriveLink bootloader, so the update ends as unsupported.
+</Incomplete>
+
+<Aside type="caution" title="Warning">
+  The aux holds one firmware image. Once the update erases the old one, the aux runs nothing until an update completes, and **ARM** is refused meanwhile. Disarm the board and switch the motor supply off first.
+</Aside>
+
+<Steps>
+
+1. Build the aux image, `drivelink_f411_app.bin`, from the same version as the main board's firmware. Use the build for this node's bus and clock: SPI, 400 kHz I²C or 100 kHz I²C.
+
+2. In the app, open **Aux**, select the aux and choose **Update firmware…**. Pick the image. The dialog shows its version, the board it is built for and its SHA-256.
+
+3. Start the update and leave the app connected. The dialog reaches the bootloader, erases the old firmware, writes the new one, checks it and starts it.
+
+4. When it finishes, check that **Status · live** reads **Running** and shows the new version.
+
+</Steps>
+
+<GuiScreenshot scenario="aux-update-writing" />
+
+From a terminal, name the aux by its label:
+
+```sh
+drivelink-cli --endpoint serial://COM3 aux-update left_aux drivelink_f411_app.bin
+```
+
+If the update stops part-way, the aux waits in its bootloader, `link_aux.AuxInBootloader` blocks **ARM**, and the **Aux** page shows the unfinished update. Choose **Continue…** with the same image to go on where it stopped, or run the same CLI command again. **Abort** ends the update. An aux whose old firmware is already erased then stays in its bootloader until you install an image.
+
+An image of another version is refused, because `VersionMismatch` would block **ARM**. Update the main board to the same version instead. To install it anyway, tick **Install although the versions differ (ARM stays blocked)** or add `--allow-version-mismatch`.

@@ -52,7 +52,7 @@ All global options must appear **before** the command name (except `--timeout-ms
 | `--help` | — | Print usage and command list without opening any port. |
 
 <Aside type="note" title="Writes are never retried">
-  `drivelink-cli` reads `info` and checks for core protocol v14 before any mutation, and never retries a write command automatically. A board with other firmware fails with `incompatible core protocol; expected v14` and exit code `6`; update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
+  `drivelink-cli` reads `info` and checks for core protocol v15 before any mutation, and never retries a write command automatically. A board with other firmware fails with `incompatible core protocol; expected v15` and exit code `6`; update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
 </Aside>
 
 ## Reference syntax (`REF`)
@@ -101,7 +101,7 @@ See [Configure from a file](/drivelink_v2/pc/config/) for the workflow and edito
 
 `config plan` fills in pins, units and timers marked `auto` ([Pins, units, and planning](/drivelink_v2/concepts/pins/) has a worked example):
 
-- Offline, name the main board with `--board` or `planning.board`: `esp32s3_devkit` or `weact_mini_stm32h723`. Name each aux node's board with `--aux-board LABEL=BOARD` or `planning.aux_boards`: `esp32s3_aux_devkit_spi` or `esp32s3_aux_devkit_i2c`. Offline, the flags win over the file. Connected, a board you name must match the connected one.
+- Offline, name the main board with `--board` or `planning.board`: `esp32s3_devkit` or `weact_mini_stm32h723`. Name each aux node's board with `--aux-board LABEL=BOARD` or `planning.aux_boards`, using an aux id from [Boards](/drivelink_v2/reference/boards/#boards). Offline, the flags win over the file. Connected, a board you name must match the connected one.
 - Offline, `--patch` needs `--baseline FILE`, a full earlier file whose assignments to keep. `--baseline` and `--uart-link-pins` work only offline, and `--uart-link-pins` only on a UART-linked board. `--expand` needs `--patch` and writes the full merged file instead of a patch.
 - `--output` must differ from the input, baseline and catalogue files. Without `--planning-data`, the CLI uses the `planning.json` installed beside it.
 - The report gives a status (`optimal`, `feasible`, `infeasible` or `exhausted`), diagnostics and the resolved fields; with `--json` they are `data.status`, `data.diagnostics` and `data.assignments`. Connected planning cannot read an aux board's identity yet: it warns `auxiliary board declaration has no matching live identity`, so check the aux hardware yourself before relying on the plan.
@@ -179,6 +179,16 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | `ota-upload` | `IMAGE [--upload-only \| --no-confirm] [--window 1..4]` | Upload an application `.bin` image, verify SHA-256, reboot, reconnect, and confirm (unless `--upload-only` or `--no-confirm` is passed). When the file's image name differs from the device's (for example `esp32s3-r2-xip` on an `esp32s3-r8-xip` board), prints a warning to stderr, adds `image_warning` to the JSON result, and still uploads so an incompatible image fails at boot and rolls back. |
 | `ota-begin` / `ota-write` / `ota-finish` | `SIZE SHA256_HEX` / `OFFSET CHUNK_HEX` / — | Low-level OTA protocol operations. |
 
+### Aux controller updates
+
+These update an [aux controller](/drivelink_v2/concepts/aux-controller/#update-the-aux-firmware) through its main board. Disarm first. The main board doesn't reboot.
+
+| Command | Arguments | Purpose |
+| --- | --- | --- |
+| `aux-update` | `NODE IMAGE [--allow-version-mismatch]` | Install the aux application `IMAGE` (`.bin`) on `NODE`, the `link.aux` instance’s label or `TYPE:INSTANCE`. An image of another version than the main board’s exits `2` unless you allow it. `Ctrl+C` or an error aborts the update. Run the same command again to go on where it stopped. |
+| `aux-update-status` | — | Show the current or last update: `state`, `error` with a `problem` in words, and the byte counts. |
+| `aux-update-abort` | — | End an update that another client left behind. |
+
 ### Agent operations
 
 | Command | Arguments | Purpose |
@@ -198,6 +208,7 @@ With `--json`, stdout contains only JSON envelopes:
 - **Success:** `{"ok":true,"data":...}`
 - **Failure:** `{"ok":false,"error":"...","exit_code":5,"result":...,"detail":...}`
 - **Streaming commands (`status`, `events`, `sub-stream`):** one JSON envelope per line (NDJSON).
+- **Diagnostics:** if the board reports diagnostic records while a command runs, the envelope adds them as `"diag"`, up to 32, in the `events` format. After a refusal or a timeout the CLI waits another 250 ms for them. A failed `save` thus shows the flash error behind it. Without `--json` they appear on stderr as `diag:` lines.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -207,7 +218,7 @@ With `--json`, stdout contains only JSON envelopes:
 | `3` | Connection error (serial port unavailable, TCP refused, disconnect) |
 | `4` | Timeout waiting for a response or event |
 | `5` | Device or agent rejection (wire `result` / `detail` included) |
-| `6` | Malformed or incompatible wire protocol |
+| `6` | Malformed or incompatible wire protocol, or a cancelled operation |
 
 ## Examples
 
