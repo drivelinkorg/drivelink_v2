@@ -19,5 +19,4 @@ qt_add_resources(drivelink_gui_modules drivelink_modules
     imu.i2c/GuidanceCard.qml
     imu.i2c/FileCard.qml
     imu.i2c/OperationCard.qml
-    imu.i2c/ApplyDialog.qml
-    imu.mock/Panel.qml)
+    imu.i2c/ApplyDialog.qml)

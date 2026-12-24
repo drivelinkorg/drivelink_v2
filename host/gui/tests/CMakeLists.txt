@@ -49,7 +49,7 @@ if(MINGW)
 endif()
 
 # Custom panels (H2f): the generic panel surface and the IMU calibration
-# panel in the shell on vdev's imu.mock; benchCalibration for a device.
+# panel in the shell on vdev's simulated BNO055; benchCalibration for a device.
 qt_add_executable(gui_panel_tests test_panels.cpp test_support.hpp)
 set_target_properties(gui_panel_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_panel_tests PRIVATE drivelink_gui_test_paths)

@@ -31,7 +31,6 @@ using namespace drivelink::gui;
 namespace {
 using namespace drivelink::gui::test;
 
-constexpr uint16_t kImuI2c=48,kBusI2c=0x41;
 
 // A version-1 calibration file (buildFile's shape).
 QJsonObject calibrationFile(const QString &type,const QString &deviceId,const QString &instance,int sicScale=16384) {
@@ -141,8 +140,6 @@ private slots:
     // The custom panels are compiled in under the device's type names.
     void panelsInResources() {
         QVERIFY(QFile::exists(":/qt/qml/DriveLink/Modules/imu.i2c/Panel.qml"));
-        QVERIFY(QFile::exists(":/qt/qml/DriveLink/Modules/imu.mock/Panel.qml"));
-
     }
 
     // The calibration panel's pure logic (imu.i2c/calibration.hpp).
@@ -190,7 +187,7 @@ private slots:
         QCOMPARE(parseFile("[]",sampleTarget()).error(),QString("Not a DriveLink IMU calibration file"));
         QCOMPARE(refuse([](QJsonObject &o){o["version"]=2;}),QString("File version 2 is not supported (this GUI reads version 1)"));
         QCOMPARE(refuse([](QJsonObject &o){o.remove("type");}),QString("The file names no module type"));
-        QCOMPARE(refuse([](QJsonObject &o){o["type"]="imu.mock";}),QString("The file is for imu.mock; this instance is imu.i2c"));
+        QCOMPARE(refuse([](QJsonObject &o){o["type"]="imu.other";}),QString("The file is for imu.other; this instance is imu.i2c"));
         QCOMPARE(refuse([](QJsonObject &o){o["model"]="mpu6050";}),QString("The file is for model mpu6050; this instance is model bno055"));
         QCOMPARE(refuse([](QJsonObject &o){o["model"]=3;}),QString("The file is for model (not a name); this instance is model bno055"));
         QCOMPARE(refuse([](QJsonObject &o){o["model"]="";}),QString("The file is for model (not a name); this instance is model bno055"));
@@ -232,7 +229,6 @@ private slots:
         using namespace imu_calibration;
         QCOMPARE(panelContent("imu.i2c","bno055"),(PanelContent{true,{}}));
         QCOMPARE(panelContent("imu.i2c",""),(PanelContent{true,{}})); // no model row: bno055
-        QCOMPARE(panelContent("imu.mock",""),(PanelContent{true,{}}));
         const auto other=panelContent("imu.i2c","mpu6050");
         QVERIFY(!other.calibration);
         QCOMPARE(other.note,QString("Calibration for this model is not in this panel yet; use Params and Actions."));
@@ -247,8 +243,8 @@ private slots:
         QVERIFY(!panelContent("imu.i2c",runningModel(mpu)).calibration);
         QCOMPARE(q.runningModel(QVariant(mpu)),QString("mpu6050"));
         QCOMPARE(q.runningModel(QVariant()),QString()); // before the backend is set
-        QCOMPARE(runningModel(QVariantMap{{"typeName","imu.mock"},{"enumParams",QVariantMap{}}}),QString());
-        QVERIFY(panelContent("imu.mock",runningModel(QVariantMap{{"typeName","imu.mock"}})).calibration);
+        QCOMPARE(runningModel(QVariantMap{{"typeName","imu.i2c"},{"enumParams",QVariantMap{}}}),QString());
+        QVERIFY(panelContent("imu.i2c",runningModel(QVariantMap{{"typeName","imu.i2c"}})).calibration);
         // A legacy imu.bno055 file (no model) imports into imu.i2c as model bno055.
         const auto legacy=QString::fromUtf8(QJsonDocument(calibrationFile("imu.bno055","1cdbd446ff38","imu")).toJson());
         const auto parsed=parseFile(legacy,sampleTarget());
@@ -256,18 +252,18 @@ private slots:
         QCOMPARE(parsed->source.type,QString("imu.bno055"));QVERIFY(parsed->warnings.isEmpty());
         // An imu.i2c file with no model is model bno055.
         QVERIFY(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.i2c","1cdbd446ff38","imu")).toJson()),sampleTarget()));
-        // imu.mock keeps refusing imu.i2c files, legacy ones too, and imu.i2c refuses imu.mock files.
-        const Target mock{"imu.mock","1cdbd446ff38","imu"};
-        QCOMPARE(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.i2c","1cdbd446ff38","imu")).toJson()),mock).error(),
-                 QString("The file is for imu.i2c; this instance is imu.mock"));
-        QCOMPARE(parseFile(legacy,mock).error(),QString("The file is for imu.bno055; this instance is imu.mock"));
-        QCOMPARE(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.mock","1cdbd446ff38","imu")).toJson()),sampleTarget()).error(),
-                 QString("The file is for imu.mock; this instance is imu.i2c"));
-        // An export from imu.mock names its type and model bno055, and imports back.
-        auto p=sampleProvenance();p.type="imu.mock";
-        const auto fromMock=buildFile(sampleCalibration(),p,{});
-        QCOMPARE(QJsonDocument::fromJson(fromMock.toUtf8()).object()["model"].toString(),QString("bno055"));
-        QVERIFY(parseFile(fromMock,mock));
+        // Another type refuses imu.i2c files, legacy ones too, and imu.i2c refuses its files.
+        const Target foreign{"imu.other","1cdbd446ff38","imu"};
+        QCOMPARE(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.i2c","1cdbd446ff38","imu")).toJson()),foreign).error(),
+                 QString("The file is for imu.i2c; this instance is imu.other"));
+        QCOMPARE(parseFile(legacy,foreign).error(),QString("The file is for imu.bno055; this instance is imu.other"));
+        QCOMPARE(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.other","1cdbd446ff38","imu")).toJson()),sampleTarget()).error(),
+                 QString("The file is for imu.other; this instance is imu.i2c"));
+        // An export from it names its type and model bno055, and imports back.
+        auto p=sampleProvenance();p.type="imu.other";
+        const auto fromOther=buildFile(sampleCalibration(),p,{});
+        QCOMPARE(QJsonDocument::fromJson(fromOther.toUtf8()).object()["model"].toString(),QString("bno055"));
+        QVERIFY(parseFile(fromOther,foreign));
     }
 
     void calibrationSensor() {
@@ -327,15 +323,15 @@ private slots:
 
     void calibrationSequence() {
         using namespace imu_calibration;
-        const QString write="114:0:771",apply="114:0:772";
+        const QString write="48:0:771",apply="48:0:772";
         const auto view=[&](QVariantMap results,const QString &running,double count=10,SensorKind state=SensorKind::Live,
-                            qint64 now=0,bool linked=true,const QString &node="114:0") {
+                            qint64 now=0,bool linked=true,const QString &node="48:0") {
             View v;v.results=std::move(results);v.running=running;v.linked=linked;v.node_key=node;v.now=now;
             v.sensor.state=state;v.sensor.sample_count=count;return v;
         };
         const auto ok=QVariantMap{{"state","ok"}};
         const auto started=[&] {
-            return markSent(newApply("114:0",write,apply,kSampleHex,"a.imucal.json"),
+            return markSent(newApply("48:0",write,apply,kSampleHex,"a.imucal.json"),
                             sentOutcome(write,{{write,QVariantMap{{"state","running"}}}},write));
         };
         // The happy path.
@@ -384,13 +380,13 @@ private slots:
         step=advance(seq,view({{write,ok},{apply,QVariantMap{{"state","uncertain"}}}},{}));
         QCOMPARE(step.seq.phase,Phase::Uncertain);
         // Not sent: no running key, only an earlier outcome; a local refusal.
-        seq=markSent(newApply("114:0",write,apply,kSampleHex,{}),sentOutcome(write,{{write,ok}},{}));
+        seq=markSent(newApply("48:0",write,apply,kSampleHex,{}),sentOutcome(write,{{write,ok}},{}));
         QCOMPARE(seq.phase,Phase::Failed);QCOMPARE(seq.steps[0].text,QString("Not sent"));
-        seq=markSent(newApply("114:0",write,apply,kSampleHex,{}),
+        seq=markSent(newApply("48:0",write,apply,kSampleHex,{}),
                      sentOutcome(write,{{write,QVariantMap{{"state","refused"},{"text","Paused actions are blocked"}}}},{}));
         QCOMPARE(seq.steps[0].text,QString("Paused actions are blocked"));
         // Another instance selected mid-sequence: abandoned, nothing sent.
-        step=advance(started(),view({{write,ok}},{},10,SensorKind::Live,0,true,"114:1"));
+        step=advance(started(),view({{write,ok}},{},10,SensorKind::Live,0,true,"48:1"));
         QVERIFY(!step.send_apply);QCOMPARE(step.seq.phase,Phase::Abandoned);
     }
 
@@ -410,11 +406,11 @@ private slots:
         QCOMPARE(q.axes(sensor["quat"]).size(),3);QVERIFY(q.axes(QVariant::fromValue(nullptr)).isEmpty());
         QVERIFY(!q.busy(QVariant::fromValue(nullptr)));
         QVERIFY(q.busy(q.newApply("k","w","a","b","l")));
-        q.remember("dev|114:0","imported",QVariantMap{{"fileName","a"}});
-        QCOMPARE(q.recall("dev|114:0")["imported"].toMap()["fileName"].toString(),QString("a"));
-        QVERIFY(q.recall("other|114:0").isEmpty());
-        q.remember("dev|114:0","imported",QVariant::fromValue(nullptr));
-        QVERIFY(!q.recall("dev|114:0").contains("imported"));
+        q.remember("dev|48:0","imported",QVariantMap{{"fileName","a"}});
+        QCOMPARE(q.recall("dev|48:0")["imported"].toMap()["fileName"].toString(),QString("a"));
+        QVERIFY(q.recall("other|48:0").isEmpty());
+        q.remember("dev|48:0","imported",QVariant::fromValue(nullptr));
+        QVERIFY(!q.recall("dev|48:0").contains("imported"));
     }
 
     void textFiles() {
@@ -442,10 +438,7 @@ private slots:
     void calibrationPanel() {
         Fixture fixture;
         fixture.configure([&](Client &cl) {
-            const auto bus=cl.add(kBusI2c,"bus",1).instance;const auto imu=cl.add(kImuI2c,"imu",1).instance;
-            // bus.i2c unit 0, sda 8 and scl 9; imu.i2c's bus ref and model bno055 (its default address 0x28).
-            setParams(cl,{{{kBusI2c,bus,1},0},{{kBusI2c,bus,2},8},{{kBusI2c,bus,3},9},{{kImuI2c,imu,8},uint32_t(kBusI2c)<<8|bus},
-                          {{kImuI2c,imu,102},0}});
+            addImu(cl,1);
         });
         QTemporaryDir dir;PanelShell shell;
         QVERIFY(shell.open(fixture.endpoint,"48:0",dir.filePath("gui.ini")));
@@ -467,8 +460,8 @@ private slots:
 
         // Refused imports send nothing.
         const auto before=c.actionResults();
-        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"other.json",calibrationFile("imu.mock",c.deviceId(),"imu"))).toString());
-        QCOMPARE(panel->property("importError").toString(),QString("The file is for imu.mock; this instance is imu.i2c"));
+        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"other.json",calibrationFile("imu.other",c.deviceId(),"imu"))).toString());
+        QCOMPARE(panel->property("importError").toString(),QString("The file is for imu.other; this instance is imu.i2c"));
         QCOMPARE(state(panel),QString("refused"));
         auto broken=calibrationFile("imu.i2c",c.deviceId(),"imu");broken.remove("gyro");
         shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"broken.json",broken)).toString());

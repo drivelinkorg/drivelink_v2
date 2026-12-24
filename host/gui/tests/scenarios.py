@@ -28,11 +28,13 @@ SAMPLE = [
     ['add', '32', 'left_drive', '0'],            # controller.cascade_pid
     ['add', '112', 'left_pwm', '0'],             # actuator.mock
     ['add', '113', 'left_enc', '0'],             # feedback.mock
-    ['add', '114', 'imu', '1'],                  # imu.mock in sensor
+    ['add', '65', 'imu_bus', '1'],               # bus.i2c in sensor (vdev's simulated I2C)
+    ['add', '48', 'imu', '1'],                   # imu.i2c in sensor: a BNO055
     ['add', '115', 'odom', '2'],                 # fusion.mock in fusion
     ['set', '32:0:1=%d' % (112 << 8), '32:0:2=%d' % (113 << 8)],
     ['set', '113:0:1=%d' % (112 << 8)],
-    ['set', '115:0:1=%d' % ((113 << 24) | 0x0101), '115:0:2=%d' % ((114 << 24) | 0x0100)],
+    ['set', '65:0:1=0', '65:0:2=8', '65:0:3=9', '48:0:8=%d' % (65 << 8)],
+    ['set', '115:0:1=%d' % ((113 << 24) | 0x0101), '115:0:2=%d' % ((48 << 24) | 0x0100)],
     ['save'],
 ]
 # Staged after the reboot: a pending loop change, a live rate (unsaved),
@@ -41,20 +43,20 @@ STAGED = [
     ['set', '5:2:4=14'],
     ['set', '5:2:1=250'],
     ['add', '112', 'aux_pwm', '0'],
-    ['label', '114', '0', 'imu_main'],
+    ['label', '48', '0', 'imu_main'],
 ]
 LAYOUT = {
     'layout': ('layout', '32:0', False),
     'layout-loop': ('layout', '5:2', True),
     'layout-sources': ('layout', '115:0', False),
     # H2c-2: live signals, an action's outcome, a stale source.
-    'layout-signals': ('layout', '114:0', False),
+    'layout-signals': ('layout', '48:0', False),
     'layout-action': ('layout', '113:0', False),
     'layout-sources-stale': ('layout', '115:0', False),
     # H2f: the IMU's calibration panel (the custom tab): levels 0 on the
-    # mock, and 3/3/3/3 after it applied a staged calibration at boot.
-    'layout-calibration': ('layout', '114:0', False),
-    'layout-calibration-applied': ('layout', '114:0', False),
+    # simulated sensor, and 3/3/3/3 after it applied a staged calibration at boot.
+    'layout-calibration': ('layout', '48:0', False),
+    'layout-calibration-applied': ('layout', '48:0', False),
     'layout-review': ('layout-review', '5:2', True),
     'layout-add-instance': ('layout-add-instance', '5:0', False),
     'layout-add-loop': ('layout-add-loop', '5:0', False),
@@ -89,13 +91,13 @@ AUX_UPDATES = {
     'aux-unfinished': ('aux-controllers', 6000, 'held'),
 }
 
-# H2f: imu.mock applies its staged calibration params at boot (items 64..85,
+# H2f: imu.i2c applies its staged calibration params at boot (items 64..85,
 # docs/protocol/imu.md) and then reports 3/3/3/3: set before the reboot.
 CALIBRATION = ['64=1', '65=1', '66=12', '67=-7', '68=25', '69=1000', '70=-2', '71=1', '72=0',
                '73=140', '74=-60', '75=310', '76=680',
                '77=16384', '78=0', '79=0', '80=0', '81=16384', '82=0', '83=0', '84=0', '85=16384']
 CALIBRATED = {
-    'layout-calibration-applied': [['set', *['114:0:' + v for v in CALIBRATION]], ['save']],
+    'layout-calibration-applied': [['set', *['48:0:' + v for v in CALIBRATION]], ['save']],
 }
 # Scenarios that show the IMU's custom panel tab after the first live sample.
 PANELS = ('layout-calibration', 'layout-calibration-applied')
@@ -115,12 +117,12 @@ CONTROL = ','.join('32:0:%d' % item for item in
 # watchdog (as the native arming fixtures do): a 1 kHz loop can miss its
 # stall deadline under load and latch a fault.
 ARMED = [['set', '5:0:1=100', '0:0:4=1000']]
-PLOTS = '5:0:258,5:0:259,114:0:256,114:0:272,32:0:257,115:0:260'
+PLOTS = '5:0:258,5:0:259,48:0:256,48:0:272,32:0:257,115:0:260'
 COMMANDS = '32:0:512@2.5=1.5,32:0:514=0.2:latch'
 MONITOR = {
     'monitor': (ARMED, PLOTS, '', '10', COMMANDS),
     'monitor-paused': ([], PLOTS, '', '10', ''),
-    'monitor-budget': ([['set', '5:1:1=1000']], CONTROL + ',114:0:256', '0:1,1:1', '5', ''),
+    'monitor-budget': ([['set', '5:1:1=1000']], CONTROL + ',48:0:256', '0:1,1:1', '5', ''),
     'monitor-command-disarmed': ([], PLOTS, '', '10', '32:0:512,32:0:514'),
 }
 # H2e-1 Tune (G5) on the sample device: left_drive in velocity mode on its
