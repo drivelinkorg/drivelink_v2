@@ -153,6 +153,16 @@ def waits():
                 process.kill(); process.wait()
 
 
+def tcp():
+    env = steps()['test'].env
+    probe = OUT / 'tcp.exe'
+    subprocess.run(['C:/Qt/Tools/mingw1310_64/bin/g++.exe', '-std=c++20', '-O1', '-D_WIN32_WINNT=0x0A00', '-DASIO_STANDALONE',
+                    '-isystem', str(BUILD / '_deps/asio-src/asio/include'), str(ROOT / '.github/g2/tcp.cpp'),
+                    '-o', str(probe), '-lws2_32', '-lmswsock', '-static'], check=True, env=env)
+    for _ in range(2):
+        subprocess.run([str(probe)], check=True, env=env)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode, *args = sys.argv[1:]
@@ -161,6 +171,8 @@ def main():
         return any(run(plan[title]).returncode for title in ('configure', 'build'))
     if mode == 'waits':
         return waits()
+    if mode == 'tcp':
+        return tcp()
     stop = threading.Event()
     watcher = threading.Thread(target=watch, args=(stop,), daemon=True)
     watcher.start()

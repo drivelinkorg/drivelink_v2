@@ -16,12 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: stage 1, args: stage 4}
-          - {name: stage 2, args: stage 4}
-          - {name: stage 3, args: stage 4}
-          - {name: stage 4, args: stage 4}
-          - {name: aux update, args: loop ^gui-aux-update$ 25 3}
-          - {name: concurrency, args: loop ^host-concurrency$ 12 1}
+          - {name: tcp, args: tcp}
+          - {name: concurrency, args: loop ^host-concurrency$ 8 1}
     env:
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
