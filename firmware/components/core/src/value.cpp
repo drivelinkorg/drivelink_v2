@@ -1,6 +1,5 @@
 #include "core/value.hpp"
 
-#include <cmath>
 #include <cstring>
 
 namespace core {
@@ -40,6 +39,35 @@ uint32_t clampSigned(const defs::ItemDesc &item, uint32_t bits)
     return bits;
 }
 
+constexpr bool finiteFloat(uint32_t bits)
+{
+    return (bits & 0x7F800000U) != 0x7F800000U;
+}
+
+/// An integer that orders like the finite float with these bits; both zeros are 0.
+constexpr int32_t floatOrder(uint32_t bits)
+{
+    const auto magnitude = static_cast<int32_t>(bits & 0x7FFFFFFFU);
+    return (bits >> 31U) != 0U ? -magnitude : magnitude;
+}
+
+/// No floating-point operation: uart_rx checks setpoints here, and ESP-IDF
+/// pins a task that uses the FPU to its current core for good. A loop that
+/// stalled that core would then block every command, DISARM included.
+ValueCheck checkFloat(const defs::ItemDesc &item, uint32_t bits)
+{
+    if (!finiteFloat(bits)) {
+        return reject(Detail::NonFiniteFloat);
+    }
+    if (item.has_min && floatOrder(bits) < floatOrder(item.min_bits)) {
+        return accept(item.min_bits);
+    }
+    if (item.has_max && floatOrder(bits) > floatOrder(item.max_bits)) {
+        return accept(item.max_bits);
+    }
+    return accept(bits);
+}
+
 } // namespace
 
 ValueCheck checkValue(const defs::ItemDesc &item, uint32_t bits)
@@ -55,19 +83,8 @@ ValueCheck checkValue(const defs::ItemDesc &item, uint32_t bits)
         return accept(clampUnsigned(item, bits));
     case defs::ValueType::I32:
         return accept(clampSigned(item, bits));
-    case defs::ValueType::F32: {
-        const float v = defs::f32FromBits(bits);
-        if (!std::isfinite(v)) {
-            return reject(Detail::NonFiniteFloat);
-        }
-        if (item.has_min && v < defs::f32FromBits(item.min_bits)) {
-            return accept(item.min_bits);
-        }
-        if (item.has_max && v > defs::f32FromBits(item.max_bits)) {
-            return accept(item.max_bits);
-        }
-        return accept(bits);
-    }
+    case defs::ValueType::F32:
+        return checkFloat(item, bits);
     case defs::ValueType::Enum:
         if (bits <= 0xFFU) {
             for (const defs::EnumValue &e : item.enum_values) {
