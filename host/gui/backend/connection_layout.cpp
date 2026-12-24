@@ -176,6 +176,7 @@ QVariantMap LocalConnection::layout() const {
     result["paramFilter"]=m_paramFilter;
     result["paramFilterText"]=m_paramFilterText;
     result["hardware"]=m_hardware;
+    result["hardwareRevision"]=m_hardwareRevision;
     if(m_hardwarePlanning) {result["hardwarePlanning"]=true;}
     if(m_hardwareProposal) {
         result["hardwareProposal"]=QVariantMap{{"changes",m_hardwareProposal->changes},
@@ -440,7 +441,7 @@ void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text
 }
 
 void LocalConnection::runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,
-                                  std::optional<InstanceKey> removed) {
+                                  std::optional<InstanceKey> removed,std::function<QString(QString)> failed) {
     if(const auto blocked=rebootBlocked();!blocked.isEmpty()) {
         emit layoutResult(op,false,blocked);return;
     }
@@ -451,7 +452,7 @@ void LocalConnection::runLayoutOp(const QString &op,std::function<int(Client &)>
     m_configAction="layout";emit changed();
     try {
         Client(*session).async([work=std::move(work)](Client &client) {return work(client);},
-            [self,c,op,done=std::move(done),snapshot,removed](std::expected<int,Error> result) {
+            [self,c,op,done=std::move(done),failed=std::move(failed),snapshot,removed](std::expected<int,Error> result) {
             if(!self || !self->current(c)) {return;}
             self->m_configAction.clear();
             // A Boot between request and reply (a link that stays open) drops
@@ -463,8 +464,9 @@ void LocalConnection::runLayoutOp(const QString &op,std::function<int(Client &)>
             if(!result) {
                 const auto &e=result.error();
                 const bool localHardwareRefusal=op=="hardware" && !e.has_request_context;
-                const auto message=e.outcome_unknown?tr("No reply in time; the device may have applied it. The layout is read back.")
+                auto message=e.outcome_unknown?tr("No reply in time; the device may have applied it. The layout is read back.")
                     :localHardwareRefusal?QString::fromUtf8(e.what()):layoutRefusal(*snapshot,e,{},{},removed);
+                if(failed) {message=failed(message);}
                 if(e.outcome_unknown || op=="hardware") {self->refreshConfig();}
                 emit self->layoutResult(op,false,message);
                 if(op=="remove" || op=="discard") {emit self->notification(message,2);}

@@ -352,8 +352,9 @@ ConfigVerifyResult verifyConfig(const DeviceSnapshot &snapshot, const DeviceConf
     return result;
 }
 
-void stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std::span<const AllocationBatch> batches,
-                     std::span<const std::string> aux_nodes, const std::function<bool()> &still_allowed)
+AllocationStaging stageAllocation(Client &caller, const DeviceSnapshot &reviewed,
+                                  std::span<const AllocationBatch> batches, std::span<const std::string> aux_nodes,
+                                  const std::function<bool()> &still_allowed)
 {
     if (batches.empty()) { guardRefusal("no complete allocation batch to stage"); }
     for (const auto &batch : batches)
@@ -362,6 +363,7 @@ void stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std::span<c
         {
             guardRefusal("no complete allocation batch to stage");
         }
+        if (batch.refs.size() > kMaxAllocationBatch) { guardRefusal("an allocation batch has too many values for one write"); }
         for (const auto &ref : batch.refs)
         {
             const auto type = reviewed.types.find(ref.type);
@@ -413,8 +415,7 @@ void stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std::span<c
     {
         guardRefusal("the device must be disarmed before staging an allocation");
     }
-    for (const auto &batch : batches)
-    {
+    const auto stage = [&](const AllocationBatch &batch) {
         if (still_allowed && !still_allowed()) { guardRefusal("the connection or control lease changed during review"); }
         const auto reply = client.set(batch.refs, batch.values);
         if (!reply.pending_reboot || !std::ranges::equal(reply.values, batch.values))
@@ -423,7 +424,23 @@ void stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std::span<c
             error.outcome_unknown = true;
             throw error;
         }
+    };
+    AllocationStaging result;
+    for (const auto &batch : batches)
+    {
+        try
+        {
+            stage(batch);
+        }
+        catch (const Error &error)
+        {
+            if (!result.batches) { throw; }
+            result.error = error;
+            return result;
+        }
+        ++result.batches;
     }
+    return result;
 }
 
 ConfigApplyResult applyConfig(Client &caller, const DeviceSnapshot &snapshot, const DeviceConfig &config,

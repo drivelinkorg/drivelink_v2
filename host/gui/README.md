@@ -225,11 +225,13 @@ The library's `auxUpdate()` runs the whole update and ABORTs it on a cancel or a
   - **Reassign** also replaces the set pins and units of the selected instances.
     Instances with nothing unset must be selected by hand, and the review says
     how many set pins move.
-  - An instance that can't be planned (no board chosen for its aux, a known
-    mismatch) is listed with the reason and skipped.
+  - An instance that can't be planned is listed with the reason and skipped: no
+    board chosen for its aux, a known mismatch, or an SPI bus whose aux nodes
+    share a number or have one without a chip select. A blocked bus also blocks
+    the instances behind it that need its missing pins.
   - The changes go to the device in one batch. Above 64 values, each board gets
     its own, the main board first; a refusal then keeps the boards already
-    staged.
+    staged and says how many assignments that is.
 - **Stage.** Inspect the proposed changes and warnings, then choose
   **Stage changes**. If the pending values change during review, run the planner
   again. The existing Save and reboot action writes and activates the pending

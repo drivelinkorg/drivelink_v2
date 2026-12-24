@@ -1,12 +1,15 @@
 #include "connection_internal.hpp"
 #include <QPointer>
 #include <algorithm>
+#include <memory>
+#include <span>
 
 namespace drivelink::gui {
 
 void LocalConnection::updateHardware() {
     m_hardware.clear();
     m_auxHardware.clear();
+    ++m_hardwareRevision;
     const auto &catalogue = hardwareCatalogue();
     if (!ready() || !m_snapshot || !catalogue) { return; }
     // A proposal planned with a dropped declaration is stale. The caller
@@ -102,11 +105,12 @@ QVariantList LocalConnection::hardwareInstances() const {
         if (!editor.type || editor.type->pins.empty()) { continue; }
         const auto unset = fieldsToAssign(*m_snapshot, editor, key, false).size();
         const auto all = fieldsToAssign(*m_snapshot, editor, key, true).size();
+        const auto blocked = assignAllBlocked(*catalogue, *m_snapshot, editor, key, m_auxDeclarations);
         // Nothing to assign: an aux node without its reset pin.
-        if (!all && editor.blocked.isEmpty()) { continue; }
+        if (!all && blocked.isEmpty()) { continue; }
         result << QVariantMap{{"key", nodeKey(key.first, key.second)}, {"label", QString::fromStdString(entry.instance.label)},
                               {"type", typeName(*m_snapshot, key.first)}, {"unset", int(unset)}, {"set", int(all - unset)},
-                              {"blocked", editor.blocked}};
+                              {"blocked", blocked}};
     }
     return result;
 }
@@ -167,14 +171,25 @@ void LocalConnection::stageHardwareAllocation() {
     const auto c = m_context;
     const auto lease = c->leaseEpoch.load();
     const auto fence = c->safety.load();
-    runLayoutOp("hardware", [proposal = std::move(proposal), c, lease, fence](Client &client) {
-        stageAllocation(client, *proposal.snapshot, proposal.batches, proposal.affected_aux,
-                        [&] { return !c->retired && c->leaseEpoch == lease && c->safety == fence; });
+    const auto total = int(proposal.changes.size());
+    // Assignments staged before a later board's batch failed.
+    const auto partial = std::make_shared<int>(0);
+    runLayoutOp("hardware", [proposal = std::move(proposal), c, lease, fence, partial](Client &client) {
+        const auto staged = stageAllocation(client, *proposal.snapshot, proposal.batches, proposal.affected_aux,
+                                            [&] { return !c->retired && c->leaseEpoch == lease && c->safety == fence; });
+        if (staged.error) {
+            for (const auto &batch : std::span(proposal.batches).first(staged.batches)) { *partial += int(batch.refs.size()); }
+            throw *staged.error;
+        }
         return int(proposal.changes.size());
     }, [this, id](int count) {
         const auto message = tr("Staged %n hardware assignment(s)", nullptr, count);
         noteStaged(id, message);
         return message;
+    }, {}, [this, id, partial, total](QString reason) {
+        if (!*partial) { return reason; }
+        noteStaged(id, tr("Staged %1 of %2 hardware assignments").arg(*partial).arg(total));
+        return tr("Staged %1 of %2 assignments, then stopped: %3").arg(*partial).arg(total).arg(reason);
     });
 }
 

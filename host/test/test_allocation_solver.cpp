@@ -699,13 +699,24 @@ TEST_CASE("allocation places instances that need the same fixed-function timers 
     };
     size_t encoders = 3;
     size_t servos = 2;
-    SUBCASE("a full mix of peripherals")
+    bool wired = false;
+    bool buses = true;
+    // The joint search alone keeps three timers here within its work limit.
+    SUBCASE("a full mix of peripherals") {}
+    SUBCASE("a full mix around a wired pin") { wired = true; }
+    SUBCASE("four encoders, which no one-by-one order placed")
+    {
+        wired = true;
+        buses = false;
+        encoders = 4;
+        servos = 0;
+    }
+    if (buses)
     {
         add("i2c", {need(1, Fn::I2cSda, 1, 10), need(2, Fn::I2cScl, 1, 10)}, 0);
         add("spi", {need(1, Fn::SpiSclk, 1, 10), need(2, Fn::SpiMosi, 1, 10), need(3, Fn::SpiMiso, 1, 10),
                     need(4, Fn::SpiCs, 1, 10)}, 0);
     }
-    SUBCASE("four encoders, which no one-by-one order placed") { encoders = 4; servos = 0; }
     for (size_t i = 0; i < 4; ++i)
     {
         add("motor" + std::to_string(i), {need(1, Fn::MotorPwm, 0, 10), need(2, Fn::GpioOut)}, 20'000);
@@ -716,14 +727,14 @@ TEST_CASE("allocation places instances that need the same fixed-function timers 
         add("encoder" + std::to_string(i), {need(1, Fn::EncoderA, 1, 10), need(2, Fn::EncoderB, 1, 10)}, 0);
     }
     // A pin that is already wired stays, and nothing else takes it.
-    domain.instances.back().fields.at(1) = fixed(hw::stm32Pin('A', 6), "wired");
+    if (wired) { domain.instances.back().fields.at(1) = fixed(hw::stm32Pin('A', 6), "wired"); }
 
     auto repeat = domain;
     AllocationBudget budget{kDefaultAllocationWorkLimit};
     const auto status = solveAllocationDomain(domain, budget).status;
     REQUIRE((status == AllocationStatus::Optimal || status == AllocationStatus::Feasible));
     verifyLayoutWithChecker(domain);
-    CHECK(domain.instances.back().fields.at(1).value == hw::stm32Pin('A', 6));
+    if (wired) { CHECK(domain.instances.back().fields.at(1).value == hw::stm32Pin('A', 6)); }
     std::set<uint8_t> timers;
     for (const auto &instance : domain.instances)
     {

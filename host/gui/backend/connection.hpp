@@ -685,6 +685,8 @@ private:
     std::optional<HardwareProposal> m_hardwareProposal;
     quint64 m_hardwareRequest=0;
     bool m_hardwarePlanning=false;
+    // Moves when the layout, the diagnostics or a declared board may have changed.
+    int m_hardwareRevision=0;
     void updateHardware();
     // The planner's choices for one node: {rows, fields, blocked, boards, auxKey, auxLabel, declared}.
     QVariantMap hardwareView(const QString &key) const;
@@ -705,8 +707,9 @@ private:
     const ModelItem *paramAt(const QString &itemKey,Ref &ref) const;
     void sendParam(const Ref &,uint32_t bits,const QString &text);
     void refreshConfig();
+    // `failed` can add to the message of a refused or uncertain op.
     void runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,
-                     std::optional<InstanceKey> removed={});
+                     std::optional<InstanceKey> removed={},std::function<QString(QString)> failed={});
     // Staged (pending) changes this GUI made, per device id: their lines in
     // m_changes go when Discard all drops them.
     QHash<QString,QStringList> m_stagedLines;

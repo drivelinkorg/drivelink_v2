@@ -258,6 +258,63 @@ std::vector<uint16_t> fieldsToAssign(const DeviceSnapshot &snapshot, const Hardw
     return result;
 }
 
+namespace {
+// Chip selects of the aux nodes wired to this bus, checked as the planner does.
+QString chipSelectProblem(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot, InstanceKey bus) {
+    const auto *entry = pendingEntry(snapshot, bus);
+    const auto *type = typeFor(catalogue, bus.first);
+    if (!entry || !type || std::ranges::none_of(type->pins, [](const auto &pin) { return pin.spi_slot.has_value(); })) { return {}; }
+    std::map<uint32_t, QString> nodes;
+    for (const auto &[key, peer] : snapshot.pending) {
+        const auto *peer_type = typeFor(catalogue, key.first);
+        if (!peer_type || !peer_type->spi_attachment || wiredTo(peer, peer_type->spi_attachment->bus_param_id) != bus) { continue; }
+        const auto slot = bitsOf(peer, peer_type->spi_attachment->slot_param_id, 0);
+        const auto label = qs(peer.instance.label);
+        if (std::ranges::none_of(type->pins, [slot](const auto &pin) { return pin.spi_slot == slot; })) {
+            return tr("%1 has no chip select on %2 for its number (%3).").arg(label, qs(entry->instance.label)).arg(slot);
+        }
+        if (const auto [it, added] = nodes.emplace(slot, label); !added) {
+            return tr("%1 and %2 have the same number on %3 (%4).").arg(it->second, label, qs(entry->instance.label)).arg(slot);
+        }
+    }
+    return {};
+}
+}
+
+QString assignAllBlocked(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot, const HardwareEditor &editor,
+                         InstanceKey key, const AuxDeclarations &declarations) {
+    if (!editor.blocked.isEmpty() || !editor.entry || !editor.type) { return editor.blocked; }
+    if (!editor.remote) { return chipSelectProblem(catalogue, snapshot, key); }
+    const auto node = wiredTo(*editor.entry, editor.type->remote_node_param_id);
+    const auto *node_type = node ? typeFor(catalogue, node->first) : nullptr;
+    if (!editor.aux || !node_type || !node_type->spi_attachment) { return {}; }
+    const auto bus = wiredTo(*editor.aux, node_type->spi_attachment->bus_param_id);
+    if (!bus) { return {}; }
+    if (const auto problem = chipSelectProblem(catalogue, snapshot, *bus); !problem.isEmpty()) { return problem; }
+    // The planner needs a complete bus. A blocked one can't get its missing pins.
+    auto bus_editor = hardwareEditor(catalogue, snapshot, *bus, declarations);
+    if (bus_editor.blocked.isEmpty()) { return {}; }
+    if (const auto main = verifyPlanningDevice(catalogue, snapshot)) { bus_editor.board = *main; }
+    return fieldsToAssign(snapshot, bus_editor, *bus, false).empty() ? QString() : bus_editor.blocked;
+}
+
+std::optional<std::vector<AllocationBatch>> batchBoards(std::vector<AllocationBatch> boards) {
+    size_t total = 0;
+    for (const auto &board : boards) {
+        if (board.refs.size() > kMaxAllocationBatch) { return {}; }
+        total += board.refs.size();
+    }
+    if (total > kMaxAllocationBatch || boards.size() < 2) { return boards; }
+    auto &first = boards.front();
+    for (size_t i = 1; i < boards.size(); ++i) {
+        const auto &board = boards[i];
+        first.refs.insert(first.refs.end(), board.refs.begin(), board.refs.end());
+        first.values.insert(first.values.end(), board.values.begin(), board.values.end());
+    }
+    boards.resize(1);
+    return boards;
+}
+
 HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared_ptr<const DeviceSnapshot> snapshot,
                                  const HardwareRequest &request, const AuxDeclarations &declarations) {
     HardwareProposal out{};
@@ -323,7 +380,6 @@ HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared
 
     // The main board (no node) comes first: an aux node needs its bus.
     std::map<std::string, AllocationBatch> boards;
-    size_t total = 0;
     int moved = 0;
     for (const auto &[key, editor] : editors) {
         const auto &label = editor.entry->instance.label;
@@ -340,7 +396,6 @@ HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared
             auto &batch = boards[board];
             batch.refs.push_back({key.first, key.second, field.id});
             batch.values.push_back(next);
-            ++total;
             if (pinField(field) && before != hw::kNoPin) { ++moved; }
             out.changes << QVariantMap{{"instance", qs(label)}, {"aux", qs(board)}, {"name", qs(name)},
                                        {"from", hardwareValue(editor, field, before)}, {"to", hardwareValue(editor, field, next)}};
@@ -350,18 +405,11 @@ HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared
         out.warnings.prepend(QCoreApplication::translate(
             "LayoutHardware", "%n pin(s) already set will move. Rewire them before you arm.", nullptr, moved));
     }
-    // One batch while it fits. The boards don't share pins, so each can go alone.
-    for (auto &[_, batch] : boards) {
-        if (total > kMaxAllocationBatch && batch.refs.size() > kMaxAllocationBatch) {
-            out.problem = tr("One board has more than %1 changes. Select fewer instances.").arg(kMaxAllocationBatch);
-            out.batches.clear();
-            return out;
-        }
-        if (total > kMaxAllocationBatch || out.batches.empty()) { out.batches.push_back(std::move(batch)); continue; }
-        auto &first = out.batches.front();
-        first.refs.insert(first.refs.end(), batch.refs.begin(), batch.refs.end());
-        first.values.insert(first.values.end(), batch.values.begin(), batch.values.end());
-    }
+    // The boards don't share pins, so each can be staged alone.
+    std::vector<AllocationBatch> changes;
+    for (auto &[_, batch] : boards) { changes.push_back(std::move(batch)); }
+    if (auto batches = batchBoards(std::move(changes))) { out.batches = std::move(*batches); }
+    else { out.problem = tr("One board has more than %1 changes. Select fewer instances.").arg(kMaxAllocationBatch); }
     return out;
 }
 }

@@ -54,6 +54,16 @@ DLDialog {
         : instances.length === 0 ? qsTr("No instance in this layout uses pins.")
                  : qsTr("The selected instances are planned together. The others keep their pins and units.")
 
+    // The rows follow the layout and the declared boards while the dialog is open.
+    readonly property var revision: info.hardwareRevision
+    onRevisionChanged: {
+        if (!visible || !all) return
+        instances = backend.hardwareInstances()
+        const keys = selectableKeys()
+        const kept = chosen.filter(function(key) { return keys.indexOf(key) >= 0 })
+        if (kept.length !== chosen.length) chosen = kept
+    }
+
     onAboutToShow: {
         backend.cancelHardwareAllocation()
         reassign = false

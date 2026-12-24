@@ -39,6 +39,12 @@ size_t pruneAuxDeclarations(const PlanningCatalogue &, const DeviceSnapshot &, A
 // units. Only the unset ones, unless `reassign`.
 std::vector<uint16_t> fieldsToAssign(const DeviceSnapshot &, const HardwareEditor &, InstanceKey, bool reassign);
 
+// Why Auto-assign all can't plan this instance; empty when it can. Beyond the
+// editor's own block, a bus whose aux nodes clash on their chip selects, or that
+// can't get a pin it needs, blocks itself and the instances behind it.
+QString assignAllBlocked(const PlanningCatalogue &, const DeviceSnapshot &, const HardwareEditor &, InstanceKey,
+                         const AuxDeclarations &);
+
 struct HardwareRequest {
     std::map<InstanceKey, std::vector<uint16_t>> fields;
     // Don't prefer the current values of these fields.
@@ -55,6 +61,10 @@ struct HardwareProposal {
     QStringList warnings;
     QString problem;
 };
+
+// The batches that stage these boards' changes: one while they fit, else one per
+// board. None when a single board has too many for a batch.
+std::optional<std::vector<AllocationBatch>> batchBoards(std::vector<AllocationBatch> boards);
 
 HardwareProposal proposeHardware(const PlanningCatalogue &, std::shared_ptr<const DeviceSnapshot>,
                                  const HardwareRequest &, const AuxDeclarations &);

@@ -354,8 +354,9 @@ for nodes whose bus and address still match the running connection.
 batches in order, each at most `kMaxAllocationBatch` entries. The device checks
 the layout after a whole batch, so instances in one batch can swap pins. Each
 batch must leave a valid layout by itself: a failure keeps the earlier ones
-staged. The caller holds the configuration lease, reports uncertain writes and
-reads back the pending layout. Save and reboot are separate actions.
+staged, and the result says how many and why it stopped. It throws when the
+first batch fails. The caller holds the configuration lease, reports uncertain
+writes and reads back the pending layout. Save and reboot are separate actions.
 
 **Results.** On success, `layouts.resolved` keeps the input shape with its
 assignments filled in, and `layouts.effective` includes inherited entries for

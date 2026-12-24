@@ -29,7 +29,6 @@
 #include <QUrl>
 #include <QtTest>
 #include <algorithm>
-#include <array>
 #include <cstring>
 #include <stdexcept>
 
@@ -781,6 +780,56 @@ private slots:
         QCOMPARE(bits({0x23,1},1),kept);
     }
 
+    // The rules behind Auto-assign all, on snapshots the virtual device can't make.
+    void hardwareAssignAllRules() {
+        // One batch while the boards fit; else one each, in order; never above the limit.
+        const auto board=[](size_t n,uint8_t type) {return AllocationBatch{std::vector<Ref>(n,Ref{type,0,1}),std::vector<uint32_t>(n,type)};};
+        const auto joined=batchBoards({board(40,1),board(24,2)});
+        QVERIFY(joined && joined->size()==1);
+        QCOMPARE(joined->front().refs.size(),size_t(64));QCOMPARE(joined->front().values.back(),2u);
+        const auto split=batchBoards({board(64,1),board(1,2),board(2,3)});
+        QVERIFY(split && split->size()==3);QCOMPARE(split->front().values.front(),1u);QCOMPARE(split->back().refs.size(),size_t(2));
+        QVERIFY(!batchBoards({board(1,1),board(65,2)}));
+        QVERIFY(batchBoards({})->empty());
+
+        const auto &catalogue=hardwareCatalogue();QVERIFY(catalogue.has_value());
+        Fixture fixture;
+        {
+            Session session(fixture.endpoint.toStdString());Client client(session);
+            addRemoteServo(client,"near");
+            client.add(0x48,"other",0);client.add(0x26,"far",0);
+            client.set(std::array{Ref{0x48,1,1},Ref{0x26,1,14}},std::array{defs::wiringRef(0x42,0),defs::wiringRef(0x48,1)});
+        }
+        LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        // Both nodes on an SPI bus with nothing set.
+        auto s=*c.snapshot();
+        const InstanceKey bus{0x40,0},servo{0x26,0},other{0x26,1};
+        const auto &bus_type=catalogue->types.at(bus.first);
+        ModelInstance entry{{bus.first,0,0,0,"spi"},{}};
+        for(const auto &[id,item]:bus_type.config.items) {entry.params[id]=decodeValue(item.descriptor.value_type,item.descriptor.default_bits);}
+        s.pending.emplace(bus,entry);
+        const auto set=[&](InstanceKey key,uint16_t id,uint32_t bits) {
+            s.pending.at(key).params.at(id)=decodeValue(catalogue->types.at(key.first).config.items.at(id).descriptor.value_type,bits);
+        };
+        for(const uint8_t node:{0,1}) {set({0x48,node},1,defs::wiringRef(bus.first,0));set({0x48,node},2,node);}
+        const AuxDeclarations boards{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi},{"other",hwcaps::BoardId::Esp32s3AuxDevkitSpi}};
+        const auto fields=[&](bool reassign) {return fieldsToAssign(s,hardwareEditor(*catalogue,s,bus,boards),bus,reassign);};
+        const auto blocked=[&](InstanceKey key) {return assignAllBlocked(*catalogue,s,hardwareEditor(*catalogue,s,key,boards),key,boards);};
+        // The bus needs its three signals, its unit and the chip selects of nodes 0 and 1.
+        QVERIFY2(blocked(bus).isEmpty() && blocked(servo).isEmpty() && blocked(other).isEmpty(),qPrintable(blocked(bus)));
+        auto needed=fields(false);std::ranges::sort(needed);
+        QCOMPARE(needed,(std::vector<uint16_t>{1,2,3,4,5,11}));
+        set(bus,1,12);
+        needed=fields(false);QVERIFY(std::ranges::find(needed,uint16_t(1))==needed.end());
+        QCOMPARE(fields(true).size(),size_t(6));
+        // The same number twice, or one without a chip select, blocks the bus and all behind it.
+        set({0x48,1},2,0);
+        for(const auto &key:{bus,servo,other}) {QVERIFY2(blocked(key).contains("same number"),qPrintable(blocked(key)));}
+        set({0x48,1},2,9);
+        for(const auto &key:{bus,servo,other}) {QVERIFY2(blocked(key).contains("no chip select"),qPrintable(blocked(key)));}
+        set({0x48,1},2,1);
+    }
+
     void hardwareAllocation() {
         Fixture fixture;
         const auto &catalogue=hardwareCatalogue();
@@ -806,7 +855,7 @@ private slots:
             bool checked=false;
             try {
                 const std::array batch{AllocationBatch{{reset_pin.begin(),reset_pin.end()},{reset_value.begin(),reset_value.end()}}};
-                stageAllocation(client,snapshot,batch,{},[&] {checked=true;return false;});
+                static_cast<void>(stageAllocation(client,snapshot,batch,{},[&] {checked=true;return false;}));
                 QFAIL("Allocation staged after the lease guard refused it");
             } catch(const Error &e) {
                 QVERIFY(checked);
@@ -2287,6 +2336,11 @@ private slots:
         // It opens again without the last choices.
         QVERIFY(open());
         QVERIFY(!dialog->property("reassign").toBool());QVERIFY(chosen().isEmpty());
+        // The rows follow a change made while it is open.
+        QVERIFY(waitFor([&]{return item("allocationInstance_pan")!=nullptr;}));QVERIFY(!item("allocationInstance_pan")->isEnabled());
+        connection.setParamValue("35:1:1",255);
+        QVERIFY(waitFor([&]{auto *row=item("allocationInstance_pan");return row && row->isEnabled();}));
+        QVERIFY(chosen().isEmpty());
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
     void layoutLiveInShell() {

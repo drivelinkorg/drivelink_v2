@@ -1,5 +1,6 @@
 #pragma once
 
+#include "drivelink/error.hpp"
 #include "drivelink/planning.hpp"
 
 #include <set>
@@ -73,10 +74,17 @@ struct AllocationOptions
 std::expected<AllocationResult, ConfigIssues> allocateConfig(
     const PlanningCatalogue &catalogue, const DeviceConfig &desired, const AllocationOptions &options);
 
+struct AllocationStaging
+{
+    size_t batches = 0; // staged, in order
+    // Why a later batch stopped the staging. The ones before it stay staged.
+    std::optional<Error> error;
+};
+
 // Stage reviewed pending batches in order. Re-read the layout and fresh disarm
-// state first. Each batch must leave a valid layout by itself, because a failure
-// keeps the batches before it staged. The caller holds the configuration lease
-// and handles readback on an uncertain write, with no automatic retry.
-void stageAllocation(Client &client, const DeviceSnapshot &reviewed, std::span<const AllocationBatch> batches,
+// state first. Each batch must leave a valid layout by itself. Throws when
+// nothing was staged, or when the first write is uncertain. The caller holds the
+// configuration lease and reads the layout back, with no automatic retry.
+[[nodiscard]] AllocationStaging stageAllocation(Client &client, const DeviceSnapshot &reviewed, std::span<const AllocationBatch> batches,
                      std::span<const std::string> aux_nodes = {}, const std::function<bool()> &still_allowed = {});
 } // namespace drivelink

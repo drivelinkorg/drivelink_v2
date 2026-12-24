@@ -1549,7 +1549,9 @@ void Search::seedFromOrders()
     const size_t share = budget.remaining / kBudgetShare;
     AllocationBudget seed_budget{share};
     uint64_t random = 1; // a fixed Lehmer sequence: the same orders on every run and platform
-    for (size_t attempt = 0; attempt < kOrders && !seed_budget.exhausted; ++attempt)
+    // Fewer than two free instances have only one order.
+    const size_t orders = free.size() < 2 ? 1 : kOrders;
+    for (size_t attempt = 0; attempt < orders && !seed_budget.exhausted; ++attempt)
     {
         if (attempt == 1) { std::ranges::stable_sort(free, {}, [&](size_t index) { return choices[index]; }); }
         for (size_t left = free.size(); attempt > 1 && left > 1; --left)
