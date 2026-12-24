@@ -320,6 +320,9 @@ private:
     void search(size_t depth = 0);
     bool check(bool partial, bool charge_budget, std::optional<AllocationDiagnostic> *out_error = nullptr);
     bool matchPins(bool at_root);
+    void keepIfBetter();
+    bool solveInOrder(std::span<const size_t> order, AllocationBudget &seed_budget);
+    void seedFromOrders();
     Cost cost(bool lower_bound) const;
     std::vector<uint8_t> candidates(const AllocationInstance &instance, uint16_t id, Role role, Peripheral &kind_out);
     bool compatible(const Variable &var, uint8_t value) const;
@@ -1474,6 +1477,92 @@ Cost Search::cost(bool lower_bound) const
     return sum;
 }
 
+// Keeps the current, checked assignment when it costs less than the best one.
+void Search::keepIfBetter()
+{
+    const auto found_cost = cost(false);
+    if (best_cost && found_cost >= *best_cost) { return; }
+    best_cost = found_cost;
+    best.clear();
+    for (const auto &var : vars) { best.push_back(var.field.value); }
+}
+
+// Solves the instances one at a time, each around the ones before it, and
+// writes the result to this search's fields. False when one has no place left.
+bool Search::solveInOrder(std::span<const size_t> order, AllocationBudget &seed_budget)
+{
+    AllocationDomain partial{domain.board, domain.node, {}, {}, domain.closed_groups};
+    for (size_t placed = 0; placed < order.size(); ++placed)
+    {
+        // The fixed pins of the instances still to come stay free for them.
+        partial.reserved = domain.reserved;
+        for (const size_t later : order.subspan(placed + 1))
+        {
+            const auto &instance = domain.instances[later];
+            for (const auto &need : instance.pins)
+            {
+                const auto &pin = instance.fields.at(need.param_id);
+                if (!pin.automatic) { partial.reserved.insert(pin.value); }
+            }
+        }
+        partial.instances.push_back(domain.instances[order[placed]]);
+        const auto status = solveAllocationDomain(partial, seed_budget).status;
+        if (status != AllocationStatus::Optimal && status != AllocationStatus::Feasible) { return false; }
+        for (auto &[_, field] : partial.instances.back().fields) { field.automatic = false; }
+    }
+    for (auto &var : vars)
+    {
+        const auto placed = static_cast<size_t>(std::ranges::find(order, var.instance) - order.begin());
+        const auto &fields = domain.instances[var.instance].fields;
+        const auto id = std::ranges::find_if(fields, [&](const auto &entry) { return &entry.second == &var.field; })->first;
+        var.field.value = partial.instances[placed].fields.at(id).value;
+    }
+    return true;
+}
+
+// With fixed alternate functions the joint search can spend its whole budget
+// near a poor first layout. Up to a quarter of the budget first goes to placing
+// the instances one by one in several orders. The joint search then has to beat
+// the best of those layouts.
+void Search::seedFromOrders()
+{
+    constexpr size_t kBudgetShare = 4;
+    constexpr size_t kOrders = 16;
+    std::vector<size_t> choices(domain.instances.size(), 0); // 0: nothing to assign
+    for (const auto &var : vars)
+    {
+        auto &fewest = choices[var.instance];
+        fewest = fewest ? std::min(fewest, var.domain.size()) : var.domain.size();
+    }
+    if (choices.size() - static_cast<size_t>(std::ranges::count(choices, size_t{0})) < 2) { return; }
+
+    // Instances that already hold a pin or unit go first, so the others are
+    // placed around them. Only the free ones change places between orders.
+    std::vector<size_t> order(choices.size());
+    for (size_t index = 0; index < order.size(); ++index) { order[index] = index; }
+    const auto free = std::ranges::stable_partition(order, [&](size_t index) {
+        return choices[index] == 0 || std::ranges::any_of(domain.instances[index].fields, [](const auto &entry) {
+            return !entry.second.automatic && entry.second.value != hw::kNoPin;
+        });
+    });
+
+    const size_t share = budget.remaining / kBudgetShare;
+    AllocationBudget seed_budget{share};
+    uint64_t random = 1; // a fixed Lehmer sequence: the same orders on every run and platform
+    for (size_t attempt = 0; attempt < kOrders && !seed_budget.exhausted; ++attempt)
+    {
+        if (attempt == 1) { std::ranges::stable_sort(free, {}, [&](size_t index) { return choices[index]; }); }
+        for (size_t left = free.size(); attempt > 1 && left > 1; --left)
+        {
+            random = random * 48271 % 2147483647;
+            std::swap(free[left - 1], free[random % left]);
+        }
+        if (solveInOrder(order, seed_budget) && check(false, false)) { keepIfBetter(); }
+        for (auto &var : vars) { var.field.value = hw::kNoPin; }
+    }
+    budget.spend(share - seed_budget.remaining);
+}
+
 void Search::search(size_t depth)
 {
     if (!budget.spend() || (best_cost && cost(true) >= *best_cost)) { return; }
@@ -1542,16 +1631,7 @@ void Search::search(size_t depth)
     }
 
     if (!matchPins(false)) { return; }
-    if (check(false, true, (depth == 0 && vars.size() == 1) ? &child_err : nullptr))
-    {
-        const auto found_cost = cost(false);
-        if (!best_cost || found_cost < *best_cost)
-        {
-            best_cost = found_cost;
-            best.clear();
-            for (const auto &var : vars) { best.push_back(var.field.value); }
-        }
-    }
+    if (check(false, true, (depth == 0 && vars.size() == 1) ? &child_err : nullptr)) { keepIfBetter(); }
     for (auto *var : matching) { var->field.value = hw::kNoPin; }
 }
 
@@ -1569,6 +1649,7 @@ DomainResult Search::solve()
         if (!mcu.gpio_matrix || matchPins(true))
         {
             if (mcu.gpio_matrix) { matching.clear(); }
+            else { seedFromOrders(); }
             search(0);
         }
     }

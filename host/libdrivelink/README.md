@@ -373,6 +373,9 @@ form. Only complete validated layouts accompany results.
   Automatic domains receive fair-share slices ordered from simpler domains (such
   as GPIO-matrix aux nodes) to harder ones, rolling unused budget forward into
   remaining domains.
+- **Fixed alternate functions** (STM32). Up to a quarter of a domain's budget
+  first places the instances one by one in several repeatable orders. The joint
+  search then only accepts a layout that beats the best of those.
 
 ## Tests
 
