@@ -1826,4 +1826,11 @@ Found on the bench and fixed:
   (80 repeats: 6 resets, no timeout or overrun).
 
 Still deferred: recovery with a wired BOOT0 (see the
-[Phase 12 fixture checks](#three-microcontroller-digital-fixture-phase-12)).
+[Phase 12 fixture checks](#three-microcontroller-digital-fixture-phase-12)), and
+the checks of the changed I2C master (`1f028eda`, every H723 I2C bus) that
+Phase 11's wired harness ruled out or its cases didn't cover:
+
+| Check | When | Pass evidence |
+|---|---|---|
+| H723 bare-board checks: `aux_hil_bench.py --main h723 --case bare`, which includes the missing `imu.i2c` | Aux Phase 12, before its wiring (`PB8`/`PB9` unconnected) | SPI and I2C bare layouts pass: overload raises and clears, `LinkDown` alone blocks ARM, the missing `imu.i2c` ends in `InitFailed` with ARM refused, and every task keeps over 1 KiB of free stack. The layout is restored, disarmed. |
+| F411 I2C at 400 kHz: `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | Aux Phase 12 | Each case passes as in [Phase 9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus): the held lines raise and clear `BusFault`, and cyclic traffic resumes. Record `UnitResets` and `Timeouts` before and after. |

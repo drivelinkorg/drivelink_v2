@@ -78,7 +78,7 @@ public:
                      uint32_t timeout_ms) noexcept;
 
     uint32_t busErrors() const noexcept; ///< BERR flags cleared and ignored
-    uint32_t unitResets() const noexcept { return m_unit_resets; } ///< PE cycles after a timeout or ARLO
+    uint32_t unitResets() const noexcept { return m_unit_resets; } ///< PE cycles after a timeout, ARLO or a stale BUSY
 
     /// Interrupt entry points (from `eventIrq()` and `errorIrq()`).
     void onEvent() noexcept;

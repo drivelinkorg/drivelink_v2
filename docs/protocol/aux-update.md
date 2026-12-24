@@ -195,7 +195,7 @@ them, and RECOVER refuses every other name (aux_controller/D-49).
   protection on refuses the ROM's commands, so the recovery ends in Error Rom.
 - **USB:** the F411's ROM bootloader prefers a connected USB host over the link.
   Unplug the aux's USB data cable first, from a charger too: activity on D+ and
-  D− alone can keep the ROM off the link.
+  D− alone may keep the ROM off the link.
 
 ## Rate
 

@@ -25,6 +25,7 @@ static_assert(regs::kCr2Autoend == I2C_CR2_AUTOEND);
 static_assert(regs::kIsrTxe == I2C_ISR_TXE && regs::kIsrTxis == I2C_ISR_TXIS && regs::kIsrRxne == I2C_ISR_RXNE);
 static_assert(regs::kIsrNackf == I2C_ISR_NACKF && regs::kIsrStopf == I2C_ISR_STOPF);
 static_assert(regs::kIsrTc == I2C_ISR_TC && regs::kIsrTcr == I2C_ISR_TCR);
+static_assert(regs::kIsrBusy == I2C_ISR_BUSY);
 static_assert(regs::kIsrBerr == I2C_ISR_BERR && regs::kIsrArlo == I2C_ISR_ARLO && regs::kIsrOvr == I2C_ISR_OVR);
 static_assert(regs::kIcrNackcf == I2C_ICR_NACKCF && regs::kIcrStopcf == I2C_ICR_STOPCF);
 static_assert(regs::kIcrBerrcf == I2C_ICR_BERRCF && regs::kIcrArlocf == I2C_ICR_ARLOCF);

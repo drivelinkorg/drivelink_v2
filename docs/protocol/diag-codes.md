@@ -117,7 +117,7 @@ Every code the firmware can report through `diag` (events on MSG_TYPE `0xC0`, en
 | `bus_i2c` (0x41) | 0x0008 | BusRecreated | warning | counter | no | - | - | The I2C controller and its attached device handles were recreated successfully. |
 | `bus_i2c` (0x41) | 0x0009 | DriverErrors | warning | counter | no | - | - | Unexpected I2C driver errors. |
 | `bus_i2c` (0x41) | 0x000A | BusErrors | warning | counter | no | - | - | STM32 I2C master BERR flags cleared while a transfer continued (ES0491 §2.18.2). |
-| `bus_i2c` (0x41) | 0x000B | UnitResets | warning | counter | no | - | - | STM32 I2C peripheral resets through PE after arbitration loss or timeout. |
+| `bus_i2c` (0x41) | 0x000B | UnitResets | warning | counter | no | - | - | STM32 I2C peripheral resets through PE after arbitration loss or timeout, or to clear a BUSY left set before a transfer. |
 | `bus_sim` (0x42) | 0x0001 | InitFailed | error | record | no | stage (core 0x100..0x103 only: the bus itself has no failing stage) | unused | The simulated bus failed to start. Reported in place of core.InstanceStartFailed. |
 | `actuator_aux_pwm_dir` (0x24) | 0x0001 | InitFailed | error | record | no | stage (1 a pin left unset, 2 node unwired or not a link.aux node, 3 the node refused the channel - 16 already; core 0x100..0x103 retain their meaning) | unused | The instance failed to start. Reported in place of core.InstanceStartFailed. A missing or refusing aux never fails start (ConfigRejected, and the node's LinkDown). |
 | `actuator_aux_pwm_dir` (0x24) | 0x0002 | DriverFault | error | latched | yes | - | - | The aux reports a fault on the motor channel; the output is forced low. Active until a tick without the fault bit; ACK_FAULT is still required. |

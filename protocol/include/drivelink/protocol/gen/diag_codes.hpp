@@ -273,7 +273,7 @@ inline constexpr Code kBusRecreated{80, Source::BusI2c, 0x0008, Severity::Warnin
 inline constexpr Code kDriverErrors{81, Source::BusI2c, 0x0009, Severity::Warning, CodeKind::Counter, false, "DriverErrors", false, false};
 /// STM32 I2C master BERR flags cleared while a transfer continued (ES0491 §2.18.2).
 inline constexpr Code kBusErrors{82, Source::BusI2c, 0x000A, Severity::Warning, CodeKind::Counter, false, "BusErrors", false, false};
-/// STM32 I2C peripheral resets through PE after arbitration loss or timeout.
+/// STM32 I2C peripheral resets through PE after arbitration loss or timeout, or to clear a BUSY left set before a transfer.
 inline constexpr Code kUnitResets{83, Source::BusI2c, 0x000B, Severity::Warning, CodeKind::Counter, false, "UnitResets", false, false};
 } // namespace bus_i2c
 

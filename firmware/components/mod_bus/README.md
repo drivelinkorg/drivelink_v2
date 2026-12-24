@@ -192,8 +192,9 @@ least 250 ms and three loop periods.
 
 ESP-IDF can group NACK, timeout and arbitration loss in an aborted transfer
 status. On the H723, `BusErrors` counts cleared BERR flags and `UnitResets`
-counts peripheral resets after an I2C timeout or arbitration loss. These
-counters and `DmaErrors` are available through `diag-entries`.
+counts peripheral resets after an I2C timeout or arbitration loss, and those
+that clear a BUSY left set before a transfer. These counters and `DmaErrors` are
+available through `diag-entries`.
 
 ## bus.sim
 

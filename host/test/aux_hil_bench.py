@@ -114,6 +114,7 @@ FAULTS = {
     'i2c-abort': 'abort a transfer, leaving both lines released at the end of the abort',
 }
 CYCLE_COUNT = 10_000
+ROM_STEP_ENTER = 1  # AuxRomStep in protocol/defs/registry.yaml
 DUTY_LIMIT = 0.2
 PWM_HZ = 25_000
 FAULT_REASON = 3
@@ -206,6 +207,15 @@ def h723_motor_pins(inventory):
             raise RuntimeError(f'{ctx}.{role}: {pin} is already declared in the inventory')
         pins[role] = h723_pins.code(pin)
     return pins
+
+
+def rom_answered(status):
+    """Whether a recovery that failed had got past the ROM bootloader's entry, from `aux-update-status`."""
+    if status['kind'] != 'recovery':
+        return False
+    if status['error'] == 'rom':
+        return status['error_detail'] > ROM_STEP_ENTER
+    return status['error'] in ('chip', 'flash', 'hash')
 
 
 class Pending(RuntimeError):
@@ -1161,19 +1171,21 @@ class Bench:
         finally:
             process.kill()
             process.communicate()
-        if not released:
-            status = self.cli('aux-update-status')
-            self.report['recovery_failure'] = dict(progress=lines, output=output.strip(), status=status)
-            evidence = f'{status}; {" / ".join([*lines, output.strip()])}'
-            require(not answered, f'the ROM bootloader answered, then the recovery failed: {evidence}')
+        if reached:
+            return None
+        if cut_at is None and released and not process.returncode:
+            return json.loads(output)['data']['bootloader']
+        # Kept before the status is read: that can fail too.
+        failure = self.report['recovery_failure'] = dict(progress=lines, output=output.strip())
+        failure['status'] = status = self.cli('aux-update-status')
+        evidence = f'{status}; {" / ".join([*lines, output.strip()])}'
+        if not (answered or released or rom_answered(status)):
             raise Pending("the ROM bootloader didn't answer. Check that BOOT0 was held and that the F411's "
                           f'USB cable has no data wires, even to a charger: {evidence}')
-        if cut_at is not None:
-            require(reached, 'the recovery ended before the CLI was killed')
-            return None
-        if process.returncode:
-            raise Pending(f'the recovery failed; if BOOT0 was still held at its end, repeat the run: {output.strip()}')
-        return json.loads(output)['data']['bootloader']
+        if released and status['error'] == 'start_failed':
+            raise Pending("the F411 didn't start after the recovery; if BOOT0 was still held at its end, repeat the "
+                          f'run: {evidence}')
+        raise RuntimeError(f'the ROM bootloader answered, then the recovery failed: {evidence}')
 
     def pair(self):
         """Two aux on one bus (aux_controller 9d, aux_controller/D-22): the F411 at --node with the main's reset line, the S3 at
