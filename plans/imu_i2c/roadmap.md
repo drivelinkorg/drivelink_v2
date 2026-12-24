@@ -381,6 +381,12 @@ note under I4).
   only the simulation covers: a burst read at 0x74 stays on that register, and
   the count reads full after an overflow. If the first is wrong, every tick's
   samples after the first byte are garbage: check it first.
+- (I7) A count of 72 frames leaves 16 bytes free. If the loop's task is
+  preempted for two sample periods between that count and the first read, the
+  oldest bytes drop and one tick fuses shifted frames before the next count
+  shows it. It takes a tick that is already 71 samples late; the simulated time
+  stands still within a tick, so no test covers it. If the bench ever shows it,
+  lower `kMaxFrames`.
 - (I7) The limits of `calibrate_gyro_bias` for a sensor at rest come from the
   datasheet's noise figures. Compare them with the real noise at `hz_44` and at
   the widest filter.

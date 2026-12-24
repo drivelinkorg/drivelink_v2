@@ -241,6 +241,7 @@ private slots:
         QVERIFY(!faults.data(faults.index(1),FaultList::InstanceId).isValid());
         QVERIFY(refusalText(uint8_t(defs::Result::Armed),uint8_t(defs::Detail::LockedWhileArmed)).contains("armed"));
         QVERIFY(refusalText(uint8_t(defs::Result::InvalidArgument),uint8_t(defs::Detail::NoSavedConfig)).contains("no saved"));
+        QVERIFY(refusalText(uint8_t(defs::Result::Busy),uint8_t(defs::Detail::SensorMoving)).contains("moving"));
         QVERIFY(refusalText(200,200).contains("200"));
         QCOMPARE(resetReasonText(4),QString("Panic"));QVERIFY(resetReasonText(99).contains("99"));
         QCOMPARE(disarmReasonText(2),QString("Command watchdog"));

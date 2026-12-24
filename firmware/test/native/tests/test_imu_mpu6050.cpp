@@ -20,7 +20,6 @@
 #include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -90,18 +89,7 @@ struct CoreFixture {
     {
         core::ActionArgs in;
         core::ActionOut out;
-        std::atomic<bool> done{false};
-        core::Status status;
-        std::thread config([&] {
-            status = c->runAction({imu::kTypeId, 0, id}, in, out);
-            done.store(true, std::memory_order_release);
-        });
-        while (!done.load(std::memory_order_acquire)) {
-            tick();
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-        }
-        config.join();
-        return status;
+        return imu_test::whileTicking([&] { return c->runAction({imu::kTypeId, 0, id}, in, out); }, [&] { tick(); });
     }
     void setLive(core::Ref ref, uint32_t bits)
     {
@@ -339,7 +327,7 @@ TEST_CASE("mpu6050: the bus budget follows the loop's live rate")
     f.tick();
     f.setLive(rate, 50);
     const auto overloaded = [] {
-        return diag_active::active(defs::diag::codes::bus_i2c::kBusOverloaded).value_or(false);
+        return diag_active::safetyActive(defs::diag::codes::bus_i2c::kBusOverloaded);
     };
     f.tick();
     for (int i = 0; i < 1000 && overloaded(); ++i) { f.tick(); } // a preempted tick clears after 1 s of good ones

@@ -338,6 +338,9 @@ def mpu6050_orientation(cli, ref, action, stream):
              'gravity.z', 'accel.x', 'accel.y', 'accel.z', 'linear_accel.x', 'linear_accel.y', 'linear_accel.z']
     action('calibrate_gyro_bias')
     bias = cli('get', *(ref(name) for name in GYRO_BIAS))['typed_values']
+    # Before the action a good sensor may read up to 20 °/s (PS-MPU-6000A §6.1).
+    gyro = math.hypot(*stream(['gyro.x', 'gyro.y', 'gyro.z']))
+    assert gyro < 0.1, ('|gyro| at rest, less the bias', gyro, bias)
 
     def settled():
         values = stream(names)
@@ -366,9 +369,8 @@ def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_reco
     for values in (first, second):
         assert values[0] and values[1] > 0 and values[10] < 1000000, values
         assert values[2] == MPU6050_AVAILABLE, ('available', values[2])
-        accel, gyro = math.hypot(*values[3:6]), math.hypot(*values[6:9])
+        accel = math.hypot(*values[3:6])
         assert abs(accel - STANDARD_GRAVITY) <= 1.0, ('|accel| at rest', accel, values)
-        assert gyro < 0.1, ('|gyro| at rest', gyro, values)
         assert 0 <= values[9] <= 60, ('temperature', values[9])
     print('PASS MPU6050 started: valid fresh samples, |accel| {:.2f} m/s², |gyro| {:.3f} rad/s, {:.1f} °C, available 0x{:03X}'
           .format(math.hypot(*second[3:6]), math.hypot(*second[6:9]), second[9], second[2]), flush=True)

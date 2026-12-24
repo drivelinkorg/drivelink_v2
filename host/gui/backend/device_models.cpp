@@ -41,6 +41,7 @@ QString refusalText(uint8_t result,uint8_t detail) {
     case D::OtaPendingConfirm: return tr("A firmware update waits for confirmation");
     case D::AuxUpdateActive: return tr("An aux controller update is in progress");
     case D::AuxUpdateImage: return tr("The image is built for another bus or bus clock than this aux controller's");
+    case D::SensorMoving: return tr("The sensor is moving; hold it still and try again");
     case D::StagingBusy: return tr("The device is busy; try again");
     case D::Withdrawn: return tr("The loop did not take the change in time; nothing changed. Try again");
     case D::Unsupported: return tr("Not supported by this device");

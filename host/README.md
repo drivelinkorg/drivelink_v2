@@ -208,9 +208,9 @@ It requires and restores a clean loops-only layout with idle groups. See the
 
 **Real MPU6050** (`--model mpu6050`).
 
-- Valid fresh samples at rest (|accel| near 9.81 m/s², |gyro| under 0.1 rad/s)
-  and `available` `0x2BF`.
-- The orientation: it runs `calibrate_gyro_bias` at rest, then expects a unit quaternion, the fused tilt within
+- Valid fresh samples at rest (|accel| near 9.81 m/s²) and `available` `0x2BF`.
+- The orientation: it runs `calibrate_gyro_bias` at rest, then expects
+  |gyro| under 0.1 rad/s, a unit quaternion, the fused tilt within
   2° of the accel's and |linear_accel| under 1 m/s². Keep the breakout still.
 - A BNO055 action refused with `WrongModel`, `calibration.accel_scale_z`
   halving `accel.z`, and SAVE/reboot readback of its params.

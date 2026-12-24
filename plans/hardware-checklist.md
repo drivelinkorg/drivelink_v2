@@ -320,7 +320,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   run it once while the breakout is rocked by hand.
 - **Pass.** The instance starts. Samples are valid and fresh with
   `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
-  is under 0.1 rad/s, with temperature between 0 and 60 °C, and the axes
+  is under 0.1 rad/s once the bias is set, with temperature between 0 and 60 °C, and the axes
   match the datasheet's figure (face up, `accel.z` about +9.81 m/s²).
   `available` is exactly `0x2BF`. With the bias set, the script finds the
   fused tilt within 2° of the accel's, a unit quaternion and |linear_accel|

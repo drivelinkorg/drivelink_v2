@@ -114,7 +114,9 @@ claim.
   frames plus one, the count and the readback.
 - **At the defaults** (200 Hz, a 100 Hz loop, 400 kHz) that is 2 or 3 frames,
   about 1.7 ms of bus time reserved [estimate, unmeasured]. After a late tick
-  the reads are longer, up to the FIFO's 72 frames.
+  the reads are longer, up to the FIFO's 72 frames. At 100 kHz the defaults
+  reserve 5.6 ms, which raises `BusOverloaded` on a 100 Hz loop; the
+  [contract](../../../docs/protocol/imu.md#model-mpu6050) says what fits.
 - **A FIFO restart** takes a tick of its own with three 1-byte writes to
   USER_CTRL (off, reset, on), because the map resets the FIFO only while it is
   off. It follows the start, a reinit, an overflow, a failed FIFO read and the

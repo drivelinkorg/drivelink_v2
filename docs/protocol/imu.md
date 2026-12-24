@@ -211,6 +211,13 @@ every one of them; the published values are the newest one's, and
 the times of the FIFO reads. A tick that finds no sample publishes nothing new:
 the previous sample and its `sample_count` stay.
 
+**Bus time.** The bus reserves the reads of one loop period, and
+`BusOverloaded` blocks ARM when they and the bus's other users need more than
+half of it. The defaults fit at 400 kHz, with about 1.7 ms of a 100 Hz loop's
+5 ms. **At `clock_hz` 100000 they don't** (5.6 ms): use a divider of 9 or more,
+or a 50 Hz loop. 1 kHz sampling on a 100 Hz loop needs 400 kHz (4.4 ms), with
+almost no room for an aux on the same bus.
+
 **Overflow.** A FIFO without room for another sample counts `FifoOverflow`
 (code 7) and restarts empty, because the oldest bytes are gone. Samples are
 invalid until the next one arrives, normally two ticks later. The FIFO holds 72
@@ -247,12 +254,15 @@ rate.
 - **Success** replaces the three params, whatever they were, and marks the
   configuration for SAVE. The orientation keeps its heading and takes the tilt
   from the accel again.
-- **A moving sensor** answers `Busy/SensorMoving` (detail 82) and changes
-  nothing: a gyro axis that varies by more than 0.5 °/s or an accel axis by more
+- **A moving sensor** answers `Busy/SensorMoving` (detail 82) and leaves
+  the params as they were: a gyro axis that varies by more than 0.5 °/s or an accel axis by more
   than 0.2 m/s² (one standard deviation), or a gyro axis that averages more than
   30 °/s.
 - **A slow, steady turn passes as bias**, because a gyro at rest can read up to
   ±20 °/s. Make sure that the robot stands still.
+- **Either way** samples are invalid until the next one arrives, the tilt is
+  taken from the accel again, and a turn during the action is missing from the
+  yaw.
 - **During a reinit** it answers `Busy/WrongState`. A failed transfer, or a
   sensor that stops sampling, answers `Fault/BadValue`, reports `ActionFailed`
   and starts a reinit.

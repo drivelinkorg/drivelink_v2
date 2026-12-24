@@ -830,6 +830,9 @@ TEST_CASE("A register budget of one transfer costs the same as one exchange")
     }
     // Count, 42 bytes of frames and a 4-byte readback at 400 kHz.
     CHECK(mod_bus::i2cTimeUs(400'000, {.transfers = 3, .bytes = 48}) == 1'305 + 390);
+    // At 100 kHz that is over half a 100 Hz loop's period; two samples' budget isn't (imu.md).
+    CHECK(mod_bus::i2cTimeUs(100'000, {.transfers = 3, .bytes = 48}) > 5'000);
+    CHECK(mod_bus::i2cTimeUs(100'000, {.transfers = 3, .bytes = 34}) < 5'000);
 }
 
 TEST_CASE("A register client changes its budget while running and BusOverloaded follows")
@@ -842,8 +845,7 @@ TEST_CASE("A register client changes its budget while running and BusOverloaded 
     CHECK(registers->attachRegisters(0x68, {.transfers = 1, .bytes = 0}) != core_os::kOk);
     REQUIRE(registers->attachRegisters(0x68, {.transfers = 1, .bytes = 2}) == core_os::kOk);
     const auto overloaded = [] {
-        const auto active = diag_active::active(defs::diag::codes::bus_i2c::kBusOverloaded);
-        return active && *active;
+        return diag_active::safetyActive(defs::diag::codes::bus_i2c::kBusOverloaded);
     };
     int64_t now_us = core_os::nowUs();
     fixture.tick(now_us += 10'000);
