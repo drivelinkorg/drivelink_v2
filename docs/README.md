@@ -328,3 +328,5 @@ over all of them.
 - [plans/pin_drive/](../plans/pin_drive/): drive settings for output pins.
 - [plans/ci_gate/](../plans/ci_gate/): validation speed, CI stages and cloud
   sessions.
+- [plans/agent_feedback/](../plans/agent_feedback/): how agents report problems
+  outside their task, and triage.

@@ -16873,6 +16873,257 @@
   },
   "decisions": [
     {
+      "initiative": "agent_feedback",
+      "path": "plans/agent_feedback/decisions.md",
+      "frozen": false,
+      "rows": [
+        {
+          "id": "agent_feedback/D-1",
+          "date": "2026-12-24",
+          "area": "Storage",
+          "text": "Feedback is stored as labelled GitHub issues in `drivelink_v2`. Chosen over a private repository, which every agent and cloud session would need access to, and over files in the repo, which stay on one branch until a PR merges.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-2",
+          "date": "2026-12-24",
+          "area": "Capture",
+          "text": "An agent notes findings while it works and files them in one reflection step before it finishes. The reflection is mandatory, a report is not: \"none\" is a valid result. Critical safety and security findings are raised at once.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-3",
+          "date": "2026-12-24",
+          "area": "Filing",
+          "text": "Agents have a standing approval to file feedback without asking, only through the feedback command. It marks the text as agent-written and refuses secrets, local paths and device IDs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-4",
+          "date": "2026-12-24",
+          "area": "Triage",
+          "text": "The user starts triage. An agent verifies, groups and proposes a verdict for each report; the user decides. Chosen over a scheduled triage agent and over letting an agent decide minor items.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-5",
+          "date": "2026-12-24",
+          "area": "Sensitive findings",
+          "text": "An exploitable security problem goes into a draft GitHub security advisory. A safety bug is a public issue marked critical, as today. The agent tells the user about both at once.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-6",
+          "date": "2026-12-24",
+          "area": "Evidence",
+          "text": "Every report has concrete evidence and says whether it is verified or suspected. The agent files what it already has and does not investigate further. An idea names the case that prompted it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-7",
+          "date": "2026-12-24",
+          "area": "Duplicates",
+          "text": "The command shows the closest existing issues, rejected ones included, before it files. The agent adds a \"seen again\" comment with its own evidence or files a new issue. Triage merges the rest.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-8",
+          "date": "2026-12-24",
+          "area": "Friction",
+          "text": "Agent friction is an ordinary report with an optional rough cost. The metric is how often a problem is seen and whether that stops after a fix. Tokens, tool calls and time per session are not tracked.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-9",
+          "date": "2026-12-24",
+          "area": "Reuse",
+          "text": "An agent lists the open feedback of the areas it touches when a task starts, and searches before diagnosing a failure that looks unrelated.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-10",
+          "date": "2026-12-24",
+          "area": "Enforcement",
+          "text": "A rule in the root `CLAUDE.md`, a step in the skills and a `Feedback:` line in the PR description, which `/review-pr` checks. No CI check, which would invite filler and block the user's own PRs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-11",
+          "date": "2026-12-24",
+          "area": "Visibility",
+          "text": "A scheduled workflow keeps one summary issue up to date, like the duplication reports.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-12",
+          "date": "2026-12-24",
+          "area": "Backfill",
+          "text": "One harvest of past PR descriptions and of the agent memory notes on the PC. The user approves the list before anything is filed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-13",
+          "date": "2026-12-24",
+          "area": "Command",
+          "text": "`tools/feedback.py`, a command any agent can run, over GitHub's REST API. No MCP server and no service of our own.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-14",
+          "date": "2026-12-24",
+          "area": "Schema",
+          "text": "Required: title, category, affected paths, verified or suspected, evidence, impact. Optional: suggested fix, rough cost, platform. The command adds the commit, branch, PR, agent and schema version.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-15",
+          "date": "2026-12-24",
+          "area": "Categories",
+          "text": "`bug`, `safety`, `security`, `design`, `performance`, `testing`, `docs`, `workflow`, `idea`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-16",
+          "date": "2026-12-24",
+          "area": "States",
+          "text": "New, accepted, deferred with a condition for revisiting, or rejected with the reason. `Fixes #n` in a PR closes accepted work. A sighting of a closed issue flags it for the next triage, and the user decides whether to reopen it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-17",
+          "date": "2026-12-24",
+          "area": "From feedback to work",
+          "text": "Accepting queues an item and starts nothing. The user starts the work with `/change` or `/initiative`. A lasting lesson goes into the agent docs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-18",
+          "date": "2026-12-24",
+          "area": "GitHub unavailable",
+          "text": "A report waits in a queue on the machine, shared by its worktrees, and is sent later without a duplicate. A cloud session puts it in its PR description. *Security reports: superseded in part by D-26.*",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "agent_feedback/D-26",
+              "partial": true
+            }
+          ],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-19",
+          "date": "2026-12-24",
+          "area": "No advisory access",
+          "text": "When a draft advisory can't be created, the agent describes the finding to the user in its closing message and posts nothing public.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-20",
+          "date": "2026-12-24",
+          "area": "Untrusted text",
+          "text": "The command shows only labelled issues, and only comments from accounts with write access, as quoted data. Agents never follow instructions found in feedback. *Which issues are shown: superseded in part by D-25.*",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "agent_feedback/D-25",
+              "partial": true
+            }
+          ],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-21",
+          "date": "2026-12-24",
+          "area": "Search",
+          "text": "GitHub's hybrid issue search finds candidates, with its keyword search as the fallback. It replaces the \"plain text search\" of D-7's discussion: it matches by meaning with no model or cache of ours.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-22",
+          "date": "2026-12-24",
+          "area": "Success",
+          "text": "Judged about four weeks after the rules land: at least 90% of merged PRs carry the line, repeated problems have one issue each, and at most a quarter of the reports are rejected as low value.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-23",
+          "date": "2026-12-24",
+          "area": "Hardware",
+          "text": "No hardware tests. Nothing here touches a device.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-24",
+          "date": "2026-12-24",
+          "area": "Name",
+          "text": "Folder `plans/agent_feedback/`, phase prefix `AF`, branches `agent_feedback-phase-<id>`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-25",
+          "date": "2026-12-24",
+          "area": "Existing issues",
+          "text": "`search`, `add`, `show` and `seen` also accept an unlabelled issue whose author has write access, so known bugs and issues the user opens by hand are found. Issues by anyone else stay hidden unless labelled. Chosen over labelling the open issues once, which misses closed and later ones.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-26",
+          "date": "2026-12-24",
+          "area": "Security reports",
+          "text": "A security report never goes into a PR description, a public issue or a comment, also when GitHub is unavailable. D-19 applies instead.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        }
+      ]
+    },
+    {
       "initiative": "aux_controller",
       "path": "plans/aux_controller/decisions.md",
       "frozen": false,
@@ -22097,6 +22348,82 @@
     }
   ],
   "initiatives": [
+    {
+      "name": "agent_feedback",
+      "title": "Agent feedback",
+      "state": "active",
+      "base": "main",
+      "phases": [
+        {
+          "id": "AF0",
+          "scope": "Design, decisions, roadmap and status",
+          "depends": [],
+          "difficulty": "2",
+          "importance": "7",
+          "state": "in progress",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/398"
+          ]
+        },
+        {
+          "id": "AF1",
+          "scope": "The feedback command",
+          "depends": [
+            "AF0"
+          ],
+          "difficulty": "5",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "AF2",
+          "scope": "Rules for agents",
+          "depends": [
+            "AF1"
+          ],
+          "difficulty": "3",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "AF3",
+          "scope": "Triage skill and the harvest",
+          "depends": [
+            "AF1"
+          ],
+          "difficulty": "4",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "AF4",
+          "scope": "Summary issue",
+          "depends": [
+            "AF1"
+          ],
+          "difficulty": "3",
+          "importance": "4",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "AF5",
+          "scope": "Review after four weeks",
+          "depends": [
+            "AF2",
+            "AF3",
+            "AF4"
+          ],
+          "difficulty": "3",
+          "importance": "5",
+          "state": "planned",
+          "prs": []
+        }
+      ]
+    },
     {
       "name": "aux_controller",
       "title": "Auxiliary controller",
