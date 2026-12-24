@@ -6,6 +6,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/status.hpp"
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
