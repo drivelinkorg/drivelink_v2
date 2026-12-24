@@ -98,8 +98,8 @@ def _lock_file(lock_path, timeout=30.0):
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
         if os.name == 'nt':
             import msvcrt
-            if os.fstat(fd).st_size == 0:
-                os.write(fd, b'\n')
+            # Leave the file empty (as in slots._try_lock): Windows locks a byte
+            # past its end, and refuses a write to a byte another process locked.
             while True:
                 try:
                     os.lseek(fd, 0, os.SEEK_SET)
