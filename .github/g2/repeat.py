@@ -218,13 +218,29 @@ def tcp():
     subprocess.run([str(probe)], check=True, env=env)
 
 
+def instrument():
+    """On the runner's copy only: a crash prints its stack, a stall its state and every stack."""
+    path = ROOT / 'host/gui/tests/test_aux_update.cpp'
+    text = path.read_text(encoding='utf-8')
+    for old, new in (
+            ('// Connects and holds an update at 20 %', (ROOT / '.github/g2/stuck.cpp').read_text(encoding='utf-8')
+             + '// Connects and holds an update at 20 %'),
+            ('    if(!settled(c) ||', '    const bool ok=settled(c);if(!ok || qEnvironmentVariableIsSet("G2FORCE")) '
+             '{g2Stuck(c,fixture.process.processId(),"settled");}\n    if(!ok ||'),
+            ('c.retry();\n', 'c.retry();\n        if(!waitFor([&]{return c.auxUpdate()["retryBlocked"].toString().isEmpty();},20000)) '
+             '{g2Stuck(c,fixture.process.processId(),"retry");}\n')):
+        if text.count(old) != 1:
+            raise SystemExit(f'{old!r}: {text.count(old)} places')
+        text = text.replace(old, new)
+    path.write_text(text + (ROOT / '.github/g2/crash.cpp').read_text(encoding='utf-8'), encoding='utf-8')
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode, *args = sys.argv[1:]
     if mode == 'build':
         if args:
-            with (ROOT / 'host/gui/tests/test_aux_update.cpp').open('a', encoding='utf-8') as test:
-                test.write((ROOT / '.github/g2/crash.cpp').read_text(encoding='utf-8'))
+            instrument()
         plan = steps()
         return any(run(plan[title]).returncode for title in ('configure', 'build'))
     if mode == 'waits':
