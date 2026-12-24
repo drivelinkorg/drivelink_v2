@@ -31,6 +31,12 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/../../test/ros_bringup_check.py --mock)
     ament_add_test(test_bringup_without_imu TIMEOUT 240 GENERATE_RESULT_FOR_RETURN_CODE_ZERO
       COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/../../test/ros_bringup_check.py --mock --imu-label=)
+    ament_add_test(test_bringup_relative_yaw TIMEOUT 240 GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+      COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/../../test/ros_bringup_check.py --mock --launch-only
+      --imu-model mpu6050 --imu-orientation relative-yaw)
+    ament_add_test(test_bringup_unknown_orientation TIMEOUT 240 GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+      COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/../../test/ros_bringup_check.py --mock --launch-only
+      --imu-orientation unknown)
   endif()
 endif()
 

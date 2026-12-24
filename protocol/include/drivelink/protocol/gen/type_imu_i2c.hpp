@@ -119,31 +119,35 @@ inline constexpr uint16_t kMpu6050AccelOffsetX = 0x006E;
 inline constexpr uint16_t kMpu6050AccelOffsetY = 0x006F;
 /// param mpu6050.accel_offset_z: Subtracted from accel.z before its divisor. MPU6050 only.
 inline constexpr uint16_t kMpu6050AccelOffsetZ = 0x0070;
-/// signal yaw: BNO055 only.
+/// param fusion.gain: How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only.
+inline constexpr uint16_t kFusionGain = 0x0071;
+/// param fusion.accel_rejection: The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only.
+inline constexpr uint16_t kFusionAccelRejection = 0x0072;
+/// signal yaw: BNO055: clockwise. MPU6050: counter-clockwise, relative to the start (available bit 9).
 inline constexpr uint16_t kYaw = 0x0100;
-/// signal roll: BNO055 only.
+/// signal roll: BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi.
 inline constexpr uint16_t kRoll = 0x0101;
-/// signal pitch: BNO055 only.
+/// signal pitch: BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi/2.
 inline constexpr uint16_t kPitch = 0x0102;
-/// signal quaternion.w: BNO055 only.
+/// signal quaternion.w: Sensor to Earth, Z up.
 inline constexpr uint16_t kQuaternionW = 0x0103;
-/// signal quaternion.x: BNO055 only.
+/// signal quaternion.x
 inline constexpr uint16_t kQuaternionX = 0x0104;
-/// signal quaternion.y: BNO055 only.
+/// signal quaternion.y
 inline constexpr uint16_t kQuaternionY = 0x0105;
-/// signal quaternion.z: BNO055 only.
+/// signal quaternion.z
 inline constexpr uint16_t kQuaternionZ = 0x0106;
-/// signal linear_accel.x: BNO055 only.
+/// signal linear_accel.x
 inline constexpr uint16_t kLinearAccelX = 0x0107;
-/// signal linear_accel.y: BNO055 only.
+/// signal linear_accel.y
 inline constexpr uint16_t kLinearAccelY = 0x0108;
-/// signal linear_accel.z: BNO055 only.
+/// signal linear_accel.z
 inline constexpr uint16_t kLinearAccelZ = 0x0109;
-/// signal gravity.x: BNO055 only.
+/// signal gravity.x
 inline constexpr uint16_t kGravityX = 0x010A;
-/// signal gravity.y: BNO055 only.
+/// signal gravity.y
 inline constexpr uint16_t kGravityY = 0x010B;
-/// signal gravity.z: BNO055 only.
+/// signal gravity.z
 inline constexpr uint16_t kGravityZ = 0x010C;
 /// signal accel.x
 inline constexpr uint16_t kAccelX = 0x010D;
@@ -179,7 +183,7 @@ inline constexpr uint16_t kValid = 0x011B;
 inline constexpr uint16_t kSampleAgeUs = 0x011C;
 /// signal sample_count
 inline constexpr uint16_t kSampleCount = 0x011D;
-/// signal available: Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation.
+/// signal available: Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050).
 inline constexpr uint16_t kAvailable = 0x011E;
 /// signal actual_mode: BNO055 only.
 inline constexpr uint16_t kActualMode = 0x011F;
@@ -225,7 +229,7 @@ inline constexpr std::array<ActionArg, 1> kArgs0305{{
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 88> kItems{{
+inline constexpr std::array<ItemDesc, 90> kItems{{
     ItemDesc{
         .id = 0x0003,
         .kind = ItemKind::Param,
@@ -1267,13 +1271,53 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x0071,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "fusion.gain",
+        .unit = "",
+        .description = "How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only.",
+        .min_bits = 0x00000000 /* 0 */,
+        .max_bits = 0x40A00000 /* 5 */,
+        .default_bits = 0x3F000000 /* 0.5 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0072,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "fusion.accel_rejection",
+        .unit = "deg",
+        .description = "The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only.",
+        .min_bits = 0x00000000 /* 0 */,
+        .max_bits = 0x42B40000 /* 90 */,
+        .default_bits = 0x41200000 /* 10 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0100,
         .kind = ItemKind::Signal,
         .type = ValueType::F32,
         .flags = flagBits(),
         .name = "yaw",
         .unit = "rad",
-        .description = "BNO055 only.",
+        .description = "BNO055: clockwise. MPU6050: counter-clockwise, relative to the start (available bit 9).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1293,7 +1337,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "roll",
         .unit = "rad",
-        .description = "BNO055 only.",
+        .description = "BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1313,7 +1357,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "pitch",
         .unit = "rad",
-        .description = "BNO055 only.",
+        .description = "BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi/2.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1333,7 +1377,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "quaternion.w",
         .unit = "",
-        .description = "BNO055 only.",
+        .description = "Sensor to Earth, Z up.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1353,7 +1397,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "quaternion.x",
         .unit = "",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1373,7 +1417,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "quaternion.y",
         .unit = "",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1393,7 +1437,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "quaternion.z",
         .unit = "",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1413,7 +1457,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "linear_accel.x",
         .unit = "m/s2",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1433,7 +1477,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "linear_accel.y",
         .unit = "m/s2",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1453,7 +1497,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "linear_accel.z",
         .unit = "m/s2",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1473,7 +1517,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "gravity.x",
         .unit = "m/s2",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1493,7 +1537,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "gravity.y",
         .unit = "m/s2",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1513,7 +1557,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "gravity.z",
         .unit = "m/s2",
-        .description = "BNO055 only.",
+        .description = "",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1873,7 +1917,7 @@ inline constexpr std::array<ItemDesc, 88> kItems{{
         .flags = flagBits(),
         .name = "available",
         .unit = "",
-        .description = "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation.",
+        .description = "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

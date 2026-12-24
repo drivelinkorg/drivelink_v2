@@ -23,6 +23,7 @@ SD/MMC driver (ESP-IDF sdmmc, from OpenBSD)  ESP-IDF v5.5.2                 ISC
 Xtensa HAL and headers                       ESP-IDF v5.5.2                 MIT
 GCC runtime (libgcc, libstdc++)              14.2.0 (esp-14.2.0_20251107)   GPL-3.0-or-later WITH GCC-exception-3.1
 STM32_open_pin_data                          STM32CubeMX-DB.6.0.190         BSD-3-Clause
+x-io Fusion                                  v1.3.4                         MIT
 
 
 Components
@@ -101,6 +102,15 @@ Components
    The STM32 pin and alternate-function tables of the hwcaps library, linked
    into this firmware, are generated from its XML files
    (vendor/stm32_open_pin_data).
+
+10. x-io Fusion v1.3.4
+   License: MIT
+   Copyright: Copyright (c) 2021 x-io Technologies
+   Source: https://github.com/xioTechnologies/Fusion/tree/1c688c3e924e22b3173c4475b334a9f2cf48f551
+   License text: [MIT] in the appendix
+
+   IMU orientation filter (the AHRS part), linked into this firmware by the
+   imu_fusion component.
 
 
 Appendix: license texts

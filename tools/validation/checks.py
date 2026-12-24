@@ -18,17 +18,20 @@ AUX_SEAM_INPUTS = (
     'firmware/components/mod_servo/include/mod_servo/hardware.hpp',
     'firmware/components/core_os/include/core_os/types.hpp',
 )
-# What bus.sim's simulated aux is built from (vdev and the native tests).
-AUX_SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader')
+# The vendored fusion library that firmware/components/imu_fusion builds (imu_i2c I6).
+IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
+# What vdev and the native tests build beside firmware/components: bus.sim's simulated aux and
+# the fusion library.
+SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_INPUTS)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
-    'protocol', 'hwcaps', 'firmware/components', *AUX_SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
     'firmware/test/native/third_party/doctest', 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *VALIDATE_INPUTS,
 )
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
     'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
-    *VALIDATE_INPUTS,
+    *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
@@ -38,7 +41,8 @@ H723_INPUTS = (
     config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
     'firmware/components/link', 'firmware/components/rtos_util', 'firmware/components/core',
     'firmware/components/diag', 'firmware/components/mod_mock', 'firmware/components/mod_motor',
-    'firmware/components/mod_servo', 'firmware/components/mod_imu_i2c', 'firmware/components/cascade',
+    'firmware/components/mod_servo', 'firmware/components/mod_imu_i2c', 'firmware/components/imu_fusion',
+    'firmware/components/cascade',
     'firmware/components/pid', 'firmware/components/velocity_estimator',
     # the bus types, the aux link and its claim table (M11)
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
@@ -141,7 +145,7 @@ CHECKS = [
                          'fixture/common', 'fixture/test/native',
                          'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
                          'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
-                         'protocol', 'hwcaps', *AUX_SIM_INPUTS, 'aux_controller/test/support',
+                         'protocol', 'hwcaps', *SIM_INPUTS, 'aux_controller/test/support',
                          # the flash fake its update driver tests share
                          'aux_controller/test/native/tests/bootloader_fakes.hpp',
                          'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
@@ -162,21 +166,21 @@ CHECKS = [
                  toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
-                         'firmware/components', *AUX_SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
                  toolchain=HOST_WIN_TOOLS),
     config.Check('installer', 'Release staging, self-contained smoke and Inno Setup installer',
                  plans.plan_installer, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', ':(exclude)host/test',
-                         'protocol', 'hwcaps', 'firmware/components', *AUX_SIM_INPUTS, 'cmake',
+                         'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_win.py', 'tools/package_common.py', 'tools/setup_windows.py',
                          'tools/version.py', *VALIDATE_INPUTS),
                  toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
                  inputs=('host', ':(exclude)host/ros', 'protocol', 'hwcaps', 'firmware/components',
-                         *AUX_SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',)),
@@ -185,14 +189,14 @@ CHECKS = [
                  locks=('linux-deps',)),
     config.Check('deb', 'Linux release, staged smoke and the .deb packages (through WSL on Windows)', plans.plan_deb,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
-                         'firmware/components', *AUX_SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
+                         'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_linux.py', 'tools/package_common.py', 'tools/version.py',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',), artifacts_dir='build/deb', artifacts_glob='*.deb'),
     config.Check('apt-repo', 'apt repository from the .deb packages, checked by apt (through WSL on Windows)',
                  plans.plan_apt_repo,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
-                         'firmware/components', *AUX_SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
+                         'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'packaging/apt', 'tools/package_linux.py', 'tools/package_common.py', 'tools/apt_repo.py',
                          'tools/version.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  after=('deb',)),
@@ -216,7 +220,7 @@ CHECKS = [
                  artifacts_dir='build/ros-debs', artifacts_glob='**/*.deb'),
     config.Check('ros-deb-install', 'install the signed ROS packages and run the packaged launch in Docker',
                  plans.plan_ros_deb_install,
-                 inputs=('host', 'protocol', 'hwcaps', 'firmware/components', *AUX_SIM_INPUTS, 'cmake',
+                 inputs=('host', 'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE', 'packaging/apt',
                          'tools/package_linux.py', 'tools/package_ros.py', 'tools/ros_packages.py',
                          'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',

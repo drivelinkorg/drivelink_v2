@@ -27,7 +27,8 @@ Decoded decodeBurst(std::span<const uint8_t, kSampleBytes> burst, const Config &
     for (size_t i = 0; i < 3; ++i) {
         const int16_t a = be16(accel + 2 * i);
         const int16_t g = be16(gyro + 2 * i);
-        decoded.saturated = decoded.saturated || saturated(a) || saturated(g);
+        decoded.accel_saturated = decoded.accel_saturated || saturated(a);
+        decoded.gyro_saturated = decoded.gyro_saturated || saturated(g);
         out.accel[i] = static_cast<float>(a) * accel_scale;
         out.gyro[i] = static_cast<float>(g) * gyro_scale;
     }

@@ -255,7 +255,8 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/fw_update', 'firmware/components/link', 'firmware/components/rtos_util',
              'firmware/components/core', 'firmware/components/diag', 'firmware/components/mod_mock',
              'firmware/components/mod_motor', 'firmware/components/mod_servo',
-             'firmware/components/mod_imu_i2c', 'firmware/components/cascade', 'firmware/components/pid',
+             'firmware/components/mod_imu_i2c', 'firmware/components/imu_fusion',
+             'firmware/components/cascade', 'firmware/components/pid',
              'firmware/components/velocity_estimator',
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
@@ -360,6 +361,18 @@ class AffectedTest(unittest.TestCase):
         selected, _, _ = self.change('vendor/littlefs/lfs.c')
         self.assertIn('native', selected)
         self.assertIn('fw-h723', selected)
+
+    def test_the_fusion_library_and_its_component_select_what_links_the_imu(self):
+        # Both main controllers, the native tests and everything that builds vdev (imu_i2c/D-53).
+        for name in ('vendor/xio_fusion/Fusion/FusionAhrs.c',
+                     'firmware/components/imu_fusion/src/orientation_filter.cpp'):
+            with self.subTest(name):
+                selected, _, _ = self.change(name)
+                for check in ('native', 'host-win', 'installer', 'host-linux', 'agent', 'deb', 'apt-repo', 'ros',
+                              'ros-deb-install', 'fw-s3', 'fw-s3-package', 'fw-h723', 'fw-h723-package'):
+                    self.assertIn(check, selected)
+                for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
+                    self.assertNotIn(check, selected)
 
     def test_fixture_and_vendor_tinyusb_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('fixture/src/main.cpp')

@@ -17,6 +17,10 @@ IMU_BROADCASTER = 'imu_sensor_broadcaster'
 # sensor_msgs/Imu's "orientation unknown" (REP-145): imu_sensor_broadcaster
 # takes its covariance only from this static param (imu_i2c/D-31).
 UNKNOWN_ORIENTATION_COVARIANCE = [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+# An IMU without a magnetometer (imu_i2c/D-51): roll and pitch within about
+# 5 degrees (0.087 rad squared), and a yaw variance in rad^2 so large that a
+# filter ignores the drifting heading.
+RELATIVE_YAW_ORIENTATION_COVARIANCE = [0.0076, 0.0, 0.0, 0.0, 0.0076, 0.0, 0.0, 0.0, 1.0e6]
 
 
 def flag(name, value):
@@ -29,15 +33,25 @@ def flag(name, value):
     raise ValueError(f'{name} must be true or false, not {value!r}')
 
 
-def broadcaster_params(config, has_orientation):
-    """The controllers file for the broadcasters' spawner: `config`, or without
-    orientation a copy whose IMU broadcaster declares the orientation unknown."""
-    if has_orientation:
+def orientation_covariance(has_orientation, yaw_relative):
+    """The IMU broadcaster's orientation covariance for the two launch
+    arguments, or None to keep the controllers file's."""
+    if yaw_relative and not has_orientation:
+        raise ValueError('imu_yaw_relative:=true needs an orientation: leave out imu_orientation:=false')
+    if yaw_relative:
+        return RELATIVE_YAW_ORIENTATION_COVARIANCE
+    return None if has_orientation else UNKNOWN_ORIENTATION_COVARIANCE
+
+
+def broadcaster_params(config, covariance):
+    """The controllers file for the broadcasters' spawner: `config`, or a copy
+    whose IMU broadcaster has this orientation covariance."""
+    if covariance is None:
         return config
     with open(config, encoding='utf-8') as stream:
         params = yaml.safe_load(stream)
     imu = params.setdefault(IMU_BROADCASTER, {}).setdefault('ros__parameters', {})
-    imu['static_covariance_orientation'] = UNKNOWN_ORIENTATION_COVARIANCE
+    imu['static_covariance_orientation'] = covariance
     with tempfile.NamedTemporaryFile('w', suffix='.yaml', prefix='drivelink_controllers_', delete=False,
                                      encoding='utf-8') as out:
         yaml.safe_dump(params, out)
@@ -56,6 +70,7 @@ def launch_robot(context, share):
         mapping['imu_label'] = ''
     has_imu = bool(mapping['imu_label'])
     has_orientation = flag('imu_orientation', arg('imu_orientation'))
+    covariance = orientation_covariance(has_orientation, flag('imu_yaw_relative', arg('imu_yaw_relative')))
     mapping['imu_orientation'] = 'true' if has_orientation else 'false'
     config = arg('controllers_file')
     with open(config, encoding='utf-8') as stream:
@@ -81,7 +96,7 @@ def launch_robot(context, share):
     if has_imu:
         state_args += [IMU_BROADCASTER, '--controller-ros-args', f'--ros-args -r /{IMU_BROADCASTER}/imu:=/imu']
     state = Node(package='controller_manager', executable='spawner', output='screen',
-                 arguments=[*state_args, '--param-file', broadcaster_params(config, has_orientation),
+                 arguments=[*state_args, '--param-file', broadcaster_params(config, covariance),
                             '--controller-manager-timeout', '30'])
     drive = Node(package='controller_manager', executable='spawner', output='screen',
                  arguments=['diff_drive_controller', '--inactive', '--controller-manager-timeout', '30',
@@ -99,6 +114,7 @@ def generate_launch_description():
     defaults = {
         'agent': 'tcp://127.0.0.1:47620', 'device': 'dev', 'token_file': '/etc/drivelink/token', 'token': '',
         'left_label': 'left', 'right_label': 'right', 'imu_label': 'imu', 'imu_orientation': 'true',
+        'imu_yaw_relative': 'false',
         'controllers_file': str(share / 'config' / 'controllers.yaml'),
         'recovery_controllers': f'joint_state_broadcaster,{IMU_BROADCASTER},diff_drive_controller',
     }

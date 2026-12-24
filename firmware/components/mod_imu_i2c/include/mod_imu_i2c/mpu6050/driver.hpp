@@ -50,7 +50,9 @@ inline constexpr float kStandardGravity = 9.80665F;
 /// What the burst said, beside the converted sample.
 struct Decoded {
     bool data_ready = false; ///< INT_STATUS.DATA_RDY_INT
-    bool saturated = false;  ///< some raw accel or gyro axis at +32767 or −32768
+    bool accel_saturated = false; ///< some raw accel axis at +32767 or −32768
+    bool gyro_saturated = false;  ///< the same for the gyro
+    bool saturated() const { return accel_saturated || gyro_saturated; }
 };
 
 /// Whether a raw axis is at full scale.
