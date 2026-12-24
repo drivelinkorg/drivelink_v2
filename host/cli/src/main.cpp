@@ -62,7 +62,8 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   config schema [FILE] [--patch]
   config plan FILE [--output FILE] [--patch [--expand]] [--planning-data FILE]
                    [--board BOARD] [--aux-board LABEL=BOARD] [--baseline FILE]
-                   [--uart-link-pins TX,RX]  (offline without --endpoint)
+                   [--uart-link-pins TX,RX] [--reassign]
+                   (offline without --endpoint)
   config validate FILE [--patch]
   config diff FILE [--patch] [--reset-defaults] [--force-device]
   config apply FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending]

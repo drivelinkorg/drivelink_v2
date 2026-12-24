@@ -215,6 +215,21 @@ The library's `auxUpdate()` runs the whole update and ABORTs it on a cancel or a
   choose **Review assignment**. The planner uses the pending layout and keeps
   fixed assignments. An unfinished instance elsewhere can stay as it is when its
   claims can be accounted for.
+- **Auto-assign all.** **Auto-assign all…** above the instance tree plans the
+  selected instances together, on the main board and every aux with a declared
+  board. One by one, an early instance can take the pins or timers a later one
+  needs.
+  - It fills unset required pins (with the chip selects that aux nodes use) and
+    their units. It keeps what is set, and leaves optional pins unset; assign
+    those on the instance.
+  - **Reassign** also replaces the set pins and units of the selected instances.
+    Instances with nothing unset must be selected by hand, and the review says
+    how many set pins move.
+  - An instance that can't be planned (no board chosen for its aux, a known
+    mismatch) is listed with the reason and skipped.
+  - The changes go to the device in one batch. Above 64 values, each board gets
+    its own, the main board first; a refusal then keeps the boards already
+    staged.
 - **Stage.** Inspect the proposed changes and warnings, then choose
   **Stage changes**. If the pending values change during review, run the planner
   again. The existing Save and reboot action writes and activates the pending
@@ -222,8 +237,9 @@ The library's `auxUpdate()` runs the whole update and ABORTs it on a cancel or a
 - **Catalogue.** The GUI bundles the generated allocation catalogue as a Qt
   resource.
 
-Use `scenarios.py --only layout-auto-assign` to render the review with a
-simulated aux board in both themes.
+Use `scenarios.py --only layout-auto-assign` (or `layout-assign-all` and
+`layout-assign-all-review`) to render the dialogs with a simulated aux board in
+both themes.
 
 ## Tune
 
@@ -350,7 +366,7 @@ inject faults or provision a supplied device.
 | `connect`, `settings` | No endpoint needed |
 | `device`, `drawer`, `dialog`, `rename`, `reset` | |
 | `device-settings` | Device scrolled to the Device settings card. It changes `status.rate_hz` live |
-| `layout`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign` | `--select TYPE:INSTANCE`, `--action KEY`, `--panel` |
+| `layout`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign`, `layout-assign-all`, `layout-assign-all-review` | `--select TYPE:INSTANCE`, `--action KEY`, `--panel` |
 | `monitor`, `monitor-paused`, `monitor-budget` | `--plot KEY,...`, `--rate LOOP:DIVIDER,...`, `--window S`, `--command` |
 | `tune`, `tune-running`, `tune-disarm`, `tune-ab`, `tune-identify` | `--tune`, `--tune-set`, `--signal`, `--tune-runs`, `--identify`, `--identify-response`. The screens `tune-running`, `tune-disarm` and `tune-identify` and the options `--tune-runs` and `--identify` arm the device: only a `tcp://` vdev endpoint |
 | `unsaved`, `notice` | They rename (and reboot) the device: only a `tcp://` vdev endpoint |

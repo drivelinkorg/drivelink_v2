@@ -2,6 +2,8 @@
 
 #include "drivelink/planning.hpp"
 
+#include <set>
+
 namespace drivelink
 {
 enum class AllocationStatus { Optimal, Feasible, Infeasible, Exhausted };
@@ -31,6 +33,16 @@ struct AllocationResult
     size_t work_used = 0;
 };
 
+// The most entries the device accepts in one SET.
+inline constexpr size_t kMaxAllocationBatch = 64;
+
+// One SET. The device checks the layout as it is after the whole batch.
+struct AllocationBatch
+{
+    std::vector<Ref> refs;
+    std::vector<uint32_t> values;
+};
+
 struct UartLinkPins
 {
     uint8_t tx = hwcaps::kNoPin;
@@ -48,9 +60,12 @@ struct AllocationOptions
     std::optional<UartLinkPins> offline_link_pins{};
     // The caller may lower the deterministic work limit, including to zero.
     std::optional<size_t> work_limit{};
-    // With a patch to an existing instance, validate its resource domain and
-    // bus dependencies. Fixed claims on peers in that domain still count.
-    std::optional<std::string> target_instance{};
+    // With a patch to exactly these existing instances, validate their resource
+    // domains and bus dependencies. Fixed claims on peers in those domains
+    // still count.
+    std::set<std::string> target_instances{};
+    // Place `auto` fields without preferring their assignments in the baseline.
+    bool reassign = false;
 };
 
 // Read-only planning. Input errors carry config paths. Layouts accompany
@@ -58,10 +73,10 @@ struct AllocationOptions
 std::expected<AllocationResult, ConfigIssues> allocateConfig(
     const PlanningCatalogue &catalogue, const DeviceConfig &desired, const AllocationOptions &options);
 
-// Stage one reviewed pending batch. Re-read the layout and fresh disarm state
-// first. The caller holds the configuration lease and handles readback on an
-// uncertain write, with no automatic retry.
-ParamResult stageAllocation(Client &client, const DeviceSnapshot &reviewed, std::span<const Ref> refs,
-                            std::span<const uint32_t> values, std::span<const std::string> aux_nodes = {},
-                            const std::function<bool()> &still_allowed = {});
+// Stage reviewed pending batches in order. Re-read the layout and fresh disarm
+// state first. Each batch must leave a valid layout by itself, because a failure
+// keeps the batches before it staged. The caller holds the configuration lease
+// and handles readback on an uncertain write, with no automatic retry.
+void stageAllocation(Client &client, const DeviceSnapshot &reviewed, std::span<const AllocationBatch> batches,
+                     std::span<const std::string> aux_nodes = {}, const std::function<bool()> &still_allowed = {});
 } // namespace drivelink

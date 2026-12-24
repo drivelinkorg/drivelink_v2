@@ -34,18 +34,29 @@ QVariantList auxBoardChoices(const PlanningCatalogue &, const DeviceSnapshot &, 
 // board (rewired). Returns how many were dropped.
 size_t pruneAuxDeclarations(const PlanningCatalogue &, const DeviceSnapshot &, AuxDeclarations &);
 
+// The fields Auto-assign all assigns on one instance: required pins (with the
+// chip selects its aux nodes use) and optional pins already set, each with its
+// units. Only the unset ones, unless `reassign`.
+std::vector<uint16_t> fieldsToAssign(const DeviceSnapshot &, const HardwareEditor &, InstanceKey, bool reassign);
+
+struct HardwareRequest {
+    std::map<InstanceKey, std::vector<uint16_t>> fields;
+    // Don't prefer the current values of these fields.
+    bool reassign = false;
+};
+
 struct HardwareProposal {
     std::shared_ptr<const DeviceSnapshot> snapshot;
-    InstanceKey key;
-    std::vector<Ref> refs;
-    std::vector<uint32_t> values;
+    // The Layout selection it belongs to; none for Auto-assign all.
+    std::optional<InstanceKey> key;
+    std::vector<AllocationBatch> batches;
     std::vector<std::string> affected_aux;
     QVariantList changes;
     QStringList warnings;
     QString problem;
 };
 
-HardwareProposal proposeHardware(const PlanningCatalogue &, std::shared_ptr<const DeviceSnapshot>, InstanceKey,
-                                 const QStringList &fields, const AuxDeclarations &);
+HardwareProposal proposeHardware(const PlanningCatalogue &, std::shared_ptr<const DeviceSnapshot>,
+                                 const HardwareRequest &, const AuxDeclarations &);
 
 }

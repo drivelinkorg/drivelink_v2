@@ -269,6 +269,10 @@ public:
     // The Aux page's node; Layout's selection stays.
     Q_INVOKABLE virtual void selectAux(const QString &key)=0;
     Q_INVOKABLE virtual void previewHardwareAllocation(const QStringList &fields)=0;
+    // The instances with pins for Auto-assign all: {key, label, type, unset, set, blocked}.
+    Q_INVOKABLE virtual QVariantList hardwareInstances() const=0;
+    // `reassign` also replaces the values these instances already have.
+    Q_INVOKABLE virtual void previewHardwareAssignAll(const QStringList &instances,bool reassign)=0;
     Q_INVOKABLE virtual void cancelHardwareAllocation()=0;
     Q_INVOKABLE virtual void stageHardwareAllocation()=0;
     // Module types for Add instance: {type, name, need, loops[], defaultLoop}.
@@ -476,6 +480,8 @@ public:
     void declareAuxBoard(const QString &key,int id) override;
     void selectAux(const QString &key) override;
     void previewHardwareAllocation(const QStringList &fields) override;
+    QVariantList hardwareInstances() const override;
+    void previewHardwareAssignAll(const QStringList &instances,bool reassign) override;
     void cancelHardwareAllocation() override;
     void stageHardwareAllocation() override;
     QVariantList addInstanceTypes() const override;
@@ -682,6 +688,7 @@ private:
     void updateHardware();
     // The planner's choices for one node: {rows, fields, blocked, boards, auxKey, auxLabel, declared}.
     QVariantMap hardwareView(const QString &key) const;
+    void planHardware(HardwareRequest request,std::optional<InstanceKey> selection);
     // Per item key: sending, applied, clamped, rejected, uncertain.
     QHash<QString,ParamEdit> m_edits;
     // Params this GUI changed since the last SAVE, per device id.

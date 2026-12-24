@@ -47,6 +47,7 @@ struct Arguments
     std::map<std::string, std::string> aux_boards;
     std::optional<UartLinkPins> offline_link_pins;
     bool expand = false;
+    bool reassign = false;
     bool reboot = false;
     bool wait = false;
     milliseconds wait_timeout{15000};
@@ -99,6 +100,7 @@ Arguments parseArguments(const std::vector<std::string> &args)
         else if (parsed.command == Command::Plan && arg == "--planning-data") { parsed.planning_data = value(); }
         else if (parsed.command == Command::Plan && arg == "--output") { parsed.output = value(); }
         else if (parsed.command == Command::Plan && arg == "--expand") { parsed.expand = true; }
+        else if (parsed.command == Command::Plan && arg == "--reassign") { parsed.reassign = true; }
         else if (parsed.command == Command::Plan && arg == "--aux-board")
         {
             const auto &spec = value();
@@ -278,6 +280,7 @@ ConfigCommandResult planAllocation(const Arguments &args, const std::string &end
 
     AllocationOptions options;
     options.patch = args.config.patch;
+    options.reassign = args.reassign;
     options.baseline = baseline ? &*baseline : nullptr;
     options.offline_link_pins = args.offline_link_pins;
     if (connected && args.board && input->board && *args.board != *input->board)
