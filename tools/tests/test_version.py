@@ -96,6 +96,28 @@ class VersionTest(unittest.TestCase):
         self.write(path, text.replace('=\\"${DRIVELINK_VERSION_FULL}\\"', '=\\"0.0.1\\"'))
         self.assertEqual(version.check(self.root), [f'{path}: DRIVELINK_F411_VERSION must be set to DRIVELINK_VERSION_FULL'])
 
+    def test_check_covers_the_h723_version(self):
+        path = 'firmware/targets/stm32h723/CMakeLists.txt'
+        text = (self.root / path).read_text(encoding='utf-8')
+        unset = f'{path}: DRIVELINK_H723_VERSION must be set to DRIVELINK_VERSION_FULL'
+        through = 'set(_h723_app_version "${DRIVELINK_VERSION_FULL}")'
+        cases = [
+            ('    VERSION ${DRIVELINK_VERSION}\n', '    VERSION 0.0.1\n',
+             f'{path}: project() must take VERSION ${{DRIVELINK_VERSION}} from DriveLinkVersion.cmake'),
+            (' src/platform_hooks.cpp\n    PROPERTIES', '\n    PROPERTIES',
+             f'{path}: src/platform_hooks.cpp must get DRIVELINK_H723_VERSION'),
+            ('=\\"${_h723_app_version}\\"', '=\\"0.0.1\\"', unset),
+            # The version goes through a variable: it must start as, and only be set to, the full version.
+            (through, 'set(_h723_app_version "0.0.1")', unset),
+            (through, through + '\nset(_h723_app_version "0.0.1")', unset),
+            (through, '', unset),
+        ]
+        for old, new, problem in cases:
+            with self.subTest(new=new):
+                self.assertEqual(text.count(old), 1)
+                self.write(path, text.replace(old, new))
+                self.assertEqual(version.check(self.root), [problem])
+
     def test_bad_version_file_is_one_problem(self):
         self.write('VERSION', 'one\n')
         self.assertEqual(len(version.check(self.root)), 1)

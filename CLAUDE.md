@@ -79,7 +79,8 @@ Report problems outside your task with `tools/feedback.py`
 - Edit `protocol/defs/` or the generator, run `python tools/gen/gen.py`, and
   commit generated headers/docs. Never hand-edit generated outputs.
 - One version for the repo: the root `VERSION` (firmware, host, `package.xml`,
-  installer, `.deb`); `tools/version.py --check` enforces it.
+  installer, `.deb`). `tools/version.py --check` covers the `package.xml` copies
+  and the CMake builds it lists; a new versioned CMake project joins its lists.
 - **CI is the only PR gate** ([checks before a PR](docs/development.md#checks-before-a-pr)):
   - On every pull request, CI runs only the jobs whose inputs its changes
     touch (`tools/validate.py --affected`), in their `amd64` cells, with
