@@ -1,5 +1,8 @@
 """Normalize endpoints and find a USB serial adapter by its serial number."""
 
+# The rate of each `link.baud` value (kLinkBaudRates in protocol/link.hpp).
+LINK_BAUD_RATES = (115200, 230400, 460800, 921600, 1000000, 1500000, 2000000, 3000000)
+
 
 def as_endpoint(port_or_endpoint):
     return port_or_endpoint if '://' in port_or_endpoint else f'serial://{port_or_endpoint}'
