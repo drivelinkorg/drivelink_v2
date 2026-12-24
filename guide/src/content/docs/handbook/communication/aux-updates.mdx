@@ -109,6 +109,7 @@ If the host disappears in the middle, the device doesn't give up by itself. It w
 | What happens | What follows |
 | --- | --- |
 | The device is armed | Every step except STATUS is refused. |
+| The device's core isn't running | BEGIN is refused with `NotAtBoot`. |
 | An update of the device's own firmware is under way | BEGIN is refused, and the other way round. |
 | The image is for another bus or bus speed | BEGIN is refused. |
 | The image is for another board, or too large | The update ends in an error before anything is erased. |

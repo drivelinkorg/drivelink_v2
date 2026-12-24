@@ -57,7 +57,7 @@ sequenceDiagram
 
 The position makes repeating safe. If only the reply was lost, the host sends a piece the device already has. The device compares it with what it has written and answers OK, without writing it twice. If the bytes differ, it refuses. A piece can therefore neither be skipped nor be mixed up with another upload.
 
-After six attempts in a row without progress, or after 5 minutes in total, `libdrivelink` gives up and aborts the upload.
+After six attempts in a row without progress, or after 5 minutes in total, `libdrivelink` gives up and aborts the upload. Before it aborts, it asks for the status and compares size and checksum. An upload that another program started is left alone. If the status can't be read, nothing is aborted, and the error says how to look and clean up later.
 
 ### Is it the right file?
 

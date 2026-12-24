@@ -151,7 +151,7 @@ stateDiagram-v2
 
 | What happens | What the device does |
 | --- | --- |
-| A disarm happens while the device checks an ARM | ARM fails with `DisarmRaced`. |
+| A disarm happens after an ARM arrived and before it took effect | ARM fails with `DisarmRaced`. |
 | The link of a trial can't be opened | Falls back to the confirmed link at once and reports `core.LinkReverted`. If that fails too, it uses the board's factory link for this boot. |
 | Storing a confirmed link fails | Answers with a fault. The trial goes on, and LINK_CONFIRM can be sent again until its time is up. |
 | The boot can't mark a trial as used | Runs the confirmed link and reports `core.LinkReverted`. A later boot tries again. |

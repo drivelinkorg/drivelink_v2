@@ -64,7 +64,7 @@ ARM succeeds only if all of this is true:
 - at least one command group is configured;
 - the connection that sent ARM is still open.
 
-The device checks them in one pass and then commits. If anything disarms while it checks, the commit fails and the host gets `DisarmRaced`. This also holds for a DISARM that finds the device disarmed already. ARM on a device that is already armed runs the same checks and changes nothing. It doesn't restart the watchdog time.
+The device checks them in one pass and then commits. If anything has disarmed since the ARM arrived, also while it still waited in the queue, the commit fails and the host gets `DisarmRaced`. This also holds for a DISARM that finds the device disarmed already. ARM on a device that is already armed runs the same checks and changes nothing. It doesn't restart the watchdog time.
 
 Loops use only command values that arrived after ARM, so an older value has no effect. Arming still makes the outputs live. A motor controller begins at once to hold zero duty, zero speed or its present position, whichever its mode asks for.
 
@@ -79,7 +79,7 @@ Loops use only command values that arrived after ARM, so an older value has no e
 | A module reports any other code that disarms, such as `DriverFault` | Yes | `Fault` |
 | The core shuts down | No | `Shutdown` |
 
-DISARM has two message forms. The device handles both in its receive worker, ahead of the requests that wait in the configuration queue. If the answer gets lost, the stop still stands.
+DISARM has two message forms. The device handles both in its receive worker, ahead of the requests that wait in the configuration queue. An ARM that waits there is cancelled: it fails with `DisarmRaced` when its turn comes. If the answer gets lost, the stop still stands.
 
 The reported reason is always that of the latest disarm. A DISARM sent to a device that has already stopped replaces the earlier reason, so read the reason first.
 
@@ -123,7 +123,7 @@ All of them are locked while armed. A loop's rate also sets how soon a stall is 
 These are the edges of the model. Plan for them outside the firmware.
 
 - **The watchdog checks that frames arrive, not that they make sense.** An empty frame, a *keepalive*, feeds it too. A program whose control code hangs while its communication thread runs keeps the device armed with the last values.
-- **DISARM doesn't cancel an ARM that still waits in the queue.** The device handles DISARM as soon as it arrives, but ARM only when the configuration task gets to it. If a program sends ARM and then DISARM without waiting, the device can answer the DISARM first and arm just after it. Wait for the answer to ARM before you rely on a DISARM. If that answer is missing, keep watching the arm state, and send DISARM again if the device becomes armed.
+- **DISARM isn't a lock.** It cancels every ARM that arrived before it. An ARM that arrives later, from the same program or another one, goes through the normal checks and can arm the device again.
 - **A rejected frame doesn't feed the watchdog.** One wrong value makes the whole frame invalid.
 - **A slow loop isn't a stalled loop.** A run that takes longer than its period is counted as `core.LoopOverBudget` and nothing more, as long as the heartbeat keeps moving within the limit above.
 - **A servo can stay powered while disarmed.** With `disarm_mode` set to `hold_park` it gets pulses for its park position while disarmed and after an emergency stop, unless it has a driver fault or an invalid setting.

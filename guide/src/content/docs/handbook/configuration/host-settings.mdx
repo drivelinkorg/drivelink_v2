@@ -55,7 +55,7 @@ The agent reads one file, given with `--config`. The Linux package installs it a
 | `retry_ms` | `--retry-ms` | 2000 ms | 100 to 60000 ms | The pause between two attempts to reach a device. |
 | `request_timeout_ms` | `--request-timeout-ms` | 3000 ms | 100 to 60000 ms | How long the agent waits for an answer from a device. |
 
-One of `token` and `token_file` is required, and both together are an error.
+One of `token` and `token_file` is required, and both together are an error. If an option gives the token, the agent doesn't read the file that `token_file` names, so a missing file doesn't matter then.
 
 Each entry of `devices` has these keys:
 

@@ -98,11 +98,11 @@ sequenceDiagram
 
 The order matters. The old holder's commands stop first, so that nothing can follow the DISARM. The new holder comes last, so that two programs never command at the same time.
 
-If the device doesn't answer, the agent goes on after its waiting time instead of keeping the lease blocked. A takeover can last about 9 s then. If a second program asks during a takeover, it is told that the agent is busy.
+If the device doesn't answer, the agent goes on after its waiting time instead of keeping the lease blocked. A takeover can last about 12 s then. If a second program asks during a takeover, it is told that the agent is busy.
 
 ### A late ARM
 
-One case needs extra care. The old holder may have sent ARM just before it lost the lease, and that ARM may still wait in the device while [DISARM overtakes it](/drivelink_v2/handbook/host/lost-answers/#arm-and-disarm). The agent therefore waits for the outcome of the ARM and then sends DISARM again, before it grants the lease to anyone.
+One case needs extra care. The old holder may have sent ARM just before it lost the lease. A DISARM that overtakes it [cancels it](/drivelink_v2/handbook/host/lost-answers/#arm-and-disarm), but the agent doesn't rely on that alone. It waits for the outcome of the ARM and then sends DISARM again. It grants the lease only when every DISARM has been answered or has run out of time.
 
 There is also a check that doesn't depend on any of this. Whenever the device reports that it is armed while nobody holds the lease, the agent disarms it.
 
@@ -112,7 +112,7 @@ If the agent can't remove an old command group, it tries again every 2 s. Until 
 
 Each time the agent opens a device, at its own start or after a lost link, it first makes sure that nothing is left over: it sends DISARM and removes all subscriptions and command groups. Only then may programs connect.
 
-After that it listens. If nothing arrives from the device for 3 s, it asks for a sign of life. If that isn't answered, it treats the device as offline, closes the connections of all its programs and tries to open it again every 2 s. The other devices aren't affected.
+After that it listens. If nothing arrives from the device for 3 s, it asks for a sign of life. If nothing at all arrives in answer, it treats the device as offline, closes the connections of all its programs and tries to open it again every 2 s. The other devices aren't affected.
 
 ## How a program should behave
 
@@ -137,7 +137,8 @@ A new installation listens only on its own computer and has a random token. To r
 | The holder's connection closes | The lease ends: DISARM, and its command groups are removed. |
 | The holder's network drops, and the agent doesn't notice at once | No more commands arrive, and the device's own [watchdog](/drivelink_v2/handbook/safety/safety-model/#the-monitor) disarms it. Another program can take the lease. |
 | The holder hangs, but still sends keepalives | Nothing stops the device by itself. Any program can send DISARM or take the lease. |
-| The agent is stopped | It closes every connection and sends DISARM to each device that is online before it ends. |
+| The agent is stopped | It closes every connection and sends DISARM to all online devices at once. It ends when they have answered, or after 10 s, and logs each device that didn't answer. |
+| The same device ID is online on two ports | A program that asks for the ID is refused. It has to use the alias. |
 | The agent crashes | It sends nothing more, so the watchdog disarms the device. The next start sends DISARM as well. |
 | The agent's package is upgraded | The running agent is left alone, because a restart would disarm the devices. The new version runs after the next restart of the service. |
 | The device speaks another protocol version | The agent keeps it offline and says so in its log. |
