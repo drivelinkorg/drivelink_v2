@@ -278,7 +278,7 @@ private slots:
         auto &act=s->types[112];act.descriptor={112,1,"actuator.m"};
         act.items[1]=item(1,"pin",ItemKind::Param,ValueType::U8,gpio);act.items[1].descriptor.default_bits=255;
         act.items[0x100]=item(0x100,"duty",ItemKind::Signal,ValueType::F32);
-        auto &imu=s->types[114];imu.descriptor={114,2,"imu.i"};
+        auto &imu=s->types[48];imu.descriptor={48,2,"imu.i2c"};
         imu.items[0x100]=item(0x100,"yaw",ItemKind::Signal,ValueType::F32);
         imu.items[0x101]=item(0x101,"count",ItemKind::Signal,ValueType::I32);
         auto &fusion=s->types[115];fusion.descriptor={115,3,"fusion.f"};
@@ -293,11 +293,11 @@ private slots:
         add(s->configured,32,0,0,"drive",{{1,uint32_t(defs::wiringRef(112,0))},{2,float(0.1f)},{3,EnumValue{1}}});
         add(s->configured,112,0,0,"pwm",{{1,uint8_t(4)}});
         add(s->configured,112,1,0,"old",{{1,uint8_t(255)}});
-        add(s->configured,114,0,3,"imu",{});
-        add(s->configured,115,0,3,"odom",{{1,uint32_t(defs::sourceRef(114,0,0x100))}});
+        add(s->configured,48,0,3,"imu",{});
+        add(s->configured,115,0,3,"odom",{{1,uint32_t(defs::sourceRef(48,0,0x100))}});
         s->pending=s->configured;
         s->pending.erase({112,1});                                    // pending remove
-        s->pending.at({114,0}).instance.label="imu_main";              // label change
+        s->pending.at({48,0}).instance.label="imu_main";              // label change
         add(s->pending,112,2,0,"aux",{{1,uint8_t(5)}});                // pending add, pin 5
         add(s->pending,112,3,3,"far",{{1,uint8_t(255)}});              // another loop
         s->pending.at({5,3}).params[2]=true;                           // reboot param change
@@ -314,14 +314,14 @@ private slots:
         QVERIFY(rangeText(ctrl.items[2]).contains("10"));
         // Loops by real-time compatibility; the default is the lowest compatible id.
         QCOMPARE(int(*defaultLoop(*s,32)),0);
-        QVERIFY(!defaultLoop(*s,114)); // slow is real-time in the pending layout
-        QVERIFY(!loopChoices(*s,114)[0].compatible);QVERIFY(!loopChoices(*s,114)[1].compatible);
+        QVERIFY(!defaultLoop(*s,48)); // slow is real-time in the pending layout
+        QVERIFY(!loopChoices(*s,48)[0].compatible);QVERIFY(!loopChoices(*s,48)[1].compatible);
         QCOMPARE(loopChoices(*s,115).size(),size_t(2));QVERIFY(loopChoices(*s,115)[1].compatible);
         QCOMPARE(typeNeed(1),QString("needs a real-time loop"));QCOMPARE(typeNeed(2),QString("not in a real-time loop"));
         QCOMPARE(typeNeed(3),QString("any loop"));
         // Remove follows the firmware: wired, read as a source, loop in use.
         QVERIFY(removeBlocker(*s,{112,0}).contains("drive is wired to it"));
-        QVERIFY(removeBlocker(*s,{114,0}).contains("odom reads it as a source"));
+        QVERIFY(removeBlocker(*s,{48,0}).contains("odom reads it as a source"));
         QVERIFY(removeBlocker(*s,{5,3}).contains("imu_main"));
         QVERIFY(removeBlocker(*s,{112,2}).isEmpty());QVERIFY(removeBlocker(*s,{32,0}).isEmpty());
         // Wiring: the category, same loop enabled, another loop disabled with the reason.
@@ -335,7 +335,7 @@ private slots:
         QStringList names;for(const auto &c:targets) {names<<c.text;}
         QVERIFY(names.contains("imu_main.yaw"));QVERIFY(names.contains("pwm.duty"));
         QVERIFY(!names.contains("imu_main.count"));QVERIFY(!names.join(" ").contains("odom."));
-        QCOMPARE(sourceText(*s,defs::sourceRef(114,0,0x100)),QString("imu_main.yaw"));
+        QCOMPARE(sourceText(*s,defs::sourceRef(48,0,0x100)),QString("imu_main.yaw"));
         QCOMPARE(wiringText(*s,0),QString("Not wired"));QCOMPARE(sourceText(*s,0),QString("Not connected"));
         // Staged changes, configured against pending.
         QStringList kinds;for(const auto &c:pendingChanges(*s)) {kinds<<c.kind+":"+c.subject;}
@@ -368,7 +368,7 @@ private slots:
         // The tree: loops by id, modules indented under what is wired to them.
         LayoutTree tree;QAbstractItemModelTester treeTester(&tree,QAbstractItemModelTester::FailureReportingMode::QtTest);
         tree.reset(s);
-        QCOMPARE(tree.keys(),(QStringList{"5:0","32:0","112:0","112:1","112:2","5:3","112:3","114:0","115:0"}));
+        QCOMPARE(tree.keys(),(QStringList{"5:0","32:0","112:0","112:1","112:2","5:3","48:0","112:3","115:0"}));
         QCOMPARE(tree.data(tree.index(2),LayoutTree::Depth).toInt(),2);
         QCOMPARE(tree.data(tree.index(3),LayoutTree::Pending).toString(),QString("remove"));
         QCOMPARE(tree.data(tree.index(4),LayoutTree::Pending).toString(),QString("add"));

@@ -13,7 +13,7 @@ calibration. Both main controllers and vdev register it.
 | [Sample status](src/sample_status.cpp) | Model-independent: validity, age, count, availability, the read midpoint and `ReadFailed`. |
 | [BNO055 model](src/bno055/model.cpp) | `mod_imu_i2c::bno055::Bno055`: the addresses 0x28 and 0x29, init with calibration restore, the sample read, mode availability and the calibration and mode actions. |
 | [BNO055 register driver](src/bno055/driver.cpp) | Sensor initialization, mode transitions, burst reads and calibration over `mod_bus::RegisterDevice`. |
-| [BNO055 sample state and calibration codec](src/bno055/state.cpp) | The published sample and the signal bindings of type 48, shared by the physical module and the virtual device's [mock IMU](../mod_mock/src/modules.cpp). |
+| [BNO055 sample state and calibration codec](src/bno055/state.cpp) | The published sample and the signal bindings of type 48. |
 | [MPU6050 configuration](src/mpu6050/config.cpp) | `mod_imu_i2c::mpu6050`: the range, DLPF and divider params as register bytes, LSB scales and the sample period; the bias and offset params. |
 | [MPU6050 register driver](src/mpu6050/driver.cpp) | The register map, the start sequence (reset, identity, wake, config, Data Ready enable, readback), the single steps reinit uses, and the 15-byte burst decode with saturation. |
 | [MPU6050 model](src/mpu6050/model.cpp) | `Mpu6050`: the addresses 0x68 and 0x69, sampling with DATA_RDY, the stall time, the readback and the one-step-per-tick reinit; BNO055 actions answer `WrongModel`. |

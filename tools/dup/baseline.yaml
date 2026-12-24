@@ -3600,8 +3600,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [415, 420]}
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [420, 425]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [431, 436]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [436, 441]}
     keys:
       - {key: "5c9cdf2ee617b0db", places: [0, 1]}
     category: existing
