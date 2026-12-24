@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x3CCA7ED3",
+    "descriptorHash": "0x53F5CF21",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -1927,8 +1927,8 @@
         "disarms": false,
         "retired": false,
         "arg0": "action id",
-        "arg1": "actual mode (255 when mode restoration failed)",
-        "description": "A mode or calibration bus operation failed. esp_err carries the first bus error."
+        "arg1": "actual mode (255 when mode restoration failed); 0 on the MPU6050",
+        "description": "A mode or calibration bus operation failed, or the MPU6050 gave too few samples (esp_err -1). Otherwise esp_err carries the first bus error."
       },
       {
         "source": "imu_i2c",
@@ -19408,9 +19408,7 @@
           "text": "The first delivery reads one 15-byte burst per tick, INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48), using DATA_RDY as the freshness check, with the DLPF below half the loop rate. The FIFO follows in a later phase. Chosen over FIFO from the start and over never adding the FIFO.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": [
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp"
-          ]
+          "cited_by": []
         },
         {
           "id": "imu_i2c/D-10",
@@ -19420,8 +19418,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "firmware/components/imu_fusion/include/imu_fusion/orientation_filter.hpp",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp"
+            "firmware/components/imu_fusion/include/imu_fusion/orientation_filter.hpp"
           ]
         },
         {
@@ -19494,7 +19491,9 @@
           "text": "In the FIFO phase, `I2cRegisters::attachRegisters` takes a transfer count as well as a byte count, with native tests for register clients and aux budgets. Chosen over reserving a worst-case byte figure.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_bus/include/mod_bus/i2c_registers.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-18",
@@ -19571,10 +19570,7 @@
             }
           ],
           "cited_by": [
-            "firmware/components/mod_imu_i2c/README.md",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
-            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp"
           ]
         },
         {
@@ -19711,7 +19707,6 @@
           "cited_by": [
             "firmware/components/mod_imu_i2c/README.md",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
             "firmware/test/native/tests/test_imu_mpu6050.cpp",
             "host/test/imu_smoke.py",
             "protocol/defs/diag_codes.yaml"
@@ -19759,14 +19754,7 @@
               "partial": false
             }
           ],
-          "cited_by": [
-            "firmware/components/i2c_sim/README.md",
-            "firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp",
-            "firmware/components/i2c_sim/src/mpu6050.cpp",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/test/native/tests/test_imu_mpu6050.cpp"
-          ]
+          "cited_by": []
         },
         {
           "id": "imu_i2c/D-39",
@@ -19875,9 +19863,7 @@
           "text": "In I6 the bias comes only from the live `mpu6050.gyro_bias_*` params; the `calibrate_gyro_bias` action stays in I7 (D-13). A residual bias tilts the 6-axis result by 2° per °/s at gain 0.5 as well as drifting yaw, which `imu.md` documents, and `imu_smoke.py` measures and sets the bias before it checks tilt. Chosen over moving the action into I6 and over the library's `FusionBias`, which learns only offsets under 3 °/s and takes a slower real turn for bias.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": [
-            "host/test/imu_smoke.py"
-          ]
+          "cited_by": []
         },
         {
           "id": "imu_i2c/D-47",
@@ -19901,7 +19887,6 @@
             "firmware/components/imu_fusion/README.md",
             "firmware/components/mod_imu_i2c/README.md",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
             "firmware/test/native/tests/test_imu_mpu6050.cpp"
           ]
         },
@@ -20016,7 +20001,10 @@
           "text": "The MPU6050 samples at 200 Hz by default (`mpu6050.sample_rate_div` 4 at the 1 kHz gyro output): 2 to 3 samples per 100 Hz tick, about 1.7 ms of bus time at 400 kHz [estimate], and above twice the default 44 Hz filter. A sample rate above 1 kHz fails `start()` with `InitFailed` stage 7 and the rate in arg1, because neither the FIFO nor the bus can carry 8 kHz and the accel updates at 1 kHz; `hz_260` needs a divider of 7 or more. A wire change, approved by the user; no version bump, as for D-30. Chosen over 250 Hz, over keeping 1 kHz (4.2 ms a tick, no room for an aux), over a fallback to one burst per tick (two sampling paths) and over letting it overflow. Changes D-32's default.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050_driver.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-59",
@@ -20027,6 +20015,12 @@
           "superseded_by": [],
           "cited_by": [
             "docs/protocol/diag-codes.md",
+            "firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp",
+            "firmware/components/i2c_sim/src/mpu6050.cpp",
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
             "protocol/defs/diag_codes.yaml",
             "protocol/include/drivelink/protocol/gen/diag_codes.hpp"
           ]
@@ -20038,7 +20032,12 @@
           "text": "Fusion takes every FIFO sample with its own time step. The tick publishes the newest one: gyro, accel, gravity, linear acceleration and orientation describe one instant, and `sample_age_us` is that instant's age. Chosen over publishing the tick's average, which lags the orientation by up to half a tick.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "firmware/test/native/tests/test_imu_i2c_model.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-61",
@@ -20048,6 +20047,9 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp",
+            "host/test/imu_smoke.py",
             "protocol/defs/registry.yaml"
           ]
         },
@@ -20058,7 +20060,12 @@
           "text": "A register client's budget is transfers and bytes per tick, and it can change it while running: a module doesn't know its loop's period in `start()`, and the loop's rate is live. The in-tick credit is capped at the client's whole estimate. Refines D-17.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_bus/README.md",
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-63",

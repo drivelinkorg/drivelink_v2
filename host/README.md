@@ -188,7 +188,8 @@ It requires and restores a clean loops-only layout with idle groups. See the
 - The motion: gyro.z at 0.1 rad/s and the yaw turning at it, 0 after
   `imu-motion 0`; and `calibration.accel_scale_z`.
 - For `bno055`, the calibration round trip with levels 0 before and 3 after.
-- For `mpu6050`, the MPU6050 checks below, and `--recovery` by `i2c-unplug` and
+- For `mpu6050`, `calibrate_gyro_bias` refused with `SensorMoving` at 1 rad/s
+  and measuring 0.1 rad/s; the MPU6050 checks below; and `--recovery` by `i2c-unplug` and
   `i2c-replug`, then a sensor reset, NACKed and timed-out transfers and a held
   bus, each reported and cleared. The reset repeats (up to 10 times) until one
   shows as `Stalled`: a config readback can notice it first, and then only
@@ -209,8 +210,7 @@ It requires and restores a clean loops-only layout with idle groups. See the
 
 - Valid fresh samples at rest (|accel| near 9.81 m/s², |gyro| under 0.1 rad/s)
   and `available` `0x2BF`.
-- The orientation: it averages the gyro at rest, sets the averages as
-  `mpu6050.gyro_bias_*`, then expects a unit quaternion, the fused tilt within
+- The orientation: it runs `calibrate_gyro_bias` at rest, then expects a unit quaternion, the fused tilt within
   2° of the accel's and |linear_accel| under 1 m/s². Keep the breakout still.
 - A BNO055 action refused with `WrongModel`, `calibration.accel_scale_z`
   halving `accel.z`, and SAVE/reboot readback of its params.

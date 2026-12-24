@@ -288,7 +288,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ## MPU6050
 
-### MPU6050 breakout (imu_i2c I3 and I6)
+### MPU6050 breakout (imu_i2c I3, I6 and I7)
 
 - **Status.** Deferred (2026-12-21, I3 Part 2 B3 attempt): tested on a GY-521
   (`WHO_AM_I = 0x68` on `SDA 41`, `SCL 42`, `AD0 = GND`). Without external
@@ -304,7 +304,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   Rerun with another MPU6050 breakout or after inspecting the GY-521 power/caps.
 - **Needs.** An MPU6050 breakout wired to the S3: SDA 41, SCL 42, 3V3, GND,
   AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware with
-  the fusion (imu_i2c I6 or later); the user watches the unplug and replug,
+  the FIFO (imu_i2c I7 or later); the user watches the unplug and replug,
   and tilts the breakout.
 - **Run.** `python host/test/imu_smoke.py --cli <cli> --endpoint serial://COM3
   --modules real --model mpu6050 --sda 41 --scl 42 --address 0x68`, then the
@@ -313,7 +313,11 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   the gyro bias set as [imu.md](../docs/protocol/imu.md#mpu6050-orientation)
   says, stream `roll`, `pitch` and `yaw` while the breakout lies flat, is
   held against a marked angle (such as a 45° square) about X and then Y, and
-  turns by 90° counter-clockwise seen from above.
+  turns by 90° counter-clockwise seen from above. For the FIFO, stream
+  `sample_age_us` and `sample_count` for 60 s at rest at the default 200 Hz,
+  and again with `mpu6050.sample_rate_div` 0 (1 kHz). For the bias action, run
+  `calibrate_gyro_bias` at rest, SAVE, reboot and read the params back; then
+  run it once while the breakout is rocked by hand.
 - **Pass.** The instance starts. Samples are valid and fresh with
   `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
   is under 0.1 rad/s, with temperature between 0 and 60 °C, and the axes
@@ -325,11 +329,17 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   roll and pitch return within 2°. `max_run_us` with the instance stays under
   a tenth of the sensor loop's period, with no overruns. A BNO055 action is refused with
   `WrongModel`. `calibration.accel_scale_z` 2 halves `accel.z`. The MPU6050
-  params survive SAVE and reboot. With `--recovery`, the unplug raises
+  params survive SAVE and reboot. In both 60 s runs `sample_count` advances at
+  the loop's rate, `sample_age_us` stays under two loop periods, and
+  `FifoOverflow`, `Reinit`, `Stalled` and `BusOverloaded` don't count: this is
+  what shows that a burst read stays on the FIFO's data register, which the
+  register map doesn't state. The bias action answers OK at rest, |gyro| then
+  averages under 0.01 rad/s, and the bias survives the reboot; while rocked it
+  answers `Busy/SensorMoving` and leaves the params alone. With `--recovery`, the unplug raises
   `ReadFailed` or `Stalled`, `Reinit` is counted, and valid samples return
   after the replug.
-- **Deferred** to imu_i2c I7 (imu_i2c/D-52): this check on the S3 with the
-  orientation part, and the same on an STM32H723 with a breakout wired to it.
+- **Deferred** to imu_i2c I9 (imu_i2c/D-63): this check on the S3, and the same
+  on an STM32H723 with a breakout wired to it.
   Bare boards never get a sample, so the fusion's run time is unmeasured until
   then.
 

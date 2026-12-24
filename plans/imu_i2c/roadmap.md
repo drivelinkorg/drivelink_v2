@@ -346,6 +346,14 @@ note under I4).
 
 **Depends on:** I7.
 
+**Notes from earlier phases:**
+- (I7) "Bias capture" is the `calibrate_gyro_bias` action: about 1 s, paused,
+  `Busy/SensorMoving` while the sensor moves. It proposes the three
+  `mpu6050.gyro_bias_*` params, which SAVE keeps. A slow steady turn passes as
+  bias, so the panel should ask for a robot at rest.
+- (I7) vdev turns at 0.1 rad/s by default, which the action measures as bias.
+  A test needs `imu-motion 0` for a zero bias, or 1 rad/s for a refusal.
+
 **Gate:** the affected checks (the GUI jobs).
 
 ---
@@ -367,6 +375,15 @@ note under I4).
 
 **Depends on:** I7, and an MPU6050 breakout that holds its configuration
 (I3's GY-521 fell back to sleep).
+
+**Notes from earlier phases:**
+- (I7) The driver relies on two things that the register map doesn't state and
+  only the simulation covers: a burst read at 0x74 stays on that register, and
+  the count reads full after an overflow. If the first is wrong, every tick's
+  samples after the first byte are garbage: check it first.
+- (I7) The limits of `calibrate_gyro_bias` for a sensor at rest come from the
+  datasheet's noise figures. Compare them with the real noise at `hz_44` and at
+  the widest filter.
 
 **Gate:** the affected checks, and the real breakout with the
 [hardware checklist](../hardware-checklist.md#mpu6050).
