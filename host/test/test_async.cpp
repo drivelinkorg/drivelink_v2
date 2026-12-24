@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "test_options.hpp"
 #include "test_dispatcher.hpp"
+#include "arm_retry.hpp"
 #include "drivelink/buffers.hpp"
 #include "drivelink/command.hpp"
 #include "drivelink/client.hpp"
@@ -49,12 +50,23 @@ Bytes sample(uint32_t n,size_t width=64,uint8_t epoch=4) {
     Bytes b(12+4*width);p::wire::Writer w(b.data(),b.size());w.appendU8(p::core_wire::kVersion);w.appendU8(epoch);
     w.appendU16Le(static_cast<uint16_t>(n));w.appendU64Le(n);for(size_t i=0;i<width;++i) {w.appendU32Le(n);}return b;
 }
-// Command frames until the peer, which has stopped reading, blocks the writer.
+// Waits for the I/O thread to run what was posted before this: it stops a
+// command group configured for another boot.
+void runIo(Session &session) {
+    ItemDescriptor input;input.kind=ItemKind::Input;input.value_type=ValueType::F32;const uint32_t hold=0;
+    const auto turn=session.manageCommand(0,0,{input},{&hold,1},1000,session.generation()+1);
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    while(turn->active() && std::chrono::steady_clock::now()<deadline) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    REQUIRE_FALSE(turn->active());
+}
+// Command frames until the peer, which has stopped reading, blocks the writer:
+// 150 ms and 50 turns of the I/O thread without room for another frame. Time
+// alone proves nothing, the I/O thread may not have run (ci_gate G2).
 void blockWriter(Session &session) {
     const Bytes payload(260);auto progress=std::chrono::steady_clock::now();
-    while(std::chrono::steady_clock::now()-progress<std::chrono::milliseconds(150)) {
-        if(session.sendCommandGroup(0,payload)) {progress=std::chrono::steady_clock::now();}
-        else {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    for(unsigned turns=0;turns<50 || std::chrono::steady_clock::now()-progress<std::chrono::milliseconds(150);) {
+        if(session.sendCommandGroup(0,payload)) {turns=0;progress=std::chrono::steady_clock::now();}
+        else {runIo(session);++turns;}
     }
 }
 void answerAgent(Socket &s,const agent::Command &command,const Bytes &body={}) {send(s,p::defs::msg::kAgentResponse,agent::encodeResponse({command.seq,command.op,0,0,body}));}
@@ -85,6 +97,25 @@ TEST_CASE("async completions use the supplied dispatcher exactly once in reply o
     // session has read them all, without queueing another completion.
     (void)session.request(3,1);{std::lock_guard lock(dispatcher.mutex);CHECK(dispatcher.queue.empty());}
     session.close();CHECK(order.size()==3);
+}
+TEST_CASE("the tests' ARM is repeated only when it raced the monitor's sweep") {
+    using p::defs::Detail;using p::defs::Result;
+    std::atomic<unsigned> arms{0};
+    Peer peer([&](Socket &s) {
+        const auto refuse=[&](const Packet &r,Result result,Detail detail) {
+            send(s,p::defs::msg::kCoreResponse,{p::core_wire::kVersion,r.payload[1],1,2,uint8_t(result),uint8_t(detail)});
+        };
+        for(int i=0;i<2;++i) {refuse(read(s),Result::Busy,Detail::DisarmRaced);++arms;}
+        answer(s,read(s));++arms;
+        refuse(read(s),Result::Busy,Detail::NotAtBoot);++arms;
+        try {(void)read(s);++arms;}catch(const asio::system_error &) {}
+    });
+    {
+        Session session(peer.endpoint(),testOptions());Client client(session);
+        CHECK_NOTHROW(drivelink_test::armDevice(client));CHECK(arms==3);
+        CHECK_THROWS_AS(drivelink_test::armDevice(client),Error);
+    }
+    peer.worker.join();peer.worker=std::thread([]{});CHECK(arms==4);
 }
 TEST_CASE("async cancel and close deliver errors without waiting for a stalled dispatcher") {
     std::promise<void> received;auto got=received.get_future();

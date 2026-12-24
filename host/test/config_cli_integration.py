@@ -6,8 +6,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
-from bench import Vdev
+from bench import Vdev, retryable_rejection
 from config_apply_integration import vdev
 
 
@@ -17,7 +18,13 @@ def command(args, endpoint, *words, code=0, json_output=True, agent_lease=False)
         argv.append('--json')
     if agent_lease:
         argv.extend(['--device', 'config-test', '--token', 'unused', '--lease'])
-    process = subprocess.run([*argv, *map(str, words)], capture_output=True, encoding='utf-8', timeout=23)
+    for _ in range(10):
+        process = subprocess.run([*argv, *map(str, words)], capture_output=True, encoding='utf-8', timeout=23)
+        # As bench.Device: an ARM that raced the monitor's sweep had no effect (ci_gate/D-20).
+        if not (code == 0 and words[0] == 'arm' and process.returncode == 5
+                and retryable_rejection(words, json.loads(process.stdout))):
+            break
+        time.sleep(.02)
     assert process.returncode == code, (words, code, process.returncode, process.stdout, process.stderr)
     if not json_output:
         return process.stdout

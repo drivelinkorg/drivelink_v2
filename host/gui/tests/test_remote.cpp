@@ -78,6 +78,7 @@ signals:
 
 using namespace drivelink;
 using namespace drivelink::gui;
+using test::armAndWait;
 using drivelink::gui::test::waitFor;
 using drivelink::gui::test::visualChild;
 namespace defs=drivelink::protocol::defs;
@@ -302,7 +303,7 @@ Window { width: 1280; height: 800; visible: true
         a.takeLease();
         QVERIFY2(waitFor([&]{return a.lease()["mine"].toBool() && a.armEnabled();},20000),qPrintable(a.armBlockedReason()));
         QCOMPARE(a.armState(),0);
-        a.arm();QVERIFY2(waitFor([&]{return a.armState()==1 && b.armState()==1;}),qPrintable(a.lastError()["message"].toString()));
+        QVERIFY2(armAndWait(a,[&]{return b.armState()==1;}),qPrintable(a.lastError()["message"].toString()));
         QTest::qWait(1500);QCOMPARE(a.armState(),1);
         QVERIFY(b.exclusiveBlocked().contains("bench-gui-a"));
         // Another client takes: A is revoked and the board disarmed.
@@ -323,7 +324,7 @@ Window { width: 1280; height: 800; visible: true
         b.takeLease();
         QVERIFY2(waitFor([&]{return b.lease()["mine"].toBool() && b.armEnabled();},20000),qPrintable(b.armBlockedReason()));
         if(cli.isEmpty()) {QVERIFY(waitFor([&]{return a.lease()["revoked"].toBool() && a.armState()==0;}));a.acknowledgeRevoked();}
-        b.arm();QVERIFY2(waitFor([&]{return b.armState()==1 && a.armState()==1;}),qPrintable(b.lastError()["message"].toString()));
+        QVERIFY2(armAndWait(b,[&]{return a.armState()==1;}),qPrintable(b.lastError()["message"].toString()));
         a.disarm();
         QVERIFY(waitFor([&]{return b.armState()==0 && a.armState()==0;}));
         // REBOOT through the agent (B holds the lease, the board is disarmed).
@@ -337,7 +338,7 @@ Window { width: 1280; height: 800; visible: true
         QVERIFY(!a.linkLost());QVERIFY(!b.linkLost());QVERIFY(b.lease()["mine"].toBool());
         // The holder's command groups again after the Boot, then ARM and DISARM.
         QVERIFY2(waitFor([&]{return b.armEnabled();},20000),qPrintable(b.armBlockedReason()));
-        b.arm();QVERIFY(waitFor([&]{return b.armState()==1;}));
+        QVERIFY(armAndWait(b));
         b.disarm();QVERIFY(waitFor([&]{return b.armState()==0 && a.armState()==0;}));
         b.releaseLease();QVERIFY(waitFor([&]{return a.lease()["chip"].toInt()==int(LeaseChip::Available);},15000));
         a.disconnectDevice();b.disconnectDevice();
@@ -710,7 +711,7 @@ Window { width: 800; height: 1200; visible: true
         c.takeLease();
         QVERIFY(waitFor([&]{return c.lease()["mine"].toBool() && c.armEnabled();},15000));
         QVERIFY(!c.commandGroups().empty());QCOMPARE(c.armState(),0);
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && c.commandBlocked().isEmpty();}));
+        QVERIFY(armAndWait(c,[&]{return c.commandBlocked().isEmpty();}));
         // Release disarms (the agent) and the groups go.
         c.releaseLease();
         QVERIFY(waitFor([&]{return !c.lease()["mine"].toBool() && c.armState()==0;},15000));
@@ -734,7 +735,7 @@ Window { width: 800; height: 1200; visible: true
         auto *dialog=window->findChild<QObject *>("disconnectDialog");QVERIFY(dialog);
 
         driver.c.takeLease();QVERIFY(waitFor([&]{return driver.c.armEnabled();},15000));
-        driver.c.arm();QVERIFY(waitFor([&]{return viewer.c.armState()==1 && viewer.c.lease()["holderName"]=="gui-driver";}));
+        QVERIFY(armAndWait(driver.c,[&]{return viewer.c.armState()==1 && viewer.c.lease()["holderName"]=="gui-driver";}));
         QVERIFY(!viewer.c.unsaved() && !viewer.c.controllingMotion());
         QVERIFY(action->isEnabled() && action->isVisible());click(action);
         QVERIFY(waitFor([&]{return !viewer.c.linked() && !viewer.c.closing();}));
@@ -743,7 +744,7 @@ Window { width: 800; height: 1200; visible: true
 
         QVERIFY(viewer.open(f));
         viewer.c.takeLease();QVERIFY(waitFor([&]{return viewer.c.armEnabled();},15000));
-        viewer.c.arm();QVERIFY(waitFor([&]{return viewer.c.armState()==1 && driver.c.armState()==1;}));
+        QVERIFY(armAndWait(viewer.c,[&]{return driver.c.armState()==1;}));
         QVERIFY(viewer.c.controllingMotion());
         click(action);QVERIFY(waitFor([&]{return dialog->property("opened").toBool();}));
         QVERIFY(dialog->property("text").toString().contains("agent disarms the device"));
@@ -762,7 +763,7 @@ Window { width: 800; height: 1200; visible: true
         QVERIFY(waitFor([&]{return b.c.clients().size()==2;},5000));
         // B is an observer: exclusive operations are refused with the holder's name.
         QVERIFY(b.c.exclusiveBlocked().contains("gui-a"));QVERIFY(!b.c.actionBlocked()["save"].toString().isEmpty());
-        a.c.arm();QVERIFY(waitFor([&]{return a.c.armState()==1;}));
+        QVERIFY(armAndWait(a.c));
         // B takes: A is revoked, the device disarmed, A's groups gone; B never arms by itself.
         b.c.takeLease();
         QVERIFY(waitFor([&]{return b.c.lease()["mine"].toBool() && b.c.armEnabled();},15000));
@@ -772,7 +773,7 @@ Window { width: 800; height: 1200; visible: true
         QVERIFY(a.c.commandGroups().empty());QVERIFY(!a.c.armEnabled());QCOMPARE(b.c.armState(),0);
         a.c.acknowledgeRevoked();QCOMPARE(a.c.lease()["chip"].toInt(),int(LeaseChip::Other));
         // DISARM from the observer reaches the device.
-        b.c.arm();QVERIFY(waitFor([&]{return b.c.armState()==1 && a.c.armState()==1;}));
+        QVERIFY(armAndWait(b.c,[&]{return a.c.armState()==1;}));
         a.c.disarm();
         QVERIFY(waitFor([&]{return b.c.armState()==0 && a.c.armState()==0;}));
         // Released, disarmed and nobody holding it: A may save again.

@@ -269,7 +269,7 @@ private slots:
         h.connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return h.connection.armEnabled();}));
         h.connection.arm();QVERIFY(h.connection.controllingMotion());
-        QVERIFY(waitFor([&]{return h.connection.armState()==1;}));
+        QVERIFY(armAndWait(h.connection));
         QVERIFY(h.click("navDisconnect"));QVERIFY(waitFor(opened));
         QVERIFY(dialog->property("destructive").toBool());
         QVERIFY(message().contains("sends DISARM"));QVERIFY(!message().contains("Unsaved changes"));
