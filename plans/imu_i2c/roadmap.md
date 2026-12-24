@@ -259,8 +259,9 @@ I5 (D-43).
 - Synthetic-motion accuracy tests.
 - A ROS mapping check on vdev, with an `mpu6050` sensor on the simulated
   bus (D-43).
-- The H723 MPU6050 breakout run deferred from I3 (D-37), if it is wired.
 - `imu.md` explains relative yaw.
+- The live params `fusion.gain` and `fusion.accel_rejection` (D-50), and
+  bringup's `imu_yaw_relative` argument (D-51).
 
 **Size:** about 1000–1500 lines, excluding the vendored files.
 
@@ -281,10 +282,11 @@ I5 (D-43).
 **Gate:**
 - `ci:full` (new vendored library).
 - `tools/vendor.py --check`.
-- Size and `max_run_us` deltas.
+- Size deltas.
 - Part 2: bare-board `test_imu` and `test_conformance` on the S3 and the
-  H723, and the real breakout's orientation at rest and through a marked
-  tilt.
+  H723. The real breakout runs and `max_run_us` move to I7 (D-52).
+
+**Plan:** [phase-i6.md](phase-i6.md) (D-45 to D-53).
 
 ---
 
@@ -319,6 +321,9 @@ I5 (D-43).
 - Size and `max_run_us` deltas.
 - Part 2: the real breakout's FIFO rate, overflow, bias action, SAVE and
   reboot; aux budgets on a shared bus if an aux is wired.
+- Part 2 also runs what I6 deferred (D-52): the real breakout on the S3 and
+  on the H723 with the [I3 and I6 checks](../hardware-checklist.md#mpu6050),
+  and the sensor loop's `max_run_us` with fusion.
 
 ---
 
