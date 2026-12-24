@@ -1049,13 +1049,13 @@ class SummaryTest(FeedbackCase):
         self.assertIn('**4 wait for triage:** 2 new, 2 closed and seen again', body)
         self.assertIn('| 2 | 1 | 1 | 2 | 0 | 0 |', self.section('By state', body))
         self.assertEqual(self.section('Critical and open', body),
-                         f'- #{critical} `Bad one` (critical; new; seen 1x; none)')
+                         f'- #{critical} `Bad one` (critical; new; seen 1x; `none`)')
         self.assertEqual(self.section('New', body).splitlines(), [
-            f'- #{critical} `Bad one` (critical; new; seen 1x; none)',
-            f'- #{minor} `Minor one` (minor; new; seen 2x; docs)'])
-        self.assertIn(f'- #{again} `Back` (normal; done, seen again; seen 1x; core)', self.section('Closed', body))
+            f'- #{critical} `Bad one` (critical; new; seen 1x; `none`)',
+            f'- #{minor} `Minor one` (minor; new; seen 2x; `docs`)'])
+        self.assertIn(f'- #{again} `Back` (normal; done, seen again; seen 1x; `core`)', self.section('Closed', body))
         self.assertIn(f'- #{unlabelled} `By hand`', self.section('Closed', body))
-        self.assertEqual(self.section('Open and seen', body), f'- #{minor} `Minor one` (minor; new; seen 2x; docs)')
+        self.assertEqual(self.section('Open and seen', body), f'- #{minor} `Minor one` (minor; new; seen 2x; `docs`)')
         areas = self.section('Open by area', body)
         self.assertIn('| `root` | 0 | 1 | 1 |', areas)
         self.assertIn('| `docs` | 1 | 0 | 0 |', areas)
@@ -1078,7 +1078,7 @@ class SummaryTest(FeedbackCase):
         self.hub.comment(number, 'stranger', feedback.sighting_body(
             {'evidence': 'e', 'agent': 'a', 'reported': OLD, 'id': 's1', 'schema': 1}))
         self.assertEqual(self.section('New'),
-                         f"- #{number} `Ping @someone 'x' / [a](http://b) ## New <!-- y` (normal; new; seen 1x; core)")
+                         f"- #{number} `Ping @someone 'x' / [a](http://b) ## New <!-- y` (normal; new; seen 1x; `core`)")
 
     def test_accepted_reports_need_a_pr_that_closes_them(self):
         for body in ('Fixes #{}', 'closes: #{}.', 'Resolved o/r#{}', 'fix https://github.com/o/r/issues/{}'):
@@ -1090,17 +1090,36 @@ class SummaryTest(FeedbackCase):
                   self.accepted('Fixes #{}', repo='someone/else')]
         self.assertEqual(re.findall(r'^- #(\d+)', self.section('Accepted'), re.MULTILINE), [str(n) for n in listed])
 
+    def test_a_reopened_report_needs_a_later_pr(self):
+        def reopened(merged, when):
+            number = self.accepted('Fixes #{}', merged=merged)
+            self.hub.timelines[number].append({'event': 'reopened', 'created_at': when})
+            return number
+        old = reopened('2026-11-05T00:00:00Z', '2026-11-10T00:00:00Z')
+        reopened('2026-11-20T00:00:00Z', '2026-11-10T00:00:00Z')  # fixed again
+        reopened('2026-11-05T00:00:00Z', '2026-12-10T00:00:00Z')  # reopened too recently
+        self.assertEqual(re.findall(r'^- #(\d+)', self.section('Accepted'), re.MULTILINE), [str(old)])
+
+    def test_the_lists_are_asked_for_in_the_order_the_code_needs(self):
+        self.filed()
+        self.summary()
+        asked = {path: params for _, path, params, _ in self.hub.calls}
+        self.assertLessEqual({'state': 'closed', 'sort': 'updated', 'direction': 'desc'}.items(), asked['pulls'].items())
+        self.assertLessEqual({'since': OLD, 'sort': 'created', 'direction': 'asc'}.items(),
+                             asked['issues/comments'].items())
+
     def pull(self, number, merged, body, updated=None):
         self.hub.pulls.append({'number': number, 'merged_at': merged, 'body': body, 'updated_at': updated or merged})
 
     def test_the_pr_share_counts_the_period_since_the_rule(self):
         self.pull(9, '2026-12-25T10:00:00Z', 'x\r\nFeedback: none\r\n')
-        self.pull(8, '2026-12-25T09:00:00Z', None)
+        self.pull(8, '2026-12-25T09:00:00Z', 'Feedback:\r\nx')
+        self.pull(5, '2026-12-25T08:30:00Z', None)
         self.pull(7, None, 'Feedback: none', updated='2026-12-25T08:00:00Z')
         self.pull(6, '2026-12-24T10:00:00Z', 'Feedback: none', updated='2026-12-25T07:00:00Z')
         self.clock += datetime.timedelta(days=2)
         body = self.summary()['body']
-        self.assertEqual(self.section('Merged PRs', body), '1 of 2 (50%). Without it: `8`.')
+        self.assertEqual(self.section('Merged PRs', body), '1 of 3 (33%). Without it: `8`, `5`.')
         self.assertIn('since 2026-12-24', body)
         self.clock += datetime.timedelta(days=60)
         body = self.summary()['body']

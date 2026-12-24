@@ -105,10 +105,11 @@ days, rejections by reason, and the share of PRs merged in the last 30 days with
 Only [`feedback.yml`](../../docs/development.md#feedbackyml) runs `report --post`,
 which rewrites the one open issue labelled `feedback-summary`, or creates it. When
 10 or more reports wait for triage it adds one comment, and no other until fewer
-than 10 have waited. Subscribe to the issue to be told.
+than 10 have waited. Subscribe to the issue to be told, and
+leave it open: after it is closed the next run creates another, with no subscribers.
 
 - **A PR closes a report** when it is open or merged and says `Fixes #n` or another
-  of GitHub's closing words. Naming the report in the `Feedback:` line doesn't count.
+  of GitHub's closing words. After a report is reopened only a later merge counts. Naming the report in the `Feedback:` line doesn't count.
 - **`search`, `add` and `seen`** skip the summary issue.
 
 ## Files

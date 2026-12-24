@@ -1326,8 +1326,8 @@ from `main` share `pages`.
 Every day at 04:11 UTC, and by hand from `main`, it runs
 `python tools/feedback.py report --post`, which rewrites the issue labelled
 `feedback-summary` ([what it shows](../tools/feedback/README.md#the-summary-issue)).
-On a pull request that changes the workflow, `tools/feedback.py` or
-`tools/github_rest.py` it prints the summary in the job summary and posts nothing.
+On a pull request that changes the workflow or the code behind the report it prints
+the summary in the job summary and posts nothing.
 
 ## Host concurrency and time checks
 
