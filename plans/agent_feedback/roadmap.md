@@ -90,13 +90,14 @@ report or writes `none`, without further instructions.
 
 **Scope:**
 - `feedback.py report` and `.github/workflows/feedback.yml` (design §8).
-- **Open, for the user when AF4 is planned:** whether the workflow also adds a
-  comment when many reports wait for triage. Editing an issue sends no
-  notification; a comment does.
+- One comment when many reports wait for triage (D-33).
+- `show` for draft advisories.
 
-**Size:** about 300 to 500 lines.
+**Size:** about 400 to 550 lines.
 
 **Depends on:** AF1.
+
+**Plan:** [phase-af4.md](phase-af4.md).
 
 **Gate:** the PR's dry run shows the issue text. The first run on `main` creates
 the issue.
