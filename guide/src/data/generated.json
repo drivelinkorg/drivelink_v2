@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x06AA2A65",
+    "descriptorHash": "0xE337F45B",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -7217,6 +7217,38 @@
             "ref": null,
             "values": [],
             "description": "Subtracted from accel.z before its divisor. MPU6050 only."
+          },
+          {
+            "id": 113,
+            "idHex": "0x0071",
+            "name": "fusion.gain",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "",
+            "range": "0 .. 5",
+            "default": "0.5",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only."
+          },
+          {
+            "id": 114,
+            "idHex": "0x0072",
+            "name": "fusion.accel_rejection",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "deg",
+            "range": "0 .. 90",
+            "default": "10",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only."
           }
         ],
         "signals": [
@@ -7232,7 +7264,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": "BNO055: clockwise. MPU6050: counter-clockwise, relative to the start (available bit 9)."
           },
           {
             "id": 257,
@@ -7246,7 +7278,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": "BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi."
           },
           {
             "id": 258,
@@ -7260,7 +7292,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": "BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi/2."
           },
           {
             "id": 259,
@@ -7274,7 +7306,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": "Sensor to Earth, Z up."
           },
           {
             "id": 260,
@@ -7288,7 +7320,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 261,
@@ -7302,7 +7334,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 262,
@@ -7316,7 +7348,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 263,
@@ -7330,7 +7362,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 264,
@@ -7344,7 +7376,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 265,
@@ -7358,7 +7390,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 266,
@@ -7372,7 +7404,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 267,
@@ -7386,7 +7418,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 268,
@@ -7400,7 +7432,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "BNO055 only."
+            "description": ""
           },
           {
             "id": 269,
@@ -7652,7 +7684,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation."
+            "description": "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050)."
           },
           {
             "id": 287,
@@ -14074,6 +14106,58 @@
         }
       },
       {
+        "name": "fusion.gain",
+        "type": "f32",
+        "unit": "",
+        "min": 0.0,
+        "max": 5.0,
+        "default": 0.5,
+        "values": [],
+        "flags": [
+          "persist"
+        ],
+        "description": "How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only.",
+        "itemId": 113,
+        "typeId": 48,
+        "moduleType": "imu.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/imu.i2c.yaml"
+        }
+      },
+      {
+        "name": "fusion.accel_rejection",
+        "type": "f32",
+        "unit": "deg",
+        "min": 0.0,
+        "max": 90.0,
+        "default": 10.0,
+        "values": [],
+        "flags": [
+          "persist"
+        ],
+        "description": "The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only.",
+        "itemId": 114,
+        "typeId": 48,
+        "moduleType": "imu.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/imu.i2c.yaml"
+        }
+      },
+      {
         "name": "sclk",
         "type": "u8",
         "unit": "",
@@ -17532,6 +17616,166 @@
       ]
     },
     {
+      "initiative": "ci_gate",
+      "path": "plans/ci_gate/decisions.md",
+      "frozen": false,
+      "rows": [
+        {
+          "id": "ci_gate/D-1",
+          "date": "2026-12-24",
+          "area": "Gate",
+          "text": "CI is the only gate. No rule asks for a local suite before a push. Chosen over a small local gate with `native`, because sessions wait there for the PC's build slots.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-2",
+          "date": "2026-12-24",
+          "area": "Before a push",
+          "text": "A check of about a minute that compiles nothing: generated files, agent docs and duplication.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-3",
+          "date": "2026-12-24",
+          "area": "While coding",
+          "text": "A session builds one target and runs one filtered test where it works, on the PC or in the cloud. A filter that matches no test fails. Suites are left to CI.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-4",
+          "date": "2026-12-24",
+          "area": "After a push",
+          "text": "The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-5",
+          "date": "2026-12-24",
+          "area": "Tool tests",
+          "text": "The tests of the repo's own scripts leave `gen` for a check of their own that runs only when its inputs change, several test files at a time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-6",
+          "date": "2026-12-24",
+          "area": "Draft PRs",
+          "text": "A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-7",
+          "date": "2026-12-24",
+          "area": "Flaky tests",
+          "text": "The causes are found and fixed. Chosen over retrying failed tests, which hides timing bugs, and over taking the tests out of the PR gate.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-8",
+          "date": "2026-12-24",
+          "area": "Proof",
+          "text": "A flaky test counts as fixed after the Windows test stage passes 20 times in CI with no failure.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-9",
+          "date": "2026-12-24",
+          "area": "Cloud or PC",
+          "text": "The user decides for each session. The repo works in both and names no default.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-10",
+          "date": "2026-12-24",
+          "area": "Windows tools",
+          "text": "A small Windows CI job runs the tool tests when their inputs change. It replaces the rule that a new or changed check runs once locally on Windows.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-11",
+          "date": "2026-12-24",
+          "area": "Red `main`",
+          "text": "CI opens or updates one tracking issue with the failed jobs and the commit, and closes it when `main` passes. The user chooses who fixes it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-12",
+          "date": "2026-12-24",
+          "area": "Local modes",
+          "text": "`quick` becomes the check of D-2. `affected` and `full` stay as optional commands that no rule asks for.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-13",
+          "date": "2026-12-24",
+          "area": "Initiative",
+          "text": "Planned as an initiative, in place of four one-off changes.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-14",
+          "date": "2026-12-24",
+          "area": "Name",
+          "text": "Folder `plans/ci_gate/`, phase prefix `G`, branches `ci_gate-phase-<id>`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-15",
+          "date": "2026-12-24",
+          "area": "Single-test command",
+          "text": "It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-16",
+          "date": "2026-12-24",
+          "area": "Label",
+          "text": "The label of D-6 is `ci:affected`. `ci:full` keeps its meaning.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-17",
+          "date": "2026-12-24",
+          "area": "ESP-IDF in the cloud",
+          "text": "ESP-IDF builds are left to CI: the image is 4.3 GB compressed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        }
+      ]
+    },
+    {
       "initiative": "code_duplication",
       "path": "plans/code_duplication/decisions.md",
       "frozen": false,
@@ -18840,7 +19084,10 @@
           "text": "For the MPU6050 model, orientation is computed inside the type through a sensor-independent pure fusion component, at loop rate now and per FIFO sample later. It fills the existing quaternion, Euler, gravity and linear-acceleration signals; a new `available` bit marks yaw as relative. The BNO055 keeps its on-chip fusion. Chosen over host-only fusion and a separate fusion module type.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/imu_fusion/include/imu_fusion/orientation_filter.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-11",
@@ -19085,7 +19332,8 @@
             "host/ros/drivelink_hardware/src/system.cpp",
             "host/ros/drivelink_hardware/test/harness.hpp",
             "host/ros/drivelink_hardware/test/test_integration.cpp",
-            "host/ros/drivelink_hardware/test/test_mapping.cpp"
+            "host/ros/drivelink_hardware/test/test_mapping.cpp",
+            "host/test/ros_bringup_check.py"
           ]
         },
         {
@@ -19264,6 +19512,118 @@
         {
           "id": "imu_i2c/D-45",
           "date": "2026-12-24",
+          "area": "Orientation start",
+          "text": "The MPU6050 publishes orientation from its first sample: the tilt is set from that sample's accel with yaw 0, and the library's 3 s high-gain start-up ramp still runs, so a start in motion converges. `available` bits 0–3 and 9 are constant while the model runs. The update is `FusionAhrsUpdate` with a zero magnetometer, because `FusionAhrsUpdateNoMagnetometer` holds the heading at 0 through the ramp and zeroes it on an overrange. Chosen over setting the bits only after the ramp (ROS's `orientation` `required` would fail for 3 s after every start and reinit) and over invalid samples during it (accel and gyro lost too).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/imu_fusion/README.md",
+            "firmware/components/imu_fusion/src/orientation_filter.cpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "host/test/imu_smoke.py"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-46",
+          "date": "2026-12-24",
+          "area": "Gyro bias",
+          "text": "In I6 the bias comes only from the live `mpu6050.gyro_bias_*` params; the `calibrate_gyro_bias` action stays in I7 (D-13). A residual bias tilts the 6-axis result by 2° per °/s at gain 0.5 as well as drifting yaw, which `imu.md` documents, and `imu_smoke.py` measures and sets the bias before it checks tilt. Chosen over moving the action into I6 and over the library's `FusionBias`, which learns only offsets under 3 °/s and takes a slower real turn for bias.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/test/imu_smoke.py"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-47",
+          "date": "2026-12-24",
+          "area": "Euler angles",
+          "text": "The MPU6050's `yaw`, `pitch` and `roll` are the right-handed Z-Y-X angles of its quaternion (yaw counter-clockwise in −π..π, pitch ±π/2, roll ±π), as in ROS REP-103, documented per model as D-14 does for frames. Chosen over the BNO055's Windows convention, whose yaw sign opposes `gyro.z` and the quaternion.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/imu_fusion/README.md"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-48",
+          "date": "2026-12-24",
+          "area": "Gaps",
+          "text": "After a reinit, or a gap between samples longer than the stall time (D-34), the tilt is set again from the first accel sample with the heading that turns the sensor least from its last orientation; the rotation during the gap is not known. Yaw keeps its value unless roll and pitch both changed. Keeping the Euler yaw itself turned a still sensor by up to 180° near pitch ±90° (review of PR 390). Chosen over a restart at yaw 0.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/imu_fusion/README.md",
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-49",
+          "date": "2026-12-24",
+          "area": "Fusion input",
+          "text": "Fusion uses the values that are published as `gyro.*` and `accel.*`: after the bias, the offsets and the `calibration.*_scale` divisors, so a corrected scale also corrects the orientation. The gyro and accel divisors move to the shared instance state, which I7's per-sample fusion needs too. The BNO055's divisors still never touch its on-chip orientation. Chosen over fusing before the divisors.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-50",
+          "date": "2026-12-24",
+          "area": "Fusion settings",
+          "text": "Params 113 `fusion.gain` (f32, 0–5, default 0.5) and 114 `fusion.accel_rejection` (f32, deg, 0–90, default 10, 0 = off), both live. They are named for software fusion rather than one model. The rejection timeout (5 s) and the overrange recovery at the configured gyro range are fixed. A wire change, approved by the user; no version bump, as for D-30 and D-33. Chosen over fixed constants only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-51",
+          "date": "2026-12-24",
+          "area": "ROS covariance",
+          "text": "A bringup launch argument `imu_yaw_relative` (default false) sets the IMU broadcaster's `static_covariance_orientation` to a small roll and pitch variance and a very large yaw variance, for an IMU whose yaw is relative. It is refused together with `imu_orientation:=false`. Chosen over documenting an example only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/ros/drivelink_bringup/README.md",
+            "host/ros/drivelink_bringup/launch/example.launch.py",
+            "host/ros/drivelink_hardware/README.md",
+            "host/test/ros_bringup_check.py"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-52",
+          "date": "2026-12-24",
+          "area": "Bench",
+          "text": "I6's Part 2 runs only the bare S3 and H723. The real MPU6050 breakout on the S3 (deferred from I3) and on the H723 (D-37), with orientation, tilt and the sensor loop's `max_run_us` with fusion, move to I7. Chosen over trying another breakout in I6.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "imu_i2c/D-53",
+          "date": "2026-12-24",
+          "area": "Fusion library",
+          "text": "Only the AHRS part of x-io Fusion v1.3.4 is vendored (`vendor/xio_fusion/`), wrapped by `firmware/components/imu_fusion/` in SI units, and built with its own `FUSION_USE_NORMAL_SQRT` option: exact normalisation instead of the fast inverse square root (a quaternion norm error of 1.2e-4), on parts with an FPU. Its notice also goes into the host and GUI notices, because vdev links it. Refines D-11.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/imu_fusion/CMakeLists.txt",
+            "firmware/components/imu_fusion/README.md",
+            "tools/tests/validate_tests/test_affected.py"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-54",
+          "date": "2026-12-24",
           "area": "Reserved type ids",
           "text": "`protocol/defs/registry.yaml` lists retired module types (`retired_types`, id and name). The generator refuses a type file that reuses a retired id or name, and `docs/protocol/registry.md` lists them. `imu.mock` (114) is the first entry; its diag source `imu_mock` stays as an explicit source with its code retired. Holds D-5's reservation. Chosen over the retired diag source alone (it catches a reuse only when the new type has diag codes) and over documentation only.",
           "status": "active",
@@ -19271,7 +19631,7 @@
           "cited_by": []
         },
         {
-          "id": "imu_i2c/D-46",
+          "id": "imu_i2c/D-55",
           "date": "2026-12-24",
           "area": "Installed GUI smoke",
           "text": "On a physical device `installed_gui_smoke.py` adds `fusion.mock` on the sensor loop for Monitor's plot and skips the calibration-panel screen, so it drives no pins. The panel is covered by the `--vdev` run and `gui-panels`. Chosen over an `imu.i2c` with no bus (the panel of a failed instance) and over `--sda`/`--scl` options (pin approval per run).",
@@ -19282,7 +19642,7 @@
           ]
         },
         {
-          "id": "imu_i2c/D-47",
+          "id": "imu_i2c/D-56",
           "date": "2026-12-24",
           "area": "HIL coverage",
           "text": "The HIL `test_imu_mock` goes with no replacement: `integration.py` runs `imu_smoke.py --modules sim` for both models on Windows and Linux. The bare-board core and sources smokes use `fusion.mock` on the sensor loop. A paused action on a non-real-time loop is then covered by the native tests, not on a bare board. Chosen over a vdev-only `test_imu_sim` (it repeats `integration.py`) and over a paused action on `fusion.mock` (another wire change).",
@@ -19291,7 +19651,7 @@
           "cited_by": []
         },
         {
-          "id": "imu_i2c/D-48",
+          "id": "imu_i2c/D-57",
           "date": "2026-12-24",
           "area": "I5 parts",
           "text": "I5's code and local checks run in one session (Part 1). Part 2 runs the bare-board checks with `/bench-run`: `test_core` and `test_conformance` on the S3, pinless conformance on the H723. A board that is absent gets a hardware checklist entry. Chosen over running the bench at the end of the same session (the bench lock was held) and over deferring both boards.",
@@ -21996,6 +22356,70 @@
       ]
     },
     {
+      "name": "ci_gate",
+      "title": "CI gate",
+      "state": "active",
+      "base": "main",
+      "phases": [
+        {
+          "id": "G0",
+          "scope": "Design, decisions, roadmap and status",
+          "depends": [],
+          "difficulty": "2",
+          "importance": "7",
+          "state": "in progress",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/393"
+          ]
+        },
+        {
+          "id": "G1",
+          "scope": "Rules, `quick`, single tests and the tool tests",
+          "depends": [
+            "G0"
+          ],
+          "difficulty": "5",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "G2",
+          "scope": "Reliable Windows host tests",
+          "depends": [
+            "G0"
+          ],
+          "difficulty": "7",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "G3",
+          "scope": "Draft and ready CI, shorter runs, red `main`",
+          "depends": [
+            "G1",
+            "G2"
+          ],
+          "difficulty": "5",
+          "importance": "7",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "G4",
+          "scope": "Cloud sessions",
+          "depends": [
+            "G1"
+          ],
+          "difficulty": "5",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        }
+      ]
+    },
+    {
       "name": "code_duplication",
       "title": "Code duplication",
       "state": "active",
@@ -22699,7 +23123,7 @@
           ],
           "difficulty": "6",
           "importance": "8",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {

@@ -66,6 +66,7 @@ fast_float                                  8.2.10                         MIT
 debugbreak                                  bundled with rapidyaml 0.16.0  BSD-2-Clause
 mjansson/mdns                               1.4.3                          Unlicense
 STM32_open_pin_data                         STM32CubeMX-DB.6.0.190         BSD-3-Clause
+x-io Fusion                                 v1.3.4                         MIT
 
 
 Components
@@ -587,6 +588,14 @@ Components
    generated from its XML files (vendor/stm32_open_pin_data); compiled into
    libdrivelink and so into drivelink-cli, drivelink-vdev, drivelink-agent and
    drivelink-gui.
+
+53. x-io Fusion v1.3.4
+   License: MIT
+   Copyright: Copyright (c) 2021 x-io Technologies
+   Source: https://github.com/xioTechnologies/Fusion/tree/1c688c3e924e22b3173c4475b334a9f2cf48f551
+   License text: [MIT] in the appendix
+
+   IMU orientation filter (the AHRS part), compiled into drivelink-vdev.
 
 
 Appendix: license texts

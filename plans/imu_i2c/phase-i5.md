@@ -2,7 +2,7 @@
 
 The plan for phase I5 of [IMU I2C](roadmap.md#i5--retire-imumock), agreed on
 2026-12-24. Progress, results and the handoff are in the PR description. It
-implements the last part of design §8 with D-5, D-43 and D-45 to D-48.
+implements the last part of design §8 with D-5, D-43 and D-54 to D-57.
 
 **Goal:** the `imu.mock` type is gone from the definitions, the firmware,
 vdev, the host and the tests, and its type id 114 (0x72) can't be reused.
@@ -13,19 +13,19 @@ layout that still holds an `imu.mock` keeps an unknown type, as for any
 removed type.
 
 **Not in scope:**
-- a paused action on `fusion.mock`, or any other descriptor change (D-47);
+- a paused action on `fusion.mock`, or any other descriptor change (D-56);
 - an MPU6050 GUI shell test (I8) and an `mpu6050` ROS check on vdev (I6);
 - the user guide: three reference pages name the mock, and `/guide` updates
   them with the screenshots.
 
 ## Decisions taken in planning
 
-- **D-45:** the generator refuses a retired type's id and name.
-- **D-46:** `installed_gui_smoke.py` on a physical device uses `fusion.mock`
+- **D-54:** the generator refuses a retired type's id and name.
+- **D-55:** `installed_gui_smoke.py` on a physical device uses `fusion.mock`
   and skips the calibration panel.
-- **D-47:** `test_imu_mock` goes with no replacement; the bare-board smokes
+- **D-56:** `test_imu_mock` goes with no replacement; the bare-board smokes
   use `fusion.mock`.
-- **D-48:** the bare-board checks are Part 2, run with `/bench-run`.
+- **D-57:** the bare-board checks are Part 2, run with `/bench-run`.
 
 ## Part 1 (code)
 

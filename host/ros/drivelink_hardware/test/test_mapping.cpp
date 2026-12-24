@@ -617,7 +617,8 @@ TEST(Orientation, MissingOnlyOnAValidSampleWithoutBit1)
     EXPECT_FALSE(orientationMissing(0, 0));      // invalid: claims nothing
     EXPECT_FALSE(orientationMissing(0, 0x30));
     EXPECT_TRUE(orientationMissing(1, 0));
-    EXPECT_TRUE(orientationMissing(1, 0xB0));    // MPU6050 before I6: accel, gyro, temperature
+    EXPECT_TRUE(orientationMissing(1, 0xB0));    // accel, gyro and temperature only
+    EXPECT_FALSE(orientationMissing(1, 0x2BF));  // an MPU6050: fused, with relative yaw
     EXPECT_FALSE(orientationMissing(1, 0x1FF));  // a BNO055 fusion mode
     EXPECT_FALSE(orientationMissing(1, 0x2));
     EXPECT_TRUE(orientationMissing(1, 0x170));   // a BNO055 non-fusion mode (AMG)

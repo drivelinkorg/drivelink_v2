@@ -18,8 +18,8 @@
 //     tolerances test_integration uses; duty_sp drives it open loop)
 //   sensor loop (the lowest non-realtime loop that imu.i2c's loop mask allows):
 //     bus.i2c "imu_bus" (unit 0, SDA 8, SCL 9)
-//     imu.i2c "imu" (bus -> imu_bus; model bno055 at 0x28, vdev's simulated
-//     sensor turning at 0.1 rad/s; imu_i2c I4)
+//     imu.i2c "imu" (bus -> imu_bus; model bno055 at 0x28 or mpu6050 at
+//     0x68, vdev's simulated sensors turning at 0.1 rad/s; imu_i2c I4)
 // Type ids, item ids and ref params come from the device (the CLI's `types`
 // and `items` commands), never literals copied from the YAML, except where the
 // CLI needs a numeric id it has just looked up.
@@ -40,6 +40,14 @@ struct HarnessError : std::runtime_error
 };
 
 enum class WheelLayout { Mock, RawAux, ClosedLoopAux };
+
+/// The IMU's model and, with the BNO055, its startup_mode (OPR_MODE); -1 keeps
+/// the default (12, NDOF).
+struct ImuSetup
+{
+    bool mpu6050 = false;
+    int startup_mode = -1;
+};
 
 class Harness
 {
@@ -62,10 +70,9 @@ class Harness
     // channel. Both use bus.sim with a 200 ms link timeout and keep the
     // same controller labels and mapped item names.
     //
-    // imu_startup_mode >= 0 sets the IMU's startup_mode (BNO055 OPR_MODE)
-    // before the save; -1 keeps its default (12, NDOF).
+    // `imu` is applied before the save.
     static std::unique_ptr<Harness> start(bool pty = false, WheelLayout wheels = WheelLayout::Mock,
-                                          int imu_startup_mode = -1);
+                                          ImuSetup imu = {});
     ~Harness(); // SIGTERM to the agent, then the vdev; SIGKILL after 5 s; removes the temp dir
 
     Harness(const Harness &) = delete;

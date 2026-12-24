@@ -396,3 +396,32 @@ sources:
   - src: lfs_util.h
     dst: lfs_util.h
     sha256: 548d46aa524dc7449e16739286c1a422a52f9de727ff0be0c2ffc5593f5ca981
+- name: xio_fusion
+  upstream: https://github.com/xioTechnologies/Fusion
+  ref: v1.3.4
+  commit: 1c688c3e924e22b3173c4475b334a9f2cf48f551
+  license: MIT
+  license_file: LICENSE.md
+  raw_url_template: https://raw.githubusercontent.com/xioTechnologies/Fusion/{commit}/{src}
+  files:
+  - src: LICENSE.md
+    dst: LICENSE.md
+    sha256: deea99a9e5920dc1cb5bfd7730fba6ca3fdab691bde7760aa1642e65c650ccca
+  - src: Fusion/FusionAhrs.c
+    dst: Fusion/FusionAhrs.c
+    sha256: 439a5a27deaa373ffd64cadf31a72da9a355440f9a4acb95b4079f281e9fdc39
+  - src: Fusion/FusionAhrs.h
+    dst: Fusion/FusionAhrs.h
+    sha256: fd726d91ece9a5a0074151e5b777aa9578fe3f365a03b94be7d62e4084d23200
+  - src: Fusion/FusionConfig.h
+    dst: Fusion/FusionConfig.h
+    sha256: 1042ea5f363551d774a339e53c7cc4ce4cb1a5b90eb8fdda19d5ac2e8009ccd6
+  - src: Fusion/FusionConvention.h
+    dst: Fusion/FusionConvention.h
+    sha256: c20c3892c38651256d09908b33eb47cfa48593991f6b18e83edc6cb659ce99af
+  - src: Fusion/FusionInline.h
+    dst: Fusion/FusionInline.h
+    sha256: 4911c37b8876066054345307f91e6ad015c3b261b036fab619dcd090b45b7dd1
+  - src: Fusion/FusionMath.h
+    dst: Fusion/FusionMath.h
+    sha256: c7f8a14111418ccc2e8c81ab7718baa7c2b3a6f87756954a2922579405d056a0

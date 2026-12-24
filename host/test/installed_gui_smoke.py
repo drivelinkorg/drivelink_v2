@@ -12,7 +12,7 @@ them at the end. It records the device's
 layout and loop rates, adds a mock layout (actuator, feedback and a controller
 in the control loop; in the sensor loop bus.i2c and imu.i2c, a BNO055 on
 vdev's simulated I2C (imu_i2c I4), or fusion.mock on a physical device, where
-bus.i2c would drive pins (imu_i2c/D-46)), saves and reboots, then
+bus.i2c would drive pins (imu_i2c/D-55)), saves and reboots, then
 renders each screen with the installed drivelink-gui (on Windows with Qt and
 MinGW off PATH), both sizes and themes. Afterwards it removes the mocks, restores the
 rates, saves, reboots and checks the layout, rates and flags match the start;

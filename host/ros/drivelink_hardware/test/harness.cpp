@@ -394,7 +394,7 @@ struct Harness::Impl
         return std::stoi(m[1]);
     }
 
-    void layout(WheelLayout wheels, int imu_startup_mode)
+    void layout(WheelLayout wheels, ImuSetup imu_setup)
     {
         struct Lookup
         {
@@ -478,16 +478,21 @@ struct Harness::Impl
         };
         std::vector<std::string> set{"set"};
         // The IMU: vdev's simulated BNO055 at 0x28 (imu.i2c's default model
-        // and address) on bus.i2c unit 0, SDA 8 and SCL 9 (imu_i2c I4).
+        // and address) or MPU6050 at 0x68, on bus.i2c unit 0, SDA 8 and SCL 9 (imu_i2c I4).
         const auto &i2c_items = look.items.at(i2c_t);
         const auto &imu_items = look.items.at(imu_t);
         set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "unit")) + "=0");
         set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "sda")) + "=8");
         set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "scl")) + "=9");
         set.push_back(ref(imu_t, imu, item(imu_items, "bus")) + "=" + inst_ref(i2c_t, imu_bus));
-        if (imu_startup_mode >= 0)
+        if (imu_setup.mpu6050)
         {
-            set.push_back(ref(imu_t, imu, item(imu_items, "startup_mode")) + "=" + std::to_string(imu_startup_mode));
+            set.push_back(ref(imu_t, imu, item(imu_items, "model")) + "=mpu6050");
+            set.push_back(ref(imu_t, imu, item(imu_items, "address")) + "=104"); // 0x68
+        }
+        if (imu_setup.startup_mode >= 0)
+        {
+            set.push_back(ref(imu_t, imu, item(imu_items, "startup_mode")) + "=" + std::to_string(imu_setup.startup_mode));
         }
         if (aux)
         {
@@ -588,7 +593,7 @@ struct Harness::Impl
 
 Harness::Harness() : m_impl(std::make_unique<Impl>()) {}
 
-std::unique_ptr<Harness> Harness::start(bool pty, WheelLayout wheels, int imu_startup_mode)
+std::unique_ptr<Harness> Harness::start(bool pty, WheelLayout wheels, ImuSetup imu)
 {
     std::unique_ptr<Harness> h(new Harness());
     auto &m = *h->m_impl;
@@ -607,7 +612,7 @@ std::unique_ptr<Harness> Harness::start(bool pty, WheelLayout wheels, int imu_st
                                        (m.dir / "scenario").string()});
     m.vdev = std::make_unique<Child>("vdev", vdev_args);
     m.vdev_endpoint = m.vdev->waitLine("READY ", 20s).substr(6);
-    m.layout(wheels, imu_startup_mode);
+    m.layout(wheels, imu);
 
     m.token = randomToken();
     m.agent = std::make_unique<Child>(
