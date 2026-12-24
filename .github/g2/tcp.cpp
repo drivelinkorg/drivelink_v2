@@ -12,15 +12,16 @@ using tcp = asio::ip::tcp;
 int main()
 {
     // The peer reads one frame and answers it first, as in the tests; rcv: SO_RCVBUF of the peer, 0 = the default.
-    for (const int rcv : {0, 4096}) {
+    for (const int rcv : {0}) {
         std::vector<std::thread> threads;
         std::mutex mutex;
         int moved = 0, total = 0;
         std::vector<long long> gaps;
         size_t low = SIZE_MAX, high = 0;
-        for (int k = 0; k < 6; ++k) {
-            threads.emplace_back([&] {
-                for (int round = 0; round < 6; ++round) {
+        for (int k = 0; k < 40; ++k) {
+            threads.emplace_back([&, k] {
+                std::this_thread::sleep_for(milliseconds(97 * k));
+                for (int round = 0; round < 3; ++round) {
                     asio::io_context io;
                     tcp::acceptor acceptor(io, {asio::ip::address_v4::loopback(), 0});
                     if (rcv) { acceptor.set_option(asio::socket_base::receive_buffer_size(rcv)); }
@@ -49,7 +50,7 @@ int main()
                         });
                     };
                     write();
-                    io.run_for(seconds(5));
+                    io.run_for(seconds(12));
                     std::lock_guard lock(mutex);
                     ++total;
                     moved += !late.empty();

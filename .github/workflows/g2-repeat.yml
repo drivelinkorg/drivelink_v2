@@ -16,9 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: crash all 3, args: direct 25 3 gui_aux_update_tests}
-          - {name: crash two 3, args: direct 20 3 gui_aux_update_tests linkLostWhileWriting deviceRebootsWhileWriting}
-          - {name: crash two 8, args: direct 20 8 gui_aux_update_tests linkLostWhileWriting deviceRebootsWhileWriting}
+          - {name: tcp, args: tcp}
+          - {name: concurrency 1, args: loop ^host-concurrency$ 20 1}
+          - {name: concurrency 2, args: loop ^host-concurrency$ 20 1}
     env:
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
@@ -44,7 +44,7 @@ jobs:
           toolchain-file: .github/actions/windows-qt/action.yml
           max-size: 600M
       - name: Build
-        run: python .github/g2/repeat.py build crash
+        run: python .github/g2/repeat.py build
       - name: Timed waits
         run: python .github/g2/repeat.py waits
       - name: Repeat (${{ matrix.args }})

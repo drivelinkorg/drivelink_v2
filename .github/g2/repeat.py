@@ -215,8 +215,7 @@ def tcp():
     subprocess.run(['C:/Qt/Tools/mingw1310_64/bin/g++.exe', '-std=c++20', '-O1', '-D_WIN32_WINNT=0x0A00', '-DASIO_STANDALONE',
                     '-isystem', str(BUILD / '_deps/asio-src/asio/include'), str(ROOT / '.github/g2/tcp.cpp'),
                     '-o', str(probe), '-lws2_32', '-lmswsock', '-static'], check=True, env=env)
-    for _ in range(2):
-        subprocess.run([str(probe)], check=True, env=env)
+    subprocess.run([str(probe)], check=True, env=env)
 
 
 def main():
