@@ -3,8 +3,8 @@
 
     python tools/version.py            # the full version of this checkout
     python tools/version.py --base     # the VERSION file's semver
-    python tools/version.py --check    # every consumer names the same version
-                                       # (the F411 bootloaders and app included)
+    python tools/version.py --check    # the package.xml copies match and the listed
+                                       # CMake builds take VERSION, F411 and H723 included
 
 The full version is the base at a clean checkout of tag v<base>, otherwise
 <base>+g<sha7>, with ".dirty" when tracked files changed. Without git it is the
@@ -31,14 +31,17 @@ PACKAGE_XML = ['protocol/package.xml', 'hwcaps/package.xml', 'host/libdrivelink/
 CMAKE_PROJECTS = ['protocol/CMakeLists.txt', 'hwcaps/CMakeLists.txt', 'host/libdrivelink/CMakeLists.txt',
                   'host/superbuild/CMakeLists.txt', 'host/ros/drivelink_hardware/CMakeLists.txt',
                   'host/ros/drivelink_bringup/CMakeLists.txt', 'fixture/CMakeLists.txt',
-                  'aux_controller/targets/stm32f411/CMakeLists.txt']
+                  'aux_controller/targets/stm32f411/CMakeLists.txt', 'firmware/targets/stm32h723/CMakeLists.txt']
 CMAKE_PROJECT_VER = ['firmware/targets/esp32s3/CMakeLists.txt', 'firmware/test/uart_comm/CMakeLists.txt',
                      'aux_controller/targets/esp32s3/CMakeLists.txt']
 # Sources that must get the full version from DriveLinkVersion.cmake, per CMake file: the F411
-# bootloaders' handoff (boot_main.cpp) and the app's descriptor and identity.
+# bootloaders' handoff (boot_main.cpp) and the app's descriptor and identity, and the H723 app's.
 VERSION_SOURCES = {
     'aux_controller/targets/stm32f411/CMakeLists.txt': (
         'DRIVELINK_F411_VERSION', ['src/boot_main.cpp', 'src/app_descriptor.cpp', 'src/device_identity.cpp']),
+    'firmware/targets/stm32h723/CMakeLists.txt': (
+        'DRIVELINK_H723_VERSION',
+        ['app/main.cpp', 'src/app_descriptor.cpp', 'src/device_identity.cpp', 'src/platform_hooks.cpp']),
 }
 
 
@@ -75,6 +78,16 @@ def full(root=ROOT, git=_git, environ=os.environ):
     return f'{version}+g{sha}' + ('.dirty' if dirty else '')
 
 
+def _is_full_version(text, variable):
+    """variable is DRIVELINK_VERSION_FULL, or the CMake text only ever set()s it to that.
+
+    The H723 build goes through a variable so that its bench variant can append to the version."""
+    if variable == 'DRIVELINK_VERSION_FULL':
+        return True
+    values = re.findall(r'\bset\(\s*' + re.escape(variable) + r'\s+([^)]*?)\s*\)', text)
+    return bool(values) and all(value == '"${DRIVELINK_VERSION_FULL}"' for value in values)
+
+
 def check(root=ROOT):
     """Problems as readable lines; empty when every consumer agrees."""
     try:
@@ -99,8 +112,8 @@ def check(root=ROOT):
     for path, (define, sources) in VERSION_SOURCES.items():
         text = (root / path).read_text(encoding='utf-8')
         pattern = r'set_source_files_properties\(([^)]*?)PROPERTIES COMPILE_DEFINITIONS "' + define
-        given = re.search(pattern + r'=\\"\$\{DRIVELINK_VERSION_FULL\}\\""', text)
-        if not given:
+        given = re.search(pattern + r'=\\"\$\{(\w+)\}\\""', text)
+        if not given or not _is_full_version(text, given.group(2)):
             problems.append(f'{path}: {define} must be set to DRIVELINK_VERSION_FULL')
             continue
         problems += [f'{path}: {source} must get {define}' for source in sources if source not in given.group(1).split()]
