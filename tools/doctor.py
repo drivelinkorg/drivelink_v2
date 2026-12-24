@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check this PC's tools for DriveLink work and say how to fix what is missing.
 
-    python tools/doctor.py [--for setup|quick|fw|host|bench|debug|guide|all] [--json] [--write-presets] [--write-jtag]
+    python tools/doctor.py [--for setup|quick|fw|host|bench|debug|guide|cloud|all] [--json] [--write-presets] [--write-jtag]
 
 One line per item: found (where, which version, and whether a variable,
 workspace.local.toml or detection found it), missing, or the wrong version,
@@ -18,7 +18,9 @@ for the local file is docs/workspace.example.toml.
   --for guide   Node.js 22, PyYAML, the guide's npm dependencies and the
                 Chromium that renders its Mermaid diagrams (with its Linux
                 libraries)
-  --for all     everything above (the default)
+  --for cloud   a Claude cloud session (docs/cloud.md): the quick packages, native
+                compilers, Docker for CI's images, and GitHub over REST
+  --for all     everything above but cloud (the default)
 
 Every goal also checks that the AGENTS.md files are symlinks on disk.
   --write-presets  write host/superbuild/CMakeUserPresets.json (gitignored)
@@ -64,10 +66,11 @@ import types  # noqa: E402
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import bench_port  # noqa: E402
+import github_rest  # noqa: E402
 import jtag  # noqa: E402
-from validation import config, toolchains, workspace  # noqa: E402
+from validation import config, containers, toolchains, workspace  # noqa: E402
 
-GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'guide', 'all')
+GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'guide', 'cloud', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
 UBUNTU_PACKAGES = {'pytest': 'python3-pytest', 'pyserial': 'python3-serial', 'PyYAML': 'python3-yaml'}
 RUN_TIMEOUT = 300  # seconds; a tool that hangs (a stuck wsl.exe) reads as not there
@@ -525,10 +528,41 @@ def guide_lines(strict=True):
     return lines
 
 
+def docker_lines():
+    """Docker, which runs the checks whose toolchain a cloud session lacks. Nothing is started or pulled."""
+    if not shutil.which('docker'):
+        return [Line('Docker', 'missing', 'not on PATH', 'install Docker; without it these checks are left to CI: '
+                     + ', '.join(containers.IMAGES))]
+    if not toolchains.docker_running():
+        if config.CLOUD and shutil.which('dockerd'):
+            return [Line('Docker', 'ok', 'installed; the first command that needs it starts the daemon')]
+        return [Line('Docker', 'missing', 'the daemon is not running', 'start the Docker daemon')]
+    here = [key for key in sorted(set(containers.IMAGES.values()))
+            if any(containers.docker('image', 'inspect', ref).returncode == 0 for ref in containers.refs(key))]
+    return [Line('Docker', 'ok', 'running'),
+            Line("CI's images", 'info', (', '.join(here) or 'none') + ' on this machine; the others are pulled when needed')]
+
+
+def github_line():
+    what = 'GitHub over REST'
+    try:
+        github = github_rest.GitHub()
+        github.get('')
+    except github_rest.GitHubError as error:
+        return Line(what, 'missing', str(error), 'gh auth login on a PC; in a cloud session, start it on this repository')
+    return Line(what, 'ok', github.repo)
+
+
+def cloud_lines():
+    lines = path_tools_lines(('cmake', 'ctest', 'ninja', 'gcc', 'g++'), 'Native compilers, CMake and Ninja',
+                             'sudo sh tools/setup_linux.sh base')
+    return [*lines, *docker_lines(), github_line()]
+
+
 def goal_lines(goal, settings):
     windows = config.WINDOWS
     lines = []
-    if goal in ('setup', 'quick', 'all'):
+    if goal in ('setup', 'quick', 'cloud', 'all'):
         lines += [packages_line(), jscpd_line(settings)]
     if goal in ('setup', 'all'):
         if windows:
@@ -566,6 +600,8 @@ def goal_lines(goal, settings):
         lines += bench_lines(strict=goal == 'bench')
     if goal in ('guide', 'all'):
         lines += guide_lines(strict=goal == 'guide')
+    if goal == 'cloud':
+        lines += cloud_lines()
     if goal == 'all':
         lines.append(tool_line('cache.ccache', settings, optional=True))
     return lines
