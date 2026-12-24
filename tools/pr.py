@@ -6,6 +6,7 @@
     python tools/pr.py body [N]                           # the description alone, to edit it
     python tools/pr.py diff [N]
     python tools/pr.py checks [N]                         # CI of its last commit
+    python tools/pr.py log JOB [--lines 80]               # the end of a job's log; checks names the failed jobs
     python tools/pr.py create --title T --body-file F [--draft] [--base main]
     python tools/pr.py edit [N] [--title T] [--body-file F] [--base B] [--add-label L]
     python tools/pr.py ready [N]                          # mark a draft ready for review
@@ -19,12 +20,15 @@ Exit codes: 0 done, 1 refused or failed. Standard library only; needs gh.
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 import github_rest
 
 ROOT = Path(__file__).resolve().parents[1]
+ESCAPES = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+TIMESTAMP = re.compile(r'^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?', re.MULTILINE)
 FAILED = ('failure', 'timed_out', 'action_required', 'startup_failure')
 
 
@@ -126,9 +130,20 @@ def checks(github, args):
           f'{count["skipped"]} skipped, {count["cancelled"]} cancelled')
     for run in failed:
         print(f'  failed   {run["name"]}  {run["html_url"]}')
-        print(f'           log: gh api repos/{github.repo}/actions/jobs/{run["id"]}/logs')
+        print(f'           python tools/pr.py log {run["id"]}')
     for run in going:
         print(f'  {run["status"]:<8} {run["name"]}')
+
+
+def log(github, args):
+    path = f'repos/{github.repo}/actions/jobs/{args.job}/logs'
+    code, text, error = github.run(['api', path])
+    if code and '--allow-escape-sequences' in error:  # newer gh; older ones don't know the flag
+        code, text, error = github.run(['api', '--allow-escape-sequences', path])
+    if code:
+        raise PrError(f'no log of job {args.job}: {error.strip()}')
+    lines = ESCAPES.sub('', TIMESTAMP.sub('', text.replace('\r\n', '\n'))).splitlines()
+    print('\n'.join(lines[-args.lines:]))
 
 
 def create(github, args):
@@ -177,6 +192,10 @@ def arguments(argv):
     command.add_argument('branch', nargs='?')
     command.add_argument('--state', choices=['open', 'closed', 'all'], default='open')
     command.set_defaults(handler=find)
+    command = commands.add_parser('log')
+    command.add_argument('job', type=int)
+    command.add_argument('--lines', type=int, default=80)
+    command.set_defaults(handler=log)
     command = commands.add_parser('create')
     command.add_argument('--title', required=True)
     command.add_argument('--body-file', required=True)

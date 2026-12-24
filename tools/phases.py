@@ -148,7 +148,7 @@ def lookup(row, initiative, github):
     return pulls.of_branch(github, f'{initiative.branch_prefix}-phase-{row.phase.lower()}', 'all')
 
 
-def derive(rows, initiative, github, offline=False):
+def derive(rows, initiative, github=None, offline=False):
     """Fill in each row's derived state."""
     for row in rows:
         if row.state.startswith('merged'):
@@ -225,7 +225,7 @@ def sync(lines, rows):
     return changed
 
 
-def load(initiative, github, offline=False):
+def load(initiative, github=None, offline=False):
     status = initiative.path / 'status.md'
     text = status.read_text(encoding='utf-8')
     lines, rows = parse_status(text)

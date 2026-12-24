@@ -104,6 +104,9 @@ class PhasesTest(unittest.TestCase):
     def test_offline_uses_the_row_text(self):
         _, _, _, rows = phases.load(self.initiative, None, offline=True)
         self.assertEqual([row.derived for row in rows], ['merged', 'in progress', 'planned', 'planned', 'paused'])
+        _, again = phases.parse_status(STATUS)
+        phases.derive(again, self.initiative, offline=True)  # as decisions.py calls it for the guide
+        self.assertEqual([row.derived for row in again], [row.derived for row in rows])
         ready, unknown = phases.next_phases(rows)
         self.assertEqual([row.phase for row in ready], ['X1', 'X3'])
         self.assertEqual(unknown, ['other:Y1'])

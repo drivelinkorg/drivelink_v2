@@ -129,9 +129,21 @@ class PrTest(unittest.TestCase):
         _, out = self.main(github, 'checks', '7')
         self.assertIn('1 failed, 1 running or queued, 2 passed, 1 skipped, 0 cancelled', out)
         self.assertIn('job 5  https://x/5', out)
-        self.assertIn('gh api repos/o/r/actions/jobs/5/logs', out)
+        self.assertIn('pr.py log 5', out)
         self.assertIn('in_progress job 3', out)
         self.assertNotIn('job 1', out)
+
+    def test_log_prints_the_end_as_plain_text(self):
+        text = '\ufeff2026-12-24T16:00:00.1234567Z one\r\n2026-12-24T16:00:01.1Z \x1b[31mtwo\x1b[0m\r\n2026-12-24T16:00:02.1Z three\r\n'
+        refusal = (1, '', 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway')
+        for answers in ([(0, text, '')], [refusal, (0, text, '')]):
+            with self.subTest(calls=len(answers)):
+                github, calls = FakeGitHub(), []
+                github.run = lambda args: (calls.append(args), answers[len(calls) - 1])[1]
+                self.assertEqual(self.main(github, 'log', '5', '--lines', '2'), (0, 'two\nthree\n'))
+                self.assertEqual(calls[0], ['api', 'repos/o/r/actions/jobs/5/logs'])
+        github.run = lambda args: (1, '', 'HTTP 404')
+        self.assertEqual(self.main(github, 'log', '5')[0], 1)
 
     def test_create(self):
         github = FakeGitHub()
