@@ -30,6 +30,11 @@ STATUS_LINE = re.compile(r'HTTP/[\d.]+ (\d{3})')
 NEXT_PAGE = re.compile(r'<([^>]*)>;\s*rel="next"')
 
 
+def quote(text):
+    """A name as one segment of a path."""
+    return urllib.parse.quote(text, safe='')
+
+
 class GitHubError(Exception):
     """A request that did not succeed."""
 
