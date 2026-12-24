@@ -259,14 +259,21 @@ TEST_CASE("mpu6050: start at 0x68 and 0x69: reset, identity, config, FIFO source
     }
 }
 
-TEST_CASE("mpu6050: a BNO055 address fails stage 2 before any bus access")
+/// The InitFailed record of the one instance that failed.
+static auto soleInitFailure(CoreFixture &f)
 {
-    CoreFixture f(0x28);
     CHECK(f.c->instancesFailed() == 1);
     const auto fails = initFailed();
     REQUIRE(fails.size() == 1U);
-    CHECK(fails[0].arg0 == 2U);
-    CHECK(fails[0].arg1 == 0x28U);
+    return fails[0];
+}
+
+TEST_CASE("mpu6050: a BNO055 address fails stage 2 before any bus access")
+{
+    CoreFixture f(0x28);
+    const auto failure = soleInitFailure(f);
+    CHECK(failure.arg0 == 2U);
+    CHECK(failure.arg1 == 0x28U);
     CHECK(fake_mpu6050::devices[0].transfers() == 0U);
     CHECK(fake_mpu6050::devices[1].transfers() == 0U);
     CHECK(std::ranges::none_of(fake_bus_master::i2c.calls,
@@ -276,13 +283,11 @@ TEST_CASE("mpu6050: a BNO055 address fails stage 2 before any bus access")
 TEST_CASE("mpu6050: a missing sensor fails stage 5 with arg1 0")
 {
     CoreFixture f(0x68, {}, [] { fake_mpu6050::devices[0].unplug(); });
-    CHECK(f.c->instancesFailed() == 1);
     CHECK(f.c->arm().detail == core::Detail::StartFailed);
-    const auto fails = initFailed();
-    REQUIRE(fails.size() == 1U);
-    CHECK(fails[0].arg0 == kStageIdentity);
-    CHECK(fails[0].arg1 == 0U);
-    CHECK(fails[0].err != 0);
+    const auto failure = soleInitFailure(f);
+    CHECK(failure.arg0 == kStageIdentity);
+    CHECK(failure.arg1 == 0U);
+    CHECK(failure.err != 0);
 }
 
 TEST_CASE("mpu6050: a wrong WHO_AM_I fails stage 5 with the value read")
@@ -291,33 +296,27 @@ TEST_CASE("mpu6050: a wrong WHO_AM_I fails stage 5 with the value read")
         fake_mpu6050::devices[0].who_am_i = 0x70; // an MPU6500, say
         fake_mpu6050::devices[0].powerOn();
     });
-    CHECK(f.c->instancesFailed() == 1);
-    const auto fails = initFailed();
-    REQUIRE(fails.size() == 1U);
-    CHECK(fails[0].arg0 == kStageIdentity);
-    CHECK(fails[0].arg1 == 0x70U);
-    CHECK(fails[0].err == kMismatch);
+    const auto failure = soleInitFailure(f);
+    CHECK(failure.arg0 == kStageIdentity);
+    CHECK(failure.arg1 == 0x70U);
+    CHECK(failure.err == kMismatch);
     CHECK(fake_mpu6050::devices[0].asleep()); // never woken
 }
 
 TEST_CASE("mpu6050: a config readback mismatch at start fails stage 6")
 {
     CoreFixture f(0x68, {}, [] { fake_mpu6050::devices[0].stick(0x1B, 0x18); });
-    CHECK(f.c->instancesFailed() == 1);
-    const auto fails = initFailed();
-    REQUIRE(fails.size() == 1U);
-    CHECK(fails[0].arg0 == kStageConfig);
-    CHECK(fails[0].err == kMismatch);
+    const auto failure = soleInitFailure(f);
+    CHECK(failure.arg0 == kStageConfig);
+    CHECK(failure.err == kMismatch);
 }
 
 TEST_CASE("mpu6050: a sample rate above 1 kHz fails stage 7 with the rate")
 {
     CoreFixture f(0x68, {{imu::kMpu6050Dlpf, 0}}); // hz_260 at the default divider: 8 kHz / 5
-    CHECK(f.c->instancesFailed() == 1);
-    const auto fails = initFailed();
-    REQUIRE(fails.size() == 1U);
-    CHECK(fails[0].arg0 == kStageSampleRate);
-    CHECK(fails[0].arg1 == 1600U);
+    const auto failure = soleInitFailure(f);
+    CHECK(failure.arg0 == kStageSampleRate);
+    CHECK(failure.arg1 == 1600U);
     CHECK(fake_mpu6050::devices[0].transfers() == 0U);
 }
 
@@ -420,6 +419,23 @@ void checkAngles(const mod_imu_i2c::Sample &s, float yaw, float pitch, float rol
     CHECK(std::fabs(s.pitch * kDeg - pitch) < tolerance);
     CHECK(std::fabs(s.roll * kDeg - roll) < tolerance);
 }
+
+/// A sensor already turning at 40 °/s about Z, from its next fresh sample on.
+struct Turn {
+    explicit Turn(SimFixture &f)
+    {
+        REQUIRE(f.until(Kind::Fresh));
+        yaw = f.sample.yaw * kDeg;
+        first_us = f.sample_us;
+    }
+    /// The last sample's yaw has turned for exactly the time between the samples.
+    void check(const SimFixture &f, float tolerance) const
+    {
+        checkAngles(f.sample, yaw + 40.0F * static_cast<float>(f.sample_us - first_us) * 1e-6F, 0, 0, tolerance);
+    }
+    float yaw = 0;
+    int64_t first_us = 0;
+};
 } // namespace
 
 TEST_CASE("mpu6050: the first sample carries the tilt with yaw 0, and it holds")
@@ -449,14 +465,12 @@ TEST_CASE("mpu6050: yaw integrates the gyro over the real time, whatever the sen
             SimFixture f(config);
             f.device.period_error_us = static_cast<int32_t>(config.samplePeriodUs()) * percent / 100;
             f.device.gyro = {0, 0, raw(40 * kLsbDps)}; // from the start, inside the ramp
-            REQUIRE(f.until(Kind::Fresh));
-            const float yaw = f.sample.yaw * kDeg;
-            const int64_t first = f.sample_us;
-            while (f.now - first < 4'000'000) {
+            const Turn turn(f);
+            while (f.now - turn.first_us < 4'000'000) {
                 f.tickAfter(late(rng) == 0 ? 23'000 : 10'000);
             }
             REQUIRE(f.until(Kind::Fresh));
-            checkAngles(f.sample, yaw + 40.0F * static_cast<float>(f.sample_us - first) * 1e-6F, 0, 0, 0.1F);
+            turn.check(f, 0.1F);
             CHECK(overflows() == 0U);
         }
     }
@@ -820,9 +834,7 @@ TEST_CASE("mpu6050: a FIFO read that fails part way restarts the FIFO and the tu
 {
     SimFixture f;
     f.device.gyro = {0, 0, raw(40 * kLsbDps)};
-    REQUIRE(f.until(Kind::Fresh));
-    const float yaw = f.sample.yaw * kDeg;
-    const int64_t first = f.sample_us;
+    const Turn turn(f);
     run(f, 100'000);
     f.device.failFifoRead(5, fake_bus_master::kTimeout);
     CHECK(f.tick().kind == Kind::Failed);
@@ -833,7 +845,7 @@ TEST_CASE("mpu6050: a FIFO read that fails part way restarts the FIFO and the tu
     run(f, 100'000);
     CHECK(reinits() == 0U);
     // The gyro carries the turn over the gap, which is shorter than the stall time.
-    checkAngles(f.sample, yaw + 40.0F * static_cast<float>(f.sample_us - first) * 1e-6F, 0, 0, 0.2F);
+    turn.check(f, 0.2F);
 
     // A FIFO that never gives a sample again reinitializes at the third failure.
     for (int i = 0; i < 3; ++i) {

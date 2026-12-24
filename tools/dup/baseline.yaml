@@ -1175,9 +1175,9 @@ groups:
     tokens: 54
     places:
       - {file: firmware/components/i2c_sim/include/i2c_sim/bno055.hpp, lines: [18, 35]}
-      - {file: firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp, lines: [11, 28]}
+      - {file: firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp, lines: [14, 31]}
     keys:
-      - {key: "45aab24e3679939f", places: [0, 1]}
+      - {key: "4e871d208e135689", places: [0, 1]}
     category: coincidental
     reason: "Each register model's header opens the same way: the device and motion includes, the class on i2c_sim::Device and its own transfer-trace record (ms for the BNO055, µs for the MPU6050, as the native tests read them)."
   - kind: renamed
@@ -1617,8 +1617,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [357, 361]}
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [360, 364]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [364, 368]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [367, 371]}
     keys:
       - {key: "920fea22972560ea", places: [0, 1]}
     category: coincidental
@@ -1626,7 +1626,7 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [414, 424]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [421, 431]}
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [217, 227]}
     keys:
       - {key: "1099a5bafd06869e", places: [0, 1]}
@@ -1641,15 +1641,6 @@ groups:
       - {key: "d5f2a1b14f5eb5c6", places: [0, 1]}
     category: test-arrange
     reason: "The test builds its image on its own, so it doesn't check the simulator with the simulator's code."
-  - kind: renamed
-    tokens: 88
-    places:
-      - {file: firmware/components/mod_imu_i2c/include/mod_imu_i2c/bno055/model.hpp, lines: [12, 17]}
-      - {file: firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp, lines: [44, 49]}
-    keys:
-      - {key: "1db72100c9d86ddd", places: [0, 1]}
-    category: independent-implementation
-    reason: "Each sensor model overrides the same Model interface (imu_i2c/D-27); the bodies differ"
   - kind: renamed
     tokens: 65
     places:
@@ -3310,21 +3301,12 @@ groups:
       - {key: "cb2e2f77f39fc3f6", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [483, 491]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [513, 521]}
-    keys:
-      - {key: "8515737c37199a3a", places: [0, 1]}
-    category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
   - kind: exact
     tokens: 87
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [508, 512]}
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [55, 59]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [119, 123]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [56, 60]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [160, 164]}
     keys:
       - {key: "541c7c77464b15cf", places: [0, 1]}
       - {key: "b1c25c7a6f13f535", places: [1, 2]}
@@ -3334,7 +3316,7 @@ groups:
     tokens: 82
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [508, 513]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [119, 124]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [160, 165]}
     keys:
       - {key: "dd58a8d4ab53bf85", places: [0, 1]}
     category: test-arrange
@@ -4076,14 +4058,14 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 75
+    tokens: 85
     places:
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [684, 689]}
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [748, 753]}
     keys:
-      - {key: "b042486413af660d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1fbd784b87cd6153", places: [0, 1]}
+    category: test-arrange
+    reason: "Both cases attach an aux and a register client to one bus before they test different things: shared claims, and recovery after stuck lines."
   - kind: exact
     tokens: 60
     places:
@@ -4096,7 +4078,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [20, 29]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [21, 30]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [20, 29]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [23, 32]}
     keys:
@@ -4105,24 +4087,24 @@ groups:
       - {key: "c79fea615f22059f", places: [1, 2]}
     category: test-arrange
     reason: "Manual scheduling set-up for the imu.i2c model tests; test_imu_modules.cpp keeps its Manual fixture unchanged through imu_i2c I2 (renames only), so they can't share it."
-  - kind: renamed
-    tokens: 51
+  - kind: exact
+    tokens: 100
     places:
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [100, 104]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [196, 200]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [69, 73]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [81, 87]}
     keys:
-      - {key: "2227a1ac394e737b", places: [0, 1]}
+      - {key: "e68ce3bb405a0428", places: [0, 1]}
     category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
-  - kind: renamed
-    tokens: 107
+    reason: "The BNO055 and MPU6050 module fixtures each boot a core from their own store and layout; both set the core up with the same init, boot and start calls."
+  - kind: exact
+    tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [69, 74]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [71, 79]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [91, 95]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [96, 106]}
     keys:
-      - {key: "87cc59bb1811b420", places: [0, 1]}
+      - {key: "6354a58ae29abfd1", places: [0, 1]}
     category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
+    reason: "Each IMU module fixture runs a paused action on a config thread while the loop ticks; the ticks and the action's arguments differ between the fixtures."
   - kind: renamed
     tokens: 152
     places:
@@ -4132,15 +4114,6 @@ groups:
       - {key: "296541aa803a5a05", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [223, 229]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [236, 241]}
-    keys:
-      - {key: "512a84a8b125ad27", places: [0, 1]}
-    category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
   - kind: renamed
     tokens: 97
     places:
@@ -7897,7 +7870,7 @@ groups:
     tokens: 53
     places:
       - {file: host/test/aux_smoke.py, lines: [151, 155]}
-      - {file: host/test/motor_smoke.py, lines: [249, 253]}
+      - {file: host/test/motor_smoke.py, lines: [252, 256]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
     category: existing
@@ -7997,8 +7970,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/test/hil/_conformance.py, lines: [645, 651]}
-      - {file: host/test/hil/_conformance.py, lines: [662, 668]}
+      - {file: host/test/hil/_conformance.py, lines: [646, 652]}
+      - {file: host/test/hil/_conformance.py, lines: [663, 669]}
     keys:
       - {key: "242f1a874f1471c4", places: [0, 1]}
     category: existing
@@ -8372,7 +8345,7 @@ groups:
   - kind: exact
     tokens: 63
     places:
-      - {file: host/test/motor_smoke.py, lines: [250, 256]}
+      - {file: host/test/motor_smoke.py, lines: [253, 259]}
       - {file: host/test/testgen_smoke.py, lines: [32, 38]}
     keys:
       - {key: "2dba326a7868230b", places: [0, 1]}
