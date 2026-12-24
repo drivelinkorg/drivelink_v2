@@ -86,7 +86,7 @@ def shared_passes_path():
 
 
 @contextlib.contextmanager
-def _lock_file(lock_path, timeout=30.0):
+def lock_file(lock_path, timeout=30.0):
     """Acquire an inter-thread and inter-process advisory lock on `lock_path`."""
     deadline = time.monotonic() + timeout
     if not _SHARED_PASSES_THREAD_LOCK.acquire(timeout=timeout):
@@ -218,12 +218,12 @@ def _after_artifacts_fresh(check, worktree_state):
     return True
 
 
-def _write_json_atomic(path, payload, *, prefix, indent=2):
+def write_json_atomic(path, payload, *, prefix, indent=2):
     """Write `payload` as JSON, and a newline, to `path` via a same-directory temp file and os.replace."""
-    _write_text_atomic(path, json.dumps(payload, indent=indent) + '\n', prefix=prefix)
+    write_text_atomic(path, json.dumps(payload, indent=indent) + '\n', prefix=prefix)
 
 
-def _write_text_atomic(path, text, *, prefix):
+def write_text_atomic(path, text, *, prefix):
     """Write `text` to `path` via a same-directory temp file and os.replace."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -268,7 +268,7 @@ def load_shared_passes(path=None):
     if target is None or not target.is_file():
         return {}
     try:
-        with _lock_file(target.with_name(config.SHARED_PASSES_LOCK)):
+        with lock_file(target.with_name(config.SHARED_PASSES_LOCK)):
             if not target.is_file():
                 return {}
             text = target.read_text(encoding='utf-8')
@@ -292,7 +292,7 @@ def record_shared_pass(check_name, covered, entry, path=None):
     target = shared_passes_path() if path is None else path
     if target is None or not covered:
         return False
-    with _lock_file(target.with_name(config.SHARED_PASSES_LOCK)):
+    with lock_file(target.with_name(config.SHARED_PASSES_LOCK)):
         passes = {}
         if target.is_file():
             try:
@@ -305,7 +305,7 @@ def record_shared_pass(check_name, covered, entry, path=None):
         while len(bucket) > config.SHARED_PASSES_MAX_PER_CHECK:
             bucket.pop(next(iter(bucket)))
         passes[check_name] = bucket
-        _write_json_atomic(target, {'version': 1, 'passes': passes}, prefix='passes-')
+        write_json_atomic(target, {'version': 1, 'passes': passes}, prefix='passes-')
     return True
 
 
@@ -319,4 +319,4 @@ def load_worktree_state(state_file):
 
 def save_worktree_state(state_file, worktree_state):
     with _WORKTREE_STATE_LOCK:
-        _write_json_atomic(state_file, worktree_state, prefix='state-', indent=1)
+        write_json_atomic(state_file, worktree_state, prefix='state-', indent=1)
