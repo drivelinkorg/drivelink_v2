@@ -1,6 +1,6 @@
 # The data of tools/agent_docs.py: what the `docs` check treats as agent docs,
 # which records are frozen, and which directories are components that need a
-# README (plans/handbook/design.md §10, handbook/D-19 and handbook/D-22 to handbook/D-28).
+# README (handbook/D-19 and handbook/D-22 to handbook/D-28).
 
 # The hand-written index of the agent docs (handbook/D-26).
 index: docs/README.md
@@ -62,8 +62,8 @@ exempt:
   tools/jtag: data of tools/jtag.py, described in docs/development.md
   tools/tests: the tests of the tools
 
-# Components without a README yet: each entry names the cleanup phase of the
-# handbook initiative that writes it and removes the entry (handbook/D-25).
+# Components without a README yet: each entry names the work that writes it and
+# removes the entry (handbook/D-25).
 pending: {}
 
 # Files the decision tools do not scan for decision IDs (handbook/D-34):

@@ -1,4 +1,4 @@
-"""tools/agent_docs.py: the `docs` check (plans/handbook/phase-e1.md, phase-e2.md)."""
+"""tools/agent_docs.py: the `docs` check (handbook/D-19)."""
 import contextlib
 import io
 import subprocess
@@ -285,7 +285,7 @@ def ident(number):
 
 
 class DecisionTest(AgentDocsTest):
-    """The bare-ID rule and the decision index (plans/handbook/phase-e2.md, step 4)."""
+    """The bare-ID rule and the decision index (handbook/D-34 and handbook/D-35)."""
     EXCLUDE = ['plans/**', 'vendor/*/**', 'guide/src/content/**', 'docs/decisions/*.md']
 
     def setUp(self):
@@ -371,7 +371,7 @@ class DecisionTest(AgentDocsTest):
 
 
 class CompareTest(AgentDocsTest):
-    """`compare`: what a cleanup lost (plans/handbook/phase-e6a.md, step 1)."""
+    """`compare`: what a cleanup lost (handbook/D-48)."""
 
     def commit(self):
         self.tree.git('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false',

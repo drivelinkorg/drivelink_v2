@@ -497,7 +497,7 @@ def plan_ros_deb_install(jobs):
 
 
 def plan_docs(_jobs):
-    """The agent-doc check (tools/agent_docs.py, plans/handbook/design.md §10), then what the plans,
+    """The agent-doc check (tools/agent_docs.py, handbook/D-19), then what the plans,
     decision logs and skills must keep true."""
     toolchains.need_yaml()
     py = config.python()

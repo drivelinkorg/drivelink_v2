@@ -52,4 +52,5 @@ None (D-23).
   does.
 - [Code duplication](../code_duplication/workflow.md): copies stay in its reports
   and are not feedback. AF1 reads its component map.
-- [Handbook](../handbook/workflow.md): its pages change only through `/guide`.
+- The Engineering Handbook (its initiative is finished): its pages change only
+  through [`/guide`](../../docs/agent-workflow.md#guide).
