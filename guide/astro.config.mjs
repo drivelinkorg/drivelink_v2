@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import rehypeEmptyHeaders from './src/markdown/empty-headers.mjs';
 import rehypeThemedMermaid from './src/markdown/mermaid.mjs';
 
 const buildData = process.env.DRIVELINK_GUIDE_BUILD_DATA;
@@ -12,7 +13,7 @@ export default defineConfig({
     // Mermaid fences render at build time to inline SVG in Playwright's Chromium
     // (handbook/D-37). Runs before Starlight's Expressive Code, which would
     // otherwise take the fence as a code block.
-    rehypePlugins: [rehypeThemedMermaid],
+    rehypePlugins: [rehypeThemedMermaid, rehypeEmptyHeaders],
   },
   vite: {
     resolve: {

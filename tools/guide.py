@@ -411,6 +411,7 @@ def sync_public_vendor(public_dir):
                     for file in sorted(notices.iterdir()))
     write(notices / 'index.html',
           '<!doctype html><html lang="en"><meta charset="utf-8"><title>Third-party notices</title>'
+          '<style>li{line-height:2}</style>'
           f'<body><main><h1>Third-party notices</h1><ul>{links}</ul></main></body></html>\n')
 
 
