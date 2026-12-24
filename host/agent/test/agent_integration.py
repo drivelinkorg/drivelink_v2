@@ -46,6 +46,7 @@ R_OK, R_INVALID, R_NOT_FOUND, R_BUSY = 0, 1, 2, 5
 R_NO_MEMORY = 4
 D_CAPACITY, D_AGENT_VERSION, D_BAD_TOKEN, D_UNKNOWN_DEVICE, D_DEVICE_OFFLINE, D_LEASE_REQUIRED = 30, 54, 55, 56, 57, 58
 D_UNSUPPORTED = 9
+D_DISARM_RACED = 42
 D_DUPLICATE_REF = 17
 # Message types (docs/protocol/registry.md).
 T_CORE_COMMAND, T_CORE_RESPONSE, T_AGENT_COMMAND, T_AGENT_RESPONSE, T_STATUS, T_SUB0 = 0x01, 0x41, 0x30, 0x70, 0x80, 0x81
@@ -535,7 +536,13 @@ class RawClient:
         return self.request(FAM_GROUP, OP_CMD_CONFIG, body)
 
     def arm(self):
-        return self.request(FAM_SYSTEM, OP_ARM)
+        """ARM, sent again when it raced the monitor's sweep, which has no effect (ci_gate/D-20)."""
+        for _ in range(10):
+            reply = self.request(FAM_SYSTEM, OP_ARM)
+            if reply[:2] != (R_BUSY, D_DISARM_RACED):
+                break
+            time.sleep(.02)
+        return reply
 
     def keepalives(self, epoch, seconds, period=0.05, group=0):
         """Send prefix-only command frames for a while (also reads what arrives)."""

@@ -91,8 +91,7 @@ device.
 - **Updates.** Each aux boots a factory image from RAM flash and takes
   [aux updates](../../docs/protocol/aux-update.md) like an F411: MCU 1, image
   `sim_spi` for board 0xF010 or `sim_i2c` for 0xF011
-  (`aux_update_smoke.py` builds such images). Windows may tick a 1 kHz loop at
-  64 Hz, which makes an update about 16 times slower.
+  (`aux_update_smoke.py` builds such images).
 - **Faults.** `present_mask` on `bus.sim` makes an aux vanish and come back
   freshly booted; `loss_permille` drops exchanges.
 - **Units.** Set a `unit` for each motor, encoder and servo, and an
@@ -166,6 +165,7 @@ its own registers (imu_i2c/D-40):
 - **Drain deadline.** Command, diag and time replies have two seconds from
   enqueue.
   - A failed TCP drain closes the connection and cancels a pending reboot.
+    A REBOOT reply that was sent takes effect, even if the client closes first.
   - A failed PTY drain drops queued replies and effects but keeps the master, so
     a new client can reconnect.
 - **Streams.** Idle PTY streams may wait for a reader; their queues stay bounded
@@ -201,7 +201,7 @@ vdev behaves normally.
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-disarm N` | Ignore the next N fast DISARM requests, including their replies (maximum 32) |
-| `drop-arm-reply N` | Suppress the Nth following ARM reply after applying the real operation, once (maximum 32) |
+| `drop-arm-reply N` | Suppress the reply of the Nth following ARM that is accepted, once (maximum 32); a refusal is answered and not counted |
 | `drop-reboot N` | Ignore the next N SYSTEM REBOOT requests: neither applied nor answered (maximum 32) |
 | `drop-aux-update N` | Ignore the next N AuxUpdate requests of any kind: neither applied nor answered (maximum 1000; 0 answers again) |
 | `drop-action-reply N` | Suppress the Nth following ACTION RUN reply after the action ran, once (maximum 32) |
@@ -257,7 +257,7 @@ ctest is run.
 |---|---|
 | `DRIVELINK_VDEV_NO_SYNC=1` | Keeps the atomic replace but skips the flushes for every file vdev writes: KV blobs, `boot.state` and the OTA metadata in `ota.bin`. State still survives a killed process, not an OS crash. A flush per blob made SAVE outlast the host's 1.5 s request deadline on Windows CI runners |
 | `DRIVELINK_VDEV_TEST_TRACE=1` | Writes a stderr line when a SAVE starts and ends, and when vdev disarms or enters Fault |
-| `DRIVELINK_VDEV_TEST_PRIORITY=1` | Set on Windows only: moves normal-priority vdev processes to above-normal, which gives the loop and request threads earlier CPU time under load while they use the core's usual deadlines |
+| `DRIVELINK_VDEV_TEST_PRIORITY=1` | Set on Windows only: moves normal-priority vdev processes to above-normal, which gives the request threads earlier CPU time under load while they use the core's usual deadlines. The loops and the safety monitor always run at time-critical priority on Windows (ci_gate/D-21) |
 
 Reading a trace line:
 
@@ -294,9 +294,11 @@ and the [host OTA campaign](../README.md#bare-board-regression).
 
 - **Timer.** On Windows, vdev requests 1 ms timer resolution before starting the
   core and releases it after all core threads stop; startup fails if Windows
-  refuses. This keeps coarse default waits from dominating short loop periods
-  but does not make scheduling real-time. Period accounting, overruns and all
-  control and safety rules are unchanged.
+  refuses. The loops, the safety monitor and the aux plant wait on
+  high-resolution timers of their own
+  ([native backend](../../firmware/components/core_os/README.md#scheduling-and-callback-lifetime)),
+  so a loop runs at its set rate up to 1 kHz. Scheduling is still not real-time;
+  period accounting, overruns and all control and safety rules are the core's.
 - **Jitter.** Native scheduling jitters more than a board. The safety monitor
   disarms when a loop misses three periods plus 5 ms, and a busy PC can pause
   vdev for over 100 ms.

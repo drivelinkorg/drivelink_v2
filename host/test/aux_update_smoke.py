@@ -13,8 +13,8 @@ link.aux node. This adds a bus.sim and two link.aux on loop 0, then checks:
   aux that doesn't start; `aux-recover` brings it back, with its app updated by
   the same command.
 
-The images are small: Windows may tick vdev's 1 kHz loop at 64 Hz, about
-1.2 KB/s. The native tests cover several sectors.
+The images are small, to keep the run short. The native tests cover several
+sectors.
 
 vdev only. Requires a clean loops-only layout with idle groups and restores
 the original saved layout and settings on exit.

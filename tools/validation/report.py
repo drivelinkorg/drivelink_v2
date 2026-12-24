@@ -50,12 +50,12 @@ def format_reused_note(execution, current_worktree):
 def write_report(report):
     """Publish only complete reports, preserving the last one if writing fails."""
     with _REPORT_LOCK:
-        state._write_json_atomic(config.OUT / 'summary.json', report, prefix='summary-')
+        state.write_json_atomic(config.OUT / 'summary.json', report, prefix='summary-')
 
 
 def write_summary_text(lines):
     with _REPORT_LOCK:
-        state._write_text_atomic(config.OUT / 'summary.txt', '\n'.join(lines) + '\n', prefix='summary-txt-')
+        state.write_text_atomic(config.OUT / 'summary.txt', '\n'.join(lines) + '\n', prefix='summary-txt-')
 
 
 def format_duration(seconds):

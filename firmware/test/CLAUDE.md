@@ -23,9 +23,10 @@ Commands/toolchains, check selection, logs and CI behavior are in
   allocation/blocking; suppress its sink only for deliberate violation tests.
   Capture concurrency tests sample directly: a scheduler-delayed whole `runTick`
   can count an overrun and allocate through the native diagnostic sink.
-- Test helpers may boundedly retry `Withdrawn` and group-only `StagingBusy`,
-  which guarantee no effect. Never extend this to timeout, opaque action Busy
-  or expected-refusal cases; production mutation retry policy stays unchanged.
+- Test helpers may boundedly retry `Withdrawn`, group-only `StagingBusy` and an
+  ARM refused with Busy/`DisarmRaced` (ci_gate/D-20), which guarantee no
+  effect. Never extend this to timeout, opaque action Busy or expected-refusal
+  cases; production mutation retry policy stays unchanged.
 - Sparse diagnostic slots can run out across the test binary; module-code
   checks fall back to the safety overflow query.
 

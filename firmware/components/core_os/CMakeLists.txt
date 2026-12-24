@@ -6,7 +6,8 @@ if(NOT ESP_PLATFORM)
         "backend/native/src/native_file.cpp"
         "backend/native/src/ota_native.cpp"
         "backend/native/src/periodic_timer_native.cpp"
-        "backend/native/src/realtime_native.cpp")
+        "backend/native/src/realtime_native.cpp"
+        "backend/native/src/timed_wait.cpp")
     target_include_directories(drivelink_core_os PUBLIC "include" "backend/native/include"
         PRIVATE "../diag/priv_include")
     find_package(Threads REQUIRED)

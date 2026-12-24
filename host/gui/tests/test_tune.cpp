@@ -757,7 +757,7 @@ private slots:
             if(!ring || ring->size()==0) {return std::nullopt;}
             return ring->value(ring->size()-1);
         };
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && c.commandView().enabled();}));
+        QVERIFY(armAndWait(c,[&]{return c.commandView().enabled();}));
         auto &cv=c.commandView();const Ref dutySp{32,drive,pid::kDutySp};const auto dutyKey=itemKey(32,drive,pid::kDutySp);
         cv.add(dutyKey);cv.press(dutyKey);cv.drag(dutyKey,0.1);cv.setLatched(dutyKey,true);cv.release(dutyKey);
         const auto duty=[&]{return cv.model().inputs()[size_t(cv.model().find(dutySp))];};
@@ -894,7 +894,7 @@ private slots:
         };
         QVERIFY(waitFor([&]{return velocitySp().has_value();},5000));
         c.setPage("tune");
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000));
+        QVERIFY(armAndWait(c,[&]{return tv.run()["canRun"].toBool();},5000));
         // Before the user's first Run: a gain change does not run.
         const auto changesWithoutRun=[&](const QString &gain,int runs) {
             const auto history=tv.historyCount();
@@ -948,7 +948,7 @@ private slots:
         // A new ARM: no Auto re-run until the next Run.
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000));
+        QVERIFY(armAndWait(c,[&]{return tv.run()["canRun"].toBool();},5000));
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
         QVERIFY(changesWithoutRun("0.1",4));
         // Session and history follow the device: autosaved beside the settings.
@@ -1228,8 +1228,7 @@ private slots:
         tune.setTarget(itemKey(type,drive,aux::kDutySp));
         QCOMPARE(tune.setSignalField("amplitude","0.2"),QString());
         QCOMPARE(tune.setSignalField("duration","1"),QString());
-        c.arm();
-        QVERIFY(waitFor([&]{return c.armState()==1 && c.commandView().enabled();}));
+        QVERIFY(armAndWait(c,[&]{return c.commandView().enabled();}));
 
         bool wrote=false;
         QString problem;
@@ -1332,7 +1331,7 @@ private slots:
             return ring->value(ring->size()-1);
         };
         c.setPage("tune");
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && c.commandView().enabled();}));
+        QVERIFY(armAndWait(c,[&]{return c.commandView().enabled();}));
         iv.setConfirmed(true);
         QVERIFY(iv.setField("to","0.3").isEmpty());QVERIFY(iv.setField("seconds","1").isEmpty());
         QVERIFY2(iv.run()["canRun"].toBool(),qPrintable(iv.run()["blocked"].toString()));
@@ -1430,7 +1429,7 @@ private slots:
         // Already in open_loop: nothing is written, nothing written back.
         tv.setEnum(tv.enums()[0].toMap()["key"].toString(),0);
         QVERIFY(waitFor([&]{return mode()==0;},3000));
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && c.commandView().enabled();}));
+        QVERIFY(armAndWait(c,[&]{return c.commandView().enabled();}));
         iv.setConfirmed(true);QVERIFY(iv.setField("seconds","1").isEmpty());
         QVERIFY(waitFor([&]{return iv.run()["canRun"].toBool();},3000));
         bool sawOther=false;
@@ -1476,7 +1475,7 @@ private slots:
             return v>0.6f && !tv.gainBusy();}));
         // Armed: F5 runs; Esc disarms and the run ends incomplete.
         tv.setTarget(itemKey(32,drive,pid::kVelocitySp));tv.setSignalField("duration","3");
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1 && shown("tuneRun")->isEnabled();}));
+        QVERIFY(armAndWait(connection,[&]{return shown("tuneRun")->isEnabled();}));
         QTest::keyClick(window,Qt::Key_F5);
         QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running;}));
         QTest::keyClick(window,Qt::Key_Escape);
@@ -1492,7 +1491,7 @@ private slots:
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(tab));
         auto &identify=tv.identifyView();QVERIFY(identify.shown());
         QVERIFY(waitFor([&]{return connection.armEnabled();}));
-        connection.arm();QVERIFY(waitFor([&]{return connection.commandView().enabled();}));
+        QVERIFY(armAndWait(connection,[&]{return connection.commandView().enabled();}));
         identify.setConfirmed(true);
         QVERIFY(identify.setField("to","0.15").isEmpty());
         QVERIFY(identify.setField("seconds","2").isEmpty());
@@ -1621,7 +1620,7 @@ private slots:
         QVERIFY(waitFor([&]{return latest(targetKey).has_value();},10000));
         qInfo("bench: device %s firmware %s, %s: step %g on %s for %g s",qPrintable(c.deviceId()),qPrintable(c.info()["firmware"].toString()),
               qPrintable(controllerKey),step,qPrintable(targetKey),duration);
-        c.arm();QVERIFY2(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000),qPrintable(tv.run()["blocked"].toString()));
+        QVERIFY2(armAndWait(c,[&]{return tv.run()["canRun"].toBool();},5000),qPrintable(tv.run()["blocked"].toString()));
         std::optional<double> during;
         tv.startRun();
         QVERIFY(waitFor([&]{return latest(targetKey) && std::abs(*latest(targetKey)-step)<1e-6;},5000));
@@ -1744,7 +1743,7 @@ private slots:
         qInfo("bench: device %s firmware %s, %s: identify on %s from %s to %s for %s s, %s",qPrintable(c.deviceId()),
               qPrintable(c.info()["firmware"].toString()),qPrintable(controllerKey),qPrintable(stepInput),qPrintable(from),
               qPrintable(to),qPrintable(duration),setup->mode?qPrintable(setup->mode->label):"mode unchanged");
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && c.commandView().enabled();},5000));
+        QVERIFY(armAndWait(c,[&]{return c.commandView().enabled();},5000));
         iv.setConfirmed(true);
         QVERIFY2(waitFor([&]{return iv.run()["canRun"].toBool();},5000),qPrintable(iv.run()["blocked"].toString()));
         bool switched=!setup->mode || (original && *original==setup->mode->value);

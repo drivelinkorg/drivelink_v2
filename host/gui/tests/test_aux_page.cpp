@@ -209,7 +209,7 @@ private slots:
         c.setParamText(node,"300");QCOMPARE(param(c,node,ParamTable::EditState).toString(),QString("rejected"));
         c.selectAux("72:1");c.selectAux(fixture.key);QVERIFY(param(c,node,ParamTable::EditState).toString().isEmpty());
 
-        QVERIFY(waitFor([&]{return c.armEnabled();},15000));c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(waitFor([&]{return c.armEnabled();},15000));QVERIFY(armAndWait(c));
         QVERIFY(!c.auxNode()["blocked"].toString().isEmpty());QVERIFY(param(c,timeout,ParamTable::Locked).toBool());
         c.setParamText(node,"5");QCOMPARE(param(c,node,ParamTable::EditState).toString(),QString("rejected"));QVERIFY(!c.pendingReboot());
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));

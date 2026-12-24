@@ -22,6 +22,13 @@ The owner serializes task and timer lifecycle calls.
 | [OneShotTimer](include/core_os/one_shot.hpp) | Cancellation stops a pending timer. A callback already running can outlive cancellation. Its context must stay valid until it finishes. | Cancellation wakes and joins the worker, including a callback already in progress. |
 | [Event](include/core_os/event.hpp) and [clock](include/core_os/clock.hpp) | A static binary semaphore coalesces signals. A positive timeout rounds up to ticks with an extra tick for the minimum delay. Time comes from the monotonic ESP timer. | A flag and condition variable coalesce signals. Signalling briefly acquires the event mutex. Time comes from a steady clock. |
 
+- **Native:** every timed wait above goes through
+  [TimedWait](backend/native/include/core_os/detail/timed_wait.hpp). On Windows
+  it uses a high-resolution waitable timer, because MinGW ends a timed condition
+  variable wait on a 15.6 ms step whatever timer resolution the process requests
+  (ci_gate/D-19). There the PeriodicTask and PeriodicTimer threads also run at
+  time-critical priority, so other programs don't take their CPU time
+  (ci_gate/D-21).
 - **STM32H723:** TIM5 wakes periodic tasks and the callback service.
   Cancelling either callback timer fences the callback from other tasks. The
   watchdog and timer ownership rules are in the

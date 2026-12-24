@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "test_options.hpp"
 #include "test_dispatcher.hpp"
+#include "arm_retry.hpp"
 #include "drivelink/buffers.hpp"
 #include "drivelink/command.hpp"
 #include "drivelink/client.hpp"
@@ -49,10 +50,12 @@ Bytes sample(uint32_t n,size_t width=64,uint8_t epoch=4) {
     Bytes b(12+4*width);p::wire::Writer w(b.data(),b.size());w.appendU8(p::core_wire::kVersion);w.appendU8(epoch);
     w.appendU16Le(static_cast<uint16_t>(n));w.appendU64Le(n);for(size_t i=0;i<width;++i) {w.appendU32Le(n);}return b;
 }
-// Command frames until the peer, which has stopped reading, blocks the writer.
+// Command frames until the peer, which has stopped reading, blocks the writer
+// for good. A shorter standstill is no proof: Windows Server 2025 takes more
+// data once, 1 to 2.2 s after the first stop (measured in ci_gate G2).
 void blockWriter(Session &session) {
     const Bytes payload(260);auto progress=std::chrono::steady_clock::now();
-    while(std::chrono::steady_clock::now()-progress<std::chrono::milliseconds(150)) {
+    while(std::chrono::steady_clock::now()-progress<std::chrono::seconds(4)) {
         if(session.sendCommandGroup(0,payload)) {progress=std::chrono::steady_clock::now();}
         else {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
     }
@@ -85,6 +88,25 @@ TEST_CASE("async completions use the supplied dispatcher exactly once in reply o
     // session has read them all, without queueing another completion.
     (void)session.request(3,1);{std::lock_guard lock(dispatcher.mutex);CHECK(dispatcher.queue.empty());}
     session.close();CHECK(order.size()==3);
+}
+TEST_CASE("the tests' ARM is repeated only when it raced the monitor's sweep") {
+    using p::defs::Detail;using p::defs::Result;
+    std::atomic<unsigned> arms{0};
+    Peer peer([&](Socket &s) {
+        const auto refuse=[&](const Packet &r,Result result,Detail detail) {
+            send(s,p::defs::msg::kCoreResponse,{p::core_wire::kVersion,r.payload[1],1,2,uint8_t(result),uint8_t(detail)});
+        };
+        for(int i=0;i<2;++i) {const auto r=read(s);++arms;refuse(r,Result::Busy,Detail::DisarmRaced);}
+        auto r=read(s);++arms;answer(s,r);
+        r=read(s);++arms;refuse(r,Result::Busy,Detail::NotAtBoot);
+        try {(void)read(s);++arms;}catch(const asio::system_error &) {}
+    });
+    {
+        Session session(peer.endpoint(),testOptions());Client client(session);
+        CHECK_NOTHROW(drivelink_test::armDevice(client));CHECK(arms==3);
+        CHECK_THROWS_AS(drivelink_test::armDevice(client),Error);
+    }
+    peer.worker.join();peer.worker=std::thread([]{});CHECK(arms==4);
 }
 TEST_CASE("async cancel and close deliver errors without waiting for a stalled dispatcher") {
     std::promise<void> received;auto got=received.get_future();
@@ -466,6 +488,22 @@ TEST_CASE("close racing typed request admission completes single and batched cal
             const auto value=result.get();CHECK_FALSE(value);
             if(!value) {CHECK((value.error().kind==ErrorKind::Connection || value.error().kind==ErrorKind::Cancelled));}
         }
+    }
+}
+TEST_CASE("the last service task can destroy the session with others queued behind it") {
+    // As the GUI after a lost link: only its running service task still holds the Session.
+    for(int round=0;round<200;++round) {
+        Peer peer([](Socket &s) {untilClosed(s);});
+        std::promise<void> running,release;auto started=running.get_future();auto released=release.get_future().share();
+        std::atomic<unsigned> ended{0};
+        auto session=std::make_shared<Session>(peer.endpoint(),testOptions());const std::weak_ptr<Session> alive=session;
+        session->async<int>([session,&running,released] {running.set_value();released.wait();return 1;},[&](auto) {++ended;});
+        for(int i=0;i<3;++i) {session->async<int>([] {return 2;},[&](auto) {++ended;});}
+        REQUIRE(started.wait_for(std::chrono::seconds(10))==std::future_status::ready);
+        session->close();session.reset();CHECK_FALSE(alive.expired());release.set_value();
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+        while((!alive.expired() || ended<4) && std::chrono::steady_clock::now()<deadline) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+        CHECK(alive.expired());CHECK(ended==4);
     }
 }
 TEST_CASE("a default-dispatch completion can destroy the session") {
