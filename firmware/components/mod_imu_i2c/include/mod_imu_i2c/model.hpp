@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "core/instance.hpp"
 #include "core_os/types.hpp"
@@ -38,8 +39,8 @@ struct State : bno055::State {
 /// The `model` param's values (imu.i2c.yaml).
 enum class ModelId : uint8_t { Bno055 = 0, Mpu6050 = 1 };
 
-/// The timing of the tick that reads (imu_i2c I3): the loop's tick start and
-/// its configured period, from `core::TickContext`.
+/// The timing of the tick that reads: `core_os::nowUs()` just before the read
+/// and the loop's configured period.
 struct TickInfo {
     int64_t now_us = 0;
     uint32_t period_us = 0;
@@ -55,17 +56,21 @@ struct ReadOutcome {
     };
     Kind kind = Kind::Fresh;
     core_os::Err err = 0; ///< the bus error for Failed
+    /// For Fresh, when the sensor measured the sample; unset, the midpoint of the read.
+    std::optional<int64_t> sample_us{};
 
     static ReadOutcome fresh() { return {}; }
-    static ReadOutcome noNewData() { return {Kind::NoNewData, 0}; }
-    static ReadOutcome notReady() { return {Kind::NotReady, 0}; }
-    static ReadOutcome failed(core_os::Err err) { return {Kind::Failed, err}; }
+    static ReadOutcome freshAt(int64_t sample_us) { return {.kind = Kind::Fresh, .sample_us = sample_us}; }
+    static ReadOutcome noNewData() { return {.kind = Kind::NoNewData}; }
+    static ReadOutcome notReady() { return {.kind = Kind::NotReady}; }
+    static ReadOutcome failed(core_os::Err err) { return {.kind = Kind::Failed, .err = err}; }
     /// Fresh on success, Failed with `err` otherwise.
     static ReadOutcome fromErr(core_os::Err err) { return err ? failed(err) : fresh(); }
 };
 
 /// Where a model's init failed: the `InitFailed` stage and its arg1 (the
-/// MPU6050's WHO_AM_I value in stage 5; 0 otherwise).
+/// MPU6050's WHO_AM_I value in stage 5, its sample rate in Hz in stage 7; 0
+/// otherwise).
 struct InitFailure {
     uint32_t stage = 0;
     uint32_t arg1 = 0;
@@ -89,7 +94,7 @@ public:
     /// Whether the tick reads a sample; false while the sensor doesn't
     /// measure (BNO055 CONFIG mode).
     virtual bool sampling() const = 0;
-    /// The tick's one read. On `Fresh`, `out` holds the sample, already offset
+    /// The tick's read. On `Fresh`, `out` holds the sample, already offset
     /// by the model's calibration params; the module applies the divisors to
     /// every field and publishes it.
     virtual ReadOutcome readSample(const TickInfo &tick, Sample &out) = 0;

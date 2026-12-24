@@ -62,7 +62,7 @@ public:
             m_period_us = t.period_us;
             m_registers->setRegisterBudget(m_address, m_model->budget(m_period_us));
         }
-        m_publisher.tick(*m_model, m_state, {t.now_us, t.period_us}, m_instance);
+        m_publisher.tick(*m_model, m_state, t.period_us, m_instance);
     }
     core::Status runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out) override {
         return m_model->runAction(id, in, out);

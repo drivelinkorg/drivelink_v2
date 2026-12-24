@@ -24,7 +24,7 @@ struct Config {
     GyroRange gyro_range = GyroRange::Dps500;
     AccelRange accel_range = AccelRange::G4;
     Dlpf dlpf = Dlpf::Hz44;
-    uint8_t sample_rate_div = 0;
+    uint8_t sample_rate_div = 4;
 
     /// SMPLRT_DIV, CONFIG, GYRO_CONFIG and ACCEL_CONFIG (0x19–0x1C), the
     /// self-test bits clear.

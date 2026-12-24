@@ -225,8 +225,8 @@ namespace imu_i2c {
 inline constexpr Code kInitFailed{40, Source::ImuI2c, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The latest sensor read failed; numeric values are retained and valid is false. Clears after a complete successful sample.
 inline constexpr Code kReadFailed{41, Source::ImuI2c, 0x0002, Severity::Warning, CodeKind::Latched, true, "ReadFailed", false, false};
-/// A mode or calibration bus operation failed. esp_err carries the first bus error.
-/// arg0: action id. arg1: actual mode (255 when mode restoration failed).
+/// A mode or calibration bus operation failed, or the MPU6050 gave too few samples (esp_err -1). Otherwise esp_err carries the first bus error.
+/// arg0: action id. arg1: actual mode (255 when mode restoration failed); 0 on the MPU6050.
 inline constexpr Code kActionFailed{42, Source::ImuI2c, 0x0003, Severity::Error, CodeKind::Record, false, "ActionFailed", false, false};
 /// An MPU6050 reinit attempt started (stall, readback mismatch or read failures).
 inline constexpr Code kReinit{43, Source::ImuI2c, 0x0004, Severity::Warning, CodeKind::Counter, false, "Reinit", false, false};

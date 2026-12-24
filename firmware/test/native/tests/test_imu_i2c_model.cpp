@@ -10,6 +10,7 @@
 #include "mod_imu_i2c/publisher.hpp"
 #include "core/core.hpp"
 #include "core/persistence.hpp"
+#include "core_os/clock.hpp"
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_kv.hpp"
@@ -163,17 +164,20 @@ TEST_CASE("imu.i2c: the publisher keeps the sample on NoNewData and invalidates 
     StubModel model;
     mod_imu_i2c::State state;
     mod_imu_i2c::SamplePublisher publisher;
-    const auto tick = [&] { publisher.tick(model, state, {1234, 10'000}, 0); };
+    const auto tick = [&] { publisher.tick(model, state, 10'000, 0); };
     const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); };
 
     model.accel_x = 1.5F;
+    const auto before = core_os::nowUs();
     tick();
-    CHECK(model.last_tick.now_us == 1234);
+    CHECK(model.last_tick.now_us >= before);
+    CHECK(model.last_tick.now_us <= core_os::nowUs());
     CHECK(model.last_tick.period_us == 10'000U);
     CHECK(state.status.valid);
     CHECK(state.status.count == 1U);
     CHECK(state.status.available == 0xB0);
     CHECK(state.sample.accel[0] == doctest::Approx(1.5F));
+    CHECK(state.status.age_us == 0U); // no time of its own: the read's midpoint
 
     // NoNewData: the last sample stays, valid and count unchanged, age advancing.
     model.next = mod_imu_i2c::ReadOutcome::noNewData();
@@ -209,4 +213,11 @@ TEST_CASE("imu.i2c: the publisher keeps the sample on NoNewData and invalidates 
     CHECK(state.status.count == 2U);
     CHECK(state.sample.accel[0] == doctest::Approx(2.0F));
     CHECK(diag_active::active(codes::kReadFailed).value_or(false) == false);
+
+    // A sample with its own time is published with its age (imu_i2c/D-60).
+    model.next = mod_imu_i2c::ReadOutcome::freshAt(core_os::nowUs() - 4'000);
+    tick();
+    CHECK(state.status.valid);
+    CHECK(state.status.count == 3U);
+    CHECK(state.status.age_us >= 4'000U);
 }

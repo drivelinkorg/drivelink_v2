@@ -601,9 +601,9 @@ codes:
     kind: record
     clears: false
     arg0: action id
-    arg1: actual mode (255 when mode restoration failed)
-    description: A mode or calibration bus operation failed. esp_err carries the first
-      bus error.
+    arg1: actual mode (255 when mode restoration failed); 0 on the MPU6050
+    description: A mode or calibration bus operation failed, or the MPU6050 gave too few samples
+      (esp_err -1). Otherwise esp_err carries the first bus error.
   # MPU6050 runtime recovery (imu_i2c I3, imu_i2c/D-18, imu_i2c/D-34, imu_i2c/D-35).
   - source: imu_i2c
     code: 4
