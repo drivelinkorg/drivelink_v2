@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-24 | HIL bare-bench | 20261224-201612-f36d490, f36d490, 1cdbd446ff38 on COM3, normal f032fc2080c97c44, bench 353cad00acdf54f1, generic f4e2b0b869469b71 | pass (2 deferred, 49 pass). Minimum free stack 1512 B. Normal image and layout restored. Evidence: C:/hil/state/20261224-201612-f36d490/report.json |
+| 2026-12-24 | issue 427 levels | S3 `COM3`, `99aed594` built at `-Og`, `-Os` and `-O2`, r8-xip and generic: tick times and stacks, mock drives | `-Os` fastest on average on both images (r8-xip armed 76.7 µs, `-Og` 97.2, `-O2` 80.1). `0` overruns. Board restored. Evidence: `C:/hil/state/issue-427-20261225/` |
 | 2026-12-24 | HIL bare-bench | 20261224-151711-e7c3cc3, e7c3cc3, 1cdbd446ff38 on COM3, normal 14caf3a21e4dbcf8, bench 864ecb2c284b12e9 | pass (2 pass). Normal image and layout restored. Issue 397: test_motor_mock and test_motor_mock_stall, with the unpinned-uart_rx check. Evidence: C:/hil/state/20261224-151711-e7c3cc3/report.json |
 | 2026-12-24 | issue 397 fix | S3 `COM3`, bench image of `cbb7292f`: 2 s loop stalls from fresh boots, mock modules | pass (43 boots, `0` late, `uart_rx` unpinned in all; 2 more boots failed in setup, before a stall). Board restored. Evidence: `C:/hil/state/issue-397-20261224/fixed.log` |
 | 2026-12-24 | issue 397 cause | S3 `COM3`, bench image of `f96830e8` with a pinning probe: the same stalls | reproduced: late 3/3 with `uart_rx` pinned to core 1, 0/18 on core 0. Board restored. Evidence: `C:/hil/state/issue-397-20261224/probe5.log` |
