@@ -1,0 +1,500 @@
+diff --git a/firmware/components/core_os/CMakeLists.txt b/firmware/components/core_os/CMakeLists.txt
+index 7d2e26ac..f7a92258 100644
+--- a/firmware/components/core_os/CMakeLists.txt
++++ b/firmware/components/core_os/CMakeLists.txt
+@@ -6,8 +6,7 @@ if(NOT ESP_PLATFORM)
+         "backend/native/src/native_file.cpp"
+         "backend/native/src/ota_native.cpp"
+         "backend/native/src/periodic_timer_native.cpp"
+-        "backend/native/src/realtime_native.cpp"
+-        "backend/native/src/timed_wait.cpp")
++        "backend/native/src/realtime_native.cpp")
+     target_include_directories(drivelink_core_os PUBLIC "include" "backend/native/include"
+         PRIVATE "../diag/priv_include")
+     find_package(Threads REQUIRED)
+diff --git a/firmware/components/core_os/README.md b/firmware/components/core_os/README.md
+index 96f7410e..9c3066e2 100644
+--- a/firmware/components/core_os/README.md
++++ b/firmware/components/core_os/README.md
+@@ -22,11 +22,6 @@ The owner serializes task and timer lifecycle calls.
+ | [OneShotTimer](include/core_os/one_shot.hpp) | Cancellation stops a pending timer. A callback already running can outlive cancellation. Its context must stay valid until it finishes. | Cancellation wakes and joins the worker, including a callback already in progress. |
+ | [Event](include/core_os/event.hpp) and [clock](include/core_os/clock.hpp) | A static binary semaphore coalesces signals. A positive timeout rounds up to ticks with an extra tick for the minimum delay. Time comes from the monotonic ESP timer. | A flag and condition variable coalesce signals. Signalling briefly acquires the event mutex. Time comes from a steady clock. |
+ 
+-- **Native:** every timed wait above goes through
+-  [TimedWait](backend/native/include/core_os/detail/timed_wait.hpp). On Windows
+-  it uses a high-resolution waitable timer, because MinGW ends a timed condition
+-  variable wait on a 15.6 ms step whatever timer resolution the process requests
+-  (ci_gate/D-19).
+ - **STM32H723:** TIM5 wakes periodic tasks and the callback service.
+   Cancelling either callback timer fences the callback from other tasks. The
+   watchdog and timer ownership rules are in the
+diff --git a/firmware/components/core_os/backend/native/include/core_os/detail/backend_types.hpp b/firmware/components/core_os/backend/native/include/core_os/detail/backend_types.hpp
+index 299f9896..5305f7a9 100644
+--- a/firmware/components/core_os/backend/native/include/core_os/detail/backend_types.hpp
++++ b/firmware/components/core_os/backend/native/include/core_os/detail/backend_types.hpp
+@@ -5,6 +5,7 @@
+ // on the include path; the IDF build uses its own copy of this header.
+ 
+ #include <atomic>
++#include <condition_variable>
+ #include <cstdint>
+ #include <map>
+ #include <mutex>
+@@ -12,7 +13,6 @@
+ #include <thread>
+ #include <vector>
+ 
+-#include "core_os/detail/timed_wait.hpp"
+ #include "core_os/types.hpp"
+ 
+ namespace core_os::detail {
+@@ -23,14 +23,14 @@ struct MutexState {
+ 
+ struct EventState {
+     std::mutex mutex;
+-    TimedWait wake;
++    std::condition_variable cv;
+     bool set = false;
+ };
+ 
+ struct PeriodicTaskState {
+     std::thread thread;
+-    std::mutex mutex; ///< guards stop and period_changed, for the wait
+-    TimedWait wake;
++    std::mutex mutex; ///< guards stop and period_changed, for the condition variable
++    std::condition_variable cv;
+     bool stop = false;
+     bool period_changed = false;
+     std::atomic<bool> running{false};
+@@ -56,14 +56,14 @@ struct KvStoreState {
+ struct OneShotState {
+     std::thread thread;
+     std::mutex mutex;
+-    TimedWait wake;
++    std::condition_variable cv;
+     bool cancel = false;
+ };
+ 
+ struct PeriodicTimerState {
+     std::thread thread;
+     std::mutex mutex;
+-    TimedWait wake;
++    std::condition_variable cv;
+     bool stop = false;
+ };
+ 
+diff --git a/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp b/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp
+deleted file mode 100644
+index 7ef20132..00000000
+--- a/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp
++++ /dev/null
+@@ -1,54 +0,0 @@
+-#pragma once
+-
+-// The native backend's timed wait: how its worker threads and events wait for
+-// a deadline or a notification.
+-
+-#include <chrono>
+-#include <condition_variable>
+-#include <mutex>
+-
+-namespace core_os::detail {
+-
+-/// A condition variable for one waiter whose deadlines are kept to about 1 ms.
+-///
+-/// On Windows it waits on a high-resolution waitable timer: MinGW's timed
+-/// condition variable waits end on a 15.6 ms step (64 Hz), whatever
+-/// timeBeginPeriod() asked for (ci_gate/D-19). Elsewhere it is a
+-/// std::condition_variable.
+-class TimedWait {
+-public:
+-    TimedWait();
+-    ~TimedWait();
+-    TimedWait(const TimedWait &) = delete;
+-    TimedWait &operator=(const TimedWait &) = delete;
+-
+-    /// Wake the waiter. Change what it waits for under the mutex first.
+-    void notify();
+-
+-    /// Wait until `ready()` or `deadline`. `lock` is held around `ready()` and
+-    /// on return. @return ready()
+-    template <class Ready>
+-    bool waitUntil(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline, Ready ready)
+-    {
+-        while (!ready()) {
+-            if (std::chrono::steady_clock::now() >= deadline) {
+-                return false;
+-            }
+-            waitOnce(lock, deadline);
+-        }
+-        return true;
+-    }
+-
+-private:
+-    /// Return after a notification, at `deadline` or spuriously.
+-    void waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline);
+-
+-#ifdef _WIN32
+-    void *m_event = nullptr; ///< auto-reset: a notification before the wait is kept
+-    void *m_timer = nullptr;
+-#else
+-    std::condition_variable m_cv;
+-#endif
+-};
+-
+-} // namespace core_os::detail
+diff --git a/firmware/components/core_os/backend/native/src/core_os_native.cpp b/firmware/components/core_os/backend/native/src/core_os_native.cpp
+index 9e1c7f12..8ea0b585 100644
+--- a/firmware/components/core_os/backend/native/src/core_os_native.cpp
++++ b/firmware/components/core_os/backend/native/src/core_os_native.cpp
+@@ -124,7 +124,7 @@ void Event::signal()
+         std::lock_guard<std::mutex> lock(m_state.mutex);
+         m_state.set = true;
+     }
+-    m_state.wake.notify();
++    m_state.cv.notify_one();
+ }
+ 
+ bool Event::wait(uint32_t timeout_us)
+@@ -132,8 +132,7 @@ bool Event::wait(uint32_t timeout_us)
+     recordRealtimeViolation();
+     std::unique_lock<std::mutex> lock(m_state.mutex);
+     if (!m_state.set && timeout_us > 0U) {
+-        (void)m_state.wake.waitUntil(lock, Clock::now() + std::chrono::microseconds(timeout_us),
+-                                     [this] { return m_state.set; });
++        (void)m_state.cv.wait_for(lock, std::chrono::microseconds(timeout_us), [this] { return m_state.set; });
+     }
+     const bool was_set = m_state.set;
+     m_state.set = false;
+@@ -185,7 +184,7 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
+         Clock::time_point next = Clock::now() + period;
+         std::unique_lock<std::mutex> lock(state->mutex);
+         while (!state->stop) {
+-            state->wake.waitUntil(lock, next, [state] { return state->stop || state->period_changed; });
++            state->cv.wait_until(lock, next, [state] { return state->stop || state->period_changed; });
+             if (state->stop) {
+                 break;
+             }
+@@ -224,7 +223,7 @@ Err PeriodicTask::setPeriod(uint32_t period_us)
+         m_state.period_us.store(period_us);
+         m_state.period_changed = true;
+     }
+-    m_state.wake.notify();
++    m_state.cv.notify_one();
+     return kOk;
+ }
+ 
+@@ -233,7 +232,7 @@ void PeriodicTask::stop()
+     if (!m_state.running.load()) {
+         return;
+     }
+-    native_backend::endThread(m_state.mutex, m_state.wake, m_state.stop, m_state.thread);
++    native_backend::endThread(m_state.mutex, m_state.cv, m_state.stop, m_state.thread);
+     m_state.running.store(false);
+ }
+ 
+diff --git a/firmware/components/core_os/backend/native/src/kv_store_native.cpp b/firmware/components/core_os/backend/native/src/kv_store_native.cpp
+index 668d20c1..8acf0e94 100644
+--- a/firmware/components/core_os/backend/native/src/kv_store_native.cpp
++++ b/firmware/components/core_os/backend/native/src/kv_store_native.cpp
+@@ -334,9 +334,8 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void
+     detail::OneShotState *state = &m_state;
+     m_state.thread = std::thread([state, delay_us, fn, ctx]() {
+         std::unique_lock<std::mutex> lock(state->mutex);
+-        const bool cancelled = state->wake.waitUntil(
+-            lock, std::chrono::steady_clock::now() + std::chrono::microseconds(delay_us),
+-            [state] { return state->cancel; });
++        const bool cancelled = state->cv.wait_for(lock, std::chrono::microseconds(delay_us),
++                                                  [state] { return state->cancel; });
+         if (!cancelled) {
+             lock.unlock();
+             fn(ctx);
+@@ -347,7 +346,7 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void
+ 
+ void OneShotTimer::cancel()
+ {
+-    native_backend::endThread(m_state.mutex, m_state.wake, m_state.cancel, m_state.thread);
++    native_backend::endThread(m_state.mutex, m_state.cv, m_state.cancel, m_state.thread);
+ }
+ 
+ } // namespace core_os
+diff --git a/firmware/components/core_os/backend/native/src/native_thread.hpp b/firmware/components/core_os/backend/native/src/native_thread.hpp
+index a3cad624..0016d99a 100644
+--- a/firmware/components/core_os/backend/native/src/native_thread.hpp
++++ b/firmware/components/core_os/backend/native/src/native_thread.hpp
+@@ -3,22 +3,21 @@
+ // The native backend's worker threads (PeriodicTask, OneShotTimer): how their
+ // owner ends one.
+ 
++#include <condition_variable>
+ #include <mutex>
+ #include <thread>
+ 
+-#include "core_os/detail/timed_wait.hpp"
+-
+ namespace core_os::native_backend {
+ 
+ /// Set the thread's `flag` (stop or cancel) under `mutex`, wake it through
+-/// `wake` and join it. Idempotent once the thread is joined.
+-inline void endThread(std::mutex &mutex, detail::TimedWait &wake, bool &flag, std::thread &thread)
++/// `cv` and join it. Idempotent once the thread is joined.
++inline void endThread(std::mutex &mutex, std::condition_variable &cv, bool &flag, std::thread &thread)
+ {
+     {
+         std::lock_guard<std::mutex> lock(mutex);
+         flag = true;
+     }
+-    wake.notify();
++    cv.notify_one();
+     if (thread.joinable()) {
+         thread.join();
+     }
+diff --git a/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp b/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp
+index 479c8630..e15a2411 100644
+--- a/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp
++++ b/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp
+@@ -11,8 +11,7 @@ Err PeriodicTimer::start(const char *, uint32_t period_us, OneShotFn fn, void *c
+     m_state.thread = std::thread([this, period_us, fn, ctx] {
+         std::unique_lock lock(m_state.mutex);
+         const auto period = std::chrono::microseconds(period_us);
+-        while (!m_state.wake.waitUntil(lock, std::chrono::steady_clock::now() + period,
+-                                       [this] { return m_state.stop; })) {
++        while (!m_state.cv.wait_for(lock, period, [this] { return m_state.stop; })) {
+             lock.unlock();
+             { RealtimeScope guard(true); fn(ctx); }
+             lock.lock();
+@@ -22,7 +21,7 @@ Err PeriodicTimer::start(const char *, uint32_t period_us, OneShotFn fn, void *c
+ }
+ void PeriodicTimer::stop() {
+     { std::lock_guard lock(m_state.mutex); m_state.stop = true; }
+-    m_state.wake.notify();
++    m_state.cv.notify_one();
+     if (m_state.thread.joinable()) { m_state.thread.join(); }
+ }
+ }
+diff --git a/firmware/components/core_os/backend/native/src/timed_wait.cpp b/firmware/components/core_os/backend/native/src/timed_wait.cpp
+deleted file mode 100644
+index 5db4711c..00000000
+--- a/firmware/components/core_os/backend/native/src/timed_wait.cpp
++++ /dev/null
+@@ -1,68 +0,0 @@
+-#include "core_os/detail/timed_wait.hpp"
+-
+-#ifdef _WIN32
+-#ifndef WIN32_LEAN_AND_MEAN
+-#define WIN32_LEAN_AND_MEAN
+-#endif
+-#ifndef NOMINMAX
+-#define NOMINMAX
+-#endif
+-#include <windows.h>
+-
+-#include <algorithm>
+-#include <cstdlib>
+-#include <ratio>
+-#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+-#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+-#endif
+-#endif
+-
+-namespace core_os::detail {
+-
+-#ifdef _WIN32
+-
+-TimedWait::TimedWait()
+-    : m_event(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
+-      m_timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS))
+-{
+-    if (m_event == nullptr || m_timer == nullptr) {
+-        std::abort(); // out of handles, or a Windows older than 10 1803
+-    }
+-}
+-
+-TimedWait::~TimedWait()
+-{
+-    CloseHandle(m_timer);
+-    CloseHandle(m_event);
+-}
+-
+-void TimedWait::notify() { SetEvent(m_event); }
+-
+-void TimedWait::waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline)
+-{
+-    using Ticks = std::chrono::duration<LONGLONG, std::ratio<1, 10'000'000>>; // SetWaitableTimer's 100 ns
+-    const auto left = std::chrono::ceil<Ticks>(deadline - std::chrono::steady_clock::now());
+-    LARGE_INTEGER due;
+-    due.QuadPart = -std::max<LONGLONG>(1, left.count()); // negative: relative to now
+-    if (!SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE)) {
+-        std::abort();
+-    }
+-    lock.unlock();
+-    const HANDLE handles[] = {m_event, m_timer};
+-    (void)WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+-    lock.lock();
+-}
+-
+-#else
+-
+-TimedWait::TimedWait() = default;
+-TimedWait::~TimedWait() = default;
+-void TimedWait::notify() { m_cv.notify_one(); }
+-void TimedWait::waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline)
+-{
+-    (void)m_cv.wait_until(lock, deadline);
+-}
+-
+-#endif
+-
+-} // namespace core_os::detail
+diff --git a/host/test/CMakeLists.txt b/host/test/CMakeLists.txt
+index efc0b24c..1d808a32 100644
+--- a/host/test/CMakeLists.txt
++++ b/host/test/CMakeLists.txt
+@@ -3,7 +3,6 @@ set(Python3_FIND_REGISTRY LAST)
+ find_package(Python3 REQUIRED COMPONENTS Interpreter)
+ add_executable(host_tests test_host.cpp test_time.cpp test_tuning.cpp test_ota.cpp test_model.cpp test_ports.cpp test_link.cpp test_agent_wire.cpp test_discovery.cpp test_aux_update.cpp)
+ target_sources(host_tests PRIVATE test_config.cpp test_config_yaml.cpp test_planning.cpp test_allocation_solver.cpp)
+-target_sources(host_tests PRIVATE test_native_wait.cpp)
+ target_sources(host_tests PRIVATE test_config_plan_report.cpp ../cli/src/config_plan_report.cpp)
+ target_include_directories(host_tests PRIVATE ../libdrivelink/src)
+ target_include_directories(host_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
+diff --git a/host/test/test_native_wait.cpp b/host/test/test_native_wait.cpp
+deleted file mode 100644
+index ed04f839..00000000
+--- a/host/test/test_native_wait.cpp
++++ /dev/null
+@@ -1,74 +0,0 @@
+-// The native backend's timed waits as vdev's build has them: Qt's MinGW rounds
+-// a timed condition variable wait up to a 15.6 ms step, which made vdev's
+-// loops lose ticks and look stalled (ci_gate/D-19).
+-#include "doctest.h"
+-#include "core_os/event.hpp"
+-#include "core_os/periodic_task.hpp"
+-#include "core_os/periodic_timer.hpp"
+-#include <algorithm>
+-#include <array>
+-#include <atomic>
+-#include <chrono>
+-#include <thread>
+-
+-namespace {
+-using Clock = std::chrono::steady_clock;
+-using namespace std::chrono_literals;
+-
+-// The shortest time that 20 waits in a row took. A busy PC lengthens some
+-// waits, but on 15.6 ms steps no 20 of them can end within 290 ms.
+-class Shortest20 {
+-public:
+-    void mark()
+-    {
+-        const auto now = Clock::now();
+-        const auto n = m_count++;
+-        if (n >= m_times.size()) {
+-            m_best_us = std::min<int64_t>(m_best_us, std::chrono::duration_cast<std::chrono::microseconds>(
+-                                                         now - m_times[n % m_times.size()]).count());
+-        }
+-        m_times[n % m_times.size()] = now;
+-    }
+-    bool fine() const { return m_best_us < 200000; }
+-    static void onTick(void *ctx, uint32_t) { static_cast<Shortest20 *>(ctx)->mark(); }
+-    static void onTimer(void *ctx) { static_cast<Shortest20 *>(ctx)->mark(); }
+-
+-private:
+-    std::array<Clock::time_point, 20> m_times{};
+-    size_t m_count = 0;
+-    std::atomic<int64_t> m_best_us{INT64_MAX};
+-};
+-
+-// Starts it and waits for 20 quick ticks, bounded only as a hang guard: with
+-// coarse waits they never come.
+-template <class Periodic, class... Args> void checkTicks(Args... args)
+-{
+-    Shortest20 ticks;
+-    Periodic periodic;
+-    REQUIRE(periodic.start(args..., &ticks) == core_os::kOk);
+-    const auto until = Clock::now() + 10s;
+-    while (!ticks.fine() && Clock::now() < until) { std::this_thread::sleep_for(5ms); }
+-    CHECK(ticks.fine());
+-    periodic.stop();
+-}
+-} // namespace
+-
+-TEST_CASE("native 5 ms waits are not rounded up to the 64 Hz timer")
+-{
+-    SUBCASE("PeriodicTask")
+-    {
+-        checkTicks<core_os::PeriodicTask>("t", 4096, 5, core_os::kNoAffinity, 5000, Shortest20::onTick);
+-    }
+-    SUBCASE("PeriodicTimer") { checkTicks<core_os::PeriodicTimer>("t", 5000, Shortest20::onTimer); }
+-    SUBCASE("Event timeout")
+-    {
+-        Shortest20 waits;
+-        core_os::Event event;
+-        const auto until = Clock::now() + 10s;
+-        while (!waits.fine() && Clock::now() < until) {
+-            CHECK_FALSE(event.wait(5000));
+-            waits.mark();
+-        }
+-        CHECK(waits.fine());
+-    }
+-}
+diff --git a/host/vdev/src/aux_plant.cpp b/host/vdev/src/aux_plant.cpp
+index bcca5f18..e9a6fa73 100644
+--- a/host/vdev/src/aux_plant.cpp
++++ b/host/vdev/src/aux_plant.cpp
+@@ -34,11 +34,7 @@ AuxPlant::AuxPlant() : m_thread([this] { run(); }) {}
+ 
+ AuxPlant::~AuxPlant()
+ {
+-    {
+-        std::lock_guard lock(m_mutex);
+-        m_stop = true;
+-    }
+-    m_wake.notify();
++    m_stop.store(true);
+     m_thread.join();
+ }
+ 
+@@ -47,12 +43,8 @@ void AuxPlant::run()
+     // Indexed by framing, node and channel: fixed storage.
+     static std::array<std::array<std::array<Wheel, kChannels>, kNodesPerFraming>, 2> wheels{};
+     auto last = std::chrono::steady_clock::now();
+-    const auto stopped = [this] {
+-        std::unique_lock lock(m_mutex);
+-        return m_wake.waitUntil(lock, std::chrono::steady_clock::now() + std::chrono::milliseconds(1),
+-                                [this] { return m_stop; });
+-    };
+-    while (!stopped()) {
++    while (!m_stop.load()) {
++        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+         const auto now = std::chrono::steady_clock::now();
+         const double dt = std::chrono::duration<double>(now - last).count();
+         last = now;
+diff --git a/host/vdev/src/aux_plant.hpp b/host/vdev/src/aux_plant.hpp
+index 6e852223..a5ead1b1 100644
+--- a/host/vdev/src/aux_plant.hpp
++++ b/host/vdev/src/aux_plant.hpp
+@@ -6,11 +6,9 @@
+ // and only uses bus.sim's simChannel()/setSimEncoder(), which any thread but
+ // a loop's tick may call.
+ 
+-#include <mutex>
++#include <atomic>
+ #include <thread>
+ 
+-#include "core_os/detail/timed_wait.hpp"
+-
+ namespace vdev {
+ 
+ class AuxPlant {
+@@ -28,9 +26,7 @@ public:
+ private:
+     void run();
+ 
+-    std::mutex m_mutex; ///< guards m_stop
+-    core_os::detail::TimedWait m_wake;
+-    bool m_stop = false;
++    std::atomic<bool> m_stop{false};
+     std::thread m_thread;
+ };
+ 

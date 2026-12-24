@@ -239,7 +239,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode, *args = sys.argv[1:]
     if mode == 'build':
-        if args:
+        if args and args[0].endswith('.patch'):
+            subprocess.run(['git', 'apply', '--ignore-whitespace', f'.github/g2/{args[0]}'], cwd=ROOT, check=True)
+        elif args:
             instrument()
         plan = steps()
         return any(run(plan[title]).returncode for title in ('configure', 'build'))
@@ -247,6 +249,12 @@ def main():
         return waits()
     if mode == 'tcp':
         return tcp()
+    if mode == 'claims':
+        for clients, burners in ((1, 4), (4, 4), (8, 4), (4, 12)):
+            subprocess.run([sys.executable, str(ROOT / '.github/g2/claims.py'), str(BUILD / 'vdev/drivelink-vdev.exe'),
+                            str(BUILD / 'cli/drivelink-cli.exe'), args[0], str(clients), str(burners)],
+                           env=steps()['test'].env, check=True)
+        return 0
     if mode == 'reboots':
         return subprocess.run([sys.executable, str(ROOT / '.github/g2/reboots.py'),
                                str(BUILD / 'vdev/drivelink-vdev.exe'), *args], env=steps()['test'].env).returncode

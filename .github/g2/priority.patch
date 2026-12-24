@@ -1,0 +1,56 @@
+diff --git a/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp b/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp
+index 7ef20132..de7df790 100644
+--- a/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp
++++ b/firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp
+@@ -51,4 +51,6 @@ private:
+ #endif
+ };
+ 
++void preemptOthers();
++
+ } // namespace core_os::detail
+diff --git a/firmware/components/core_os/backend/native/src/core_os_native.cpp b/firmware/components/core_os/backend/native/src/core_os_native.cpp
+index 9e1c7f12..03ca7198 100644
+--- a/firmware/components/core_os/backend/native/src/core_os_native.cpp
++++ b/firmware/components/core_os/backend/native/src/core_os_native.cpp
+@@ -181,6 +181,7 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
+ 
+     detail::PeriodicTaskState *state = &m_state;
+     m_state.thread = std::thread([state]() {
++        detail::preemptOthers();
+         auto period = std::chrono::microseconds(state->period_us.load());
+         Clock::time_point next = Clock::now() + period;
+         std::unique_lock<std::mutex> lock(state->mutex);
+diff --git a/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp b/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp
+index 479c8630..35a79e5c 100644
+--- a/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp
++++ b/firmware/components/core_os/backend/native/src/periodic_timer_native.cpp
+@@ -9,6 +9,7 @@ Err PeriodicTimer::start(const char *, uint32_t period_us, OneShotFn fn, void *c
+     if (native::manualScheduling()) { return kOk; }
+     m_state.stop = false;
+     m_state.thread = std::thread([this, period_us, fn, ctx] {
++        detail::preemptOthers();
+         std::unique_lock lock(m_state.mutex);
+         const auto period = std::chrono::microseconds(period_us);
+         while (!m_state.wake.waitUntil(lock, std::chrono::steady_clock::now() + period,
+diff --git a/firmware/components/core_os/backend/native/src/timed_wait.cpp b/firmware/components/core_os/backend/native/src/timed_wait.cpp
+index 5db4711c..e34fc06c 100644
+--- a/firmware/components/core_os/backend/native/src/timed_wait.cpp
++++ b/firmware/components/core_os/backend/native/src/timed_wait.cpp
+@@ -21,6 +21,8 @@ namespace core_os::detail {
+ 
+ #ifdef _WIN32
+ 
++void preemptOthers() { (void)SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); }
++
+ TimedWait::TimedWait()
+     : m_event(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
+       m_timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS))
+@@ -55,6 +57,7 @@ void TimedWait::waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady
+ 
+ #else
+ 
++void preemptOthers() {}
+ TimedWait::TimedWait() = default;
+ TimedWait::~TimedWait() = default;
+ void TimedWait::notify() { m_cv.notify_one(); }
