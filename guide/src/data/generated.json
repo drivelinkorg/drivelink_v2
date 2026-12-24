@@ -17076,15 +17076,7 @@
             }
           },
           {
-            "name": "CONFIG_ESPTOOLPY_FLASHMODE_QIO",
-            "value": true,
-            "source": {
-              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 9
-            }
-          },
-          {
-            "name": "CONFIG_ESPTOOLPY_FLASHSIZE_4MB",
+            "name": "CONFIG_COMPILER_OPTIMIZATION_SIZE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17092,7 +17084,7 @@
             }
           },
           {
-            "name": "CONFIG_PARTITION_TABLE_CUSTOM",
+            "name": "CONFIG_ESPTOOLPY_FLASHMODE_QIO",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17100,15 +17092,7 @@
             }
           },
           {
-            "name": "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME",
-            "value": "partitions.csv",
-            "source": {
-              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 13
-            }
-          },
-          {
-            "name": "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE",
+            "name": "CONFIG_ESPTOOLPY_FLASHSIZE_4MB",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17116,7 +17100,7 @@
             }
           },
           {
-            "name": "CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240",
+            "name": "CONFIG_PARTITION_TABLE_CUSTOM",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17124,15 +17108,15 @@
             }
           },
           {
-            "name": "CONFIG_ESP_CONSOLE_NONE",
-            "value": true,
+            "name": "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME",
+            "value": "partitions.csv",
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
               "line": 16
             }
           },
           {
-            "name": "CONFIG_ESP_CONSOLE_SECONDARY_NONE",
+            "name": "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17140,7 +17124,7 @@
             }
           },
           {
-            "name": "CONFIG_USJ_ENABLE_USB_SERIAL_JTAG",
+            "name": "CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17148,7 +17132,7 @@
             }
           },
           {
-            "name": "CONFIG_LOG_DEFAULT_LEVEL_NONE",
+            "name": "CONFIG_ESP_CONSOLE_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17156,7 +17140,7 @@
             }
           },
           {
-            "name": "CONFIG_BOOTLOADER_LOG_LEVEL_NONE",
+            "name": "CONFIG_ESP_CONSOLE_SECONDARY_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17164,15 +17148,15 @@
             }
           },
           {
-            "name": "CONFIG_FREERTOS_HZ",
-            "value": 100,
+            "name": "CONFIG_USJ_ENABLE_USB_SERIAL_JTAG",
+            "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
               "line": 21
             }
           },
           {
-            "name": "CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK",
+            "name": "CONFIG_LOG_DEFAULT_LEVEL_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17180,7 +17164,7 @@
             }
           },
           {
-            "name": "CONFIG_ESP_TASK_WDT_PANIC",
+            "name": "CONFIG_BOOTLOADER_LOG_LEVEL_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17188,11 +17172,35 @@
             }
           },
           {
+            "name": "CONFIG_FREERTOS_HZ",
+            "value": 100,
+            "source": {
+              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+              "line": 24
+            }
+          },
+          {
+            "name": "CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK",
+            "value": true,
+            "source": {
+              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+              "line": 25
+            }
+          },
+          {
+            "name": "CONFIG_ESP_TASK_WDT_PANIC",
+            "value": true,
+            "source": {
+              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+              "line": 26
+            }
+          },
+          {
             "name": "CONFIG_UART_ISR_IN_IRAM",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 24
+              "line": 27
             }
           },
           {
@@ -17200,7 +17208,7 @@
             "value": 5632,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 25
+              "line": 28
             }
           },
           {
@@ -17208,7 +17216,7 @@
             "value": 0,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 26
+              "line": 29
             }
           },
           {
@@ -17216,7 +17224,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 29
+              "line": 32
             }
           },
           {
@@ -17224,7 +17232,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 30
+              "line": 33
             }
           },
           {
@@ -17232,7 +17240,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 31
+              "line": 34
             }
           },
           {
@@ -17240,7 +17248,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 32
+              "line": 35
             }
           },
           {
@@ -17248,7 +17256,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 33
+              "line": 36
             }
           }
         ],
@@ -17414,14 +17422,14 @@
               "value": 240000000,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 15
+                "line": 18
               }
             },
             "flashMiB": {
               "value": 4,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 11
+                "line": 14
               }
             },
             "uartPayloadBytes": {
@@ -17443,14 +17451,14 @@
               "value": 240000000,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 15
+                "line": 18
               }
             },
             "flashMiB": {
               "value": 4,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 11
+                "line": 14
               }
             },
             "uartPayloadBytes": {
@@ -17472,14 +17480,14 @@
               "value": 240000000,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 15
+                "line": 18
               }
             },
             "flashMiB": {
               "value": 4,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 11
+                "line": 14
               }
             },
             "uartPayloadBytes": {

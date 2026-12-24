@@ -32,11 +32,13 @@ def settings(path):
 
 GOOD = {
     'generic': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_IGNORE_NOTFOUND',
-                      name='esp32s3'),
+                      'COMPILER_OPTIMIZATION_SIZE', name='esp32s3'),
     'r8-xip': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_XIP_FROM_PSRAM',
-                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA', name='esp32s3-r8-xip'),
+                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA', 'COMPILER_OPTIMIZATION_SIZE',
+                     name='esp32s3-r8-xip'),
     'r2-xip': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_QUAD', 'SPIRAM_XIP_FROM_PSRAM',
-                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA', name='esp32s3-r2-xip'),
+                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA', 'COMPILER_OPTIMIZATION_SIZE',
+                     name='esp32s3-r2-xip'),
 }
 
 
@@ -68,6 +70,17 @@ class FragmentTest(unittest.TestCase):
                     want[mode] = 'y'
                 self.assertEqual(found, want)
 
+    def test_only_the_debug_overlay_leaves_os(self):
+        # Set in the base alone: a fragment or the bench overlay that changed it
+        # would ship or measure other code than the images run (issue 427).
+        levels = {path.name: [key for key in settings(path) if key.startswith('COMPILER_OPTIMIZATION_')]
+                  for path in TARGET.glob('sdkconfig.*')}
+        self.assertEqual({name: found for name, found in levels.items() if found},
+                         {'sdkconfig.defaults': ['COMPILER_OPTIMIZATION_SIZE'],
+                          'sdkconfig.debug': ['COMPILER_OPTIMIZATION_DEBUG']})
+        aux = settings(ROOT / 'aux_controller/targets/esp32s3/sdkconfig.defaults')
+        self.assertEqual(aux['COMPILER_OPTIMIZATION_SIZE'], 'y')
+
     def test_the_hil_app_uses_the_same_flash_setting(self):
         found = settings(ROOT / 'firmware/test/uart_comm/sdkconfig.defaults')
         self.assertEqual([key for key in found if key.startswith('ESPTOOLPY_FLASHSIZE_')], ['ESPTOOLPY_FLASHSIZE_4MB'])
@@ -94,6 +107,16 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(s3_images.problems('generic', content),
                          ['CONFIG_ESPTOOLPY_FLASHSIZE_4MB must be on for generic',
                           'CONFIG_ESPTOOLPY_FLASHSIZE_16MB must be off for generic'])
+
+    def test_a_build_at_another_level_fails_and_only_debug_is_at_og(self):
+        for image in s3_images.IMAGES:
+            with self.subTest(image=image):
+                at_og = GOOD[image].replace('OPTIMIZATION_SIZE', 'OPTIMIZATION_DEBUG')
+                self.assertEqual(s3_images.problems(image, at_og),
+                                 [f'CONFIG_COMPILER_OPTIMIZATION_SIZE must be on for {image}',
+                                  f'CONFIG_COMPILER_OPTIMIZATION_DEBUG must be off for {image}'])
+                self.assertEqual(s3_images.problems(image, at_og, debug=True), [])
+                self.assertTrue(s3_images.problems(image, GOOD[image], debug=True))
 
     def test_the_flash_size_override_and_psram_malloc_stay_off(self):
         for image in s3_images.IMAGES:
