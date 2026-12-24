@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-24 | HIL bare | 20261224-095156-01b0f69, 01b0f69, 13003b000251353036343835 on COM10, normal 28b1a4b762d6a2d4 | pass (7 pass). Minimum free stack 1872 B. Normal image and layout restored. I6 B0/B2 (H723): branch image left on slot 0. Evidence: C:/hil/state/20261224-095156-01b0f69/report.json |
 | 2026-12-24 | 11 restore | H723 `COM10` (`1f028eda`, slot 1), F411 `COM13` (`db667d4c` `boot_i2c` + `i2c` 400k), `bench.local.toml` | pass (0x30/400k, H723 disarmed loops-only, inventory restored). Evidence: `C:/hil/state/aux-11-bench-20261223/final-f411-console.log` |
 | 2026-12-24 | 11 B2/B3/B4 I2C | H723 `COM10` (`1f028eda`) + F411 (`db667d4c` `i2c`), S3 `0x28`: `steady`, `recover` | pass (`27078 ms`, `0` overruns, max `6253 µs`, stack `1872 B`). Evidence: `C:/hil/state/aux-11-bench-20261223/b2-i2c-recover-2/report.json` |
 | 2026-12-24 | 11 overrun fix | H723 (`db667d4c` + uncommitted I2C fix) + F411 + S3: 80 recoveries, BOOT0 not held | pass (`0` timeouts, `0` overruns, 6 stale-BUSY resets). Evidence: `C:/hil/state/aux-11-bench-20261223/restart-probe-4-fix/report.json` |
