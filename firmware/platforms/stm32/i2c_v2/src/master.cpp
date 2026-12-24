@@ -172,6 +172,12 @@ int32_t Master::transfer(uint8_t address, uint32_t timingr, std::span<const uint
     m_result = kOk;
     m_task = os::currentTask();
     os::clearNotify();
+    // A glitch on the lines can look like a START with no STOP after it, which leaves BUSY set: the next START
+    // would wait out the timeout. This is the bus's only master, so BUSY between transfers is stale.
+    if ((i2c.ISR & kIsrBusy) != 0U) {
+        cyclePe(i2c);
+        ++m_unit_resets;
+    }
     i2c.ICR = kIcrAll;
     {
         const IrqMask mask;

@@ -50,9 +50,13 @@ QString auxTargetText(const protocol::aux_update::Target &);
 // Why an update ended in an exception. `status` is its last one: an update
 // that ended in the device's Error state says why there.
 QString auxFailureText(const Error &, const AuxUpdateStatus &status);
+// The device runs a ROM recovery of an aux (aux-recover), or stopped in one.
+// The GUI doesn't start or continue those: an unfinished one is only aborted.
+bool auxIsRecovery(const AuxUpdateStatus &);
 // The chosen image before the update starts: {ok, problem, label, fileName,
 // size, version, versions, target, sha, mismatch, resume}. `unfinished` is an
-// active update on the device: only its own image goes on with it.
+// active update on the device: only its own image goes on with it, and none
+// with a recovery.
 QVariantMap auxImageView(const AuxImage &, const QString &fileName, const QString &label, const DeviceInfo &main,
                          const std::optional<AuxUpdateStatus> &unfinished);
 
@@ -72,6 +76,6 @@ struct AuxCardFacts {
     QString actionBlocked;                 // why Continue… and Abort are off
 };
 // {rows[{key, label, conditions, staged, pending}], updateBlocked, actionBlocked, unfinished
-//  ({} or {key, label, state, text, progress}), lastProblem}
+//  ({} or {key, label, recovery, state, text, progress}), lastProblem}
 QVariantMap auxCardView(const AuxCardFacts &);
 } // namespace drivelink::gui

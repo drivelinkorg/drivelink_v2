@@ -32,6 +32,9 @@ CAMERA_I2C_PINS = frozenset({'PB8', 'PB9'})
 
 # The aux harness roles (M11, multi_controller/D-166), `[boards.<h723>.harness.aux_roles]`. CS0 and NRST are GPIO.
 AUX_ROLES = ('aux_sclk', 'aux_mosi', 'aux_miso', 'aux_cs0', 'aux_sda', 'aux_scl', 'aux_nrst')
+# Needed only by the recover case (aux_controller Phase 11): the buses' BOOT0 output, wired to nothing while the
+# F411's button stands in for it (aux_controller/D-48), and the reset line of the S3 aux beside the F411.
+AUX_OPTIONAL_ROLES = ('aux_boot0', 'aux_peer_nrst')
 # multi_controller/D-166's wiring, used by the bare case before the harness is declared.
 AUX_HARNESS = {'aux_sclk': 'PB13', 'aux_mosi': 'PB15', 'aux_miso': 'PB14', 'aux_cs0': 'PB12',
                'aux_sda': 'PB9', 'aux_scl': 'PB8', 'aux_nrst': 'PD10'}

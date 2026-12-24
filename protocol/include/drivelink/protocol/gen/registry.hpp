@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0x25D44E7D;
-inline constexpr uint32_t kDescriptorCommonHash = 0xFB712FF0;
+inline constexpr uint32_t kDescriptorHash = 0x9918DEB4;
+inline constexpr uint32_t kDescriptorCommonHash = 0x7E1D288D;
 
 enum class Result : uint8_t {
     Ok = 0,
@@ -115,6 +115,7 @@ enum class Detail : uint8_t {
     AuxUpdateOffset = 77,
     AuxUpdateFull = 78,
     AuxUpdateImage = 79,
+    AuxRecoveryWiring = 80,
 };
 
 enum class ErrorCategory : uint8_t {
@@ -291,6 +292,12 @@ enum class AuxUpdateOp : uint8_t {
     Finish = 3,
     Abort = 4,
     Status = 5,
+    Recover = 6,
+};
+
+enum class AuxUpdateKind : uint8_t {
+    Update = 0,
+    Recovery = 1,
 };
 
 enum class AuxUpdateState : uint8_t {
@@ -316,6 +323,16 @@ enum class AuxUpdateError : uint8_t {
     Flash = 8,
     LinkLost = 9,
     StartFailed = 10,
+    Rom = 11,
+    Chip = 12,
+};
+
+enum class AuxRomStep : uint8_t {
+    Enter = 1,
+    Identify = 2,
+    Erase = 3,
+    Write = 4,
+    Read = 5,
 };
 
 enum class AgentOp : uint8_t {

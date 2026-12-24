@@ -4,7 +4,8 @@ The host updates an aux controller's firmware through the main controller. The
 main stages nothing: it streams the image to the aux's bootloader over the
 [aux link](aux-link.md#updates), from the loop of the aux's `link.aux` node.
 The aux has one image, so there is no slot, CONFIRM or rollback, and the main
-doesn't reboot.
+doesn't reboot. An aux whose bootloader is gone is [recovered](#recovery)
+through the STM32 ROM bootloader with the same operations.
 
 Requests and replies use the core header and result/detail
 ([core](core.md#messages)). Integers are little-endian. No image is signed:
@@ -18,7 +19,8 @@ SHA-256 checks integrity, not authenticity.
 | WRITE 2 | offset u32, length u16, bytes[length] | next_offset u32, free u16 |
 | FINISH 3 | empty | empty |
 | ABORT 4 | empty | empty |
-| STATUS 5 | empty | 59 bytes, [below](#status) |
+| STATUS 5 | empty | 60 bytes, [below](#status) |
+| RECOVER 6 | as BEGIN | empty |
 
 - **Lengths** are exact. A WRITE carries 1 to `chunk` bytes, at most 512.
 - **Arm state.** Every op but STATUS requires disarmed. An active update
@@ -101,6 +103,7 @@ update that already ended clears its STATUS.
 | `hold_reason u8` | the bootloader's [hold reason](aux-link.md#updates) |
 | `error_detail u32` | with some errors, below |
 | `SHA-256 [32]` | BEGIN's |
+| `kind u8` | 0 an update, 1 a [recovery](#recovery) |
 
 The last update's STATUS stays until the next BEGIN, an ABORT or a reboot. With
 none, every field but `chunk` is 0.
@@ -125,9 +128,11 @@ none, every field but `chunk` is 0.
 | Refused | 5 | the aux refused a request: `request << 8 \| answer` |
 | Hash | 6 | the flash doesn't match the SHA-256 |
 | Image | 7 | the bootloader can't start the image |
-| Flash | 8 | the aux's flash failed: its status register |
+| Flash | 8 | the aux's flash failed: its status register; in a recovery, the image offset that read back wrong |
 | LinkLost | 9 | the aux stopped answering, or restarted after it took image bytes |
-| StartFailed | 10 | the new app didn't answer HELLO |
+| StartFailed | 10 | the new app didn't answer HELLO; after a recovery, nothing did |
+| Rom | 11 | the ROM bootloader didn't answer, or refused: the step (1 enter, 2 identify, 3 erase, 4 write, 5 read) |
+| Chip | 12 | another chip answered, or not the one the image is for; the detail is its product ID |
 
 - **A restart before the first image bytes** (during the erase, say) ends
   nothing: the main starts the update over.
@@ -147,6 +152,51 @@ none, every field but `chunk` is 0.
 A reset turns the aux's outputs off, and the device is disarmed throughout. The
 other auxes on the bus keep running (aux_controller/D-37).
 
+## Recovery
+
+RECOVER writes the aux's own bootloader back through the STM32 ROM bootloader,
+over the link's bus. The app isn't touched: when it is intact it starts, else
+the aux holds in its bootloader for a normal update. Its request is BEGIN's body
+for the bootloader image; WRITE, FINISH, ABORT and STATUS work as in an update.
+
+RECOVER's refusals are BEGIN's, and these:
+
+| Refusal | Answer |
+|---|---|
+| the image isn't the bootloader for the node's bus | InvalidArgument/AuxUpdateImage (79) |
+| the bus has no `boot0`, the node has no `nrst`, or another aux on the bus has no `nrst` | InvalidArgument/AuxRecoveryWiring (80) |
+
+The image names are `…_boot_spi` and `…_boot_i2c` (either clock). BEGIN refuses
+them, and RECOVER refuses every other name (aux_controller/D-49).
+
+1. **Entering:** every other aux on the bus is held in reset. BOOT0 goes high,
+   the target's NRST is pulsed, and the ROM's product ID is compared with the
+   chip the image is for.
+2. **Erasing:** the bootloader's sectors, and no other.
+3. **Receiving:** each block is written and read back. The first block, which
+   holds the reset vectors, is kept back.
+4. **Verifying:** the SHA-256 of what was read back is compared with RECOVER's,
+   and then the first block is written.
+5. **Starting:** BOOT0 goes low, NRST is pulsed, the other auxes are released,
+   and the aux answers HELLO from its bootloader or its app: Done.
+
+- **The other auxes** show `HeldInReset`; their outputs are off. BOOT0 is shared
+  by the bus, so one that reset meanwhile would start its own ROM bootloader
+  (aux_controller/D-47).
+- **However it ends**, BOOT0 goes low and every aux is released.
+- **After an error or an ABORT** past Entering, the aux has no working bootloader
+  and doesn't start, unless the last block was already in. A new RECOVER starts
+  over from the first byte.
+- **When the main reboots** meanwhile (REBOOT isn't refused), the recovery is
+  gone. The target may stay in its ROM bootloader until its NRST is pulsed or
+  its power cycled: recover it again. BOOT0 needs a pull-down, because the main
+  doesn't drive it while it restarts.
+- **Never touched:** option bytes and readout protection. A chip with readout
+  protection on refuses the ROM's commands, so the recovery ends in Error Rom.
+- **USB:** the F411's ROM bootloader prefers a connected USB host over the link.
+  Unplug the aux's USB data cable first, from a charger too: activity on D+ and
+  D− alone may keep the ROM off the link.
+
 ## Rate
 
 The node sends one exchange per tick of its loop, so the loop's rate sets the
@@ -155,6 +205,11 @@ and a tenth of that at 100 Hz, besides the aux's erase.
 
 There is no host timeout. When the host goes away mid-update, the update waits
 and ARM stays refused until a host goes on with it or aborts it.
+
+A recovery makes one ROM transfer per tick. Writing and reading back 256 bytes
+takes about 25 ticks and 30 ms on SPI, and 13 ticks on I2C at 400 kHz. The erase
+and its blank check come on top: on a 100 Hz loop a 30 KB bootloader takes about
+50 s over SPI and 25 s over I2C.
 
 ## Host behavior
 

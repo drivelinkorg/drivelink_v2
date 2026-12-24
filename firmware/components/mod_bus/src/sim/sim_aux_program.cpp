@@ -85,8 +85,11 @@ RamFlash::EraseState RamFlash::pollErase()
 
 // The F411's first app sectors, and its record sector.
 SimAuxProgram::SimAuxProgram(uint8_t mcu_kind, uint16_t board_id, std::string_view image, std::string_view version)
-    : m_config{mcu_kind, board_id}, m_app({16384, 65536, 131072}), m_records({16384}), m_app_handler(*this)
+    : m_config{mcu_kind, board_id}, m_boot({kSimRomChip.bytes / 2U, kSimRomChip.bytes / 2U}),
+      m_rom(m_boot, kSimRomChip.flash_base, kSimRomChip.product_id), m_app({16384, 65536, 131072}),
+      m_records({16384}), m_app_handler(*this)
 {
+    (void)m_boot.program(0, std::array<uint8_t, 8>{}); // any vectors: nothing executes them
     const auto factory = factoryImage({mcu_kind, board_id, 0, version, image});
     (void)m_app.program(0, factory);
     boot::RecordLog log(m_records);
@@ -95,10 +98,28 @@ SimAuxProgram::SimAuxProgram(uint8_t mcu_kind, uint16_t board_id, std::string_vi
     (void)log.append({kFactoryImageBytes, p::sha256(factory)});
 }
 
+void SimAuxProgram::bootRom(bool spi)
+{
+    m_boot.powerCut();
+    m_app.powerCut();
+    m_records.powerCut();
+    m_updater.reset();
+    m_enter = m_reset = false;
+    m_rom.reset(spi);
+}
+
+bool SimAuxProgram::hasBootloader()
+{
+    std::array<uint8_t, 8> vectors{};
+    return m_boot.read(0, vectors) &&
+           std::any_of(vectors.begin(), vectors.end(), [](uint8_t b) { return b != 0xFFU; });
+}
+
 void SimAuxProgram::boot(bool power, TimeUs now)
 {
     const bool enter = m_enter && !power;
     if (power) {
+        m_boot.powerCut();
         m_app.powerCut();
         m_records.powerCut();
     }

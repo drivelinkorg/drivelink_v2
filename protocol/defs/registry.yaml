@@ -152,6 +152,8 @@ wire_enums:
     AuxUpdateOffset: 77
     AuxUpdateFull: 78
     AuxUpdateImage: 79
+    # ROM recovery (aux_controller/D-46).
+    AuxRecoveryWiring: 80
   ErrorCategory:
     Ok: 0
     Fail: 1
@@ -287,6 +289,12 @@ wire_enums:
     Finish: 3
     Abort: 4
     Status: 5
+    Recover: 6
+  # What the active or last job is: an update by the aux's own bootloader, or a
+  # recovery of that bootloader through the STM32 ROM (aux_controller/D-46).
+  AuxUpdateKind:
+    Update: 0
+    Recovery: 1
   AuxUpdateState:
     Idle: 0
     Entering: 1
@@ -308,6 +316,15 @@ wire_enums:
     Flash: 8
     LinkLost: 9
     StartFailed: 10
+    Rom: 11
+    Chip: 12
+  # error_detail of Rom: the ROM bootloader command it failed in.
+  AuxRomStep:
+    Enter: 1
+    Identify: 2
+    Erase: 3
+    Write: 4
+    Read: 5
   AgentOp:
     Hello: 1
     ListDevices: 2

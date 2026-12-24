@@ -24,8 +24,12 @@ public:
 
     void endTick(const core::TickContext &t) final
     {
-        const bool over = m_budget.overloaded(t.period_us, t.before_end_us);
-        setLatched(m_over, m_overload.update(over, t.period_us, t.elapsed), m_over_code);
+        // A recovery's transfers take most of a tick, and no node exchanges meanwhile.
+        const RomAccess *rom = romAccess();
+        if (rom == nullptr || !rom->claimed()) {
+            const bool over = m_budget.overloaded(t.period_us, t.before_end_us);
+            setLatched(m_over, m_overload.update(over, t.period_us, t.elapsed), m_over_code);
+        }
         afterModuleTicks(t);
     }
 

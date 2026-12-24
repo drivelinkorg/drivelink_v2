@@ -1,5 +1,6 @@
-// The F411 app descriptor (aux_controller/D-30): right after the vector table, inside the
-// first 4 KB the bootloader's check scans. The build compiles in the MCU,
+// The F411 image descriptor (aux_controller/D-30): right after the vector table, inside the
+// first 4 KB the bootloader's check scans. The bootloader image has one too,
+// for a recovery (aux_controller/D-49). The build compiles in the MCU,
 // the board of the image's link, its capability hash, the version and the
 // image name; tools/stamp_h723_descriptor.py (--mcu stm32f411) fills the
 // build ID and the ELF SHA-256 in the .bin before it is flashed or sent.

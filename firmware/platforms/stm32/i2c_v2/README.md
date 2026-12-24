@@ -60,6 +60,7 @@ STOPF, an error or the timeout.
 | Arbitration loss | `kErrIo` and a PE cycle |
 | Bus error (BERR) | Cleared and counted (`busErrors()`), and the transfer goes on: the H723 can flag BERR spuriously (ES0491 §2.18.2, multi_controller/D-164) |
 | Timeout | `kErrTimeout` and a PE cycle |
+| BUSY still set before a START | A PE cycle, then the transfer runs. A glitch on the lines can leave it set with no STOP to come |
 
 A PE cycle clears PE for more than three APB cycles, the RM0468 software reset.
 It stops the transfer, releases SCL and SDA and clears the flags.
@@ -82,5 +83,5 @@ In `firmware/test/native/tests/`:
   (`stm32_i2c_shim`) with a byte-level bus and slave model that raises the ISR
   flags and checks each is served. It covers 1-, 54- and 276-byte reads, writes
   up to 300 bytes, NACK on the address and mid-write, a timeout that resets PE,
-  BERR followed by completion or timeout, ARLO, open with pins configured before
+  a stale BUSY, BERR followed by completion or timeout, ARLO, open with pins configured before
   PE, close, and the refusal of a taken unit.

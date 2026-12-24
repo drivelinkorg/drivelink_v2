@@ -155,7 +155,7 @@ uint32_t SpiMaster::dmaErrors() const
     return m_host >= 0 ? g_units[static_cast<size_t>(m_host)].driver.dmaErrors() : m_dma_errors;
 }
 
-bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error)
+bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error, uint32_t max_hz)
 {
     if (m_host < 0 || index >= kSlots || !m_slots[index] || tx.empty() || tx.size() > kBufferBytes) {
         error = stm32_bus::kErrInvalidArg;
@@ -168,7 +168,7 @@ bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &e
     }
     std::copy(tx.begin(), tx.end(), driver.txBuffer(index));
     int32_t err = stm32_spi::kOk;
-    const bool queued = driver.queue(index, tx.size(), err);
+    const bool queued = driver.queue(index, tx.size(), err, max_hz);
     error = err;
     return queued;
 }

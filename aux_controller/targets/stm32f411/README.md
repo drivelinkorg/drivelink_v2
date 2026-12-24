@@ -44,7 +44,7 @@ limits the STM32 TIM driver serves.
 |---|---|
 | `startup.s` | Vector table and reset |
 | `main.cpp` | The wiring, identity and console; `F411BootloaderEntry` and the handoff on the boot line |
-| `app_descriptor.cpp` | The app descriptor the bootloader and DriveLink check (aux_controller/D-30) |
+| `app_descriptor.cpp` | The descriptor of the app and of the bootloader image, which the bootloader and DriveLink check (aux_controller/D-30, aux_controller/D-49) |
 | `shared_region.cpp` | The shared block at the top of SRAM and the session id kept in it |
 | `board_pins.cpp` | The pins both images set at boot, the LED and the clock-failure loop |
 | `clocks.cpp` | Applies the clock plan |
@@ -237,7 +237,10 @@ On I2C (aux_controller/D-18, aux_controller/D-19; the driver's rules are in the
 
 Two bare-metal bootloader images, one per bus (aux_controller/D-29):
 `drivelink_f411_boot_spi` (built in the SPI folders) and `drivelink_f411_boot_i2c` (the
-I2C ones; it serves 100 and 400 kHz). Each must fit sectors 0–1.
+I2C ones; it serves 100 and 400 kHz). Each must fit sectors 0–1, and carries an image
+descriptor named `f411_boot_spi` or `f411_boot_i2c`, stamped like the app's: DriveLink
+writes it back [through the ROM bootloader](../../../docs/protocol/aux-update.md#recovery)
+(aux_controller/D-49).
 
 | Region | Sectors | Address | Size |
 |---|---|---|---|

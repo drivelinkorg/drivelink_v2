@@ -441,6 +441,30 @@ TEST_CASE("aux link engine: a late or refused exchange is a lost cycle")
     CHECK(rig.engine.state() == LinkState::Cyclic);
 }
 
+TEST_CASE("aux link engine: held in reset, the pending exchange ends and none starts until it is let go")
+{
+    Rig rig(link::Transport::Spi);
+    REQUIRE(rig.toCyclic());
+    rig.adapter.late_polls = 3;
+    rig.tick();
+    rig.engine.setHeld(true);
+    CHECK(rig.engine.state() == LinkState::HeldInReset);
+    rig.tick();
+    CHECK_FALSE(rig.engine.quiet()); // still on the bus
+    REQUIRE(rig.tickUntil([&] { return rig.engine.quiet(); }));
+    const auto held = rig.engine.counters();
+    for (int i = 0; i < 2000; ++i) {
+        rig.tick();
+    }
+    CHECK(rig.engine.quiet());
+    CHECK(rig.engine.counters().bus_errors == held.bus_errors);
+    CHECK(rig.engine.counters().lost_cycles == held.lost_cycles);
+    CHECK(rig.adapter.starts_while_pending == 0);
+    rig.engine.setHeld(false);
+    CHECK(rig.engine.state() == LinkState::Down);
+    CHECK(rig.toCyclic());
+}
+
 TEST_CASE("aux link engine: a pending exchange is polled again; nothing starts until it ends")
 {
     Rig rig(link::Transport::I2c);

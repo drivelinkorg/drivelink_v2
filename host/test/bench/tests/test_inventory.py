@@ -170,6 +170,7 @@ class InventoryTest(unittest.TestCase):
                 'servo = "PA3"\nenc_a = "PE9"\nenc_b = "PA9"\n', 'cannot overlap')
         refused(''.join(line + '\n' for line in declared.splitlines() if not line.startswith('aux_nrst')),
                 'missing aux_nrst')
+        refused('[boards.h723.harness.aux_roles]\naux_boot0 = "PD5"\n', 'missing aux_sclk')
         no_aux = template[:template.index('[boards.aux]')] + template[template.index('\n[harness]') + 1:]
         refused(declared, r'requires a \[boards.aux\] table', no_aux)
 

@@ -1,8 +1,8 @@
 #pragma once
 
 /// The seam to an aux's NRST line (design §6.2): one open-drain output per
-/// aux, held released. Holding it in reset is for recovery (aux controller
-/// Phase 11). The device implementation is in the platform adapters, a native fake in
+/// aux, held released. An update pulses it to reach a hung aux, and a ROM
+/// recovery holds every aux of the bus with it. The device implementation is in the platform adapters, a native fake in
 /// src/native/.
 
 #include <cstdint>

@@ -44,7 +44,7 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   line (NDJSON).
 - **CSV.** `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json`
   for them.
-- **Progress.** `ota-upload` and `aux-update` report it on stderr.
+- **Progress.** `ota-upload`, `aux-update` and `aux-recover` report it on stderr.
 
 | Exit | Meaning |
 |---|---|
@@ -60,8 +60,9 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 
 - **No write is retried**, except that `ota-upload` resends identical WRITE
   chunks at the same offset after STATUS confirms the acknowledged offset. It
-  reconciles CONFIRM through STATUS and never repeats REBOOT. `aux-update` does
-  the same with its WRITE, and settles BEGIN and FINISH through STATUS.
+  reconciles CONFIRM through STATUS and never repeats REBOOT. `aux-update` and
+  `aux-recover` do the same with their WRITE, and settle BEGIN, RECOVER and
+  FINISH through STATUS.
 - **A write timeout** has an unknown outcome. `cmd-run` and `testgen-run` still
   attempt DISARM when an ARM reply is lost.
 
@@ -431,7 +432,23 @@ The device must be disarmed; it doesn't reboot.
 - The JSON result is the update's STATUS plus `version`, `image` and
   `elapsed_ms`.
 
-`aux-update-status` shows the current or last update: `state`, `error` with a
+`aux-recover NODE BOOT_IMAGE [APP_IMAGE] [--allow-version-mismatch]` brings back
+an STM32F411 aux whose bootloader is lost, through its ROM bootloader
+([recovery](../../docs/protocol/aux-update.md#recovery)).
+
+- The bus needs `boot0`, and every aux on it `nrst`. The other auxes are held in
+  reset until the bootloader is written. Unplug the aux's USB data cable first.
+- `BOOT_IMAGE` is the bus's bootloader (`drivelink_f411_boot_spi.bin` or
+  `drivelink_f411_boot_i2c.bin`). It is written and read back; an app that is
+  still intact then starts.
+- With `APP_IMAGE` the app is updated right after, as `aux-update` does. When only
+  that fails, the error says that the bootloader is recovered: run `aux-update`.
+- After Ctrl-C or an error the aux may have no bootloader: run the command again.
+  It starts over.
+- The JSON result has `bootloader` and, with `APP_IMAGE`, `app`, each like
+  `aux-update`'s.
+
+`aux-update-status` shows the current or last update or recovery: `kind`, `state`, `error` with a
 `problem` in words, and the byte counts. `aux-update-abort` ends one.
 
 ## Time

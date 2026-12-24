@@ -45,6 +45,7 @@ struct Target {
     bool operator==(const Target &) const = default;
 };
 
+/// The body of BEGIN, and of RECOVER, whose image is the aux's bootloader.
 struct Begin {
     NodeRef node;
     uint32_t size = 0;
@@ -132,6 +133,7 @@ inline bool readWriteAck(wire::Reader &r, WriteAck &out)
 }
 
 struct Status {
+    defs::AuxUpdateKind kind = defs::AuxUpdateKind::Update;
     defs::AuxUpdateState state = defs::AuxUpdateState::Idle;
     defs::AuxUpdateError error = defs::AuxUpdateError::None;
     NodeRef node;
@@ -143,11 +145,11 @@ struct Status {
     uint8_t erase_done = 0;
     uint8_t erase_total = 0;
     uint8_t hold_reason = 0;   ///< the aux bootloader's aux_link::HoldReason, 0 before one
-    uint32_t error_detail = 0; ///< Refused: request << 8 | answer; Flash: FLASH_SR; else 0
+    uint32_t error_detail = 0; ///< see AuxUpdateError in docs/protocol/aux-update.md
     Sha256Digest sha256{};
     bool operator==(const Status &) const = default;
 };
-inline constexpr size_t kStatusBytes = 59;
+inline constexpr size_t kStatusBytes = 60;
 
 /// The states between BEGIN and Done or Error: ARM is refused in them.
 constexpr bool isActive(defs::AuxUpdateState state)
@@ -171,9 +173,10 @@ inline void writeStatus(wire::Writer &w, const Status &s)
     w.appendU8(s.hold_reason);
     w.appendU32Le(s.error_detail);
     w.appendBytes(s.sha256.data(), s.sha256.size());
+    w.appendU8(static_cast<uint8_t>(s.kind));
 }
 
-/// False on another length, an unknown state or error, or offsets past the size.
+/// False on another length, an unknown state, error or kind, or offsets past the size.
 inline bool readStatus(wire::Reader &r, Status &out)
 {
     Status s;
@@ -192,13 +195,15 @@ inline bool readStatus(wire::Reader &r, Status &out)
     for (uint8_t &b : s.sha256) {
         b = r.readU8();
     }
-    if (!r.done() || state > static_cast<uint8_t>(defs::AuxUpdateState::Error) ||
-        error > static_cast<uint8_t>(defs::AuxUpdateError::StartFailed) || s.next_offset > s.size ||
+    const uint8_t kind = r.readU8();
+    if (!r.done() || kind > static_cast<uint8_t>(defs::AuxUpdateKind::Recovery) || state > static_cast<uint8_t>(defs::AuxUpdateState::Error) ||
+        error > static_cast<uint8_t>(defs::AuxUpdateError::Chip) || s.next_offset > s.size ||
         s.programmed > s.next_offset) {
         return false;
     }
     s.state = static_cast<defs::AuxUpdateState>(state);
     s.error = static_cast<defs::AuxUpdateError>(error);
+    s.kind = static_cast<defs::AuxUpdateKind>(kind);
     out = s;
     return true;
 }
@@ -207,15 +212,30 @@ inline bool readStatus(wire::Reader &r, Status &out)
 /// (aux_controller/D-20, aux_controller/D-38).
 struct ImageLink {
     bool i2c = false;
-    uint32_t clock_hz = 0; ///< the I2C clock its timing assumes; 0 on SPI, where any runs
+    uint32_t clock_hz = 0; ///< the I2C clock its timing assumes; 0 where any runs
+    bool bootloader = false; ///< the aux's bootloader, which only a recovery takes (aux_controller/D-49)
     bool operator==(const ImageLink &) const = default;
+
+    /// This image is what a job of `kind` writes to an aux on this bus.
+    constexpr bool fits(defs::AuxUpdateKind kind, bool bus_is_i2c, uint32_t bus_hz) const
+    {
+        return bootloader == (kind == defs::AuxUpdateKind::Recovery) && i2c == bus_is_i2c &&
+               (clock_hz == 0U || clock_hz == bus_hz);
+    }
 };
 
-/// `<mcu>_spi`, `<mcu>_i2c` (400 kHz) or `<mcu>_i2c_100khz`; empty for any
-/// other name, which no update accepts.
+/// `<mcu>_spi`, `<mcu>_i2c` (400 kHz) or `<mcu>_i2c_100khz` for an app,
+/// `<mcu>_boot_spi` or `<mcu>_boot_i2c` (either clock) for a bootloader; empty
+/// for any other name, which nothing accepts.
 constexpr std::optional<ImageLink> imageLink(std::string_view name)
 {
     const auto named = [name](std::string_view suffix) { return name.size() > suffix.size() && name.ends_with(suffix); };
+    if (named("_boot_spi")) {
+        return ImageLink{false, 0, true};
+    }
+    if (named("_boot_i2c")) {
+        return ImageLink{true, 0, true};
+    }
     if (named("_spi")) {
         return ImageLink{false, 0};
     }

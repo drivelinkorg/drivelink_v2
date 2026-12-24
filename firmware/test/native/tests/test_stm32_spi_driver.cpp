@@ -416,6 +416,36 @@ TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT in
     CHECK(second.rx[15] == 0xB0);
 }
 
+TEST_CASE("stm32 spi: one transfer runs at its own slower clock, the next at the unit's")
+{
+    Fresh fresh;
+    Master spi;
+    REQUIRE(spi.open(2, 10'000'000) == kOk);
+    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
+    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    const auto mbr = [] { return (spis[1].CFG1 >> kCfg1MbrPos) & 7U; };
+    int32_t error = -1;
+    CHECK_FALSE(spi.queue(0, 4, error, 200'000)); // below /256
+    CHECK(error == kErrInvalidArg);
+    CHECK_FALSE(spi.slotBusy(0));
+
+    events.clear();
+    REQUIRE(spi.queue(0, 5, error, 400'000));
+    REQUIRE(spi.queue(1, 4, error));
+    CHECK(mbr() == 7U); // 80 MHz / 256 = 312.5 kHz
+    CHECK(indexOf(events, Ev::Sck, 312'500) != SIZE_MAX);
+    completeSpi2();
+    CHECK(mbr() == 2U); // the queued slot runs at 10 MHz
+    completeSpi2();
+    CHECK(spi.poll(0).len == 5U);
+    CHECK(spi.actualHz() == 10'000'000U);
+
+    // A limit above the unit's clock changes nothing.
+    REQUIRE(spi.queue(0, 4, error, 40'000'000));
+    CHECK(mbr() == 2U);
+    completeSpi2();
+}
+
 TEST_CASE("stm32 spi: a busy slot is refused without an error, a bad length with one")
 {
     Fresh fresh;

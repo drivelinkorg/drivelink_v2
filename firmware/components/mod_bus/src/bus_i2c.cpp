@@ -23,6 +23,7 @@ constexpr uint32_t kStagePins = 1;
 constexpr uint32_t kStagePort = 2;
 constexpr uint32_t kStageController = 3;
 constexpr uint32_t kStageBoot0 = 4;
+constexpr uint32_t kStageRom = 5;
 constexpr int64_t kRecordIntervalUs = 1'000'000;
 
 struct Peer {
@@ -33,7 +34,7 @@ struct Peer {
     bool registers = false;
 };
 
-class I2cBus final : public HardwareBus, public I2cRegisters {
+class I2cBus final : public HardwareBus, public I2cRegisters, public RomAccess {
 public:
     I2cBus() : HardwareBus(codes::kBusOverloaded, codes::kBusFault) {}
 
@@ -150,6 +151,32 @@ public:
             m_recovery.observed(peer->reply_round, valid);
         }
     }
+
+    // ---- RomAccess ----
+
+    RomAccess *romAccess() override { return this; }
+    bool boot0Wired() const override { return m_boot0_pin != core::defs::kNoGpio; }
+    core_os::Err setBoot0(bool high) override { return m_boot0.set(high); }
+    /// About 6 ms on the wire at either clock.
+    size_t romBlockBytes() const override { return m_clock_hz >= 400'000U ? 256U : 64U; }
+
+    bool startRom(std::span<const uint8_t> tx, size_t rx_len) override
+    {
+        if (!claimed() || tx.empty() == (rx_len == 0U) || tx.size() > kMaxExchangeBytes || rx_len > kMaxExchangeBytes) {
+            return false;
+        }
+        m_rom.result = {.status = ExchangeStatus::Failed, .rx = {}};
+        if (!ready(m_rom)) {
+            return false;
+        }
+        const std::span rx{m_rom.rx.data(), rx_len};
+        if (transfer(m_rom, tx, rx, nullptr) == core_os::kOk) {
+            m_rom.result = {ExchangeStatus::Done, rx};
+        }
+        return true;
+    }
+
+    Exchange pollRom() override { return m_rom.result; }
 
     void tick(const core::TickContext &t) override
     {
@@ -275,7 +302,7 @@ private:
 
     bool initializeDriver(core::InstanceContext &ctx)
     {
-        const core_os::Err boot0_err = m_boot0.holdLow(m_boot0_pin);
+        const core_os::Err boot0_err = m_boot0.open(m_boot0_pin);
         if (boot0_err != core_os::kOk) {
             ctx.fail(kStageBoot0, boot0_err);
             m_boot0.reset();
@@ -287,11 +314,25 @@ private:
             m_boot0.reset();
             return false;
         }
+        if (boot0Wired()) {
+            m_rom.registers = true;
+            const core_os::Err rom_err = m_master.add(m_rom.device, kF411RomAddress, m_clock_hz);
+            if (rom_err != core_os::kOk) {
+                ctx.fail(kStageRom, rom_err);
+                (void)m_master.close();
+                m_boot0.reset();
+                return false;
+            }
+        }
         return true;
     }
 
     core_os::Err close()
     {
+        const auto rom_err = m_master.remove(m_rom.device);
+        if (rom_err != core_os::kOk) {
+            return rom_err;
+        }
         for (size_t i = 0; i < m_peers.size(); ++i) {
             auto &peer = m_peers[i];
             if (peer) {
@@ -348,6 +389,9 @@ private:
                 err = m_master.add(m_peers[i]->device, static_cast<uint8_t>(i), m_clock_hz);
             }
         }
+        if (err == core_os::kOk && boot0Wired()) {
+            err = m_master.add(m_rom.device, kF411RomAddress, m_clock_hz);
+        }
         return err;
     }
 
@@ -355,6 +399,9 @@ private:
     bus_master::Boot0 m_boot0;
     bus_master::I2cMaster m_master;
     std::array<std::unique_ptr<Peer>, kI2cAddresses> m_peers{};
+    /// The ROM bootloader's address, set up with BOOT0. As a register client it
+    /// stays out of the malformed-frame recovery: a busy ROM doesn't acknowledge.
+    Peer m_rom;
     std::bitset<kI2cAddresses> m_attached;
     I2cRecovery m_recovery;
     bool m_in_tick = false;

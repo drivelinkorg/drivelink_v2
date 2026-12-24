@@ -570,8 +570,9 @@ def _parse_h723_aux_roles(h723_harness: dict, name: str, taken: Iterable[str]) -
         raise ValueError(f'{ctx}: expected table of role = "Pxn"')
     aux_pins: dict[str, str] = {}
     for role, pin in raw.items():
-        if role not in h723_pins.AUX_ROLES:
-            raise ValueError(f'{ctx}.{role}: unknown role; expected one of {", ".join(h723_pins.AUX_ROLES)}')
+        known = h723_pins.AUX_ROLES + h723_pins.AUX_OPTIONAL_ROLES
+        if role not in known:
+            raise ValueError(f'{ctx}.{role}: unknown role; expected one of {", ".join(known)}')
         if not isinstance(pin, str) or not re.fullmatch(r'P[A-E](?:[0-9]|1[0-5])', pin):
             raise ValueError(f'{ctx}.{role}: invalid STM32 pin {pin!r}')
         if pin in aux_pins.values():
@@ -584,7 +585,8 @@ def _parse_h723_aux_roles(h723_harness: dict, name: str, taken: Iterable[str]) -
         raise ValueError(f'{ctx} pins cannot overlap unconnected, roles or fixture_roles: {shared}')
     missing = [role for role in h723_pins.AUX_ROLES if aux_pins and role not in aux_pins]
     if missing:
-        raise ValueError(f'{ctx}: missing {", ".join(missing)}; the harness needs every role')
+        raise ValueError(f'{ctx}: missing {", ".join(missing)}; the harness needs every role but ' +
+                         ' and '.join(h723_pins.AUX_OPTIONAL_ROLES))
     return aux_pins
 
 

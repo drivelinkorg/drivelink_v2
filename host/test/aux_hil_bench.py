@@ -1,6 +1,6 @@
 """Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main, and with the H723 the S3 or (aux_controller 9c)
 the F411 as aux, on SPI or (9d) I2C, (9d `pair`) the F411 and the S3 aux on one I2C bus, and (10a `boot`, `hold`) the
-F411's bootloader and (10b1 `update`) its updates from the host. See docs/bench.md before connecting outputs."""
+F411's bootloader, (10b1 `update`) its updates from the host and (11 `recover`) its ROM recovery. See docs/bench.md before connecting outputs."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +19,8 @@ import tomllib
 from aux_bus_bench import I2C, SPI, assignments, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
-from aux_update_smoke import AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, cut_update, progress, resume_update
+from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
+                              resume_update)
 from bench import (DEFAULT_INVENTORY_PATH, Device, capture, h723_pins, is_vdev, load_inventory, read_json,
                    run_json, stacks, wait_until, write_json)
 from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
@@ -40,10 +41,10 @@ H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
                         'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor',
-                        'boot', 'hold', 'update'})
+                        'boot', 'hold', 'update', 'recover'})
 # The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports;
-# (10b1) its updates from the host.
-F411_CASES = frozenset({'boot', 'hold', 'update'})
+# (10b1) its updates from the host; (11) its recovery through the ROM bootloader.
+F411_CASES = frozenset({'boot', 'hold', 'update', 'recover'})
 # The aux's motor PWM and DIR and its encoder A/B (aux_controller/D-10, Phase 9b), wired to H723 pins declared in
 # `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
 H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
@@ -97,7 +98,7 @@ PAIR_CLEAN_TAIL = 500
 PAIR_TAP_ROUNDS = 3
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
-         'i2c-abort', 'peer', 'pair', 'agent', 'ros', 'boot', 'hold', 'update')
+         'i2c-abort', 'peer', 'pair', 'agent', 'ros', 'boot', 'hold', 'update', 'recover')
 I2C_ONLY = {'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair'}
 # The line faults of a recovery case (pair runs the first two with both aux on the bus).
 BUS_CLEAR_CASES = ('sda-held', 'scl-held', 'sda-release')
@@ -113,6 +114,7 @@ FAULTS = {
     'i2c-abort': 'abort a transfer, leaving both lines released at the end of the abort',
 }
 CYCLE_COUNT = 10_000
+ROM_STEP_ENTER = 1  # AuxRomStep in protocol/defs/registry.yaml
 DUTY_LIMIT = 0.2
 PWM_HZ = 25_000
 FAULT_REASON = 3
@@ -145,8 +147,9 @@ def f411_i2c(args):
 
 
 def with_peer(transport, case):
-    """The S3 aux shares the F411's I2C bus: `pair`, and `update` on I2C (the S3 must not notice it)."""
-    return case == 'pair' or (case, transport) == ('update', 'i2c')
+    """The S3 aux shares the F411's I2C bus: `pair`, `update` on I2C (the S3 must not notice it) and `recover` on
+    I2C (it is held in reset)."""
+    return case == 'pair' or (transport == 'i2c' and case in ('update', 'recover'))
 
 
 def absent_node(args):
@@ -168,6 +171,7 @@ def h723_buses(inventory, i2c_hz):
     """The H723's bus.spi and bus.i2c settings and the aux reset line, from the inventory's aux harness."""
     try:
         pins = {role: inventory.aux_pin_for(role) for role in h723_pins.AUX_ROLES}
+        pins.update((role, pin) for role, pin in inventory.harness.aux_roles.items() if role not in pins)
     except KeyError as error:
         raise RuntimeError(f'declare the wired aux harness: {error}') from error
     spi_unit = h723_pins.bus_unit('spi', sclk=pins['aux_sclk'], mosi=pins['aux_mosi'], miso=pins['aux_miso'])
@@ -203,6 +207,15 @@ def h723_motor_pins(inventory):
             raise RuntimeError(f'{ctx}.{role}: {pin} is already declared in the inventory')
         pins[role] = h723_pins.code(pin)
     return pins
+
+
+def rom_answered(status):
+    """Whether a recovery that failed had got past the ROM bootloader's entry, from `aux-update-status`."""
+    if status['kind'] != 'recovery':
+        return False
+    if status['error'] == 'rom':
+        return status['error_detail'] > ROM_STEP_ENTER
+    return status['error'] in ('chip', 'flash', 'hash')
 
 
 class Pending(RuntimeError):
@@ -467,6 +480,8 @@ class Bench:
             self.rate = loop_rate(args)
             self.bus_config = args.h723_buses[args.transport]
             self.reset_line = {'nrst': args.h723_pins['aux_nrst']}
+            if args.case == 'recover':
+                self.bus_config = {**self.bus_config, 'boot0': args.h723_pins['aux_boot0']}
         if args.case == 'closed-loop' and args.transport == 'i2c':
             self.rate = 50
             self.bus_config = {**self.bus_config, 'clock_hz': 100_000}
@@ -500,7 +515,8 @@ class Bench:
         if args.case == 'peer':
             config += self.assign('hil_absent', bus=bus, node_id=absent_node(args), timeout_ms=0)
         if with_peer(args.transport, args.case):
-            config += self.assign('hil_peer', bus=bus, node_id=args.peer_node, timeout_ms=0)
+            peer_reset = {'nrst': args.h723_pins['aux_peer_nrst']} if args.case == 'recover' else {}
+            config += self.assign('hil_peer', bus=bus, node_id=args.peer_node, timeout_ms=0, **peer_reset)
             config += self.assign('hil_peer_servo', node=self.wire('hil_peer'), **AUX_LAYOUTS['esp32s3']['servo'],
                                   pwm_freq_hz=50, disarm_mode=int(park_mode), park_position=0)
         if args.transport == 'spi' and args.case != 'closed-loop':
@@ -1061,6 +1077,116 @@ class Bench:
         return {label: self.count(label, 10, diagnostics) + self.count(label, 11, diagnostics)
                 for label in ('hil_node', 'hil_peer')}
 
+    def recover(self):
+        """aux_controller 11 B0-B4: the F411's bootloader is erased and comes back through its ROM bootloader. The
+        user holds its BOOT0 button; the main's own `boot0` pin is wired to nothing (aux_controller/D-48) and is checked with a
+        meter. The F411's USB data cable stays unplugged meanwhile, or its ROM would answer on USB instead."""
+        args = self.args
+        result = self.report['recover'] = {}
+        node = '{}:{}'.format(*self.instances['hil_node'])
+        command = self.cli.argv('aux-recover', node, args.boot_image)
+        boot0 = h723_pins.name(args.h723_pins['aux_boot0'])
+        overloaded = self.count('hil_bus', 2)
+        peer = with_peer(args.transport, args.case)
+
+        def dead(what):
+            """The F411 stays silent, everything else is released and ARM is refused."""
+            if peer:
+                self.cycle(peer=True)
+            state = self.link()
+            require(state['state'] != CYCLIC, f'the F411 has no bootloader {what}: {state}')
+            require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, f'ARM must be refused {what}')
+            return state
+
+        # run() had the bootloader erased before the layout.
+        result['erased'] = dead('after the erase')
+        self.cli('aux-update', node, args.image, code=5, timeout=120)
+        status = self.cli('aux-update-status')
+        require((status['state'], status['error']) == ('error', 'unreachable'),
+                f'an update must not reach an aux without a bootloader: {status}')
+        checkpoint(f'Confirm with a meter that {boot0} (boot0) reads low')
+
+        # B3: the button isn't held, so the ROM never answers.
+        checkpoint("Leave the F411's buttons alone: this recovery must fail")
+        self.cli('aux-recover', node, args.boot_image, code=5, timeout=120)
+        status = self.cli('aux-update-status')
+        require((status['kind'], status['state'], status['error']) == ('recovery', 'error', 'rom'),
+                f'a recovery without BOOT0 must end in a ROM error: {status}')
+        result['not_held'] = dict(status=status, after=dead('after the failed recovery'))
+
+        # B0, B2 and B3: the host goes away after the erase. The main holds everything until the abort.
+        self.recovery_with_button(command, cut_at=20)
+        status = self.cli('aux-update-status')
+        require((status['kind'], status['state']) == ('recovery', 'receiving'), f'the recovery must hold: {status}')
+        require(self.cli('arm', code=5)['detail'] == AUX_UPDATE_ACTIVE, 'ARM must be refused during a recovery')
+        if peer:
+            held = self.peer_link()
+            require(held['state'] == HELD_IN_RESET, f'the S3 aux must be held in reset: {held}')
+        checkpoint(f'Confirm with a meter that {boot0} (boot0) reads high'
+                   + (f" and the S3 aux's EN ({h723_pins.name(args.h723_pins['aux_peer_nrst'])}) low" if peer else ''))
+        self.cli('aux-update-abort')
+        wait_until(lambda: self.cli('aux-update-status')['state'] == 'idle', 'the abort', timeout=10)
+        result['aborted'] = dict(status=status, after=dead('after the abort'))
+        checkpoint(f'Confirm with a meter that {boot0} (boot0) reads low again')
+
+        # B1, B2 and B4: a whole recovery. The app was never touched, so it starts by itself.
+        loop_before = self.loop_stats()
+        done = self.recovery_with_button(command)
+        out = result['full'] = dict(status=done, bytes_per_s=round(done['size'] / (done['elapsed_ms'] / 1000)),
+                                    link=self.cycle(), loop=dict(before=loop_before, after=self.loop_stats()),
+                                    stacks=link_main_stacks(self.cli, [f'core_loop_{self.loop}']))
+        if peer:
+            out['peer'] = self.cycle(peer=True)
+        require(loop_before[1] == out['loop']['after'][1], f'overrun during the recovery: {out["loop"]}')
+        require(self.count('hil_bus', 2) == overloaded, 'BusOverloaded during the recoveries')
+        result['update'] = self.whole_update(node)
+        checkpoint("Connect the F411's USB data cable again: the script reads its console")
+        self.cycle()
+
+    def recovery_with_button(self, command, cut_at=None):
+        """Runs a recovery with the F411's BOOT0 button held until its ROM bootloader has answered. Returns the
+        bootloader's result, or with `cut_at` kills the CLI once that percent is sent."""
+        checkpoint("Press and hold the F411's BOOT0 button. The recovery starts on Enter; release BOOT0 as soon as "
+                   'RELEASE BOOT0 NOW appears')
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        released = reached = answered = False
+        lines, output = [], ''
+
+        def stderr():
+            for line in process.stderr:
+                lines.append(line.rstrip())
+                yield line
+
+        try:
+            for state, percent in progress(stderr()):
+                answered = answered or state == 'erasing'
+                if state == 'receiving' and not released:
+                    print('RELEASE BOOT0 NOW', flush=True)
+                    released = True
+                if cut_at is not None and state == 'receiving' and percent >= cut_at:
+                    reached = True
+                    break
+            if not reached:
+                output = process.communicate(timeout=60)[0]
+        finally:
+            process.kill()
+            process.communicate()
+        if reached:
+            return None
+        if cut_at is None and released and not process.returncode:
+            return json.loads(output)['data']['bootloader']
+        # Kept before the status is read: that can fail too.
+        failure = self.report['recovery_failure'] = dict(progress=lines, output=output.strip())
+        failure['status'] = status = self.cli('aux-update-status')
+        evidence = f'{status}; {" / ".join([*lines, output.strip()])}'
+        if not (answered or released or rom_answered(status)):
+            raise Pending("the ROM bootloader didn't answer. Check that BOOT0 was held and that the F411's "
+                          f'USB cable has no data wires, even to a charger: {evidence}')
+        if released and status['error'] == 'start_failed':
+            raise Pending("the F411 didn't start after the recovery; if BOOT0 was still held at its end, repeat the "
+                          f'run: {evidence}')
+        raise RuntimeError(f'the ROM bootloader answered, then the recovery failed: {evidence}')
+
     def pair(self):
         """Two aux on one bus (aux_controller 9d, aux_controller/D-22): the F411 at --node with the main's reset line, the S3 at
         peer_node with none, each with a servo on its own unwired pin; sub-checks 1-5 of the plan's step 4."""
@@ -1303,6 +1429,10 @@ def verify_wiring(args, report):
             pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3'
         if with_peer(getattr(args, 'transport', None), args.case):
             pins += ", the S3 aux's GPIO4 SDA and GPIO5 SCL on the same two lines"
+        if args.case == 'recover':
+            if with_peer(args.transport, args.case):
+                pins += f", {h723_pins.name(args.h723_pins['aux_peer_nrst'])} to the S3 aux's EN"
+            pins += f", nothing on {h723_pins.name(args.h723_pins['aux_boot0'])} (boot0)"
         pins += ', and GND'
     checkpoint(f'With boards unpowered, confirm end-to-end continuity in both directions and '
                f'no cross-shorts for {pins}. Confirm the verified fixture pin map and safe supply state')
@@ -1350,11 +1480,17 @@ def run(args, report):
         report['restored'] = True
         return
     verify_wiring(args, report)
+    # DFU runs before the layout: the F411's ROM may answer on an active aux bus instead of USB.
+    app_down = args.hung or args.case == 'recover'
     if args.hung:
         checkpoint(f'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image {flash_image(args)} '
                    '--startup-test hang')
     if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
+    if args.case == 'recover':
+        checkpoint('Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: python '
+                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 through '
+                   'a cable without data wires (not a data cable to a charger), and power-cycle it')
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
     closed = args.case == 'closed-loop'
@@ -1373,7 +1509,7 @@ def run(args, report):
                       extra_refs, pending_refs) as info:
         bench = Bench(cli, args, report)
         bench.configure(info)
-        if args.case not in ('hello', 'reject') and not args.hung:
+        if args.case not in ('hello', 'reject') and not app_down:
             report['aux'] = bench.cycle()
         report['initial_diagnostics'] = bench.diagnostics()
         action = {
@@ -1383,7 +1519,7 @@ def run(args, report):
             'watchdog': bench.arm_fault, 'reversal': bench.reversal, 'sda-held': bench.recovery,
             'sda-release': bench.recovery, 'scl-held': bench.recovery, 'i2c-abort': bench.recovery,
             'peer': bench.peer, 'pair': bench.pair, 'agent': bench.remote, 'ros': bench.remote,
-            'boot': bench.boot, 'hold': bench.hold, 'update': bench.update,
+            'boot': bench.boot, 'hold': bench.hold, 'update': bench.update, 'recover': bench.recover,
         }[args.case]
         if closed:
             with aux_console_capture(args) as aux_log:
@@ -1397,7 +1533,7 @@ def run(args, report):
             report['spi'] = dict(counters_before=bench.spi_counts(report['initial_diagnostics']),
                                  counters_after=bench.spi_counts(report['final_diagnostics']))
         report['aux_final'] = bench.link()
-        if args.case == 'hello' or args.hung:
+        if args.case == 'hello' or app_down:
             report['aux'] = report['aux_final']
         if args.case != 'pair':  # pair samples both consoles itself
             report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed
@@ -1435,6 +1571,10 @@ def h723_args(parser, args):
             parser.error(str(error))
     if args.case == 'closed-loop' and args.transport == 'i2c' and args.i2c_hz != 100_000:
         parser.error('--main h723 runs closed-loop on I2C at --i2c-hz 100000, with the i2c_100khz aux image')
+    if args.case == 'recover':
+        needed = ('aux_boot0', 'aux_peer_nrst') if args.transport == 'i2c' else ('aux_boot0',)
+        if missing := [role for role in needed if role not in args.h723_pins]:
+            parser.error(f'recover needs {" and ".join(missing)} in the harness\'s aux_roles')
     args.aux_kind = inventory.aux.kind if inventory.aux else 'esp32s3'
     if args.case in F411_CASES and args.aux_kind != 'f411':
         parser.error(f'{args.case} runs only with the F411 aux ([boards.aux] board)')
@@ -1475,7 +1615,8 @@ def parse_args(argv=None):
     parser.add_argument('--node', type=lambda text: int(text, 0))
     parser.add_argument('--skip-malformed', action='store_true',
                         help='peer: leave out the malformed-reply part (deferred on the F411 to Phase 12, aux_controller/D-21)')
-    parser.add_argument('--image', type=Path, help="update: the aux image to install (the F411 build's app .bin)")
+    parser.add_argument('--image', type=Path, help="update, recover: the aux image to install (the F411 build's app .bin)")
+    parser.add_argument('--boot-image', type=Path, help="recover: the bootloader of the run's bus (its .bin)")
     parser.add_argument('--refused-image', type=Path,
                         help='update: an image for another bus or clock, refused before anything is erased')
     parser.add_argument('--hung', action='store_true', help='update: start from an app that has stopped answering')
@@ -1530,8 +1671,10 @@ def parse_args(argv=None):
         parser.error('--transport is required')
     if args.case in I2C_ONLY and args.transport != 'i2c' or args.case in SPI_ONLY and args.transport != 'spi':
         parser.error('case and transport do not match')
-    if (args.case == 'update') != (args.image is not None):
-        parser.error('--case update and --image go together')
+    if (args.case in ('update', 'recover')) != (args.image is not None):
+        parser.error('--case update or recover and --image go together')
+    if (args.case == 'recover') != (args.boot_image is not None):
+        parser.error('--case recover and --boot-image go together')
     if (args.refused_image or args.hung) and args.case != 'update':
         parser.error('--refused-image and --hung apply only to --case update')
     if args.skip_malformed and args.case != 'peer':

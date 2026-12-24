@@ -20,7 +20,7 @@ inline constexpr uint8_t kTypeId = 0x48;
 inline constexpr uint16_t kBus = 0x0001;
 /// param node_id: The aux's node id, unique on its bus: the CS slot on SPI, the 7-bit address on I2C (0x08..0x77), on bus.sim 0..15 with SPI framing or 0x08..0x17 with I2C. The bus refuses others.
 inline constexpr uint16_t kNodeId = 0x0002;
-/// param nrst: The aux's reset line, driven open-drain and held released. Optional.
+/// param nrst: The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional.
 inline constexpr uint16_t kNrst = 0x0003;
 /// param timeout_ms: The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed.
 inline constexpr uint16_t kTimeoutMs = 0x0004;
@@ -132,7 +132,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "nrst",
         .unit = "",
-        .description = "The aux's reset line, driven open-drain and held released. Optional.",
+        .description = "The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
