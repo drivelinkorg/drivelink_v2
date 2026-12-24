@@ -644,17 +644,20 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
-On 2026-12-24, `imu_i2c` Phase I6 Part 2 (PR #390, `imu_i2c-phase-i6`,
-`01b0f69a`), stopped partway, left the bench as follows (evidence in
-`C:\hil\state\i6-bench-20261224\`; `bench.local.toml` not edited):
+On 2026-12-24, `imu_i2c` Phase I6 Part 2 (PR #390, `imu_i2c-phase-i6`) left
+the bench as follows (evidence in `C:\hil\state\i6-bench-20261224\`;
+`bench.local.toml` not edited):
 - WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
   `stm32h723` (`0.3.2+g01b0f69`, build `28b1a4b762d6a2d4`, slot `0`), saved
-  `1000/100 Hz` loops-only layout, disarmed. The HIL run drove only declared
-  unconnected pins; the Phase 11 wiring to the F411 and S3 aux below was not
-  touched or re-verified.
-- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): not flashed. Its CH343 enumerates,
-  its native USB does not, and `info` times out. It needs a look at the bench.
-- F411, S3 aux and Pico 2: not used by this run.
+  `1000/100 Hz` loops-only layout, disarmed. The user disconnected the aux
+  lines (PB8, PB9, PB12–PB15, PD10) for the bare run; they are still off.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
+  (`0.3.2+g6df0322`, build `3249fa90b660941c`, slot `0`, protocol `v15`),
+  disarmed. It had `0.3.2+gac48c98` (`v14`), which the current CLI cannot
+  read. Its saved layout is the one found on it (three `actuator.pwm_dir`
+  `jhg`/`fd`/`hh`, `bus.spi` `spi`, `link.aux` `aux`, which reports LinkDown):
+  set aside for B1 and written back from an NVS dump.
+- F411, S3 aux and Pico 2: not used; the F411 did not enumerate a serial port.
 
 On 2026-12-24, `aux_controller` Phase 11 Part 2 (PR #355,
 `aux_controller-phase-11`, `1f028eda`) left the bench as follows
