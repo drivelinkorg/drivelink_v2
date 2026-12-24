@@ -1139,22 +1139,35 @@ class Bench:
         checkpoint("Press and hold the F411's BOOT0 button. The recovery starts on Enter; release BOOT0 as soon as "
                    'RELEASE BOOT0 NOW appears')
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        released = reached = False
+        released = reached = answered = False
+        lines, output = [], ''
+
+        def stderr():
+            for line in process.stderr:
+                lines.append(line.rstrip())
+                yield line
+
         try:
-            for state, percent in progress(process.stderr):
+            for state, percent in progress(stderr()):
+                answered = answered or state == 'erasing'
                 if state == 'receiving' and not released:
                     print('RELEASE BOOT0 NOW', flush=True)
                     released = True
                 if cut_at is not None and state == 'receiving' and percent >= cut_at:
                     reached = True
                     break
-            if cut_at is None:
+            if not reached:
                 output = process.communicate(timeout=60)[0]
         finally:
             process.kill()
             process.communicate()
         if not released:
-            raise Pending("the ROM bootloader didn't answer: BOOT0 wasn't held, or USB data was connected")
+            status = self.cli('aux-update-status')
+            self.report['recovery_failure'] = dict(progress=lines, output=output.strip(), status=status)
+            evidence = f'{status}; {" / ".join([*lines, output.strip()])}'
+            require(not answered, f'the ROM bootloader answered, then the recovery failed: {evidence}')
+            raise Pending("the ROM bootloader didn't answer. Check that BOOT0 was held and that no USB data was "
+                          f'connected: {evidence}')
         if cut_at is not None:
             require(reached, 'the recovery ended before the CLI was killed')
             return None

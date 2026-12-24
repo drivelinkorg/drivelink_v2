@@ -1007,6 +1007,23 @@ class RomRecoveryTest(PairInventory):
         self.assertIsNone(self.button(lines, cut_at=20))
         with self.assertRaisesRegex(bench.Pending, "didn't answer"):
             self.button(['aux entering 0%\n'], code=5)
+
+    def test_a_recovery_that_fails_early_keeps_its_evidence(self):
+        status = dict(kind='recovery', state='error', error='flash', error_detail=256)
+        for lines, error, message in ((['aux entering 0%\n', 'no answer\n'], bench.Pending, "didn't answer.*flash.*no answer"),
+                                      (['aux entering 0%\n', 'aux erasing 0%\n'], RuntimeError, 'answered, then.*flash')):
+            runner = self.runner('spi')
+            runner.cli.side_effect = lambda *command, **_kw: status if command == ('aux-update-status',) else {}
+            process = Mock(stderr=iter(lines), returncode=5, communicate=Mock(return_value=('{"error": "x"}\n', '')))
+            with self.subTest(message=message), patch.object(bench, 'checkpoint'), \
+                    patch.object(bench.subprocess, 'Popen', return_value=process), \
+                    self.assertRaisesRegex(error, message):
+                runner.recovery_with_button(['cli'], cut_at=20)
+            self.assertEqual(runner.report['recovery_failure'],
+                             dict(progress=[line.strip() for line in lines], output='{"error": "x"}', status=status))
+
+    def test_a_button_held_too_long_is_pending(self):
+        lines = ['aux erasing 0%\n', 'aux receiving 0%\n', 'aux done 100%\n']
         with self.assertRaisesRegex(bench.Pending, 'still held'):
             self.button(lines, code=5)
 
