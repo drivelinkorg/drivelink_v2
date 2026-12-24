@@ -239,7 +239,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode, *args = sys.argv[1:]
     if mode == 'build':
-        if args:
+        if args == ['reboot-fix']:
+            subprocess.run(['git', 'apply', '--ignore-whitespace', '.github/g2/reboot.patch'], cwd=ROOT, check=True)
+        elif args:
             instrument()
         plan = steps()
         return any(run(plan[title]).returncode for title in ('configure', 'build'))
@@ -247,6 +249,9 @@ def main():
         return waits()
     if mode == 'tcp':
         return tcp()
+    if mode == 'reboots':
+        return subprocess.run([sys.executable, str(ROOT / '.github/g2/reboots.py'),
+                               str(BUILD / 'vdev/drivelink-vdev.exe'), *args], env=steps()['test'].env).returncode
     if mode == 'direct':
         return direct(*args)
     stop = threading.Event()

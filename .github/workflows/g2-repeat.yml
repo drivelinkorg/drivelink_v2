@@ -16,11 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: stall 1, build: crash, args: direct 12 8 gui_aux_update_tests linkLostWhileWriting deviceRebootsWhileWriting}
-          - {name: stall 2, build: crash, args: direct 12 8 gui_aux_update_tests linkLostWhileWriting deviceRebootsWhileWriting}
-          - {name: stall 3, build: crash, args: direct 12 8 gui_aux_update_tests linkLostWhileWriting deviceRebootsWhileWriting}
-          - {name: stall 4, build: crash, args: direct 12 3 gui_aux_update_tests linkLostWhileWriting deviceRebootsWhileWriting}
-          - {name: concurrency, args: loop ^host-concurrency$ 12 1}
+          - {name: reboot before 1, build: '', args: reboots 420 8}
+          - {name: reboot before 2, build: '', args: reboots 420 16}
+          - {name: reboot after 1, build: reboot-fix, args: reboots 420 8}
+          - {name: reboot after 2, build: reboot-fix, args: reboots 420 16}
     env:
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
