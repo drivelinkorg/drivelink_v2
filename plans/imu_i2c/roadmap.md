@@ -315,6 +315,12 @@ I5 (D-43).
   `FifoOverflow`) and keep `start()`'s readback, the reinit's write and the
   fake's latch in step. With D-17's transfer count, the readback no longer
   has to take the sample read's place.
+- From I6 (D-46, D-49): the gyro and accel divisors are in the shared
+  `State`, so each FIFO sample can be corrected and fused with one output
+  period as its time step (`imu_fusion::OrientationFilter::update`). The
+  filter's nominal `sample_period_s` then becomes the output period, not
+  the tick's. Every °/s of bias left tilts the orientation by 2° at the
+  default gain, which `calibrate_gyro_bias` should remove.
 
 **Gate:**
 - The affected checks.

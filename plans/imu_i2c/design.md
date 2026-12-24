@@ -68,7 +68,8 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   288, actions from 774. The MPU6050's params (D-32) are 103
   `mpu6050.gyro_range`, 104 `mpu6050.accel_range`, 105 `mpu6050.dlpf`,
   106 `mpu6050.sample_rate_div`, 107–109 `mpu6050.gyro_bias_x/y/z` and
-  110–112 `mpu6050.accel_offset_x/y/z`. Param ids 1, 2, 4, 5 and 7 are
+  110–112 `mpu6050.accel_offset_x/y/z`. The fusion's settings (D-50) are
+  113 `fusion.gain` and 114 `fusion.accel_rejection`, live. Param ids 1, 2, 4, 5 and 7 are
   retired only in a YAML comment today; I2 adds `retired: true` entries
   for them so the generator refuses their reuse.
 - **`address`** widens to 40–105 (0x28–0x69) in I2 (D-28). `start()`
@@ -82,14 +83,16 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - item descriptions name the model they apply to.
 - **Signals:** unchanged. The MPU6050 fills `accel.*`, `gyro.*`,
   `temperature` (i32 °C, rounded like the BNO055), `valid`,
-  `sample_age_us`, `sample_count` and `available`.
+  `sample_age_us`, `sample_count` and `available`, and from I6 the Euler,
+  quaternion, gravity and linear acceleration signals.
 - **`available` gains bit 9, "yaw relative":**
-  - set by the MPU6050 model when fusion publishes orientation (I6);
-  - Euler, quaternion, gravity and linear acceleration (bits 0–3) stay
-    unset for the MPU6050 until I6;
+  - set by the MPU6050 model with bits 0–3 (Euler, quaternion, linear
+    acceleration, gravity) from its first sample (I6, D-45), so its
+    `available` is `0x2BF`;
   - magnetometer and calibration-status bits stay unset for the MPU6050.
 - **Frames.** Both models publish in their native sensor frame, documented
-  per model in `imu.md`. Mounting belongs to the host (TF) (D-14).
+  per model in `imu.md`. Mounting belongs to the host (TF) (D-14). The
+  MPU6050's Euler angles are right-handed Z-Y-X, unlike the BNO055's (D-47).
 
 ## 3. Code structure (D-7)
 
@@ -171,7 +174,8 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - The MPU6050 takes new numbers: 5 identity (arg1 the WHO_AM_I value
     read) and 6 config readback.
 - **Calibration (D-13):**
-  - the existing gyro and accel divisors apply to both models;
+  - the existing gyro and accel divisors apply to both models. They live in
+    the shared `State`, so the MPU6050 fuses the divided values (D-49);
   - the MPU6050 gyro bias and accel offset are params, applied in firmware;
   - the paused `calibrate_gyro_bias` action (I7) averages while the sensor
     is stationary, refuses on motion, and stages its result for SAVE like
@@ -206,15 +210,26 @@ controller (it has no I2C master), and a fixture emulator (D-21).
 - **Vendoring:**
   - x-io Fusion goes in `vendor/` unmodified;
   - pinned in `vendor/MANIFEST` (tag, commit, SHA-256 per file);
-  - listed in both targets' `notices.json`.
+  - listed in both targets' `notices.json`, and in the host's and the GUI's,
+    because vdev links it (D-53).
 - **The MPU6050 model** feeds it each sample (each FIFO sample from I7)
   and publishes quaternion, Euler, gravity and linear acceleration, with
   `available` bit 9 set.
-- **Yaw** is relative and drifts with residual gyro bias. `imu.md` says
-  so, and the ROS documentation sets the orientation covariance
-  accordingly.
+- **The filter** (`imu_fusion::OrientationFilter`):
+  - starts with the tilt of the first accel sample and yaw 0, then runs the
+    library's 3 s high-gain ramp (D-45);
+  - after a reinit, or a gap longer than the stall time, takes the tilt from
+    the accel again and keeps the yaw (D-48);
+  - restarts the ramp when a raw gyro axis is saturated, keeping the yaw.
+    The model passes that flag, because the library's own limit would see
+    the values after bias and divisor;
+  - ignores the accel beyond `fusion.accel_rejection` for up to 5 s (D-50).
+- **Yaw** is relative and drifts with residual gyro bias, which also tilts
+  the result by 2° per °/s at the default gain (D-46). `imu.md` says so, and
+  bringup's `imu_yaw_relative:=true` sets the orientation covariance
+  accordingly (D-51).
 - **Cost.** Expected to be small next to the I2C read [estimate]; I6
-  measures the sensor loop's `max_run_us` and the size delta.
+  measures the size delta, I7 the sensor loop's `max_run_us` (D-52).
 
 ## 7. Facts and sources
 
@@ -362,9 +377,12 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
   `required` (the default: activation and `read()` fail on a valid sample
   without `available` bit 1) or `unknown` (the identity quaternion).
   Bringup's `imu_orientation:=false` sets `unknown` and the broadcaster's
-  `static_covariance_orientation[0] = -1`. This covers the MPU6050 before
-  I6 and BNO055 modes without fusion, which would otherwise publish the
-  default quaternion with `valid` true.
+  `static_covariance_orientation[0] = -1`. This covers BNO055
+  modes without fusion (and covered the MPU6050 before I6), which would
+  otherwise publish the default quaternion with `valid` true.
+- **ROS (D-51, I6).** The MPU6050 passes `required`. Bringup's
+  `imu_yaw_relative:=true` sets a static covariance with a small roll and
+  pitch variance and a very large yaw variance.
 
 ## 10. Testing and qualification
 
@@ -385,4 +403,4 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
   - I7 adds FIFO, the bias action and timing;
   - no board means a hardware-checklist row.
 - **Size and timing:** firmware size delta and the sensor loop's
-  `max_run_us` in I3, I6 and I7.
+  `max_run_us` in I3 and I7; I6 has only the size delta (D-52).

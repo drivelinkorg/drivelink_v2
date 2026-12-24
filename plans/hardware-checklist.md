@@ -288,7 +288,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ## MPU6050
 
-### MPU6050 breakout (imu_i2c I3)
+### MPU6050 breakout (imu_i2c I3 and I6)
 
 - **Status.** Deferred (2026-12-21, I3 Part 2 B3 attempt): tested on a GY-521
   (`WHO_AM_I = 0x68` on `SDA 41`, `SCL 42`, `AD0 = GND`). Without external
@@ -303,23 +303,35 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   and sensor loop `max_run_us = 684 µs` (`0` overruns vs `22 µs` empty).
   Rerun with another MPU6050 breakout or after inspecting the GY-521 power/caps.
 - **Needs.** An MPU6050 breakout wired to the S3: SDA 41, SCL 42, 3V3, GND,
-  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware from
-  the I3 branch; the user watches the unplug and replug.
+  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware with
+  the fusion (imu_i2c I6 or later); the user watches the unplug and replug,
+  and tilts the breakout.
 - **Run.** `python host/test/imu_smoke.py --cli <cli> --endpoint serial://COM3
   --modules real --model mpu6050 --sda 41 --scl 42 --address 0x68`, then the
   same with `--recovery`. Record the sensor loop's `max_run_us` with and
-  without the instance. The script restores the original layout.
+  without the instance. The script restores the original layout. Then, with
+  the gyro bias set as [imu.md](../docs/protocol/imu.md#mpu6050-orientation)
+  says, stream `roll`, `pitch` and `yaw` while the breakout lies flat, is
+  held against a marked angle (such as a 45° square) about X and then Y, and
+  turns by 90° counter-clockwise seen from above.
 - **Pass.** The instance starts. Samples are valid and fresh with
   `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
   is under 0.1 rad/s, with temperature between 0 and 60 °C, and the axes
   match the datasheet's figure (face up, `accel.z` about +9.81 m/s²).
-  `available` is exactly bits 4, 5 and 7. A BNO055 action is refused with
+  `available` is exactly `0x2BF`. With the bias set, the script finds the
+  fused tilt within 2° of the accel's, a unit quaternion and |linear_accel|
+  under 1 m/s². By hand: the marked angle reads within 3°, positive by the
+  right-hand rule about each axis; the turn reads +90° ± 5°; and flat again,
+  roll and pitch return within 2°. `max_run_us` with the instance stays under
+  a tenth of the sensor loop's period, with no overruns. A BNO055 action is refused with
   `WrongModel`. `calibration.accel_scale_z` 2 halves `accel.z`. The MPU6050
   params survive SAVE and reboot. With `--recovery`, the unplug raises
   `ReadFailed` or `Stalled`, `Reinit` is counted, and valid samples return
   after the replug.
-- **Deferred.** An MPU6050 breakout on the STM32H723 waits for the phase that
-  wires it (named in imu_i2c I6's Part 2).
+- **Deferred** to imu_i2c I7 (imu_i2c/D-52): this check on the S3 with the
+  orientation part, and the same on an STM32H723 with a breakout wired to it.
+  Bare boards never get a sample, so the fusion's run time is unmeasured until
+  then.
 
 ## Pi UART, agent and published packages
 
