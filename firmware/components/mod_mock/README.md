@@ -13,7 +13,6 @@ are generated from the YAML files:
 |---|---|---|
 | `actuator.mock` | [actuator.mock.md](../../../docs/protocol/types/actuator.mock.md) | [actuator.mock.yaml](../../../protocol/defs/actuator.mock.yaml) |
 | `feedback.mock` | [feedback.mock.md](../../../docs/protocol/types/feedback.mock.md) | [feedback.mock.yaml](../../../protocol/defs/feedback.mock.yaml) |
-| `imu.mock` | [imu.mock.md](../../../docs/protocol/types/imu.mock.md) | [imu.mock.yaml](../../../protocol/defs/imu.mock.yaml) |
 | `fusion.mock` | [fusion.mock.md](../../../docs/protocol/types/fusion.mock.md) | [fusion.mock.yaml](../../../protocol/defs/fusion.mock.yaml) |
 
 Native command tests and [`smoke_core_firmware.py`](../../test/uart_comm/smoke_core_firmware.py) exercise these types. Command inputs and arming work as for any module.
@@ -38,30 +37,16 @@ Simulated encoder feedback implementing the `mod_motor` feedback interface.
 - `noise_counts` adds bounded count noise before rounding from a deterministic xorshift seeded by `noise_seed`. A plant reset or a seed change clears the estimator and restarts the sequence.
 - Arm transitions re-prime the estimator without clearing the count.
 
-## imu.mock
-
-Constant-rate yaw wrapped to ±π, with a matching quaternion and representative
-gyro, accel, gravity, magnetometer and temperature signals, plus `sample` and
-paused `reset` actions.
-
-- **Prefer `imu.i2c` in new tests.** vdev runs the real
-  [`imu.i2c`](../mod_imu_i2c/README.md) over
-  [simulated sensors](../i2c_sim/README.md), and its GUI calibration, ROS,
-  `imu_smoke.py`, installed GUI smoke and conformance tests use that. `imu.mock`
-  serves the guide's screenshot scenarios, the HIL `test_imu_mock`, a physical
-  device's installed GUI smoke and synthetic snapshots in unit tests.
-- It uses `mod_imu_i2c`'s BNO055 state, modes and calibration codec, so
-  calibration actions behave as in the
-  [IMU contract](../../../docs/protocol/imu.md#calibration-actions-and-persistence).
-  Mode 0 (CONFIG) publishes no valid samples.
-- All four calibration levels report 3 only while a valid calibration is
-  applied, and 0 otherwise. A saved calibration applies at start. On a fresh
-  device, write and apply (or save and reboot with) a calibration before a check
-  that needs levels at 3, such as the GUI's Read.
-
 ## fusion.mock
 
 Two [sources](../../../docs/protocol/core.md#sources), `feedback` and `imu`, with their generated value and age signals, and `combined`, the sum of the valid source values (invalid sources contribute zero). It runs on any loop and exercises same-loop and cross-loop sampling without an actuator output.
+
+## IMUs
+
+There is no mock IMU. Use the real [`imu.i2c`](../mod_imu_i2c/README.md): over
+the [simulated sensors](../i2c_sim/README.md) on vdev, and over the fake bus in
+native tests. A bare-board check that only needs a module on the sensor loop
+uses `fusion.mock`.
 
 ## Controllers
 

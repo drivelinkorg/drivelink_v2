@@ -14,6 +14,6 @@ namespace module_catalog {
 /// desc must be its generated `kTypeTable` entry (`core::startCore()` checks).
 /// Defined in one source, so that no translation unit pays for an inline
 /// variable's guard.
-extern const std::array<const core::ModuleType *, 16> kModuleTypes;
+extern const std::array<const core::ModuleType *, 15> kModuleTypes;
 
 } // namespace module_catalog

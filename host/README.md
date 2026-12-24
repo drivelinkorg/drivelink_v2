@@ -170,7 +170,7 @@ control loop while it drives.
 ### IMU smoke
 
 ```sh
-python host/test/imu_smoke.py --cli <cli> --endpoint <endpoint>
+python host/test/imu_smoke.py --cli <cli> --endpoint <endpoint> --modules sim --scenario-file <path>
 ```
 
 It requires and restores a clean loops-only layout with idle groups. See the
@@ -178,7 +178,6 @@ It requires and restores a clean loops-only layout with idle groups. See the
 
 | `--modules` | Runs |
 |---|---|
-| `mock` (default) | `imu.mock`: discovery, typed signal groups, paused calibration actions, rejection, SAVE/reboot restore and modes |
 | `sim` | The real `bus.i2c` and `imu.i2c` on vdev's [simulated sensors](vdev/README.md#simulated-i2c-sensors), with the vdev started with the same `--scenario-file <path>` |
 | `real` | A temporary same-loop `bus.i2c` and `imu.i2c` on a sensor; `--sda`, `--scl` and `--unit` (default 0) give the physical wiring, and both instances are restored with the rest of the original layout |
 

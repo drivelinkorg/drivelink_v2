@@ -61,7 +61,6 @@ settings after each run and log the script's PASS output.
 | HIL-LINK-RATE | UART baud trial and restoration on the existing pins | `test_link.py::test_link_rate_trial` |
 | HIL-MOTOR-MOCK | Mock motor control, watchdog and layout round trip | `test_motor.py::test_motor_mock` |
 | HIL-MOTOR-STALL | Bench mock-motor stall and watchdog recovery | `test_motor.py::test_motor_mock_stall` |
-| HIL-IMU-MOCK | Mock IMU signals and settings | `test_imu.py::test_imu_mock` |
 | HIL-OTA | Explicit production OTA baseline, rollback and restoration | `test_ota.py::test_ota_bench` |
 | HIL-IMU-MISSING | Missing-sensor behavior on unloaded I2C | `test_imu.py::test_imu_missing_sensor` |
 | HIL-UART-APP | All 22 standalone UART HIL app cases | `test_uart_comm.py` |
@@ -273,7 +272,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ### GUI calibration and orientation (H2f)
 
-- **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.i2c` (model `bno055`) on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`).
+- **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.i2c` (model `bno055`) on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`), a type since retired.
 
    ```powershell
    $env:DRIVELINK_GUI_BENCH_ENDPOINT = 'serial://COM3'

@@ -340,37 +340,6 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `noise_counts` | 0x0005 | f32 | runtime | — | 0.0 to 100.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
 | `noise_seed` | 0x0006 | u32 | runtime | — | 1 to 4294967295 | 1 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
 
-### `imu.mock`
-
-Targets — ESP32-S3, STM32H723, vdev.
-
-| Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `rate` | 0x0001 | f32 | runtime | rad/s | -100.0 to 100.0 | 0.10000000149011612 | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `startup_mode` | 0x0006 | u8 | boot | — | 0 to 12 | 12 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.valid` | 0x0040 | bool | runtime | — | — | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.has_sic` | 0x0041 | bool | runtime | — | — | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.accel_x` | 0x0042 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.accel_y` | 0x0043 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.accel_z` | 0x0044 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.accel_radius` | 0x0045 | i32 | runtime | — | 0 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.gyro_x` | 0x0046 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.gyro_y` | 0x0047 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.gyro_z` | 0x0048 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.mag_x` | 0x0049 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.mag_y` | 0x004A | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.mag_z` | 0x004B | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.mag_radius` | 0x004C | i32 | runtime | — | 0 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_0` | 0x004D | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_1` | 0x004E | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_2` | 0x004F | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_3` | 0x0050 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_4` | 0x0051 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_5` | 0x0052 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_6` | 0x0053 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_7` | 0x0054 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-| `calibration.sic_8` | 0x0055 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.mock.yaml) |  |
-
 ### `fusion.mock`
 
 Targets — ESP32-S3, STM32H723, vdev.

@@ -5,11 +5,9 @@
 sensor loop at 100 Hz. vdev runs the real type over simulated BNO055 and
 MPU6050 sensors on every `bus.i2c` unit (see the
 [virtual device](../../host/vdev/README.md#simulated-i2c-sensors)).
-`imu.mock` (`0x72`) provides the BNO055's calibration and signal contract on
-vdev and the bare board. Discover items through the ordinary
-core describe family; the generated [`imu.i2c`](types/imu.i2c.md) and
-[mock](types/imu.mock.md) tables hold their IDs. IMU diagnostic records use the
-portable category and raw code from [diag v4](diag.md).
+Discover items through the ordinary core describe family; the generated
+[`imu.i2c`](types/imu.i2c.md) table holds their IDs. IMU diagnostic records use
+the portable category and raw code from [diag v4](diag.md).
 
 ## Models
 

@@ -27,6 +27,9 @@
 system_type_id: 0x00
 loop_type_id: 0x05
 
+retired_types:
+  - {id: 0x72, name: imu.mock}
+
 msg_types:
   # -- core (F3 on) --
   - {name: core_command,           value: 0x01, direction: host_to_esp, description: "Core command (family, op)."}

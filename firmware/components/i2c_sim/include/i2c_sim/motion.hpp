@@ -11,7 +11,7 @@ namespace i2c_sim {
 class Motion {
 public:
     static constexpr float kGravity = 9.80665F; ///< m/s²
-    static constexpr float kDefaultRate = 0.1F; ///< rad/s, as imu.mock turned
+    static constexpr float kDefaultRate = 0.1F; ///< rad/s
 
     /// Sets the yaw rate from `now_us` on; the yaw stays continuous.
     void setRate(float rad_s, int64_t now_us);
