@@ -85,6 +85,8 @@ struct BusModel {
     unsigned stopf_raised = 0;
     unsigned irqs = 0;
     bool notified = false;
+    unsigned waits = 0;
+    unsigned stray_wakes = 0;        ///< waits that end notified before the bus moves
     std::string violation;
 };
 
@@ -327,6 +329,11 @@ void stm32_i2c::os::clearNotify() noexcept { bus.notified = false; }
 
 bool stm32_i2c::os::waitNotify(uint32_t) noexcept
 {
+    ++bus.waits;
+    if (bus.stray_wakes != 0U) {
+        --bus.stray_wakes;
+        return true;
+    }
     run();
     const bool got = bus.notified;
     bus.notified = false;
@@ -637,6 +644,42 @@ TEST_CASE("stm32 i2c: arbitration loss gives kErrIo and resets the unit")
     CHECK(master.unitResets() == 1);
     CHECK((units_regs[0].ISR.value & kIsrArlo) == 0U);
     CHECK(units_regs[0].CR1 == (kCr1Interrupts | kCr1Pe));
+}
+
+TEST_CASE("stm32 i2c: a timeout costs one wait")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.stall_at = 0;
+    std::array<uint8_t, 4> in{};
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
+    CHECK(bus.violation.empty());
+    CHECK(bus.waits == 1);
+    CHECK(master.unitResets() == 1);
+}
+
+TEST_CASE("stm32 i2c: a stray wake-up does not end a pending transfer")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.to_send = pattern(4, 6);
+    bus.stray_wakes = 1;
+    std::vector<uint8_t> in(4);
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
+    CHECK(bus.violation.empty());
+    CHECK(in == bus.to_send);
+    CHECK(bus.waits == 2);
+    CHECK(master.unitResets() == 0);
+
+    // Stray wake-ups cannot hold the caller: the second wait is the last.
+    bus.stray_wakes = 5;
+    bus.stall_at = 0;
+    bus.waits = 0;
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
+    CHECK(bus.waits == 2);
+    CHECK(master.unitResets() == 1);
 }
 
 TEST_CASE("stm32 i2c: interrupts for a closed unit do nothing")
