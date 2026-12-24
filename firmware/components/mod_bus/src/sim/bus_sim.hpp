@@ -5,9 +5,11 @@
 // (aux_common's LinkSlave) on a built-in ESP32-S3-like board and a simulated
 // HAL. See README.md.
 
+#include <array>
 #include <cstdint>
 
 #include "core/module_type.hpp"
+#include "drivelink/hwcaps/types.hpp"
 
 namespace mod_bus::sim {
 
@@ -18,6 +20,7 @@ extern const core::ModuleType kBusSimType;
 inline constexpr uint8_t kFirstPin = 1;
 inline constexpr uint8_t kLastPin = 18;
 inline constexpr uint8_t kUnsafePin = 18;
+inline constexpr uint8_t kWeakPin = 17; ///< its highest drive level is high, as the link pins'
 
 /// What the simulated aux at `node_id` on the first running bus.sim instance
 /// (in start order; the next one once it is destroyed) drives and reads, for
@@ -35,8 +38,14 @@ struct SimChannelState {
     bool driver_enabled = false; ///< shared driver enable of this simulated aux
     uint16_t servo_pulse_us = 0;
     int32_t encoder_count = 0;
+    /// The drive level the last open gave each output pin (a motor's PWM and
+    /// DIR, a servo's PWM), as hwcaps::DriveLevel; 0 for none.
+    std::array<uint8_t, 2> drives{};
 };
 bool simChannel(uint8_t node_id, uint8_t channel, SimChannelState &state);
+/// The drive level of the simulated aux's link pin with that function
+/// (`SpiMiso`, `I2cSda`, `I2cScl`), as hwcaps::DriveLevel; 0 for none.
+uint8_t simLinkDrive(uint8_t node_id, drivelink::hwcaps::PinFunction fn);
 /// Set the count the simulated encoder channel reads.
 bool setSimEncoder(uint8_t node_id, uint8_t channel, int32_t count);
 

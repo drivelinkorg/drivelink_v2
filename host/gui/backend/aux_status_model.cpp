@@ -3,6 +3,7 @@
 #include "layout_model.hpp"
 #include "snapshot_util.hpp"
 #include <drivelink/protocol/aux_link/session.hpp>
+#include <drivelink/protocol/gen/diag_codes.hpp>
 #include <drivelink/protocol/gen/type_link_aux.hpp>
 #include <QCoreApplication>
 #include <QStringList>
@@ -136,6 +137,14 @@ QString activeConditions(const DeviceSnapshot &s, InstanceKey key) {
         if (code!=s.codes.end()) { names<<util::str(code->name); }
     }
     return names.join(QStringLiteral(", "));
+}
+
+QString auxDriveNote(const DeviceSnapshot &s, InstanceKey key) {
+    constexpr auto code=protocol::defs::diag::codes::link_aux::kDriveNotApplied;
+    const bool active=std::ranges::any_of(s.diagnostics,[&](const auto &d) {
+        return d.source==uint8_t(code.source) && d.instance==key.second && d.code==code.code && (d.state&2);
+    });
+    return active?tr("The aux didn't take every level set here, and runs those pins at their default. Its firmware is older or refused the levels, or its chip or pin lacks one."):QString();
 }
 
 QVariantList auxChannels(const DeviceSnapshot &s, InstanceKey node) {

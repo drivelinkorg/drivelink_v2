@@ -127,32 +127,36 @@ real clock:
 (`SpiMaster::actualHz()`), not `clock_hz`. The H723 only halves its 80 MHz, so
 15 MHz asked runs at 10 MHz. `bus.spi` gets a read-only signal with it, which the
 host uses for the same choice and for the warning of D-17. Before the bus
-runs, the host has no value and says so. On `bus.sim` it is the configured
-clock.
+runs, the host has no value and says so. The driver may not know the clock
+yet: an ESP32-S3 bus learns it from its first chip select. The signal is then
+0, and `auto` gives the default level. The clock is fixed from start on, since
+`clock_hz` needs a restart and nothing reopens the SPI unit. On `bus.sim` it is
+a constant.
 
 `auto` on the ESP32-S3 writes the pin's default rather than skipping the
 write, since an earlier setting survives a pin reset (§1).
 
 ## 5. Applying a level
 
-- **At open**, each driver takes the resolved level as an argument in place of
-  its constant. SPI pins open at today's level and get their `auto` level once
-  the driver reports the real clock, before the first transfer.
-- **Live, while disarmed** (D-8). The owning module's change hook writes the
-  level of the open pin. That needs one new call per platform that changes
-  only the drive: `stm32_gpio::setSpeed()`, and `gpio_set_drive_capability()`
-  on the ESP32-S3. Both are short register writes without a wait.
-- **A reopen keeps it.** The ESP32-S3 I2C recovery reopens the bus, and the
-  drivers' own recovery uses GPIO mode; the level is applied again afterwards.
-  The recovery itself stays at `low` on STM32.
-- **Compensation cell** (D-10). The first `high` or `very_high` pin on an
-  STM32 enables it; it then stays on until reset. A live change must not wait
-  for its ready flag in a loop tick. It may also change the H723's flash pins,
-  which already run at `high` without it (`octospi/src/indirect.cpp`); P5 checks
-  the flash with it on.
-- **Shared code** goes through the existing seams: `bus_master`, the
-  `mod_motor` and `mod_servo` hardware interfaces and the reset line. The
-  modules never name a register.
+- **One call per platform** (D-27): `pin_drive::set(pin, level)` writes the level of
+  an open pin and nothing else about it. It is `OSPEEDR` on the STM32s and
+  `gpio_set_drive_capability()` on the ESP32-S3, both short register writes
+  without a wait. The drive belongs to the pin, so the hardware drivers and
+  interfaces don't know the settings.
+- **At open**, a driver sets up its pins with a constant of its own, as before.
+  The module then resolves its settings and calls `set()` on each pin: a bus
+  before its first transfer, an actuator while its output is still forced off.
+- **Live, while disarmed** (D-8). The module's change hook does the same, in the
+  loop that also runs its transfers.
+- **A reopen keeps it.** An I2C recovery reopens the bus, which writes the
+  driver's constant again on the STM32. The module applies its levels
+  afterwards. The recovery itself stays at `low` on STM32.
+- **Compensation cell** (D-10). The first level that needs it enables it, on the
+  H7 and the F4; it then stays on until reset. `set()` never waits for its
+  ready flag. It may also change the H723's flash pins, which already run at
+  `high` without it (`octospi/src/indirect.cpp`); P5 checks the flash with it on.
+- **Shared code.** Modules use `core::PinDrives`, which binds the settings of a
+  type's pins, resolves them and applies them. They never name a register.
 
 ## 6. The aux (D-6, D-7, D-11, D-12)
 
@@ -179,12 +183,12 @@ aux stores nothing across sessions.
    finds the link down instead of a refused request in a running session.
 
 - **An entry** names a link role or a channel pin, and a fixed level, never
-  `auto`. P3's plan fixes the exact bytes with the user.
+  `auto`. The bytes are in [phase-p3.md](phase-p3.md#pin_drive).
 - **UNSUPPORTED is tolerated for this request only**, in the normal session and
   in an update. The link goes on at the default levels, and a new latched
   `link.aux` warning that doesn't block ARM says so (D-23).
-- **The bootloader** accepts link roles and refuses channel pins. It has
-  about 2.4 KB of its 32 KB left. The order is HELLO, PIN_DRIVE,
+- **The bootloader** accepts link roles and refuses channel pins. P3
+  leaves about 1.0 KB of its 32 KB free (1,076 bytes in `boot_i2c`). The order is HELLO, PIN_DRIVE,
   UPDATE_STATUS, with PIN_DRIVE once per session, not on each repeated HELLO.
 - **PIN_DRIVE never ends the bootloader's reset window.** `LinkSlave` handles it
   itself, not the program handler, where any request but UPDATE_STATUS keeps
@@ -208,7 +212,7 @@ aux stores nothing across sessions.
 | A level rated below the real SPI clock | Allowed; the host warns (D-17) |
 | A level changed while armed | Refused, `LockedWhileArmed`, as today |
 | A level that breaks the aux link | `LinkDown`, which blocks ARM, until the setting changes. No automatic fallback (D-18) |
-| An aux app or bootloader without PIN_DRIVE | Default levels and the warning of D-23. An app from before P1 has another board table hash and stops at `BoardMismatch` first |
+| An aux app or bootloader without PIN_DRIVE, or one that refuses the list | Default levels and the warning of D-23 (D-29). An app from before P3 has another board table hash and stops at `BoardMismatch` first, so this is mostly an older bootloader |
 
 With `LinkDown` the main still answers the host, so the setting can always be
 changed back. No safety rule changes.
@@ -230,10 +234,15 @@ changed back. No safety rule changes.
 | Fact | Source |
 |---|---|
 | H723 output timing per level, "compensation system enabled" for 10 and 11 | DS13313 Rev 5, table 54 (HSLV off, VDD at least 2.7 V, 50 pF) |
-| F411 output timing per level; compensation cell above 50 MHz | DS10314 Rev 8, table 55 (VDD at least 2.7 V) |
+| F411 output timing per level; compensation cell above 50 MHz, noted on 10 and 11 | DS10314 Rev 8, table 55 (VDD at least 2.7 V) |
 | F411 PC13 to PC15: at most 2 MHz at 30 pF | DS10314 Rev 8, pin notes |
+| H723 PC13 to PC15: at most 2 MHz at 30 pF, one output at a time (its text names PC13 and PC15) | RM0468 Rev 3, backup domain, page 246; the datasheet gives only their 3 mA |
+| ESP32-S3 drive values 0 to 3: about 5, 10, 20 and 40 mA | ESP32-S3 TRM v1.8, IO MUX drive strength |
 | ESP32-S3 default drive: GPIO17 and 18 10 mA, GPIO19 and 20 40 mA, others 20 mA | ESP32-S3 datasheet v2.2, pin overview, note 5 |
 | ESP32-S3 at the top level: 40 mA source, 28 mA sink | ESP32-S3 datasheet v2.2, DC characteristics |
+| H723 compensation cell: EN, CS, READY and HSLV in `SYSCFG_CCCSR`. The manual doesn't name the clock it needs | RM0468 Rev 3, pages 515, 536 and 537 |
+| The cell runs on the CSI clock, enabled before EN; no wait is asked for | RM0455, section 11.3.11, for the same cell in the STM32H7A3 (read in an unofficial copy). Assumed for the H723 until P5 reads READY |
+| F411 compensation cell: `CMP_PD`, bit 0 of `SYSCFG_CMPCR` | RM0383, pages 175 and 179 |
 | GPIO17 and 18 have two register values swapped; the IDF call handles it | IDF 5.5.2, `hal/esp32s3/include/hal/gpio_ll.h` |
 
 **The lost cycles in #333.** In the 9c bench evidence, two runs with both
@@ -242,6 +251,5 @@ were changed to `medium` lost none. Both ends changed together, so which one
 mattered is unknown. A later closed-loop run at `medium` still lost 24 of
 12800. `medium` is better on that harness, not proven clean.
 
-**Not checked yet** (see [workflow.md](workflow.md#facts-to-check)): the
-5 mA level of the ESP32-S3, the clock the H723 compensation cell needs, and
-the RP2350's exact values.
+**Not checked yet** (see [workflow.md](workflow.md#facts-to-check)): the RP2350's
+exact values.

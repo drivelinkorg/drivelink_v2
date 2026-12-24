@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x53F5CF21",
+    "descriptorHash": "0x8A4B084A",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -702,6 +702,10 @@
       },
       {
         "code": 81,
+        "name": "DriveUnavailable"
+      },
+      {
+        "code": 82,
         "name": "SensorMoving"
       }
     ],
@@ -2062,7 +2066,7 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage (1 bus unwired or not a bus, 2 node_id refused by the bus - taken or out of its range, 3 NRST pin setup failed; core 0x100..0x103 retain their meaning)",
+        "arg0": "stage (1 bus unwired or not a bus, 2 node_id refused by the bus - taken or out of its range, 3 NRST pin setup or its drive failed; core 0x100..0x103 retain their meaning)",
         "arg1": "unused",
         "description": "The node failed to start. Reported in place of core.InstanceStartFailed; esp_err is the driver error, or -1. A missing or silent aux never fails start (LinkDown instead)."
       },
@@ -2356,6 +2360,23 @@
         "description": "Why the aux holds in its bootloader, each time AuxInBootloader is raised or the reason changes. At most one per second; more are counted in RecordsDropped."
       },
       {
+        "source": "link_aux",
+        "sourceId": 72,
+        "sourceIdHex": "0x48",
+        "code": 19,
+        "codeHex": "0x0013",
+        "name": "DriveNotApplied",
+        "severity": "warning",
+        "kind": "latched",
+        "clears": true,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "The aux did not take the drive settings: its firmware lacks PIN_DRIVE, it refused the list, or its chip or pin lacks a chosen level of miso, sda or scl. The pins left out run at their default levels, and the link works. Clears when the aux accepts every setting."
+      },
+      {
         "source": "bus_spi",
         "sourceId": 64,
         "sourceIdHex": "0x40",
@@ -2368,7 +2389,7 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage (1 pins, 2 SPI controller, 3 CS slot, 4 BOOT0; core 0x100..0x103 retain their meaning)",
+        "arg0": "stage (1 pins, 2 SPI controller, 3 CS slot, 4 BOOT0, 5 a pin's drive; core 0x100..0x103 retain their meaning)",
         "arg1": "CS slot for stage 3, otherwise unused",
         "description": "The SPI master failed to start. esp_err gives the driver error."
       },
@@ -2453,7 +2474,7 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning)",
+        "arg0": "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address, 6 a pin's drive; core 0x100..0x103 retain their meaning)",
         "arg1": "port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused",
         "description": "The I2C master failed to start. esp_err gives the driver error."
       },
@@ -3930,6 +3951,44 @@
             "description": "PWM output pin (speed)."
           },
           {
+            "id": 7,
+            "idHex": "0x0007",
+            "name": "pwm_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 2,
             "idHex": "0x0002",
             "name": "dir_pin",
@@ -3946,6 +4005,44 @@
             "ref": null,
             "values": [],
             "description": "Direction output pin; high for negative duty (before invert)."
+          },
+          {
+            "id": 8,
+            "idHex": "0x0008",
+            "name": "dir_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 3,
@@ -4292,6 +4389,44 @@
             "ref": null,
             "values": [],
             "description": "Servo PWM output pin."
+          },
+          {
+            "id": 16,
+            "idHex": "0x0010",
+            "name": "pwm_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 2,
@@ -4687,6 +4822,44 @@
             "description": "The aux's PWM output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO."
           },
           {
+            "id": 8,
+            "idHex": "0x0008",
+            "name": "pwm_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 2,
             "idHex": "0x0002",
             "name": "dir_pin",
@@ -4702,6 +4875,44 @@
             "ref": null,
             "values": [],
             "description": "The aux's direction pin; high for negative duty (before invert). 255 is unset."
+          },
+          {
+            "id": 9,
+            "idHex": "0x0009",
+            "name": "dir_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 3,
@@ -5081,6 +5292,44 @@
             "ref": null,
             "values": [],
             "description": "The aux's servo output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO."
+          },
+          {
+            "id": 17,
+            "idHex": "0x0011",
+            "name": "pwm_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 2,
@@ -5513,6 +5762,44 @@
             "description": ""
           },
           {
+            "id": 13,
+            "idHex": "0x000D",
+            "name": "pwm_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 3,
             "idHex": "0x0003",
             "name": "dir_pin",
@@ -5528,6 +5815,44 @@
             "ref": null,
             "values": [],
             "description": ""
+          },
+          {
+            "id": 14,
+            "idHex": "0x000E",
+            "name": "dir_pin.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 4,
@@ -7848,6 +8173,44 @@
             "description": ""
           },
           {
+            "id": 12,
+            "idHex": "0x000C",
+            "name": "sclk.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 2,
             "idHex": "0x0002",
             "name": "mosi",
@@ -7864,6 +8227,44 @@
             "ref": null,
             "values": [],
             "description": ""
+          },
+          {
+            "id": 13,
+            "idHex": "0x000D",
+            "name": "mosi.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 3,
@@ -7902,6 +8303,44 @@
             "description": ""
           },
           {
+            "id": 14,
+            "idHex": "0x000E",
+            "name": "cs0.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 5,
             "idHex": "0x0005",
             "name": "cs1",
@@ -7918,6 +8357,44 @@
             "ref": null,
             "values": [],
             "description": ""
+          },
+          {
+            "id": 15,
+            "idHex": "0x000F",
+            "name": "cs1.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 6,
@@ -7938,6 +8415,44 @@
             "description": ""
           },
           {
+            "id": 16,
+            "idHex": "0x0010",
+            "name": "cs2.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 7,
             "idHex": "0x0007",
             "name": "cs3",
@@ -7956,6 +8471,44 @@
             "description": ""
           },
           {
+            "id": 17,
+            "idHex": "0x0011",
+            "name": "cs3.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 8,
             "idHex": "0x0008",
             "name": "boot0",
@@ -7972,6 +8525,44 @@
             "ref": null,
             "values": [],
             "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional."
+          },
+          {
+            "id": 18,
+            "idHex": "0x0012",
+            "name": "boot0.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 9,
@@ -8026,7 +8617,22 @@
             "description": "The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it."
           }
         ],
-        "signals": [],
+        "signals": [
+          {
+            "id": 256,
+            "idHex": "0x0100",
+            "name": "actual_clock_hz",
+            "type": "u32",
+            "typeDisplay": "u32",
+            "unit": "Hz",
+            "range": "",
+            "default": "",
+            "flags": [],
+            "ref": null,
+            "values": [],
+            "description": "The clock the SPI driver runs at, which can be below clock_hz. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired."
+          }
+        ],
         "inputs": [],
         "actions": [],
         "retired": []
@@ -8078,6 +8684,44 @@
             "description": ""
           },
           {
+            "id": 7,
+            "idHex": "0x0007",
+            "name": "sda.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 3,
             "idHex": "0x0003",
             "name": "scl",
@@ -8096,6 +8740,44 @@
             "description": ""
           },
           {
+            "id": 8,
+            "idHex": "0x0008",
+            "name": "scl.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 4,
             "idHex": "0x0004",
             "name": "boot0",
@@ -8112,6 +8794,44 @@
             "ref": null,
             "values": [],
             "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional."
+          },
+          {
+            "id": 9,
+            "idHex": "0x0009",
+            "name": "boot0.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
           },
           {
             "id": 5,
@@ -8321,6 +9041,44 @@
             "description": "The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional."
           },
           {
+            "id": 5,
+            "idHex": "0x0005",
+            "name": "nrst.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the pin. auto: from its function and SPI clock."
+          },
+          {
             "id": 4,
             "idHex": "0x0004",
             "name": "timeout_ms",
@@ -8336,6 +9094,120 @@
             "ref": null,
             "values": [],
             "description": "The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed."
+          },
+          {
+            "id": 6,
+            "idHex": "0x0006",
+            "name": "miso.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport."
+          },
+          {
+            "id": 7,
+            "idHex": "0x0007",
+            "name": "sda.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport."
+          },
+          {
+            "id": 8,
+            "idHex": "0x0008",
+            "name": "scl.drive",
+            "type": "enum",
+            "typeDisplay": "enum (auto=0, low=1, medium=2, high=3, very_high=4)",
+            "unit": "",
+            "range": "",
+            "default": "auto",
+            "flags": [
+              "persist",
+              "locked_while_armed"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "auto",
+                "value": 0
+              },
+              {
+                "name": "low",
+                "value": 1
+              },
+              {
+                "name": "medium",
+                "value": 2
+              },
+              {
+                "name": "high",
+                "value": 3
+              },
+              {
+                "name": "very_high",
+                "value": 4
+              }
+            ],
+            "description": "Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport."
           }
         ],
         "signals": [
@@ -10217,6 +11089,53 @@
         }
       },
       {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 7,
+        "typeId": 33,
+        "moduleType": "actuator.pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.pwm_dir.yaml"
+        }
+      },
+      {
         "name": "dir_pin",
         "type": "u8",
         "unit": "",
@@ -10238,6 +11157,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.pwm_dir.yaml"
+        }
+      },
+      {
+        "name": "dir_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 8,
+        "typeId": 33,
+        "moduleType": "actuator.pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.pwm_dir.yaml"
@@ -10606,6 +11572,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.servo_pwm.yaml"
+        }
+      },
+      {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 16,
+        "typeId": 35,
+        "moduleType": "actuator.servo_pwm",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.servo_pwm.yaml"
@@ -11026,6 +12040,54 @@
         }
       },
       {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 8,
+        "typeId": 36,
+        "moduleType": "actuator.aux_pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.aux_pwm_dir.yaml"
+        }
+      },
+      {
         "name": "dir_pin",
         "type": "u8",
         "unit": "",
@@ -11047,6 +12109,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.aux_pwm_dir.yaml"
+        }
+      },
+      {
+        "name": "dir_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 9,
+        "typeId": 36,
+        "moduleType": "actuator.aux_pwm_dir",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.aux_pwm_dir.yaml"
@@ -11481,6 +12591,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/actuator.aux_servo_pwm.yaml"
+        }
+      },
+      {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 17,
+        "typeId": 38,
+        "moduleType": "actuator.aux_servo_pwm",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/actuator.aux_servo_pwm.yaml"
@@ -11957,6 +13115,54 @@
         }
       },
       {
+        "name": "pwm_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 13,
+        "typeId": 39,
+        "moduleType": "controller.aux_cascade_pid",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/controller.aux_cascade_pid.yaml"
+        }
+      },
+      {
         "name": "dir_pin",
         "type": "u8",
         "unit": "",
@@ -11978,6 +13184,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/controller.aux_cascade_pid.yaml"
+        }
+      },
+      {
+        "name": "dir_pin.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 14,
+        "typeId": 39,
+        "moduleType": "controller.aux_cascade_pid",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/controller.aux_cascade_pid.yaml"
@@ -14218,6 +15472,53 @@
         }
       },
       {
+        "name": "sclk.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 12,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "mosi",
         "type": "u8",
         "unit": "",
@@ -14239,6 +15540,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
+        "name": "mosi.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 13,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.spi.yaml"
@@ -14299,6 +15647,53 @@
         }
       },
       {
+        "name": "cs0.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 14,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "cs1",
         "type": "u8",
         "unit": "",
@@ -14320,6 +15715,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
+        "name": "cs1.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 15,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.spi.yaml"
@@ -14353,6 +15795,53 @@
         }
       },
       {
+        "name": "cs2.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 16,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "cs3",
         "type": "u8",
         "unit": "",
@@ -14380,6 +15869,53 @@
         }
       },
       {
+        "name": "cs3.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 17,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
         "name": "boot0",
         "type": "u8",
         "unit": "",
@@ -14401,6 +15937,53 @@
           "stm32h723"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.spi.yaml"
+        }
+      },
+      {
+        "name": "boot0.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 18,
+        "typeId": 64,
+        "moduleType": "bus.spi",
+        "targets": [
+          "esp32s3",
+          "stm32h723"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.spi.yaml"
@@ -14542,6 +16125,54 @@
         }
       },
       {
+        "name": "sda.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 7,
+        "typeId": 65,
+        "moduleType": "bus.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.i2c.yaml"
+        }
+      },
+      {
         "name": "scl",
         "type": "u8",
         "unit": "",
@@ -14570,6 +16201,54 @@
         }
       },
       {
+        "name": "scl.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 8,
+        "typeId": 65,
+        "moduleType": "bus.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.i2c.yaml"
+        }
+      },
+      {
         "name": "boot0",
         "type": "u8",
         "unit": "",
@@ -14592,6 +16271,54 @@
           "vdev"
         ],
         "layer": "boot",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/bus.i2c.yaml"
+        }
+      },
+      {
+        "name": "boot0.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 9,
+        "typeId": 65,
+        "moduleType": "bus.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
         "storage": "layout",
         "source": {
           "path": "protocol/defs/bus.i2c.yaml"
@@ -14816,6 +16543,54 @@
         }
       },
       {
+        "name": "nrst.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the pin. auto: from its function and SPI clock.",
+        "itemId": 5,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
         "name": "timeout_ms",
         "type": "u16",
         "unit": "ms",
@@ -14829,6 +16604,150 @@
         ],
         "description": "The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed.",
         "itemId": 4,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "miso.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        "itemId": 6,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "sda.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        "itemId": 7,
+        "typeId": 72,
+        "moduleType": "link.aux",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/link.aux.yaml"
+        }
+      },
+      {
+        "name": "scl.drive",
+        "type": "enum",
+        "unit": "",
+        "min": null,
+        "max": null,
+        "default": "auto",
+        "values": [
+          {
+            "name": "auto",
+            "value": 0
+          },
+          {
+            "name": "low",
+            "value": 1
+          },
+          {
+            "name": "medium",
+            "value": 2
+          },
+          {
+            "name": "high",
+            "value": 3
+          },
+          {
+            "name": "very_high",
+            "value": 4
+          }
+        ],
+        "flags": [
+          "persist",
+          "locked_while_armed"
+        ],
+        "description": "Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport.",
+        "itemId": 8,
         "typeId": 72,
         "moduleType": "link.aux",
         "targets": [
@@ -20043,7 +21962,7 @@
           "id": "imu_i2c/D-61",
           "date": "2026-12-24",
           "area": "Bias action",
-          "text": "`calibrate_gyro_bias` (action 774) averages 160 samples at 200 Hz, 0.8 s, which fits the host's 1.5 s request timeout. A sensor that moves is refused with the new Detail `SensorMoving` = 81, sent as `Busy/SensorMoving`. A steady turn slower than the largest plausible bias can't be told from bias; `imu.md` says so. A wire change, approved by the user; no version bump, as for D-33. Chosen over reusing `WrongState` and over a window argument (it needs a longer host timeout for one action). Completes D-13.",
+          "text": "`calibrate_gyro_bias` (action 774) averages 160 samples at 200 Hz, 0.8 s, which fits the host's 1.5 s request timeout. A sensor that moves is refused with the new Detail `SensorMoving` = 82 (81 went to pin_drive's `DriveUnavailable` first), sent as `Busy/SensorMoving`. A steady turn slower than the largest plausible bias can't be told from bias; `imu.md` says so. A wire change, approved by the user; no version bump, as for D-33. Chosen over reusing `WrongState` and over a window argument (it needs a longer host timeout for one action). Completes D-13.",
           "status": "active",
           "superseded_by": [],
           "cited_by": [
@@ -22259,7 +24178,18 @@
           "text": "Named levels `auto`, `low`, `medium`, `high`, `very_high`. A table per MCU in `hwcaps` maps them to registers and rated MHz, so a new controller only adds a table.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "hwcaps/README.md",
+            "hwcaps/defs/mcus/esp32s3.yaml",
+            "hwcaps/defs/mcus/stm32f411ceux.yaml",
+            "hwcaps/defs/mcus/stm32h723vgtx.yaml",
+            "hwcaps/include/drivelink/hwcaps/types.hpp",
+            "protocol/test/test_pin_needs.cpp",
+            "tools/genlib/README.md",
+            "tools/genlib/drive_levels.py",
+            "tools/hwcaps/README.md",
+            "tools/hwcaps/tests/test_gen.py"
+          ]
         },
         {
           "id": "pin_drive/D-2",
@@ -22277,7 +24207,11 @@
           "text": "Every pin has its own setting.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/definitions.md",
+            "protocol/include/drivelink/protocol/defs.hpp",
+            "tools/gen/tests/test_drive.py"
+          ]
         },
         {
           "id": "pin_drive/D-4",
@@ -22286,7 +24220,9 @@
           "text": "The setting is generated beside its pin (`sclk.drive`) from one YAML key on the pin item, as `source` items expand.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/gen/tests/test_drive.py"
+          ]
         },
         {
           "id": "pin_drive/D-5",
@@ -22304,7 +24240,10 @@
           "text": "A separate aux link message after HELLO and before CONFIGURE carries the levels of the link pins and of all aux channel pins. Each session starts at a safe default level and the aux stores nothing. CONFIGURE doesn't change. A wire change, approved by the user.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/aux-link.md",
+            "protocol/include/drivelink/protocol/aux_link/session.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-7",
@@ -22313,7 +24252,9 @@
           "text": "The aux's link pins are named by role, so the message serves SPI, I2C and a later UART link. `link.aux` has one setting per role: MISO, SDA and SCL now, TX later.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "aux_controller/common/include/drivelink/aux_common/hal.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-8",
@@ -22331,7 +24272,11 @@
           "text": "`auto` is the default and keeps today's level. It rises only on SPI pins, when the clock exceeds half the level's rated MHz at 50 pF. The ESP32-S3 has no ratings and stays at its default.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "hwcaps/README.md",
+            "hwcaps/include/drivelink/hwcaps/drive.hpp",
+            "hwcaps/test/test_drive.cpp"
+          ]
         },
         {
           "id": "pin_drive/D-10",
@@ -22340,7 +24285,9 @@
           "text": "The STM32 I/O compensation cell is enabled only when a pin first uses `high` or `very_high`.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/platforms/stm32/gpio/include/stm32_gpio/compensation.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-11",
@@ -22373,9 +24320,14 @@
           "id": "pin_drive/D-14",
           "date": "2026-12-23",
           "area": "Base",
-          "text": "The work starts from `aux_controller-phase-11` (#355, still open), an exception to \"Never stack on an open branch\", as aux_controller/D-44 was. The PRs move to `main` once #355 merges.",
-          "status": "active",
-          "superseded_by": [],
+          "text": "The work starts from `aux_controller-phase-11` (#355, still open), an exception to \"Never stack on an open branch\", as aux_controller/D-44 was. The PRs move to `main` once #355 merges. Superseded by D-24.",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "pin_drive/D-24",
+              "partial": false
+            }
+          ],
           "cited_by": []
         },
         {
@@ -22394,7 +24346,16 @@
           "text": "A level the chip or pin lacks is refused with its own wire Detail, never rounded to another level.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/core.md",
+            "firmware/components/core/README.md",
+            "firmware/components/core/include/core/layout_validation.hpp",
+            "firmware/components/core/include/core/pin_drive.hpp",
+            "firmware/test/native/tests/test_pin_drive.cpp",
+            "hwcaps/README.md",
+            "hwcaps/include/drivelink/hwcaps/drive.hpp",
+            "protocol/defs/registry.yaml"
+          ]
         },
         {
           "id": "pin_drive/D-17",
@@ -22403,7 +24364,9 @@
           "text": "A level rated below the SPI clock is allowed, with a warning on the host: a rating assumes a load the firmware can't know.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "host/libdrivelink/include/drivelink/planning.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-18",
@@ -22439,7 +24402,12 @@
           "text": "`auto` and the rating warning use the real SPI clock that the driver reports, not `clock_hz`, which the H723 rounds down (15 MHz asked runs at 10 MHz). `bus.spi` gets a read-only signal with it so the host makes the same choice. A wire addition, approved by the user. Chosen over a host copy of each chip's divider rule and over the requested clock.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_bus/README.md",
+            "firmware/components/mod_bus/include/mod_bus/bus.hpp",
+            "hwcaps/README.md",
+            "hwcaps/include/drivelink/hwcaps/drive.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-22",
@@ -22448,13 +24416,150 @@
           "text": "A changed aux level restarts the aux session, as a changed closed-loop rate does, and goes out by the normal startup path. Chosen over sending it in the running session, where an ARM right after the change could end in a refusal, a lost link and a latched Fault.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "aux_controller/common/src/link_slave.cpp"
+          ]
         },
         {
           "id": "pin_drive/D-23",
           "date": "2026-12-23",
           "area": "Diagnostics",
           "text": "A new latched `link.aux` warning that doesn't block ARM says the drive settings aren't applied, for D-11. A wire addition, approved by the user. Chosen over showing it only in `last_refusal`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-24",
+          "date": "2026-12-23",
+          "area": "Base",
+          "text": "The phases merge into an integration branch `pin_drive`, cut from `aux_controller-phase-11` after a sync with `main`. The user merges it into `aux_controller-phase-11` after P4. Supersedes D-14. Its target after P4 is superseded by D-35.",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "pin_drive/D-35",
+              "partial": true
+            }
+          ],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-25",
+          "date": "2026-12-23",
+          "area": "Process",
+          "text": "One session orchestrates P1 to P4: it takes the phases' decisions inside this design, the PIN_DRIVE bytes included, and merges their PRs into `pin_drive`. A wire change the plan doesn't list and any safety-rule change still go to the user.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-26",
+          "date": "2026-12-23",
+          "area": "Process",
+          "text": "A phase runs one full `validate.py affected` before its PR is first pushed for review. After the review's fixes it runs only the checks closest to them, and CI covers the rest before the merge. The user's decision, to save time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-27",
+          "date": "2026-12-23",
+          "area": "Applying",
+          "text": "One call per platform, `pin_drive::set(pin, level)`, writes a level at open, on a live change and after an I2C reopen. The drive belongs to the pin, whatever peripheral uses it. Chosen over an argument to each driver's open plus a live call on each hardware interface, as design §5 first had it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/pin_drive/include/pin_drive/pin_drive.hpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-28",
+          "date": "2026-12-23",
+          "area": "Aux link",
+          "text": "An aux board's table names its link pins by function (`link_pins`), and they are part of its hash, as all board data is. Chosen over keeping them out of the hash, which would only help an unreleased build. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/hwcaps/tests/test_gen.py"
+          ]
+        },
+        {
+          "id": "pin_drive/D-29",
+          "date": "2026-12-23",
+          "area": "Failure",
+          "text": "An aux that answers PIN_DRIVE with UNSUPPORTED, a refused entry or REJECTED (malformed) runs at the default levels, with the warning of D-23. REJECTED (wrong state) can be transient: a session holds and starts again, as for any refused request, and an update asks again with a bound. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-link.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-30",
+          "date": "2026-12-23",
+          "area": "Live change",
+          "text": "A drive setting that reaches the loop just after an ARM is stored and takes effect with a new session after the disarm, so an armed link is never disturbed. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-link.md",
+            "firmware/components/mod_aux_link/README.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-31",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "The host describes a pin's drive for the pin its row shows, staged or running, and at the running clock, and offers only levels that both pins have, as the firmware accepts them. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-32",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "On a bus that takes either transport (`bus.sim`), the GUI shows the link roles of the chosen aux board's transport, or every role without a board. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/drive_model.cpp",
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-33",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "The GUI keeps the last real clock of a bus until the next boot, a disconnect, or the bus leaving the layout, since the clock is fixed once the bus runs. A clock of 0, or none yet, gives no rating warning. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/drive_model.hpp",
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-34",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "When the device doesn't match the planning catalogue, the drive settings stay plain rows of their own, because the catalogue's ids can't be trusted then. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/drive_model.hpp",
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-35",
+          "date": "2026-12-24",
+          "area": "Base",
+          "text": "#355 merged into `main` before `pin_drive` was ready, so `pin_drive` goes into `main` (#385, merged by the user), after a merge of `main` into it. P5 then works from `main`. Supersedes the target in D-24.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -23364,8 +25469,10 @@
           "depends": [],
           "difficulty": "2",
           "importance": "7",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/362"
+          ]
         },
         {
           "id": "P1",
@@ -23375,8 +25482,10 @@
           ],
           "difficulty": "4",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/380"
+          ]
         },
         {
           "id": "P2",
@@ -23386,8 +25495,10 @@
           ],
           "difficulty": "6",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/381"
+          ]
         },
         {
           "id": "P3",
@@ -23397,8 +25508,10 @@
           ],
           "difficulty": "7",
           "importance": "9",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/382"
+          ]
         },
         {
           "id": "P4",
@@ -23406,10 +25519,12 @@
           "depends": [
             "P3"
           ],
-          "difficulty": "4",
+          "difficulty": "5",
           "importance": "5",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/383"
+          ]
         },
         {
           "id": "P5",

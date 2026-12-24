@@ -8,6 +8,7 @@ loading, validation and emitters.
 | Module | Holds |
 |---|---|
 | `driver.py` | `sync(outputs, out_dir, owned, check, command)`: the write-or-check loop. `arg_parser(doc, defs, out)`: the `--check` option and the hidden `--defs` and `--out` both take (hwcaps adds `--vendor`). `normalize()` (CRLF to LF) and `read_text()` (normalized text, or `''` for a missing file) |
+| `drive_levels.py` | `DRIVE_LEVELS`: the output drive levels (pin_drive/D-1), a level's number being its place in the tuple. The protocol generator makes the `<pin>.drive` params from it, the hwcaps one checks the MCU tables with it. `drivelink::hwcaps::DriveLevel` mirrors it, checked by `protocol/test/test_pin_needs.cpp` |
 | `unique_yaml.py` | `UniqueKeyLoader`, a PyYAML `SafeLoader` that refuses a mapping holding the same key twice |
 
 ## `driver.sync`
@@ -45,7 +46,7 @@ still refused. Each generator wraps the error in its own `SpecError`.
 
 The generators run as scripts from any folder, and `tools/gen` has no
 package. Each generator's `model.py` appends `tools/` to `sys.path` and
-imports `genlib.unique_yaml`; its `gen.py` imports `model` first and then
+imports `genlib.unique_yaml` and `genlib.drive_levels`; its `gen.py` imports `model` first and then
 `genlib.driver`. `model.py` does it because other code loads it on its own
 (`tools/guide.py`, and the hwcaps model, which loads the protocol model).
 Appending keeps the generator's own folder first, and no module here shares

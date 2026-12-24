@@ -122,7 +122,7 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
     }
     m_host = host;
     m_clock_hz = hz;
-    m_actual_hz = hz;
+    m_actual_hz = 0; // known once a device is added
     const esp_err_t isr_err = acquireIsrService();
     m_have_isr_service = isr_err == ESP_OK;
     return isr_err;

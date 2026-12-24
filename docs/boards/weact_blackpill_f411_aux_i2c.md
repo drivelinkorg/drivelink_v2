@@ -8,11 +8,11 @@ Source: [`hwcaps/defs/boards/weact_blackpill_f411_aux_i2c.yaml`](../../hwcaps/de
 |---|---|
 | Board id | `weact_blackpill_f411_aux_i2c` (6) |
 | MCU | STM32F411CEU6 (`stm32f411ceux`) |
-| Host link | I2C slave, on PB3, PB10 |
+| Host link | I2C slave, on PB3 (SDA), PB10 (SCL) |
 | LED | none |
 | External flash | none |
 | Module pins | 16 of 36 |
-| Table hash | `0xD4FD03C7` |
+| Table hash | `0xE4CEA705` |
 
 ## Reserved peripheral units
 

@@ -42,6 +42,7 @@
 #include "stm32_cm/vector_jump.hpp"
 #include "stm32_device.h"
 #include "stm32_flash/f4_flash.hpp"
+#include "stm32_gpio/compensation.hpp"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_iwdg/iwdg.hpp"
 #if !defined(DRIVELINK_F411_LINK_IMAGE)
@@ -122,6 +123,7 @@ ac::TimeUs linkNow() { return drivelink::aux_runtime::linkTime(nowUs()); }
 
 /// The bootloader's Hal: every channel refused (LinkSlave refuses CONFIGURE
 /// and START itself), the driver enable kept low, the straps as read at boot.
+/// Only the link pins' drive is real.
 class BootHal final : public ac::Hal {
 public:
     explicit BootHal(uint8_t straps) : m_straps(straps) {}
@@ -136,6 +138,14 @@ public:
     void servoWrite(uint8_t, uint16_t) override {}
     void servoClose(uint8_t) override {}
     void setDriverEnable(bool) override {}
+    void setPinDrive(uint8_t pin, const hw::DriveLevelDesc &level) override
+    {
+        // LinkSlave passes the board's own link pins and an entry of its MCU's table.
+        if (level.compensation) {
+            stm32_gpio::enableCompensation();
+        }
+        stm32_gpio::setSpeed(stm32_gpio::fromCode(pin), static_cast<stm32_gpio::Speed>(level.register_value));
+    }
     uint8_t readStraps() override { return m_straps; }
 
 private:

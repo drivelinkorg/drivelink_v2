@@ -34,6 +34,8 @@ public:
     core_os::Err open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t miso, size_t slots, uint32_t hz);
     core_os::Err add(size_t index, uint8_t pin, uint8_t mode);
     unsigned close(); // count driver errors during teardown
+    /// The clock the unit runs at, 0 while the driver doesn't know it. The S3 knows it from
+    /// the first `add()` on, the STM32 from `open()`.
     uint32_t actualHz() const { return m_actual_hz; }
     uint32_t dmaErrors() const; // current or last open; zero where unavailable
 

@@ -13,7 +13,9 @@
 /// The course of an update:
 ///   1. HELLO. Another MCU or board ends the job before anything changes. An
 ///      app gets ENTER_BOOTLOADER and resets into its bootloader.
-///   2. UPDATE_STATUS (the hold reason, and whether this job's update still
+///   2. PIN_DRIVE, once per session: the engine fills in the link pins' levels,
+///      and goes on without them when the aux doesn't take it.
+///      UPDATE_STATUS (the hold reason, and whether this job's update still
 ///      stands), then UPDATE_BEGIN, which resumes the same image.
 ///   3. UPDATE_WRITE from the job's ring, up to 1020 bytes each.
 ///   4. Once the host asked to finish and every byte is acknowledged:
@@ -69,8 +71,8 @@ public:
     /// arrive never restarted.
     static constexpr unsigned kMaxBoots = 3;
 
-    /// The next request; id 0 for none now. `body` stays valid until the
-    /// request is answered.
+    /// The next request; id 0 for none now. PIN_DRIVE comes without its body,
+    /// which the engine makes. Another `body` stays valid until the request is answered.
     struct Request {
         uint8_t id = 0;
         std::span<const uint8_t> body;
@@ -82,6 +84,8 @@ public:
     /// restarts: any program's HELLO ends it.
     void startRecovered(core::AuxUpdateJob &job, int64_t now_us);
     bool active() const { return m_job != nullptr; }
+    /// The board the job is for, which the aux's HELLO matched (while active).
+    uint16_t boardId() const { return m_job->begin().target.board_id; }
     /// NRST is held low.
     bool holdingReset() const { return m_pulse == Pulse::Held; }
 
@@ -104,6 +108,7 @@ private:
         Hello,      ///< who answers
         Enter,      ///< ENTER_BOOTLOADER
         AwaitReset, ///< the aux restarts: wait for its new session
+        Drives,     ///< PIN_DRIVE
         Survey,     ///< UPDATE_STATUS: does this job's update stand
         Begin,      ///< UPDATE_BEGIN
         Work,       ///< UPDATE_STATUS until erased, or after a refused write
@@ -142,8 +147,10 @@ private:
     Pulse m_pulse = Pulse::None;
     unsigned m_pulses = 0;
     unsigned m_tries = 0;
+    unsigned m_drive_tries = 0; ///< PIN_DRIVEs since the last UPDATE_STATUS answer
     unsigned m_boots = 0;    ///< BOOT_APPs accepted
     uint32_t m_refusal = 0;  ///< a refused UPDATE_BEGIN's error detail
+    bool m_drives_done = false; ///< PIN_DRIVE is answered in this session
     bool m_entered = false;  ///< ENTER_BOOTLOADER went out: the app may have left
     bool m_begun = false;    ///< UPDATE_BEGIN went out: the old image may be gone
     bool m_acked = false;    ///< the aux answered it: its report is about this job

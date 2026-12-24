@@ -122,6 +122,51 @@ TestCase {
         compare(sent.signalArguments[0][0], 2)
     }
 
+    // A pin's drive setting in its row: its own box, one note for both.
+    function test_drive_beside_a_pin() {
+        const drive = { key: "d", name: "sclk.drive", valueText: "low", valueBits: 1, enums: [{ value: 0, name: "auto" }, { value: 1, name: "low" }] }
+        const row = createTemporaryObject(rowComponent, testCase,
+            { width: 1190, name: "sclk", editor: "gpio", valueText: "5", rebootRequired: true, drive: drive, infoNote: "about the level",
+              driveChoices: [{ value: 0, name: "auto · medium" }, { value: 1, name: "low · 12 MHz" }] })
+        const box = findChild(row, "paramDrive"), change = values => row.drive = Object.assign({}, drive, values)
+        const sent = spy(row, "commitDrive"), pinSent = spy(row, "commitValue")
+        verify(box.visible && box.enabled)
+        compare(box.displayText, "low"); compare(box.currentIndex, 1)
+        box.activated(0)
+        compare(sent.count, 1); compare(sent.signalArguments[0][0], 0); compare(pinSent.count, 0)
+        compare(box.currentIndex, 1, "the device value stays shown until read back")
+        compare(note(row), "about the level")
+        change({ editState: "applied" }); compare(note(row), "Applied · about the level")
+        change({ unsaved: true }); compare(note(row), "Changed since the last save · about the level")
+        // The warning stays through all but a refusal and a value on its way.
+        row.warningNote = "rated too low"
+        for (const state of [{ unsaved: true }, { editState: "applied" }, { locked: true }]) {
+            change(state); compare(note(row), "rated too low")
+            verify(findChild(row, "paramWarningIcon").visible)
+        }
+        verify(!box.enabled, "locked while armed"); verify(field(row).parent.enabled)
+        change({ editState: "sending" }); compare(note(row), "Sending…")
+        change({ editState: "rejected", editNote: "refused" }); compare(note(row), "refused")
+        verify(!findChild(row, "paramWarningIcon").visible)
+        const cleared = spy(row, "clearDriveEdit"), pinCleared = spy(row, "clearEdit")
+        row.cancel(); compare(cleared.count, 1); compare(pinCleared.count, 0)
+        change({}); row.cancel(); compare(cleared.count, 1)
+        // The list is wider than its box: no rating is cut.
+        row.width = 800
+        row.driveChoices = [{ value: 0, name: "auto · very_high" }, { value: 1, name: "very_high · 100 MHz" }]
+        box.popup.open()
+        const list = box.popup.contentItem
+        tryCompare(list, "count", 2)
+        for (let i = 0; i < 2; ++i) { list.forceLayout(); verify(!list.itemAtIndex(i).contentItem.truncated) }
+        box.popup.close(); row.width = 1190
+        row.driveBlockedReason = "Needs the control lease"; verify(!box.enabled)
+        // Beside the boxes while it fits, else under them.
+        compare(row.implicitHeight, Theme.sizeControl)
+        row.width = 700; verify(row.implicitHeight > Theme.sizeControl)
+        const plain = createTemporaryObject(rowComponent, testCase, { width: 700 })
+        verify(!findChild(plain, "paramDrive").visible); compare(plain.implicitHeight, Theme.sizeControl)
+    }
+
     function test_pending_locked_and_blocked() {
         const row = createTemporaryObject(rowComponent, testCase,
             { isPending: true, pendingText: "14", valueText: "10", rebootRequired: true })

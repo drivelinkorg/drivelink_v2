@@ -18,6 +18,7 @@ else:
     import stm32_xml
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the protocol generator)
+from genlib.drive_levels import AUTO, FIXED_LEVELS  # noqa: E402
 from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
 
 SNAKE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -43,6 +44,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROTOCOL_DEFS = ROOT / "protocol" / "defs"
 # Links of a main controller: its board carries the factory layout (multi_controller/D-89).
 MAIN_TRANSPORTS = ("uart", "usb_cdc")
+# The roles of an aux's own link pins, and the function each serves.
+SLAVE_LINK_PINS = {
+    "spi_slave": {"nss": "spi_nss", "sclk": "spi_sclk", "mosi": "spi_mosi", "miso": "spi_miso"},
+    "i2c_slave": {"sda": "i2c_sda", "scl": "i2c_scl"},
+}
 INSTANCE_LABEL_RE = re.compile(r"^[A-Za-z0-9_ ()./+-]{1,16}$")  # core::kLabelBytes is 16
 NO_LOOP = 0xFF  # hwcaps::kNoLoop, core::kNoLoop
 LOOP_TYPE = "loop"
@@ -213,12 +219,77 @@ def _load_manual_pins(where: str, raw_ranges: Any) -> list[dict[str, Any]]:
     return [{"code": c, "name": f"GPIO{c}", "flags": 0, "alt_funcs": []} for c in sorted(codes)]
 
 
+def _load_drive(where: str, raw: Any, pins: list[dict[str, Any]]) -> dict[str, Any]:
+    """The MCU's `drive` table: its fixed levels, the default ones and the pins that differ.
+
+    `levels` may leave a level out, which the chip then lacks. Ratings and currents are on every
+    level or on none, and rise with the level, so `auto` can pick a level from a clock."""
+    where = f"{where}: drive"
+    if not isinstance(raw, dict) or not {"default", "levels"} <= set(raw) or set(raw) - {"default", "open_drain", "levels", "pins"}:
+        fail(where, "must have 'default' and 'levels', and may have 'open_drain' and 'pins'")
+    raw_levels = raw["levels"]
+    if not isinstance(raw_levels, dict) or not raw_levels or set(raw_levels) - set(FIXED_LEVELS):
+        fail(where, f"'levels' must be a non-empty mapping with keys from {', '.join(FIXED_LEVELS)}")
+    levels: list[dict[str, Any]] = []
+    for name in (n for n in FIXED_LEVELS if n in raw_levels):
+        lw = f"{where}.levels.{name}"
+        entry = raw_levels[name]
+        numbers = ("register", "rated_mhz", "load_pf", "current_ma")
+        if not isinstance(entry, dict) or "register" not in entry or set(entry) - {*numbers, "compensation"}:
+            fail(lw, "must have 'register', and may have 'rated_mhz', 'load_pf', 'current_ma' and 'compensation'")
+        for key in numbers:
+            low = 0 if key == "register" else 1
+            if key in entry and (not is_int(entry[key]) or not low <= entry[key] <= 255):
+                fail(lw, f"'{key}' must be {low}..255")
+        if ("rated_mhz" in entry) != ("load_pf" in entry):
+            fail(lw, "'rated_mhz' and 'load_pf' go together: a rating holds for its load")
+        if not isinstance(entry.get("compensation", False), bool):
+            fail(lw, "'compensation' must be true/false")
+        levels.append({"name": name, "compensation": entry.get("compensation", False),
+                       **{key: entry.get(key, 0) for key in numbers}})
+    if len({lv["register"] for lv in levels}) != len(levels):
+        fail(where, "two levels have the same 'register' value")
+    for key in ("rated_mhz", "current_ma"):
+        values = [lv[key] for lv in levels]
+        if any(values) and (not all(values) or any(a >= b for a, b in zip(values, values[1:]))):
+            fail(where, f"'{key}' must be on every level or on none, and rise with the level")
+
+    names = [lv["name"] for lv in levels]
+
+    def level(lw: str, value: Any) -> str:
+        if value not in names:
+            fail(lw, f"{value!r} is not a level of this chip ({', '.join(names)})")
+        return value
+
+    default = level(f"{where}.default", raw["default"])
+    open_drain = level(f"{where}.open_drain", raw["open_drain"]) if "open_drain" in raw else AUTO
+    raw_pins = raw.get("pins", {})
+    if not isinstance(raw_pins, dict):
+        fail(where, "'pins' must be a mapping of pin name: {default, max}")
+    codes = {p["name"]: p["code"] for p in pins}
+    out_pins: list[dict[str, Any]] = []
+    for pin, entry in raw_pins.items():
+        pw = f"{where}.pins.{pin}"
+        if pin not in codes:
+            fail(pw, "unknown pin")
+        if not isinstance(entry, dict) or not entry or set(entry) - {"default", "max"}:
+            fail(pw, "must have 'default', 'max' or both")
+        limit = level(pw, entry.get("max", names[-1]))
+        # A limited pin starts at most at its limit.
+        start = level(pw, entry.get("default", min(default, limit, key=names.index)))
+        if names.index(start) > names.index(limit):
+            fail(pw, f"'default' {start} is above 'max' {limit}")
+        out_pins.append({"code": codes[pin], "name": pin, "default": start, "max": limit})
+    out_pins.sort(key=lambda p: p["code"])
+    return {"default": default, "open_drain": open_drain, "levels": levels, "pins": out_pins}
+
+
 def load_mcu(path: Path, vendor_dir: Path, valid_kinds: set[str]) -> dict[str, Any]:
     doc = _load_yaml(path)
     where = path.name
     if not isinstance(doc, dict):
         fail(where, "must be a mapping")
-    required = {"name", "kind", "part", "source", "cores", "flash_kb", "ram_kb", "gpio_matrix"}
+    required = {"name", "kind", "part", "source", "cores", "flash_kb", "ram_kb", "gpio_matrix", "drive"}
     allowed = required | {"pin_ranges", "pools", "mcu_xml", "encoder_timers"}
     extra = set(doc) - allowed
     if extra:
@@ -275,6 +346,7 @@ def load_mcu(path: Path, vendor_dir: Path, valid_kinds: set[str]) -> dict[str, A
         "gpio_matrix": doc["gpio_matrix"],
         "pins": pins,
         "pools": pools,
+        "drive": _load_drive(where, doc["drive"], pins),
     }
     mcu["hash"] = canonical_crc32(mcu)
     return mcu
@@ -491,8 +563,8 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     # board, a UART option a saved link setting can switch to on a usb_cdc
     # board (multi_controller/D-169). The pins are the factory UART link pins either way.
     link_tx = link_rx = None
-    if set(link) - {"transport", "uart"}:
-        fail(lw, f"unknown keys: {sorted(set(link) - {'transport', 'uart'})}")
+    if set(link) - {"transport", "uart", "pins"}:
+        fail(lw, f"unknown keys: {sorted(set(link) - {'transport', 'uart', 'pins'})}")
     if transport == "uart" and "uart" not in link:
         fail(lw, "a uart link needs 'uart: {tx, rx}'")
     if "uart" in link:
@@ -520,9 +592,23 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         fail(lw, "the uart tx and rx pins must be exactly the 'link_only' pins")
     if transport in ("none", "usb_cdc") and link_only:
         fail(lw, f"{transport} has no pins, so no pin may be 'link_only' (a UART option's pins stay module pins)")
-    slave_pins = {"spi_slave": 4, "i2c_slave": 2}  # CS/MOSI/SCLK/MISO; SDA/SCL
-    if transport in slave_pins and len(link_only) != slave_pins[transport]:
-        fail(lw, f"{transport} needs exactly its {slave_pins[transport]} pins marked 'link_only'")
+    if ("pins" in link) != (transport in SLAVE_LINK_PINS):
+        fail(lw, f"'pins' is for a slave link, which needs it (transport {transport})")
+    link_pins: list[dict[str, Any]] = []
+    if transport in SLAVE_LINK_PINS:
+        roles = SLAVE_LINK_PINS[transport]
+        pw = f"{lw}.pins"
+        if not isinstance(link["pins"], dict) or set(link["pins"]) != set(roles):
+            fail(pw, f"must be a mapping with exactly {', '.join(roles)}")
+        for role, function in roles.items():
+            pin = _board_pin(pw, pins_by_name, link["pins"][role])
+            if not mcu["gpio_matrix"] and not any(af["fn"] == function for af in pin["alt_funcs"]):
+                fail(pw, f"{pin['name']} can't be {function}")
+            link_pins.append({"fn": function, "code": pin["code"], "pin": pin["name"]})
+        if len({p["code"] for p in link_pins}) != len(link_pins):
+            fail(pw, "each role needs its own pin")
+        if link_only != {p["code"] for p in link_pins}:
+            fail(pw, "must be exactly the 'link_only' pins")
 
     led_pin = None
     led_active_high = True
@@ -612,6 +698,8 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     }
     if default_layout:  # in the hash only where there is one, so aux board hashes stay
         board["default_layout"] = default_layout
+    if link_pins:
+        board["link_pins"] = link_pins
     if reserved:
         board["reserved_units"] = [reserved[key] for key in sorted(reserved)]
     # The hash is of the board with every group closed (design §7: the board
@@ -622,6 +710,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         {k: v for k, v in o.items() if k != "group"} | {"flags": overlay_flags(o["code"])} for o in board["overlays"]
     ]
     board["hash"] = canonical_crc32({"registry": registry["hash"], "mcu": mcu["hash"], "board": hashed})
+    board.setdefault("link_pins", [])
     board.setdefault("reserved_units", [])
     board.setdefault("default_layout", [])
     return board

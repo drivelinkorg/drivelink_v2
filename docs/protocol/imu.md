@@ -247,7 +247,7 @@ rate.
 - **Success** replaces the three params, whatever they were, and marks the
   configuration for SAVE. The orientation keeps its heading and takes the tilt
   from the accel again.
-- **A moving sensor** answers `Busy/SensorMoving` (detail 81) and changes
+- **A moving sensor** answers `Busy/SensorMoving` (detail 82) and changes
   nothing: a gyro axis that varies by more than 0.5 °/s or an accel axis by more
   than 0.2 m/s² (one standard deviation), or a gyro axis that averages more than
   30 °/s.

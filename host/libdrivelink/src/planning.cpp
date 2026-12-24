@@ -60,6 +60,28 @@ std::optional<hwcaps::LinkTransport> busLinkTransport(const PlanningType &bus) n
     return spi ? hw::LinkTransport::SpiSlave : hw::LinkTransport::I2cSlave;
 }
 
+PinDrive pinDrive(const hw::Mcu &mcu, uint8_t pin, hw::PinFunction function, uint32_t spi_hz)
+{
+    PinDrive result;
+    for (const auto &level : mcu.drive.levels)
+    {
+        if (pin == hw::kNoPin || hw::resolveDrive(mcu, pin, function, level.level, spi_hz))
+        {
+            result.levels.push_back(&level);
+        }
+    }
+    result.automatic = hw::resolveDrive(mcu, pin, function, hw::DriveLevel::Auto, spi_hz);
+    // The condition under which resolveDrive() uses the clock.
+    result.follows_clock = hw::defaultPeripheralFor(mcu, function) == hw::PeripheralKind::Spi &&
+                           std::ranges::any_of(mcu.drive.levels, [](const auto &level) { return level.rated_mhz != 0; });
+    return result;
+}
+
+bool ratedBelowClock(const PinDrive &drive, const hw::DriveLevelDesc &level, uint32_t spi_hz) noexcept
+{
+    return drive.follows_clock && level.rated_mhz != 0 && spi_hz > level.rated_mhz * 1'000'000U;
+}
+
 std::expected<PlanningAuxBoard, ConfigValidationIssue> resolvePlanningAuxBoard(
     std::string_view node_label, std::optional<PlanningBoardIdentity> reported,
     std::optional<hwcaps::BoardId> declared)

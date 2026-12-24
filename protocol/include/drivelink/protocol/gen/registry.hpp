@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0x53F5CF21;
-inline constexpr uint32_t kDescriptorCommonHash = 0xBBEC9B9E;
+inline constexpr uint32_t kDescriptorHash = 0x8A4B084A;
+inline constexpr uint32_t kDescriptorCommonHash = 0xDBD46D0A;
 
 enum class Result : uint8_t {
     Ok = 0,
@@ -116,7 +116,8 @@ enum class Detail : uint8_t {
     AuxUpdateFull = 78,
     AuxUpdateImage = 79,
     AuxRecoveryWiring = 80,
-    SensorMoving = 81,
+    DriveUnavailable = 81,
+    SensorMoving = 82,
 };
 
 enum class ErrorCategory : uint8_t {

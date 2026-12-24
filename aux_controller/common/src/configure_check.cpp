@@ -1,8 +1,10 @@
 #include "drivelink/aux_common/configure_check.hpp"
 
 #include <algorithm>
+#include <span>
 
 #include "drivelink/aux_common/channel_claims.hpp"
+#include "drivelink/hwcaps/drive.hpp"
 
 namespace drivelink::aux_common {
 namespace {
@@ -82,6 +84,28 @@ link::ConfigureResponse checkConfigure(const Board &board, const link::Configure
         response.results[i] = checkRecord(board, static_cast<uint8_t>(i), request.channels[i], checker, plan.channels[i]);
     }
     return response;
+}
+
+void resolveDrives(const Board &board, const link::PinDriveRequest &drives, Plan &plan)
+{
+    const auto listed = std::span{drives.entries}.first(std::min<size_t>(drives.count, drives.entries.size()));
+    for (size_t i = 0; i < plan.count; ++i) {
+        ResolvedChannel &channel = plan.channels[i];
+        const ChannelClaims claims = claimsForChannel(channel.config);
+        for (size_t p = 0; p < claims.count; ++p) {
+            const hwcaps::PinClaimRequest &claim = claims.pins[p];
+            channel.drives[p] = nullptr;
+            if (!hwcaps::isOutputFunction(claim.fn)) {
+                continue;
+            }
+            const auto entry = std::find_if(listed.begin(), listed.end(), [&](const link::PinDrive &e) {
+                return e.target == link::DriveTarget::ChannelPin && e.id == claim.pin;
+            });
+            const auto setting =
+                entry != listed.end() ? static_cast<hwcaps::DriveLevel>(entry->level) : hwcaps::DriveLevel::Auto;
+            channel.drives[p] = hwcaps::resolveDrive(*board.hardware->mcu, claim.pin, claim.fn, setting, 0U);
+        }
+    }
 }
 
 void checkFrameLimits(const link::ConfigureRequest &request, const FrameLimits &limits,

@@ -23,6 +23,7 @@ add_executable(drivelink-vdev
     src/main.cpp
     src/servo_hw_sim.cpp
     src/motor_hw_sim.cpp
+    src/pin_drive_sim.cpp
     src/aux_plant.cpp
     src/i2c_master_sim.cpp
     ${COMPONENTS}/mod_aux_link/src/native/reset_line_native.cpp)

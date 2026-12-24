@@ -18,6 +18,7 @@ Shared by the main targets, and most of them by the
 | [core_os](components/core_os/README.md) | Platform interfaces, shared FreeRTOS tasks and synchronization, and native backends. |
 | [link](components/link/README.md) | RX dispatch, command buffers and TX stream slots. Shared codecs and frame scanning live in [protocol](../protocol/README.md). |
 | [diag](components/diag/README.md) | Diagnostic records, counters and reporting to the host. |
+| [pin_drive](components/pin_drive/README.md) | The call that sets an output pin's drive, implemented per platform. |
 | [rtos_util](components/rtos_util/README.md) | FreeRTOS task, timer and delay helpers. |
 | [bus_master](components/bus_master/README.md) | Separate I2C and SPI master interfaces for shared firmware. |
 | [module_catalog](components/module_catalog/README.md) | The module types both main targets register. |

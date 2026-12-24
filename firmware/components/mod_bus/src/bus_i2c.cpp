@@ -5,6 +5,7 @@
 #include "core_os/clock.hpp"
 #include "bus_master/gpio.hpp"
 #include "bus_master/i2c.hpp"
+#include "core/pin_drive.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "hardware_bus.hpp"
@@ -24,6 +25,7 @@ constexpr uint32_t kStagePort = 2;
 constexpr uint32_t kStageController = 3;
 constexpr uint32_t kStageBoot0 = 4;
 constexpr uint32_t kStageRom = 5;
+constexpr uint32_t kStageDrive = 6;
 constexpr int64_t kRecordIntervalUs = 1'000'000;
 
 struct Peer {
@@ -43,6 +45,9 @@ public:
     bool start(core::InstanceContext &ctx) override
     {
         bindContext(ctx);
+        if (!m_drives.bind(ctx, &onDriveChanged)) {
+            return false;
+        }
         if (!ctx.bindParam(d::kUnit, &m_unit) || !ctx.bindParam(d::kSda, &m_sda) ||
             !ctx.bindParam(d::kScl, &m_scl) || !ctx.bindParam(d::kBoot0, &m_boot0_pin) ||
             !ctx.bindParam(d::kClockHz, &m_clock_hz) || !ctx.bindParam(d::kTimeoutMs, &m_timeout_ms)) {
@@ -321,6 +326,12 @@ private:
             m_boot0.reset();
             return false;
         }
+        if (const core_os::Err drive_err = m_drives.apply(); drive_err != core_os::kOk) {
+            ctx.fail(kStageDrive, drive_err);
+            (void)m_master.close();
+            m_boot0.reset();
+            return false;
+        }
         if (boot0Wired()) {
             m_rom.registers = true;
             const core_os::Err rom_err = m_master.add(m_rom.device, kF411RomAddress, m_clock_hz);
@@ -388,9 +399,26 @@ private:
         setFault(true);
     }
 
+    /// The bus still works at the level a failed call left, so it only counts.
+    void applyDrives()
+    {
+        if (m_drives.apply() != core_os::kOk) {
+            core_os::countDiag(codes::kDriverErrors, 1, instanceId());
+        }
+    }
+
+    /// The loop, which also runs every transfer: none is on the wire here.
+    static void onDriveChanged(void *self, uint16_t)
+    {
+        static_cast<I2cBus *>(static_cast<core::Instance *>(self))->applyDrives();
+    }
+
     core_os::Err reopen()
     {
         core_os::Err err = m_master.open(m_unit, m_sda, m_scl);
+        if (err == core_os::kOk) {
+            applyDrives(); // the open sets a level of its own on the STM32
+        }
         for (size_t i = 0; err == core_os::kOk && i < m_peers.size(); ++i) {
             if (m_attached.test(i)) {
                 err = m_master.add(m_peers[i]->device, static_cast<uint8_t>(i), m_clock_hz);
@@ -420,6 +448,7 @@ private:
     uint8_t m_sda = core::defs::kNoGpio;
     uint8_t m_scl = core::defs::kNoGpio;
     uint8_t m_boot0_pin = core::defs::kNoGpio;
+    core::PinDrives<3> m_drives;
 };
 
 core::Instance *make(const core::InstanceConfig &) { return new I2cBus(); }

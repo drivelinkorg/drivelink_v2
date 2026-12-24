@@ -13,7 +13,7 @@ The BNO055 keeps its behaviour.
 **Wire change (approved with this plan):**
 - param 106 `mpu6050.sample_rate_div`: default 0 → 4 (200 Hz);
 - action 774 `calibrate_gyro_bias`, paused, no arguments or results;
-- Detail `SensorMoving` = 81, sent as `Busy/SensorMoving`;
+- Detail `SensorMoving` = 82, sent as `Busy/SensorMoving`;
 - diag code 7 `FifoOverflow` (counter, warning);
 - `InitFailed` stage 7: a sample rate above 1 kHz, the rate in Hz in arg1.
 

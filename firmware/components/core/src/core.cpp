@@ -154,6 +154,7 @@ Core::Core(const CoreConfig &config)
       m_pending(m_registry, m_table, m_config, *m_checker)
 {
     m_params.setPendingLayout(&m_pending);
+    m_params.setMcu(m_config.board->mcu);
     m_params.useArmWord(&m_arm.word);
     m_pending.setLinkGate(&Core::linkChangeAllowed, this);
     m_emergency = std::make_unique<Instance *[]>(m_config.max_instances);
@@ -218,7 +219,7 @@ std::unique_ptr<detail::InstanceRecord> Core::makeRecord(const defs::TypeDesc &d
 
 Status Core::startInstance(detail::InstanceRecord &record)
 {
-    InstanceContext ctx(record, &m_table);
+    InstanceContext ctx(record, &m_table, m_config.board->mcu);
     const bool started = record.object->start(ctx);
 
     uint32_t stage = 0;

@@ -8,11 +8,11 @@ Source: [`hwcaps/defs/boards/weact_blackpill_f411_aux_spi.yaml`](../../hwcaps/de
 |---|---|
 | Board id | `weact_blackpill_f411_aux_spi` (5) |
 | MCU | STM32F411CEU6 (`stm32f411ceux`) |
-| Host link | SPI slave, on PB12, PB13, PB14, PB15 |
+| Host link | SPI slave, on PB12 (NSS), PB13 (SCLK), PB15 (MOSI), PB14 (MISO) |
 | LED | none |
 | External flash | none |
 | Module pins | 16 of 36 |
-| Table hash | `0x57146906` |
+| Table hash | `0xD592D8D2` |
 
 ## Reserved peripheral units
 

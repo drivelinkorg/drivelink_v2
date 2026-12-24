@@ -31,6 +31,8 @@ QVariantMap auxStatusView(const DeviceSnapshot &, InstanceKey node, const LivePl
 
 // The names of an instance's active conditions, comma separated.
 QString activeConditions(const DeviceSnapshot &, InstanceKey);
+// Why the aux runs at default drive levels, while its warning is active; else empty.
+QString auxDriveNote(const DeviceSnapshot &, InstanceKey);
 // The instances wired to the node, running and staged: {key, label, typeName,
 // health, healthText, pending, conditions}. A staged wiring counts, not the
 // running one it replaces.

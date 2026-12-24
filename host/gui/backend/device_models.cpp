@@ -53,6 +53,7 @@ QString refusalText(uint8_t result,uint8_t detail) {
     case D::PinUnsafeAtReset: return tr("This pin is a strapping or debug pin; it cannot be an output");
     case D::PinInputOnly: return tr("This pin is input-only; it cannot be an output");
     case D::PinFunction: return tr("This pin cannot serve that function on this device");
+    case D::DriveUnavailable: return tr("This pin does not have that drive level; choose a lower one or auto");
     case D::UnitRequired: return tr("Name the hardware unit for these pins");
     case D::InvalidUnit: return tr("This device has no such hardware unit");
     case D::UnitPinMismatch: return tr("The pin is not wired to that hardware unit");

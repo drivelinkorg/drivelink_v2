@@ -10,3 +10,21 @@ gpio_matrix: false
 # RM0383: TIM1 (advanced) and TIM2/TIM3/TIM4/TIM5 (GP) support hardware
 # quadrature encoder interface mode on CH1 & CH2. TIM9..TIM11 do not.
 encoder_timers: [1, 2, 3, 4, 5]
+# Output drive levels (pin_drive/D-1). `register` is the OSPEEDR value. Ratings: DS10314 Rev 8,
+# table 55 (VDD at least 2.7 V), at 50 pF or the closest load it lists.
+# `compensation`: note 4 of the rating, the I/O compensation cell should be used for
+# frequencies above 50 MHz.
+# PC13 to PC15 are supplied through the backup power switch: at most 2 MHz at 30 pF
+# (DS10314 Rev 8, page 47).
+drive:
+  default: medium
+  open_drain: low
+  levels:
+    low: {register: 0, rated_mhz: 4, load_pf: 50}
+    medium: {register: 1, rated_mhz: 25, load_pf: 50}
+    high: {register: 2, rated_mhz: 50, load_pf: 40, compensation: true}
+    very_high: {register: 3, rated_mhz: 100, load_pf: 30, compensation: true}
+  pins:
+    PC13: {max: low}
+    PC14: {max: low}
+    PC15: {max: low}

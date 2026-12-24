@@ -161,4 +161,41 @@ struct PeripheralPool {
     std::span<const uint8_t> unit_cs_limits{};
 };
 
+/// How hard and how fast a chip switches an output pin (pin_drive/D-1). The numbers are wire
+/// values, mirrored from `tools/genlib/drive_levels.py`. A name is a step of its own
+/// chip: the same one isn't the same strength on two chips.
+enum class DriveLevel : uint8_t {
+    Auto = 0, ///< `resolveDrive()` (drive.hpp) picks the level
+    Low = 1,
+    Medium = 2,
+    High = 3,
+    VeryHigh = 4,
+};
+
+/// One fixed level of an MCU.
+struct DriveLevelDesc {
+    DriveLevel level = DriveLevel::Auto; ///< never `Auto` in a table
+    uint8_t register_value = 0;          ///< as the chip's GPIO driver takes it: STM32 OSPEEDR, IDF `gpio_drive_cap_t`
+    uint8_t rated_mhz = 0;               ///< the datasheet's maximum clock at `load_pf`; 0 where the vendor gives none
+    uint8_t load_pf = 0;
+    uint8_t current_ma = 0;    ///< the vendor's approximate drive current; 0 where it gives none
+    bool compensation = false; ///< its rating needs the chip's I/O compensation cell
+};
+
+/// A pin whose default level or highest level differs from the chip's.
+struct DrivePin {
+    uint8_t code = kNoPin;
+    DriveLevel default_level = DriveLevel::Auto;
+    DriveLevel max_level = DriveLevel::Auto;
+};
+
+/// An MCU's output drive levels. A default level is the one `Auto` starts at.
+struct DriveTable {
+    std::span<const DriveLevelDesc> levels{}; ///< ascending; a level that isn't listed is one the chip lacks
+    DriveLevel default_level = DriveLevel::Auto;
+    /// The default of a `PinFunction::GpioOpenDrain` pin (a reset line, not I2C); `Auto`: as any other pin.
+    DriveLevel open_drain_level = DriveLevel::Auto;
+    std::span<const DrivePin> pins{};
+};
+
 } // namespace drivelink::hwcaps

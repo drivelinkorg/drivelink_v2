@@ -10,6 +10,7 @@ under the [aux runtime](../../../../aux_controller/runtime/README.md)'s `Hal`.
 | `mod_motor/hardware.hpp` | `openPwmDir`, `openQuadrature` | [`motor_hw_stm32.cpp`](src/motor_hw_stm32.cpp) |
 | `mod_servo/hardware.hpp` | `openServoPwm` | [`servo_hw_stm32.cpp`](src/servo_hw_stm32.cpp) |
 | `mod_aux_link/reset_line.hpp` | `openResetLine` | [`reset_line_stm32.cpp`](src/reset_line_stm32.cpp) |
+| `pin_drive/pin_drive.hpp` | `set`: the pin's OSPEEDR, and the compensation cell for a level that needs it | [`pin_drive_stm32.cpp`](src/pin_drive_stm32.cpp) |
 | Pin lookups | `setMcu`, `findTimerPin`, `isMcuPin`, `findAltFunction` | [`pins.cpp`](src/pins.cpp) |
 
 ## Units and pins

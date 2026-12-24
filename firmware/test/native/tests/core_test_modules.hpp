@@ -271,11 +271,13 @@ public:
             return false;
         }
         ctx.bindParam(act::kPin, &pin);
+        ctx.bindParam(act::kPinDrive, &pin_drive);
         ctx.bindParam(act::kDutyLimit, &duty_limit);
         ctx.bindSignal(act::kDuty, &duty);
         return true;
     }
     uint8_t pin = 0;
+    drivelink::hwcaps::DriveLevel pin_drive{};
     float duty_limit = 0.0f;
     float duty = 0.0f;
 };

@@ -7,6 +7,7 @@ add_library(drivelink_stm32_module_adapters STATIC
     src/motor_hw_stm32.cpp
     src/servo_hw_stm32.cpp
     src/reset_line_stm32.cpp
+    src/pin_drive_stm32.cpp
 )
 target_include_directories(drivelink_stm32_module_adapters
     PUBLIC include
@@ -14,6 +15,7 @@ target_include_directories(drivelink_stm32_module_adapters
         "${_stm32_adapters_components}/mod_motor/include"
         "${_stm32_adapters_components}/mod_servo/include"
         "${_stm32_adapters_components}/mod_aux_link/include"
+        "${_stm32_adapters_components}/pin_drive/include"
 )
 target_compile_features(drivelink_stm32_module_adapters PUBLIC cxx_std_20)
 set_target_properties(drivelink_stm32_module_adapters PROPERTIES CXX_EXTENSIONS OFF)

@@ -29,7 +29,7 @@ QVariantMap LocalConnection::auxNode() const {
     const auto blocked=rebootBlocked();
     return {{"key",m_auxSelected},{"label",QString::fromStdString(entry->instance.label)},{"typeName",typeName(s,node->first)},
             {"loopName",loopName(s,entry->instance.loop)},{"staged",!configuredEntry(s,*node)},{"pending",pendingState(s,*node)},
-            {"wiring",targetRows(*node,blocked).first},{"channels",auxChannels(s,*node)},{"hardware",m_auxHardware},
+            {"wiring",targetRows(*node,blocked).first},{"channels",auxChannels(s,*node)},{"hardware",m_auxHardware},{"driveNote",auxDriveNote(s,*node)},
             {"blocked",blocked},{"paramBlocked",liveParamBlocked()}};
 }
 

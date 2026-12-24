@@ -650,8 +650,9 @@ TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory l
     // 224 KiB heap (targets/stm32h723/README.md), and M11 grows the heap by
     // 16 KiB. The estimate keeps 24 KiB in reserve, so what the layout adds
     // must stay under the difference. This host build's pointers are wider
-    // than the H723's, so its estimate is the larger one. The bench reads
-    // the real headroom (M11 Session B, B5). On a UART host link (M14) the
+    // than the H723's, so its estimate is the larger one: the bindings, the
+    // most numerous part, count at the H723's size. On the
+    // bench the layout took 29,408 B and left 44,136 B free (M11 Session B, B5). On a UART host link (M14) the
     // transport's two rings and its object come out of the same heap first.
     constexpr size_t kUartLinkBytes = stm32_usart::kRxRingBytes + stm32_usart::kTxRingBytes + 512U;
     constexpr size_t kH723FactoryFreeBytes = 58'112 + (16U * 1024U) - kUartLinkBytes;
@@ -669,7 +670,13 @@ TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory l
         {&core::defs::bus_i2c::kDesc, core::defs::bus_i2c::kTypeId, 0, 3, "i2c", i2c_values.data()},
     };
     const core::CoreConfig config{};
-    const size_t added = core::estimateRam(config, layout, &registry) - core::estimateRam(config, {}, &registry);
+    constexpr size_t kH723BindingBytes = 32; // 4-byte pointers; checked by ram_estimate.cpp
+    size_t items = 0;
+    for (const core::LayoutEntry &e : layout) {
+        items += e.desc->items.size();
+    }
+    const size_t added = core::estimateRam(config, layout, &registry) - core::estimateRam(config, {}, &registry) -
+                         (items * (sizeof(core::detail::Binding) - kH723BindingBytes));
     MESSAGE("H723 bus layout adds " << added << " B to the estimate");
     CHECK(added < kH723FactoryFreeBytes - config.ram.reserve_bytes);
 }
