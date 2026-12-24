@@ -3,6 +3,7 @@
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_servo_pwm.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "arm_retry.hpp"
 #include "test_options.hpp"
 #include <algorithm>
 #include <iostream>
@@ -61,7 +62,7 @@ void set(Client &client, Ref ref, uint32_t value)
 void save(Client &client) { client.system(static_cast<uint8_t>(defs::SystemOp::Save)); }
 
 template<class Operation>
-void prepareGuardFixture(Operation operation, bool arming = false)
+void prepareGuardFixture(Operation operation)
 {
     for (unsigned attempt = 0; ; ++attempt)
     {
@@ -71,8 +72,7 @@ void prepareGuardFixture(Operation operation, bool arming = false)
             // Native scheduling can delay a loop past the group handoff. The
             // fixture retries only explicit refusals before application.
             const auto detail = static_cast<defs::Detail>(error.detail);
-            const bool retryable = arming ? detail == defs::Detail::DisarmRaced
-                : detail == defs::Detail::StagingBusy || detail == defs::Detail::Withdrawn;
+            const bool retryable = detail == defs::Detail::StagingBusy || detail == defs::Detail::Withdrawn;
             if (attempt == 9 || error.result != static_cast<uint8_t>(defs::Result::Busy) || !retryable) { throw; }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -177,7 +177,7 @@ void armedGuard(Client &client)
     auto config = overlay({{"watchdog_ms", {uint64_t{500}, {}}}});
     prepareGuardFixture([&] { client.cmdConfigure(0, 0, {}); });
     const auto before_arm = snapshot(client);
-    prepareGuardFixture([&] { client.arm(); }, true);
+    drivelink_test::armDevice(client);
     checkRefused(applyConfig(client, before_arm, config, patch), ConfigApplyStage::Preflight, "disarmed");
     client.disarm();
     check(get(client, watchdog) == 1000, "armed refusal sent no SET");

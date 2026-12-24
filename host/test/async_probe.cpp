@@ -4,6 +4,7 @@
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
+#include "arm_retry.hpp"
 #include <atomic>
 #include <future>
 #include <iostream>
@@ -92,7 +93,7 @@ int main(int argc,char **argv) {
             // 10 Hz with a 1 s command watchdog, then restore every setting.
             // The disarmed data test above and physical-board timing stay intact.
             if(native) {timing_changed=true;client.set(timing_refs,native_timing);}
-            command=groupRetry([&]{return client.managedCommand(0,loop,{},{});});client.arm();
+            command=groupRetry([&]{return client.managedCommand(0,loop,{},{});});drivelink_test::armDevice(client);
             waitFor([&]{auto s=model.snapshotShared();return s->status && s->status->arm_state==1;});
             std::this_thread::sleep_for(std::chrono::seconds(2));
             if(model.snapshotShared()->status->arm_state!=1) {

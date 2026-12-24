@@ -288,7 +288,7 @@ private slots:
         QVERIFY(waitFor([&]{return beside()["valueText"]=="low" && beside()["editState"]=="applied";}));
         QCOMPARE(note(),QString("low: ~5 mA · auto: high (~20 mA)"));QCOMPARE(c.layout()["paramCounts"].toMap()["changed"].toInt(),1);
         QByteArray err;QVERIFY(waitFor([&]{fixture.process.waitForReadyRead(1);err+=fixture.process.readAllStandardError();return err.contains("pin 8 drive low");}));
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(armAndWait(c));
         QVERIFY(beside()["locked"].toBool());c.setParamValue(drive,High);QCOMPARE(beside()["editState"].toString(),QString("rejected"));
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));QCOMPARE(beside()["valueText"].toString(),QString("low"));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));

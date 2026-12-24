@@ -476,12 +476,14 @@ struct Server
             const auto started = trace_save ? core_os::nowUs() : 0;
             const auto n = commands->handle({frame.payload, frame.len}, reply);
             const auto save_us = trace_save ? core_os::nowUs() - started : 0;
+            const bool arm=is(p::defs::Family::System, p::defs::SystemOp::Arm) && n>4 &&
+                reply[4]==static_cast<uint8_t>(core::Result::Ok);
             // A command that was applied, with its reply lost: the countdown of its kind reaches zero.
             const auto replyLost=[](bool matches, auto &countdown) {return matches && countdown && --countdown==0;};
             if(replyLost(set, drop_set_reply) ||
                replyLost(confirm, drop_confirm_reply) || // a trial that was confirmed
                replyLost(run, drop_action_reply) ||      // an action that ran
-               replyLost(is(p::defs::Family::System, p::defs::SystemOp::Arm), drop_arm_reply) ||
+               replyLost(arm, drop_arm_reply) ||         // an ARM that was accepted
                replyLost(is(p::defs::Family::Group, p::defs::GroupOp::CmdConfig), drop_config_reply)) {
                 (void)commands->takeAfterReply();return;
             }
@@ -1103,9 +1105,15 @@ void Peer::write()
         close();return;
     }
     const auto epoch = generation;
-    auto handler = [self, item, epoch](auto ec, size_t)
+    auto handler = [self, item, epoch](auto ec, size_t sent)
     {
-        if (self->closed || self->generation != epoch)
+        if (self->generation != epoch || self->server.stopping)
+        {
+            return;
+        }
+        // The client can read the reply and close before this runs. A reply
+        // that got out whole takes effect all the same, as on a device.
+        if (self->closed && (ec || sent != item.bytes->size() || item.after == core::AfterReply::None))
         {
             return;
         }

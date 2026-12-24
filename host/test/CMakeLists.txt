@@ -3,6 +3,7 @@ set(Python3_FIND_REGISTRY LAST)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_executable(host_tests test_host.cpp test_time.cpp test_tuning.cpp test_ota.cpp test_model.cpp test_ports.cpp test_link.cpp test_agent_wire.cpp test_discovery.cpp test_aux_update.cpp)
 target_sources(host_tests PRIVATE test_config.cpp test_config_yaml.cpp test_planning.cpp test_allocation_solver.cpp)
+target_sources(host_tests PRIVATE test_native_wait.cpp)
 target_sources(host_tests PRIVATE test_config_plan_report.cpp ../cli/src/config_plan_report.cpp)
 target_sources(host_tests PRIVATE ../vdev/src/pin_drive_sim.cpp) # the core's one platform call
 target_include_directories(host_tests PRIVATE ../libdrivelink/src)
