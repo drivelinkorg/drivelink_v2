@@ -197,7 +197,8 @@ def mock_reboot(cli, endpoint):
                 raise Fail('the vdev did not come back after the reboot')
 
 
-def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True):
+def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True,
+               imu_model='bno055'):
     """vdev with the example layout behind drivelink-agent. Returns (agent url, alias).
 
     With the IMU, vdev always gets a scenario file (by default `tmp/scenario`)
@@ -219,7 +220,7 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True)
     # Example layout: per side an actuator.mock (112), a feedback.mock (113) and a
     # controller.cascade_pid (32) on the control loop; optionally on the sensor
     # loop a bus.i2c (0x41) and an imu.i2c (48): vdev's simulated BNO055 at 0x28
-    # (the default model and address), turning at 0.1 rad/s (imu_i2c/D-40).
+    # (the default model and address) or MPU6050 at 0x68, turning at 0.1 rad/s (imu_i2c/D-40).
     act, fb, pid = 112, 113, 32
     made = {}
     for side in ('left', 'right'):
@@ -238,6 +239,8 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True)
         # bus.i2c unit (1) 0, sda (2) 8 and scl (3) 9; imu.i2c's bus ref (8).
         sets += [f'{I2C_BUS}:{bus}:1=0', f'{I2C_BUS}:{bus}:2=8', f'{I2C_BUS}:{bus}:3=9',
                  f'{IMU_I2C}:{imu}:8={(I2C_BUS << 8) | bus}']
+        if imu_model == 'mpu6050':
+            sets += [f'{IMU_I2C}:{imu}:102=1', f'{IMU_I2C}:{imu}:3=104']  # model, address 0x68
     mock_cli(args.cli, endpoint, 'set', *sets)
     rate = max(1000, int(args.state_rate))
     mock_cli(args.cli, endpoint, 'set', f'5:{control["id"]}:1={rate}',

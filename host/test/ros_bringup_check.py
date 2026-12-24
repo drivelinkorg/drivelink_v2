@@ -21,6 +21,12 @@ DRIVE = 'diff_drive_controller'
 BROADCASTERS = ('joint_state_broadcaster', 'imu_sensor_broadcaster')
 LEFT, RIGHT = 'left_wheel_joint', 'right_wheel_joint'
 MOCK_WHEEL_SEPARATION = 0.42
+# --imu-orientation: the launch argument and the /imu orientation covariance it gives (imu_i2c/D-31, imu_i2c/D-51).
+IMU_ORIENTATION = {
+    'absolute': (None, [0.0] * 9),
+    'relative-yaw': ('imu_yaw_relative:=true', [0.0076, 0, 0, 0, 0.0076, 0, 0, 0, 1.0e6]),
+    'unknown': ('imu_orientation:=false', [-1.0] + [0.0] * 8),
+}
 
 
 class BringupProbe(Probe):
@@ -184,6 +190,33 @@ def check_mock_geometry(probe):
     require(math.isclose(actual, MOCK_WHEEL_SEPARATION) and math.isclose(offsets[0] - offsets[1], actual),
             f'wheel separation differs between the controller ({actual:g}) and URDF ({offsets})')
     report('wheel geometry', 'PASS', f'controller and URDF agree on {actual:g} m')
+
+
+def check_orientation(args, probe):
+    expected = IMU_ORIENTATION[args.imu_orientation][1]
+    actual = list(probe.imu.orientation_covariance)
+    require(actual == expected, f'/imu orientation covariance is {actual}, expected {expected}')
+    if args.imu_orientation == 'unknown':
+        require(quaternion(probe.imu) == (0.0, 0.0, 0.0, 1.0), f'unknown orientation is {quaternion(probe.imu)}')
+        detail = 'identity quaternion, orientation unknown'
+    else:
+        # vdev's sensors turn at 0.1 rad/s about +z.
+        before = yaw(probe.imu)
+        wait_for(lambda: math.remainder(yaw(probe.imu) - before, 2 * math.pi) > 0.05, 'yaw to follow the IMU', 20)
+        detail = f'yaw follows the {args.imu_model}'
+    report('imu orientation', 'PASS', f'{detail}; covariance diagonal {actual[0]:g}, {actual[4]:g}, {actual[8]:g}')
+
+
+def check_contradicting_arguments(command):
+    launch = Proc('contradicting launch', [*command, 'imu_orientation:=false', 'imu_yaw_relative:=true'])
+    try:
+        wait_for(lambda: 'imu_yaw_relative:=true needs an orientation' in launch.tail(70), 'the launch to refuse', 30)
+    except Fail:
+        print(launch.tail(70), file=sys.stderr)
+        raise
+    finally:
+        launch.stop()
+    report('contradicting IMU arguments', 'PASS', 'the launch refused them')
 
 
 def check_failed_recovery(args, probe, token_file):
@@ -351,7 +384,7 @@ def run(args, tmp):
     if args.mock:
         token = secrets.token_hex(16)
         args.agent, args.device = start_mock(args, tmp, token, gains=MOCK_GAINS, scenario=scenario,
-                                            include_imu=has_imu)
+                                            include_imu=has_imu, imu_model=args.imu_model)
         token_file = tmp / 'token'
         token_file.write_text(token + ' \t\r\n', encoding='ascii')
         token_file.chmod(0o600)
@@ -379,10 +412,15 @@ def run(args, tmp):
                f'left_label:={args.left_label}', f'right_label:={args.right_label}', f'imu_label:={imu_label}']
     if args.controllers_file:
         command.append(f'controllers_file:={args.controllers_file}')
+    base_command = list(command)
+    if IMU_ORIENTATION[args.imu_orientation][0]:
+        command.append(IMU_ORIENTATION[args.imu_orientation][0])
     probe = BringupProbe(has_imu)
     launch = None
     try:
-        if args.mock and has_imu:
+        if args.imu_orientation == 'relative-yaw':
+            check_contradicting_arguments(base_command)
+        if args.mock and has_imu and not args.launch_only:
             check_failed_recovery(args, probe, token_file)
         launch = Proc('bringup', command)
         wait_for(lambda: controllers_ready(probe, 'inactive'), 'state broadcasters and inactive drive', 50)
@@ -395,6 +433,10 @@ def run(args, tmp):
         report('launch', 'PASS', 'diagnostics and state topics live, device disarmed with drive controller inactive')
         if args.mock:
             check_mock_geometry(probe)
+            if has_imu:
+                check_orientation(args, probe)
+        if args.launch_only:
+            return
         ok, detail = probe.switch([DRIVE], [])
         require(ok, detail)
         wait_for(lambda: obs.arm_state() == 1, 'ARM after explicit drive controller activation')
@@ -452,6 +494,10 @@ def main():
     parser.add_argument('--left-label', default='left')
     parser.add_argument('--right-label', default='right')
     parser.add_argument('--imu-label', default='imu', help='device IMU label. Defaults to imu. Use an empty value to omit it.')
+    parser.add_argument('--imu-model', choices=('bno055', 'mpu6050'), default='bno055', help="vdev's IMU with --mock")
+    parser.add_argument('--imu-orientation', choices=tuple(IMU_ORIENTATION), default='absolute',
+                        help='what the IMU measures: selects the launch argument for its covariance')
+    parser.add_argument('--launch-only', action='store_true', help='stop after the launch and its state topics')
     parser.add_argument('--controllers-file', type=Path)
     parser.add_argument('--cli', default=os.getenv('DRIVELINK_CLI') or shutil.which('drivelink-cli'))
     parser.add_argument('--vdev', default=os.getenv('DRIVELINK_VDEV'))

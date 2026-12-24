@@ -275,6 +275,7 @@ target_link_libraries(drivelink_diag PRIVATE drivelink_link drivelink_rtos_util)
 add_subdirectory("${_components}/core" "${CMAKE_CURRENT_BINARY_DIR}/core")
 target_include_directories(drivelink_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/config")
 target_link_libraries(drivelink_core PRIVATE drivelink_link drivelink_diag drivelink_rtos_util)
+add_subdirectory("${_components}/imu_fusion" "${CMAKE_CURRENT_BINARY_DIR}/imu_fusion")
 add_library(drivelink_h723_modules STATIC
     "${_components}/mod_mock/src/modules.cpp"
     "${_components}/mod_motor/src/controller.cpp"
@@ -325,7 +326,7 @@ target_include_directories(drivelink_h723_modules PRIVATE
 # The pin types' STM32 backends (M10a) link after the modules that call them.
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/module_adapters"
     "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
-target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core drivelink_stm32_module_adapters)
+target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core drivelink_imu_fusion drivelink_stm32_module_adapters)
 # bus_master on STM32 (M11): the I2C, SPI and BOOT0 backends of the bus
 # modules, after the module adapters whose pin table it reads.
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/bus_master"
