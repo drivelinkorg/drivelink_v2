@@ -107,6 +107,38 @@ TEST_CASE("checkValue: f32 rejects NaN and infinities, and is clamped")
     checkReject(fx::kPosition, f(std::nanf("")), Detail::NonFiniteFloat);
 }
 
+TEST_CASE("checkValue: f32 limits compare as floats do")
+{
+    // checkValue compares bits, never floats (see checkFloat), so hold it to
+    // the float comparison on every pair of these.
+    using Limits = std::numeric_limits<float>;
+    const float values[] = {-Limits::max(), -1000.0f, -1.0f, std::nextafter(-1.0f, 0.0f), -Limits::min(),
+                            -Limits::denorm_min(), -0.0f, 0.0f, Limits::denorm_min(), Limits::min(),
+                            std::nextafter(1.0f, 0.0f), 1.0f, std::nextafter(1.0f, 2.0f), 1000.0f, Limits::max()};
+    defs::ItemDesc limited = item(fx::kGain);
+    limited.has_min = limited.has_max = true;
+    for (const float low : values) {
+        for (const float high : values) {
+            if (low > high) { continue; }
+            limited.min_bits = f(low);
+            limited.max_bits = f(high);
+            for (const float v : values) {
+                CAPTURE(low);
+                CAPTURE(high);
+                CAPTURE(v);
+                const core::ValueCheck c = checkValue(limited, f(v));
+                CHECK(c.ok);
+                CHECK(c.applied_bits == (v < low ? f(low) : v > high ? f(high) : f(v)));
+            }
+        }
+    }
+    // Without limits every finite value passes; NaNs of either sign do not.
+    checkClamp(fx::kPosition, f(-Limits::max()), f(-Limits::max()));
+    checkClamp(fx::kPosition, f(-0.0f), f(-0.0f));
+    checkReject(fx::kPosition, 0x7F800001U, Detail::NonFiniteFloat);
+    checkReject(fx::kPosition, 0xFFFFFFFFU, Detail::NonFiniteFloat);
+}
+
 TEST_CASE("checkValue: an enum must be a listed value")
 {
     // mode: a_mode=0, b_mode=1, c_mode=2

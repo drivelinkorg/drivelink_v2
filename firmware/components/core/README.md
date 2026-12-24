@@ -143,6 +143,14 @@ owns layout, shadows and command scratch. UART RX hands off ordinary commands
 through a preallocated queue. Time pings use the RX task directly, including
 in safe mode ([timestamp contract](../../../docs/protocol/time.md)).
 
+Group setpoints are also checked on the RX task, so `checkValue` compares
+floats as integers. ESP-IDF pins a task to its current core the first time it
+uses the FPU. If that were a loop's core, a stalled loop would hold back every
+command, DISARM included, until the stall ended. Unpinned, the RX task still
+serves DISARM, time pings and setpoints from the other core. The other commands
+and the status stream need `core_cfg`, so a loop that stalls its core (core 0)
+delays them.
+
 - **Loop IDs** can be sparse. The persisted affinity translates to core 0,
   core 1 or `kNoAffinity` at creation. Under ESP-IDF, an initially unpinned
   loop can become pinned when the tick computes floating-point elapsed time.
