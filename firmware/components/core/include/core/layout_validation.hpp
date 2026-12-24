@@ -80,6 +80,8 @@ uint8_t signalLoop(const LayoutEntry &entry);
 ///     `UnitRequired`, `InvalidUnit`, `UnitPinMismatch`, `GroupMismatch`,
 ///     `ChannelConflict`, `UnitBusy`, `FrequencyConflict` and `Capacity` (too
 ///     many claims or per-unit SPI chip selects)
+///   - each wired pin's drive setting is a level the pin has, or `auto`
+///     (`DriveUnavailable`, pin_drive/D-16)
 ///   - every wiring and source value is 0, or names an existing entry of the
 ///     matching category/type (`BadRef`) in the same loop for wiring refs
 ///     (`LoopMismatch`)

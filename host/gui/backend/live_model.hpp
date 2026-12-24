@@ -40,7 +40,9 @@ struct LivePlan {
     bool operator==(const LivePlan &) const=default;
 };
 // Empty when the node is not running or has nothing to subscribe.
-std::optional<LivePlan> livePlan(const DeviceSnapshot &, InstanceKey, size_t entryLimit);
+// `also` is one more signal to sample, of a running instance in the same loop:
+// it is added while an entry is left.
+std::optional<LivePlan> livePlan(const DeviceSnapshot &, InstanceKey, size_t entryLimit, std::optional<Ref> also={});
 
 // The latest sample of the live subscription, its values in plan order.
 struct LiveValues {

@@ -18,41 +18,106 @@ inline constexpr uint8_t kTypeId = 0x40;
 
 /// param sclk
 inline constexpr uint16_t kSclk = 0x0001;
+/// param sclk.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kSclkDrive = 0x000C;
 /// param mosi
 inline constexpr uint16_t kMosi = 0x0002;
+/// param mosi.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kMosiDrive = 0x000D;
 /// param miso
 inline constexpr uint16_t kMiso = 0x0003;
 /// param cs0
 inline constexpr uint16_t kCs0 = 0x0004;
+/// param cs0.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kCs0Drive = 0x000E;
 /// param cs1
 inline constexpr uint16_t kCs1 = 0x0005;
+/// param cs1.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kCs1Drive = 0x000F;
 /// param cs2
 inline constexpr uint16_t kCs2 = 0x0006;
+/// param cs2.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kCs2Drive = 0x0010;
 /// param cs3
 inline constexpr uint16_t kCs3 = 0x0007;
+/// param cs3.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kCs3Drive = 0x0011;
 /// param boot0: The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.
 inline constexpr uint16_t kBoot0 = 0x0008;
+/// param boot0.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kBoot0Drive = 0x0012;
 /// param spi_mode
 inline constexpr uint16_t kSpiMode = 0x0009;
 /// param clock_hz
 inline constexpr uint16_t kClockHz = 0x000A;
 /// param unit: The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it.
 inline constexpr uint16_t kUnit = 0x000B;
+/// signal actual_clock_hz: The clock the SPI driver runs at, which can be below clock_hz. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired.
+inline constexpr uint16_t kActualClockHz = 0x0100;
 
 namespace detail {
+inline constexpr std::array<EnumValue, 5> kValues000C{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues000D{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues000E{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues000F{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues0010{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues0011{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues0012{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
 inline constexpr std::array<PinNeed, 8> kPinNeeds{{
-    {0x0001U, PinFunction::SpiSclk, 1U, 0x000BU, kNoParam}, // sclk
-    {0x0002U, PinFunction::SpiMosi, 1U, 0x000BU, kNoParam}, // mosi
+    {0x0001U, PinFunction::SpiSclk, 1U, 0x000BU, kNoParam, 0x000CU}, // sclk
+    {0x0002U, PinFunction::SpiMosi, 1U, 0x000BU, kNoParam, 0x000DU}, // mosi
     {0x0003U, PinFunction::SpiMiso, 1U, 0x000BU, kNoParam}, // miso
-    {0x0004U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam}, // cs0
-    {0x0005U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam}, // cs1
-    {0x0006U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam}, // cs2
-    {0x0007U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam}, // cs3
-    {0x0008U, PinFunction::GpioOut, 0U, kNoParam, kNoParam}, // boot0
+    {0x0004U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam, 0x000EU}, // cs0
+    {0x0005U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam, 0x000FU}, // cs1
+    {0x0006U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam, 0x0010U}, // cs2
+    {0x0007U, PinFunction::SpiCs, 1U, 0x000BU, kNoParam, 0x0011U}, // cs3
+    {0x0008U, PinFunction::GpioOut, 0U, kNoParam, kNoParam, 0x0012U}, // boot0
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 11> kItems{{
+inline constexpr std::array<ItemDesc, 19> kItems{{
     ItemDesc{
         .id = 0x0001,
         .kind = ItemKind::Param,
@@ -74,6 +139,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x000C,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "sclk.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues000C,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0002,
         .kind = ItemKind::Param,
         .type = ValueType::U8,
@@ -87,6 +172,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x000D,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "mosi.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues000D,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},
@@ -134,6 +239,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x000E,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "cs0.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues000E,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0005,
         .kind = ItemKind::Param,
         .type = ValueType::U8,
@@ -147,6 +272,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x000F,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "cs1.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues000F,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},
@@ -174,6 +319,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x0010,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "cs2.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0010,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0007,
         .kind = ItemKind::Param,
         .type = ValueType::U8,
@@ -194,6 +359,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x0011,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "cs3.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0011,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0008,
         .kind = ItemKind::Param,
         .type = ValueType::U8,
@@ -207,6 +392,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0012,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "boot0.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0012,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},
@@ -264,6 +469,26 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0100,
+        .kind = ItemKind::Signal,
+        .type = ValueType::U32,
+        .flags = flagBits(),
+        .name = "actual_clock_hz",
+        .unit = "Hz",
+        .description = "The clock the SPI driver runs at, which can be below clock_hz. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
         .has_min = false,
         .has_max = false,
         .enum_values = {},

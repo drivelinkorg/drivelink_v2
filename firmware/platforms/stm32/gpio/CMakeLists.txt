@@ -1,10 +1,11 @@
-# STM32 GPIO helper. The register code is common; the port clock register is
-# the family's, from src/family/${DRIVELINK_STM32_FAMILY} (h7 or f4), which
+# STM32 GPIO helper. The register code is common; the port clock register
+# and the I/O compensation cell are the family's, from src/family/${DRIVELINK_STM32_FAMILY} (h7 or f4), which
 # the target sets.
 if(NOT DRIVELINK_STM32_FAMILY MATCHES "^(h7|f4)$")
     message(FATAL_ERROR "stm32/gpio: set DRIVELINK_STM32_FAMILY to h7 or f4")
 endif()
-add_library(drivelink_stm32_gpio STATIC src/gpio.cpp)
+add_library(drivelink_stm32_gpio STATIC src/gpio.cpp
+    "src/family/${DRIVELINK_STM32_FAMILY}/compensation.cpp")
 target_include_directories(drivelink_stm32_gpio PUBLIC include
     PRIVATE "src/family/${DRIVELINK_STM32_FAMILY}")
 target_compile_features(drivelink_stm32_gpio PUBLIC cxx_std_20)

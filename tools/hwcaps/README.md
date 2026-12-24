@@ -18,7 +18,7 @@ are for the tests.
 | Input | Output |
 |---|---|
 | `hwcaps/defs/registry.yaml`: the MCU kind, board ID and link transport enums (never renumbered) | `gen/registry.hpp` |
-| `hwcaps/defs/mcus/<mcu>.yaml`: package, pools, and hand-written pins or `source: stm32_open_pin_data` | `gen/mcus.hpp`, one `hwcaps/mcus/mcu_<mcu>.cpp` each |
+| `hwcaps/defs/mcus/<mcu>.yaml`: package, pools, drive levels, and hand-written pins or `source: stm32_open_pin_data` | `gen/mcus.hpp`, one `hwcaps/mcus/mcu_<mcu>.cpp` each |
 | `vendor/stm32_open_pin_data/`: the MCU XML and the GPIO modes XML it names | The pins and alternate functions of the STM32 MCUs |
 | `hwcaps/defs/boards/<board>.yaml`: pin flags and groups, links, default layout | `gen/boards.hpp`, one `hwcaps/boards/board_<board>.cpp` and one `docs/boards/<board>.md` each, and `docs/boards/README.md` |
 | `protocol/defs/`: the module types a default layout names | Checks and parameter values in the board tables |
@@ -40,6 +40,25 @@ are for the tests.
 
 `tools/handbook/reference.py` imports `model.py` for the platform reference.
 
+## The `drive` key
+
+Every MCU file needs one (pin_drive/D-1). The levels' names and numbers are in
+[`genlib/drive_levels.py`](../genlib/README.md); what they mean is in the
+[hwcaps README](../../hwcaps/README.md#drive-levels).
+
+| Key | Meaning |
+|---|---|
+| `default` | The level `auto` starts at |
+| `open_drain` (optional) | The same for a `gpio_open_drain` pin |
+| `levels` | `low`, `medium`, `high`, `very_high`; a level the chip lacks is left out |
+| `levels.<level>.register` | The value the chip's GPIO driver takes, 0 to 255, unique |
+| `levels.<level>.rated_mhz`, `load_pf` (optional) | The maximum clock and its load. On every level or on none, and rising |
+| `levels.<level>.current_ma` (optional) | The current, where the vendor gives that instead. On every level or on none, and rising |
+| `levels.<level>.compensation` (optional) | `true`: the I/O compensation cell must be on |
+| `pins.<pin>` (optional) | `default` and `max` of a pin that differs; `default` is at most `max` |
+
+Name the datasheet, revision and page of the numbers in a comment.
+
 ## What to change where
 
 | Change | Where |
@@ -56,5 +75,5 @@ python -m unittest discover -s tools/hwcaps/tests
 ```
 
 They cover the real definitions with ST's XML, a synthetic MCU, and the board
-rules. The `tools` check runs them. The library's own tests are in `hwcaps/test/`
+rules and drive tables. The `tools` check runs them. The library's own tests are in `hwcaps/test/`
 and run in `native`, which CI runs for a generator change, with `aux-native`.

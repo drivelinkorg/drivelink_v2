@@ -1327,7 +1327,7 @@ from `main` share `pages`.
   `gui-quick`, `gui-gallery`, `gui-backend` (C++/Qt model and real-vdev
   lifecycle, arm, DISARM and ack, uncertain outcomes, and key, popup and scrim
   flows), `gui-monitor`, `gui-tune`, `gui-panels` (custom panels on vdev),
-  `gui-settings`, `gui-aux-page` and `gui-aux-update` (on vdev's simulated
+  `gui-settings`, `gui-aux-page`, `gui-drive` and `gui-aux-update` (on vdev's simulated
   aux), `gui-remote` (the remote rules on both OSes; on Linux also through
   `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device at both
   sizes and themes). Linux also checks an in-place Boot over the vdev PTY.

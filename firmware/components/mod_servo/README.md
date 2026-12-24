@@ -55,8 +55,13 @@ The core refuses an unset unit or timer and a timer named at two frequencies
   backend's `ConfigRejected`). Locally it is a no-op.
 - **Settings.** Only `trim` and `max_speed` are live while armed. `pwm_pin`
   and `pwm_freq_hz` are `reboot_required`. All calibration, limit, `invert`,
-  `disarm_mode` and `park_position` params are `locked_while_armed`. There is
-  no Kconfig.
+  `disarm_mode`, `park_position` and `pwm_pin.drive` params are
+  `locked_while_armed`. There is no Kconfig.
+- **Drive.** `pwm_pin.drive` sets how hard the pin switches
+  ([pin_drive](../pin_drive/README.md)). A change that fails is a `DriverFault` until one
+  succeeds. On an aux controller, a changed drive of any of its pins stops the pulses
+  until the link is back, also in `hold_park`: a load the servo holds can move
+  ([Drive levels](../mod_aux_link/README.md#drive-levels)).
 
 ### Shared logic
 
@@ -65,6 +70,7 @@ The logic is one compiled class: `createServoPwm(traits)`.
 - A `ServoTraits` names the items the logic binds, its runtime diag codes
   (`DriverFault`, `ConfigInvalid`) and an `open` function that binds the
   type's own hardware params (the GPIO pin here) and opens its backend.
+  `apply_drives` applies a changed [drive setting](../pin_drive/README.md).
 - `kServoPwmTraits` is the local type's. The aux servo type
   (`actuator.aux_servo_pwm`, [mod_aux_link](../mod_aux_link/README.md)) is a
   second instantiation; `ServoHw` holds its `node` ref.

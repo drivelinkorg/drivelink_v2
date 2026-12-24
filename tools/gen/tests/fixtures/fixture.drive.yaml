@@ -1,0 +1,11 @@
+# Pins with a drive setting (`drive: <id>`, which adds the param `<pin>.drive`),
+# beside an input pin, which can't have one.
+type: fixture.drive
+type_id: 0x09
+description: Fixture with drive settings.
+realtime: any
+items:
+  - {id: 0x0001, kind: param, function: motor_pwm, name: pwm_pin, type: u8, flags: [reboot_required], gpio: true, drive: 0x0041}
+  - {id: 0x0002, kind: param, name: unit, type: u8, flags: [reboot_required], unit_of: pwm_pin}
+  - {id: 0x0003, kind: param, function: gpio_open_drain, name: reset, type: u8, flags: [reboot_required], gpio: true, drive: 0x0040}
+  - {id: 0x0004, kind: param, function: gpio_in, name: sense, type: u8, flags: [reboot_required], gpio: true}

@@ -1,4 +1,5 @@
 #include "fake_motor_hw.hpp"
+#include "fake_pin_drive.hpp"
 #include "mod_motor/hardware.hpp"
 #include <utility>
 
@@ -95,6 +96,8 @@ std::unique_ptr<PwmDirOutput> openPwmDir(uint8_t unit, uint8_t pwm_pin, uint8_t 
         if (outputs[i].open.load() && outputs[i].unit == unit) { err = kErrBusy; }
     }
     if (err != 0 || output_count == kMax) { if (err == 0) { err = -1; } return nullptr; }
+    fake_pin_drive::opened(pwm_pin);
+    fake_pin_drive::opened(dir_pin);
     Output &o = outputs[output_count++];
     o.unit = unit; o.pwm_pin = pwm_pin; o.dir_pin = dir_pin; o.pwm_freq_hz = pwm_freq_hz; o.open = true; o.forced = true; // created forced
     return std::make_unique<FakePwmDir>(o);

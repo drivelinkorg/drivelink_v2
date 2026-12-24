@@ -2,6 +2,7 @@
 // in its loop (poll at tick, exchanges at end of tick) and turns the engine's
 // state and events into diag codes.
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -9,6 +10,7 @@
 
 #include "core/aux_update.hpp"
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
@@ -81,6 +83,7 @@ public:
         clearLatched(m_board_mismatch, codes::kBoardMismatch);
         clearLatched(m_too_short, codes::kTimeoutTooShort);
         setLatched(m_in_bootloader, false, codes::kAuxInBootloader);
+        clearLatched(m_drive_not_applied, codes::kDriveNotApplied);
     }
 
     bool start(core::InstanceContext &ctx) override
@@ -99,7 +102,11 @@ public:
                            ctx.bindSignal(d::kResetCount, &m_reset_count) &&
                            ctx.bindSignal(d::kLastRefusal, &m_last_refusal) &&
                            ctx.bindSignal(d::kBoardId, &m_board_id) && ctx.bindSignal(d::kHwcapsHash, &m_hwcaps_hash);
-        if (!bound) {
+        const bool drives_bound = m_drives.bind(ctx, &onDriveChanged) &&
+                                  ctx.bindParam(d::kMisoDrive, &m_link_drives[0], &onLinkDriveChanged) &&
+                                  ctx.bindParam(d::kSdaDrive, &m_link_drives[1], &onLinkDriveChanged) &&
+                                  ctx.bindParam(d::kSclDrive, &m_link_drives[2], &onLinkDriveChanged);
+        if (!bound || !drives_bound) {
             return false;
         }
         core::Instance *ref = ctx.ref(d::kBus);
@@ -119,6 +126,9 @@ public:
         if (m_nrst != defs::kNoGpio) {
             core_os::Err err = core_os::kOk;
             auto pin = hw::openResetLine(m_nrst, err);
+            if (pin && (err = m_drives.apply()) != core_os::kOk) {
+                pin.reset();
+            }
             if (!pin) {
                 bus->detach(m_node_id);
                 ctx.fail(kStageReset, err != core_os::kOk ? err : -1);
@@ -134,6 +144,7 @@ public:
         const core_os::FirmwareVersion version = core_os::firmwareVersion();
         m_engine = std::make_unique<AuxLinkEngine>(
             *bus, EngineConfig{m_node_id, version.major, version.minor, version.patch});
+        passLinkDrives();
         ctx.wantEndTick();
         // A paused loop stops the frames, and every aux on it trips: refused
         // while armed (design §4.3).
@@ -209,6 +220,25 @@ public:
     std::shared_ptr<const std::atomic<bool>> lifetime() override { return m_alive; }
 
 private:
+    /// The loop, while disarmed. The line keeps its level. A pin that took its drive at start
+    /// can't refuse another.
+    static void onDriveChanged(void *self, uint16_t)
+    {
+        (void)static_cast<AuxLinkNode *>(static_cast<core::Instance *>(self))->m_drives.apply();
+    }
+
+    static void onLinkDriveChanged(void *self, uint16_t)
+    {
+        static_cast<AuxLinkNode *>(static_cast<core::Instance *>(self))->passLinkDrives();
+    }
+
+    void passLinkDrives()
+    {
+        m_engine->setLinkDrive(link::LinkRole::Miso, m_link_drives[0]);
+        m_engine->setLinkDrive(link::LinkRole::Sda, m_link_drives[1]);
+        m_engine->setLinkDrive(link::LinkRole::Scl, m_link_drives[2]);
+    }
+
     /// The chip a recovery with an image for `mcu_kind` writes.
     std::optional<mod_bus::RomChip> chipFor(uint8_t mcu_kind) const
     {
@@ -286,6 +316,7 @@ private:
         setLatched(m_down, e.state() != LinkState::Cyclic, codes::kLinkDown);
         setLatched(m_mismatch, e.versionMismatch(), codes::kVersionMismatch);
         setLatched(m_board_mismatch, e.boardMismatch(), codes::kBoardMismatch);
+        setLatched(m_drive_not_applied, e.driveNotApplied(), codes::kDriveNotApplied);
         const auto hold = static_cast<uint32_t>(e.bootloaderHold());
         if (e.auxInBootloader() && (!m_in_bootloader || hold != m_reported_hold)) {
             record(codes::kBootloaderHold, m_last_hold_record_us, hold, 0, now_us);
@@ -343,6 +374,8 @@ private:
     uint32_t m_bus_ref = 0;
     uint8_t m_node_id = 0;
     uint8_t m_nrst = defs::kNoGpio;
+    core::PinDrives<1> m_drives; ///< of nrst
+    std::array<drivelink::hwcaps::DriveLevel, 3> m_link_drives{}; ///< the aux's MISO, SDA and SCL
     uint16_t m_timeout_ms = 0;
 
     // Signals.
@@ -378,6 +411,7 @@ private:
     bool m_lost = false;
     bool m_mismatch = false;
     bool m_board_mismatch = false;
+    bool m_drive_not_applied = false;
     bool m_in_bootloader = false;
     uint32_t m_reported_hold = 0;
     int64_t m_last_hold_record_us = 0;

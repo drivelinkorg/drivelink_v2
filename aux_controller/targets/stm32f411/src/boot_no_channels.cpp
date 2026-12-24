@@ -32,6 +32,8 @@ link::ConfigureResponse checkConfigure(const Board &, const link::ConfigureReque
     return refused;
 }
 
+void resolveDrives(const Board &, const link::PinDriveRequest &, Plan &) {}
+
 void checkFrameLimits(const link::ConfigureRequest &, const FrameLimits &, link::ConfigureResponse &) {}
 
 } // namespace drivelink::aux_common

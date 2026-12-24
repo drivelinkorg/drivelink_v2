@@ -12,7 +12,9 @@ A cascade controller that runs its motor and encoder loop on a link.aux node.
 |---|---|---|---|---|---|---|---|
 | 0x0001 | `node` | u32 |  |  |  | reboot_required, persist, ref:link |  |
 | 0x0002 | `pwm_pin` | u8 |  |  | 255 | reboot_required, persist |  |
+| 0x000D | `pwm_pin.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0003 | `dir_pin` | u8 |  |  | 255 | reboot_required, persist |  |
+| 0x000E | `dir_pin.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0004 | `pin_a` | u8 |  |  | 255 | reboot_required, persist |  |
 | 0x0005 | `pin_b` | u8 |  |  | 255 | reboot_required, persist |  |
 | 0x0006 | `pwm_freq_hz` | u32 | Hz | 5000 .. 100000 | 25000 | reboot_required, persist |  |

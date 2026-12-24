@@ -71,9 +71,9 @@ void LocalConnection::rebuildLayout(bool metadata) {
 void LocalConnection::updateParams() {
     updateHardware();
     m_params.reset(ready()?m_snapshot:nullptr,parseNodeKey(m_selected),m_paramsArmed,m_edits,
-                   m_changedParams.value(deviceId()),m_paramFilter,m_paramFilterText);
+                   m_changedParams.value(deviceId()),m_paramFilter,m_paramFilterText,m_drives.rows);
     m_auxParams.reset(ready()?m_snapshot:nullptr,parseNodeKey(m_auxSelected),m_paramsArmed,m_edits,
-                      m_changedParams.value(deviceId()),0,{});
+                      m_changedParams.value(deviceId()),0,{},m_auxDrives.rows);
     m_systemParams.resetSystem(ready()?m_snapshot:nullptr,m_paramsArmed,m_edits,m_changedParams.value(deviceId()),
                                m_paramsSafe,m_paramsReboot);
 }

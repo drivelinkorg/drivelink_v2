@@ -7,7 +7,8 @@ free of warnings in CI, and its checks and notices registered.
 
 ## 1. Hardware capabilities & vendored SDK
 
-- [ ] Add the MCU and board definitions under `hwcaps/defs/mcus/` and
+- [ ] Add the MCU and board definitions under `hwcaps/defs/mcus/` (with its
+      [drive levels](../tools/hwcaps/README.md#the-drive-key)) and
       `hwcaps/defs/boards/`, then run `python tools/hwcaps/gen.py` and
       `python tools/hwcaps/gen.py --check`.
 - [ ] Pin only the required third-party SDK/RTOS files in `vendor/MANIFEST`,
@@ -28,6 +29,8 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Keep target-independent silicon/CPU code (e.g. MPU, caches, ECC flush,
       fault trampolines, bootloader jump) under `firmware/platforms/<platform>/`
       without duplicating logic across targets.
+- [ ] Implement [`pin_drive::set()`](../firmware/components/pin_drive/README.md) for the
+      drive levels of the MCU's table.
 
 ## 3. Target layout, clocks & startup (`firmware/targets/<target>/`)
 

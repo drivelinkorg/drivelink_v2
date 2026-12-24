@@ -103,6 +103,12 @@ CoreConfig PendingLayout::configFor(const std::vector<uint32_t> &system) const
 bool PendingLayout::ensureCopy()
 {
     if (m_active) {
+        // Live params may have changed since the copy, and a pin is checked with its drive.
+        for (PendingEntry &e : m_entries) {
+            for (size_t i = 0; i < e.values.size(); ++i) {
+                e.values[i] = valueAt(e, i);
+            }
+        }
         return false;
     }
     m_system = m_saved_system;

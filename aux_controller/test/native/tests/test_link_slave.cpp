@@ -1243,6 +1243,7 @@ struct FakeEntry final : BootloaderEntry {
 /// and counts polls.
 struct FakeBootHandler final : ProgramHandler {
     int handled = 0;
+    int delivered = 0;
     int polls = 0;
     link::Program program() const override { return link::Program::Bootloader; }
     ProgramAnswer handle(uint8_t, const uint8_t *, size_t, std::span<uint8_t>, TimeUs) override
@@ -1250,7 +1251,7 @@ struct FakeBootHandler final : ProgramHandler {
         ++handled;
         return ProgramAnswer::respond(0);
     }
-    void responseDelivered(uint8_t, TimeUs) override {}
+    void responseDelivered(uint8_t, TimeUs) override { ++delivered; }
     void poll(TimeUs) override { ++polls; }
 };
 
@@ -1486,4 +1487,268 @@ TEST_CASE("LinkSlave v4: a whole update through the bootloader's handler, then B
     REQUIRE(ask(m, link::msg::kBootAppRequest, {}, out) == link::msg::kBootAppResponse);
     CHECK(actions.restarts == 1); // after the master acknowledged the answer
     CHECK(updater.checkImage() == link::HoldReason::None);
+}
+
+// ---- PIN_DRIVE -----------------------------------------------------------------
+
+namespace {
+
+using hw::DriveLevel;
+
+constexpr uint8_t kMisoPin = 0x1E;
+
+link::PinDrive role(link::LinkRole r, DriveLevel level)
+{
+    return {link::DriveTarget::LinkRole, static_cast<uint8_t>(r), static_cast<uint8_t>(level)};
+}
+
+link::PinDrive channelPin(uint8_t pin, DriveLevel level)
+{
+    return {link::DriveTarget::ChannelPin, pin, static_cast<uint8_t>(level)};
+}
+
+/// An SPI aux and its master, past a new-session command.
+struct DriveRig {
+    explicit DriveRig(ProgramHandler *program = nullptr) : slave(stmBoard(), testIdentity(), hal, program)
+    {
+        REQUIRE(slave.init(0) == BoardError::None);
+        master.node_id = slave.nodeId(); // known only after init()
+        newSession();
+    }
+
+    void newSession()
+    {
+        link::CyclicCommand cmd;
+        cmd.flags = link::command_flag::kNewSession;
+        master.layout.clear();
+        master.epoch = 0;
+        (void)master.exchange(cmd, false);
+        master.mailbox.reset();
+        master.mbx_seq = 0;
+        (void)master.exchange({}, false);
+    }
+
+    /// Send a request and return the response id; its body goes to `body`.
+    uint8_t ask(uint8_t id, std::span<const uint8_t> request)
+    {
+        link::CyclicCommand forced; // CONFIGURE is refused while a motor is released
+        forced.force_mask = master.layout.empty() ? uint16_t{0} : uint16_t{1}; // the motor is channel 0
+        uint8_t response = 0;
+        REQUIRE(master.roundTrip(id, request.data(), request.size(), response, body, 120, forced));
+        return response;
+    }
+
+    link::PinDriveResponse send(std::initializer_list<link::PinDrive> entries)
+    {
+        link::PinDriveRequest q;
+        for (const link::PinDrive &e : entries) {
+            q.entries[q.count++] = e;
+        }
+        std::array<uint8_t, link::kMaxPinDriveBytes> bytes{};
+        const size_t n = link::encodePinDriveRequest(q, bytes.data(), bytes.size());
+        REQUIRE(n > 0);
+        REQUIRE(ask(link::msg::kPinDriveRequest, std::span{bytes}.first(n)) == link::msg::kPinDriveResponse);
+        link::PinDriveResponse response;
+        REQUIRE(link::decodePinDriveResponse(body.data(), body.size(), response));
+        return response;
+    }
+
+    void configureAndStart(const link::ConfigureRequest &cfg)
+    {
+        std::array<uint8_t, link::kMaxConfigureBytes> bytes{};
+        size_t n = link::encodeConfigureRequest(cfg, bytes.data(), bytes.size());
+        REQUIRE(ask(link::msg::kConfigureRequest, std::span{bytes}.first(n)) == link::msg::kConfigureResponse);
+        link::ConfigureResponse configured;
+        REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), configured));
+        REQUIRE(configured.accepted());
+        n = link::encodeStartRequest({cfg.epoch}, bytes.data(), bytes.size());
+        REQUIRE(ask(link::msg::kStartRequest, std::span{bytes}.first(n)) == link::msg::kStartResponse);
+        master.layout = link::layoutOf(cfg);
+        master.epoch = cfg.epoch;
+        link::CyclicCommand cmd;
+        cmd.force_mask = 1;
+        (void)master.exchange(cmd, false);
+    }
+
+    FakeHal hal;
+    LinkSlave slave;
+    DirectMaster master{slave};
+    std::vector<uint8_t> body;
+};
+
+} // namespace
+
+TEST_CASE("LinkSlave PIN_DRIVE: a link pin changes only once the master acked the answer")
+{
+    DriveRig rig;
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium); // the default, from the new session
+
+    link::PinDriveRequest q;
+    q.count = 1;
+    q.entries[0] = role(link::LinkRole::Miso, DriveLevel::High);
+    std::array<uint8_t, link::kMaxPinDriveBytes> bytes{};
+    const size_t n = link::encodePinDriveRequest(q, bytes.data(), bytes.size());
+    REQUIRE(rig.master.mailbox.send(link::msg::kPinDriveRequest, bytes.data(), n));
+    bool answered = false;
+    for (int i = 0; i < 40 && !answered; ++i) {
+        (void)rig.master.exchange({}, true);
+        CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);
+        answered = rig.master.mailbox.hasMessage();
+    }
+    REQUIRE(answered);
+    CHECK(rig.master.mailbox.messageId() == link::msg::kPinDriveResponse);
+    rig.master.mailbox.release();
+    // The next mailbox frame carries the acknowledgement.
+    (void)rig.master.exchange({}, true);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::High);
+
+    rig.newSession();
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: the acknowledgement that comes with the next request applies first")
+{
+    DriveRig rig;
+    REQUIRE(rig.send({role(link::LinkRole::Miso, DriveLevel::Low)}).result == link::DriveResult::Ok);
+    // roundTrip() ends once the slave has its ack.
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Low);
+    // A later list without the role puts it back at its default.
+    REQUIRE(rig.send({channelPin(0x08, DriveLevel::Low)}).result == link::DriveResult::Ok);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: both I2C roles")
+{
+    FakeHal hal;
+    LinkSlave slave(espBoard(), testIdentity(link::McuKind::Esp32s3), hal);
+    REQUIRE(slave.init(0) == BoardError::None);
+    DirectMaster master(slave);
+    link::CyclicCommand cmd;
+    cmd.flags = link::command_flag::kNewSession;
+    (void)master.exchange(cmd, false);
+    CHECK(hal.drives[50] == DriveLevel::Medium);
+    CHECK(hal.drives[51] == DriveLevel::Medium);
+    const std::array<uint8_t, 7> list{2, 1, 2, 1, 1, 3, 3}; // SDA low, SCL high
+    uint8_t response = 0;
+    std::vector<uint8_t> body;
+    REQUIRE(master.roundTrip(link::msg::kPinDriveRequest, list.data(), list.size(), response, body));
+    REQUIRE(response == link::msg::kPinDriveResponse);
+    CHECK(body == std::vector<uint8_t>{0, 0});
+    CHECK(hal.drives[50] == DriveLevel::Low);
+    CHECK(hal.drives[51] == DriveLevel::High);
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: channel levels apply at START, last for the session and go with it")
+{
+    DriveRig rig;
+    REQUIRE(rig.send({role(link::LinkRole::Miso, DriveLevel::High), channelPin(0x08, DriveLevel::Low),
+                      channelPin(0x06, DriveLevel::High)})
+                .result == link::DriveResult::Ok);
+    CHECK(rig.hal.drives[0x08] == DriveLevel::Auto); // not before START
+
+    rig.configureAndStart(request({motor(0x08, 0x10, 20000, 1), servo(0x06, 50, 3, hw::kNoUnit)}, 1));
+    CHECK(rig.hal.drives[0x08] == DriveLevel::Low);
+    CHECK(rig.hal.drives[0x10] == DriveLevel::Medium); // not listed: its default, written all the same
+    CHECK(rig.hal.drives[0x06] == DriveLevel::High);
+
+    // A new CONFIGURE and START in the session (a timeout change).
+    rig.hal.drives.fill(DriveLevel::Auto);
+    auto again = request({motor(0x08, 0x10, 20000, 1), servo(0x06, 50, 3, hw::kNoUnit)}, 2, 50);
+    rig.configureAndStart(again);
+    CHECK(rig.hal.drives[0x08] == DriveLevel::Low);
+    CHECK(rig.hal.drives[0x06] == DriveLevel::High);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Auto); // the link pin isn't touched
+
+    rig.newSession();
+    again.epoch = 3;
+    rig.configureAndStart(again);
+    CHECK(rig.hal.drives[0x08] == DriveLevel::Medium);
+    CHECK(rig.hal.drives[0x06] == DriveLevel::Medium);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: one bad entry refuses the whole list")
+{
+    struct Case {
+        link::PinDrive bad;
+        link::DriveResult result;
+    };
+    const std::array cases{
+        Case{role(link::LinkRole::Sda, DriveLevel::Low), link::DriveResult::UnknownTarget}, // the other transport's
+        Case{{link::DriveTarget::LinkRole, 9, 1}, link::DriveResult::UnknownTarget},
+        Case{channelPin(kMisoPin, DriveLevel::Low), link::DriveResult::UnknownTarget}, // a reserved pin
+        Case{channelPin(0x7F, DriveLevel::Low), link::DriveResult::UnknownTarget},     // no such pin
+        Case{channelPin(0x09, DriveLevel::VeryHigh), link::DriveResult::LevelMissing}, // the chip lacks it
+        Case{channelPin(0x0F, DriveLevel::Medium), link::DriveResult::LevelMissing},   // past the pin's limit
+    };
+    for (const Case &c : cases) {
+        CAPTURE(static_cast<int>(c.bad.target));
+        CAPTURE(static_cast<int>(c.bad.id));
+        DriveRig rig;
+        REQUIRE(rig.send({role(link::LinkRole::Miso, DriveLevel::Low), channelPin(0x08, DriveLevel::Low)}).result ==
+                link::DriveResult::Ok);
+        const auto response = rig.send(
+            {role(link::LinkRole::Miso, DriveLevel::High), channelPin(0x08, DriveLevel::High), c.bad});
+        CHECK(response.result == c.result);
+        CHECK(response.index == 2);
+        // The list before it stays.
+        CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Low);
+        rig.configureAndStart(request({motor(0x08, 0x10, 20000, 1)}));
+        CHECK(rig.hal.drives[0x08] == DriveLevel::Low);
+    }
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: malformed, and wrong state while a motor is released")
+{
+    DriveRig rig;
+    const std::array<uint8_t, 4> bad_level{1, 1, 1, 0}; // auto never goes on the wire
+    REQUIRE(rig.ask(link::msg::kPinDriveRequest, bad_level) == link::msg::kRejected);
+    CHECK(rig.body == std::vector<uint8_t>{link::msg::kPinDriveRequest, 1});
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);
+
+    rig.configureAndStart(request({motor(0x08, 0x10, 20000, 1)}));
+    link::CyclicCommand cmd;
+    cmd.arm_gen = 1;
+    cmd.force_mask = 1;
+    (void)rig.master.exchange(cmd, false);
+    cmd.force_mask = 0;
+    (void)rig.master.exchange(cmd, false);
+    REQUIRE(rig.slave.channels().anyMotorReleased());
+    const std::array<uint8_t, 4> high{1, 1, 1, 3};
+    uint8_t response = 0;
+    REQUIRE(rig.master.roundTrip(link::msg::kPinDriveRequest, high.data(), high.size(), response, rig.body, 120, cmd));
+    CHECK(response == link::msg::kRejected);
+    CHECK(rig.body == std::vector<uint8_t>{link::msg::kPinDriveRequest, 2});
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: a bootloader takes link roles, refuses channel pins and keeps its handler out")
+{
+    FakeBootHandler boot;
+    DriveRig rig(&boot);
+    REQUIRE(rig.send({role(link::LinkRole::Miso, DriveLevel::High)}).result == link::DriveResult::Ok);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::High);
+    const auto refused = rig.send({role(link::LinkRole::Miso, DriveLevel::Low), channelPin(0x08, DriveLevel::Low)});
+    CHECK(refused.result == link::DriveResult::UnknownTarget);
+    CHECK(refused.index == 1);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::High);
+    CHECK(boot.handled == 0);
+    CHECK(boot.delivered == 0);
+}
+
+TEST_CASE("LinkSlave PIN_DRIVE: inside the reset window it leaves the app to start")
+{
+    FakeSectoredFlash app{{1024, 4096, 8192}};
+    FakeSectoredFlash records{{16384}};
+    FakeActions actions;
+    drivelink::aux_bootloader::Updater updater(app, records, {kMcu, kBoard}, actions);
+    DriveRig rig(&updater);
+    const TimeUs opened = rig.master.clock;
+    updater.hold(link::HoldReason::Window, opened);
+    REQUIRE(rig.send({role(link::LinkRole::Miso, DriveLevel::High)}).result == link::DriveResult::Ok);
+    CHECK(rig.hal.drives[kMisoPin] == DriveLevel::High);
+    CHECK(updater.holdReason() == link::HoldReason::Window);
+    CHECK(actions.launches == 0);
+    (void)rig.slave.poll(opened + drivelink::aux_bootloader::kWindowUs);
+    CHECK(actions.launches == 1);
 }

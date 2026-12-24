@@ -11,6 +11,7 @@ A positional RC PWM servo on an aux controller: the logic of actuator.servo_pwm,
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
 | 0x0001 | `pwm_pin` | u8 |  |  | 255 | reboot_required, persist | The aux's servo output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO. |
+| 0x0011 | `pwm_pin.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0002 | `pwm_freq_hz` | u16 | Hz | 50 .. 333 | 50 | reboot_required, persist | Pulse refresh frequency on the aux. |
 | 0x0003 | `min_pulse_us` | u16 | us | 300 .. 2700 | 1000 | persist, locked_while_armed | Calibrated minimum pulse width. |
 | 0x0004 | `max_pulse_us` | u16 | us | 300 .. 2700 | 2000 | persist, locked_while_armed | Calibrated maximum pulse width. |

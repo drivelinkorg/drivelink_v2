@@ -149,6 +149,29 @@ def mcu_source_name(mcu: dict[str, Any]) -> str:
     return f"mcu_{mcu['name']}.cpp"
 
 
+def _drive_level_cpp(name: str) -> str:
+    return f"DriveLevel::{model.pascal(name)}"
+
+
+def _emit_drive(drive: dict[str, Any]) -> tuple[list[str], str]:
+    """The MCU's drive tables, and the initializer of its `Mcu::drive`."""
+    lines = [f"constexpr std::array<DriveLevelDesc, {len(drive['levels'])}> kDriveLevels{{ {{"]
+    for lv in drive["levels"]:
+        lines.append(f"    {{{_drive_level_cpp(lv['name'])}, {lv['register']}U, {lv['rated_mhz']}U, {lv['load_pf']}U, "
+                     f"{lv['current_ma']}U, {'true' if lv['compensation'] else 'false'}}},")
+    lines.extend(["} };", ""])
+    pins_span = "std::span<const DrivePin>{}"
+    if drive["pins"]:
+        pins_span = "kDrivePins"
+        lines.append(f"constexpr std::array<DrivePin, {len(drive['pins'])}> kDrivePins{{ {{")
+        for p in drive["pins"]:
+            lines.append(f"    {{0x{p['code']:02X}U, {_drive_level_cpp(p['default'])}, "
+                         f"{_drive_level_cpp(p['max'])}}}, // {p['name']}")
+        lines.extend(["} };", ""])
+    return lines, (f"{{kDriveLevels, {_drive_level_cpp(drive['default'])}, {_drive_level_cpp(drive['open_drain'])}, "
+                   f"{pins_span}}}")
+
+
 def gen_mcu_source(mcu: dict[str, Any]) -> str:
     lines = [
         HEADER_BANNER.rstrip(),
@@ -221,6 +244,9 @@ def gen_mcu_source(mcu: dict[str, Any]) -> str:
     else:
         pools_span = "std::span<const PeripheralPool>{}"
 
+    drive_lines, drive_init = _emit_drive(mcu["drive"])
+    lines.extend(drive_lines)
+
     gmat = "true" if mcu["gpio_matrix"] else "false"
     lines.extend(
         [
@@ -236,6 +262,7 @@ def gen_mcu_source(mcu: dict[str, Any]) -> str:
             f"    0x{mcu['hash']:08X}U,",
             "    kPins,",
             f"    {pools_span},",
+            f"    {drive_init},",
             "};",
             "",
             "} // namespace drivelink::hwcaps",
@@ -359,6 +386,12 @@ def gen_board_source(board: dict[str, Any]) -> str:
         for entry in reserved:
             lines.append(f'    {{{PERIPH_CPP[entry["peripheral"]]}, {entry["unit"]}U, "{entry["label"]}"}},')
         lines.extend(["} };", ""])
+    link_pins = board["link_pins"]
+    if link_pins:
+        lines.append(f"constexpr std::array<LinkPin, {len(link_pins)}> kLinkPins{{ {{")
+        for entry in link_pins:
+            lines.append(f"    {{{FN_CPP[entry['fn']]}, 0x{entry['code']:02X}U}}, // {entry['pin']}")
+        lines.extend(["} };", ""])
     layout = board["default_layout"]
     if layout:
         for i, e in enumerate(layout):
@@ -396,7 +429,8 @@ def gen_board_source(board: dict[str, Any]) -> str:
             f"    {led_high},",
             f"    {flash_span},",
             f"    {layout_span},",
-            *(["    kReservedUnits,"] if reserved else []),
+            *(["    kReservedUnits,"] if reserved else ["    std::span<const ReservedUnit>{},"] if link_pins else []),
+            *(["    kLinkPins,"] if link_pins else []),
             "};",
             "",
             "} // namespace drivelink::hwcaps",

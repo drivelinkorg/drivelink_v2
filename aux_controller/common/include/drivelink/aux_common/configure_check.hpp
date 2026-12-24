@@ -33,6 +33,9 @@ constexpr bool configureNodeValid(const link::ConfigureRequest &request)
 struct ResolvedChannel {
     link::ChannelConfig config;
     std::array<hwcaps::ResolvedPin, 4> pins{};
+    /// Each output pin's drive level, set by resolveDrives() at START. nullptr
+    /// for an input, and on an MCU without a drive table.
+    std::array<const hwcaps::DriveLevelDesc *, 4> drives{};
 };
 
 /// What START applies.
@@ -47,6 +50,10 @@ struct Plan {
 /// Check each record with explicit units. A refused record reserves nothing.
 link::ConfigureResponse checkConfigure(const Board &board, const link::ConfigureRequest &request, Plan &plan,
                                         hwcaps::LayoutChecker &checker);
+
+/// Fill in the drive level of every output pin of `plan`: the one `drives`
+/// names, which the board's checks passed, or the pin's default.
+void resolveDrives(const Board &board, const link::PinDriveRequest &drives, Plan &plan);
 
 /// The longest cyclic frames this aux handles (HELLO's max_command_bytes and
 /// max_state_bytes). Each is at least the empty frame (13 bytes).

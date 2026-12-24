@@ -8,7 +8,10 @@
 #include <QHash>
 #include <QSet>
 #include <QVariantList>
+#include <QVariantMap>
+#include <map>
 #include <optional>
+#include <set>
 
 namespace drivelink::gui {
 
@@ -109,24 +112,36 @@ private:
 // A row's edit state, kept by the connection per item key.
 struct ParamEdit { QString state; QString note; QString text; };
 
+// How a table shows an instance's drive settings (drive_model.hpp): beside
+// their pin, as the row of a link role, or not at all.
+struct DriveRows {
+    std::map<uint16_t,uint16_t> beside; // the pin's item id to its drive's
+    std::set<uint16_t> roles,hidden;
+};
+
 // The param table of one instance or loop. Wiring and source params are
 // listed by their own cards, not here.
 struct ParamTableRow { QString key, name, group, unit, description, editor, value, pendingValue, range, pinName,
                        editState, editNote, editText, safeNote; QVariantList enums; uint32_t bits=0; int valueType=0;
                        QVariant minimum, maximum;
+                       // The drive setting beside a pin: {key, valueText, pendingText,
+                       // isPending, valueBits, enums, locked, readOnly, unsaved, editState, editNote}.
+                       QVariantMap drive;
                        bool pending=false, unsaved=false, locked=false, readOnly=false, reboot=false; };
 class ParamTable final : public ListRows<ParamTableRow> {
 public:
     using ListRows::ListRows;
     enum Role { Key=Qt::UserRole+1, Name, Group, Unit, Description, Editor, ValueText, PendingText,
                 IsPending, Unsaved, Locked, ReadOnly, RebootRequired, RangeText, Enums, ValueBits,
-                EditState, EditNote, EditText, Minimum, Maximum, ValueType, SafeNote, GroupStart, PinName };
+                EditState, EditNote, EditText, Minimum, Maximum, ValueType, SafeNote, GroupStart, PinName, Drive };
     QVariant data(const QModelIndex &,int) const override;
     QHash<int,QByteArray> roleNames() const override;
     // filter: 0 All, 1 Changed (pending or changed by this GUI since SAVE),
-    // 2 Pending. `text` matches the name, case-insensitive.
+    // 2 Pending. `text` matches the name, case-insensitive. A pin's row and
+    // the drive setting beside it count, and are filtered, as one.
     void reset(const std::shared_ptr<const DeviceSnapshot> &, std::optional<InstanceKey>, bool armed,
-               const QHash<QString,ParamEdit> &, const QSet<QString> &changed, int filter, const QString &text);
+               const QHash<QString,ParamEdit> &, const QSet<QString> &changed, int filter, const QString &text,
+               const DriveRows &drives={});
     // The device settings (system params, no instance): every Param item that
     // is not ReadOnly and has a value. Reboot rows show the pending value; in
     // safe mode (without a pending reboot) a row whose saved value differs from
@@ -144,8 +159,10 @@ private:
     // The descriptor-derived fields, shared by both tables.
     static Row describe(const ModelItem &, const QString &key);
     static void groupRows(std::vector<Row> &);
-    // The row's pin name, unsaved mark and open edit, counted for the chips.
-    void count(Row &, const ItemDescriptor &, const DeviceInfo &, const QHash<QString,ParamEdit> &, const QSet<QString> &changed);
+    // The row's pin name, unsaved mark and open edit.
+    static void annotate(Row &, const ItemDescriptor &, const DeviceInfo &, const QHash<QString,ParamEdit> &, const QSet<QString> &changed);
+    // Counts for the chips a row that is pending or unsaved.
+    void count(bool pending, bool unsaved);
     void publish(std::vector<Row> next);
     int m_total=0, m_changed=0, m_pending=0, m_unsaved=0;
 };

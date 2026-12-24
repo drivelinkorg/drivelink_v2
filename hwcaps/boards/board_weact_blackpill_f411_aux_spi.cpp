@@ -49,6 +49,13 @@ constexpr std::array<ReservedUnit, 2> kReservedUnits{ {
     {PeripheralKind::Timer, 5U, "system_timer"},
 } };
 
+constexpr std::array<LinkPin, 4> kLinkPins{ {
+    {PinFunction::SpiNss, 0x1CU}, // PB12
+    {PinFunction::SpiSclk, 0x1DU}, // PB13
+    {PinFunction::SpiMosi, 0x1FU}, // PB15
+    {PinFunction::SpiMiso, 0x1EU}, // PB14
+} };
+
 } // namespace
 
 const Board kBoardWeactBlackpillF411AuxSpi{
@@ -65,6 +72,7 @@ const Board kBoardWeactBlackpillF411AuxSpi{
     std::span<const ExternalFlash>{},
     std::span<const DefaultInstance>{},
     kReservedUnits,
+    kLinkPins,
 };
 
 } // namespace drivelink::hwcaps

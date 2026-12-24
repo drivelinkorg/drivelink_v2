@@ -73,6 +73,7 @@ set(GEN_FIXTURE_HEADERS
     ${GEN_FIXTURE_INCLUDE}/type_feedback_fixture.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_wired.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_estop.hpp
+    ${GEN_FIXTURE_INCLUDE}/type_fixture_drive.hpp
 )
 file(GLOB GEN_SOURCES ${GEN_DIR}/*.py ${GEN_DIR}/../genlib/*.py)
 file(GLOB GEN_FIXTURE_FILES ${GEN_FIXTURE_DEFS}/*.yaml)
@@ -106,6 +107,7 @@ set(TEST_SOURCES
     ${PROTOCOL_DIR}/test/test_aux_update_codec.cpp
     ${HWCAPS_DIR}/test/test_registry.cpp
     ${HWCAPS_DIR}/test/test_mcus.cpp
+    ${HWCAPS_DIR}/test/test_drive.cpp
     ${HWCAPS_DIR}/test/test_checker.cpp
     ${HWCAPS_DIR}/test/test_boards.cpp
     tests/test_core_commands.cpp
@@ -129,6 +131,7 @@ set(TEST_SOURCES
     tests/test_core_blob.cpp
     tests/test_core_persistence.cpp
     tests/test_core_layout.cpp
+    tests/test_pin_drive.cpp
     tests/test_core_boot.cpp
     tests/test_module_catalog.cpp
     tests/test_core_safe_mode.cpp
@@ -148,6 +151,7 @@ set(TEST_SOURCES
     tests/fake_mpu6050.cpp
     tests/fake_motor_hw.cpp
     tests/fake_servo_hw.cpp
+    tests/fake_pin_drive.cpp
     tests/test_velocity_estimator.cpp
     tests/test_cascade.cpp
     tests/test_diag_protocol.cpp
@@ -280,16 +284,20 @@ set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
 add_executable(stm32_tim_driver_tests
     tests/test_stm32_tim_driver.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/family/h7/compensation.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/pin_drive_stm32.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/pins.cpp
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_tim_driver_tests PRIVATE
     tests/stm32_tim_shim
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7
+    ${STM32_PLATFORM_DIR}/module_adapters/include
     ${STM32_PLATFORM_DIR}/tim/priv_include
 )
 target_include_directories(stm32_tim_driver_tests SYSTEM PRIVATE third_party/doctest)
-target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
+target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math drivelink_pin_drive)
 target_compile_options(stm32_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
 
@@ -300,6 +308,7 @@ set(STM32_F4_VENDOR_INCLUDE ${CMAKE_CURRENT_LIST_DIR}/../../../vendor/cmsis_devi
 add_executable(stm32_f4_tim_driver_tests
     tests/test_stm32_f4_tim_driver.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/family/f4/compensation.cpp
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_f4_tim_driver_tests PRIVATE

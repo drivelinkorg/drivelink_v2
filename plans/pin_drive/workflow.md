@@ -15,17 +15,15 @@ what this initiative adds.
 
 ## Base
 
-The work is based on `aux_controller-phase-11`
-([#355](https://github.com/drivelinkorg/drivelink_v2/pull/355)), which was
-open when it was planned (D-14):
+P1 to P4 merged into the integration branch `pin_drive` under one orchestrating
+session (D-24, D-25). Its base, `aux_controller-phase-11`
+([#355](https://github.com/drivelinkorg/drivelink_v2/pull/355)), is in `main`
+now, so `pin_drive` goes into `main` itself, through
+[#385](https://github.com/drivelinkorg/drivelink_v2/pull/385) (D-35).
 
-- Until #355 merges, a phase branches from `origin/aux_controller-phase-11`,
-  with the merged plan in it, and its PR targets that branch. It is merged,
-  or its PR moved to `main`, only by the user.
-- Once #355 has merged, phases branch from `origin/main` and target `main`,
-  and open PRs move there.
-- This exception covers #355 only. A phase here still waits for the phases it
-  depends on to merge.
+- P5 branches from `origin/main` once #385 has merged, and its PR targets `main`.
+- The user's to decide: a wire change that isn't approved below, any change to a
+  safety rule, driving pins, and every merge into `main`.
 
 ## Read
 
@@ -46,14 +44,15 @@ open when it was planned (D-14):
   PIN_DRIVE message in link v4 (D-6, D-11), the refusal Detail (D-16), the
   real-clock signal of `bus.spi` (D-21) and the `link.aux` warning (D-23). None
   bumps a version, as long as core v15 and link v4 are unreleased.
-  P3's plan agrees the message's exact bytes with the user. Any other wire
-  change, and any change to a safety rule, needs the user's approval first.
+  P3's plan agrees the message's exact bytes with the orchestrator (D-25). Any
+  other wire change, and any change to a safety rule, needs the user's approval
+  first.
 - **`auto` never changes today's level** at a real clock up to half that
   level's rating (D-9, D-21). A test that expects a fixed level at such a clock
   keeps passing unchanged.
 - **No bench or HIL run before P5** (D-19). P2 and P3 name the bare-board
   checks they skipped in their PRs, and P5 runs them.
-- **No release** between the merges of #355 and P3 (D-11).
+- **No release** between the merges of #355 and #385, which brings P3 (D-11).
 
 ## Facts to check
 
@@ -72,6 +71,8 @@ open when it was planned (D-14):
 
 - `ci:full` on P2 and P3.
 - P1 and P3 record both F411 bootloader images' sizes.
+- P1 to P4 each ran `validate.py affected` in full once (D-26). P5 follows the root
+  `CLAUDE.md` instead: single tests, `quick` before a push, and CI as the gate.
 
 ## Bench
 
