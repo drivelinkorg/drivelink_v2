@@ -1,5 +1,5 @@
 """The agent files: MCP configs (code_duplication/D-25) and skills with their .agents stubs (code_duplication/D-24),
-and the hook that sets up a cloud session (ci_gate/D-26)."""
+and the hook that sets up a cloud session (ci_gate/D-30)."""
 import json
 import os
 from pathlib import Path

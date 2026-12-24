@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from ._helpers import Output
+import ci_result
 from validation import checks, ci_affected, cli, config, pathspecs, state
 
 EVERYTHING = [check.name for check in checks.CHECKS]
@@ -470,6 +471,20 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue({'host-linux-tests', 'firmware-package', 'apt-repo',
                          'linux-package', 'ros-deb'} <= running(jobs))
 
+    def test_a_draft_runs_the_quick_jobs_only(self):
+        # ci_gate/D-6. A draft job's needs run on a draft too, so none of them is left out.
+        everything = ci_affected.ci_jobs(EVERYTHING, pr=True, draft=True)
+        self.assertEqual(running(everything), {
+            'native-tests', 'docs', 'dup', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
+            'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture'})
+        for job, spec in ci_affected.CI_JOBS.items():
+            if spec.draft:
+                with self.subTest(job):
+                    self.assertTrue(all(ci_affected.CI_JOBS[need].draft for need in spec.needs))
+        # Only what the change touches, as on a ready PR.
+        self.assertEqual(running(ci_affected.ci_jobs(['docs', 'host-win'], pr=True, draft=True)), {'docs'})
+        self.assertEqual(running(ci_affected.ci_jobs([], ['linux-install'], pr=True, draft=True)), set())
+
     def test_a_guide_change_on_a_pr_leaves_the_guide_preview_to_docs_yml(self):
         selected_checks, jobs, _ = self.change('guide/index.md')
         self.assertEqual(selected_checks, ['gen', 'guide'])
@@ -614,6 +629,23 @@ class AffectedGitTest(unittest.TestCase):
         self.assertIn('Affected checks', err)
         self.assertIn('CI architectures: amd64', err)
 
+    def test_draft_is_in_the_selection_and_gives_way_to_full_and_errors(self):
+        self.change('aux_controller/common/src/channel_bank.cpp')
+        ready, _ = run_cli('base')
+        draft, err = run_cli('base', '--draft')
+        self.assertIs(ready['draft'], False)
+        self.assertIs(draft['draft'], True)
+        self.assertEqual(draft['checks'], ready['checks'])
+        self.assertEqual(running(ready['jobs']) - running(draft['jobs']),
+                         {job for job in running(ready['jobs']) if not ci_affected.CI_JOBS[job].draft})
+        self.assertIn('host-windows-tests', running(ready['jobs']))
+        self.assertIn('host-linux-tests', running(draft['jobs']))
+        self.assertIn('ci:affected', err)
+        for args in (('base', '--full', '--draft'), ('missing', '--draft')):
+            result, _ = run_cli(*args)
+            self.assertIs(result['draft'], False, args)
+            self.assertTrue(all(result['jobs'].values()), args)
+
     def test_full_selects_every_check_and_job_on_every_arch(self):
         self.change('firmware/targets/esp32s3/main/app.cpp')
         result, err = run_cli('base', '--full')
@@ -638,6 +670,8 @@ class AffectedGitTest(unittest.TestCase):
 class CiJobsTest(unittest.TestCase):
     """CI_JOBS and CI_MATRICES against .github/workflows/ci.yml, so they cannot drift."""
     TAG_ONLY = "startsWith(github.ref, 'refs/tags/v')"
+    # A label without the prefix `ci:` starts no CI.
+    OTHER_LABEL = "github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')"
     PROFILED_IMAGE_JOBS = {
         'native-tests', 'apt-repo', 'host-linux-tests', 'agent',
         'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture',
@@ -653,8 +687,9 @@ class CiJobsTest(unittest.TestCase):
         doc = yaml.safe_load(workflow.read_text(encoding='utf-8'))
         cls.on = doc.get(True) or doc.get('on') or {}
         cls.jobs = doc['jobs']
+        cls.concurrency = doc['concurrency']
         cls.filtered = {job: spec for job, spec in cls.jobs.items()
-                        if job not in ('changes', 'images-build', 'images')
+                        if job not in ('changes', 'images-build', 'images', 'ci-passed', 'main-issue')
                         and cls.TAG_ONLY not in str(spec.get('if', ''))}
 
     @staticmethod
@@ -804,14 +839,45 @@ class CiJobsTest(unittest.TestCase):
         self.assertEqual(build_step['env']['DRIVELINK_APT_ARCHES'],
                          '${{ join(fromJSON(needs.changes.outputs.run).arches, \',\') }}')
 
+    def test_ci_passed_waits_for_every_job_and_runs_whatever_they_did(self):
+        gate = self.jobs['ci-passed']
+        self.assertEqual(set(self.needs(gate)), {'changes', 'images-build', 'images', *ci_affected.CI_JOBS})
+        draft = ("github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') "
+                 "&& !contains(github.event.pull_request.labels.*.name, 'ci:full')")
+        self.assertEqual(gate['if'], 'always()')  # GitHub counts a skipped required check as passed
+        [check] = [step for step in gate['steps'] if 'ci_result.py gate' in str(step.get('run', ''))]
+        self.assertEqual(check['if'], f'${{{{ !({self.OTHER_LABEL}) }}}}')
+        self.assertEqual(check['env'], {'NEEDS': '${{ toJSON(needs) }}', 'SELECTED': '${{ needs.changes.outputs.run }}',
+                                        'DRAFT': f'${{{{ {draft} }}}}'})
+        # Only a run that checked everything has the name that a merge requires.
+        self.assertEqual(gate['name'], (
+            f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || {draft} && 'Draft checks' "
+            "|| github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' "
+            f"&& 'Checks passed, base is not main' || '{ci_result.GATE}' }}}}"))
+
+    def test_the_issue_for_a_red_main_follows_every_run_of_main(self):
+        job = self.jobs['main-issue']
+        self.assertEqual(self.needs(job), ['ci-passed'])
+        self.assertEqual(job['if'], "always() && !cancelled() && github.ref == 'refs/heads/main'")
+        self.assertEqual(job['permissions'], {'contents': 'read', 'actions': 'read', 'issues': 'write'})
+
+    def test_only_a_draft_goes_without_the_guide_screenshots(self):
+        steps = self.jobs['host-linux-tests']['steps']
+        found = [step for step in steps if 'guide-screenshots' in str(step.get('run', '')) + str(step.get('with', ''))]
+        self.assertEqual([step.get('if') for step in found],
+                         ['${{ !fromJSON(needs.changes.outputs.run).draft }}'] * 2)
+        for job, spec in self.jobs.items():  # who downloads them never runs on a draft
+            if job in ci_affected.CI_JOBS and job != 'host-linux-tests' and 'guide-screenshots' in str(spec):
+                self.assertFalse(ci_affected.CI_JOBS[job].draft, job)
+
     def test_the_changes_job_and_triggers_cover_every_pr_and_ci_full(self):
-        self.assertEqual(self.on['pull_request']['types'], ['opened', 'synchronize', 'reopened', 'labeled'])
+        self.assertEqual(self.on['pull_request']['types'], ['opened', 'synchronize', 'reopened', 'ready_for_review', 'labeled'])
         self.assertIn('workflow_dispatch', self.on)
         self.assertIn('schedule', self.on)
         changes = self.jobs['changes']
-        self.assertIn("github.event.label.name == 'ci:full'", str(changes.get('if', '')))
-        raw_ci = (config.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
-        self.assertIn("github.event.label.name != 'ci:full'", raw_ci)
+        self.assertEqual(changes['if'], f'${{{{ !({self.OTHER_LABEL}) }}}}')
+        # Another label must not cancel the PR's run.
+        self.assertTrue(self.concurrency['group'].startswith(f"${{{{ {self.OTHER_LABEL} && format('ci-noop-"))
         self.assertGreater(changes.get('timeout-minutes', 0), 0)
         self.assertIn('run', changes['outputs'])
         checkout = next(step for step in changes['steps'] if str(step.get('uses', '')).startswith('actions/checkout'))
@@ -821,6 +887,8 @@ class CiJobsTest(unittest.TestCase):
         self.assertIn('--affected', script)
         self.assertIn('--full', script)
         self.assertIn('ci:full', env_text)
+        self.assertIn('--draft', script)
+        self.assertIn('ci:affected', env_text)
         self.assertNotIn('aux_controller', script)
         for job, spec in self.jobs.items():
             if self.TAG_ONLY in str(spec.get('if', '')) and job not in ('images-build', 'images'):

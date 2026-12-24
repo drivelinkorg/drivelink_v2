@@ -236,7 +236,13 @@ CI is the only gate. The rules are in the root `CLAUDE.md` and
 - **On a failure,** read that job's log, reproduce the one failing test, fix and
   push. When the same job still fails after two attempts, stop and tell the user
   what was tried.
-- Every CI job that runs must pass before the user merges. `ci:full` only when
+- **Draft and ready:** a draft's CI leaves out the Windows host, package and ROS
+  jobs. `python tools/pr.py ready <n>` runs everything the change affects, so do it after the last
+  push, not before. A draft whose code is done but which waits for something else,
+  such as a Part 2, gets the label `ci:affected`, which runs those jobs on it:
+  `python tools/pr.py edit <n> --add-label ci:affected`.
+- Every CI job that runs must pass before the user merges; the job `CI passed` of a
+  ready PR into `main` says so (the guide's `docs.yml` apart). `ci:full` only when
   that section or the initiative's `workflow.md` says so.
 - A plan's gate names only what the affected jobs don't cover: `ci:full` and
   bench runs.
@@ -341,7 +347,8 @@ held, the configuration restored afterwards.
 (a cloud session, or the hardware is busy), the plan splits the phase into
 Part 1 (the code, checked by CI) and Part 2 (the bench steps `B0`, `B1`, …,
 run with `/bench-run` on the bench PC, pushing fixes to the same branch).
-The PR stays a draft until Part 2 passes.
+The PR stays a draft until Part 2 passes, with the label `ci:affected` once
+Part 1 is done ([Checks](#checks)).
 
 ## Guide
 

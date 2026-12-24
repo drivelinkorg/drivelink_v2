@@ -109,7 +109,9 @@ the guide's human content: the code and the
    and write the `Feedback:` line (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review), run
    it, and fill in the Review section. Push the fixes.
-3. If a Part 2 is planned, leave the PR a draft and tell the user to run
-   `/bench-run <pr>` on the bench PC. Otherwise `python tools/pr.py ready <n>`.
+3. If a Part 2 is planned, leave the PR a draft, add the label `ci:affected`
+   (docs/agent-workflow.md, Checks) and tell the user to run
+   `/bench-run <pr>` on the bench PC. Otherwise `python tools/pr.py ready <n>`, which
+   starts the jobs a draft leaves out.
 4. Tell the user what was built, the PR link, what to review and what is
    open. Then stop.

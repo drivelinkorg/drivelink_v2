@@ -48,8 +48,9 @@ a finding you can't show.
   affected READMEs and docs changed; pure logic has native tests; nothing
   named `aux`; no retired legacy names; safety and wire changes were asked
   about (decisions.md names them).
-- **Checks.** Every selected CI job passed. The description names which
-  tests ran locally. `ci:full` is set where the rules or workflow.md say so.
+- **Checks.** Every selected CI job passed: `CI passed` on a ready PR into
+  `main`. `Draft checks` covers only the quick jobs. The description
+  names which tests ran locally. `ci:full` is set where the rules or workflow.md say so.
   No local suite is required, so a missing one is no finding.
 - **Duplication.** Read the `tools/dup/baseline.yaml` part of the diff
   (`git diff <base>...<head> -- tools/dup/baseline.yaml`). Report every

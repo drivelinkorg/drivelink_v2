@@ -5,22 +5,24 @@ import sys
 
 from . import checks, config, pathspecs, state
 
-# CI jobs of .github/workflows/ci.yml (tag-only jobs aside): the checks each
-# runs and the jobs it needs. `--affected` turns changed files into these
-# jobs' run flags and architecture matrices.
+# CI jobs of .github/workflows/ci.yml (the tag-only jobs and the ones that report
+# the result aside): the checks each runs and the jobs it needs. `--affected`
+# turns changed files into these jobs' run flags and architecture matrices. A
+# draft PR leaves out the Windows host, package, ROS and guide jobs
+# (draft=False, ci_gate/D-6).
 CI_JOBS = {
-    'host-windows-tests': config.CiJob(('host-win',)),
-    'host-windows-package': config.CiJob(('installer',)),
+    'host-windows-tests': config.CiJob(('host-win',), draft=False),
+    'host-windows-package': config.CiJob(('installer',), draft=False),
     'host-linux-tests': config.CiJob(('host-linux',)),
     'agent': config.CiJob(('agent',)),
-    'ros': config.CiJob(('ros',)),
-    'linux-package': config.CiJob(('deb',)),
+    'ros': config.CiJob(('ros',), draft=False),
+    'linux-package': config.CiJob(('deb',), draft=False),
     'linux-install': config.CiJob(('deb',), needs=('linux-package',),  # installs the job's .deb
                                    inputs=('host/test/installed_packages_smoke.py',
-                                           'host/test/installed_gui_smoke.py')),
-    'ros-deb': config.CiJob(('ros-deb',)),
-    'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb')),
-    'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',)),
+                                           'host/test/installed_gui_smoke.py'), draft=False),
+    'ros-deb': config.CiJob(('ros-deb',), draft=False),
+    'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb'), draft=False),
+    'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',), draft=False),
     # The firmware images build in firmware-package, so fw-s3 and its XiP
     # siblings stay local.
     'firmware': config.CiJob(('fw-s3-hil-app',)),
@@ -34,7 +36,7 @@ CI_JOBS = {
     # screenshot list is rendered by host-linux-tests and checked here).
     'guide-preview': config.CiJob(('guide',), needs=('host-linux-tests', 'firmware-package', 'apt-repo'),
                                    inputs=('tools/apt_repo.py', 'tools/package_fw.py', 'guide/screenshots.json'),
-                                   pr_checks=False),
+                                   pr_checks=False, draft=False),
     'hil-unit': config.CiJob(('hil-unit',)),
     'dup': config.CiJob(('dup',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
@@ -123,12 +125,15 @@ def affected(rev, local=False):
         return everything, all_jobs, f'git diff failed ({detail}): every check'
 
 
-def ci_jobs(selected_checks, jobs=(), pr=False):
+def ci_jobs(selected_checks, jobs=(), pr=False, draft=False):
     """{job: run} for CI_JOBS: a job runs when one of its checks is selected
     (on a PR, only for jobs with pr_checks), it is in `jobs` (its own inputs
-    changed), or a running job needs it."""
+    changed), or a running job needs it. A `draft` runs only the jobs marked for
+    it, which need no other."""
     run = {job for job, spec in CI_JOBS.items()
            if (spec.pr_checks or not pr) and set(spec.checks) & set(selected_checks)} | set(jobs)
+    if draft:
+        run = {job for job in run if CI_JOBS[job].draft}
     pending = list(run)
     while pending:
         for need in CI_JOBS[pending.pop()].needs:
@@ -147,21 +152,26 @@ def ci_matrices(arches=CI_ARCHES):
     }
 
 
-def print_affected(rev, full=False):
+def print_affected(rev, full=False, draft=False):
     """Print the selection for CI. `full` (the ci:full PR label) selects every
-    check and job on every architecture, whatever the commits touch."""
+    check and job on every architecture, whatever the commits touch. `draft`
+    leaves out the jobs a draft PR doesn't run; a git error still selects them all."""
     if full:
         selected_checks, own, reason = [c.name for c in checks.CHECKS], list(CI_JOBS), 'ci:full: every check'
     else:
         selected_checks, own, reason = affected(rev)
-    jobs = ci_jobs(selected_checks, own, pr=rev is not None)
-    arches = list(CI_ARCHES if (rev is None or full or reason.startswith('git diff failed')) else PR_ARCHES)
+    everything = rev is None or full or reason.startswith('git diff failed')
+    draft = draft and not everything
+    jobs = ci_jobs(selected_checks, own, pr=rev is not None, draft=draft)
+    arches = list(CI_ARCHES if everything else PR_ARCHES)
     matrices = ci_matrices(arches)
     if reason.startswith('git diff failed') and config.GROUPS:
         print(f'::warning::validate.py --affected: {reason}', file=sys.stderr, flush=True)
     print(f"Affected checks ({reason}): {', '.join(selected_checks) or 'none'}", file=sys.stderr)
     print(f"CI jobs to run: {', '.join(job for job, on in jobs.items() if on) or 'none'}", file=sys.stderr)
     print(f"CI architectures: {', '.join(arches)}", file=sys.stderr)
-    print(json.dumps({'checks': selected_checks, 'jobs': jobs, 'arches': arches, 'matrices': matrices},
+    if draft:
+        print('Draft: the other affected jobs run when the PR is ready, or with the label ci:affected', file=sys.stderr)
+    print(json.dumps({'checks': selected_checks, 'jobs': jobs, 'arches': arches, 'matrices': matrices, 'draft': draft},
                      separators=(',', ':')), flush=True)
     return 0

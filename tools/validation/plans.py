@@ -234,6 +234,7 @@ def cmake_native_steps(source, jobs, extra):
 
 
 def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=()):
+    """The host superbuild and its tests; those labelled `agent` run in the agent check."""
     superbuild = config.ROOT / 'host/superbuild'
     configure = ['cmake', '--preset', configure_preset, *options]
     deps = (env if env is not None else os.environ).get('DRIVELINK_DEPS_CACHE')
@@ -244,10 +245,7 @@ def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=())
         config.Step('configure', configure, superbuild, env, kind='build'),
         config.Step('build', ['cmake', '--build', '--preset', preset, '--parallel', jobs], superbuild, env, kind='build'),
         config.Step('test', ['ctest', '--preset', preset, '--parallel', toolchains.ctest_jobs(jobs, cap=ctest_cap),
-                             '-E', '^host-integration$'],
-                    superbuild, env, kind='test'),
-        config.Step('integration (verbose)', ['ctest', '--preset', preset, '-V', '-R', '^host-integration$',
-                                              '--no-tests=error'], superbuild, env, kind='test'),
+                             '-LE', 'agent', '--no-tests=error'], superbuild, env, kind='test'),
         config.Step('installed packages', [config.python(), 'host/test/install_smoke.py', '--build',
                                            f'host/superbuild/build/{preset}'], config.ROOT, env, kind='test'),
     ]
@@ -299,9 +297,7 @@ def plan_host_linux(jobs):
                '-B', build, f'-DFETCHCONTENT_BASE_DIR={deps}', kind='build'),
         inside('build', superbuild, 'cmake', '--build', build, '--parallel', jobs, kind='build'),
         inside('test', superbuild, 'ctest', '--test-dir', build, '--output-on-failure',
-               '--parallel', toolchains.ctest_jobs(jobs), '-E', '^host-integration$', '-LE', 'agent', kind='test'),
-        inside('integration (verbose)', superbuild, 'ctest', '--test-dir', build, '-V',
-               '-R', '^host-integration$', '--no-tests=error', kind='test'),
+               '--parallel', toolchains.ctest_jobs(jobs), '-LE', 'agent', '--no-tests=error', kind='test'),
         inside('installed packages', config.ROOT, 'python3', 'host/test/install_smoke.py', '--build', build, kind='test'),
     ]
 

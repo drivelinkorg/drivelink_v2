@@ -22,7 +22,7 @@ happens underneath.
 ## Setup
 
 A SessionStart hook in `.claude/settings.json` runs `tools/cloud_setup.sh`, which
-installs jscpd and pyserial and prints one line (ci_gate/D-26). Its log is
+installs jscpd and pyserial and prints one line (ci_gate/D-30). Its log is
 `/tmp/drivelink_cloud_setup.log`. Outside a cloud session the hook does nothing.
 If the line is missing, run `sh tools/cloud_setup.sh`.
 
