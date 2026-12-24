@@ -24,7 +24,8 @@ happens underneath.
 A SessionStart hook in `.claude/settings.json` runs `tools/cloud_setup.sh`, which
 installs jscpd and pyserial and prints one line (ci_gate/D-30). Its log is
 `/tmp/drivelink_cloud_setup.log`. Outside a cloud session the hook does nothing.
-If the line is missing, run `sh tools/cloud_setup.sh`.
+If the line is missing, run `sh tools/cloud_setup.sh`: the session then started on
+a branch without the hook.
 
 ## CI's images
 
@@ -49,6 +50,8 @@ The session's proxy refuses GraphQL, so `gh pr` and `gh issue` fail. REST works.
 
 - **Pull requests:** `python3 tools/pr.py` finds, reads, opens and edits them, and
   marks a draft ready, on a PC too (ci_gate/D-28). `--help` lists the commands.
+- **The attribution line** at the end of a description comes out rewritten when a
+  cloud session edits it.
 - **Anything else:** `gh api repos/drivelinkorg/drivelink_v2/...`, or
   `tools/github_rest.py` in a script.
 - **Refused:** deleting a branch, pushing a tag, and creating a security advisory.

@@ -103,7 +103,8 @@ def view(github, args):
 
 
 def body(github, args):
-    print(github.get(f'pulls/{args.number}').data.get('body') or '')
+    # As it is, so that an edited copy differs only in the edit; GitHub's own editor saves CRLF.
+    print((github.get(f'pulls/{args.number}').data.get('body') or '').replace('\r\n', '\n'), end='')
 
 
 def diff(github, args):

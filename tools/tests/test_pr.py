@@ -100,11 +100,15 @@ class PrTest(unittest.TestCase):
         self.assertEqual(self.main(FakeGitHub(), 'find'), (0, 'no open PR from topic\n'))
 
     def test_without_a_number_the_open_pr_of_the_branch_is_meant(self):
-        self.assertEqual(self.main(FakeGitHub(pull(7), pull(6, state='closed')), 'body'), (0, 'Text.\n'))
+        self.assertEqual(self.main(FakeGitHub(pull(7), pull(6, state='closed')), 'body'), (0, 'Text.'))
         for pulls in ((), (pull(6), pull(7))):
             code, out = self.main(FakeGitHub(*pulls), 'body')
             self.assertEqual(code, 1)
             self.assertIn('name the PR', out)
+
+    def test_body_is_an_exact_copy_but_for_crlf(self):
+        self.assertEqual(self.main(FakeGitHub(pull(body='a\r\nb\n')), 'body', '7'), (0, 'a\nb\n'))
+        self.assertEqual(self.main(FakeGitHub(pull(body=None)), 'body', '7'), (0, ''))
 
     def test_view(self):
         github = FakeGitHub(pull(labels=[{'name': 'ci:full'}]),
