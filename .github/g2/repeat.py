@@ -1,0 +1,174 @@
+"""TEMPORARY (ci_gate G2): repeat the Windows host tests on the runner.
+
+    repeat.py build               configure and build, as validate.py's host-win
+    repeat.py waits               measure timed waits and vdev's tick loss
+    repeat.py stage N             the whole test step N times
+    repeat.py loop REGEX MINUTES COPIES   some tests over and over, COPIES at once
+
+Never retries: each run counts, and one failure fails the job. A test program
+older than HUNG_S gets its stacks and its vdev's saved before CTest stops it.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+from validation import plans  # noqa: E402
+
+OUT = ROOT / 'build/g2'
+BUILD = ROOT / 'host/superbuild/build/windows-mingw'
+GDB = 'C:/Qt/Tools/mingw1310_64/bin/gdb.exe'
+# Longer than each program takes in a normal stage, shorter than its CTest limit.
+HUNG_S = {'gui_aux_update_tests.exe': 130, 'gui_aux_page_tests.exe': 100, 'gui_tune_tests.exe': 170,
+          'gui_backend_tests.exe': 240, 'gui_monitor_tests.exe': 100, 'gui_panel_tests.exe': 100,
+          'gui_settings_tests.exe': 80, 'host_concurrency_tests.exe': 45, 'host_tests.exe': 80}
+
+
+def steps():
+    return {step.title: step for step in plans.plan_host_win(str(os.cpu_count() or 4))}
+
+
+def run(step, extra=(), **kwargs):
+    argv = [str(a) for a in step.argv] + list(extra)
+    path = next(v for k, v in step.env.items() if k.upper() == 'PATH')
+    argv[0] = shutil.which(argv[0], path=path) or argv[0]
+    print('$', ' '.join(argv), flush=True)
+    return subprocess.run(argv, cwd=step.cwd, env=step.env, shell=False, **kwargs)
+
+
+def dump(process, name):
+    """The stacks of every thread, of the program and of its children."""
+    for target in [process, *process.children(recursive=True)]:
+        path = OUT / f'stacks-{name}-{target.pid}-{target.name()}.txt'
+        try:
+            result = subprocess.run([GDB, '-batch', '-p', str(target.pid), '-ex', 'set pagination off',
+                                     '-ex', 'info threads', '-ex', 'thread apply all bt 40'],
+                                    capture_output=True, text=True, errors='replace', timeout=100)
+            text = result.stdout + result.stderr
+        except (OSError, subprocess.TimeoutExpired) as error:
+            text = f'gdb failed: {error}'
+        path.write_text(text, encoding='utf-8')
+        print(f'::warning::stacks of a slow {target.name()} in {path.name}\n{text[:20000]}', flush=True)
+
+
+def watch(stop):
+    import psutil
+    seen = set()
+    while not stop.wait(5):
+        for process in psutil.process_iter(['name', 'create_time', 'pid']):
+            limit = HUNG_S.get(process.info['name'])
+            key = (process.info['pid'], process.info['create_time'])
+            if limit is None or key in seen or time.time() - process.info['create_time'] < limit:
+                continue
+            seen.add(key)
+            try:
+                dump(process, time.strftime('%H%M%S'))
+            except psutil.Error as error:
+                print('no stacks:', error, flush=True)
+
+
+def ctest(step, log, extra=()):
+    with log.open('w', encoding='utf-8') as out:
+        code = run(step, extra, stdout=out, stderr=subprocess.STDOUT).returncode
+    text = log.read_text(encoding='utf-8', errors='replace')
+    if code:
+        print(f'::error::{log.name} failed (exit {code})\n{text}', flush=True)
+    return code
+
+
+def stage(count):
+    step = steps()['test']
+    failed = []
+    for i in range(1, count + 1):
+        started = time.time()
+        code = ctest(step, OUT / f'stage-{i}.log')
+        print(f'RESULT stage {i}/{count}: {"FAIL" if code else "pass"} in {time.time() - started:.0f} s', flush=True)
+        if code:
+            failed.append(i)
+    return failed
+
+
+def loop(regex, minutes, copies):
+    step = steps()['test']
+    argv = [str(a) for a in step.argv]
+    step.argv = argv[:argv.index('--parallel')] + ['-R', regex, '--no-tests=error', '--output-on-failure']
+    end, failed, total, lock = time.time() + minutes * 60, [], [0], threading.Lock()
+
+    def worker(copy):
+        run_number = 0
+        while time.time() < end:
+            run_number += 1
+            # CTest writes its own logs: only one copy may use the build folder's.
+            code = ctest(step, OUT / f'loop-{copy}-{run_number}.log', ('--test-output-size-failed', '200000'))
+            with lock:
+                total[0] += 1
+                if code:
+                    failed.append((copy, run_number))
+    threads = [threading.Thread(target=worker, args=(c,)) for c in range(copies)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    print(f'RESULT loop {regex}: {len(failed)} of {total[0]} runs failed', flush=True)
+    return failed
+
+
+def waits():
+    env = steps()['test'].env
+    probe = OUT / 'waits.exe'
+    subprocess.run(['C:/Qt/Tools/mingw1310_64/bin/g++.exe', '-std=c++20', '-O1', '-D_WIN32_WINNT=0x0A00',
+                    str(ROOT / '.github/g2/waits.cpp'), '-o', str(probe), '-lwinmm', '-static'], check=True, env=env)
+    subprocess.run([str(probe)], check=True, env=env)
+    vdev, cli = BUILD / 'vdev/drivelink-vdev.exe', BUILD / 'cli/drivelink-cli.exe'
+    for hz in (100, 1000):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            process = subprocess.Popen([str(vdev), '--port', '0', '--state', folder], text=True,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       env=dict(env, DRIVELINK_VDEV_NO_SYNC='1', DRIVELINK_VDEV_TEST_PRIORITY='1'))
+            try:
+                endpoint = process.stdout.readline().split()[1]
+
+                def call(*args):
+                    result = subprocess.run([str(cli), '--endpoint', endpoint, '--json', *args],
+                                            capture_output=True, text=True, timeout=30, env=env)
+                    return json.loads(result.stdout.splitlines()[0])['data']
+
+                def status():
+                    data = call('status')
+                    return data['timestamp_us'], data['overruns'][0]['overruns']
+                call('set', f'5:0:1={hz}'); call('save'); call('reboot')
+                time.sleep(1.5)
+                t0, n0 = status(); time.sleep(10); t1, n1 = status()
+                due = (t1 - t0) * hz / 1e6
+                print(f'RESULT vdev at {hz} Hz: {n1 - n0} of {due:.0f} ticks missed ({100 * (n1 - n0) / due:.0f} %)',
+                      flush=True)
+            finally:
+                process.kill(); process.wait()
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    mode, *args = sys.argv[1:]
+    if mode == 'build':
+        plan = steps()
+        return any(run(plan[title]).returncode for title in ('configure', 'build'))
+    if mode == 'waits':
+        return waits()
+    stop = threading.Event()
+    watcher = threading.Thread(target=watch, args=(stop,), daemon=True)
+    watcher.start()
+    failed = stage(int(args[0])) if mode == 'stage' else loop(args[0], float(args[1]), int(args[2]))
+    stop.set()
+    watcher.join(210)
+    return bool(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(int(bool(main())))
