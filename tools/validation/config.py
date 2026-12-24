@@ -77,10 +77,10 @@ PICOTOOL_WIN_URL = (
 )
 PICOTOOL_WIN_SHA256 = '68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b'
 
-# Paths that no check reads, and paths that only `gen` reads. The agent-doc check
-# (`reads_agent_files`) does read the Markdown of the first three.
-NOT_CODE = ['plans', '.claude', '.agents', '.github']
-AGENT_FILES = ['plans', '.claude', '.agents']
+# Folders that no check reads unless its `reads_also` names them (docs: the first
+# three; tools: .github), and paths read only with `reads_docs`.
+AGENT_FILES = ('plans', '.claude', '.agents')
+NOT_CODE = (*AGENT_FILES, '.github')
 DOCS = [':(exclude)docs', ':(exclude,glob)**/*.md']
 
 
@@ -120,7 +120,7 @@ class Check:
     plan: object                 # (jobs) -> [Step]; raises Unavailable
     windows_only: bool = False
     reads_docs: bool = False
-    reads_agent_files: bool = False  # plans/ and the skills (NOT_CODE otherwise)
+    reads_also: tuple = ()       # the NOT_CODE folders it does read
     build_dir: Path = None       # removed before a run that follows a warning
     inputs: tuple = None         # git pathspecs this check reads (None = whole repo)
     after: tuple = ()            # check names that must finish before this check starts

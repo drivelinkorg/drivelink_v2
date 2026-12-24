@@ -38,7 +38,7 @@ Hard rules). The code and the
 - Keep each run's evidence under the bench state folder and note its path.
 - A step that fails: find the cause before rerunning. A fix goes in a
   commit on the branch (`<id>: <what the bench found>`), with its tests, and
-  the local checks for it (docs/agent-workflow.md, Checks). Rerun the
+  the closest test for it (docs/agent-workflow.md, Checks). Rerun the
   steps the fix can affect.
 - After the last step, restore the configuration: the images, layouts and
   settings the board state names, disarmed, jumpers removed, local bench
@@ -51,9 +51,9 @@ Hard rules). The code and the
    state and the checklist verdicts in `plans/hardware-checklist.md`. These
    go in the same push as the last fix, or alone if there is none.
 2. The PR description: tick the bench steps, add a results table (step,
-   verdict, measurements, evidence path), the bench fixes with their local
-   checks, and the deferred checks.
-3. Push. Don't wait for CI.
+   verdict, measurements, evidence path), the bench fixes with their
+   tests, and the deferred checks.
+3. Push, with Auto-fix on where the app has it. Don't wait for CI.
 4. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.

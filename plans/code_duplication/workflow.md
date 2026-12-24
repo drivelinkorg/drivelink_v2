@@ -66,11 +66,10 @@ repo, and record each result there with its source.
 
 ## Gate
 
-- X1a added a check, a CI job and setup changes: `ci:full` on its PR, and
-  a one-time local Windows run in Part 2.
+- X1a added a check, a CI job and setup changes: `ci:full` on its PR.
 - X1b adds `dup.yml`: the PR's affected jobs (a `.github` change selects
   every job's amd64 cell), the `dup.yml` run its pull-request trigger
-  starts, and the Windows runs in Part 2. No `ci:full`.
+  starts. No `ci:full`.
 - Reduction phases: the affected checks only. The `dup` gate is selected
   for every change to scanned code, so CI confirms the smaller baseline.
 - A reduction phase that touches firmware names the bench checks for the

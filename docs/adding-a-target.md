@@ -55,7 +55,6 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Add a subcommand to `tools/bench_fw.py` reading `memory_map.json` with a
       per-board lock file (separate from other boards' locks), plus unit tests
       in `tools/tests/test_bench_fw.py`.
-- [ ] Run the new validation check locally on Windows.
 - [ ] Document the bare-board procedure in [docs/bench.md](bench.md) and its
       deferred checks with their pass criteria in the
       [hardware checklist](../plans/hardware-checklist.md).
