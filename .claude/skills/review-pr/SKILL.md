@@ -68,6 +68,11 @@ a finding you can't show.
   Deferred checks in the hardware checklist with pass criteria and a named
   phase. Board state left current. Fixes after the bench are named as not
   rerun.
+- **Feedback.** The description has the `Feedback:` line
+  (docs/agent-workflow.md, Feedback); a missing one is a should-fix. So is a
+  problem outside the PR that the description names but no issue in the line
+  covers. A security finding in public text is blocking: say where it is, and
+  don't repeat it in a comment.
 - **Record.** The description has Steps, Validation, Review and Handoff.
   No progress ticks or `Next:` lines in the repo. Status rows change only as
   docs/agent-workflow.md says. Notes for later phases sit in their roadmap
@@ -80,3 +85,7 @@ failure case and a suggested fix, then one line per area checked with no
 findings. When run as a subagent, return the report as the result. When
 run in its own session, show it, and post it as one PR comment only if
 the user asks.
+
+Problems you noticed outside the PR are not findings. As a subagent, list them
+separately and file nothing; in your own session, file them and name them in the
+closing message (docs/agent-workflow.md, Feedback).

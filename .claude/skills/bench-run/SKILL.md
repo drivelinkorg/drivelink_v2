@@ -6,7 +6,7 @@ description: Run a DriveLink PR's bench steps on the bench PC (a phase's Part 2,
 # Run a PR's bench steps
 
 The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
-(Hard rules, Bench); the bench rules themselves are the root `CLAUDE.md`'s Hardware checks
+(Hard rules, Feedback, Bench); the bench rules themselves are the root `CLAUDE.md`'s Hardware checks
 and [docs/bench.md](../../../docs/bench.md). They win over this file.
 
 Don't read the guide's human content (`guide/src/content/`,
@@ -21,7 +21,9 @@ Hard rules). The code and the
 2. Read the PR description (the Part 2 steps and what Part 1 left), the plan
    (`phase-<id>.md`, its bench section and exit criteria), the initiative's
    `workflow.md` (Bench, Extra rules), `docs/bench.md`, and the board state
-   and deferred checks for this phase in `plans/hardware-checklist.md`.
+   and deferred checks for this phase in `plans/hardware-checklist.md`. List
+   the open feedback for the paths under test:
+   `python tools/feedback.py list --path <path>`.
 3. Run `python tools/doctor.py --for bench` and confirm
    the inventory, the ports and the lock with `python tools/hil.py status`.
    If a board or port is missing, stop the hardware work, report the
@@ -52,7 +54,9 @@ Hard rules). The code and the
    go in the same push as the last fix, or alone if there is none.
 2. The PR description: tick the bench steps, add a results table (step,
    verdict, measurements, evidence path), the bench fixes with their
-   tests, and the deferred checks.
+   tests, and the deferred checks. File the problems you noticed outside the
+   PR and add them to its `Feedback:` line, keeping what is there
+   (docs/agent-workflow.md, Feedback).
 3. Push, with Auto-fix on where the app has it. Don't wait for CI.
 4. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the

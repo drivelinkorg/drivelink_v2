@@ -6,7 +6,7 @@ description: Sync a DriveLink initiative's integration branch with main, or prom
 # Sync or promote an integration branch
 
 The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
-(Hard rules, Branches, Checks, Review, PR description).
+(Hard rules, Branches, Checks, Feedback, Review, PR description).
 
 Never push to `main` or to the integration branch: both changes go through a
 PR the user merges.
@@ -28,6 +28,8 @@ Hard rules), except to resolve a merge conflict in it. The code and the
      the promote row is merged, every deferred check is recorded, and the
      user agrees. Name any phase that is not merged and stop.
 3. Read the roadmap's promote section (its scope and gate) for a promote.
+4. List the open feedback for the paths you change by hand (conflicts, the
+   promote scope): `python tools/feedback.py list --path <path>`.
 
 ## 2. Build the PR
 
@@ -50,7 +52,8 @@ Hard rules), except to resolve a merge conflict in it. The code and the
 
 1. Fill in the PR description: the merge base, the conflicts and how each
    was resolved, Validation, and for a promote what the promote scope
-   removed.
+   removed. File the problems you noticed outside the PR and write the
+   `Feedback:` line (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
 3. `gh pr ready <n>`. Tell the user the PR link and what to look at. Then
