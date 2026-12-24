@@ -280,6 +280,8 @@ over all of them.
   platform generation and source ownership.
 - [tools/hwcaps/README.md](../tools/hwcaps/README.md): the hardware
   capability generator.
+- [tools/tests/repo/README.md](../tools/tests/repo/README.md): the tests of what
+  the repository holds.
 - [tools/validation/README.md](../tools/validation/README.md): the code
   behind `tools/validate.py`.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt

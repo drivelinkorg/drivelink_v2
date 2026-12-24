@@ -38,6 +38,8 @@ CI_JOBS = {
     'hil-unit': config.CiJob(('hil-unit',)),
     'dup': config.CiJob(('dup',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
+    'tools-linux': config.CiJob(('tools',)),
+    'tools-windows': config.CiJob(('tools',)),
     'docs': config.CiJob(('docs',)),
 }
 
@@ -89,8 +91,8 @@ def affected(rev, local=False):
     `local` is the pre-push run (`validate.py affected`): it also counts
     uncommitted and untracked files, and a SELECTS_ALL change doesn't widen
     the selection: the validator's own files (every check lists them so its
-    cached pass is dropped) select only `gen`, which runs the validator's
-    tests. CI still runs every job for such a change."""
+    cached pass is dropped) select only `gen` and `tools`, which runs the
+    validator's tests. CI still runs every job for such a change."""
     everything = [c.name for c in checks.CHECKS]
     all_jobs = list(CI_JOBS)
     if rev is None:

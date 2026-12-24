@@ -1253,9 +1253,10 @@ jobs:
   # Release with the firmware, the Windows installer and the Linux .deb.
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.native-tests.result == 'success' && needs.guide-preview.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.guide-preview.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
-            linux-install, apt-install, firmware, aux-s3, firmware-package, fw-h723, native-tests, guide-preview]
+            linux-install, apt-install, firmware, aux-s3, firmware-package, fw-h723, native-tests, tools-linux,
+            tools-windows, guide-preview]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1428,6 +1429,35 @@ jobs:
       - run: python -m pip install pytest==9.0.2
       - run: python tools/validate.py --only hil-unit
 
+  # The tests of the scripts and generators, on both systems they run on.
+  tools-linux:
+    name: Tool tests (Linux)
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['tools-linux']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - run: python tools/validate.py --only tools
+
+  tools-windows:
+    name: Tool tests (Windows)
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['tools-windows']
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - run: python tools/validate.py --only tools
+
   docs:
     name: Agent docs (links, symlinks, READMEs, index)
     needs: [changes]
@@ -1505,7 +1535,7 @@ jobs:
           toolchain-file: tools/setup_linux.sh
           max-size: 400M
 
-      - name: Generated files, generator tests, Python frame reference, native and aux native tests
+      - name: Generated files, rules of the whole tree, Python frame reference, native and aux native tests
         run: python3 tools/validate.py --only gen native aux-native
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}

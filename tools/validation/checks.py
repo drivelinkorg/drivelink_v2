@@ -2,6 +2,7 @@
 import dup
 import s3_images
 from handbook.settings import KCONFIG_TARGETS
+import version
 
 from . import config, plans
 
@@ -84,9 +85,28 @@ HANDBOOK_GUIDE_INPUTS = (
     'firmware/components/core_os/capture_limits.json',
 )
 
+# What the tests of the scripts and generators read (tools/unit_tests.py). Those that read
+# most of the tree are in tools/tests/repo, which gen and docs run (ci_gate/D-18).
+TOOLS_INPUTS = (
+    'tools', *(f':(exclude)tools/tests/{folder}' for folder in ('dup', 'hil', 'repo')),
+    # the CI workflows and actions, the editor tasks, and the docs the tools quote or check
+    '.github', '.vscode', 'docs/development.md', 'docs/setup.md', 'docs/workspace.example.toml', 'guide/.nvmrc',
+    # what the generators read and write
+    'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
+    *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
+    # what the packagers, the bench tools and version.py read
+    'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
+    *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
+    'firmware/test/uart_comm/sdkconfig.defaults', 'firmware/test/uart_comm/smoke_h723_cdc.py',
+    'firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/agent/deploy', 'host/cmake', 'host/gui/installer',
+    'host/superbuild/CMakePresets.json', 'host/test/bench',
+)
+
 CHECKS = [
-    config.Check('gen', 'generated files and Theme, generator tests, Python frame reference',
-                 plans.plan_gen, reads_docs=True),
+    config.Check('gen', 'generated files and Theme, decision IDs and other rules of the whole tree, '
+                 'Python frame reference', plans.plan_gen, reads_docs=True),
+    config.Check('tools', 'tests of the scripts and generators', plans.plan_tools, reads_docs=True,
+                 reads_also=('.github',), inputs=TOOLS_INPUTS),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
                  inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/h723_ota.py',
@@ -99,15 +119,15 @@ CHECKS = [
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
-    # the skills' files, which gen doesn't read. gen covers the rest: it discovers tools/tests, whose
-    # test_agent_docs runs this check on the tree (guide/CLAUDE.md, a new component without a README,
-    # a bare decision ID in code, an index that a citation in code made stale; handbook/D-34).
+    # the skills' files, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
+    # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
+    # in code, an index that a citation in code made stale; handbook/D-34).
     config.Check('docs', 'agent docs: links and anchors, AGENTS.md symlinks, component READMEs, the index, '
                          'decision IDs and their index',
-                 plans.plan_docs, reads_docs=True, reads_agent_files=True,
-                 inputs=(':(glob)**/*.md', '.claude', '.agents', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
+                 plans.plan_docs, reads_docs=True, reads_also=config.AGENT_FILES,
+                 inputs=(':(glob)**/*.md', '.claude', '.agents', '.mcp.json', '.codex', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
                          'tools/agent_docs.py', 'tools/agent_docs.yaml', 'tools/decisions.py',
-                         'tools/tests/test_agent_docs.py', 'tools/tests/test_decisions.py', *VALIDATE_INPUTS)),
+                         'tools/phases.py', 'tools/tests/repo/records', *VALIDATE_INPUTS)),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py', 'tools/decisions.py', 'tools/phases.py', 'docs/decisions',
@@ -269,10 +289,14 @@ CHECKS = [
 ]
 
 
+# The check before a push (ci_gate/D-2): about a minute, on every OS, with no compiler.
+QUICK = ('gen', 'dup', 'docs')
+
+
 def check_pathspec(check):
     """The git pathspecs of the files a check covers (as `fingerprint` hashes them)."""
     roots = list(check.inputs) if check.inputs is not None else ['.']
-    not_code = [path for path in config.NOT_CODE if not (check.reads_agent_files and path in config.AGENT_FILES)]
+    not_code = [path for path in config.NOT_CODE if path not in check.reads_also]
     return [*roots, *(f':(exclude){path}' for path in not_code),
             *([] if check.reads_docs else config.DOCS)]
 
@@ -285,7 +309,6 @@ def select(mode, only, skip, windows=None):
     unknown = [name for name in [*(only or []), *(skip or [])] if name not in here]
     if unknown:
         raise SystemExit(f"unknown check on this OS: {', '.join(unknown)} (have: {', '.join(here)})")
-    quick = ['gen', 'hil-unit', 'native', 'aux-native', *(['host-win'] if windows else ['host-linux', 'agent'])]
-    wanted = only or (quick if mode == 'quick' else here)
+    wanted = only or (QUICK if mode == 'quick' else here)
     chosen = [name for name in here if name in wanted and name not in (skip or [])]
     return chosen, [name for name in here if name not in chosen]

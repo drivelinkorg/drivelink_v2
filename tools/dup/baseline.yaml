@@ -186,7 +186,7 @@ groups:
     tokens: 62
     places:
       - {file: aux_controller/test/native/tests/bootloader_fakes.hpp, lines: [49, 54]}
-      - {file: firmware/components/mod_bus/src/sim/sim_aux_program.hpp, lines: [24, 29]}
+      - {file: firmware/components/mod_bus/src/sim/sim_aux_program.hpp, lines: [29, 34]}
     keys:
       - {key: "c6ed8ac535f1d99c", places: [0, 1]}
     category: coincidental
@@ -693,7 +693,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/components/core/include/core/aux_update.hpp, lines: [161, 166]}
+      - {file: firmware/components/core/include/core/aux_update.hpp, lines: [167, 172]}
       - {file: firmware/test/native/tests/fake_servo_hw.hpp, lines: [40, 45]}
     keys:
       - {key: "8851210381157145", places: [0, 1]}
@@ -722,7 +722,7 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/components/core/include/core/core.hpp, lines: [292, 304]}
+      - {file: firmware/components/core/include/core/core.hpp, lines: [294, 306]}
       - {file: firmware/components/mod_aux_link/include/mod_aux_link/update_driver.hpp, lines: [143, 153]}
     keys:
       - {key: "725f3bde75ab98d6", places: [0, 1]}
@@ -768,7 +768,7 @@ groups:
     tokens: 60
     places:
       - {file: firmware/components/core/src/command_service.cpp, lines: [124, 129]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [237, 242]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [239, 244]}
     keys:
       - {key: "f8c1e2c39266a872", places: [0, 1]}
     category: coincidental
@@ -777,7 +777,7 @@ groups:
     tokens: 100
     places:
       - {file: firmware/components/core/src/command_service.cpp, lines: [144, 148]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [255, 259]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [257, 261]}
     keys:
       - {key: "8c8eecd9f973e313", places: [0, 1]}
     category: coincidental
@@ -785,8 +785,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [191, 199]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [231, 239]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [193, 201]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [233, 241]}
     keys:
       - {key: "ec9226f1be5ab2c1", places: [0, 1]}
     category: coincidental
@@ -794,8 +794,8 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [268, 272]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [499, 503]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [270, 274]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [501, 505]}
     keys:
       - {key: "08d1f817d4b364ff", places: [0, 1]}
     category: coincidental
@@ -803,8 +803,8 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [426, 430]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [558, 561]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [428, 432]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [560, 563]}
     keys:
       - {key: "095d5ef209ecbf6c", places: [0, 1]}
     category: disproportionate-cost
@@ -1001,7 +1001,7 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [335, 340]}
+      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [336, 341]}
       - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
     keys:
       - {key: "00a5580fc8e6f5ca", places: [0, 1]}
@@ -1193,7 +1193,7 @@ groups:
     tokens: 50
     places:
       - {file: firmware/components/link/include/drivelink/link.hpp, lines: [85, 96]}
-      - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [125, 137]}
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [126, 138]}
     keys:
       - {key: "7f547730b3e42ea8", places: [0, 1]}
     category: coincidental
@@ -1545,8 +1545,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [905, 911]}
-      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [991, 997]}
+      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [935, 941]}
+      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [1021, 1027]}
     keys:
       - {key: "d0c11ca59dd18159", places: [0, 1]}
     category: coincidental
@@ -1554,8 +1554,8 @@ groups:
   - kind: renamed
     tokens: 177
     places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [64, 73]}
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [66, 75]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [90, 99]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [92, 101]}
     keys:
       - {key: "fe09adbeb8749c15", places: [0, 1]}
     category: coincidental
@@ -1563,8 +1563,8 @@ groups:
   - kind: renamed
     tokens: 98
     places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [220, 226]}
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [221, 227]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [309, 315]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [310, 316]}
     keys:
       - {key: "f01e91997a30691c", places: [0, 1]}
     category: coincidental
@@ -1581,26 +1581,26 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [306, 315]}
-      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [346, 355]}
+      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [313, 322]}
+      - {file: firmware/components/mod_aux_link/src/update_driver.cpp, lines: [353, 362]}
     keys:
       - {key: "e49f00e036c2aea6", places: [0, 1]}
     category: coincidental
     reason: "The answers to UPDATE_BEGIN and UPDATE_WRITE lead to different steps; the shared decoding is readAck."
   - kind: renamed
-    tokens: 64
+    tokens: 61
     places:
       - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [14, 26]}
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [9, 21]}
     keys:
-      - {key: "c117187ff37fe7b5", places: [0, 1]}
+      - {key: "7d99b3cc0f77a089", places: [0, 1]}
     category: coincidental
     reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
     tokens: 77
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [40, 46]}
-      - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [34, 40]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [41, 47]}
+      - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [38, 44]}
     keys:
       - {key: "b8f8b6679923e814", places: [0, 1]}
     category: coincidental
@@ -1608,8 +1608,8 @@ groups:
   - kind: renamed
     tokens: 85
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [45, 50]}
-      - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [42, 47]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [46, 51]}
+      - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [46, 51]}
     keys:
       - {key: "d45a9440e522ac19", places: [0, 1]}
     category: coincidental
@@ -1617,8 +1617,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [316, 320]}
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [319, 323]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [357, 361]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [360, 364]}
     keys:
       - {key: "920fea22972560ea", places: [0, 1]}
     category: coincidental
@@ -1626,8 +1626,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [367, 377]}
-      - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [169, 179]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [414, 424]}
+      - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [217, 227]}
     keys:
       - {key: "1099a5bafd06869e", places: [0, 1]}
     category: coincidental
@@ -1636,7 +1636,7 @@ groups:
     tokens: 96
     places:
       - {file: firmware/components/mod_bus/src/sim/sim_aux_program.cpp, lines: [23, 28]}
-      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [93, 97]}
+      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [94, 98]}
     keys:
       - {key: "d5f2a1b14f5eb5c6", places: [0, 1]}
     category: test-arrange
@@ -2076,7 +2076,7 @@ groups:
     tokens: 63
     places:
       - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [148, 155]}
-      - {file: firmware/test/native/tests/fake_bus_master.cpp, lines: [142, 150]}
+      - {file: firmware/test/native/tests/fake_bus_master.cpp, lines: [166, 174]}
     keys:
       - {key: "fe94204a7cd97c99", places: [0, 1]}
     category: existing
@@ -2477,8 +2477,8 @@ groups:
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [363, 370]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [372, 379]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [373, 380]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [382, 389]}
     keys:
       - {key: "759cfdc9f3a6a59d", places: [0, 1]}
     category: existing
@@ -2938,8 +2938,8 @@ groups:
   - kind: renamed
     tokens: 79
     places:
-      - {file: firmware/test/native/tests/fake_bus_master.cpp, lines: [91, 105]}
-      - {file: host/vdev/src/i2c_master_sim.cpp, lines: [186, 197]}
+      - {file: firmware/test/native/tests/fake_bus_master.cpp, lines: [115, 129]}
+      - {file: host/vdev/src/i2c_master_sim.cpp, lines: [188, 199]}
     keys:
       - {key: "638cde2d2019811e", places: [0, 1]}
     category: independent-implementation
@@ -2963,18 +2963,18 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 130
+    tokens: 122
     places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [1, 28]}
-      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [1, 28]}
+      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [1, 26]}
+      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [1, 25]}
     keys:
-      - {key: "67679a32aea01ff6", places: [0, 1]}
+      - {key: "33b0423b240fbd60", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [38, 54]}
+      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [54, 70]}
       - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [39, 55]}
     keys:
       - {key: "6a7e29cc20814dc6", places: [0, 1]}
@@ -2983,7 +2983,7 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [53, 63]}
+      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [69, 79]}
       - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [55, 67]}
     keys:
       - {key: "9a92dc8f32ae20a7", places: [0, 1]}
@@ -2992,7 +2992,7 @@ groups:
   - kind: renamed
     tokens: 71
     places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [59, 66]}
+      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [75, 82]}
       - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [94, 101]}
     keys:
       - {key: "8dff33e856b03a2c", places: [0, 1]}
@@ -3001,7 +3001,7 @@ groups:
   - kind: renamed
     tokens: 81
     places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [63, 68]}
+      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [79, 84]}
       - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [68, 74]}
     keys:
       - {key: "ac40d209e557d084", places: [0, 1]}
@@ -3101,7 +3101,7 @@ groups:
     tokens: 54
     places:
       - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [370, 375]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [463, 468]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [487, 492]}
     keys:
       - {key: "2bf0130e5fb29870", places: [0, 1]}
     category: existing
@@ -3119,7 +3119,7 @@ groups:
     tokens: 55
     places:
       - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [420, 424]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [474, 480]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [498, 504]}
     keys:
       - {key: "47067f58b60588ae", places: [0, 1]}
     category: existing
@@ -3128,7 +3128,7 @@ groups:
     tokens: 64
     places:
       - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [420, 425]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [538, 543]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [562, 567]}
     keys:
       - {key: "d4abcc7119272aee", places: [0, 1]}
     category: existing
@@ -3137,7 +3137,7 @@ groups:
     tokens: 89
     places:
       - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [429, 436]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [549, 557]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [573, 581]}
     keys:
       - {key: "847f65e0c7b83f21", places: [0, 1]}
     category: existing
@@ -3155,7 +3155,7 @@ groups:
     tokens: 52
     places:
       - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [171, 176]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [662, 667]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [686, 691]}
     keys:
       - {key: "dc9cd603a9cf3e15", places: [0, 1]}
     category: existing
@@ -3199,9 +3199,9 @@ groups:
   - kind: renamed
     tokens: 74
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [472, 480]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [536, 542]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [560, 567]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [496, 504]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [560, 566]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [584, 591]}
     keys:
       - {key: "6eb6d6ed699989df", places: [0, 1]}
       - {key: "a45f4ca2b17402e3", places: [0, 2]}
@@ -3210,8 +3210,8 @@ groups:
   - kind: exact
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [571, 579]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [601, 609]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [595, 603]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [625, 633]}
     keys:
       - {key: "025217946705acac", places: [0, 1]}
     category: existing
@@ -3219,8 +3219,8 @@ groups:
   - kind: renamed
     tokens: 69
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [778, 785]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [791, 798]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [802, 809]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [815, 822]}
     keys:
       - {key: "281d3e4db77a2754", places: [0, 1]}
     category: existing
@@ -3452,7 +3452,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/test/native/tests/test_aux_update_driver.cpp, lines: [213, 218]}
-      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [478, 483]}
+      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [520, 525]}
     keys:
       - {key: "d556d19bb213a5e6", places: [0, 1]}
     category: test-arrange
@@ -3505,8 +3505,8 @@ groups:
   - kind: renamed
     tokens: 74
     places:
-      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [184, 188]}
-      - {file: host/libdrivelink/src/aux_update.cpp, lines: [191, 195]}
+      - {file: firmware/test/native/tests/test_core_aux_update.cpp, lines: [191, 195]}
+      - {file: host/libdrivelink/src/aux_update.cpp, lines: [226, 230]}
     keys:
       - {key: "23c00edfafccd310", places: [0, 1]}
     category: test-arrange
@@ -4067,8 +4067,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [235, 239]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [275, 278]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [236, 240]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [276, 279]}
     keys:
       - {key: "c442c0c97bf02e28", places: [0, 1]}
     category: test-arrange
@@ -4076,8 +4076,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [257, 261]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [258, 262]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [431, 435]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [432, 436]}
     keys:
       - {key: "e3019f6e4659afca", places: [0, 1]}
     category: existing
@@ -4085,8 +4085,8 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [510, 515]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [574, 579]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [684, 689]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [748, 753]}
     keys:
       - {key: "b042486413af660d", places: [0, 1]}
     category: existing
@@ -4094,8 +4094,8 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [585, 590]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [600, 604]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [759, 764]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [774, 778]}
     keys:
       - {key: "c425dbba70f87fb6", places: [0, 1]}
     category: existing
@@ -4719,7 +4719,7 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [207, 215]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [210, 218]}
       - {file: firmware/test/native/tests/test_stm32_usart_driver.cpp, lines: [144, 152]}
     keys:
       - {key: "322b7fafc14b2b27", places: [0, 1]}
@@ -4728,7 +4728,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [208, 212]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [211, 215]}
       - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [130, 134]}
     keys:
       - {key: "59f6961f327371a0", places: [0, 1]}
@@ -4737,7 +4737,7 @@ groups:
   - kind: renamed
     tokens: 67
     places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [227, 232]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [230, 235]}
       - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [17, 24]}
     keys:
       - {key: "2f74a68ac5b17e51", places: [0, 1]}
@@ -4746,8 +4746,8 @@ groups:
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [507, 512]}
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [517, 522]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [535, 540]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [545, 550]}
     keys:
       - {key: "8605bde2042777e2", places: [0, 1]}
     category: existing
@@ -4765,7 +4765,7 @@ groups:
     tokens: 54
     places:
       - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [374, 379]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [419, 424]}
+      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [449, 454]}
     keys:
       - {key: "b0d672c491441f0f", places: [0, 1]}
     category: existing
@@ -4774,11 +4774,13 @@ groups:
     tokens: 64
     places:
       - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [374, 380]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [446, 452]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [484, 490]}
+      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [419, 425]}
+      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [476, 482]}
+      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [514, 520]}
     keys:
-      - {key: "0c72d6452e61729f", places: [0, 1]}
-      - {key: "87f901204a2ebacf", places: [0, 2]}
+      - {key: "0c72d6452e61729f", places: [0, 2]}
+      - {key: "87f901204a2ebacf", places: [0, 3]}
+      - {key: "d728dd4fd9dc7178", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -5791,7 +5793,7 @@ groups:
       - {file: host/agent/test/test_groups.cpp, lines: [97, 101]}
     keys:
       - {key: "678cde01f12b6a24", places: [0, 1]}
-      - {key: "7f661c94bd37fd32", places: [0, 2]}
+      - {key: "73d0bd0fc538d192", places: [0, 2]}
     category: test-arrange
     reason: "The classify test's route table: each call lists one family's ops and the route they take; the check itself is shared in checkRoutes."
   - kind: renamed
@@ -6324,7 +6326,7 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/backend/connection_aux_update.cpp, lines: [162, 169]}
+      - {file: host/gui/backend/connection_aux_update.cpp, lines: [168, 175]}
       - {file: host/gui/backend/connection_ota.cpp, lines: [189, 200]}
     keys:
       - {key: "4ed152c789569112", places: [0, 1]}
@@ -6762,8 +6764,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_aux_update.cpp, lines: [177, 182]}
-      - {file: host/gui/tests/test_aux_update.cpp, lines: [261, 266]}
+      - {file: host/gui/tests/test_aux_update.cpp, lines: [187, 192]}
+      - {file: host/gui/tests/test_aux_update.cpp, lines: [271, 276]}
     keys:
       - {key: "964f048d84cd6999", places: [0, 1]}
     category: test-arrange
@@ -7893,7 +7895,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1420, 1427]}
+      - {file: host/test/aux_hil_bench.py, lines: [1559, 1566]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -7975,8 +7977,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [259, 265]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [290, 297]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [260, 266]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [291, 298]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -8709,7 +8711,7 @@ groups:
   - kind: renamed
     tokens: 87
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [174, 179]}
+      - {file: host/test/test_aux_update.cpp, lines: [177, 182]}
       - {file: host/test/test_ota.cpp, lines: [31, 34]}
     keys:
       - {key: "c8473ef05065f607", places: [0, 1]}
@@ -8718,8 +8720,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [284, 290]}
-      - {file: host/test/test_aux_update.cpp, lines: [341, 347]}
+      - {file: host/test/test_aux_update.cpp, lines: [289, 295]}
+      - {file: host/test/test_aux_update.cpp, lines: [397, 403]}
     keys:
       - {key: "ae279b112b1df2aa", places: [0, 1]}
     category: test-arrange
@@ -8727,8 +8729,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/test_aux_update.cpp, lines: [315, 319]}
-      - {file: host/test/test_aux_update.cpp, lines: [328, 332]}
+      - {file: host/test/test_aux_update.cpp, lines: [320, 324]}
+      - {file: host/test/test_aux_update.cpp, lines: [333, 337]}
     keys:
       - {key: "ef3b808557bc48ac", places: [0, 1]}
     category: test-arrange
@@ -9173,8 +9175,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: protocol/include/drivelink/protocol/aux_update_codec.hpp, lines: [183, 188]}
-      - {file: protocol/include/drivelink/protocol/aux_update_codec.hpp, lines: [185, 190]}
+      - {file: protocol/include/drivelink/protocol/aux_update_codec.hpp, lines: [186, 191]}
+      - {file: protocol/include/drivelink/protocol/aux_update_codec.hpp, lines: [188, 193]}
     keys:
       - {key: "1a2ed16359597f09", places: [0, 1]}
     category: coincidental
@@ -9533,8 +9535,8 @@ groups:
   - kind: renamed
     tokens: 83
     places:
-      - {file: protocol/test/test_aux_update_codec.cpp, lines: [72, 80]}
-      - {file: protocol/test/test_aux_update_codec.cpp, lines: [125, 132]}
+      - {file: protocol/test/test_aux_update_codec.cpp, lines: [83, 91]}
+      - {file: protocol/test/test_aux_update_codec.cpp, lines: [133, 140]}
     keys:
       - {key: "265657d16b20e08f", places: [0, 1]}
     category: test-arrange
@@ -9846,7 +9848,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1479, 1483]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1496, 1500]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing
@@ -9934,20 +9936,11 @@ groups:
       - {key: "1be01bd317b26852", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: tools/tests/test_guide_sync.py, lines: [3, 14]}
-      - {file: tools/tests/test_phases.py, lines: [2, 14]}
-    keys:
-      - {key: "a62cffdf359dca02", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/test_package_linux.py, lines: [239, 243]}
-      - {file: tools/tests/test_package_linux.py, lines: [257, 261]}
+      - {file: tools/tests/test_package_linux.py, lines: [218, 222]}
+      - {file: tools/tests/test_package_linux.py, lines: [236, 240]}
     keys:
       - {key: "f624cc9a7f955166", places: [0, 1]}
     category: existing
@@ -10024,19 +10017,19 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [306, 314]}
-      - {file: tools/validation/checks.py, lines: [36, 45]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [254, 262]}
+      - {file: tools/validation/checks.py, lines: [37, 46]}
     keys:
       - {key: "683e9d268c8ccc02", places: [0, 1]}
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact
-    tokens: 52
+    tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [582, 586]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [608, 612]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [580, 584]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [606, 610]}
     keys:
-      - {key: "9bd6af1e28497d55", places: [0, 1]}
+      - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -10195,8 +10188,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [175, 179]}
-      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [190, 194]}
+      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [181, 185]}
+      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [196, 200]}
     keys:
       - {key: "7f0b9a5d97f21caa", places: [0, 1]}
     category: existing
