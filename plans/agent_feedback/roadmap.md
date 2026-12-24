@@ -60,6 +60,8 @@ which every session reads.
 
 **Depends on:** AF1.
 
+**Plan:** [phase-af2.md](phase-af2.md).
+
 **Gate:** the affected checks. A session that follows the new rules files a
 report or writes `none`, without further instructions.
 
@@ -98,6 +100,13 @@ report or writes `none`, without further instructions.
 
 **Gate:** the PR's dry run shows the issue text. The first run on `main` creates
 the issue.
+
+**Notes from earlier phases:**
+- AF2: the `Feedback:` line has the forms of D-31. Count a PR by a line that starts
+  with `Feedback:`.
+- AF2: `show` takes only issue numbers. After exit code 3 on a security report an
+  agent sees just the draft's ID and title before it chooses `seen` or `--new`. Let
+  `show` read a draft advisory too.
 
 ---
 

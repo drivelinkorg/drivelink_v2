@@ -71,7 +71,7 @@ QUEUE_DIR = 'drivelink-feedback'  # in the shared git folder
 GHSA = re.compile(r'GHSA(-[0-9a-z]{4}){3}', re.IGNORECASE)
 
 CRITICAL_RULE = 'It is critical: tell the user now.'
-SECURITY_RULE = ('Tell the user about it in your closing message. Never put it in a PR description, '
+SECURITY_RULE = ('Tell the user about it now. Never put it in a PR description, '
                  'an issue or a comment (agent_feedback/D-26).')
 
 
