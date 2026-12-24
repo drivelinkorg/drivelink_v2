@@ -182,7 +182,7 @@ python tools/feedback.py report                                 # AF4
 | Task start | `list` for the paths the task touches |
 | An unexplained failure | `search` before diagnosing it |
 | During the task | Note the finding and carry on. No investigation, no fix |
-| Before finishing | Reflect once, file what is worth it, write `Feedback: #n, #m` or `Feedback: none` in the PR description |
+| Before finishing | Reflect once, file what is worth it, write the `Feedback:` line in the PR description |
 | Critical safety or security | File it and tell the user at once; security only as in §4 |
 
 - **Not feedback:** a problem in the task's own change (fix it), a note for a
@@ -190,6 +190,11 @@ python tools/feedback.py report                                 # AF4
   duplication reports), a preference of the user (agent memory).
 - **No filler:** a report needs something that happened in this session. "None"
   is the usual result of a small task.
+- **The line** (D-31) is `Feedback: #n, #m` with the issues filed or seen,
+  `Feedback: none`, or `Feedback: #n, 1 queued` while a report waits in the queue.
+  In a cloud session the printed report goes below it.
+- **A reviewer** in its own session files what it notices outside the PR; one that
+  runs as a subagent returns it (D-32).
 - **Subagents** return findings to the session that started them, which files
   them once.
 - **A session without a PR** names what it filed in its closing message.

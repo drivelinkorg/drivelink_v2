@@ -4,7 +4,7 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-12 were taken in the planning
 interview on 2026-12-24; D-13 to D-24 were proposed after it and approved with
 the plan. D-25 and D-26 came from the review of the plan, D-27 to D-30 from the
-planning of AF1. The evidence is in [design.md](design.md).
+planning of AF1, D-31 and D-32 from the planning of AF2. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -38,3 +38,5 @@ planning of AF1. The evidence is in [design.md](design.md).
 | D-28 | 2026-12-24 | Advisory sightings | When a security report matches a draft advisory, `seen GHSA-...` appends the evidence to that draft's description, since REST has no comments on advisories. The command reads the draft back to notice a lost addition. Chosen over only telling the user and over always filing a new draft. |
 | D-29 | 2026-12-24 | Cloud trial | Whether a cloud session can create issues and advisories is tried in the CI gate's G4, which starts with a trial in a real cloud session. Until then a refusal is handled as in D-18, D-19 and D-26. |
 | D-30 | 2026-12-24 | Search fallback | The keyword search of D-21 joins the words with `OR` and keeps only results whose title is close to the report's. Without `OR` it finds no reworded problem; without the filter it returns a third of all issues. |
+| D-31 | 2026-12-24 | PR line | The line lists the issues filed or seen, or says `none`. A report still in the queue is counted, as in `Feedback: #397, 1 queued`, so the PR doesn't hide it. A queued security report is not counted there; the user is told. Chosen over writing `none` and over waiting until the queue is sent. |
+| D-32 | 2026-12-24 | Reviewer | `/review-pr` stays read-only for the PR it reviews. In its own session it files problems outside that PR with the feedback command; as a subagent it returns them, and the author session files them once. |

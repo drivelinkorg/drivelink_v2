@@ -60,6 +60,8 @@ which every session reads.
 
 **Depends on:** AF1.
 
+**Plan:** [phase-af2.md](phase-af2.md).
+
 **Gate:** the affected checks. A session that follows the new rules files a
 report or writes `none`, without further instructions.
 
