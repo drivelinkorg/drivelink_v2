@@ -15,6 +15,7 @@ Unavailable a write may still have arrived: look for it before repeating it.
 """
 import dataclasses
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -67,11 +68,15 @@ class Response:
 
 
 def gh(args, text=None):
-    """Run gh; (exit code, stdout, stderr). Raises Unavailable when it can't run or hangs."""
+    """Run gh; (exit code, stdout, stderr). Raises Unavailable when it can't run or hangs.
+
+    Without gh's debug variables: with them stderr holds the request's body.
+    """
+    env = {name: value for name, value in os.environ.items() if name.upper() not in ('GH_DEBUG', 'DEBUG')}
     try:
         done = subprocess.run(['gh', *args], input=None if text is None else text.encode('utf-8'),
                               stdin=subprocess.DEVNULL if text is None else None,
-                              capture_output=True, cwd=ROOT, timeout=TIMEOUT)
+                              capture_output=True, cwd=ROOT, env=env, timeout=TIMEOUT)
     except FileNotFoundError:
         raise Unavailable('gh is not installed (https://cli.github.com)') from None
     except subprocess.TimeoutExpired:

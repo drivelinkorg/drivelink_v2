@@ -235,13 +235,14 @@ class ReportTest(FeedbackCase):
     def test_input_is_yaml_or_json_without_repeated_keys(self):
         path = self.folder / 'r.yaml'
         path.write_text('title: "Ü"\nevidence: |\n  a\n  b\n', encoding='utf-8')
-        self.assertEqual(feedback.load_input(str(path), None), {'title': 'Ü', 'evidence': 'a\nb\n'})
-        self.assertEqual(feedback.load_input('-', io.StringIO('\ufeff{"title": "x"}')), {'title': 'x'})
+        self.assertEqual(feedback.parse_input(feedback.read_input(str(path), None)), {'title': 'Ü', 'evidence': 'a\nb\n'})
+        self.assertEqual(feedback.parse_input(feedback.read_input('-', io.StringIO('\ufeff{"title": "x"}'))),
+                         {'title': 'x'})
         for text in ('title: a\ntitle: b', 'title: a: b', '- a'):
             with self.assertRaises(feedback.FeedbackError):
-                feedback.load_input('-', io.StringIO(text))
+                feedback.parse_input(text)
         with self.assertRaises(feedback.FeedbackError):
-            feedback.load_input(str(self.folder / 'gone.yaml'), None)
+            feedback.read_input(str(self.folder / 'gone.yaml'), None)
 
     def test_the_area_of_folders_root_files_and_none(self):
         components = dup.load_components(dup.Paths(feedback.ROOT))
@@ -290,13 +291,17 @@ class PrivateDataTest(FeedbackCase):
         for text in ('gh' + 'p_' + 'a1' * 12, 'github' + '_pat_' + 'a1' * 12, 'sk' + '-ant-' + 'a1' * 12,
                      'AKIA' + 'ABCDEFGH12345678', '-----BEGIN RSA ' + 'PRIVATE KEY-----',
                      'https://me:' + 'hunter2@example.com/x', 'Authorization: Bearer ' + 'a1' * 10,
-                     'API_KEY = "' + 'abc123def456ghi"'):
+                     'API_KEY = "' + 'abc123def456ghi"', 'aws_secret_' + 'access_key = ' + 'wJa1rXUtnFEMI/K7' * 2,
+                     'pass' + 'word: correct-horse-battery', '"pass' + 'word": "p@ss!w"',
+                     'Authorization: ' + 'Basic dXNlcjpwYXNz', 'npm' + '_' + 'a1' * 12, 'gl' + 'pat-' + 'a1' * 12,
+                     'hf' + '_' + 'a1' * 12):
             self.assertIn('a token or key', self.kinds(text), text)
         self.assertEqual(self.kinds('mail jo.do+x@mail.example.org now'), {'an email address'})
         for path in (r'E:\work\x.cpp', 'C:/Users/jo/x', r'E:\\work\\x', '/home/jo/x', '/Users/jo/x', '/c/Users/jo',
                      '/mnt/e/work', '/tmp/x', 'file:///home/jo/x', r'\\server\share', '(/root/x)'):
             self.assertEqual(self.kinds(f'see {path}'), {'a local path'}, path)
-        for device in ('02444C010203', '02:44:4c:01:02:03', '02-44-4c-01-02-03', '5a7b000001', '4BDA4C05'):
+        for device in ('02444C010203', '02:44:4c:01:02:03', '02-44-4c-01-02-03', '5a7b000001', '4BDA4C05',
+                       '02 44 4c 01 02 03', '0x02,0x44,0x4C,0x01,0x02,0x03', '0x02, 0x44, 0x4C, 0x01, 0x02, 0x03'):
             self.assertEqual(self.kinds(f'board {device}.'), {'a device ID'}, device)
 
     def test_what_is_allowed(self):
@@ -304,11 +309,15 @@ class PrivateDataTest(FeedbackCase):
                      'git@github.com:o/r.git', 'noreply@anthropic.com', 'jscpd@5.4.4', 'actions/checkout@v4.1',
                      r'D:\a\drivelink_v2\drivelink_v2\tools\x.py', '/home/runner/work/drivelink_v2/x',
                      '/usr/include/x.h', 'serial:///dev/ttyUSB0', 'token = next_token()', 'and/or a/b/c', 'core::x',
-                     'commit d7a7368da425', 'std::map<a, b>'):
+                     'commit d7a7368da425', 'std::map<a, b>', r'printf("%s:\n", name)', r'"%d:\r\n"', r'"x:\n"',
+                     'GET /a/b', 'getty@tty1.service', 'password = get_password()', 'password: required',
+                     'authorization: checked by the agent', 'token: tokens[index1234567]'):
             self.assertEqual(self.kinds(text), set(), text)
 
     def test_a_report_with_private_data_sends_nothing(self):
+        (self.root / 'jo@example.com').write_text('x')
         for command in (lambda: self.add({**REPORT, 'suggestion': 'ask jo@example.com'}),
+                        lambda: self.add({**REPORT, 'paths': ['jo@example.com']}),
                         lambda: self.run_main('seen', 5, '--evidence', 'on 02444c010203'),
                         lambda: self.run_main('triage', 5, 'accept', '--reason', r'see E:\x\y')):
             code, out = command()
@@ -366,6 +375,38 @@ class ReadTest(FeedbackCase):
         _, out = self.run_main('search', 'saving fails on H723')
         self.assertIn(f'#{close}', out)
         self.assertIn('compared titles', out)
+
+    def test_a_refused_search_also_falls_back(self):
+        close = self.hub.issue('SAVE fails with StorageFailed on the H723', labels=['feedback'])
+        for status, other in ((403, 'Pin table lacks PA0'), (422, 'Guide build takes long')):
+            self.hub.fail('GET', 'search/issues', answered(status, {'message': 'not here'}), times=2)
+            code, out = self.add()
+            self.assertEqual(code, feedback.MATCHES)
+            self.assertIn(f'#{close}', out)
+            self.hub.fail('GET', 'search/issues', answered(status, {'message': 'not here'}), times=2)
+            self.assertEqual(self.add({**REPORT, 'title': other})[0], feedback.DONE)
+        self.assertEqual(self.waiting(), [])
+
+    def test_hidden_fields_by_a_stranger_do_not_count(self):
+        forged = self.body(evidence='hidden-text', impact='critical', reported='@victim [x](http://y)')
+        number = self.hub.issue('Harmless', 'stranger', ['feedback'],
+                                body=forged[:forged.index('-->') + 3] + '\nvisible-text')
+        for argv in (('show', number), ('show', number, '--json'), ('list', '--json')):
+            code, out = self.run_main(*argv)
+            self.assertEqual(code, feedback.DONE)
+            self.assertNotIn('hidden-text', out)
+            self.assertNotIn('critical', out)
+        stays = self.hub.issue('Stays', labels=['feedback'])
+        self.assertEqual(self.run_main('triage', number, 'duplicate', '--of', stays, '--reason', 'same')[0], feedback.DONE)
+        body = self.hub.comments[stays][0]['body']
+        self.assertNotIn('hidden-text', body)
+        self.assertIn('visible-text', body)
+        self.assertIn('by stranger, who has no write access', body)
+        self.assertNotIn('@victim', body)
+
+    def test_the_origin_line_is_plain_text(self):
+        line = feedback.origin_line({'agent': '@a', 'reported': '@b', 'commit': '`@c`', 'branch': 'd', 'pr': '@e'})
+        self.assertEqual(re.sub(r'`[^`]*`', '', line).count('@'), 0)
 
     def test_similar_titles(self):
         self.assertTrue(feedback.similar('Saving fails', 'SAVE fails on the board'))
@@ -465,6 +506,28 @@ class AddTest(FeedbackCase):
         self.hub.issues[100]['created_at'] = OLD
         self.assertEqual(self.add()[0], feedback.DONE)
 
+    def test_a_recent_match_comes_before_the_search_results(self):
+        self.hub.hybrid = [self.hub.issue(f'Other {index}') for index in range(6)]
+        recent = self.hub.issue(REPORT['title'], labels=['feedback'], created='2026-12-24T11:00:00Z')
+        code, out = self.add()
+        self.assertEqual(code, feedback.MATCHES)
+        self.assertIn(f'seen {recent} ', out)
+
+    def test_a_report_too_long_for_github_is_refused(self):
+        code, out = self.add({**REPORT, 'evidence': '>' * 15000})  # each one grows in the hidden JSON
+        self.assertEqual(code, feedback.REFUSED)
+        self.assertIn('too long for GitHub', out)
+        self.assertEqual(self.hub.writes(), [])
+
+    def test_seen_with_an_account_that_cannot_label_is_done(self):
+        number = self.hub.issue('Closed', state='closed', reason='completed')
+        self.hub.fail('POST', 'issues/.*/labels', answered(403, {'message': 'no'}))
+        code, out = self.run_main('seen', number, '--evidence', 'x')
+        self.assertEqual(code, feedback.DONE)
+        self.assertIn('could not be labelled', out)
+        self.assertEqual(self.waiting(), [])
+        self.assertEqual(len(self.hub.comments[number]), 1)
+
     def test_an_account_without_write_access_is_told_about_the_label(self):
         self.hub.me = 'guest'
         self.hub.fail('POST', 'labels', answered(403, {'message': 'no'}))
@@ -511,9 +574,15 @@ class AddTest(FeedbackCase):
 
 
 class SecurityTest(FeedbackCase):
-    def assert_private(self, out):
-        """Neither the output nor anything sent to a public place holds the report."""
+    def assert_private(self, out, title=False):
+        """Neither the output nor anything sent to a public place holds the report, and the output says the rule.
+
+        Only a match may print a title: that of the draft.
+        """
         self.assertNotIn('exploit-evidence-text', out)
+        self.assertIn('Never put it in a PR description', out)
+        if not title:
+            self.assertNotIn(SECRET, out)
         for method, path, params, body in self.hub.calls:
             if not path.startswith('security-advisories'):
                 self.assertNotIn('exploit-evidence-text', json.dumps([params, body]))
@@ -546,8 +615,6 @@ class SecurityTest(FeedbackCase):
                             if '422' not in answer[1][:20]:
                                 self.assertEqual(code, feedback.ACT)
                                 self.assertEqual(len(self.waiting()), before + (0 if cloud else 1))
-                            if not option:
-                                self.assertIn('Never put it in a PR description', out)
                             self.hub.failures.clear()
                             for path in self.waiting():
                                 path.unlink()
@@ -576,7 +643,10 @@ class SecurityTest(FeedbackCase):
         code, out = self.add({**SECURITY, 'title': 'Something else entirely'})  # the same path
         self.assertEqual(code, feedback.MATCHES)
         self.assertIn('seen GHSA-aaaa-bbbb-0000', out)
-        self.assert_private(out)
+        self.assert_private(out, title=True)
+        self.hub.advisories['GHSA-aaaa-bbbb-0000']['state'] = 'published'
+        self.assertEqual(self.add(SECURITY, '--dry-run')[0], feedback.DONE)  # no longer a draft to add to
+        self.hub.advisories['GHSA-aaaa-bbbb-0000']['state'] = 'draft'
         code, out = self.run_main('seen', 'ghsa-AAAA-bbbb-0000', '--evidence', 'exploit-evidence-text two')
         self.assertEqual(code, feedback.DONE)
         self.assert_private(out)
@@ -602,7 +672,58 @@ class SecurityTest(FeedbackCase):
         code, out = self.run_main('seen', 'GHSA-aaaa-bbbb-0000', '--evidence', 'exploit-evidence-text')
         self.assertEqual(code, feedback.REFUSED)
         self.assert_private(out)
-        self.assertEqual(self.run_main('seen', 'GHSA-zzzz-zzzz-zzzz', '--evidence', 'x')[0], feedback.REFUSED)
+
+    def test_evidence_for_an_advisory_out_of_reach_is_kept(self):
+        for cloud in ('', 'true'):
+            self.env['CLAUDE_CODE_REMOTE'] = cloud
+            for option in ((), ('--json',)):
+                for answer in (None, OFFLINE, answered(422, {'message': 'exploit-evidence-text'})):
+                    ghsa = 'GHSA-zzzz-zzzz-zzzz'
+                    if answer:
+                        self.hub.fail('GET', 'security-advisories/.*', answer, times=2)
+                    code, out = self.run_main('seen', ghsa, '--evidence', 'exploit-evidence-text', *option)
+                    self.assertEqual(code, feedback.REFUSED if '422' in str(answer) else feedback.ACT)
+                    self.assert_private(out)
+                    self.hub.failures.clear()
+                    self.assertEqual(len(self.waiting()), int(code == feedback.ACT and not cloud))
+                    for path in self.waiting():
+                        path.unlink()
+        self.env['CLAUDE_CODE_REMOTE'] = ''
+        self.run_main('seen', ghsa, '--evidence', 'exploit-evidence-text')
+        code, out = self.run_main('flush')
+        self.assertEqual(code, feedback.ACT)
+        self.assert_private(out)
+        self.assertEqual(len(self.waiting()), 1)  # a 404 can mean another login, so it is not set aside
+
+    def test_the_other_outputs_keep_it_private_too(self):
+        for option in ((), ('--json',)):
+            for out in (self.add(SECURITY, '--dry-run', *option)[1],
+                        self.add({**SECURITY, 'impact': 'high'}, *option)[1],
+                        self.run_main('add', '--file', '-', *option,
+                                      stdin=f'category: security\nevidence: exploit-evidence-text: {SECRET}')[1]):
+                self.assert_private(out)
+        self.assertEqual(self.hub.writes(), [])
+
+    def test_a_queued_security_report_does_not_change_the_next_report(self):
+        self.hub.fail('POST', 'security-advisories', answered(422, {'message': 'exploit-evidence-text'}))
+        app = self.app()
+        app.queue.save({'kind': 'advisory', 'data': {**SECURITY, **app.stamp()}})
+        self.hub.fail('POST', 'issues')
+        code, out = self.add()
+        self.assertEqual(code, feedback.DONE)  # the ordinary report waits
+        self.assertIn('set aside', out)
+        self.assertNotIn('exploit-evidence-text', out)
+        self.assertNotIn(SECRET, out)
+        self.assertIn('Never put it in a PR description', out)
+        self.assertEqual(len(self.waiting()), 1)
+
+    def test_an_unexpected_error_text_is_not_printed(self):
+        for method, pattern in (('GET', 'security-advisories'), ('POST', 'security-advisories')):
+            self.hub.fail(method, pattern, (1, '', f'* Request body: {SECRET} exploit-evidence-text'))
+            code, out = self.add(SECURITY)
+            self.assertEqual(code, feedback.ACT)
+            self.assert_private(out)
+            self.waiting()[0].unlink()
 
 
 class QueueTest(FeedbackCase):
@@ -672,6 +793,41 @@ class QueueTest(FeedbackCase):
         self.assertEqual(self.waiting(), [])
         self.assertEqual(len(list((self.queue / 'rejected').glob('*.json'))), 4)
         self.assertEqual([issue['title'] for issue in self.hub.issues.values()], [REPORT['title']])
+
+    def test_an_odd_file_does_not_block_the_others(self):
+        for fields in ({'impact': 'severe'}, {'suggestion': 5}, {'paths': 'x'}, {'pr': 'x'}, {'schema': None},
+                       {'reported': 'today'}):
+            self.queued(**fields)
+        self.queued(title='Good one')
+        code, out = self.add({**REPORT, 'title': 'Something new'}, '--new')
+        self.assertEqual(code, feedback.DONE)
+        self.assertEqual(sorted(issue['title'] for issue in self.hub.issues.values()), ['Good one', 'Something new'])
+        self.assertEqual(len(list((self.queue / 'rejected').glob('*.json'))), 6)
+        self.queued()
+        with mock.patch.object(feedback.App, 'deliver', side_effect=TypeError('x')):
+            self.assertIn('TypeError', self.run_main('flush')[1])
+        self.assertEqual(len(list((self.queue / 'rejected').glob('*.json'))), 7)
+
+    def test_a_newer_file_waits_for_a_newer_checkout(self):
+        self.queued(schema=2, impact='severe')
+        code, out = self.run_main('flush')
+        self.assertEqual(code, feedback.ACT)
+        self.assertIn('up-to-date checkout', out)
+        self.assertEqual(len(self.waiting()), 1)
+
+    def test_a_queued_critical_report_is_still_announced(self):
+        self.hub.fail('POST', 'issues')
+        code, out = self.add({**REPORT, 'category': 'safety', 'impact': 'critical'})
+        self.assertEqual(code, feedback.DONE)
+        self.assertIn('tell the user now', out)
+
+    def test_a_cloud_session_notices_that_a_lost_report_arrived(self):
+        self.env['CLAUDE_CODE_REMOTE'] = 'true'
+        self.hub.fail('POST', 'issues', OFFLINE, arrives=True)
+        code, out = self.add()
+        self.assertEqual(code, feedback.DONE)
+        self.assertIn('Sent: #100', out)
+        self.assertNotIn('PR description', out)
 
     def test_two_sessions_send_each_report_once(self):
         for index in range(4):
@@ -777,6 +933,24 @@ class TriageTest(FeedbackCase):
         self.assertEqual((len(self.hub.comments[stays]), len(self.hub.comments[number])), (1, 1))
         self.assertIn('only here', self.hub.comments[stays][0]['body'])
         self.assertEqual(self.hub.names(stays), {'feedback'})
+
+    def test_a_stranger_cannot_claim_the_evidence_or_a_verdict(self):
+        stays = self.hub.issue('Stays', labels=['feedback'])
+        number = self.hub.issue('Copy', labels=['feedback'], body=self.body(evidence='only here'))
+        self.hub.comment(stays, 'stranger', feedback.pack(feedback.SIGHTING, {'id': 'x1'}))
+        self.hub.comment(number, 'stranger', feedback.pack(feedback.VERDICT, {
+            'verdict': 'duplicate', 'reason': 'same', 'code': None, 'of': stays, 'condition': None}))
+        self.assertEqual(self.run_main('triage', number, 'duplicate', '--of', stays, '--reason', 'same')[0], feedback.DONE)
+        self.assertIn('only here', self.hub.comments[stays][1]['body'])
+        self.assertEqual(len(self.hub.comments[number]), 2)
+
+    def test_the_same_verdict_after_a_new_sighting_is_recorded_again(self):
+        number = self.hub.issue('X', state='closed', reason='completed')
+        for _ in range(2):
+            self.run_main('seen', number, '--evidence', 'x')
+            for _ in range(2):
+                self.assertEqual(self.run_main('triage', number, 'keep-closed', '--reason', 'fixed')[0], feedback.DONE)
+        self.assertEqual(sum('Verdict' in comment['body'] for comment in self.hub.comments[number]), 2)
 
     def test_a_verdict_github_drops_is_an_error(self):
         number = self.hub.issue('X')

@@ -107,6 +107,8 @@ python tools/feedback.py report                                 # AF4
   keyword search and keeps the results with a close title (D-30).
 - New issues may not be searchable yet, so `add` also compares titles with the
   feedback issues of the last day, read from the issue list.
+- The hidden JSON of an issue counts only when its author has write access: the user
+  may label a stranger's issue after reading just its visible text.
 - Two sessions can still file the same problem at the same moment. Triage merges
   those: the newer issue closes as a duplicate and its evidence is kept.
 
@@ -116,7 +118,8 @@ python tools/feedback.py report                                 # AF4
   (`git rev-parse --git-common-dir`), where the validator already keeps state
   shared by worktrees. It survives a deleted worktree and a cleaned `build/`.
 - Each report is one file, written under a temporary name and renamed, so
-  parallel sessions don't damage each other's.
+  parallel sessions don't damage each other's. A file that can't be sent is set
+  aside and blocks no other; one in a newer format waits for a newer checkout.
 - The next `add`, `seen` or `flush` sends the queue under a lock. Before a retry
   it looks for the ID where the first try would have put it, so a request that
   succeeded without an answer isn't sent twice: a report in the recent feedback
@@ -133,7 +136,8 @@ python tools/feedback.py report                                 # AF4
 - `add` with category `security` creates a draft advisory and nothing public. It
   compares the report with the existing drafts, not with issues. On a match the
   agent runs `seen GHSA-...`, which appends its evidence to the draft (D-28), or
-  `add --new`.
+  `add --new`. The command reads the draft back. An addition that another PC
+  overwrites only after that is lost: REST has no conditional update.
 - When the account can't create one, the command says so and saves the report in
   the queue on a PC. The agent describes it to the user in its closing message.
 - The PR line lists only public issues, so a session that filed only an advisory

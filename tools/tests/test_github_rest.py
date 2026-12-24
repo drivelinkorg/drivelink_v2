@@ -80,6 +80,15 @@ class RequestTest(unittest.TestCase):
         self.assertEqual([args[-1] for args, _ in gh.calls],
                          ['repos/o/r/issues?per_page=100&state=all', 'repos/o/r/issues?per_page=100&after=abc%3D'])
 
+    def test_gh_runs_without_its_debug_variables(self):
+        # With them stderr holds the request's body, which may be a security report.
+        done = subprocess.CompletedProcess([], 0, b'', b'')
+        with mock.patch.dict(github_rest.os.environ, {'GH_DEBUG': 'api', 'DEBUG': '1', 'KEPT': 'x'}), \
+                mock.patch.object(github_rest.subprocess, 'run', return_value=done) as run:
+            github_rest.gh(['api'])
+        env = run.call_args.kwargs['env']
+        self.assertEqual(('GH_DEBUG' in env, 'DEBUG' in env, env['KEPT']), (False, False, 'x'))
+
     def test_gh_missing_or_hanging_is_unavailable(self):
         for error in (FileNotFoundError(), subprocess.TimeoutExpired('gh', 1)):
             with mock.patch.object(github_rest.subprocess, 'run', side_effect=error), \

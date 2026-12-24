@@ -68,6 +68,7 @@ TIME = '%Y-%m-%dT%H:%M:%SZ'  # as GitHub writes it, always UTC
 QUEUE_DIR = 'drivelink-feedback'  # in the shared git folder
 GHSA = re.compile(r'GHSA(-[0-9a-z]{4}){3}', re.IGNORECASE)
 
+CRITICAL_RULE = 'It is critical: tell the user now.'
 SECURITY_RULE = ('Tell the user about it in your closing message. Never put it in a PR description, '
                  'an issue or a comment (agent_feedback/D-26).')
 
@@ -78,6 +79,10 @@ class FeedbackError(Exception):
     def __init__(self, *problems):
         super().__init__('\n'.join(problems))
         self.problems = problems
+
+
+class Newer(Exception):
+    """A queued file that only a newer checkout can read."""
 
 
 class Hidden(FeedbackError):
@@ -118,16 +123,25 @@ def newer(data):
     return isinstance(data.get('schema'), int) and data['schema'] > SCHEMA
 
 
+def upgraded(data):
+    """The data in today's schema, a newer one unchanged; ValueError when it can't be read."""
+    if not isinstance(data.get('schema'), int):
+        raise ValueError('no schema version')
+    while data['schema'] < SCHEMA:
+        if data['schema'] not in UPGRADES:
+            raise ValueError(f'unknown schema {data["schema"]}')
+        data = UPGRADES[data['schema']](data)
+    return data
+
+
 def read_report(body):
     """The report in an issue body, in today's schema; None without one. See newer()."""
     data = unpack(REPORT, body)
-    if data is None or not isinstance(data.get('schema'), int):
+    try:
+        data = upgraded(data) if data else None
+    except ValueError:
         return None
-    while data['schema'] < SCHEMA:
-        if data['schema'] not in UPGRADES:
-            return None
-        data = UPGRADES[data['schema']](data)
-    if not newer(data):
+    if data and not newer(data):
         paths = data.get('paths')
         data['paths'] = [p for p in paths if isinstance(p, str)] if isinstance(paths, list) else []
         if data.get('impact') not in IMPACTS:
@@ -155,9 +169,9 @@ def cell(text):
 def origin_line(data):
     parts = [f'{name} {cell(data[key])}' for key, name in (('commit', 'commit'), ('branch', 'branch'))
              if data.get(key)]
-    if data.get('pr'):
+    if isinstance(data.get('pr'), int):
         parts.append(f'PR #{data["pr"]}')
-    return f'Seen at {", ".join(parts) or "an unknown commit"} by {cell(data["agent"])}, {data["reported"]}.'
+    return f'Seen at {", ".join(parts) or "an unknown commit"} by {cell(data["agent"])}, {cell(data["reported"])}.'
 
 
 def report_body(report):
@@ -207,11 +221,14 @@ def one_line(text):
 
 # --- The report --------------------------------------------------------------
 
-def load_input(source, stdin):
+def read_input(source, stdin):
     try:
-        text = (stdin.read() if source == '-' else Path(source).read_text(encoding='utf-8')).lstrip('\ufeff')
+        return (stdin.read() if source == '-' else Path(source).read_text(encoding='utf-8')).lstrip('\ufeff')
     except (OSError, UnicodeDecodeError) as error:
         raise FeedbackError(f'--file: {error}') from None
+
+
+def parse_input(text):
     try:
         import yaml
         from genlib.unique_yaml import UniqueKeyLoader
@@ -220,7 +237,11 @@ def load_input(source, stdin):
     try:
         data = yaml.load(text, Loader=UniqueKeyLoader)
     except yaml.YAMLError as error:
-        raise FeedbackError(f'--file: not valid YAML: {error}; put long text under `evidence: |`') from None
+        # Not the error's own text: it quotes the line, and that may be a security report's.
+        mark = getattr(error, 'problem_mark', None)
+        where = f' at line {mark.line + 1}, column {mark.column + 1}' if mark else ''
+        raise FeedbackError(f'--file: not valid YAML{where}: {getattr(error, "problem", None) or "unreadable text"}; '
+                            'put long text under `evidence: |`') from None
     if not isinstance(data, dict):
         raise FeedbackError(f'--file: expected the fields {", ".join(REQUIRED)}')
     return data
@@ -315,15 +336,23 @@ def overlaps(a, b):
 SECRETS = tuple(re.compile(pattern) for pattern in (
     r'\bgh[pousr]_[A-Za-z0-9]{20,}', r'\bgithub_pat_\w{20,}', r'\bsk-[\w-]{20,}', r'\bAKIA[0-9A-Z]{16}\b',
     r'\bAIza[\w-]{35}', r'\bxox[a-z]-[\w-]{10,}', r'\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+',
+    r'\bnpm_[A-Za-z0-9]{20,}', r'\bglpat-[\w-]{16,}', r'\bhf_[A-Za-z0-9]{20,}',
     r'-----BEGIN [A-Z ]*PRIVATE KEY-----', r'://[^/\s:@]+:[^/\s@]+@', r'(?i)\bbearer\s+[\w.~+/-]{16,}',
-    r'(?i)(password|passwd|secret|token|api[_-]?key)["\']?\s*[:=]\s*["\']?(?=[A-Za-z+/_=-]*\d)[\w+/=-]{12,}'))
-EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b')
+    r'(?i)\bauthorization["\']?\s*[:=]\s*["\']?(?:basic|token)\s+\S{8,}',
+    # A password is any quoted text or a long word; other names also stand for code, so their value needs a digit.
+    r'(?i)passw(?:or)?d[\w-]*["\']?\s*[:=]\s*(?:"[^"\n]{6,}"|\'[^\'\n]{6,}\'|[^\s"\'(){}\[\]<>,;]{12,}(?![^\s"\',;]))',
+    r'(?i)(?:secret|token|api[_-]?key|access[_-]?key)[\w-]*["\']?\s*[:=]\s*["\']?'
+    r'(?=[^\s"\']*\d)[^\s"\'(){}\[\]<>,;]{12,}(?![^\s"\',;])'))
+UNITS = 'service|socket|timer|target|mount|device|slice|scope|path'  # systemd: getty@tty1.service
+EMAIL = re.compile(rf'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.(?!(?:{UNITS})\b)[A-Za-z]{{2,}}\b')
 PUBLIC_EMAIL = re.compile(r'(git@github\.com|noreply@[\w.-]+)', re.IGNORECASE)
 LOCAL_PATHS = (
-    re.compile(r'(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"\'`]*'),
-    re.compile(r'(?<![\w.~])/(?:home|Users|root|mnt|media|private|tmp|var/folders|[A-Za-z])/[^\s"\'`]*'),
+    # Not `%s:\n` or `x:\n"`, a format and an escape in a C string.
+    re.compile(r'(?<![A-Za-z0-9%])[A-Za-z]:(?:/|\\(?![nrt0](?!\w)))[^\s"\'`]*'),
+    re.compile(r'(?<![\w.~])/(?:home|Users|root|mnt|media|private|tmp|var/folders|[c-hC-H])/[^\s"\'`]*'),
     re.compile(r'(?<!\\)\\\\[\w.$-]+\\\w[^\s"\'`]*'))
 CI_PATH = re.compile(r'(?i)d:[\\/]+a[\\/]|/home/runner/work/')
+ID_GAP = r'[\s:,-]*(?:0x)?'  # 02:44:4c, 02 44 4c or 0x02,0x44,0x4c
 ID_KEYS = ('device_id', 'usb_serial', 'board_id', 'picoboot_serial', 'dfu_serial')
 
 
@@ -359,7 +388,7 @@ def private_data(text, device_ids=()):
     found += [('a local path', match[0]) for pattern in LOCAL_PATHS for match in pattern.finditer(text)
               if not CI_PATH.match(match[0])]
     found += [('a device ID', match[0]) for device in device_ids or ()
-              for match in re.finditer('[:-]?'.join(device), text, re.IGNORECASE)]
+              for match in re.finditer(ID_GAP.join(device), text, re.IGNORECASE)]
     return found
 
 
@@ -443,29 +472,45 @@ class Queue:
 
     @staticmethod
     def load(path):
-        """The item in a file; ValueError when it is damaged."""
+        """The item in a file. ValueError when it is damaged, Newer when another checkout wrote it."""
         item = json.loads(path.read_text(encoding='utf-8'))
         data = item.get('data') if isinstance(item, dict) else None
-        if not isinstance(data, dict) or item.get('kind') not in SENDERS or not all(
-                isinstance(data.get(key), str) for key in ('id', 'evidence', 'reported', 'agent')):
+        if not isinstance(data, dict) or item.get('kind') not in SENDERS:
             raise ValueError('not a queued report')
-        if item['kind'] in ('report', 'advisory') and not (
-                all(isinstance(data.get(key), str) for key in ('title', 'category', 'status', 'impact'))
-                and isinstance(data.get('paths'), list)):
-            raise ValueError('not a queued report')
-        if item['kind'] == 'report' and data['category'] == 'security':
+        data = item['data'] = upgraded(data)
+        if newer(data):
+            raise Newer('it has a newer format; run flush from an up-to-date checkout')
+        needed, optional = ['id', 'evidence', 'agent', 'reported'], ['commit', 'branch']
+        if item['kind'] in ('report', 'advisory'):
+            needed += [key for key in REQUIRED if key != 'paths' and key not in needed]
+            optional += OPTIONAL
+            paths = data.get('paths')
+            if not isinstance(paths, list) or not paths or not all(isinstance(entry, str) for entry in paths):
+                raise ValueError('paths')
+            for key, values in CHOICES.items():
+                if data.get(key) not in values:
+                    raise ValueError(key)
+        elif not isinstance(item.get('target'), int if item['kind'] == 'sighting' else str):
+            raise ValueError('target')
+        for key in needed + optional:
+            if not isinstance(data.get(key), str) and not (key in optional and data.get(key) is None):
+                raise ValueError(key)
+        if not isinstance(data.get('pr'), (int, type(None))):
+            raise ValueError('pr')
+        if (item['kind'] == 'advisory') != (data.get('category') == 'security') and item['kind'] != 'advisory-sighting':
             raise ValueError('a security report queued as a public one')
-        if item['kind'] in ('sighting', 'advisory-sighting') and not isinstance(item.get('target'), (int, str)):
-            raise ValueError('not a queued sighting')
         parse_time(data['reported'])
         return item
 
     def set_aside(self, path):
         """Keep a file that can't be sent, out of the queue."""
-        folder = self.folder / 'rejected'
-        folder.mkdir(exist_ok=True)
-        os.replace(path, folder / path.name)
-        return folder / path.name
+        target = self.folder / 'rejected' / path.name
+        try:
+            target.parent.mkdir(exist_ok=True)
+            os.replace(path, target)
+        except OSError:
+            return path  # still there, for the next try
+        return target
 
 
 PRIVATE_KINDS = ('advisory', 'advisory-sighting')
@@ -489,6 +534,8 @@ class App:
         self._inventory = inventory
         self._permissions = {}
         self.notes = []  # lines printed before the result
+        self.private = False  # the report at hand is a security report
+        self.rule = False  # one was in the queue; main() adds SECURITY_RULE for either
 
     # What is around the command
 
@@ -559,13 +606,23 @@ class App:
                     self.notes.append(f'GitHub does not say whether {login} has write access, so their text is hidden.')
         return self._permissions[login]
 
+    def wrap(self, raw):
+        """An Issue whose hidden fields count only when an account with write access wrote them.
+
+        The user may label a stranger's issue after reading only its visible text.
+        """
+        issue = Issue(raw)
+        if issue.report and not self.can_write(issue.author):
+            issue.report = None
+        return issue
+
     def visible(self, issue):
         """Only labelled issues and those by accounts with write access (agent_feedback/D-25)."""
         return LABEL in issue.labels or self.can_write(issue.author)
 
     def issue(self, number):
         try:
-            issue = Issue(self.github.get(f'issues/{number}').data)
+            issue = self.wrap(self.github.get(f'issues/{number}').data)
         except Refused as error:
             if error.status in (404, 410):
                 raise Hidden(f'#{number}: {error}') from None
@@ -590,7 +647,7 @@ class App:
     def feedback_issues(self, **params):
         for raw in self.github.pages('issues', {'labels': LABEL, 'state': 'all', **params}):
             if not raw.get('pull_request'):
-                yield Issue(raw)
+                yield self.wrap(raw)
 
     def search_request(self, query, **params):
         return self.github.get('/search/issues', {'q': f'repo:{self.github.repo} is:issue {query}', **params}).data
@@ -611,7 +668,7 @@ class App:
             answer = self.search_request(query, search_type='hybrid', per_page=MAX_MATCHES * 2)
             if answer.get('search_type') == 'hybrid' and not answer.get('lexical_fallback_reason'):
                 return self.shown(answer['items']), 'hybrid'
-        except RateLimited:
+        except (RateLimited, Refused):  # refused: a proxy that allows only this repository's paths
             pass
         # Keyword search needs every word, so it gets the longest ones with OR (GitHub allows five)
         # and the titles decide (agent_feedback/D-30).
@@ -619,25 +676,27 @@ class App:
         try:
             items = self.search_request(' OR '.join(longest or terms[:1]), per_page=30)['items']
             return self.shown([item for item in items if similar(text, item['title'])]), 'keyword'
-        except RateLimited:
+        except (RateLimited, Refused):
             pass
         return [issue for issue in self.feedback_issues() if similar(text, issue.title)], 'titles'
 
     def shown(self, items):
-        issues = [Issue(item) for item in items if not item.get('pull_request')]
+        issues = [self.wrap(item) for item in items if not item.get('pull_request')]
         return [issue for issue in issues if self.visible(issue)]
 
     def matches(self, report):
         """Close issues for a new report, with those too new for the search."""
         found, how = self.find(report['title'])
+        recent = []
         if how != 'titles':
             day_ago = (self.now() - datetime.timedelta(days=1)).strftime(TIME)
             for issue in self.feedback_issues(sort='created', direction='desc'):
                 if (issue.raw.get('created_at') or '') < day_ago:
                     break
-                if similar(report['title'], issue.title) and issue.number not in {i.number for i in found}:
-                    found.append(issue)
-        return found[:MAX_MATCHES]
+                if similar(report['title'], issue.title):
+                    recent.append(issue)
+        numbers = {issue.number for issue in recent}
+        return (recent + [issue for issue in found if issue.number not in numbers])[:MAX_MATCHES]
 
     def drafts(self):
         return [advisory for advisory in self.github.pages('security-advisories')
@@ -677,7 +736,11 @@ class App:
     def flag_seen_again(self, issue):
         if issue.closed and SEEN_AGAIN not in issue.labels:
             self.ensure_labels([SEEN_AGAIN])
-            self.github.post(f'issues/{issue.number}/labels', {'labels': [SEEN_AGAIN]})
+            try:
+                self.github.post(f'issues/{issue.number}/labels', {'labels': [SEEN_AGAIN]})
+            except Refused:  # the comment is there; sending it again would not help
+                self.notes.append(f'#{issue.number} could not be labelled {SEEN_AGAIN}, because this account may not '
+                                  'set labels. Tell the user, who can add it.')
 
     def post_advisory(self, report):
         return self.github.post('security-advisories', {
@@ -688,23 +751,19 @@ class App:
     def append_to_advisory(self, ghsa, sighting):
         """Add a sighting to a draft's description, the only place REST offers (agent_feedback/D-28).
 
-        Another PC can overwrite it in the same second, so it is read back.
+        It is read back, which notices an addition that another PC overwrote before the
+        read. One that is overwritten after it is lost: REST has no conditional update.
         """
         for _ in range(3):
-            try:
-                advisory = self.github.get(f'security-advisories/{ghsa}').data
-            except Refused as error:
-                if error.status == 404:
-                    raise Hidden(f'{ghsa}: not found, or this account may not read it') from None
-                raise
+            advisory = self.github.get(f'security-advisories/{ghsa}').data
             description = advisory.get('description') or ''
             if f'"id": "{sighting["id"]}"' in description:
                 return
             if advisory.get('state') not in ('draft', 'triage'):
-                raise Hidden(f'{ghsa} is {advisory.get("state")}, not a draft. {SECURITY_RULE}')
+                raise Hidden(f'{ghsa} is {advisory.get("state")}, not a draft, so it takes no evidence')
             text = f'{description.rstrip()}\n\n{sighting_body(sighting)}'
             if len(text) > MAX_BODY:
-                raise Hidden(f'{ghsa} has no room for more evidence. {SECURITY_RULE}')
+                raise Hidden(f'{ghsa} has no room for more evidence')
             self.github.patch(f'security-advisories/{ghsa}', {'description': text})
         if f'"id": "{sighting["id"]}"' not in (
                 self.github.get(f'security-advisories/{ghsa}').data.get('description') or ''):
@@ -712,30 +771,50 @@ class App:
 
     # The queue
 
-    def park(self, item, why):
+    def reason(self, error):
+        """Why GitHub didn't take something. For a security report only the kind of failure, never its text."""
+        if not self.private:
+            return str(error)
+        if isinstance(error, RateLimited):
+            return f'GitHub asks to wait {error.wait} s'
+        if isinstance(error, Refused):
+            hint = '; the ID is wrong or this account may not see it' if error.status == 404 else ''
+            return f'GitHub refused it (HTTP {error.status}{hint})'
+        return 'GitHub can\'t be reached' if isinstance(error, Unavailable) else type(error).__name__
+
+    def park(self, item, error):
         """What happens to a report GitHub didn't take (agent_feedback/D-18, agent_feedback/D-26)."""
-        private, saved = item['kind'] in PRIVATE_KINDS, None
+        why, saved, data = self.reason(error), None, item['data']
         if not self.cloud and self.queue:
             try:
                 saved = self.queue.save(item)
-            except OSError as error:
-                self.notes.append(f'The queue can\'t be written: {error}')
+            except OSError as problem:
+                self.notes.append(f'The queue can\'t be written: {problem}')
         lines = [f'Not sent: {why}']
         if saved:
-            lines.append('It waits in the queue on this PC; the next add, seen or flush sends it.')
-        if private:
-            lines.append(SECURITY_RULE)
-            return Result(ACT, {'result': 'queued' if saved else 'not sent', 'security': True, 'why': str(why)}, lines)
+            lines.append(f'It waits in the queue on this PC ({saved.name}); the next add, seen or flush sends it.')
+        else:  # nothing will look for a lost answer later, so do it now
+            try:
+                name = self.arrived(item)
+            except (github_rest.GitHubError, FeedbackError):
+                name = None
+            if name:
+                return Result(DONE, {'result': 'filed', 'target': name}, [f'Sent: {name}'])
+        critical = data.get('impact') == 'critical'
+        if critical:
+            lines.append(CRITICAL_RULE)
+        result = {'result': 'queued' if saved else 'not sent', 'why': why, 'critical': critical}
+        if self.private:
+            return Result(ACT, result, lines)
         if saved:
-            return Result(DONE, {'result': 'queued', 'why': str(why), 'id': item['data']['id']}, lines)
-        data = item['data']
+            return Result(DONE, {**result, 'id': data['id']}, lines)
         text = (f'{data["title"]}\n\n{report_body(data)}' if item['kind'] == 'report'
                 else f'Seen again: #{item["target"]}\n\n{sighting_body(data)}')
         lines += ['It can\'t wait on this machine. Put the text below in your PR description:', '', text]
-        return Result(ACT, {'result': 'not sent', 'why': str(why), 'text': text}, lines)
+        return Result(ACT, {**result, 'text': text}, lines)
 
-    def deliver(self, item):
-        """Send a queued item unless its first try already arrived. Returns what it became."""
+    def arrived(self, item):
+        """Where an earlier try of this item arrived, or None."""
         kind, data = item['kind'], item['data']
         if kind == 'report':
             since = (parse_time(data['reported']) - datetime.timedelta(days=1)).strftime(TIME)
@@ -743,20 +822,34 @@ class App:
             for raw in self.github.pages('issues', {'state': 'all', 'since': since}):
                 if (read_report(raw.get('body')) or {}).get('id') == data['id']:
                     return f'#{raw["number"]}'
-            close = [issue.number for issue in self.matches(data)]
-            return f'#{self.post_report({**data, "matches": close} if close else data).number}'
-        if kind == 'sighting':
+        elif kind == 'sighting':
             issue = self.issue(item['target'])
             if any((unpack(SIGHTING, comment.get('body')) or {}).get('id') == data['id']
                    for comment in self.github.pages(f'issues/{issue.number}/comments')):
                 self.flag_seen_again(issue)
-            else:
-                self.post_sighting(issue, data)
-            return f'#{issue.number}'
-        if kind == 'advisory':
+                return f'#{issue.number}'
+        elif kind == 'advisory':
             for advisory in self.github.pages('security-advisories'):
                 if (read_report(advisory.get('description')) or {}).get('id') == data['id']:
                     return advisory['ghsa_id']
+        elif f'"id": "{data["id"]}"' in (
+                self.github.get(f'security-advisories/{item["target"]}').data.get('description') or ''):
+            return item['target']
+        return None
+
+    def deliver(self, item):
+        """Send a queued item unless its first try already arrived. Returns what it became."""
+        kind, data = item['kind'], item['data']
+        name = self.arrived(item)
+        if name:
+            return name
+        if kind == 'report':
+            close = [issue.number for issue in self.matches(data)]
+            return f'#{self.post_report({**data, "matches": close} if close else data).number}'
+        if kind == 'sighting':
+            self.post_sighting(self.issue(item['target']), data)
+            return f'#{item["target"]}'
+        if kind == 'advisory':
             return self.post_advisory(data)
         self.append_to_advisory(item['target'], data)
         return item['target']
@@ -777,40 +870,49 @@ class App:
 
     def send_files(self, sent, aside, waiting):
         """Send each file, with the lock held. Without a connection the rest waits too."""
-        stopped = None
+        stopped, private = None, self.private
         for path in self.queue.files():
             if stopped:
                 waiting.append(f'{path.name}: {stopped}')
                 continue
+            self.private = False  # for reason(): only this item's
             try:
                 try:
                     item = Queue.load(path)
-                except ValueError as error:
-                    aside.append(f'{self.queue.set_aside(path)}: damaged ({error})')
+                except Newer as error:
+                    waiting.append(f'{path.name}: {error}')
+                    self.rule = True  # nobody can tell what it is
                     continue
+                except ValueError as error:
+                    aside.append(f'{self.queue.set_aside(path)}: damaged ({type(error).__name__})')
+                    self.rule = True
+                    continue
+                self.private = item['kind'] in PRIVATE_KINDS
+                self.rule = self.rule or self.private
                 try:
                     sent.append(self.deliver(item))
                     path.unlink()  # when this fails, the next try finds the report by its ID
-                except Hidden as error:
-                    aside.append(f'{self.queue.set_aside(path)}: {error}')
+                except (Unavailable, RateLimited) as error:
+                    stopped = self.reason(error)
+                    waiting.append(f'{path.name}: {stopped}')
                 except Refused as error:
                     if error.status == 422:
-                        aside.append(f'{self.queue.set_aside(path)}: {error}')
+                        aside.append(f'{self.queue.set_aside(path)}: {self.reason(error)}')
                     else:
-                        waiting.append(f'{path.name}: {error}')
-            except (Unavailable, RateLimited) as error:
-                stopped = error
-                waiting.append(f'{path.name}: {error}')
+                        waiting.append(f'{path.name}: {self.reason(error)}')
+                except Hidden as error:
+                    aside.append(f'{self.queue.set_aside(path)}: {error}')
             except OSError as error:
-                waiting.append(f'{path.name}: {error}')
+                waiting.append(f'{path.name}: {type(error).__name__}')
+            except Exception as error:  # one file must not block the others; it is kept
+                aside.append(f'{self.queue.set_aside(path)}: {type(error).__name__}')
+        self.private = private
 
     def note_queue(self):
         """Send the queue before a new report, and say what happened to it."""
         sent, aside, waiting = self.send_queue()
         if sent:
             self.notes.append(f'Sent from the queue: {", ".join(sent)}')
-            if any(text.startswith('GHSA') for text in sent):
-                self.notes.append(SECURITY_RULE)
         self.notes += [f'Can\'t be sent, set aside: {text}' for text in aside]
         if waiting:
             self.notes.append(f'{len(waiting)} still in the queue ({waiting[0]})')
@@ -818,7 +920,10 @@ class App:
     # Commands
 
     def add(self, args):
-        report = validate(load_input(args.file, self.stdin), self.root)
+        text = read_input(args.file, self.stdin)
+        self.private = bool(re.search(r'category\W+security', text, re.IGNORECASE))
+        report = validate(parse_input(text), self.root)
+        self.private = report['category'] == 'security'
         report.update(self.stamp(args.agent))
         self.refuse_private(report)
         if len(report_body(report)) > MAX_BODY:
@@ -850,8 +955,9 @@ class App:
         else:
             lines = [f'Filed #{issue.number}: {issue.url}']
             if report['impact'] == 'critical':
-                lines.append('It is critical: tell the user now.')
-            return Result(DONE, {'result': 'filed', 'number': issue.number, 'url': issue.url}, lines)
+                lines.append(CRITICAL_RULE)
+            return Result(DONE, {'result': 'filed', 'number': issue.number, 'url': issue.url,
+                                 'critical': report['impact'] == 'critical'}, lines)
         if args.dry_run:
             return Result(DONE, {'result': 'dry run', 'why': str(why)}, [f'Would go to the queue: {why}'])
         return self.park(item, why)
@@ -872,26 +978,27 @@ class App:
                     'Nothing was filed. Close draft advisories:',
                     *(f'  {draft["ghsa_id"]}  {one_line(draft.get("summary") or "")}' for draft in close),
                     f'The same problem: python tools/feedback.py seen {close[0]["ghsa_id"]} --evidence "..."',
-                    'Another problem: run add again with --new', SECURITY_RULE])
+                    'Another problem: run add again with --new'])
             if args.dry_run:
-                return Result(DONE, {'result': 'dry run', 'security': True},
+                return Result(DONE, {'result': 'dry run'},
                               ['Would create a draft security advisory, and nothing public.'])
             ghsa = self.post_advisory(report)
         except Refused as error:
             if error.status == 422:
-                raise FeedbackError(f'GitHub refused the advisory: {error}. {SECURITY_RULE}') from None
+                raise FeedbackError(f'GitHub refused the advisory: {self.reason(error)}') from None
             why = error
         except (Unavailable, RateLimited) as error:
             why = error
         else:
-            return Result(DONE, {'result': 'filed', 'security': True, 'advisory': ghsa},
-                          [f'Created the draft advisory {ghsa}. Nothing public was written.', SECURITY_RULE])
+            return Result(DONE, {'result': 'filed', 'advisory': ghsa},
+                          [f'Created the draft advisory {ghsa}. Nothing public was written.'])
         if args.dry_run:
-            return Result(DONE, {'result': 'dry run', 'security': True, 'why': str(why)},
-                          [f'Can\'t reach the advisories: {why}'])
+            return Result(DONE, {'result': 'dry run', 'why': self.reason(why)},
+                          [f'Can\'t reach the advisories: {self.reason(why)}'])
         return self.park({'kind': 'advisory', 'data': report}, why)
 
     def seen(self, args):
+        self.private = args.target.upper().startswith('GHSA')
         evidence = self.stdin.read() if args.evidence == '-' else args.evidence
         if not evidence.strip():
             raise FeedbackError('--evidence: is empty; give what you saw, such as a file and line or an output')
@@ -909,7 +1016,7 @@ class App:
         try:
             if advisory:
                 if args.dry_run:
-                    return Result(DONE, {'result': 'dry run', 'security': True}, [f'Would add it to {name}.'])
+                    return Result(DONE, {'result': 'dry run'}, [f'Would add it to {name}.'])
                 self.add_to_advisory(target, sighting)
             else:
                 issue = self.issue(target)
@@ -921,19 +1028,18 @@ class App:
                 self.post_sighting(issue, sighting)
         except Refused as error:
             if error.status == 422:
-                raise FeedbackError(f'GitHub refused it: {error}') from None
+                raise FeedbackError(f'GitHub refused it: {self.reason(error)}') from None
             why = error
         except (Unavailable, RateLimited) as error:
             why = error
         else:
             lines = [f'Added to {name}.']
-            if advisory:
-                lines.append(SECURITY_RULE)
-            elif issue.closed:
+            if not advisory and issue.closed:
                 lines.append(f'It is closed ({issue.state}), so it is flagged for the next triage.')
             return Result(DONE, {'result': 'seen', 'target': target}, lines)
         if args.dry_run:
-            return Result(DONE, {'result': 'dry run', 'why': str(why)}, [f'Would go to the queue: {why}'])
+            return Result(DONE, {'result': 'dry run', 'why': self.reason(why)},
+                          [f'Would go to the queue: {self.reason(why)}'])
         return self.park({'kind': 'advisory-sighting' if advisory else 'sighting', 'target': target,
                           'data': sighting}, why)
 
@@ -1012,7 +1118,7 @@ class App:
                       *quoted(comment.get('body'))]
         if hidden:
             lines += ['', f'{hidden} comments by accounts without write access are hidden.']
-        return Result(DONE, {**issue.data(), 'report': issue.report, 'hidden_comments': hidden,
+        return Result(DONE, {**issue.data(), 'untrusted_report': issue.report, 'hidden_comments': hidden,
                              'untrusted_body': untrusted(issue.raw.get('body')),
                              'untrusted_comments': [{'author': comment['user']['login'],
                                                      'created': comment.get('created_at'),
@@ -1026,8 +1132,6 @@ class App:
             return Result(DONE, {'waiting': [path.name for path in files]}, lines)
         sent, aside, waiting = self.send_queue()
         lines = [f'Sent: {text}' for text in sent]
-        if any(text.startswith('GHSA') for text in sent):
-            lines.append(SECURITY_RULE)
         lines += [f'Can\'t be sent, set aside: {text}' for text in aside]
         lines += [f'Still waiting: {text}' for text in waiting]
         return Result(ACT if aside or waiting else DONE, {'sent': sent, 'set_aside': aside, 'waiting': waiting}, lines)
@@ -1084,21 +1188,28 @@ class App:
         after = Issue(self.github.patch(f'issues/{issue.number}', {'labels': sorted(labels), **change}).data)
         if set(after.labels) != labels or after.state != target:
             raise FeedbackError(f'#{issue.number}: GitHub did not take the verdict; this account needs write access')
-        verdicts = [data for data in (unpack(VERDICT, one.get('body')) for one in self.comments(issue.number)[0]) if data]
-        if not verdicts or any(verdicts[-1].get(key) != value for key, value in record.items()):
+        latest = None  # the verdict no sighting came after: writing it again adds nothing
+        for one in self.comments(issue.number)[0]:
+            if unpack(SIGHTING, one.get('body')):
+                latest = None
+            latest = unpack(VERDICT, one.get('body')) or latest
+        if not latest or any(latest.get(key) != value for key, value in record.items()):
             self.github.post(f'issues/{issue.number}/comments', {'body': comment})
         return Result(DONE, {'result': verdict, **after.data()}, [f'#{issue.number} is now {after.status}.'])
 
     def keep_evidence(self, issue, canonical):
         """Copy a duplicate's evidence to the issue that stays, once."""
         report = issue.report if issue.report and not newer(issue.report) else {}
-        sighting = {'evidence': f'From the duplicate #{issue.number}:\n{report.get("evidence") or issue.title}',
+        note = '' if self.can_write(issue.author) else f' by {issue.author}, who has no write access'
+        evidence = report.get('evidence') or f'{issue.title}\n\n{untrusted(issue.raw.get("body"))}'.strip()
+        sighting = {'evidence': f'From the duplicate #{issue.number}{note}:\n{evidence}'[:LIMITS['evidence']],
                     **{key: report.get(key) for key in ('commit', 'branch', 'pr')},
                     'agent': report.get('agent') or 'unknown',
                     'reported': report.get('reported') or issue.raw.get('created_at'),
                     'id': report.get('id') or f'issue-{issue.number}', 'schema': SCHEMA}
-        comments = self.github.pages(f'issues/{canonical.number}/comments')
-        if not any((unpack(SIGHTING, comment.get('body')) or {}).get('id') == sighting['id'] for comment in comments):
+        # Only trusted comments: the ID is public, so a stranger could claim that it is there.
+        if not any((unpack(SIGHTING, comment.get('body')) or {}).get('id') == sighting['id']
+                   for comment in self.comments(canonical.number)[0]):
             self.post_sighting(canonical, sighting, flag=False)
 
 
@@ -1155,10 +1266,13 @@ def main(argv=None, app=None):
     try:
         result = getattr(app, args.command)(args)
     except (FeedbackError, github_rest.GitHubError, dup.DupError) as error:
-        problems = list(getattr(error, 'problems', None) or [str(error)])
+        problems = list(getattr(error, 'problems', None) or [app.reason(error)])
         if isinstance(error, RateLimited):
             problems.append(f'try again in {error.wait} s')
         result = Result(REFUSED, {'result': 'error', 'errors': problems}, [f'error: {text}' for text in problems])
+    if app.private or app.rule:
+        result.data.update(security=True, rule=SECURITY_RULE)
+        result.lines.append(SECURITY_RULE)
     if args.json:
         print(json.dumps({**result.data, 'notes': app.notes}, indent=2, ensure_ascii=False))
     else:
