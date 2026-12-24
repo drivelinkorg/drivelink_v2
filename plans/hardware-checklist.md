@@ -29,6 +29,7 @@ settings after each run and log the script's PASS output.
 
 | Deferred check | Equipment and pass criteria |
 |---|---|
+| `python tools/hil.py run --suite bare-bench --only test_motor_mock_stall` | ESP32-S3 with a loops-only layout. The stall check passes on its first attempt with the fixed-rate status reader of #396; before it, about 1 in 15 failed. |
 | `loop_affinity_smoke --stacks` | Working DriveLink connection. Every required task, including the two temporary loops, has more than 1 KiB free. |
 | `imu_smoke --modules real --missing-sensor --sda 8 --scl 9` | User approval and GPIO 8/9 disconnected. InitFailed appears and ARM is refused. |
 | `aux_bus_bench --confirm-bare-board` and `aux_hil_bench --case bare --confirm-bare-board --out <new-directory>` | User approval and GPIO 4–5 and 10–15 disconnected. Both buses detect and clear overload, LinkDown alone blocks ARM, and `cli task-stats` confirms required stack headroom. Use the [aux bare-board procedure](../docs/bench.md#auxiliary-controller-phase-7). |
@@ -288,7 +289,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ## MPU6050
 
-### MPU6050 breakout (imu_i2c I3)
+### MPU6050 breakout (imu_i2c I3 and I6)
 
 - **Status.** Deferred (2026-12-21, I3 Part 2 B3 attempt): tested on a GY-521
   (`WHO_AM_I = 0x68` on `SDA 41`, `SCL 42`, `AD0 = GND`). Without external
@@ -303,23 +304,35 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   and sensor loop `max_run_us = 684 µs` (`0` overruns vs `22 µs` empty).
   Rerun with another MPU6050 breakout or after inspecting the GY-521 power/caps.
 - **Needs.** An MPU6050 breakout wired to the S3: SDA 41, SCL 42, 3V3, GND,
-  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware from
-  the I3 branch; the user watches the unplug and replug.
+  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware with
+  the fusion (imu_i2c I6 or later); the user watches the unplug and replug,
+  and tilts the breakout.
 - **Run.** `python host/test/imu_smoke.py --cli <cli> --endpoint serial://COM3
   --modules real --model mpu6050 --sda 41 --scl 42 --address 0x68`, then the
   same with `--recovery`. Record the sensor loop's `max_run_us` with and
-  without the instance. The script restores the original layout.
+  without the instance. The script restores the original layout. Then, with
+  the gyro bias set as [imu.md](../docs/protocol/imu.md#mpu6050-orientation)
+  says, stream `roll`, `pitch` and `yaw` while the breakout lies flat, is
+  held against a marked angle (such as a 45° square) about X and then Y, and
+  turns by 90° counter-clockwise seen from above.
 - **Pass.** The instance starts. Samples are valid and fresh with
   `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
   is under 0.1 rad/s, with temperature between 0 and 60 °C, and the axes
   match the datasheet's figure (face up, `accel.z` about +9.81 m/s²).
-  `available` is exactly bits 4, 5 and 7. A BNO055 action is refused with
+  `available` is exactly `0x2BF`. With the bias set, the script finds the
+  fused tilt within 2° of the accel's, a unit quaternion and |linear_accel|
+  under 1 m/s². By hand: the marked angle reads within 3°, positive by the
+  right-hand rule about each axis; the turn reads +90° ± 5°; and flat again,
+  roll and pitch return within 2°. `max_run_us` with the instance stays under
+  a tenth of the sensor loop's period, with no overruns. A BNO055 action is refused with
   `WrongModel`. `calibration.accel_scale_z` 2 halves `accel.z`. The MPU6050
   params survive SAVE and reboot. With `--recovery`, the unplug raises
   `ReadFailed` or `Stalled`, `Reinit` is counted, and valid samples return
   after the replug.
-- **Deferred.** An MPU6050 breakout on the STM32H723 waits for the phase that
-  wires it (named in imu_i2c I6's Part 2).
+- **Deferred** to imu_i2c I7 (imu_i2c/D-52): this check on the S3 with the
+  orientation part, and the same on an STM32H723 with a breakout wired to it.
+  Bare boards never get a sample, so the fusion's run time is unmeasured until
+  then.
 
 ## Pi UART, agent and published packages
 
@@ -505,7 +518,7 @@ F411 I2C image matching `--i2c-hz`):
 | Check | Pass evidence |
 |---|---|
 | F411 I2C link timing | `hello`, `reset`, `watchdog` and `link-loss` with the criteria of the S3 rows above: HELLO duration, the last valid request to safe outputs and the watchdog flag, the servo's stop or park. |
-| F411 I2C closed loop, disarmed | `closed-loop` at `--i2c-hz 100000` on the `i2c_100khz` image, as the [Phase 8c follow-up](#closed-loop-disarmed-follow-up-phase-8c) asks of the S3, with the F411's console timing. |
+| F411 I2C closed loop, disarmed | `closed-loop` at `--i2c-hz 100000` on the `i2c_100khz` image, as the [Phase 8c follow-up](#closed-loop-disarmed-follow-up-phase-8c) asks of the S3, with the F411's console timing. The script sets the H723's `bus.i2c` `timeout_ms` to 20, because the full exchange takes about 14.4 ms; its `Timeouts` counter doesn't grow. |
 | Malformed peer reply at each F411 strap | As the row above, at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed part). |
 | Mid-reply cut on the shared bus | With the F411 and the S3 on one bus (`pair`), cut a read part-way with the fixture. The F411's `partial` grows, its next reply starts at its first byte, both nodes return to clean cyclic and the other node loses no cycles. |
 
@@ -631,6 +644,48 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-24, `imu_i2c` Phase I6 Part 2 (PR #390, `imu_i2c-phase-i6`) left
+the bench as follows (evidence in `C:\hil\state\i6-bench-20261224\`;
+`bench.local.toml` not edited):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g01b0f69`, build `28b1a4b762d6a2d4`, slot `0`), saved
+  `1000/100 Hz` loops-only layout, disarmed. The user disconnected the aux
+  lines (PB8, PB9, PB12–PB15, PD10) for the bare run; they are still off.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
+  (`0.3.2+g6df0322`, build `3249fa90b660941c`, slot `0`, protocol `v15`),
+  disarmed. It had `0.3.2+gac48c98` (`v14`), which the current CLI cannot
+  read. Its saved layout is the one found on it (three `actuator.pwm_dir`
+  `jhg`/`fd`/`hh`, `bus.spi` `spi`, `link.aux` `aux`, which reports LinkDown):
+  set aside for B1 and written back from an NVS dump.
+- F411, S3 aux and Pico 2: not used; the F411 did not enumerate a serial port.
+
+On 2026-12-24, `aux_controller` Phase 11 Part 2 (PR #355,
+`aux_controller-phase-11`, `1f028eda`) left the bench as follows
+(`C:\hil\bench.local.toml` restored; evidence in
+`C:\hil\state\aux-11-bench-20261223\`):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g1f028ed`, build `d58386c407cb34d7`, slot `1`, USB CDC
+  link, core v15, aux link v4), saved `1000/100 Hz` loops-only layout
+  (`control`, `sensor`), disarmed (`arm_state 0`, `active_errors 0`, `0`
+  overruns). Slot `0` holds a test build of the same I2C fix, made before its
+  commit.
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): running `boot_i2c` (`0.3.2`) + 400 kHz `i2c` app
+  (`0.3.2+gdb667d4`, build `a109262b2f390c0f`, `node_id=0x30`, `straps=0x0`,
+  `i2c_hz=400000`), SPI2 and I2C2 wires connected, `PB0`/`PB1` open.
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): untouched on its I2C
+  image (`0x28`), powered on USB beside the shared I2C bus.
+- H723 `PE15` is still wired to the S3 aux's `EN` (added for this phase);
+  `PD5` (`boot0`) is unconnected.
+- RP2350 Pico 2 (`4bda4c051b115dbb`, `COM11`): idle on Fixture Protocol v4.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): absent. See the
+  [hardware log](hardware-log.md).
+
+On 2026-12-23, issue #373's H723 pinless conformance and stack checks passed on
+COM10. The original H723 app `623ce819d21d19c8`, slot 1, and saved layout below
+were verified after restore. COM3 enumerated but did not answer the firmware
+probe. See the [hardware log](hardware-log.md).
 
 On 2026-12-22, `aux_controller` Phase 10b1 Part 2 (PR #353,
 `aux_controller-phase-10b1`, `0a962a92`) left the bench as follows
@@ -1766,3 +1821,44 @@ Part 2 of [Phase 10b1](aux_controller/phase-10b1.md) (PR #353) ran on 2026-12-22
   `boot_i2c` + `i2c` 400 kHz (`cbd288dc1598dace`, `0x30`, `bootloader=0.3.2`,
   `requested=1 installed=1`); S3 aux (`COM5`) on `0a962a92` `i2c` v4 (`0x28`);
   `C:\hil\bench.local.toml` restored.
+
+## Aux controller 11 (ROM recovery of an aux)
+
+Part 2 of [Phase 11](aux_controller/phase-11.md) (PR #355) ran on 2026-12-23 and
+2026-12-24 on `desk-1` with the H723 (`COM10`), the F411 (`COM13`, DFU `355A377A3534`)
+and the S3 aux (`COM5`, `0x28`); evidence in
+`C:\hil\state\aux-11-bench-20261223\` ([hardware log](hardware-log.md)). All
+steps B0-B4 **passed**:
+
+- **B0:** PASS. `PD5` (the H723's `boot0`, unconnected) read low before a
+  recovery, high while one was held and low after it was aborted.
+- **B1 SPI** (`db667d4c`): PASS. `30,068 B` in `12,751 ms` (`2,358 B/s`), then
+  an update of `77,284 B` in `5,979 ms`; the link cyclic again.
+- **B2 I2C 400 kHz** (`1f028eda`): PASS. `30,308 B` in `27,078 ms`
+  (`1,119 B/s`) with the S3 aux held in reset (`PE15` low) and cyclic again
+  afterwards, then an update of `76,656 B`.
+- **B3 failures** (both buses): PASS. BOOT0 not held ended in `rom` (detail 1);
+  a recovery cut off after the erase held ARM and `boot0` until the abort, and
+  a new one succeeded.
+- **B4 timing:** PASS. No loop overrun (max run `97 µs` SPI, `6,253 µs` I2C),
+  lowest free stack `1,872 B` (`main`).
+
+Found on the bench and fixed:
+
+- With a USB data cable, even to a charger, the F411's ROM often did not answer
+  on SPI. Recovery needs a cable without data wires
+  ([protocol](../docs/protocol/aux-update.md#recovery)).
+- The I2C recovery overran the 100 Hz loop when the S3 aux left reset (4 of 50
+  repeats): the H723's I2C unit was left BUSY and the next transfer timed out.
+  The STM32 I2C master now resets the unit when BUSY is set before a START
+  (80 repeats: 6 resets, no timeout or overrun).
+
+Still deferred: recovery with a wired BOOT0 (see the
+[Phase 12 fixture checks](#three-microcontroller-digital-fixture-phase-12)), and
+the checks of the changed I2C master (`1f028eda`, every H723 I2C bus) that
+Phase 11's wired harness ruled out or its cases didn't cover:
+
+| Check | When | Pass evidence |
+|---|---|---|
+| H723 bare-board checks: `aux_hil_bench.py --main h723 --case bare`, which includes the missing `imu.i2c` | Aux Phase 12, before its wiring (`PB8`/`PB9` unconnected) | SPI and I2C bare layouts pass: overload raises and clears, `LinkDown` alone blocks ARM, the missing `imu.i2c` ends in `InitFailed` with ARM refused, and every task keeps over 1 KiB of free stack. The layout is restored, disarmed. |
+| F411 I2C at 400 kHz: `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | Aux Phase 12 | Each case passes as in [Phase 9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus): the held lines raise and clear `BusFault`, and cyclic traffic resumes. Record `UnitResets` and `Timeouts` before and after. |

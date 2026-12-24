@@ -47,6 +47,7 @@ struct Device {
     uint16_t room = 1024;                    ///< `free` after each STATUS
     std::array<unsigned, 7> seen{};          ///< requests per op
     std::array<bool, 7> lose{};              ///< drop the op's next reply, after running it
+    std::array<unsigned, 7> garble{};        ///< malform this many of the op's next replies, after running it
     std::array<unsigned, 7> drop{};          ///< drop this many of the op's next requests, unseen by the device
     bool dies_on_write = false;              ///< the aux is lost just before the next WRITE
     std::array<uint8_t, 2> refuse_begin{};   ///< result, detail
@@ -167,6 +168,10 @@ private:
         if (std::exchange(lose[op], false)) {
             return;
         }
+        if (garble[op] > 0U) {
+            --garble[op];
+            out.push_back(0);
+        }
         reply(s, out);
     }
     static void reply(Socket &s, const Bytes &payload)
@@ -253,10 +258,11 @@ TEST_CASE("Aux update sends the image in order and reports progress")
     CHECK(device.seen[4] == 0U); // no ABORT
 }
 
-TEST_CASE("Aux update goes on after lost BEGIN, WRITE and FINISH replies")
+TEST_CASE("Aux update goes on after lost or malformed BEGIN, WRITE and FINISH replies")
 {
     Device device;
-    device.lose = {false, true, true, true, false, false, false};
+    SUBCASE("lost") { device.lose = {false, true, true, true, false, false, false}; }
+    SUBCASE("malformed") { device.garble = {0, 1, 100, 1, 0, 0, 0}; }
     device.start();
     Session session(device.endpoint(), quick());
     Client client(session);
@@ -264,6 +270,7 @@ TEST_CASE("Aux update goes on after lost BEGIN, WRITE and FINISH replies")
     CHECK(auxUpdate(client, kNode, image).state == State::Done);
     CHECK(device.got == image.bytes);
     CHECK(device.seen[1] == 1U); // STATUS showed that BEGIN had arrived
+    CHECK(device.seen[4] == 0U);
 }
 
 TEST_CASE("Aux update: a BEGIN that never arrived is sent again, whatever the last update left")
@@ -297,6 +304,12 @@ TEST_CASE("Aux update: another host's update is never aborted when BEGIN's outco
     SUBCASE("STATUS is lost too")
     {
         device.drop = {0, 1, 0, 0, 0, 1, 0};
+        says = "may have begun";
+    }
+    SUBCASE("STATUS is malformed")
+    {
+        device.drop[1] = 1;
+        device.garble[5] = 1;
         says = "may have begun";
     }
     SUBCASE("no BEGIN arrives")

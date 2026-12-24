@@ -2,6 +2,7 @@
 import dup
 import s3_images
 from handbook.settings import KCONFIG_TARGETS
+import version
 
 from . import config, plans
 
@@ -17,17 +18,20 @@ AUX_SEAM_INPUTS = (
     'firmware/components/mod_servo/include/mod_servo/hardware.hpp',
     'firmware/components/core_os/include/core_os/types.hpp', 'firmware/components/pin_drive',
 )
-# What bus.sim's simulated aux is built from (vdev and the native tests).
-AUX_SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader')
+# The vendored fusion library that firmware/components/imu_fusion builds (imu_i2c I6).
+IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
+# What vdev and the native tests build beside firmware/components: bus.sim's simulated aux and
+# the fusion library.
+SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_INPUTS)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
-    'protocol', 'hwcaps', 'firmware/components', *AUX_SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
     'firmware/test/native/third_party/doctest', 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *VALIDATE_INPUTS,
 )
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
     'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
-    *VALIDATE_INPUTS,
+    *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
@@ -37,7 +41,8 @@ H723_INPUTS = (
     config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
     'firmware/components/link', 'firmware/components/rtos_util', 'firmware/components/core',
     'firmware/components/diag', 'firmware/components/mod_mock', 'firmware/components/mod_motor',
-    'firmware/components/mod_servo', 'firmware/components/mod_imu_i2c', 'firmware/components/cascade',
+    'firmware/components/mod_servo', 'firmware/components/mod_imu_i2c', 'firmware/components/imu_fusion',
+    'firmware/components/cascade',
     'firmware/components/pid', 'firmware/components/velocity_estimator',
     # the bus types, the aux link and its claim table (M11)
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
@@ -84,9 +89,31 @@ HANDBOOK_GUIDE_INPUTS = (
     'firmware/components/core_os/capture_limits.json',
 )
 
+# What the tests of the scripts and generators read (tools/unit_tests.py). Those that read
+# most of the tree are in tools/tests/repo, which gen and docs run (ci_gate/D-18).
+TOOLS_INPUTS = (
+    'tools', *(f':(exclude)tools/tests/{folder}' for folder in ('dup', 'hil', 'repo')),
+    # the CI workflows and actions, the editor tasks, and the docs the tools quote or check
+    '.github', '.vscode', 'docs/development.md', 'docs/setup.md', 'docs/workspace.example.toml', 'guide/.nvmrc',
+    # what the generators read and write
+    'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
+    *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
+    # what the packagers, the bench tools and version.py read
+    'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
+    *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
+    'firmware/test/uart_comm/sdkconfig.defaults', 'firmware/test/uart_comm/smoke_h723_cdc.py',
+    'firmware/test/uart_comm/smoke_protocol_firmware.py', 'firmware/test/uart_comm/protocol.py',
+    'host/agent/deploy', 'host/cmake', 'host/gui/installer', 'host/superbuild/CMakePresets.json', 'host/test/bench',
+    # only checked to exist
+    'guide/screenshots.json', 'host/gui/theme/gen_theme.py', 'host/test/installed_gui_smoke.py',
+    'host/test/installed_packages_smoke.py',
+)
+
 CHECKS = [
-    config.Check('gen', 'generated files and Theme, generator tests, Python frame reference',
-                 plans.plan_gen, reads_docs=True),
+    config.Check('gen', 'generated files and Theme, decision IDs and other rules of the whole tree, '
+                 'Python frame reference', plans.plan_gen, reads_docs=True),
+    config.Check('tools', 'tests of the scripts and generators', plans.plan_tools, reads_docs=True,
+                 reads_also=('.github',), inputs=TOOLS_INPUTS),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
                  inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/h723_ota.py',
@@ -98,16 +125,16 @@ CHECKS = [
                          'vendor/stm32_open_pin_data')),
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
-    # Every Markdown file but the guide's (the decision logs and their index included). gen covers
-    # the rest: it discovers tools/tests, whose test_agent_docs runs this check on the tree
-    # (guide/CLAUDE.md, a new component without a README, a bare decision ID in code;
-    # handbook/D-34).
+    # Every Markdown file but the guide's (the decision logs and their index included), and all of
+    # the skills' files, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
+    # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
+    # in code, an index that a citation in code made stale; handbook/D-34).
     config.Check('docs', 'agent docs: links and anchors, AGENTS.md symlinks, component READMEs, the index, '
                          'decision IDs and their index',
-                 plans.plan_docs, reads_docs=True, reads_agent_files=True,
-                 inputs=(':(glob)**/*.md', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
+                 plans.plan_docs, reads_docs=True, reads_also=config.AGENT_FILES,
+                 inputs=(':(glob)**/*.md', '.claude', '.agents', '.mcp.json', '.codex', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
                          'tools/agent_docs.py', 'tools/agent_docs.yaml', 'tools/decisions.py',
-                         'tools/tests/test_agent_docs.py', 'tools/tests/test_decisions.py', *VALIDATE_INPUTS)),
+                         'tools/phases.py', 'tools/tests/repo/records', *VALIDATE_INPUTS)),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py', 'tools/decisions.py', 'tools/phases.py', 'docs/decisions',
@@ -118,7 +145,7 @@ CHECKS = [
                          'fixture/common', 'fixture/test/native',
                          'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
                          'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
-                         'protocol', 'hwcaps', *AUX_SIM_INPUTS, 'aux_controller/test/support',
+                         'protocol', 'hwcaps', *SIM_INPUTS, 'aux_controller/test/support',
                          # the flash fake its update driver tests share
                          'aux_controller/test/native/tests/bootloader_fakes.hpp',
                          'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
@@ -139,21 +166,21 @@ CHECKS = [
                  toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
-                         'firmware/components', *AUX_SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
                  toolchain=HOST_WIN_TOOLS),
     config.Check('installer', 'Release staging, self-contained smoke and Inno Setup installer',
                  plans.plan_installer, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', ':(exclude)host/test',
-                         'protocol', 'hwcaps', 'firmware/components', *AUX_SIM_INPUTS, 'cmake',
+                         'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_win.py', 'tools/package_common.py', 'tools/setup_windows.py',
                          'tools/version.py', *VALIDATE_INPUTS),
                  toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
                  inputs=('host', ':(exclude)host/ros', 'protocol', 'hwcaps', 'firmware/components',
-                         *AUX_SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',)),
@@ -162,14 +189,14 @@ CHECKS = [
                  locks=('linux-deps',)),
     config.Check('deb', 'Linux release, staged smoke and the .deb packages (through WSL on Windows)', plans.plan_deb,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
-                         'firmware/components', *AUX_SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
+                         'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_linux.py', 'tools/package_common.py', 'tools/version.py',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',), artifacts_dir='build/deb', artifacts_glob='*.deb'),
     config.Check('apt-repo', 'apt repository from the .deb packages, checked by apt (through WSL on Windows)',
                  plans.plan_apt_repo,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
-                         'firmware/components', *AUX_SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
+                         'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'packaging/apt', 'tools/package_linux.py', 'tools/package_common.py', 'tools/apt_repo.py',
                          'tools/version.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  after=('deb',)),
@@ -193,7 +220,7 @@ CHECKS = [
                  artifacts_dir='build/ros-debs', artifacts_glob='**/*.deb'),
     config.Check('ros-deb-install', 'install the signed ROS packages and run the packaged launch in Docker',
                  plans.plan_ros_deb_install,
-                 inputs=('host', 'protocol', 'hwcaps', 'firmware/components', *AUX_SIM_INPUTS, 'cmake',
+                 inputs=('host', 'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE', 'packaging/apt',
                          'tools/package_linux.py', 'tools/package_ros.py', 'tools/ros_packages.py',
                          'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',
@@ -269,10 +296,14 @@ CHECKS = [
 ]
 
 
+# The check before a push (ci_gate/D-2): about a minute, on every OS, with no compiler.
+QUICK = ('gen', 'dup', 'docs')
+
+
 def check_pathspec(check):
     """The git pathspecs of the files a check covers (as `fingerprint` hashes them)."""
     roots = list(check.inputs) if check.inputs is not None else ['.']
-    not_code = [path for path in config.NOT_CODE if not (check.reads_agent_files and path in config.AGENT_FILES)]
+    not_code = [path for path in config.NOT_CODE if path not in check.reads_also]
     return [*roots, *(f':(exclude){path}' for path in not_code),
             *([] if check.reads_docs else config.DOCS)]
 
@@ -285,7 +316,6 @@ def select(mode, only, skip, windows=None):
     unknown = [name for name in [*(only or []), *(skip or [])] if name not in here]
     if unknown:
         raise SystemExit(f"unknown check on this OS: {', '.join(unknown)} (have: {', '.join(here)})")
-    quick = ['gen', 'hil-unit', 'native', 'aux-native', *(['host-win'] if windows else ['host-linux', 'agent'])]
-    wanted = only or (quick if mode == 'quick' else here)
+    wanted = only or (QUICK if mode == 'quick' else here)
     chosen = [name for name in here if name in wanted and name not in (skip or [])]
     return chosen, [name for name in here if name not in chosen]

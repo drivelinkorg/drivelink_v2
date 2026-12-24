@@ -120,6 +120,12 @@ bound to `127.0.0.1`, as above, never does.
   sees device events late. Judge timing from device data (timestamps, overrun
   counts), as `motor_smoke.py --stall` does. Never time anything with host
   clocks over the CH343.
+- **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
+  each CLI process first sends GET_INFO at 921600. If no answer comes within
+  200 ms, it tries the seven other rates for 200 ms each and hears nothing
+  meanwhile; the board counts the probes as `uart_comm.DiscardedBytes`. A check
+  that must receive frames from a short window reads them at a fixed rate:
+  `Device.frames(..., baud=device.link_baud())`.
 - **Native USB and reboots.** Native USB (`USB-Serial-JTAG`) control-line
   transitions can reset the ESP (reset reason 11, `ESP_RST_USB`). After any
   USB flash or JTAG reset, establish readiness with GET_INFO before cleanup
@@ -1259,9 +1265,11 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
   reset during a recovery. Without its `nrst` the main refuses one.
 - **The erase** over DFU is asked for before the test layout is set up: on an
   active aux bus the F411's ROM may answer there instead of on USB.
-- **USB:** once the bootloader is erased, power the F411 without a USB data
-  connection (a charger or a power-only cable). With a USB host connected its ROM
-  answers there and not on the bus. The last prompt asks for the data cable back.
+- **USB:** once the bootloader is erased, power the F411 through a cable without
+  data wires. With a USB host connected its ROM answers there and not on the bus.
+  A charger on a data cable isn't safe either: a fast charger signals on D+ and
+  D−, and with one the ROM often didn't answer on SPI. The last prompt asks for
+  the data cable back.
 
 | WeAct H723 | Goes to | Role |
 |---|---|---|

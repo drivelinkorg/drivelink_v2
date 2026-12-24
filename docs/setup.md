@@ -1,7 +1,7 @@
 # Set up a new PC
 
-These steps take a new PC to one where `python tools/validate.py quick` and
-the ESP32-S3 firmware build pass.
+These steps take a new PC to one where the generators, the native and host tests
+and the ESP32-S3 firmware build pass.
 
 - **Two ways:** [Windows with WSL](#windows-with-wsl), which builds and flashes
   the whole project, and [native Linux](#native-linux). macOS is not supported.
@@ -180,6 +180,7 @@ debugging, run `python tools/doctor.py --write-jtag`. Then run the checks:
 
 ```powershell setup-windows validate
 python tools/validate.py quick
+python tools/validate.py --only native aux-native host-win hil-unit
 python tools/validate.py --only fw-s3
 ```
 
@@ -250,6 +251,7 @@ ESP-IDF before a firmware build:
 
 ```bash setup-linux validate
 python3 tools/validate.py quick
+python3 tools/validate.py --only native aux-native host-linux agent hil-unit
 . ~/esp/v5.5.2/esp-idf/export.sh
 python3 tools/validate.py --only fw-s3
 ```

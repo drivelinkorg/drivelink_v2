@@ -10,7 +10,7 @@ namespace mod_imu_i2c {
 // Live per-axis measurement divisors (imu_i2c/D-26): three params bound to
 // one 3-vector field of a sample.
 struct AxisDivisors {
-    std::array<float, 3> value{};
+    std::array<float, 3> value{1.0F, 1.0F, 1.0F};
 
     /// Binds the x, y and z divisor params, in that order.
     bool bind(core::InstanceContext &ctx, const std::array<uint16_t, 3> &ids)

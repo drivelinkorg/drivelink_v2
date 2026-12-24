@@ -43,7 +43,14 @@ The caller sets the pins to open-drain alternate function (`stm32_gpio`) in the
 
 `transfer(address, timingr, tx, rx, timeout_ms)` writes `tx`, then, if `rx` is
 nonempty, sends a repeated START and reads `rx`. It blocks the calling task until
-STOPF, an error or the timeout.
+STOPF, an error or the timeout. A timeout costs one wait, at most `timeout_ms`
+rounded up to whole ticks, plus one tick; the wait can end up to a tick sooner. A
+stray wake-up with the transfer still pending starts the wait again, once.
+
+`timeout_ms` must cover the whole transfer, both phases included: a slower one ends
+in `kErrTimeout`. With the 10 ms tick, 10 waits 10 to 20 ms and 20 waits 20 to
+30 ms. A 54-byte write with a 102-byte read takes about 14.4 ms at 100 kHz, so it
+needs 20.
 
 - TIMINGR is rewritten only when it changes, with PE cleared (RM0468).
 - The driver loads the first byte of a write into TXDR before START, as
@@ -60,6 +67,7 @@ STOPF, an error or the timeout.
 | Arbitration loss | `kErrIo` and a PE cycle |
 | Bus error (BERR) | Cleared and counted (`busErrors()`), and the transfer goes on: the H723 can flag BERR spuriously (ES0491 §2.18.2, multi_controller/D-164) |
 | Timeout | `kErrTimeout` and a PE cycle |
+| BUSY still set before a START | A PE cycle, then the transfer runs. A glitch on the lines can leave it set with no STOP to come |
 
 A PE cycle clears PE for more than three APB cycles, the RM0468 software reset.
 It stops the transfer, releases SCL and SDA and clears the flags.
@@ -80,7 +88,9 @@ In `firmware/test/native/tests/`:
   and the refused cases.
 - `test_stm32_i2c_driver.cpp`: the driver on a register shim
   (`stm32_i2c_shim`) with a byte-level bus and slave model that raises the ISR
-  flags and checks each is served. It covers 1-, 54- and 276-byte reads, writes
+  flags and checks each is served. It covers the number of waits for a timeout
+  and for a stray wake-up, a transfer that completes as its wait times out,
+  1-, 54- and 276-byte reads, writes
   up to 300 bytes, NACK on the address and mid-write, a timeout that resets PE,
-  BERR followed by completion or timeout, ARLO, open with pins configured before
+  a stale BUSY, BERR followed by completion or timeout, ARLO, open with pins configured before
   PE, close, and the refusal of a taken unit.

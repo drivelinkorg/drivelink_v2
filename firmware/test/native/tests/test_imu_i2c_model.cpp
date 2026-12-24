@@ -163,7 +163,6 @@ TEST_CASE("imu.i2c: the publisher keeps the sample on NoNewData and invalidates 
     StubModel model;
     mod_imu_i2c::State state;
     mod_imu_i2c::SamplePublisher publisher;
-    publisher.setDivisors(1.0F);
     const auto tick = [&] { publisher.tick(model, state, {1234, 10'000}, 0); };
     const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); };
 

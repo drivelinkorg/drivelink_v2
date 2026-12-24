@@ -14,6 +14,7 @@ public:
     static constexpr uint32_t kArmed = 1, kFault = 2, kStopping = 4, kEpoch = 8;
     std::atomic<uint32_t> word{0};
     uint32_t ticket() const { return word.load(std::memory_order_acquire); }
+    uint32_t disarmGeneration() const { return m_disarm_generation.load(std::memory_order_acquire); }
     ArmStatus status() const {
         const auto w = ticket();
         return (w & kFault) ? ArmStatus::Fault : (w & kArmed) ? ArmStatus::Armed : ArmStatus::Disarmed;
@@ -34,6 +35,8 @@ public:
     /// True when this call cleared the armed bit. Lock-free: any context,
     /// interrupts included.
     bool disarm(DisarmReason reason = DisarmReason::Explicit, bool latch = false) {
+        // A queued ARM must see this change if it sees the new safety ticket.
+        m_disarm_generation.fetch_add(1, std::memory_order_acq_rel);
         // Invalidate a concurrent ACK/ARM before publishing the fault bit.
         // An ACK that wins after this increment but before fetch_or is
         // followed by the new fault latch, rather than erasing that fault.
@@ -53,6 +56,7 @@ public:
     }
     DisarmReason reason() const { return static_cast<DisarmReason>(m_reason.load(std::memory_order_relaxed)); }
 private:
+    std::atomic<uint32_t> m_disarm_generation{0};
     std::atomic<uint32_t> m_arm_low{0}, m_arm_high{0}, m_reason{0};
 };
 static_assert(core_os::lockFreeAtomic<uint32_t>()); // see core_os/atomics.hpp

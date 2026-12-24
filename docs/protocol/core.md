@@ -961,7 +961,7 @@ Repeated ARM while already Armed succeeds without extending watchdog grace.
 | safe mode | Fault/SafeMode (29) |
 | pending reboot | Fault/RebootPending (45) |
 | no command group | InvalidArgument/NoCommandGroup (41) |
-| a concurrent disarm/stop | Busy/DisarmRaced (42) |
+| a disarm since ARM was received, or a concurrent stop | Busy/DisarmRaced (42) |
 | a link trial | Busy/LinkTrialActive (59) |
 | an OTA transaction, or an unconfirmed image | Busy/OtaActive (47), Busy/OtaPendingConfirm (48) |
 | an active aux update | Busy/AuxUpdateActive (76) |
@@ -983,7 +983,11 @@ nothing. A lost response never undoes the stop.
 
 ### Arm transitions
 
-- Every disarm invalidates an in-flight ARM ticket, even when already disarmed.
+- Every disarm cancels an earlier ARM that has yet to commit, including one
+  waiting in the config queue. This applies even if the device was already
+  disarmed. An ARM received afterward goes through the normal arming checks.
+- ACK_FAULT does not count as a disarm. An ARM queued immediately after
+  ACK_FAULT can succeed once the acknowledgement clears the fault.
 - At the next tick each loop resets its bound inputs and calls
   `onArmTransition(false)`; on ARM it also calls `onArmTransition(true)`. An
   intervening disarm is preserved when disarm/re-arm both occur between loop

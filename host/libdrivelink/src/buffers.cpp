@@ -1,5 +1,5 @@
 #include "drivelink/buffers.hpp"
-#include "drivelink/protocol/core_codec.hpp"
+#include "subscription_frame.hpp"
 #include <bit>
 #include <algorithm>
 
@@ -61,15 +61,17 @@ GroupBuffer::GroupBuffer(uint8_t group,uint8_t epoch,size_t width,size_t capacit
 }
 GroupBuffer::~GroupBuffer()=default;
 void GroupBuffer::receive(const Frame &frame) noexcept {
-    auto &d=*m_impl;if(!d.valid || frame.type!=protocol::defs::kSubGroupChannelFirst+d.group) {return;}
-    if(frame.payload.size()<2 || frame.payload[1]!=d.epoch) {return;}
-    if(frame.payload.size()!=12+4*d.width || frame.payload[0]!=protocol::core_wire::kVersion) {++d.bad;return;}
-    protocol::wire::Reader r(frame.payload.data(),frame.payload.size());(void)r.readU8();(void)r.readU8();
+    auto &d=*m_impl;if(!d.valid) {return;}
+    SubscriptionFrame wire;
+    const auto channel=static_cast<uint8_t>(protocol::defs::kSubGroupChannelFirst+d.group);
+    const auto parsed=parseSubscription(frame,channel,d.epoch,d.width,wire);
+    if(parsed==SubscriptionParse::Malformed) {++d.bad;}
+    if(parsed!=SubscriptionParse::Ok) {return;}
     GroupSample s;s.group=d.group;s.epoch=d.epoch;s.count=static_cast<uint8_t>(d.width);
-    s.counter=r.readU16Le();s.device_us=r.readU64Le();s.generation=frame.generation;
+    s.counter=wire.counter;s.device_us=wire.device_us;s.generation=frame.generation;
     s.mapped=frame.clock.offset_valid;s.host_us=frame.clock.map(s.device_us);
     s.uncertainty_us=frame.clock.uncertainty(s.device_us);
-    for(size_t i=0;i<d.width;++i) {s.values[i]=r.readU32Le();}
+    for(size_t i=0;i<d.width;++i) {s.values[i]=wire.slots.readU32Le();}
     const auto pos=d.head.load(std::memory_order_relaxed);auto tail=d.tail.load(std::memory_order_acquire);
     while(pos-tail>=d.capacity) {
         const auto next=pos-d.capacity+1;

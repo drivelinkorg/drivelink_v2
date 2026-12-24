@@ -97,13 +97,26 @@ class Executor {
     }
     ~Executor() { stop(); }
 };
-bool retryable(uint8_t family,uint8_t op) {
+// What the session has to know about a request, whichever path submits it.
+struct RequestPolicy {
+    bool mutation;   // a lost reply leaves the outcome unknown
+    bool auto_retry; // an idempotent read, sent again after a timeout
+};
+RequestPolicy requestPolicy(uint8_t kind,uint8_t family,uint8_t op) {
+    if(kind==msg::kDiagQuery) {const bool read=op==1 || op==2;return {!read,read};}
     using SystemOp=p::defs::SystemOp;
     const auto system=static_cast<SystemOp>(op);
-    return (family==1 && (system==SystemOp::GetInfo || system==SystemOp::GetTaskStats || system==SystemOp::GetCrashRecord)) ||
+    const bool retry=(family==1 && (system==SystemOp::GetInfo || system==SystemOp::GetTaskStats || system==SystemOp::GetCrashRecord)) ||
         family==3 || (family==2 && op==1) ||
         (family==4 && (op==1 || op==3)) || (family==5 && op==6) ||
         (family==6 && (op==4 || op==5)) || (family==9 && op==6) || (family==10 && op==5);
+    // Test-generator STATUS changes nothing, but is never sent again by itself.
+    const bool testgen_status=family==7 && op==3;
+    return {!retry && !testgen_status,retry};
+}
+// OTA WRITE repeats only with identical bytes, which its caller decides.
+bool batchable(uint8_t family,uint8_t op) {
+    return requestPolicy(msg::kCoreCommand,family,op).auto_retry || (family==9 && op==2);
 }
 Error contextError(ErrorKind kind,const std::string &why,uint8_t family,uint8_t op,bool uncertain) {
     Error e(kind,why);e.family=family;e.op=op;e.has_request_context=true;e.outcome_unknown=uncertain;return e;
@@ -266,7 +279,10 @@ struct Session::Impl
     struct Pending {
         uint8_t kind=0,family=0,op=0,seq=0;
         uint64_t generation=0;
-        bool read_only=false,mutation=false,sent=false,completed=false;
+        RequestPolicy policy{};
+        // sent: the current attempt's frame has started going out.
+        bool sent=false,completed=false;
+        bool ambiguous=false; // a DISARM on the ID of an unanswered DISARM
         unsigned attempts=0;
         Bytes body;
         std::shared_ptr<Bytes> bytes;
@@ -282,10 +298,19 @@ struct Session::Impl
     std::map<uint8_t,std::weak_ptr<CommandGroup>> commands;
     std::array<bool,256> retired{};
     std::array<uint64_t,256> retired_at{};
+    std::bitset<256> retired_disarm; // retired by a DISARM
     std::optional<agent::HelloAccepted> hello;
     unsigned sequence=0;
     unsigned baud=0; // of an open serial port
-    struct Write { std::shared_ptr<Bytes> bytes;std::shared_ptr<Pending> request;bool stream=false;bool ping=false;std::weak_ptr<CommandGroup> command={};bool managed=false;uint64_t command_generation=0; };
+    struct AgentPending {
+        uint8_t op=0;
+        std::chrono::milliseconds timeout{0};
+        bool sent=false,completed=false;
+        std::promise<agent::Response> promise;
+        asio::steady_timer timer;
+        explicit AgentPending(asio::io_context &i) : timer(i) {}
+    };
+    struct Write { std::shared_ptr<Bytes> bytes;std::shared_ptr<Pending> request;bool stream=false;bool ping=false;std::weak_ptr<CommandGroup> command={};bool managed=false;uint64_t command_generation=0;std::shared_ptr<AgentPending> agent_request={}; };
     std::deque<Write> writes;
     struct Ping {
         asio::steady_timer timer;
@@ -310,13 +335,6 @@ struct Session::Impl
     bool have_device_model=false;
     uint64_t device_model_rx=0;
     uint8_t agent_ping_seq=0, agent_request_seq=0;
-    struct AgentPending {
-        uint8_t op=0;
-        std::chrono::milliseconds timeout{0};
-        std::promise<agent::Response> promise;
-        asio::steady_timer timer;
-        explicit AgentPending(asio::io_context &i) : timer(i) {}
-    };
     std::map<uint8_t,std::shared_ptr<AgentPending>> agent_pending;
 
     Impl(const std::string &endpoint,SessionOptions opts) : options(std::move(opts)) {
@@ -540,7 +558,7 @@ struct Session::Impl
         if(r->completed) { return; }
         r->completed=true;r->timer.cancel();
         {std::lock_guard lock(r->cancellation->mutex);r->cancellation->done=true;r->cancellation->interrupt={};}
-        if(retire) { retireSeq(r->seq); }
+        if(retire) { retireSeq(*r); }
         if(auto it=pending.find(r->seq);it!=pending.end() && it->second==r) { pending.erase(it); }
         if(writes.size()>1) {
             auto first=std::next(writes.begin());
@@ -551,7 +569,7 @@ struct Session::Impl
         r->finish(std::move(result));
     }
     Error error(const std::shared_ptr<Pending> &r,ErrorKind kind,const std::string &why) {
-        return contextError(kind,why,r->family,r->op,r->mutation && r->sent);
+        return contextError(kind,why,r->family,r->op,r->policy.mutation && r->sent);
     }
     void fail(const std::string &why) {
         if(failed) {return;}failed=true;
@@ -563,20 +581,40 @@ struct Session::Impl
         // Completing removes entries, so retain ownership of the first one.
         while(!pending.empty()) { auto r=pending.begin()->second;complete(r,std::unexpected(error(r,ErrorKind::Connection,why)),true); }
         if(ping) { finishPing(std::unexpected(Error(ErrorKind::Connection,why)),true); }
-        for(auto &[seq,request]:agent_pending) {(void)seq;request->timer.cancel();
-            request->promise.set_exception(std::make_exception_ptr(Error(ErrorKind::Connection,why)));}
+        for(auto &[seq,request]:agent_pending) {(void)seq;failAgent(*request,ErrorKind::Connection,why);}
         agent_pending.clear();
         asio::error_code ec;tcp.close(ec);serial.close(ec);stale.cancel();periodic.cancel();command_tick.cancel();writes.clear();
     }
+    void failAgent(AgentPending &request,ErrorKind kind,const std::string &why) {
+        request.completed=true;request.timer.cancel();
+        Error e(kind,why);e.outcome_unknown=request.sent;
+        request.promise.set_exception(std::make_exception_ptr(e));
+    }
+    // A queued frame whose owner no longer wants it sent.
+    bool abandoned(const Write &w) const {
+        if(w.request && (w.request->completed || w.request->bytes!=w.bytes)) {return true;}
+        if(w.agent_request && w.agent_request->completed) {return true;}
+        if(w.ping && (!ping || ping->bytes!=w.bytes)) {return true;}
+        if(w.managed) {auto c=w.command.lock();return !c || !c->active() || c->queueGeneration()!=w.command_generation;}
+        return false;
+    }
     void pruneQueued() {
         if(writes.size()<2) {return;}
-        auto first=std::next(writes.begin());
-        writes.erase(std::remove_if(first,writes.end(),[this](const Write &w) {
-            if(w.request && (w.request->completed || w.request->bytes!=w.bytes)) {return true;}
-            if(w.ping && (!ping || ping->bytes!=w.bytes)) {return true;}
-            if(w.managed) {auto c=w.command.lock();return !c || !c->active() || c->queueGeneration()!=w.command_generation;}
-            return false;
-        }),writes.end());
+        auto first=std::next(writes.begin()); // the first one is going out
+        writes.erase(std::remove_if(first,writes.end(),[this](const Write &w) {return abandoned(w);}),writes.end());
+    }
+    // DISARM goes out even when no ID is free. A late reply to a retired
+    // request fails its family/op correlation unless that request was a DISARM
+    // too, so those IDs come last. The ID stays retired for everything else.
+    std::optional<uint8_t> retiredIdForDisarm() {
+        std::optional<uint8_t> ambiguous;
+        for(unsigned i=0;i<256;++i) {
+            const auto seq=static_cast<uint8_t>((sequence+i)%256);
+            if(pending.contains(seq)) {continue;}
+            if(!retired_disarm[seq]) {return seq;}
+            if(!ambiguous) {ambiguous=seq;}
+        }
+        return ambiguous;
     }
     void begin(const std::shared_ptr<Pending> &r) {
         if(closed) { complete(r,std::unexpected(error(r,ErrorKind::Connection,failure)));return; }
@@ -589,15 +627,11 @@ struct Session::Impl
         }
         unsigned tried=0;
         while(tried<256 && (retiredSeq(static_cast<uint8_t>(sequence%256)) || pending.contains(static_cast<uint8_t>(sequence%256)))) { ++sequence;++tried; }
-        if(tried==256 && r->kind==msg::kDisarm) {
-            // DISARM must still go out: reuse a retired ID. A late reply to the
-            // retired request fails DISARM's family/op correlation unless it
-            // was itself a DISARM, whose result is the same stop.
-            while(tried>0 && pending.contains(static_cast<uint8_t>(sequence%256))) { ++sequence;--tried; }
-            if(tried>0) {retired[sequence%256]=false;tried=0;}
-        }
-        if(tried==256 || pending.contains(static_cast<uint8_t>(sequence%256))) { complete(r,std::unexpected(error(r,ErrorKind::Connection,"sequence IDs exhausted; reconnect")));return; }
-        r->seq=static_cast<uint8_t>(sequence++%256);
+        std::optional<uint8_t> id;
+        if(tried<256) {id=static_cast<uint8_t>(sequence%256);}
+        else if(r->kind==msg::kDisarm) {id=retiredIdForDisarm();r->ambiguous=id && retired_disarm[*id];}
+        if(!id) { complete(r,std::unexpected(error(r,ErrorKind::Connection,"sequence IDs exhausted; reconnect")));return; }
+        r->seq=*id;sequence=*id+1U;r->sent=false;
         const bool core=r->kind!=msg::kDiagQuery;
         // Sized once: GCC 13 at -O2 reports a false -Wstringop-overflow for the
         // grow-then-insert path of a two-byte vector (seen in ros-jazzy, H4a).
@@ -610,6 +644,18 @@ struct Session::Impl
         p::encodeFrame(r->bytes->data(),r->bytes->size(),r->kind,payload.data(),payload.size());
         pending.emplace(r->seq,r);
         pruneQueued();
+        if (r->kind==msg::kDisarm && r->body.empty()) {
+            // Priority DISARM can pass a queued write. Withdraw any older ARM
+            // it would pass, since the device would see it as a new request.
+            for (auto it=pending.begin(); it!=pending.end();) {
+                auto older=(it++)->second;
+                if (!older->sent && older->kind==msg::kCoreCommand &&
+                    older->family==static_cast<uint8_t>(p::defs::Family::System) &&
+                    older->op==static_cast<uint8_t>(p::defs::SystemOp::Arm)) {
+                    complete(older,std::unexpected(error(older,ErrorKind::Cancelled,"ARM cancelled by DISARM before sending")));
+                }
+            }
+        }
         const auto tx_limit=options.request_capacity+8+(r->kind==msg::kDisarm?1U:0U);
         if(writes.size()>=tx_limit) { complete(r,std::unexpected(error(r,ErrorKind::Connection,"TX queue full")));return; }
         Write queued{r->bytes,r,false,false};
@@ -619,19 +665,22 @@ struct Session::Impl
         r->timer.expires_after(options.timeout);
         r->timer.async_wait([this,r](auto ec) {
             if(ec || r->completed) { return; }
-            retireSeq(r->seq);pending.erase(r->seq);
+            retireSeq(*r);pending.erase(r->seq);
             // A timed-out frame still queued for TX must never be sent later.
-            if(r->read_only && r->attempts++<options.read_retries && !r->cancellation->cancelled) {
+            if(r->policy.auto_retry && r->attempts++<options.read_retries && !r->cancellation->cancelled) {
                 r->bytes.reset();begin(r);
             } else { complete(r,std::unexpected(error(r,ErrorKind::Timeout,"request timed out; query device after an uncertain mutation")),true); }
         });
     }
-    void retireSeq(uint8_t seq) { retired[seq]=true;retired_at[seq]=monotonicUs(); }
+    void retireSeq(const Pending &r) {
+        retired[r.seq]=true;retired_at[r.seq]=monotonicUs();
+        if(r.kind==msg::kDisarm && r.sent) {retired_disarm[r.seq]=true;} // unsent: no reply can come
+    }
     // I/O thread only. With a quarantine, a timed-out ID is reusable after it;
     // a late reply to the old request then fails the family/op correlation.
     bool retiredSeq(uint8_t seq) {
         if(retired[seq] && options.retire_quarantine.count()>0 &&
-           monotonicUs()-retired_at[seq]>=static_cast<uint64_t>(options.retire_quarantine.count())*1000U) {retired[seq]=false;}
+           monotonicUs()-retired_at[seq]>=static_cast<uint64_t>(options.retire_quarantine.count())*1000U) {retired[seq]=false;retired_disarm[seq]=false;}
         return retired[seq];
     }
     uint16_t maxPayload() const { std::lock_guard lock(mutex);return max_payload; }
@@ -650,8 +699,7 @@ struct Session::Impl
                          std::shared_ptr<detail::Cancellation> owner={},uint64_t generation=0) {
         auto r=std::make_shared<Pending>(io);r->kind=kind;r->family=family;r->op=op;r->body=std::move(body);
         r->generation=generation;
-        r->read_only=kind==msg::kDiagQuery?(op==1 || op==2):retryable(family,op);
-        r->mutation=!r->read_only && !(family==7 && op==3);r->finish=std::move(finish);
+        r->policy=requestPolicy(kind,family,op);r->finish=std::move(finish);
         r->owner=std::move(owner);
         r->cancellation=std::make_shared<detail::Cancellation>();
         { std::lock_guard lock(mutex);
@@ -679,17 +727,22 @@ struct Session::Impl
         }
         return RequestHandle(r->cancellation);
     }
+    // The std::thread object belongs to close(), which joins it; asking the
+    // executor needs no lock.
+    bool onIoThread() {return io.get_executor().running_in_this_thread();}
     Bytes exchange(uint8_t kind,uint8_t family,uint8_t op,std::span<const uint8_t> body,
                    ClockModel *reply_clock=nullptr,uint64_t *reply_generation=nullptr,uint64_t generation=0) {
         std::unique_lock calls(sync_mutex,std::defer_lock);if(kind!=msg::kDisarm) {calls.lock();}
-        if(thread.get_id()==std::this_thread::get_id()) { throw Error(ErrorKind::Usage,"sync request on I/O thread"); }
+        if(onIoThread()) { throw Error(ErrorKind::Usage,"sync request on I/O thread"); }
         const auto service_context=currentOperation();
         if(service_context && service_context->cancelled) { throw Error(ErrorKind::Cancelled,"operation cancelled"); }
         releaseReply(service_context);
         if(service_context) {
             std::lock_guard lock(service_context->mutex);
             service_context->family=family;service_context->op=op;service_context->has_context=true;
-            if(!(kind==msg::kDiagQuery?(op==1 || op==2):retryable(family,op)) && !(family==7 && op==3)) {service_context->mutation=true;}
+            // Queued mutations can still reach the device; conservatively
+            // retain uncertainty across the entire composite operation.
+            if(requestPolicy(kind,family,op).mutation) {service_context->mutation=true;}
         }
         auto promise=std::make_shared<std::promise<std::expected<Bytes,Error>>>();auto future=promise->get_future();
         auto handle=submit(kind,family,op,Bytes(body.begin(),body.end()),[this,promise,reply_clock,reply_generation](auto result) {
@@ -705,11 +758,6 @@ struct Session::Impl
             std::lock_guard lock(service_context->mutex);
             service_context->interrupt=[handle]{handle.cancel();};
             cancel_after_binding=service_context->cancelled;
-            // Queued mutations can still reach the device; conservatively
-            // retain uncertainty across the entire composite operation.
-            if(!(kind==msg::kDiagQuery?(op==1 || op==2):retryable(family,op)) && !(family==7 && op==3)) {
-                service_context->mutation=true;
-            }
         }
         // cancel() may acquire close_mutex. Never call it with the owner lock:
         // close holds close_mutex while joining I/O, whose completion needs the
@@ -834,12 +882,13 @@ struct Session::Impl
             finishPing(sample);return;
         }
         auto it=agent_pending.find(response->seq);
-        if(it==agent_pending.end() || it->second->op!=response->op) {return;}
-        auto request=it->second;agent_pending.erase(it);request->timer.cancel();
+        if(it==agent_pending.end() || it->second->op!=response->op || !it->second->sent) {return;}
+        auto request=it->second;agent_pending.erase(it);request->completed=true;request->timer.cancel();
         request->promise.set_value(static_cast<agent::Response>(*response));
     }
     void startAgentRequest(const std::shared_ptr<AgentPending> &request,Bytes body) {
         if(closed) {request->promise.set_exception(std::make_exception_ptr(Error(ErrorKind::Connection,failure)));return;}
+        pruneQueued();
         unsigned tried=0;
         while(tried<256 && agent_pending.contains(++agent_request_seq)) {++tried;}
         if(tried==256 || writes.size()>=options.request_capacity+8) {
@@ -856,11 +905,11 @@ struct Session::Impl
         request->timer.async_wait([this,seq,request](auto ec) {
             if(ec) {return;}
             auto it=agent_pending.find(seq);if(it==agent_pending.end() || it->second!=request) {return;}
-            agent_pending.erase(it);
-            Error e(ErrorKind::Timeout,"agent did not answer");e.outcome_unknown=true;
-            request->promise.set_exception(std::make_exception_ptr(e));
+            // A timed-out command still queued for TX must never be sent later.
+            agent_pending.erase(it);failAgent(*request,ErrorKind::Timeout,"agent did not answer");
         });
-        writes.push_back({bytes,{},false,false});if(writes.size()==1) {write();}
+        Write queued{bytes,{},false,false};queued.agent_request=request;
+        writes.push_back(std::move(queued));if(writes.size()==1) {write();}
     }
     void receive(const p::Scanner::Frame &f) {
         if(f.msg_type==msg::kDiagEvent && f.len==17 && f.payload[0]==p::diag_wire::kVersion && f.payload[3]==4) {
@@ -896,6 +945,7 @@ struct Session::Impl
         }
         if((f.msg_type==msg::kCoreResponse || f.msg_type==msg::kDiagQueryResponse) && f.len>=2) {
             auto it=pending.find(f.payload[1]);if(it==pending.end()) {return;}auto r=it->second;
+            if(!r->sent) {return;} // a late reply to the ID's previous request
             const bool core=r->kind!=msg::kDiagQuery;
             if(f.msg_type!=(core?msg::kCoreResponse:msg::kDiagQueryResponse)) {return;}
             const uint8_t expected=core ? p::core_wire::kVersion : p::diag_wire::kVersion;
@@ -909,6 +959,11 @@ struct Session::Impl
                 complete(r,std::unexpected(failure),true);return;
             }
             if(core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}
+            if(r->ambiguous) {
+                complete(r,std::unexpected(error(r,ErrorKind::Protocol,
+                    "DISARM was sent, but its reply cannot be told from an earlier DISARM's; check the arm state and reconnect")),true);
+                return;
+            }
             complete(r,Bytes(f.payload,f.payload+f.len));return;
         }
         if(p::isStream(f.msg_type) || p::isEvent(f.msg_type)) {
@@ -943,10 +998,9 @@ struct Session::Impl
     void write() {
         while(!writes.empty()) {
             auto &w=writes.front();
-            if(w.managed) {auto command=w.command.lock();if(!command || !command->active() || command->queueGeneration()!=w.command_generation) {writes.pop_front();continue;}}
-            if((w.request && (w.request->completed || w.request->bytes!=w.bytes)) ||
-               (w.ping && (!ping || ping->bytes!=w.bytes))) {writes.pop_front();continue;}
+            if(abandoned(w)) {writes.pop_front();continue;}
             if(w.request) {w.request->sent=true;}
+            if(w.agent_request) {w.agent_request->sent=true;}
             if(w.ping) {ping->sent=true;ping->sample.host_tx_us=monotonicUs();ping->sample.boot_generation=boot_generation;}
             auto bytes=w.bytes;
             auto handler=[this,bytes](auto ec,size_t) {
@@ -1019,7 +1073,7 @@ RequestHandle Session::asyncDiagRequest(uint8_t op,Bytes body,Completion<Bytes> 
 }
 TimeSample Session::timePing() {
     std::lock_guard calls(m_impl->sync_mutex);
-    if(m_impl->thread.get_id()==std::this_thread::get_id()) {throw Error(ErrorKind::Usage,"sync ping on I/O thread");}
+    if(m_impl->onIoThread()) {throw Error(ErrorKind::Usage,"sync ping on I/O thread");}
     auto promise=std::make_shared<std::promise<std::expected<TimeSample,Error>>>();auto future=promise->get_future();
     const auto service_context=currentOperation();
     m_impl->releaseReply(service_context);
@@ -1046,7 +1100,7 @@ std::vector<Reply> Session::otaWriteBatch(std::span<const Bytes> bodies) {
 }
 std::vector<Reply> Session::requestBatch(uint8_t family,uint8_t op,std::span<const Bytes> bodies) {
     auto &d=*m_impl;std::lock_guard calls(d.sync_mutex);
-    if(bodies.empty() || bodies.size()>4 || (!retryable(family,op) && !(family==9 && op==2))) {
+    if(bodies.empty() || bodies.size()>4 || !batchable(family,op)) {
         throw contextError(ErrorKind::Usage,"batch requires 1..4 read pages or OTA WRITE chunks",family,op,false);
     }
     for(const auto &body:bodies) {if(body.size()+4>maxPayload()) {throw contextError(ErrorKind::Usage,"batch page exceeds payload",family,op,false);}}
@@ -1057,9 +1111,10 @@ std::vector<Reply> Session::requestBatch(uint8_t family,uint8_t op,std::span<con
     std::vector<std::shared_ptr<Impl::Pending>> requests;
     std::vector<RequestHandle> handles;
     auto remaining=std::make_shared<size_t>(bodies.size());
+    const auto policy=requestPolicy(msg::kCoreCommand,family,op);
     for(const auto &body:bodies) {
         auto r=std::make_shared<Impl::Pending>(d.io);r->kind=msg::kCoreCommand;r->family=family;r->op=op;r->body=body;
-        r->read_only=retryable(family,op);r->mutation=!r->read_only;r->cancellation=std::make_shared<detail::Cancellation>();
+        r->policy=policy;r->cancellation=std::make_shared<detail::Cancellation>();
         r->owner=service_context;r->batch_remaining=remaining;
         auto promise=std::make_shared<std::promise<std::expected<Bytes,Error>>>();futures.push_back(promise->get_future());
         r->finish=[promise](auto result){promise->set_value(std::move(result));};
@@ -1085,7 +1140,7 @@ std::vector<Reply> Session::requestBatch(uint8_t family,uint8_t op,std::span<con
     if(service_context) {
         std::lock_guard lock(service_context->mutex);service_context->interrupt=[handles]{for(const auto &h:handles) {h.cancel();}};
         service_context->family=family;service_context->op=op;service_context->has_context=true;
-        if(!retryable(family,op)) {service_context->mutation=true;}
+        if(policy.mutation) {service_context->mutation=true;}
         cancel_after_binding=service_context->cancelled;
     }
     if(cancel_after_binding) {for(const auto &h:handles) {h.cancel();}}
@@ -1117,7 +1172,7 @@ bool Session::nextEvent(Frame &frame,std::chrono::milliseconds timeout) {
 }
 Frame Session::waitForStatusFrame(std::chrono::milliseconds timeout) {
     auto &d=*m_impl;
-    if(d.io.get_executor().running_in_this_thread()) {
+    if(d.onIoThread()) {
         throw Error(ErrorKind::Usage,"cannot wait for status on the I/O thread");
     }
     std::unique_lock lock(d.mutex);
@@ -1186,7 +1241,7 @@ agent::Response Session::agentRequest(uint8_t op,std::span<const uint8_t> body,s
     if(op==static_cast<uint8_t>(p::defs::AgentOp::Hello) || op==static_cast<uint8_t>(p::defs::AgentOp::TimePing)) {
         throw Error(ErrorKind::Usage,"the Session sends Hello and TimePing itself");
     }
-    if(d.thread.get_id()==std::this_thread::get_id()) {throw Error(ErrorKind::Usage,"sync agent request on I/O thread");}
+    if(d.onIoThread()) {throw Error(ErrorKind::Usage,"sync agent request on I/O thread");}
     if(timeout.count()<0 || timeout>std::chrono::seconds(60)) {throw Error(ErrorKind::Usage,"invalid agent request timeout");}
     if(body.size()+3>p::kMaxPayload) {throw Error(ErrorKind::Usage,"agent command too large");}
     auto request=std::make_shared<Impl::AgentPending>(d.io);request->op=op;request->timeout=timeout;

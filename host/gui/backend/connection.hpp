@@ -270,6 +270,10 @@ public:
     // The Aux page's node; Layout's selection stays.
     Q_INVOKABLE virtual void selectAux(const QString &key)=0;
     Q_INVOKABLE virtual void previewHardwareAllocation(const QStringList &fields)=0;
+    // The instances with pins for Auto-assign all: {key, label, type, unset, set, blocked}.
+    Q_INVOKABLE virtual QVariantList hardwareInstances() const=0;
+    // `reassign` also replaces the values these instances already have.
+    Q_INVOKABLE virtual void previewHardwareAssignAll(const QStringList &instances,bool reassign)=0;
     Q_INVOKABLE virtual void cancelHardwareAllocation()=0;
     Q_INVOKABLE virtual void stageHardwareAllocation()=0;
     // Module types for Add instance: {type, name, need, loops[], defaultLoop}.
@@ -477,6 +481,8 @@ public:
     void declareAuxBoard(const QString &key,int id) override;
     void selectAux(const QString &key) override;
     void previewHardwareAllocation(const QStringList &fields) override;
+    QVariantList hardwareInstances() const override;
+    void previewHardwareAssignAll(const QStringList &instances,bool reassign) override;
     void cancelHardwareAllocation() override;
     void stageHardwareAllocation() override;
     QVariantList addInstanceTypes() const override;
@@ -680,12 +686,15 @@ private:
     std::optional<HardwareProposal> m_hardwareProposal;
     quint64 m_hardwareRequest=0;
     bool m_hardwarePlanning=false;
+    // Moves when the layout, the diagnostics or a declared board may have changed.
+    int m_hardwareRevision=0;
     void updateHardware();
     // The planner's choices and drive details for one node: {rows, fields, blocked,
     // driveNotice, boards, auxKey, auxLabel, declared}, and how its table shows the drives.
     QVariantMap hardwareView(const QString &key,DriveView &drives) const;
     DriveView m_drives,m_auxDrives;
     BusClocks m_busClocks;
+    void planHardware(HardwareRequest request,std::optional<InstanceKey> selection);
     // Per item key: sending, applied, clamped, rejected, uncertain.
     QHash<QString,ParamEdit> m_edits;
     // Params this GUI changed since the last SAVE, per device id.
@@ -702,8 +711,9 @@ private:
     const ModelItem *paramAt(const QString &itemKey,Ref &ref) const;
     void sendParam(const Ref &,uint32_t bits,const QString &text);
     void refreshConfig();
+    // `failed` can add to the message of a refused or uncertain op.
     void runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,
-                     std::optional<InstanceKey> removed={});
+                     std::optional<InstanceKey> removed={},std::function<QString(QString)> failed={});
     // Staged (pending) changes this GUI made, per device id: their lines in
     // m_changes go when Discard all drops them.
     QHash<QString,QStringList> m_stagedLines;

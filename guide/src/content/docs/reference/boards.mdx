@@ -9,7 +9,7 @@ Read this page to check whether DriveLink runs on your board, or to find the nam
 
 ## Boards
 
-DriveLink knows four boards. A **main board** runs the DriveLink firmware and talks to your computer or Raspberry Pi. An **aux board** is an [aux controller](/drivelink_v2/concepts/aux-controller/): it drives motors and encoders for a main board over SPI or I²C and never talks to the app.
+DriveLink knows two main boards and two aux boards. Each aux board has one entry per bus. A **main board** runs the DriveLink firmware and talks to your computer or Raspberry Pi. An **aux board** is an [aux controller](/drivelink_v2/concepts/aux-controller/): it drives motors and encoders for a main board over SPI or I²C and never talks to the app.
 
 | Board | Board id | MCU | Host link | Role | Status | Pin table |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -17,18 +17,20 @@ DriveLink knows four boards. A **main board** runs the DriveLink firmware and ta
 | ESP32-S3-DevKitC-1 (N16R8), aux on SPI | `esp32s3_aux_devkit_spi` (2) | ESP32-S3 | SPI to the main board, on GPIO 10 to 13 | Aux | In development | [esp32s3_aux_devkit_spi](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) |
 | ESP32-S3-DevKitC-1 (N16R8), aux on I²C | `esp32s3_aux_devkit_i2c` (3) | ESP32-S3 | I²C to the main board, on GPIO 4 and 5 | Aux | In development | [esp32s3_aux_devkit_i2c](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md) |
 | WeAct MiniSTM32H723 | `weact_mini_stm32h723` (4) | STM32H723VGT6 | USB CDC, the MCU's own USB port, or a UART on PD8 (TX) and PD9 (RX) | Main | Build from source | [weact_mini_stm32h723](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) |
+| WeAct Black Pill F411, aux on SPI | `weact_blackpill_f411_aux_spi` (5) | STM32F411CEU6 | SPI to the main board, on PB12 to PB15 | Aux | Build from source | [weact_blackpill_f411_aux_spi](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_spi.md) |
+| WeAct Black Pill F411, aux on I²C | `weact_blackpill_f411_aux_i2c` (6) | STM32F411CEU6 | I²C to the main board, on PB3 and PB10 | Aux | Build from source | [weact_blackpill_f411_aux_i2c](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_i2c.md) |
 
 The board id is the name the tools use. The number after it is what `drivelink-cli info` prints. Use the board id with:
 
-- `drivelink-vdev --board ID`, which makes the [virtual device](/drivelink_v2/reference/vdev/) report that board. It accepts all four ids.
-- `drivelink-cli config plan --board BOARD`, which names the main board when you plan offline: `esp32s3_devkit` or `weact_mini_stm32h723`. Name an aux node's board with `--aux-board LABEL=BOARD`: `esp32s3_aux_devkit_spi` or `esp32s3_aux_devkit_i2c`. See [`config plan`](/drivelink_v2/reference/cli/).
+- `drivelink-vdev --board ID`, which makes the [virtual device](/drivelink_v2/reference/vdev/) report that board. It accepts every id in the table.
+- `drivelink-cli config plan --board BOARD`, which names the main board when you plan offline: `esp32s3_devkit` or `weact_mini_stm32h723`. Name an aux node's board with `--aux-board LABEL=BOARD`, with one of the four aux ids. See [`config plan`](/drivelink_v2/reference/cli/).
 
-The two aux entries are the same devkit with different aux firmware. Each keeps both buses' pins out of the module pins, so one devkit can be reflashed to switch from SPI to I²C.
+The two entries of an aux board are the same hardware with different aux firmware. Each keeps both buses' pins out of the module pins, so you can reflash one board to switch from SPI to I²C.
 
 The pin tables are generated from the board definitions. Each lists the board's pins with their pin code, whether a module may use the pin, its flags and its label. A main board's table also shows its factory layout. [Pins, units and planning](/drivelink_v2/concepts/pins/) explains how to read them.
 
 <Incomplete>
-**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all hardware, bus, and aux module types (with PSRAM pin groups closed at boot according to the module's PSRAM). The WeAct MiniSTM32H723 runs the same 16 module types, connects over USB CDC or UART, and takes OTA updates. The ESP32-S3 aux controller runs motors, encoders and servos for either main board over SPI or I²C on the bench. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
+**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all hardware, bus, and aux module types (with PSRAM pin groups closed at boot according to the module's PSRAM). The WeAct MiniSTM32H723 runs the same 16 module types, connects over USB CDC or UART, and takes OTA updates. An ESP32-S3 or Black Pill aux controller runs motors, encoders and servos for either main board over SPI or I²C on the bench. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
 
 **Not yet:** downloadable firmware packages for the WeAct MiniSTM32H723 and aux controllers (build both from source today), and powered-motor sign-off on aux controller outputs.
 </Incomplete>
@@ -72,3 +74,5 @@ Use your own port in the endpoint. The board identity is in these fields:
 The [CLI reference](/drivelink_v2/reference/cli/) lists the other `info` fields.
 
 An aux board reports its identity to the main board instead. Its `link.aux` instance shows it in the `board_id`, `mcu` and `transport` signals once the aux has answered.
+
+To learn how this works inside, read [Platform comparison](/drivelink_v2/handbook/platforms/comparison/) and [What each platform offers](/drivelink_v2/handbook/configuration/platform-availability/) in the Engineering Handbook.

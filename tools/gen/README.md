@@ -71,6 +71,6 @@ python -m unittest discover -s tools/gen/tests
 | `test_sources.py` | `kind: source` items and what they expand to |
 | `fixtures/` | A small registry, diag file, system type and module types |
 
-The `gen` check runs them. The native tests also generate headers from
+The `tools` check runs them. The native tests also generate headers from
 `fixtures/` at build time and compile them (`firmware/test/native/CMakeLists.txt`),
-so a generator change needs `python tools/validate.py --only gen native`.
+so CI runs `native` for a generator change too.

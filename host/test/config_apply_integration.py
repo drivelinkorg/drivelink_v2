@@ -54,6 +54,8 @@ def main():
             probe(endpoint, 'change-layout')
         with vdev(args, root / 'armed-guard') as endpoint:
             probe(endpoint, 'armed-guard')
+        with vdev(args, root / 'stage-batches') as endpoint:
+            probe(endpoint, 'stage-batches')
         with vdev(args, root / 'dirty-guard') as endpoint:
             probe(endpoint, 'dirty-guard')
         with vdev(args, root / 'no-saved-discard') as endpoint:

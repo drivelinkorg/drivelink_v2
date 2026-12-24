@@ -7,6 +7,8 @@ import ProtocolCodes from '../../../components/ProtocolCodes.astro';
 
 Use this page when the app’s diagnostics or a ROS log shows a code. A request reports a result and can add a detail. Diagnostic entries describe events or conditions. For a fault, fix the cause before acknowledging it. See [Arm is refused](/drivelink_v2/troubleshooting/#arm-is-refused) for common actions.
 
+The Engineering Handbook explains the design: see [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/) and [Diagnostics](/drivelink_v2/handbook/safety/diagnostics/).
+
 ## Device status
 
 | Arm state | What you can expect |
@@ -53,6 +55,8 @@ The board checks every pin and peripheral unit in a layout when you add a module
 | `72` | `UnitBusy` | Another module already uses this unit. |
 | `73` | `FrequencyConflict` | A shared timer is asked to run at a second frequency. |
 | `74` | `TransportUnavailable` | `link.transport` names a host link the board does not offer. |
+
+An IMU action for the other sensor model is refused with `75` (`WrongModel`). Details `76` to `79` come from an [aux firmware update](/drivelink_v2/concepts/aux-controller/#update-the-aux-firmware).
 
 Details `23` (`GpioConflict`, a pin used twice), `24` (`GpioNotAllowed`, a pin the board reserves or lacks) and `30` (`Capacity`) come from the same check.
 

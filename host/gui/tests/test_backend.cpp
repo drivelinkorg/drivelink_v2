@@ -54,6 +54,25 @@ QString writeImage(const QTemporaryDir &dir,const QString &name,uint8_t seed,con
     }
     return file.fileName();
 }
+// A servo on an aux node: its board isn't known to the device.
+void addRemoteServo(Client &client,const char *label) {
+    client.info();
+    client.add(0x42,"sim",0);client.add(0x48,"node",0);client.add(0x26,label,0);
+    const std::array refs{Ref{0x48,0,1},Ref{0x26,0,14}};
+    const std::array values{defs::wiringRef(0x42,0),defs::wiringRef(0x48,0)};
+    client.set(refs,values);
+}
+// The SETs the virtual device has answered.
+int setCount(Fixture &fixture) {
+    const auto stats=fixture.stats();const auto at=stats.indexOf("sets ");
+    return at<0?-1:stats.mid(at+5,stats.indexOf('\n',at)-at-5).toInt();
+}
+// Connects with its own settings file and waits for the first status.
+bool connectReady(LocalConnection &c,const QTemporaryDir &dir,const Fixture &fixture) {
+    c.setSettingsPath(dir.filePath("gui.ini"));
+    c.connectTo(fixture.endpoint);
+    return waitFor([&]{return c.ready() && c.snapshot()->status.has_value();});
+}
 QString otaText(LocalConnection &c) {
     const auto ota=c.ota();
     return QString("phase %1: %2 / %3").arg(ota["phase"].toString(),ota["note"].toString(),c.lastError()["message"].toString());
@@ -685,6 +704,132 @@ private slots:
         QVERIFY(offered(33));
         QVERIFY(!offered(26));
     }
+    // Auto-assign all: one plan and one batch for several instances and boards.
+    void hardwareAssignAll() {
+        Fixture fixture;
+        {
+            Session session(fixture.endpoint.toStdString());Client client(session);
+            addRemoteServo(client,"remote");
+            for(const auto *label:{"wired","pan","tilt"}) {client.add(0x23,label,0);}
+            client.set(std::array{Ref{0x23,0,1},Ref{0x23,0,14},Ref{0x23,0,15}},std::array{4u,3u,2u});
+        }
+        LocalConnection c;QTemporaryDir dir;QSignalSpy results(&c,&Connection::layoutResult);
+        QVERIFY(connectReady(c,dir,fixture));
+        const auto row=[&](const QString &label) {
+            for(const auto &entry:c.hardwareInstances()) {
+                if(entry.toMap()["label"]==label) {return entry.toMap();}
+            }
+            return QVariantMap{};
+        };
+        const auto bits=[&](InstanceKey key,uint16_t id) {return valueBits(c.snapshot()->pending.at(key).params.at(id));};
+        const auto proposal=[&]{return c.layout()["hardwareProposal"].toMap();};
+        const auto preview=[&](const QStringList &keys,bool reassign) {
+            c.previewHardwareAssignAll(keys,reassign);
+            return waitFor([&]{return !proposal().isEmpty();});
+        };
+
+        // The remote servo waits for its board. The node's optional reset pin stays out.
+        QVERIFY(row("remote")["blocked"].toString().contains("board"));
+        QVERIFY(row("node").isEmpty());
+        QCOMPARE(row("wired")["unset"].toInt(),0);QCOMPARE(row("wired")["set"].toInt(),3);
+        QCOMPARE(row("pan")["unset"].toInt(),3);
+        QVERIFY(preview({"38:0","35:1"},false));
+        QVERIFY2(proposal()["problem"].toString().startsWith("remote: "),qPrintable(proposal()["problem"].toString()));
+        c.declareAuxBoard("72:0",int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+        QVERIFY(row("remote")["blocked"].toString().isEmpty());
+
+        // Unset fields only: the wired servo keeps its values and nothing else takes them.
+        const QStringList all{"38:0","35:0","35:1","35:2"};
+        QVERIFY(preview(all,false));
+        QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        QCOMPARE(proposal()["changes"].toList().size(),9);
+        for(const auto &change:proposal()["changes"].toList()) {
+            const auto entry=change.toMap();
+            QVERIFY(entry["instance"]!="wired");
+            QCOMPARE(entry["aux"].toString(),entry["instance"]=="remote"?QString("node"):QString());
+        }
+        const auto before=setCount(fixture);QVERIFY(before>=0);
+        c.selectNode("35:2");
+        QVERIFY(!c.layout().contains("hardwareProposal"));
+        QVERIFY(preview(all,false));
+        c.stageHardwareAllocation();
+        QVERIFY(waitFor([&]{return results.size()==1;}));
+        QVERIFY2(results.last().at(1).toBool(),qPrintable(results.last().at(2).toString()));
+        QVERIFY(waitFor([&]{return bits({0x23,2},1)!=255u && !c.configBusy();}));
+        QCOMPARE(setCount(fixture),before+1);
+        QCOMPARE(bits({0x23,0},1),4u);QCOMPARE(bits({0x23,0},14),3u);
+        QVERIFY(bits({0x26,0},1)!=255u);
+        // One frequency, one timer.
+        QCOMPARE(bits({0x23,1},15),2u);QCOMPARE(bits({0x23,2},15),2u);
+
+        // Reassign moves only the selected instance and warns about its wires.
+        QCOMPARE(row("pan")["unset"].toInt(),0);
+        const auto kept=bits({0x23,1},1);
+        QVERIFY(preview({"35:0"},false));
+        QVERIFY(!proposal()["problem"].toString().isEmpty());
+        QVERIFY(preview({"35:0"},true));
+        QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        const auto moved=proposal()["changes"].toList();
+        QVERIFY(!moved.isEmpty());
+        QVERIFY(std::ranges::all_of(moved,[](const auto &change) {return change.toMap()["instance"]=="wired";}));
+        const bool pin_moves=std::ranges::any_of(moved,[](const auto &change) {return change.toMap()["name"]=="pwm_pin";});
+        QCOMPARE(proposal()["warnings"].toStringList().join(' ').contains("Rewire"),pin_moves);
+        c.stageHardwareAllocation();
+        QVERIFY(waitFor([&]{return results.size()==2;}));
+        QVERIFY2(results.last().at(1).toBool(),qPrintable(results.last().at(2).toString()));
+        QCOMPARE(bits({0x23,1},1),kept);
+    }
+
+    // The rules behind Auto-assign all, on snapshots the virtual device can't make.
+    void hardwareAssignAllRules() {
+        // One batch while the boards fit; else one each, in order; never above the limit.
+        const auto board=[](size_t n,uint8_t type) {return AllocationBatch{std::vector<Ref>(n,Ref{type,0,1}),std::vector<uint32_t>(n,type)};};
+        const auto joined=batchBoards({board(40,1),board(24,2)});
+        QVERIFY(joined && joined->size()==1);
+        QCOMPARE(joined->front().refs.size(),size_t(64));QCOMPARE(joined->front().values.back(),2u);
+        const auto split=batchBoards({board(64,1),board(1,2),board(2,3)});
+        QVERIFY(split && split->size()==3);QCOMPARE(split->front().values.front(),1u);QCOMPARE(split->back().refs.size(),size_t(2));
+        QVERIFY(!batchBoards({board(1,1),board(65,2)}));
+        QVERIFY(batchBoards({})->empty());
+
+        const auto &catalogue=hardwareCatalogue();QVERIFY(catalogue.has_value());
+        Fixture fixture;
+        {
+            Session session(fixture.endpoint.toStdString());Client client(session);
+            addRemoteServo(client,"near");
+            client.add(0x48,"other",0);client.add(0x26,"far",0);
+            client.set(std::array{Ref{0x48,1,1},Ref{0x26,1,14}},std::array{defs::wiringRef(0x42,0),defs::wiringRef(0x48,1)});
+        }
+        LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        // Both nodes on an SPI bus with nothing set.
+        auto s=*c.snapshot();
+        const InstanceKey bus{0x40,0},servo{0x26,0},other{0x26,1};
+        const auto &bus_type=catalogue->types.at(bus.first);
+        ModelInstance entry{{bus.first,0,0,0,"spi"},{}};
+        for(const auto &[id,item]:bus_type.config.items) {entry.params[id]=decodeValue(item.descriptor.value_type,item.descriptor.default_bits);}
+        s.pending.emplace(bus,entry);
+        const auto set=[&](InstanceKey key,uint16_t id,uint32_t bits) {
+            s.pending.at(key).params.at(id)=decodeValue(catalogue->types.at(key.first).config.items.at(id).descriptor.value_type,bits);
+        };
+        for(const uint8_t node:{0,1}) {set({0x48,node},1,defs::wiringRef(bus.first,0));set({0x48,node},2,node);}
+        const AuxDeclarations boards{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi},{"other",hwcaps::BoardId::Esp32s3AuxDevkitSpi}};
+        const auto fields=[&](bool reassign) {return fieldsToAssign(s,hardwareEditor(*catalogue,s,bus,boards),bus,reassign);};
+        const auto blocked=[&](InstanceKey key) {return assignAllBlocked(*catalogue,s,hardwareEditor(*catalogue,s,key,boards),key,boards);};
+        // The bus needs its three signals, its unit and the chip selects of nodes 0 and 1.
+        QVERIFY2(blocked(bus).isEmpty() && blocked(servo).isEmpty() && blocked(other).isEmpty(),qPrintable(blocked(bus)));
+        auto needed=fields(false);std::ranges::sort(needed);
+        QCOMPARE(needed,(std::vector<uint16_t>{1,2,3,4,5,11}));
+        set(bus,1,12);
+        needed=fields(false);QVERIFY(std::ranges::find(needed,uint16_t(1))==needed.end());
+        QCOMPARE(fields(true).size(),size_t(6));
+        // The same number twice, or one without a chip select, blocks the bus and all behind it.
+        set({0x48,1},2,0);
+        for(const auto &key:{bus,servo,other}) {QVERIFY2(blocked(key).contains("same number"),qPrintable(blocked(key)));}
+        set({0x48,1},2,9);
+        for(const auto &key:{bus,servo,other}) {QVERIFY2(blocked(key).contains("no chip select"),qPrintable(blocked(key)));}
+        set({0x48,1},2,1);
+    }
+
     void hardwareAllocation() {
         Fixture fixture;
         const auto &catalogue=hardwareCatalogue();
@@ -702,17 +847,15 @@ private slots:
         QVERIFY(std::ranges::none_of(timers,[&](const auto &choice) {return names(choice)=="TIM5";}));
 
         {
-            Session session(fixture.endpoint.toStdString());Client client(session);client.info();
-            client.add(0x42,"sim",0);client.add(0x48,"node",0);client.add(0x26,"servo",0);
-            const std::array refs{Ref{0x48,0,1},Ref{0x26,0,14}};
-            const std::array values{defs::wiringRef(0x42,0),defs::wiringRef(0x48,0)};
-            client.set(refs,values);
+            Session session(fixture.endpoint.toStdString());Client client(session);
+            addRemoteServo(client,"servo");
             const auto snapshot=DeviceModel(client).snapshot();
             const std::array reset_pin{Ref{0x48,0,3}};
             const std::array reset_value{4u};
             bool checked=false;
             try {
-                stageAllocation(client,snapshot,reset_pin,reset_value,{},[&] {checked=true;return false;});
+                const std::array batch{AllocationBatch{{reset_pin.begin(),reset_pin.end()},{reset_value.begin(),reset_value.end()}}};
+                static_cast<void>(stageAllocation(client,snapshot,batch,{},[&] {checked=true;return false;}));
                 QFAIL("Allocation staged after the lease guard refused it");
             } catch(const Error &e) {
                 QVERIFY(checked);
@@ -720,9 +863,8 @@ private slots:
             }
             QCOMPARE(client.get(reset_pin,true).values.front(),255u);
         }
-        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QSignalSpy results(&c,&Connection::layoutResult);
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();}));
+        LocalConnection c;QTemporaryDir dir;QSignalSpy results(&c,&Connection::layoutResult);
+        QVERIFY(connectReady(c,dir,fixture));
         c.selectNode("38:0");
         const auto hardware=[&]{return c.layout()["hardware"].toMap();};
         QVERIFY(hardware()["blocked"].toString().contains("board"));
@@ -731,7 +873,7 @@ private slots:
         QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));
         auto mismatch=*c.snapshot();mismatch.configured=mismatch.pending;
         constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;
-        mismatch.diagnostics.push_back({uint8_t(code.source),0,code.code,1,1});
+        mismatch.diagnostics.push_back({uint8_t(code.source),0,code.code,DiagEntry::kOccurred|DiagEntry::kActive,1});
         QVERIFY(hardwareEditor(*catalogue,mismatch,{0x26,0},{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi}}).known_mismatch);
 
         // An aux node's own pin is on the main board: moved UART link pins stay reserved.
@@ -816,10 +958,7 @@ private slots:
         QCOMPARE(pin(),255u);
 
         // A lost reply is read back, never sent again.
-        const auto sets=[&] {
-            const auto stats=fixture.stats();const auto at=stats.indexOf("sets ");
-            return at<0?-1:stats.mid(at+5,stats.indexOf('\n',at)-at-5).toInt();
-        };
+        const auto sets=[&]{return setCount(fixture);};
         QVERIFY(preview(all));
         QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
         const auto before_lost=sets();
@@ -2136,6 +2275,72 @@ private slots:
         QVERIFY(waitFor([&]{return shown("settingsSafeNote");}));
         QCOMPARE(text("settingsSafeNote"),QString("Safe mode: rows marked reboot run at their defaults. The saved values are kept and used after a normal boot."));
         QVERIFY(!shown("settingsSavedNote"));
+        connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
+    }
+    // The operator's path through Auto-assign all, by mouse.
+    void hardwareAssignAllInShell() {
+        initShellResources();
+        Fixture fixture;
+        {
+            Session session(fixture.endpoint.toStdString());Client client(session);client.info();
+            for(const auto *label:{"wired","pan"}) {client.add(0x23,label,0);}
+            setParams(client,{{{0x23,0,1},4},{{0x23,0,14},3},{{0x23,0,15},2}});
+        }
+        ShellWindow shell(false);auto &connection=shell.connection;
+        QVERIFY(shell.show(1600,1000));auto *window=shell.window;
+        connection.connectTo(fixture.endpoint);
+        QVERIFY(waitFor([&]{return connection.ready() && connection.layout()["blocked"].toString().isEmpty();},15000));
+        window->setProperty("page",1);
+        auto *dialog=window->findChild<QObject *>("layoutHardwareDialog");QVERIFY(dialog);
+        const auto item=[&](const QString &name)->QQuickItem * {
+            auto *root=dialog->property("contentItem").value<QQuickItem *>();
+            auto *found=root?visualChild(root,name):nullptr;
+            return found && found->isVisible()?found:nullptr;
+        };
+        // A list row appears a layout pass after the dialog opens.
+        const auto click=[&](const auto &find) {
+            const auto ready=[&] {auto *target=find();return target && target->isEnabled();};
+            if(!waitFor(ready)) {return false;}
+            QTest::qWait(100); // positioners lay out on polish
+            if(!ready()) {return false;}
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(find()));
+            return true;
+        };
+        const auto press=[&](const char *name) {return click([&]{return item(name);});};
+        const auto chosen=[&]{return dialog->property("chosen").toStringList();};
+        const auto bits=[&](uint8_t instance,uint16_t id) {return valueBits(connection.snapshot()->pending.at({0x23,instance}).params.at(id));};
+        const auto open=[&] {
+            return click([&]{return shownItem(window,"layoutAssignAll");}) &&
+                waitFor([&]{return dialog->property("opened").toBool();});
+        };
+        // Unset instances start ticked; the set one can't be ticked.
+        QVERIFY(open());
+        QCOMPARE(chosen(),QStringList{"35:1"});
+        QVERIFY(waitFor([&]{return item("allocationInstance_wired")!=nullptr;}));
+        QVERIFY(!item("allocationInstance_wired")->isEnabled());
+        QVERIFY(press("allocationInstance_pan"));QVERIFY(waitFor([&]{return chosen().isEmpty();}));
+        QVERIFY(!item("acceptButton")->isEnabled());
+        // Reassign offers the set one without ticking it, and forgets it when turned off.
+        QVERIFY(press("allocationReassign"));
+        QVERIFY(waitFor([&]{return dialog->property("reassign").toBool() && item("allocationInstance_wired")->isEnabled();}));
+        QVERIFY(chosen().isEmpty());
+        QVERIFY(press("allocationInstance_wired"));QVERIFY(waitFor([&]{return chosen()==QStringList{"35:0"};}));
+        QVERIFY(press("allocationReassign"));QVERIFY(waitFor([&]{return chosen().isEmpty();}));
+        QVERIFY(press("allocationSelectAll"));QVERIFY(waitFor([&]{return chosen()==QStringList{"35:1"};}));
+        // Review, then stage: only the ticked instance changes.
+        QVERIFY(press("acceptButton"));QVERIFY(waitFor([&]{return dialog->property("review").toBool();}));
+        QCOMPARE(dialog->property("changes").toList().size(),3);
+        QVERIFY(press("acceptButton"));QVERIFY(waitFor([&]{return !dialog->property("opened").toBool() && !connection.configBusy();}));
+        QVERIFY(waitFor([&]{return bits(1,1)!=255u;}));
+        QCOMPARE(bits(0,1),4u);QCOMPARE(bits(0,14),3u);
+        // It opens again without the last choices.
+        QVERIFY(open());
+        QVERIFY(!dialog->property("reassign").toBool());QVERIFY(chosen().isEmpty());
+        // The rows follow a change made while it is open.
+        QVERIFY(waitFor([&]{return item("allocationInstance_pan")!=nullptr;}));QVERIFY(!item("allocationInstance_pan")->isEnabled());
+        connection.setParamValue("35:1:1",255);
+        QVERIFY(waitFor([&]{auto *row=item("allocationInstance_pan");return row && row->isEnabled();}));
+        QVERIFY(chosen().isEmpty());
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
     void layoutLiveInShell() {

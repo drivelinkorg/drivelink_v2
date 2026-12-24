@@ -139,8 +139,8 @@ One `## <id> — <title>` section per phase (`### <id><x>` for sub-phases):
 
 - **Scope:** what the phase builds.
 - **Depends on:** the phases whose code it needs (mirrored in status.md).
-- **Gate:** what the affected checks don't cover: `ci:full` or not, a
-  new check's one-time local run, and its bench runs.
+- **Gate:** what the affected CI jobs don't cover: `ci:full` or not, and its
+  bench runs.
 - A phase is either implementation or guide work, never both. A guide
   phase runs with `/guide` in whichever session the user starts it.
 - **Plan:** a link to `phase-<id>.md`, added by the phase's plan commit.
@@ -222,22 +222,26 @@ its own scope, gate, exit criteria, branch, PR, status row and ratings.
 
 ## Checks
 
-CI is the gate; local checks are for iterating. The rules are in the root
-`CLAUDE.md` and [checks before a PR](development.md#checks-before-a-pr):
+CI is the only gate. The rules are in the root `CLAUDE.md` and
+[checks before a PR](development.md#checks-before-a-pr):
 
-- While building, `--only` the closest check. Before pushing,
-  `python tools/validate.py affected` (the checks CI will select, reusing
-  passes), not `quick`. Zero warnings, no local `full`.
-- A new or changed check runs once locally on Windows.
-- `ci:full` only when that section or the initiative's `workflow.md` says so.
-- A plan's gate names only what the affected set doesn't cover: `ci:full`, a
-  one-time local run of a new check, and bench runs.
-- Read `build/validate/summary.json` before claiming a result.
-
-**Don't wait for CI.** Push, name in the PR what is left to CI, and carry
-on or stop; no session waits for or polls a CI run. Every CI job that runs
-must pass before the user merges, and the user brings a failure back to a
-session.
+- **While building,** run the one test closest to the change
+  ([single tests](development.md#single-tests)), not a suite.
+- **Before a push,** `python tools/validate.py quick`: generated files, docs and
+  copies, about a minute, no compiling. `affected` and `full` are optional.
+- **After a push,** turn on Auto-fix for the PR where the app has it (in the
+  Claude desktop app, the `ccd_pr` tools), then carry on or stop. No session waits
+  for or polls a CI run. An agent without Auto-fix stops after the push, and the
+  user brings a failure back to it.
+- **On a failure,** read that job's log, reproduce the one failing test, fix and
+  push. When the same job still fails after two attempts, stop and tell the user
+  what was tried.
+- Every CI job that runs must pass before the user merges. `ci:full` only when
+  that section or the initiative's `workflow.md` says so.
+- A plan's gate names only what the affected jobs don't cover: `ci:full` and
+  bench runs.
+- Read the result (the CI job, `build/validate/summary.json` or the test's
+  output) before claiming it.
 
 Push at the end of a step or when stopping, not after every commit: each
 push to a PR runs CI.
@@ -286,7 +290,7 @@ held, the configuration restored afterwards.
 
 **Part 2.** When the session that writes the code can't reach the bench
 (a cloud session, or the hardware is busy), the plan splits the phase into
-Part 1 (the code, with its local checks) and Part 2 (the bench steps `B0`, `B1`, …,
+Part 1 (the code, checked by CI) and Part 2 (the bench steps `B0`, `B1`, …,
 run with `/bench-run` on the bench PC, pushing fixes to the same branch).
 The PR stays a draft until Part 2 passes.
 
@@ -351,7 +355,7 @@ Part 2 (bench, <where>):            <!-- only when the phase has one -->
 - [ ] B0. <bench step>
 
 ## Validation
-Local (at <sha>): <checks, from build/validate/summary.txt>. Left to CI: <jobs>. ci:full: <yes/no>.
+Local (at <sha>): <quick, and the single tests that ran>. CI: <run link and result, or running>. ci:full: <yes/no>.
 Bench: <runs, results, evidence paths>. Deferred: <checklist entries>.
 
 ## Review

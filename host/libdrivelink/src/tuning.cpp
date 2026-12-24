@@ -7,6 +7,8 @@
 
 namespace drivelink {
 namespace {
+// A usable share of the samples; false for NaN.
+bool isShare(double fraction) { return fraction > 0 && fraction <= 1; }
 struct Point { double t, z, y; };
 // The time at which the segment a→b crosses `level` (a.z < level <= b.z).
 double crossing(const Point &a, const Point &b, double level)
@@ -21,6 +23,7 @@ StepMetrics stepMetrics(std::span<const double> t, std::span<const double> respo
 {
     StepMetrics m;
     const double size = to - from;
+    if (!isShare(options.tail)) { m.problem = "the tail option must be above 0 and at most 1"; return m; }
     if (t.size() != response.size()) { m.problem = "time and response lengths differ"; return m; }
     if (!std::isfinite(size) || std::fabs(size) <= 1e-12 * std::max(1.0, std::fabs(to))) {
         m.problem = "no step";
@@ -132,6 +135,10 @@ FopdtFit fitFopdt(std::span<const double> t, std::span<const double> input, std:
                   const FopdtOptions &options)
 {
     FopdtFit f;
+    if (!isShare(options.tail) || !isShare(options.baseline)) {
+        f.problem = "the tail and baseline options must be above 0 and at most 1";
+        return f;
+    }
     if (t.size() != input.size() || t.size() != response.size()) { f.problem = "time, input and response lengths differ"; return f; }
     std::vector<double> T, U, Y;
     for (size_t i = 0; i < t.size(); ++i) {

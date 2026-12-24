@@ -41,7 +41,7 @@ will change.
 - Commit in coherent steps. Pure logic gets native or unit tests; affected
   READMEs and docs change in the same PR; generated files only through
   their generator.
-- Local checks as in docs/agent-workflow.md, Checks; bench checks as in
+- Tests and CI as in docs/agent-workflow.md, Checks; bench checks as in
   Bench when firmware behaviour on the device changes.
 - If the change alters what an initiative's later phase assumes, edit that
   phase's roadmap scope or notes in this PR.
@@ -53,5 +53,6 @@ will change.
    Handoff only if later work depends on it. Open it as a draft.
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`, without waiting for CI. Tell the user the PR link,
-   what to review, what is left to CI and what is open. Then stop.
+3. `gh pr ready <n>`, without waiting for CI, with Auto-fix on where the
+   app has it. Tell the user the PR link, what to review and what is open.
+   Then stop.

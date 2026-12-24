@@ -5,6 +5,8 @@ description: Look up DriveLink hardware, firmware, agent, protocol, and ROS 2 te
 
 Look up a term when you see it on the bench or in the app.
 
+The Engineering Handbook has its own [glossary](/drivelink_v2/handbook/glossary/) for terms about the inside of the system.
+
 | Term | Meaning |
 | --- | --- |
 | Agent | A Linux service that connects clients to the board. See [Agent, leases, and tokens](/drivelink_v2/concepts/agent/). |
@@ -28,7 +30,7 @@ Look up a term when you see it on the bench or in the app.
 | Gear ratio | Motor shaft turns per output shaft turn. |
 | GPIO | A numbered board pin you configure as an input or output. |
 | Hardware unit | A numbered peripheral block that drives or reads pins, such as an MCPWM operator, an LEDC channel, a PCNT unit, an I²C controller, or an STM32 timer. Each hardware instance names its unit in the `unit` parameter. The board never picks one for you. |
-| I²C | A clock-and-data connection used by the BNO055. |
+| I²C | A two-wire clock-and-data connection, used by IMUs and some aux controllers. |
 | IMU | Inertial measurement unit, a sensor that measures motion and can estimate orientation. |
 | Instance | One configured use of a module type. See [Modules, instances, and loops](/drivelink_v2/concepts/modules/). |
 | Layout | The set of loops, instances, and connections configured on the board. |

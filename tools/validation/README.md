@@ -7,8 +7,9 @@ library only (PyYAML and other tools belong to the checks that need them).
 
 ```bash
 python tools/validate.py --list
+python tools/validate.py quick                    # before a push
 python tools/validate.py affected                 # what CI would select, run here
-python tools/validate.py --only gen               # includes the validator's own tests
+python tools/validate.py --only tools             # includes the validator's own tests
 python tools/validate.py --affected origin/main   # the selection as JSON, for CI
 ```
 
@@ -50,13 +51,13 @@ Each module imports only modules above it, `config` aside (all use it).
 | Change | Where |
 |---|---|
 | What a check runs | Its `plan_*` in `plans.py`. Mark a compile step `kind='build'` and `warning_free=True` |
-| When a check runs again, or on which changes CI runs it | Its `inputs` in `checks.py`. Leaving a path out makes a stale pass count, so list every folder it reads |
+| When a check runs again, or on which changes CI runs it | Its `inputs` in `checks.py`. Leaving a path out makes a stale pass count, so list every folder it reads. `.claude/`, `.agents/`, `.github/` and `plans/` count only when `reads_also` names them |
 | Checks that share a folder, or need another's output | `locks`; `after` and `artifacts_dir` |
 | A tool's location or version | An `Item` in `workspace.py` (with its rows in development.md and `docs/workspace.example.toml`), its environment in `toolchains.py` |
 | A CI job, its needs or its architectures | `ci.yml` together with `CI_JOBS` or `CI_MATRICES` |
 
 A change here, to `tools/validate.py`, `tools/ci.Dockerfile` or `.github/`
-selects every CI job on a pull request. Locally it selects `gen`.
+selects every CI job on a pull request. Locally it selects `gen` and `tools`.
 
 ### Adding a check
 
@@ -65,16 +66,17 @@ selects every CI job on a pull request. Locally it selects `gen`.
    job's `CI_JOBS` entry. A new job also gets the `changes` gate
    ([CI](../../docs/development.md#ci-githubworkflowsciyml-and-githubworkflowsdocsyml)).
 3. Add its row to the table in
-   [development.md](../../docs/development.md#checks).
-4. Run it once locally on Windows, as CI covers only its own runners.
+   [development.md](../../docs/development.md#checks) and its name to the `check`
+   list of `.vscode/tasks.json`.
 
 ## Tests
 
 `tools/tests/validate_tests/`, one file per area, with no toolchain needed:
 
 ```bash
-python -m unittest discover -s tools/tests -p "test_*.py"
+python tools/unit_tests.py validate_tests
 ```
 
 They fail when `CI_JOBS` and `ci.yml` disagree, and compare `pathspecs.py` with
-git's own matching. The `gen` check runs them with the other script tests.
+git's own matching. The `tools` check runs them with the other script tests, on Linux and Windows in
+CI.

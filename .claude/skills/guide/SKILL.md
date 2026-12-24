@@ -91,5 +91,6 @@ missing feature found while writing goes to the user as a finding, not a fix.
    and lists the changes judged to need no guide change.
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`, without waiting for CI. Tell the user the PR link and
+3. `gh pr ready <n>`, without waiting for CI, with Auto-fix on where the
+   app has it. Tell the user the PR link and
    the pages to look at. Then stop.

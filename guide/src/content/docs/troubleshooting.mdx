@@ -28,7 +28,7 @@ Use the app’s status and diagnostics or the ROS log to identify the refusal. S
 | --- | --- |
 | Device metadata or status is still loading | Wait for **Device** to finish loading. If status stays unavailable, reconnect and check the serial or agent link. |
 | Fault latched (`FaultLatched`) | Fix the cause, confirm that no active fault condition remains, then acknowledge it. |
-| Stop still in progress (`DisarmRaced`) | Wait for the previous disarm to settle. Confirm the device is safely disarmed before a deliberate new attempt. |
+| Stop still in progress (`DisarmRaced`) | A disarm arrived before the arm request took effect, so the board cancelled it. Confirm the device is safely disarmed before a deliberate new attempt. |
 | Device is starting or stopping (`NotAtBoot`) | Wait for the app to reconnect and the running loops to appear in **Device**. |
 | Safe mode (`SafeMode`) | Check the boot diagnostics and saved layout. Follow [Arming and faults](/drivelink_v2/concepts/safety/) to correct the cause before leaving safe mode. |
 | Invalid layout (`LayoutInvalid`) | Fix the reported layout problem in **Layout**. Review the loop, pins, and connections before saving and rebooting. |
@@ -42,7 +42,9 @@ Use the app’s status and diagnostics or the ROS log to identify the refusal. S
 | Agent denies control (`LeaseRequired`) | Check **Clients and lease**. Coordinate the handoff and use [Take lease](/drivelink_v2/pi/control/) when safe. |
 | Agent is clearing an earlier lease’s commands (`Busy` after a handoff) | Confirm the new holder and wait for cleanup to finish before retrying. |
 | The GUI says another owner armed the device | Coordinate with the owner, stop motion, and disarm before trying to arm from this window. |
-| The aux controller link is down (`link_aux.LinkDown`, `link_aux.VersionMismatch`, or `link_aux.TimeoutTooShort`) | ARM waits until the main board exchanges data with the aux controller every cycle. Check the aux’s power, its bus wiring and its node ID. `VersionMismatch` means the aux speaks another link version or runs another firmware version: flash it with firmware of the same version as the main board. `TimeoutTooShort` means the node’s `timeout_ms` is below what the loop and bus need: raise it, or set it to `0` for automatic. |
+| The aux controller link is down (`link_aux.LinkDown`, `link_aux.VersionMismatch`, or `link_aux.TimeoutTooShort`) | ARM waits until the main board exchanges data with the aux controller every cycle. Check the aux’s power, its bus wiring and its node ID. `VersionMismatch` means the aux speaks another link version or runs another firmware version: flash or [update it](/drivelink_v2/concepts/aux-controller/#update-the-aux-firmware) with firmware of the same version as the main board. `TimeoutTooShort` means the node’s `timeout_ms` is below what the loop and bus need: raise it, or set it to `0` for automatic. |
+| The aux waits in its bootloader (`link_aux.AuxInBootloader`) | Its firmware is missing, damaged or half installed. Open **Aux** and finish the update with **Continue…** or **Update firmware…**. See [Update the aux firmware](/drivelink_v2/concepts/aux-controller/#update-the-aux-firmware). |
+| An aux update is running (`AuxUpdateActive`) | Wait for it to finish, or open **Aux** and choose **Abort**. |
 | The aux refused a channel (`ConfigRejected` on an aux instance) | The aux controller lacks that pin or peripheral, or the pin is taken. The `link.aux` node’s `last_refusal` signal and its `ConfigRejectReason` record give the reason. Fix the instance’s pins, then save and reboot. |
 | A bus is overloaded or faulted (`bus_spi` or `bus_i2c`: `BusOverloaded` or `BusFault`) | `BusOverloaded` means the exchanges on that bus take more than half of the loop time left after the module ticks: lower the loop rate or move nodes to another bus. `BusFault` means the bus driver failed or the I²C lines stay stuck: switch power off and check the wiring and pull-ups. |
 | Command keepalives are still pending or blocked | Wait for the app to finish setting up its command groups. If the check stays blocked, read the detail on **Device** and close any unused client holding group slots. |
@@ -144,3 +146,5 @@ export FASTDDS_BUILTIN_TRANSPORTS=SHM
 ```
 
 Run the [topic checks](/drivelink_v2/ros/example/#start-and-verify) again. Joint state and IMU should each produce a message.
+
+To learn how this works inside, read [Troubleshooting by symptom](/drivelink_v2/handbook/safety/troubleshooting/) and [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/) in the Engineering Handbook.

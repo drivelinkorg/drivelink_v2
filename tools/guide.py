@@ -66,6 +66,10 @@ FIGURES = {
                                    'A simulated IMU with four calibration levels at 3.'),
     'update-confirmed': ('The firmware update dialog shows Confirmed after reconnecting.',
                          'The example virtual device has booted and confirmed its new image.'),
+    'aux-controllers': ('The Aux page lists two aux controllers and shows the settings, board, channels and live status of the selected one.',
+                        'Two simulated aux controllers on one bus.'),
+    'aux-update-writing': ('The aux update dialog shows the write step in progress for the selected aux.',
+                           'Writing new firmware to a simulated aux. ARM is refused until the update ends.'),
     'remote-agent-found': ('The Agent tab lists an agent found on the local network.',
                            'Select a discovered agent to fill in its address.'),
     'remote-agent': ('The Agent tab lists the available devices and their connection state.',
@@ -407,6 +411,7 @@ def sync_public_vendor(public_dir):
                     for file in sorted(notices.iterdir()))
     write(notices / 'index.html',
           '<!doctype html><html lang="en"><meta charset="utf-8"><title>Third-party notices</title>'
+          '<style>li{line-height:2}</style>'
           f'<body><main><h1>Third-party notices</h1><ul>{links}</ul></main></body></html>\n')
 
 

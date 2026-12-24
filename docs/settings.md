@@ -270,6 +270,8 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `mpu6050.accel_offset_x` | 0x006E | f32 | runtime | m/s2 | -50.0 to 50.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | Subtracted from accel.x before its divisor. MPU6050 only. |
 | `mpu6050.accel_offset_y` | 0x006F | f32 | runtime | m/s2 | -50.0 to 50.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | Subtracted from accel.y before its divisor. MPU6050 only. |
 | `mpu6050.accel_offset_z` | 0x0070 | f32 | runtime | m/s2 | -50.0 to 50.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | Subtracted from accel.z before its divisor. MPU6050 only. |
+| `fusion.gain` | 0x0071 | f32 | runtime | — | 0.0 to 5.0 | 0.5 | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only. |
+| `fusion.accel_rejection` | 0x0072 | f32 | runtime | deg | 0.0 to 90.0 | 10.0 | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only. |
 
 ### `bus.spi`
 

@@ -1,4 +1,5 @@
 #include "drivelink/ota.hpp"
+#include "ota_internal.hpp"
 #include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include <algorithm>
@@ -87,7 +88,7 @@ std::string otaBootProblem(OtaBoot verdict) {
 OtaReboot requestOtaReboot(Client &client) {
     try { client.system(static_cast<uint8_t>(p::defs::SystemOp::Reboot));return OtaReboot::Accepted; }
     catch (const Error &e) {
-        if (e.kind!=ErrorKind::Timeout && e.kind!=ErrorKind::Connection && !e.boot_changed) { throw; }
+        if (!settledByStatus(e) && e.kind!=ErrorKind::Connection && !e.boot_changed) { throw; }
         return OtaReboot::Uncertain;
     }
 }
@@ -101,8 +102,9 @@ OtaConfirmation confirmOtaCandidate(Client &client,const OtaCandidate &candidate
     if (confirm && out.status.pending_confirm) {
         if (cancelled && cancelled()) { throw Error(ErrorKind::Usage,"candidate left unconfirmed"); }
         try { (void)client.otaConfirm(); }
-        catch (const Error &e) { if (e.kind!=ErrorKind::Timeout) { throw; } }
-        // CONFIRM is idempotent; STATUS settles a lost reply without resending.
+        catch (const Error &e) { if (!settledByStatus(e)) { throw; } }
+        // CONFIRM is idempotent; STATUS settles a lost or malformed reply
+        // without resending.
         out.status=client.otaStatus();
         if (out.status.pending_confirm) {
             // CONFIRM was sent and its outcome is unknown (marked for callers).

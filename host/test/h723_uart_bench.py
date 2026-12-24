@@ -48,6 +48,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench import DEFAULT_INVENTORY_PATH, as_endpoint, h723_pins, load_inventory  # noqa: E402
+from bench.endpoints import LINK_BAUD_RATES  # noqa: E402
 from bench.inventory import PortUnavailable  # noqa: E402
 from bench.stacks import require_free  # noqa: E402
 
@@ -55,7 +56,6 @@ ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'host' / 'superbuild' / 'build' / 'windows-mingw'
 STEPS = ('b2', 'b3', 'b4', 'b5', 'b7', 'b6', 'b8')
 UART_STEPS = ('b3', 'b4', 'b5', 'b7', 'b6')  # need the H723 on its UART link
-RATES = (115200, 230400, 460800, 921600, 1000000, 1500000, 2000000, 3000000)
 LINK_RATE = 921600
 UART, USB = 'uart', 'usb_cdc'
 CORE_SOURCE, LINK_REVERTED = 0x04, 0x000A
@@ -235,7 +235,7 @@ def b3(bench):
 
 def b4(bench):
     confirmed = []
-    for rate in RATES:
+    for rate in LINK_BAUD_RATES:
         if rate == LINK_RATE:
             continue
         _, outcomes = bench.probe(bench.uart(), 'trial', rate, bench.tx, bench.rx)

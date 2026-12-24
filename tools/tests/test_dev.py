@@ -113,7 +113,8 @@ class HostTest(unittest.TestCase):
         steps = [config.Step(title, [title]) for title in ('configure', 'build', 'test', 'integration (verbose)')]
         plan = mock.Mock(return_value=steps)
         for target, name, value in ((plans, 'plan_host_win', plan), (plans, 'plan_host', plan),
-                                    (toolchains, 'linux_probe', mock.Mock()), (dev, 'run', mock.Mock(return_value=0))):
+                                    (toolchains, 'linux_probe', mock.Mock()), (dev, 'run', mock.Mock(return_value=0)),
+                                    (dev.workspace, 'qt_root', lambda: Path('C:/Qt'))):
             patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -134,11 +135,101 @@ class HostTest(unittest.TestCase):
         self.assertEqual(self.tools.build(), 4)
         self.assertEqual(self.ran(), [['configure']])
 
-    def test_every_test_or_a_filter(self):
+    def test_without_a_filter_everything_is_built_and_run(self):
+        (self.build / 'build.ninja').touch()
         self.tools.test('')
-        self.assertEqual(self.ran(), [['test'], ['integration (verbose)']])
-        self.tools.test('^gui-')
-        self.assertEqual(self.ran()[-1], ['ctest', '--preset', self.tools.preset, '-R', '^gui-', '--no-tests=error'])
+        self.assertEqual(self.ran(), [['build'], ['test'], ['integration (verbose)']])
+
+    def filtered(self, names, programs):
+        (self.build / 'build.ninja').touch()
+        with mock.patch.object(dev, 'output_of', return_value='{}'), \
+                mock.patch.object(dev.cmake_tests, 'ctest_names', return_value=names), \
+                mock.patch.object(dev.cmake_tests, 'programs_of', return_value=programs):
+            return self.tools.test('^gui-')
+
+    def test_a_filter_builds_only_the_programs_of_its_tests(self):
+        refresh = ['build', '--target', 'build.ninja']
+        ctest = ['ctest', '--preset', self.tools.preset, '-R', '^gui-', '--no-tests=error']
+        self.assertEqual(self.filtered(['gui-quick'], ['gui/quick', 'vdev/vdev']), 0)
+        self.assertEqual(self.ran(), [refresh, ['build', '--target', 'gui/quick', 'vdev/vdev'], ctest])
+        dev.run.reset_mock()
+        self.filtered(['a-python-test'], [])  # needs no program, so nothing is built
+        self.assertEqual(self.ran(), [refresh, ctest])
+
+    def test_a_test_with_an_unknown_command_fails(self):
+        # Nothing would be built for it, and CTest would run the old program.
+        (self.build / 'build.ninja').write_text('', encoding='utf-8')
+        with mock.patch.object(dev, 'output_of', return_value='{"tests": [{"name": "gui-new"}]}'), \
+                self.assertRaisesRegex(dev.ToolError, 'gui-new'):
+            self.tools.test('^gui-')
+
+    def test_a_filter_without_a_match_fails(self):
+        with self.assertRaisesRegex(dev.ToolError, 'no host test matches'):
+            self.filtered([], [])
+
+    def test_tests_use_at_most_four_compile_jobs(self):
+        self.assertLessEqual(int(dev.TEST_JOBS), 4)
+        with mock.patch.object(dev, 'Host') as host:
+            host.return_value.test.return_value = 0
+            self.assertEqual(dev.main(['host', 'test', '^gui-']), 0)
+        host.assert_called_once_with(dev.TEST_JOBS)
+        host.return_value.test.assert_called_once_with('^gui-')
+
+
+class NativeTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.build = Path(folder.name)
+        self.plan = mock.Mock(return_value=[
+            config.Step('configure', ['configure'], env={}),
+            config.Step('build', ['cmake', '--build', str(self.build)], env={}),
+            config.Step('test', ['ctest'], env={})])
+        self.programs = ['unit', 'driver']
+        self.counts = {'unit': 2, 'driver': 1}
+        for target, name, value in (
+                (plans, 'plan_native', self.plan), (plans, 'plan_aux_native', self.plan),
+                (dev.cmake_tests, 'programs_with', lambda *_: self.programs),
+                (dev, 'output_of', lambda argv, *_: f'passing the current filters: {self.counts[Path(argv[0]).name]}'),
+                (dev, 'run', mock.Mock(return_value=0))):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def ran(self):
+        return [[Path(call.args[0][0]).name, *call.args[0][1:]] for call in dev.run.call_args_list]
+
+    def build_command(self, *targets):
+        return ['cmake', '--build', str(self.build), '--target', *targets]
+
+    def test_all_tests_without_a_name(self):
+        for command in ('native', 'aux-native'):
+            dev.run.reset_mock()
+            self.assertEqual(dev.main([command, 'test']), 0)
+            self.assertEqual([argv[0] for argv in self.ran()], ['configure', 'cmake', 'ctest'])
+        self.plan.assert_called_with(dev.TEST_JOBS)
+
+    def test_a_name_builds_and_runs_only_its_programs(self):
+        (self.build / 'build.ninja').touch()
+        self.assertEqual(dev.main(['native', 'test', 'a, b']), 0)
+        self.assertEqual(self.ran(), [self.build_command('build.ninja'), self.build_command('unit', 'driver'),
+                                      ['unit', '-tc=*a\\, b*'], ['driver', '-tc=*a\\, b*']])
+
+    def test_a_new_folder_is_configured_first(self):
+        dev.main(['aux-native', 'test', 'a'])
+        self.assertEqual(self.ran()[0], ['configure'])
+
+    def test_no_match_fails(self):
+        for programs, counts in (([], {}), (['unit'], {'unit': 0})):  # not in a source, not compiled in
+            with self.subTest(programs=programs):
+                self.programs, self.counts = programs, counts
+                self.assertEqual(quiet(dev.main, ['native', 'test', 'a']), 1)
+
+    def test_a_failed_program_fails_the_command_and_the_rest_still_run(self):
+        (self.build / 'build.ninja').touch()
+        dev.run.side_effect = [0, 0, 1, 0]
+        self.assertEqual(dev.main(['native', 'test', 'a']), 1)
+        self.assertEqual(dev.run.call_count, 4)
 
 
 class VdevTest(unittest.TestCase):

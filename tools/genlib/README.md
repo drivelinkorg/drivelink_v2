@@ -58,7 +58,7 @@ a name with a generator module (`model`, `emit_cpp`, `emit_docs`, ...).
 python -m unittest discover -s tools/genlib/tests
 ```
 
-They run in the `gen` check with the generators' `--check` commands and tests. Every
+They run in the `tools` check with the generators' tests. Every
 check that lists `tools/gen` or `tools/hwcaps` as an input also lists
 `tools/genlib` (`tools/validation/checks.py`), and the native tests rebuild
 the generator fixtures when a file here changes.

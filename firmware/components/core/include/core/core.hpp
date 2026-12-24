@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -171,7 +172,8 @@ public:
     Status runAction(Ref ref, const ActionArgs &args, ActionOut &out);
     /// ARM, if `origin` (the command's link connection) is still open at the
     /// commit (multi_controller/D-114).
-    Status arm(const ConnectionGuard &origin = {});
+    Status arm(const ConnectionGuard &origin = {}, std::optional<uint32_t> received_generation = {});
+    uint32_t disarmGeneration() const { return m_arm.disarmGeneration(); }
     /// True when it disarmed an armed core. Lock-free: any context, a
     /// transport's loss interrupt included (multi_controller/D-114).
     bool disarm(DisarmReason reason = DisarmReason::Explicit) { return m_arm.disarm(reason); }

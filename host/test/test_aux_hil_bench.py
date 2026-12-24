@@ -149,7 +149,8 @@ class H723ArgsTest(H723Inventory):
         with patch.object(PortSpec, 'resolve', return_value='COM7'):
             args = self.parse('--case', 'steady', '--transport', 'i2c', '--i2c-hz', '100000')
             self.assertEqual(args.aux_console, 'COM7')
-            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000))
+            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000,
+                                                          timeout_ms=20))
             self.assertEqual(args.h723_buses['spi']['unit'], 2)
             self.assertEqual(args.h723_pins['aux_nrst'], 0x3A)
             self.assertEqual(bench.loop_rate(args), 50)
@@ -991,24 +992,54 @@ class RomRecoveryTest(PairInventory):
             with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
                 self.recover('i2c', **options)
 
-    def button(self, lines, *, code=0, cut_at=None):
-        output = '{"data": {"bootloader": {"state": "done"}}}'
-        process = Mock(stderr=lines, returncode=code, communicate=Mock(return_value=(output, '')))
+    def button(self, lines, *, cut_at=None, status=None):
+        """A recovery whose CLI prints `lines`; it fails when aux-update-status then answers `status`, or raises it."""
+        runner = self.runner('spi')
+        self.report = runner.report
+        runner.cli.side_effect = [status]
+        output = '{"error": "x"}\n' if status else '{"data": {"bootloader": {"state": "done"}}}'
+        process = Mock(stderr=iter(lines), returncode=5 if status else 0, communicate=Mock(return_value=(output, '')))
         with patch.object(bench, 'checkpoint'), patch('builtins.print') as shown, \
                 patch.object(bench.subprocess, 'Popen', return_value=process):
-            result = self.runner('spi').recovery_with_button(['cli'], cut_at=cut_at)
-        shown.assert_called_once_with('RELEASE BOOT0 NOW', flush=True)
-        process.kill.assert_called_once()
-        return result
+            try:
+                return runner.recovery_with_button(['cli'], cut_at=cut_at)
+            finally:
+                self.assertEqual(shown.call_args_list, [call('RELEASE BOOT0 NOW', flush=True)]
+                                 if any('receiving' in line for line in lines) else [])
+                process.kill.assert_called_once()
 
     def test_the_button_is_released_once_the_rom_answers(self):
         lines = ['aux erasing 0%\n', 'aux receiving 0%\n', 'aux receiving 21%\n', 'aux done 100%\n']
         self.assertEqual(self.button(lines), dict(state='done'))
         self.assertIsNone(self.button(lines, cut_at=20))
-        with self.assertRaisesRegex(bench.Pending, "didn't answer"):
-            self.button(['aux entering 0%\n'], code=5)
-        with self.assertRaisesRegex(bench.Pending, 'still held'):
-            self.button(lines, code=5)
+        self.assertNotIn('recovery_failure', self.report)
+
+    def test_a_failed_recovery_keeps_its_evidence(self):
+        entering, erasing, receiving = 'aux entering 0%\n', 'aux erasing 0%\n', 'aux receiving 0%\n'
+        no_answer, answered = "didn't answer.*no data wires", 'answered, then'
+        for lines, cut_at, code, detail, error, message in (
+                ([entering, 'no answer\n'], 20, 'rom', 1, bench.Pending, no_answer + '.*no answer'),
+                ([entering], None, 'none', 0, bench.Pending, no_answer),
+                ([entering], 20, 'rom', 2, RuntimeError, answered),
+                ([entering], 20, 'chip', 0x431, RuntimeError, answered),
+                ([entering, erasing], 20, 'rom', 1, RuntimeError, answered),
+                ([erasing, receiving], 20, 'flash', 256, RuntimeError, answered),
+                ([erasing, receiving], None, 'flash', 256, RuntimeError, answered),
+                ([erasing, receiving], None, 'start_failed', 0, bench.Pending, 'still held')):
+            status = dict(kind='recovery', state='error', error=code, error_detail=detail)
+            with self.subTest(lines=lines, cut_at=cut_at, error=code):
+                with self.assertRaisesRegex(RuntimeError, message) as raised:
+                    self.button(lines, cut_at=cut_at, status=status)
+                self.assertIs(type(raised.exception), error)
+                self.assertIn(code, str(raised.exception))
+                self.assertEqual(self.report['recovery_failure'],
+                                 dict(progress=[line.strip() for line in lines], output='{"error": "x"}',
+                                      status=status))
+
+    def test_the_evidence_stays_when_the_status_fails_too(self):
+        with self.assertRaisesRegex(RuntimeError, 'link lost'):
+            self.button(['aux entering 0%\n'], status=RuntimeError('link lost'))
+        self.assertEqual(self.report['recovery_failure'], dict(progress=['aux entering 0%'], output='{"error": "x"}'))
 
 
 class RecoveryTest(unittest.TestCase):

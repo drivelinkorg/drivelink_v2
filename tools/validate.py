@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Run DriveLink's validation checks: one list, used locally and by CI.
 
-    python tools/validate.py quick          # generator, native and aux native tests, this OS's host tests (+ agent on Linux)
-    python tools/validate.py full           # every check below (docs/development.md says when)
+    python tools/validate.py quick          # before a push: generated files, copies and docs; compiles nothing
+    python tools/validate.py affected       # optional: the checks CI selects for your changes
+    python tools/validate.py full           # optional: every check
     python tools/validate.py --only fw-s3
     python tools/validate.py --list
     python tools/validate.py --affected origin/main   # CI job and matrix filter for PRs

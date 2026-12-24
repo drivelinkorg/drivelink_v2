@@ -67,8 +67,8 @@ being exercised.
   use MSYS2 UCRT64 GCC 16.2; keep build dirs and runtime DLLs separate.
 - CI includes Linux/MinGW unit and integration tests and installed-package
   smoke checks and must pass before a merge;
-  [docs/development.md](../docs/development.md#checks-before-a-pr) lists the
-  local checks.
+  [docs/development.md](../docs/development.md#checks-before-a-pr) lists what
+  runs before a push and in CI.
 
 ## Distribution
 

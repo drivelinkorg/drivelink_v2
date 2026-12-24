@@ -36,7 +36,7 @@ The device checks in the order of this table and answers with the first reason i
 | Answer | What the firmware found | What ends it |
 | --- | --- | --- |
 | `FaultLatched` | A fault is latched | ACK_FAULT, once its cause is gone |
-| `DisarmRaced` | An emergency stop was running, or something disarmed during the check. While the device isn't armed the monitor repeats its stop every 10 ms, so this can also happen by chance. | Check why the device disarmed last, then send ARM again |
+| `DisarmRaced` | An emergency stop was running, or something disarmed after the ARM arrived. While the device isn't armed the monitor repeats its stop every 10 ms, so this can also happen by chance. | Check why the device disarmed last, then send ARM again |
 | `NotAtBoot` | The core isn't running yet, or is shutting down | Wait for the start to finish |
 | `SafeMode` | The device is in [safe mode](/drivelink_v2/handbook/safety/safe-mode/) | Repair the cause, then EXIT_SAFE_MODE |
 | `LayoutInvalid` | An entry of the saved layout failed the [check at boot](/drivelink_v2/handbook/configuration/validation/) | Correct the entry, SAVE, reboot |
@@ -87,9 +87,9 @@ The last disarm reason in the status message narrows it down. It is always the l
 
 ## It is armed although a DISARM was answered
 
-An ARM that was sent before the DISARM may still have been waiting in the queue. DISARM doesn't wait in that queue and doesn't remove anything from it, so the device can arm just after it answered the DISARM. Another program that sends ARM has the same effect.
+A new ARM arrived after the DISARM. DISARM cancels every ARM that the device received before it, but it doesn't block later ones. The new ARM can come from the same program, for example from a loop that arms again by itself, or from another one.
 
-Send DISARM again. In a program, wait for the answer to ARM before you rely on a DISARM. The [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) has the details.
+Send DISARM again, then find the program that sends ARM. Behind an agent only the [holder of the lease](/drivelink_v2/handbook/host/agent-and-leases/) can do so. The [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) has the details.
 
 ## It keeps moving although the program hangs
 

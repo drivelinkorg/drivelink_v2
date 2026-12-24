@@ -2,7 +2,7 @@
 name: Pin drive
 prefix: P
 branch_prefix: pin_drive
-base: pin_drive
+base: main
 roadmap: roadmap.md
 state: active
 ---
@@ -15,21 +15,15 @@ what this initiative adds.
 
 ## Base
 
-The phases work on the integration branch `pin_drive` (D-24), cut from
-`aux_controller-phase-11`
-([#355](https://github.com/drivelinkorg/drivelink_v2/pull/355), open) after
-`main` was merged into it:
+P1 to P4 merged into the integration branch `pin_drive` under one orchestrating
+session (D-24, D-25). Its base, `aux_controller-phase-11`
+([#355](https://github.com/drivelinkorg/drivelink_v2/pull/355)), is in `main`
+now, so `pin_drive` goes into `main` itself, through
+[#385](https://github.com/drivelinkorg/drivelink_v2/pull/385) (D-35).
 
-- A phase branches from `origin/pin_drive` and its PR targets `pin_drive`.
-- **P1 to P4 run under one orchestrating session** (D-25). It agrees each
-  phase's plan in the user's place, and merges the phase's PR into `pin_drive`
-  once every selected CI job has passed and the review's findings are fixed.
-  A phase session never merges, and asks the orchestrator what it would ask
-  the user.
-- Still the user's: a wire change that isn't approved below, any change to a
-  safety rule, driving pins, and every merge into `aux_controller-phase-11` or
-  `main`. The PR that takes `pin_drive` into `aux_controller-phase-11` is
-  opened after P4 and merged by the user.
+- P5 branches from `origin/main` once #385 has merged, and its PR targets `main`.
+- The user's to decide: a wire change that isn't approved below, any change to a
+  safety rule, driving pins, and every merge into `main`.
 
 ## Read
 
@@ -58,7 +52,7 @@ The phases work on the integration branch `pin_drive` (D-24), cut from
   keeps passing unchanged.
 - **No bench or HIL run before P5** (D-19). P2 and P3 name the bare-board
   checks they skipped in their PRs, and P5 runs them.
-- **No release** between the merges of #355 and P3 (D-11).
+- **No release** between the merges of #355 and #385, which brings P3 (D-11).
 
 ## Facts to check
 
@@ -77,9 +71,8 @@ The phases work on the integration branch `pin_drive` (D-24), cut from
 
 - `ci:full` on P2 and P3.
 - P1 and P3 record both F411 bootloader images' sizes.
-- **One full local run per phase** (D-26): `validate.py affected` runs in full once,
-  before the PR's first push for review. After the review's fixes, only the checks
-  closest to each fix run locally. CI runs the rest before the merge.
+- P1 to P4 each ran `validate.py affected` in full once (D-26). P5 follows the root
+  `CLAUDE.md` instead: single tests, `quick` before a push, and CI as the gate.
 
 ## Bench
 

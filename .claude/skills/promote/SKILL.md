@@ -42,9 +42,9 @@ Hard rules), except to resolve a merge conflict in it. The code and the
   row to `in progress` and run `python tools/phases.py sync <initiative>
   --write`. Set workflow.md's `base` to `main`, or its `state` to
   `finished` if no phase is left. PR into `main` with the `ci:full` label.
-- Local checks as in docs/agent-workflow.md, Checks, for the areas the
-  conflicts or the promote scope touched. Don't wait for CI; name in the
-  PR what is left to it.
+- Tests and CI as in docs/agent-workflow.md, Checks: single tests for the
+  areas the conflicts touched, `quick` before the push, then Auto-fix where
+  the app has it. Don't wait for CI.
 
 ## 3. Finish
 

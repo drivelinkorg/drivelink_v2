@@ -104,7 +104,9 @@ class RunCheckSlotTest(unittest.TestCase):
         self.assertEqual(slot.call_count, 1)
         self.assertEqual(held, ['build'])
         self.assertIn('slot_wait_seconds', timings[0])
+        self.assertNotIn('lock_wait_seconds', timings[0])
         self.assertNotIn('slot_wait_seconds', timings[1])
+        self.assertEqual(timings[1]['lock_wait_seconds'], 0)  # nothing else ran
 
 
 if __name__ == '__main__':

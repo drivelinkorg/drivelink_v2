@@ -1,8 +1,11 @@
 #include "doctest.h"
 #include "drivelink/allocation.hpp"
 #include "drivelink/planning_data.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_pwm_dir.hpp"
+#include "drivelink/protocol/gen/type_bus_spi.hpp"
+#include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 
 #include <algorithm>
@@ -93,6 +96,15 @@ uint32_t expectedDescriptorHash(const PlanningCatalogue &catalogue, const Device
     }
     return crc;
 }
+
+// The layouts of a plan that must succeed.
+AllocationLayouts planned(const PlanningCatalogue &catalogue, const DeviceConfig &patch, const AllocationOptions &options)
+{
+    const auto result = allocateConfig(catalogue, patch, options);
+    REQUIRE_MESSAGE(result, (result ? "" : result.error().front().path + ": " + result.error().front().message));
+    REQUIRE(result->layouts);
+    return *result->layouts;
+}
 } // namespace
 
 TEST_CASE("planning catalogue preserves typed defaults, sources and pin ownership")
@@ -145,22 +157,20 @@ TEST_CASE("selected allocation preserves partial peers and ignores independent a
     }});
     AllocationOptions opts{.board = &hw::kBoardEsp32s3Devkit, .baseline = &base, .patch = true};
     CHECK_FALSE(allocateConfig(*catalogue, patch, opts));
-    opts.target_instance = "selected";
-    const auto result = allocateConfig(*catalogue, patch, opts);
-    REQUIRE_MESSAGE(result, (result ? "" : result.error().front().path + ": " + result.error().front().message));
-    REQUIRE(result->layouts);
-    CHECK(valueOf(result->layouts->resolved, "selected", "pwm_pin") != 4);
-    CHECK(valueOf(result->layouts->resolved, "selected", "unit") != 0);
-    CHECK(valueOf(result->layouts->effective, "selected", "dir_pin") == 5);
-    CHECK(result->layouts->resolved.instances->size() == 1);
-    CHECK(valueOf(result->layouts->effective, "other", "pwm_pin") == 4);
+    opts.target_instances = {"selected"};
+    const auto result = planned(*catalogue, patch, opts);
+    CHECK(valueOf(result.resolved, "selected", "pwm_pin") != 4);
+    CHECK(valueOf(result.resolved, "selected", "unit") != 0);
+    CHECK(valueOf(result.effective, "selected", "dir_pin") == 5);
+    CHECK(result.resolved.instances->size() == 1);
+    CHECK(valueOf(result.effective, "other", "pwm_pin") == 4);
 
     patch.instances->at("selected").params["pwm_pin"] = integer(4);
     const auto conflict = allocateConfig(*catalogue, patch, opts);
     REQUIRE(conflict);
     CHECK(conflict->status == AllocationStatus::Infeasible);
 
-    opts.target_instance = "remote";
+    opts.target_instances = {"remote"};
     patch.instances->clear();
     patch.instances->emplace("remote", InstanceConfig{"actuator.aux_servo_pwm", "control", {
         {"pwm_pin", textValue("auto")}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
@@ -169,6 +179,46 @@ TEST_CASE("selected allocation preserves partial peers and ignores independent a
     const auto missing_bus_pins = allocateConfig(*catalogue, patch, opts);
     REQUIRE_FALSE(missing_bus_pins);
     CHECK(missing_bus_pins.error().front().path.find("instances.bus.params.") == 0);
+}
+
+TEST_CASE("selected allocation plans several instances together and can drop their assignments")
+{
+    const auto catalogue = parsePlanningCatalogue(shipped().dump());
+    REQUIRE(catalogue);
+    auto base = fullConfig();
+    base.instances->emplace("bus", InstanceConfig{"bus.spi", "control", {}});
+    base.instances->emplace("node", InstanceConfig{"link.aux", "control", {{"bus", textValue("bus")}, {"node_id", integer(0)}}});
+    base.instances->emplace("remote", InstanceConfig{"actuator.aux_servo_pwm", "control", {{"node", textValue("node")}}});
+    base.instances->emplace("wired", motor(integer(4), integer(5), integer(0)));
+    base.instances->emplace("moved", motor(integer(17), integer(18), integer(3)));
+    base.instances->emplace("unfinished", InstanceConfig{"feedback.quadrature", "control", {}});
+    DeviceConfig patch;
+    patch.version = 1;
+    patch.instances.emplace().emplace("bus", InstanceConfig{"bus.spi", "control", {
+        {"sclk", textValue("auto")}, {"mosi", textValue("auto")}, {"miso", textValue("auto")},
+        {"cs0", textValue("auto")}, {"unit", textValue("auto")},
+    }});
+    patch.instances->emplace("remote", InstanceConfig{"actuator.aux_servo_pwm", "control", {
+        {"pwm_pin", textValue("auto")}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
+    }});
+    patch.instances->emplace("moved", motor(textValue("auto"), textValue("auto"), textValue("auto")));
+    AllocationOptions opts{.board = &hw::kBoardEsp32s3Devkit, .baseline = &base, .patch = true,
+                           .target_instances = {"bus", "remote", "moved"}};
+    opts.aux_boards.emplace("node", PlanningAuxBoard{&hw::kBoardEsp32s3AuxDevkitSpi, false});
+    const auto kept = planned(*catalogue, patch, opts);
+    CHECK(valueOf(kept.resolved, "moved", "pwm_pin") == 17);
+    CHECK(valueOf(kept.resolved, "remote", "pwm_pin") != hw::kNoPin);
+    CHECK(kept.resolved.instances->size() == 3);
+
+    opts.reassign = true;
+    const auto fresh = planned(*catalogue, patch, opts);
+    CHECK(valueOf(fresh.resolved, "moved", "unit") != 3);
+    CHECK(valueOf(fresh.effective, "wired", "pwm_pin") == 4);
+    CHECK_FALSE(fresh.effective.instances->at("unfinished").params.contains("pin_a"));
+
+    // The targets and the patch name the same instances.
+    opts.target_instances.erase("moved");
+    CHECK_FALSE(allocateConfig(*catalogue, patch, opts));
 }
 
 TEST_CASE("selected allocation reserves the missing half of a partial peer's claim")
@@ -192,13 +242,11 @@ TEST_CASE("selected allocation reserves the missing half of a partial peer's cla
         base.instances->emplace("other", InstanceConfig{"actuator.pwm_dir", "control", {{"unit", integer(fixed)}}});
         base.instances->emplace("selected", InstanceConfig{"actuator.pwm_dir", "control", {}});
         const AllocationOptions opts{.board = &hw::kBoardEsp32s3Devkit, .baseline = &base, .patch = true,
-                                     .target_instance = "selected"};
-        const auto result = allocateConfig(*catalogue, autoMotor(), opts);
-        REQUIRE_MESSAGE(result, (result ? "" : result.error().front().path + ": " + result.error().front().message));
-        REQUIRE(result->layouts);
-        CHECK(valueOf(result->layouts->resolved, "selected", "unit") != fixed);
-        CHECK_FALSE(result->layouts->effective.instances->at("other").params.contains("pwm_pin"));
-        CHECK(result->layouts->resolved.instances->size() == 1);
+                                     .target_instances = {"selected"}};
+        const auto result = planned(*catalogue, autoMotor(), opts);
+        CHECK(valueOf(result.resolved, "selected", "unit") != fixed);
+        CHECK_FALSE(result.effective.instances->at("other").params.contains("pwm_pin"));
+        CHECK(result.resolved.instances->size() == 1);
     }
 
     // A pin chosen before its unit leaves an unrelated encoder free to plan.
@@ -215,27 +263,23 @@ TEST_CASE("selected allocation reserves the missing half of a partial peer's cla
     AllocationOptions opts{.board = &hw::kBoardEsp32s3Devkit, .baseline = &base, .patch = true};
     const auto full = allocateConfig(*catalogue, patch, opts);
     REQUIRE_FALSE(full);
-    opts.target_instance = "encoder";
-    const auto result = allocateConfig(*catalogue, patch, opts);
-    REQUIRE_MESSAGE(result, (result ? "" : result.error().front().path + ": " + result.error().front().message));
-    REQUIRE(result->layouts);
+    opts.target_instances = {"encoder"};
+    const auto result = planned(*catalogue, patch, opts);
     for (const auto *pin : {"pin_a", "pin_b"})
     {
-        CHECK(valueOf(result->layouts->resolved, "encoder", pin) != 4);
-        CHECK(valueOf(result->layouts->resolved, "encoder", pin) != 5);
+        CHECK(valueOf(result.resolved, "encoder", pin) != 4);
+        CHECK(valueOf(result.resolved, "encoder", pin) != 5);
     }
-    CHECK_FALSE(result->layouts->effective.instances->at("other").params.contains("unit"));
+    CHECK_FALSE(result.effective.instances->at("other").params.contains("unit"));
 
     // Fixed alternate functions: a timer chosen first stays reserved on the H723.
     auto h723 = fullConfig();
     h723.instances->emplace("other", InstanceConfig{"feedback.quadrature", "control", {{"unit", integer(2)}}});
     h723.instances->emplace("encoder", InstanceConfig{"feedback.quadrature", "control", {}});
     const AllocationOptions weact{.board = &hw::kBoardWeactMiniStm32h723, .baseline = &h723, .patch = true,
-                                  .target_instance = "encoder"};
-    const auto timer = allocateConfig(*catalogue, patch, weact);
-    REQUIRE_MESSAGE(timer, (timer ? "" : timer.error().front().path + ": " + timer.error().front().message));
-    REQUIRE(timer->layouts);
-    CHECK(valueOf(timer->layouts->resolved, "encoder", "unit") != 2);
+                                  .target_instances = {"encoder"}};
+    const auto timer = planned(*catalogue, patch, weact);
+    CHECK(valueOf(timer.resolved, "encoder", "unit") != 2);
 }
 
 TEST_CASE("planning catalogue rejects malformed or inconsistent data with a path")
@@ -779,6 +823,40 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
             }
         }
     };
+
+    SUBCASE("a known aux board mismatch holds only while its diagnostic is active")
+    {
+        DeviceSnapshot device;
+        for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::bus_spi::kTypeId, defs::link_aux::kTypeId})
+        {
+            device.types.emplace(id, catalogue->types.at(id).config);
+        }
+        const auto add = [&](uint8_t type, std::string label) -> ModelInstance & {
+            ModelInstance entry{{type, 0, 0, 0, std::move(label)}, {}};
+            loadDefaults(device.types.at(type), entry.params);
+            return device.configured.emplace(InstanceKey{type, 0}, std::move(entry)).first->second;
+        };
+        loadDefaults(device.types.at(defs::kSystemTypeId), device.system_params);
+        add(defs::kLoopTypeId, "control");
+        add(defs::bus_spi::kTypeId, "bus");
+        add(defs::link_aux::kTypeId, "node").params[defs::link_aux::kBus] = defs::wiringRef(defs::bus_spi::kTypeId, 0);
+        const auto effective = exportConfig(device, {.all_params = true});
+        REQUIRE(effective);
+        CHECK(knownPlanningAuxMismatches(device, *effective).empty());
+
+        constexpr auto code = defs::diag::codes::link_aux::kBoardMismatch;
+        auto &diag = device.diagnostics.emplace_back(DiagEntry{static_cast<uint8_t>(code.source), 0, code.code, 0, 1});
+        const auto mismatched = [&](uint8_t state) {
+            diag.state = state;
+            const auto issues = knownPlanningAuxMismatches(device, *effective);
+            return issues.size() == 1 && issues.front().path == "planning.aux_boards.node";
+        };
+        constexpr uint8_t raised = DiagEntry::kOccurred | DiagEntry::kActive;
+        CHECK(mismatched(raised));
+        CHECK_FALSE(mismatched(DiagEntry::kOccurred)); // Cleared by a matching HELLO.
+        CHECK(mismatched(raised));                     // Active again.
+        CHECK(mismatched(DiagEntry::kActive));         // diag.CLEAR drops occurred, not the condition.
+    }
 
     SUBCASE("online UART pending preferences and four-pin link reservation on auto pins")
     {

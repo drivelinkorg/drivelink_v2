@@ -39,6 +39,8 @@ Include `drivelink/config_yaml.hpp`.
 
 - It describes the canonical flat form and the type of each parameter.
   Regenerate it when the descriptor hash changes.
+- An optional `device.id` is 1 to 16 bytes encoded as pairs of lowercase hex
+  digits. ESP32-S3 exports use 12 digits and STM32H723 exports use 24.
 - Run config validation for exact integer input syntax, UTF-8 byte limits, pin
   conflicts and wiring across entries.
 

@@ -32,6 +32,7 @@ static_assert(regs::kIcrOvrcf == I2C_ICR_OVRCF);
 static_assert(regs::kIcrAll == (I2C_ICR_ADDRCF | I2C_ICR_NACKCF | I2C_ICR_STOPCF | I2C_ICR_BERRCF | I2C_ICR_ARLOCF |
                                 I2C_ICR_OVRCF | I2C_ICR_PECCF | I2C_ICR_TIMOUTCF | I2C_ICR_ALERTCF));
 static_assert(regs::kMaxChunk == (I2C_CR2_NBYTES >> I2C_CR2_NBYTES_Pos));
+static_assert(regs::kIsrBusy == I2C_ISR_BUSY);
 static_assert(RCC_APB1LRSTR_I2C1RST_Pos == RCC_APB1LENR_I2C1EN_Pos &&
               RCC_APB1LRSTR_I2C2RST_Pos == RCC_APB1LENR_I2C2EN_Pos &&
               RCC_APB1LRSTR_I2C3RST_Pos == RCC_APB1LENR_I2C3EN_Pos &&

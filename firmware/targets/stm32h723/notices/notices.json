@@ -89,6 +89,16 @@
                         "../../../../host/gui/notices/licenses/GCC-exception-3.1.txt"],
       "note": "Compiler runtime of the Arm GNU Toolchain, linked into the firmware. The GCC Runtime Library Exception permits distribution with software under other licenses.",
       "dll_patterns": []
+    },
+    {
+      "name": "x-io Fusion",
+      "version": "v1.3.4",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2021 x-io Technologies",
+      "url": "https://github.com/xioTechnologies/Fusion/tree/1c688c3e924e22b3173c4475b334a9f2cf48f551",
+      "license_files": ["../../../../host/gui/notices/licenses/MIT.txt"],
+      "note": "IMU orientation filter (the AHRS part), linked into this firmware by the imu_fusion component.",
+      "dll_patterns": []
     }
   ]
 }

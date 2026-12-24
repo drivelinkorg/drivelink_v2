@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from .endpoints import as_endpoint
+from .endpoints import LINK_BAUD_RATES, as_endpoint, is_serial
 from .inventory import PortUnavailable
 
 DEFAULT_TIMEOUT = 30
@@ -56,13 +56,15 @@ def retryable_rejection(command, result):
 
 
 class Device:
-    def __init__(self, cli_path, endpoint, *, transcript=None, env=None):
+    def __init__(self, cli_path, endpoint, *, transcript=None, env=None, baud=None):
         self.cli_path, self.endpoint = cli_path, endpoint
+        self.baud = baud  # None: the CLI finds the rate (--baud auto)
         self.transcript = transcript
         self.env = env
 
     def argv(self, *command, json_mode=True):
         return [str(self.cli_path), '--endpoint', self.endpoint,
+                *(['--baud', str(self.baud)] if self.baud else []),
                 *(['--json'] if json_mode else []), *map(str, command)]
 
     def _run(self, command, timeout):
@@ -131,10 +133,20 @@ class Device:
         envelope = self._envelope(command, result, result.stdout, (code,))
         return envelope.get('data', envelope)
 
-    def frames(self, command, count):
-        """Return the data from each successful NDJSON frame."""
+    def link_baud(self):
+        """The device's serial rate, for `frames`; None when the endpoint has none."""
+        return LINK_BAUD_RATES[self('get', '0:0:48')['typed_values'][0]] if is_serial(self.endpoint) else None
+
+    def frames(self, command, count, *, baud=None):
+        """Return the data from each successful NDJSON frame.
+
+        At a fixed `baud` (see `link_baud`) the CLI listens as soon as the port is
+        open. Without one it first finds the rate with a GET_INFO: if the device
+        does not answer within 200 ms it tries every other rate, and misses about
+        2 s of frames.
+        """
         return [frame.get('data', frame) for frame in
-                run_json(self.cli_path, self.endpoint, command, count, timeout=DEFAULT_TIMEOUT + count)]
+                run_json(self.cli_path, self.endpoint, command, count, timeout=DEFAULT_TIMEOUT + count, baud=baud)]
 
     def outcome(self, *command, timeout=None):
         """Run a command that may be refused; return (exit code, envelope) for exit 0 or 5.
@@ -194,9 +206,9 @@ class CdcDevice(Device):
         return super()._run(command, timeout)
 
 
-def run_json(cli_path, endpoint, *command, timeout):
+def run_json(cli_path, endpoint, *command, timeout, baud=None):
     """Run an NDJSON command and return its successful envelopes."""
-    device = Device(cli_path, endpoint)
+    device = Device(cli_path, endpoint, baud=baud)
     result = device._run(command, timeout)
     lines = [line for line in result.stdout.split('\n') if line.strip()]
     if not lines:

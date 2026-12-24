@@ -24,4 +24,4 @@ Use this skill when a change affects how DriveLink finds, configures, or runs a 
 
 - Add focused coverage under `tools/tests/` for the changed behavior. When CI embeds the call, run the relevant action step or exercise its executable body in a regression test with isolated config and outputs. A local validator pass covers only the paths it executes.
 - Verify the normal entry point from a fresh worktree using shared config and a fresh shell. Run the relevant doctor goal and exercise the launcher or repo command without hand-editing PATH or adding tool-location flags. For bench lookups, use offline tests or an authorized dry-run.
-- Check `python tools/validate.py --affected origin/main` when inputs or job wiring change. Follow the repo's local check rules with the closest `--only` and `affected` before pushing. Record locally verified platforms and entry points in the PR, along with the checks assigned to CI.
+- Check `python tools/validate.py --affected origin/main` when inputs or job wiring change. Follow the repo's check rules: the closest test while coding, `quick` before pushing, CI for the rest. Record locally verified platforms and entry points in the PR.

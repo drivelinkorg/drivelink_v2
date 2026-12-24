@@ -10,6 +10,8 @@ Use these tables to look up a type shown in **Layout**. A type describes what an
 
 For `locked_while_armed` settings, disarm before editing. For `reboot_required` settings, [save and reboot](/drivelink_v2/concepts/saving/) before using the new value. Standalone actuators such as `actuator.servo_pwm` take commands directly via their inputs and actions rather than wiring into `controller.cascade_pid`; see [Add and calibrate an RC servo](/drivelink_v2/pc/servo/) for a walkthrough.
 
+The Engineering Handbook has one searchable [table of every setting](/drivelink_v2/handbook/configuration/settings/) and explains [modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/).
+
 ## Which board offers which type
 
 The tables list every type DriveLink defines. A board offers only some of them, and **Layout** shows only the types the connected board offers. `drivelink-cli types` lists them too.
@@ -18,16 +20,16 @@ The tables list every type DriveLink defines. A board offers only some of them, 
 | --- | --- | --- | --- |
 | `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Yes | Yes | Yes |
 | `controller.cascade_pid` | Yes | Yes | Yes |
-| `actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055` | Yes | Yes | No |
+| `actuator.pwm_dir`, `feedback.quadrature`, `bus.spi` | Yes | Yes | No |
 | `actuator.servo_pwm` | Yes | Yes | Yes |
-| `bus.spi`, `bus.i2c` | Yes | Yes | No |
+| `bus.i2c`, `imu.i2c` | Yes | Yes | Yes, with simulated sensors |
 | `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | Yes | Yes | Yes |
 | `bus.sim` | No | No | Yes |
 
-The virtual device offers the same types whatever board its `--board` option names. The two ESP32-S3 aux board variants (aux on SPI, aux on I²C) run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
+The virtual device offers the same types whatever board its `--board` option names. The aux boards run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
 
 <Incomplete>
-**Works today:** both the ESP32-S3 DevKitC-1 and the WeAct MiniSTM32H723 offer all hardware, bus, `link.aux` and aux module types, and drive an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/) and [STM32H723](/drivelink_v2/reference/h723/).
+**Works today:** both the ESP32-S3 DevKitC-1 and the WeAct MiniSTM32H723 offer all hardware, bus, `link.aux` and aux module types, and drive an ESP32-S3 or WeAct Black Pill aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/) and [STM32H723](/drivelink_v2/reference/h723/).
 
 **Not yet:** downloadable firmware for aux controllers and the WeAct MiniSTM32H723 (both build from source today), and powered-motor sign-off on aux controller outputs.
 </Incomplete>

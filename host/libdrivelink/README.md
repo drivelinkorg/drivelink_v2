@@ -86,6 +86,8 @@ auto types = client.types();
 | Submitted mutation times out, disconnects or receives a malformed reply | Inspect `outcome_unknown` and reconcile with device state before deciding whether another action is needed. A local preflight failure occurred before submission |
 | OTA WRITE needs retransmission | Repeat only identical bytes at the same offset. Reconcile uncertain BEGIN, FINISH and CONFIRM through STATUS. Issue REBOOT once |
 | Ordinary core request IDs are exhausted | Reconnect. By default a timed-out ID stays retired for the connection. Long-lived agent links can opt into reuse after `retire_quarantine`. Emergency DISARM can use a retired ID when no free ID remains |
+| DISARM fails with `outcome_unknown` after its reply arrived | Every ID had been lost on an earlier DISARM, so the reply may be an old one's. The new DISARM was sent: check the arm state, then reconnect |
+| An agent command times out | `outcome_unknown` is false when it was still queued: it is dropped and the agent never sees it |
 
 **Asynchronous work**
 
@@ -97,7 +99,10 @@ auto types = client.types();
   or close. Overload can reject admission before a handle is returned.
 - Destroying a handle leaves the operation running. Explicit cancellation stops
   waiting and cannot undo a submitted mutation.
-- Use `disarmAsync()` for emergency disarm.
+- Use `disarmAsync()` for emergency disarm. When a DISARM overtakes ARM requests
+  waiting in the same session's transport queue, those requests complete with
+  `ErrorKind::Cancelled` and `outcome_unknown == false`. A write that already
+  started follows normal device reply handling.
 - Session close is idempotent and can finish without pumping the application
   dispatcher.
 
@@ -170,8 +175,10 @@ handling and reboot orchestration.
 **Verification**
 
 - `verifyConfig` also accepts a freshly loaded snapshot after reboot. Pass the
-  earlier diagnostics to report newly active entries and enable the
-  running-state check when verifying a reboot.
+  earlier diagnostics to report new entries and enable the running-state
+  check when verifying a reboot. New entries are codes that became active, and
+  record or counter codes that occurred for the first time. A latched code
+  that already cleared is not reported.
 - `Client::waitForFreshStatusAtDeviceRate()` uses the live status rate to bound
   the wait for a fresh frame with room for scheduling delays.
 
@@ -218,8 +225,10 @@ See the [time contract](../../docs/protocol/time.md).
 - Check validity, uncertainty and boot generation before using mapped
   host-monotonic times.
 - Buffered data retains its receive-time generation. Irregular captures cannot
-  reconstruct valid per-row timestamps.
-- Agent sessions compose the agent clock fit with the device model.
+  reconstruct valid per-row timestamps. `captureData()` refuses a STATUS larger
+  than GET_INFO's `capture_capacity` or with a trigger outside its samples.
+- Agent sessions compose the agent clock fit with the device model. A fit marked
+  valid with unusable numbers is refused; the previous one then ages out.
 - Disable periodic time when taking explicit measurements.
 
 ## Firmware updates
@@ -233,8 +242,10 @@ See the [recovery contract](../../docs/protocol/ota.md).
   then recheck.
 - Hold back automatic confirmation if `layout_invalid` became set after the
   reboot.
-- After cancellation or uncertain cleanup, inspect STATUS before deciding
-  whether to abort.
+- A failed or cancelled `otaUpload` reads STATUS and aborts only its own upload
+  (same size and SHA-256). Another client's is left alone, and so is everything
+  when STATUS can't be read: inspect it before deciding whether to abort, since
+  a staged upload blocks ARM.
 
 ## Aux updates
 
@@ -326,11 +337,15 @@ plans hardware assignments without device I/O.
   assignment. Required pins and units need explicit values or `auto`. An
   optional pin may retain its unset value. An automatic LEDC timer resolves to
   `null` on a board with no such frequency unit.
+- **Previous assignments.** An `auto` field keeps its baseline value when it
+  can. Set `reassign = true` to place `auto` fields without that preference;
+  fixed values still stay.
 
-**One instance.** Set `target_instance` for a patch to one existing instance.
+**Selected instances.** Set `target_instances` for a patch to exactly those
+existing instances. They are planned together.
 
-- This mode keeps fixed claims in the relevant resource domain and checks the
-  selected instance's bus dependencies.
+- This mode keeps fixed claims in the relevant resource domains and checks the
+  selected instances' bus dependencies.
 - Unset required pins on independent instances can remain unset. When such an
   instance has a fixed pin without its unit, or a fixed unit or LEDC timer
   without its pins, the solver reserves a fitting placeholder for the missing
@@ -340,10 +355,13 @@ plans hardware assignments without device I/O.
 
 **Staging.** `knownPlanningAuxMismatches` identifies reported incompatibilities
 for nodes whose bus and address still match the running connection.
-`stageAllocation` rechecks a reviewed snapshot and sends a single pending
-parameter batch for one instance. The caller holds the configuration lease,
-reports uncertain writes and reads back the pending layout. Save and reboot are
-separate actions.
+`stageAllocation` rechecks a reviewed snapshot and sends pending parameter
+batches in order, each at most `kMaxAllocationBatch` entries. The device checks
+the layout after a whole batch, so instances in one batch can swap pins. Each
+batch must leave a valid layout by itself: a failure keeps the earlier ones
+staged, and the result says how many and why it stopped. It throws when the
+first batch fails. The caller holds the configuration lease, reports uncertain
+writes and reads back the pending layout. Save and reboot are separate actions.
 
 **Results.** On success, `layouts.resolved` keeps the input shape with its
 assignments filled in, and `layouts.effective` includes inherited entries for
@@ -367,6 +385,9 @@ form. Only complete validated layouts accompany results.
   Automatic domains receive fair-share slices ordered from simpler domains (such
   as GPIO-matrix aux nodes) to harder ones, rolling unused budget forward into
   remaining domains.
+- **Fixed alternate functions** (STM32). Up to a quarter of a domain's budget
+  first places the instances one by one in several repeatable orders. The joint
+  search then only accepts a layout that beats the best of those.
 
 ## Tests
 

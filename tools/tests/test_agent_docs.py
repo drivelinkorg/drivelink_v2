@@ -436,11 +436,5 @@ class CompareTest(AgentDocsTest):
             self.compare('missing')
 
 
-class RepoTest(unittest.TestCase):
-    def test_the_repository_passes(self):
-        """The real tree: the check CI runs (tools/agent_docs.py check)."""
-        self.assertEqual([str(p) for p in agent_docs.check()], [])
-
-
 if __name__ == '__main__':
     unittest.main()

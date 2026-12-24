@@ -4,12 +4,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import rehypeEmptyHeaders from '../src/markdown/empty-headers.mjs';
 import { sectionOf, sidebarOf, sourceUrl } from '../src/scripts/handbook.ts';
 import { inlineMarkdown, resolvePath } from '../src/scripts/inline-markdown.ts';
 import { settingRows } from '../src/scripts/settings-rows.ts';
 import { rowMatches } from '../src/scripts/table-filter-core.ts';
 
 const generated = JSON.parse(readFileSync(new URL('../src/data/generated.json', import.meta.url), 'utf-8'));
+
+test('an empty table header becomes an ordinary cell', () => {
+  const cell = (...children) => ({ type: 'element', tagName: 'th', children });
+  const text = (value) => ({ type: 'text', value });
+  const row = { type: 'element', tagName: 'tr', children: [cell(), cell(text(' ')), cell(text('Pin')), cell({ type: 'element', tagName: 'code', children: [text('x')] })] };
+  rehypeEmptyHeaders()({ type: 'root', children: [row] });
+  assert.deepEqual(row.children.map((node) => node.tagName), ['td', 'td', 'th', 'th']);
+});
 
 test('a page belongs to the section its path names', () => {
   for (const base of ['/drivelink_v2', '/drivelink_v2/']) {

@@ -35,4 +35,4 @@ and importance ratings (1–10) of the agent workflow.
 | E7g | Handbook: host software (guide) | E5, E6d | 5 | 6 | merged | [#369](https://github.com/drivelinkorg/drivelink_v2/pull/369) |
 | E7h | Handbook: testing and delivery (guide) | E5, E6e | 5 | 6 | merged | [#370](https://github.com/drivelinkorg/drivelink_v2/pull/370) |
 | E8 | Handbook: decisions (guide) | E2, E5 | 5 | 7 | merged | [#371](https://github.com/drivelinkorg/drivelink_v2/pull/371) |
-| E9 | Completion audit (guide) | E1, E2, E3, E4, E5, E6a, E6b, E6c, E6d, E6e, E7a, E7b, E7c, E7d, E7e, E7f, E7g, E7h, E8 | 3 | 6 | planned | |
+| E9 | Completion audit (guide) | E1, E2, E3, E4, E5, E6a, E6b, E6c, E6d, E6e, E7a, E7b, E7c, E7d, E7e, E7f, E7g, E7h, E8 | 5 | 7 | in progress | |

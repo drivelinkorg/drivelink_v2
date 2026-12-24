@@ -58,13 +58,13 @@ class LinuxGoalsTest(OnLinux):
                 mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
             return [line.name for line in doctor.goal_lines(goal, {})]
 
-    def test_quick_checks_packages_compilers_and_the_linux_host_packages(self):
-        names = self.names('quick')
-        self.assertIn('Python packages', names)
-        self.assertIn('CMake and Ninja', names)
-        self.assertIn('Native compilers (GCC)', names)
-        self.assertIn('Linux host packages (tools/setup_linux.sh)', names)
-        self.assertFalse([name for name in names if 'ESP-IDF' in name])
+    def test_quick_needs_no_compiler(self):
+        with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')):
+            self.assertEqual(self.names('quick')[:2], ['Python packages', 'jscpd'])
+            for name in ('CMake and Ninja', 'Native compilers (GCC)', 'Linux host packages (tools/setup_linux.sh)'):
+                self.assertNotIn(name, self.names('quick'))
+                with mock.patch.object(workspace, 'resolve', side_effect=resolver()):
+                    self.assertIn(name, self.names('setup'))
 
     def test_fw_checks_all_embedded_profiles(self):
         with mock.patch.object(workspace, 'resolve', side_effect=resolver()):

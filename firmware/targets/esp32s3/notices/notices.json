@@ -85,6 +85,16 @@
       "license_files": ["../../../../host/gui/notices/licenses/BSD-3-Clause.txt"],
       "note": "The STM32 pin and alternate-function tables of the hwcaps library, linked into this firmware, are generated from its XML files (vendor/stm32_open_pin_data).",
       "dll_patterns": []
+    },
+    {
+      "name": "x-io Fusion",
+      "version": "v1.3.4",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2021 x-io Technologies",
+      "url": "https://github.com/xioTechnologies/Fusion/tree/1c688c3e924e22b3173c4475b334a9f2cf48f551",
+      "license_files": ["../../../../host/gui/notices/licenses/MIT.txt"],
+      "note": "IMU orientation filter (the AHRS part), linked into this firmware by the imu_fusion component.",
+      "dll_patterns": []
     }
   ]
 }

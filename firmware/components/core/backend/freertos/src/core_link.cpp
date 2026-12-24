@@ -20,6 +20,10 @@ using drivelink::link::Link;
 using LinkResult = drivelink::link::Result;
 using RxFrame = drivelink::link::RxFrame;
 using CommandFrame = drivelink::link::FrameBuffer<platform::kMaxPayload>;
+struct QueuedCommand {
+    CommandFrame frame;
+    uint32_t disarm_generation;
+};
 
 drivelink::protocol::DeviceId wireDeviceId(const core_os::DeviceIdentity& identity)
 {
@@ -33,8 +37,9 @@ drivelink::protocol::DeviceId wireDeviceId(const core_os::DeviceIdentity& identi
 static_assert(platform::kMaxPayload>=defs::kDescriptorMinPayload,"receive limit cannot hold a complete descriptor");
 struct CoreLink::Impl {
     Core &core; Link &uart; CommandService service;
-    std::array<uint8_t, platform::kCommandQueueDepth * CommandFrame::storage_bytes> queue_bytes{};
-    rtos_util::Queue queue{queue_bytes, CommandFrame::storage_bytes};
+    std::array<uint8_t, platform::kCommandQueueDepth * sizeof(QueuedCommand)> queue_bytes{};
+    rtos_util::Queue queue{queue_bytes, sizeof(QueuedCommand)};
+    QueuedCommand incoming{}; // RX callback scratch, off the RX task's stack
     drivelink::link::CallbackRegistration registration;
     drivelink::link::CallbackRegistration disarm_registration;
     drivelink::link::CallbackRegistration time_registration;
@@ -42,7 +47,7 @@ struct CoreLink::Impl {
     std::array<uint8_t, kGroupStreamBytes> group_stream{};
     std::array<uint8_t, kCaptureDoneEventBytes> event{};
     core_os::PeriodicTask task;
-    CommandFrame frame{};
+    QueuedCommand command{};
     std::array<uint8_t,platform::kMaxPayload> reply{};
     std::array<uint8_t,19 + 5*kMaxLoops> status{};
     uint16_t counter=0;
@@ -59,9 +64,11 @@ struct CoreLink::Impl {
     void run() {
         // A command from a closed connection executes nothing and has no reply
         // (multi_controller/D-114): handle() returns 0 for it.
-        const auto n=queue.receive(&frame)
+        const auto &frame = command.frame;
+        const auto n=queue.receive(&command)
             ? service.handle({frame.payload.data(), frame.header.len},reply,
-                             ConnectionGuard{&Impl::connectionOpen, &uart, frame.header.connection})
+                             ConnectionGuard{&Impl::connectionOpen, &uart, frame.header.connection},
+                             command.disarm_generation)
             : std::optional<size_t>{};
         if (n && *n==0) {
             DIAG_COUNT(diag::codes::core::kResponseDropped);
@@ -176,7 +183,11 @@ CoreLink::CoreLink(Core &core, Link &uart)
             if(impl->uart.sendResponse(f,msg::kCoreResponse,reply.data(),n)!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
             return;
         }
-        if (impl->queue.send(f.storage)) { return; }
+        auto &incoming = impl->incoming;
+        incoming.disarm_generation = impl->core.disarmGeneration();
+        incoming.frame.header = {f.len, f.msg_type, 0, f.connection};
+        std::copy_n(f.payload, f.len, incoming.frame.payload.data());
+        if (impl->queue.send(&incoming)) { return; }
         DIAG_COUNT(diag::codes::core::kCommandDropped);
         drivelink::protocol::core_wire::Header h;
         drivelink::protocol::wire::Reader r(f.payload,f.len);

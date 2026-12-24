@@ -35,10 +35,10 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] \
 
 ## Built-in modules and simulation scope
 
-`drivelink-vdev` speaks **core v14**, **time v1**, **status (`0x80`)**, and **diag v4** with the same 254-slot diagnostic table, serial link trial state machine, and real-time loop checks as firmware:
+`drivelink-vdev` speaks **core v15**, **time v1**, **status (`0x80`)**, and **diag v4** with the same 254-slot diagnostic table, serial link trial state machine, and real-time loop checks as firmware:
 
-- **Registered types:** `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock`, the real `controller.cascade_pid` (`0x20`), the real `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend, the simulated aux bus `bus.sim` (`0x42`), `link.aux` (`0x48`), and the aux types `actuator.aux_pwm_dir` (`0x24`), `feedback.aux_quadrature` (`0x25`), `actuator.aux_servo_pwm` (`0x26`) and `controller.aux_cascade_pid` (`0x27`), alongside built-in `system` (`0x00`) and `loop` (`0x05`). Hardware-only types (`actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055`, `bus.spi`, `bus.i2c`) are not registered. The list is the same whatever `--board` you choose, so vdev can offer types that the real board does not.
-- **Simulated plant & link:** `feedback.mock` reads `actuator.mock` with configurable deadband, saturation, one-tick delay, and optional seeded encoder noise; `imu.mock` runs the real BNO055 calibration/mode codec without I²C hardware. Over `--pty`, vdev drops bytes whenever the client’s termios baud rate differs from `link.baud` or when the configured TX/RX pins do not match the simulated wires (the board's UART link pins initially, `43`/`44` on the ESP32-S3; movable with the `wires` scenario action). A USB link (`link.transport` `usb_cdc` on `--board weact_mini_stm32h723`) has no rate or wires to match.
+- **Registered types:** `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock`, the real `controller.cascade_pid` (`0x20`), the real `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend, the real `bus.i2c` and `imu.i2c` (`0x30`) over simulated sensors, the simulated aux bus `bus.sim` (`0x42`), `link.aux` (`0x48`), and the aux types `actuator.aux_pwm_dir` (`0x24`), `feedback.aux_quadrature` (`0x25`), `actuator.aux_servo_pwm` (`0x26`) and `controller.aux_cascade_pid` (`0x27`), alongside built-in `system` (`0x00`) and `loop` (`0x05`). Hardware-only types (`actuator.pwm_dir`, `feedback.quadrature`, `bus.spi`) are not registered. The list is the same whatever `--board` you choose, so vdev can offer types that the real board does not.
+- **Simulated plant & link:** `feedback.mock` reads `actuator.mock` with configurable deadband, saturation, one-tick delay, and optional seeded encoder noise; `imu.mock` runs the real BNO055 calibration/mode codec without a bus. Over `--pty`, vdev drops bytes whenever the client’s termios baud rate differs from `link.baud` or when the configured TX/RX pins do not match the simulated wires (the board's UART link pins initially, `43`/`44` on the ESP32-S3; movable with the `wires` scenario action). A USB link (`link.transport` `usb_cdc` on `--board weact_mini_stm32h723`) has no rate or wires to match.
 - **Persistent state (`--state DIR`):**
   - `kv/<namespace>.<key>.blob`: atomic A/B layout, system, and link-trial commits
   - `boot.state`: checksummed crash counter (3 consecutive crashes within 30 s trigger real safe mode; `SIGINT`/`SIGTERM`, `REBOOT`, and `EXIT_SAFE_MODE` are clean resets)
@@ -55,6 +55,17 @@ An aux controller is a second board that drives motors for the main board over a
 - A simple plant moves the encoders 1000 times a second. On each aux, the first encoder channel follows the first motor channel, the second follows the second, and so on. Each acts as a motor of 2880 counts/s at full duty with a 0.1 s time constant. Servo pulses have no plant.
 
 `bus.sim` exists only in vdev and native test builds. On a real board, adding one fails with `NoFactory`.
+
+## Simulated I²C sensors
+
+Every `bus.i2c` unit in vdev (0 to 7) has four sensors on it, so you can add an `imu.i2c` and read it without hardware:
+
+| Address | Sensor |
+| --- | --- |
+| `0x28`, `0x29` | BNO055 |
+| `0x68`, `0x69` | MPU6050 |
+
+Any other address does not answer. All the sensors turn at a constant 0.1 rad/s about their vertical axis, and `imu-motion` changes that rate. The BNO055’s calibration levels read `0` until you apply a calibration, then `3`.
 
 ## Using `drivelink-vdev` without hardware
 
@@ -113,10 +124,18 @@ Restart `drivelink-agent`, then connect `drivelink-gui` (via **Connect → Agent
 | `drop-disarm N` | Ignore the next `N` fast `DISARM` requests including their replies (max `32`). |
 | `drop-arm-reply N` | Suppress the `N`th following `ARM` reply after applying `ARM` (max `32`). |
 | `drop-reboot N` | Ignore the next `N` `SYSTEM REBOOT` requests without applying or replying (max `32`). |
+| `drop-aux-update N` | Ignore the next `N` aux update requests without applying or replying (max `1000`). |
 | `drop-action-reply N` | Suppress the `N`th following `ACTION RUN` reply after executing the action (max `32`). |
 | `drop-confirm N` | Ignore the next `N` `LINK_CONFIRM` requests without applying or replying (max `32`). |
 | `drop-confirm-reply N` | Suppress the `N`th following `LINK_CONFIRM` reply after applying it (max `32`). |
 | `wires TX RX` | Move the simulated wires of a `--pty` virtual device to the given TX and RX GPIOs. |
 | `loop-stall LOOP MS` | Stall one tick of `LOOP` for `1..10000` ms so cross-loop source ages advance or the safety monitor triggers. |
 | `stats` | Write a `<PATH>.stats` sidecar with received prefix/value command counts, fast `DISARM`/`REBOOT`/`ACTION RUN`/`LINK_CONFIRM`/`PARAM SET` counts, and configured command group IDs, loops, and widths. |
+| `imu-motion RATE` | Set the yaw rate of every simulated IMU in rad/s (`0` at rest, at most `±20`). |
+| `i2c-fail UNIT ADDR nack\|timeout N` | Fail the next `N` (`0..1000`) transfers to a sensor address with a NACK or a timeout. |
+| `i2c-unplug UNIT ADDR`, `i2c-replug UNIT ADDR` | Unplug a simulated sensor, or plug it back in freshly powered. |
+| `imu-reset UNIT ADDR` | Reset a simulated sensor: an MPU6050 goes to sleep, and a BNO055 loses its mode and calibration levels. |
+| `i2c-hold UNIT on\|off` | Hold the data line low on an I²C unit, so transfers time out until the bus clears it. |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of the first two open channels of the simulated aux at `node_id` `NODE` to `<PATH>.stats`, one channel per line. |
+
+To learn how this works inside, read [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/) and [Using the virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/) in the Engineering Handbook.

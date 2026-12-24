@@ -1,6 +1,7 @@
 #include "drivelink/config_yaml.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "drivelink/protocol/identity_codec.hpp"
 #include "emit_tree.hpp"
 
 #include <algorithm>
@@ -154,8 +155,10 @@ void deviceSchema(const EmitTree &out, Node node)
     const auto id = out.member(props, "id");
     out.map(id);
     types(out, id, "string");
-    out.string(out.member(id, "pattern"), "^[0-9a-f]{12}$");
-    out.number(out.member(id, "maxLength"), 12);
+    // Require the true end of the string, including in validators where $ allows a final newline.
+    out.string(out.member(id, "pattern"),
+               "^(?:[0-9a-f]{2}){1," + std::to_string(protocol::kMaxDeviceIdBytes) + "}(?![\\s\\S])");
+    out.number(out.member(id, "maxLength"), 2 * protocol::kMaxDeviceIdBytes);
 }
 
 void instanceSchema(const EmitTree &out, Node node, const DeviceSnapshot &snapshot)

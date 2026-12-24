@@ -13,8 +13,8 @@ import time
 from pathlib import Path
 
 from bench import CliError, Device, Vdev
+from bench.endpoints import LINK_BAUD_RATES
 
-RATES = (115200, 230400, 460800, 921600, 1000000, 1500000, 2000000, 3000000)
 TRIAL_MS = 5000
 TIMEOUT_KIND, REJECTED_KIND = 1, 3  # drivelink::ErrorKind
 
@@ -232,7 +232,7 @@ def check_trials(device):
 
 def check_rates(device):
     """PTY only: the rate decides who can talk."""
-    for rate in (*[r for r in RATES if r != 921600], 921600):
+    for rate in (*[r for r in LINK_BAUD_RATES if r != 921600], 921600):
         out = trial(device, rate)
         assert out.outcomes()[-1] == 'Confirmed' and out.text('BAUD') == str(rate), out.all
         # No hint, the right hint and a wrong one; a fixed rate finds only its own.

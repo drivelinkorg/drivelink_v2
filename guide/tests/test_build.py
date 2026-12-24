@@ -169,7 +169,7 @@ class GuideTest(unittest.TestCase):
         self.assertFalse(data['flasher']['available'])
         self.assertEqual(data['firmware'], guide.firmware_entries(guide.version.base()))
         self.assertNotIn('firmware', data['assets'])
-        self.assertEqual(len(data['screenshots']), 16)
+        self.assertEqual(len(data['screenshots']), 18)
         self.assertTrue(all(not s['available'] for s in data['screenshots'].values()))
         self.assertIn('protocol', data)
         self.assertTrue((public_dir / 'esp-web-tools/install-button.js').is_file())

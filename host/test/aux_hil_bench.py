@@ -39,6 +39,8 @@ S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'CO
 # loop, or at 100 kHz on the 50 Hz loop with the aux image built for 100 kHz.
 H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
+# bus.i2c's timeout_ms by clock: a full closed-loop exchange at 100 kHz takes about 14.4 ms, and 10 only waits 10-20 ms.
+H723_I2C_TIMEOUT_MS = {400_000: 10, 100_000: 20}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
                         'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor',
                         'boot', 'hold', 'update', 'recover'})
@@ -114,6 +116,7 @@ FAULTS = {
     'i2c-abort': 'abort a transfer, leaving both lines released at the end of the abort',
 }
 CYCLE_COUNT = 10_000
+ROM_STEP_ENTER = 1  # AuxRomStep in protocol/defs/registry.yaml
 DUTY_LIMIT = 0.2
 PWM_HZ = 25_000
 FAULT_REASON = 3
@@ -178,7 +181,8 @@ def h723_buses(inventory, i2c_hz):
     buses = {
         'spi': dict(cs0=pins['aux_cs0'], mosi=pins['aux_mosi'], sclk=pins['aux_sclk'], miso=pins['aux_miso'],
                     unit=spi_unit, clock_hz=H723_SPI_HZ),
-        'i2c': dict(unit=i2c_unit, sda=pins['aux_sda'], scl=pins['aux_scl'], clock_hz=i2c_hz),
+        'i2c': dict(unit=i2c_unit, sda=pins['aux_sda'], scl=pins['aux_scl'], clock_hz=i2c_hz,
+                    timeout_ms=H723_I2C_TIMEOUT_MS[i2c_hz]),
     }
     return buses, pins
 
@@ -206,6 +210,15 @@ def h723_motor_pins(inventory):
             raise RuntimeError(f'{ctx}.{role}: {pin} is already declared in the inventory')
         pins[role] = h723_pins.code(pin)
     return pins
+
+
+def rom_answered(status):
+    """Whether a recovery that failed had got past the ROM bootloader's entry, from `aux-update-status`."""
+    if status['kind'] != 'recovery':
+        return False
+    if status['error'] == 'rom':
+        return status['error_detail'] > ROM_STEP_ENTER
+    return status['error'] in ('chip', 'flash', 'hash')
 
 
 class Pending(RuntimeError):
@@ -1139,28 +1152,43 @@ class Bench:
         checkpoint("Press and hold the F411's BOOT0 button. The recovery starts on Enter; release BOOT0 as soon as "
                    'RELEASE BOOT0 NOW appears')
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        released = reached = False
+        released = reached = answered = False
+        lines, output = [], ''
+
+        def stderr():
+            for line in process.stderr:
+                lines.append(line.rstrip())
+                yield line
+
         try:
-            for state, percent in progress(process.stderr):
+            for state, percent in progress(stderr()):
+                answered = answered or state == 'erasing'
                 if state == 'receiving' and not released:
                     print('RELEASE BOOT0 NOW', flush=True)
                     released = True
                 if cut_at is not None and state == 'receiving' and percent >= cut_at:
                     reached = True
                     break
-            if cut_at is None:
+            if not reached:
                 output = process.communicate(timeout=60)[0]
         finally:
             process.kill()
             process.communicate()
-        if not released:
-            raise Pending("the ROM bootloader didn't answer: BOOT0 wasn't held, or USB data was connected")
-        if cut_at is not None:
-            require(reached, 'the recovery ended before the CLI was killed')
+        if reached:
             return None
-        if process.returncode:
-            raise Pending(f'the recovery failed; if BOOT0 was still held at its end, repeat the run: {output.strip()}')
-        return json.loads(output)['data']['bootloader']
+        if cut_at is None and released and not process.returncode:
+            return json.loads(output)['data']['bootloader']
+        # Kept before the status is read: that can fail too.
+        failure = self.report['recovery_failure'] = dict(progress=lines, output=output.strip())
+        failure['status'] = status = self.cli('aux-update-status')
+        evidence = f'{status}; {" / ".join([*lines, output.strip()])}'
+        if not (answered or released or rom_answered(status)):
+            raise Pending("the ROM bootloader didn't answer. Check that BOOT0 was held and that the F411's "
+                          f'USB cable has no data wires, even to a charger: {evidence}')
+        if released and status['error'] == 'start_failed':
+            raise Pending("the F411 didn't start after the recovery; if BOOT0 was still held at its end, repeat the "
+                          f'run: {evidence}')
+        raise RuntimeError(f'the ROM bootloader answered, then the recovery failed: {evidence}')
 
     def pair(self):
         """Two aux on one bus (aux_controller 9d, aux_controller/D-22): the F411 at --node with the main's reset line, the S3 at
@@ -1464,8 +1492,8 @@ def run(args, report):
         check_f411_boot(args, report)
     if args.case == 'recover':
         checkpoint('Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: python '
-                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 from a '
-                   'charger or a power-only cable, with no USB data connection, and power-cycle it')
+                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 through '
+                   'a cable without data wires (not a data cable to a charger), and power-cycle it')
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
     closed = args.case == 'closed-loop'

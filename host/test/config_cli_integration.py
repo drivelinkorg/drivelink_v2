@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,9 @@ def schema_matches(schema, config):
         assert schema['$schema'] == 'https://json-schema.org/draft/2020-12/schema'
         assert set(schema['required']) == {'version', 'loops', 'instances'}
         assert set(config) <= schema['properties'].keys()
+        device_id = config['device']['id']
+        id_schema = schema['properties']['device']['properties']['id']
+        assert len(device_id) <= id_schema['maxLength'] and re.search(id_schema['pattern'], device_id), device_id
     else:
         Draft202012Validator.check_schema(schema)
         Draft202012Validator(schema).validate(config)
@@ -46,7 +50,7 @@ def setting(run, ref='0:0:4'):
     return run('get', ref)['data']['typed_values'][0]
 
 
-def layout_workflow(run, root):
+def export_and_check_schema(run, root, id_length):
     export_path = root / 'config-β.yaml'
     schema_path = root / 'config.schema.json'
     schema_uri = './config.schema.json'
@@ -55,13 +59,18 @@ def layout_workflow(run, root):
     assert yaml == exported['yaml'] and yaml.startswith(f'# yaml-language-server: $schema={schema_uri}\n')
     assert yaml == run('config', 'export', '--include-device-id', '--schema', schema_uri, json_output=False)
     config = exported['config']
-    assert len(config['device']['id']) == 12
+    assert len(config['device']['id']) == id_length
     schema = run('config', 'schema', schema_path)['data']['schema']
     assert schema == json.loads(schema_path.read_text(encoding='utf-8'))
     assert schema == json.loads(run('config', 'schema', json_output=False))
     schema_matches(schema, config)
     assert run('config', 'schema', '--patch')['data']['schema']['required'] == ['version']
     assert run('config', 'validate', export_path)['data']['valid']
+    return export_path, config
+
+
+def layout_workflow(run, root):
+    export_path, config = export_and_check_schema(run, root, 12)
     assert not run('config', 'diff', export_path)['data']['has_changes']
 
     config.setdefault('system', {})['limits.loops'] = 5
@@ -267,6 +276,8 @@ def main():
         for verb in ('export', 'schema', 'validate', 'diff'):
             rejected = command(args, unused, 'config', verb, root / 'missing.yaml', agent_lease=True, code=2)
             assert '--lease only applies to config apply' in rejected['error'], rejected
+        with vdev(args, root / 'h723', '--board', 'weact_mini_stm32h723') as endpoint:
+            export_and_check_schema(lambda *words, **kw: command(args, endpoint, *words, **kw), root, 24)
         for transport in (False, True) if sys.platform.startswith('linux') else (False,):
             with vdev(args, root / ('pty' if transport else 'layout'), pty=transport) as endpoint:
                 layout_workflow(lambda *words, **kw: command(args, endpoint, *words, **kw), root)

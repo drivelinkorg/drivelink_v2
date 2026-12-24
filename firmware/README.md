@@ -29,6 +29,7 @@ Shared by the main targets, and most of them by the
 | [pid](components/pid/README.md) | Header-only PID kernel used by the controller. |
 | [cascade](components/cascade/README.md) | Cascade control logic of `controller.cascade_pid`, shared with the aux controller. |
 | [velocity_estimator](components/velocity_estimator/README.md) | Encoder velocity estimator, shared with the aux controller. |
+| [imu_fusion](components/imu_fusion/README.md) | Orientation from a gyro and an accelerometer (x-io Fusion), for sensors without on-chip fusion. |
 | [mod_imu_i2c](components/mod_imu_i2c/README.md) | I2C IMU (`imu.i2c`) with one driver per sensor model: BNO055 and MPU6050. |
 | [mod_mock](components/mod_mock/README.md) | Mock module types shared with the virtual device. |
 | [i2c_sim](components/i2c_sim/README.md) | Simulated I2C sensors for the virtual device and the native tests; no target links it. |

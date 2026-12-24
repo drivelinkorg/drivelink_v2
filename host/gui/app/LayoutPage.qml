@@ -44,6 +44,7 @@ Item {
     signal addInstanceRequested()
     signal addLoopRequested()
     signal hardwareAllocationRequested()
+    signal assignAllRequested()
     // Open the Aux page on this aux.
     signal auxRequested(string key)
     signal labelRequested(string key, string label)
@@ -104,10 +105,24 @@ Item {
             font: Theme.fontCaption; color: Theme.textSecondary
             elide: Text.ElideRight
         }
+        DLReasonHover {
+            id: assignAll
+            x: Theme.space24; y: countText.y + countText.height + Theme.space8
+            width: assignAllButton.width; height: assignAllButton.height
+            reason: page.info.blocked || ""
+            DLButton {
+                id: assignAllButton
+                objectName: "layoutAssignAll"
+                kind: DLButton.Secondary
+                text: qsTr("Auto-assign all…")
+                enabled: parent.reason.length === 0
+                onClicked: page.assignAllRequested()
+            }
+        }
         ListView {
             id: treeView
             objectName: "layoutTree"
-            x: Theme.space16; y: countText.y + countText.height + Theme.space16
+            x: Theme.space16; y: assignAll.y + assignAll.height + Theme.space16
             width: parent.width - 2 * Theme.space16; height: parent.height - y - Theme.space16
             clip: true
             spacing: Theme.space2

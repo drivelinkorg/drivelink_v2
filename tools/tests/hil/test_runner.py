@@ -1009,9 +1009,12 @@ class HilTest(unittest.TestCase):
         self.assertEqual(motor['suite'], 'bare-bench')
         self.assertEqual(motor['only'], 'test_motor or test_hardware_smoke or test_conformance')
 
-        imu = hil.select_affected('origin/main', files=['firmware/components/mod_imu_i2c/src/module.cpp'])
-        self.assertEqual(imu['suite'], 'bare')
-        self.assertEqual(imu['only'], 'test_imu or test_hardware_smoke or test_conformance')
+        for path in ('firmware/components/mod_imu_i2c/src/module.cpp',
+                     'firmware/components/imu_fusion/src/orientation_filter.cpp', 'vendor/xio_fusion/Fusion/FusionAhrs.c'):
+            with self.subTest(path=path):
+                imu = hil.select_affected('origin/main', files=[path])
+                self.assertEqual(imu['suite'], 'bare')
+                self.assertEqual(imu['only'], 'test_imu or test_hardware_smoke or test_conformance')
 
         aux = hil.select_affected('origin/main', files=['firmware/components/mod_aux_link/src/engine.cpp'])
         self.assertEqual(aux['suite'], 'bare')
