@@ -11,15 +11,17 @@ names its branch prefix, base and state (docs/agent-workflow.md). Its
 status.md holds the phase table. A phase's PR is found by the links in its
 row, or else by its branch <branch_prefix>-phase-<id>. Rows already marked
 merged or paused are trusted and not looked up. Standard library only; GitHub
-is read with the gh CLI.
+is read over REST with the gh CLI.
 """
 import argparse
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
+
+import github_rest
+import pr as pulls
 
 ROOT = Path(__file__).resolve().parents[1]
 PR_LINK = re.compile(r'\[[^\]]*\]\((https://github\.com/[^)\s]+/pull/(\d+))\)')
@@ -52,7 +54,7 @@ class Row:
     columns: dict             # column name (lowercase) -> cell index
     prs: list = field(default_factory=list)   # [(number, url)] linked in the row
     derived: str = ''
-    found: list = field(default_factory=list)  # PR dicts from gh
+    found: list = field(default_factory=list)  # the PRs as REST returns them
 
     def get(self, column):
         index = self.columns.get(column)
@@ -139,34 +141,14 @@ def parse_status(text):
     return lines, rows
 
 
-def gh(*args):
-    done = subprocess.run(['gh', *args], capture_output=True, text=True, cwd=ROOT)
-    if done.returncode != 0:
-        raise RuntimeError(f'gh {" ".join(args)} failed: {done.stderr.strip()}')
-    return json.loads(done.stdout or 'null')
-
-
-FIELDS = 'number,state,isDraft,url,mergedAt,baseRefName'
-
-
-def lookup(row, initiative, run=gh):
+def lookup(row, initiative, github):
     """The PRs of one row: its links, or else the ones from its branch."""
     if row.prs:
-        return [run('pr', 'view', str(number), '--json', FIELDS) for number, _ in row.prs]
-    branch = f'{initiative.branch_prefix}-phase-{row.phase.lower()}'
-    return run('pr', 'list', '--head', branch, '--state', 'all', '--json', FIELDS) or []
+        return [github.get(f'pulls/{number}').data for number, _ in row.prs]
+    return pulls.of_branch(github, f'{initiative.branch_prefix}-phase-{row.phase.lower()}', 'all')
 
 
-def pr_state(pr):
-    state = pr['state'].upper()
-    if state == 'MERGED':
-        return 'merged'
-    if state == 'CLOSED':
-        return 'closed'
-    return 'draft' if pr.get('isDraft') else 'ready'
-
-
-def derive(rows, initiative, offline=False, run=gh):
+def derive(rows, initiative, github, offline=False):
     """Fill in each row's derived state."""
     for row in rows:
         if row.state.startswith('merged'):
@@ -176,8 +158,8 @@ def derive(rows, initiative, offline=False, run=gh):
         elif offline:
             row.derived = row.state or 'planned'
         else:
-            row.found = lookup(row, initiative, run)
-            states = [pr_state(pr) for pr in row.found]
+            row.found = lookup(row, initiative, github)
+            states = [pulls.state(pr) for pr in row.found]
             open_states = [s for s in states if s not in DONE]
             if open_states:
                 row.derived = 'draft' if 'draft' in open_states else 'ready'
@@ -237,17 +219,17 @@ def sync(lines, rows):
             continue
         row.set('state', 'merged')
         if 'pr' in row.columns and not row.prs and row.found:
-            row.set('pr', ', '.join(f'[#{pr["number"]}]({pr["url"]})' for pr in row.found if pr_state(pr) == 'merged'))
+            row.set('pr', ', '.join(f'[#{pr["number"]}]({pr["html_url"]})' for pr in row.found if pulls.state(pr) == 'merged'))
         lines[row.line] = '| ' + ' | '.join(row.cells) + ' |'
         changed.append(row)
     return changed
 
 
-def load(initiative, offline=False, run=gh):
+def load(initiative, github, offline=False):
     status = initiative.path / 'status.md'
     text = status.read_text(encoding='utf-8')
     lines, rows = parse_status(text)
-    derive(rows, initiative, offline=offline, run=run)
+    derive(rows, initiative, github, offline=offline)
     return status, text, lines, rows
 
 
@@ -272,7 +254,8 @@ def print_status(initiative, rows, resolve=None):
         print('Dependencies not in this table (check by hand): ' + ', '.join(unknown))
 
 
-def main(argv=None, root=ROOT, run=gh):
+def main(argv=None, root=ROOT, github=None):
+    github = github or github_rest.GitHub()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='initiatives and their state')
@@ -295,7 +278,7 @@ def main(argv=None, root=ROOT, run=gh):
 
     initiative = find(args.initiative, root)
     if args.command == 'status':
-        _, _, _, rows = load(initiative, offline=args.offline, run=run)
+        _, _, _, rows = load(initiative, github, offline=args.offline)
         if args.json:
             ready, unknown = next_phases(rows, other_state(root))
             print(json.dumps({'initiative': initiative.folder, 'state': initiative.state,
@@ -307,7 +290,7 @@ def main(argv=None, root=ROOT, run=gh):
             print_status(initiative, rows, other_state(root))
         return 0
 
-    path, text, lines, rows = load(initiative, run=run)
+    path, text, lines, rows = load(initiative, github)
     changed = sync(lines, rows)
     for row in changed:
         print(f'{row.phase}: merged {row.get("pr")}')
@@ -323,4 +306,7 @@ def main(argv=None, root=ROOT, run=gh):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except github_rest.GitHubError as error:
+        sys.exit(f'phases: {error} (--offline reads status.md alone)')
