@@ -594,6 +594,25 @@ TEST_CASE("stm32 i2c: a timeout resets PE and the unit works again")
     CHECK(master.unitResets() == 1);
 }
 
+TEST_CASE("stm32 i2c: a BUSY left set before a transfer resets PE and the transfer runs")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    units_regs[0].ISR.value |= kIsrBusy; // a START seen on the lines, with no STOP
+    const std::vector<uint8_t> out = pattern(4, 1);
+    CHECK(master.transfer(0x28, kTimingr, out, {}, 10) == kOk);
+    CHECK(bus.violation.empty());
+    CHECK(bus.received == out);
+    CHECK(master.unitResets() == 1);
+    CHECK(units_regs[0].CR1 == (kCr1Interrupts | kCr1Pe));
+
+    units_regs[0].ISR.value &= ~kIsrBusy; // the PE cycle clears it on the hardware
+    bus.received.clear();
+    CHECK(master.transfer(0x28, kTimingr, out, {}, 10) == kOk);
+    CHECK(master.unitResets() == 1);
+}
+
 TEST_CASE("stm32 i2c: a BERR is cleared and counted and the transfer goes on (ES0491 2.18.2)")
 {
     Fresh fresh;
