@@ -2,7 +2,8 @@
 
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-13 were taken in the planning
-discussion on 2026-12-24; D-14 to D-17 were proposed in the plan. The evidence
+discussion on 2026-12-24; D-14 to D-17 were proposed in the plan,
+and D-18 was taken when G1 was planned. The evidence
 is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -24,3 +25,4 @@ is in [design.md](design.md).
 | D-15 | 2026-12-24 | Single-test command | It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs. |
 | D-16 | 2026-12-24 | Label | The label of D-6 is `ci:affected`. `ci:full` keeps its meaning. |
 | D-17 | 2026-12-24 | ESP-IDF in the cloud | ESP-IDF builds are left to CI: the image is 4.3 GB compressed. |
+| D-18 | 2026-12-24 | Repository tests | The script tests that check the repository's own content (decision citations, QML imports, skills, plans) live in `tools/tests/repo/`. `gen` runs those about code and `docs` those about plans and skills. Chosen over leaving them in the `tools` check, whose CI jobs would then run on most PRs. |

@@ -422,4 +422,4 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34); 10b3 was added with D-41.
   checks before a PR, adding a check) and the root `CLAUDE.md`. As a PR into
   `main` it runs every CI job.
 - **Gate:** `main` merged into `aux_controller` first (a last sync PR), then
-  `python tools/validate.py full` (a CI change) and every CI job green.
+  every CI job green.

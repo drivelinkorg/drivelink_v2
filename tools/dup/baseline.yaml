@@ -9721,8 +9721,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: tools/doctor.py, lines: [150, 157]}
-      - {file: tools/doctor.py, lines: [247, 254]}
+      - {file: tools/doctor.py, lines: [149, 156]}
+      - {file: tools/doctor.py, lines: [246, 253]}
     keys:
       - {key: "454d9f54f638de7a", places: [0, 1]}
     category: coincidental
@@ -9830,8 +9830,8 @@ groups:
     tokens: 73
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [649, 654]}
-      - {file: tools/tests/test_bench_fw.py, lines: [410, 415]}
-      - {file: tools/tests/test_bench_fw.py, lines: [513, 518]}
+      - {file: tools/tests/test_bench_fw.py, lines: [421, 426]}
+      - {file: tools/tests/test_bench_fw.py, lines: [524, 529]}
     keys:
       - {key: "3cb7a791e0e2b962", places: [0, 1]}
       - {key: "76fd3141c10a8230", places: [0, 2]}
@@ -9840,8 +9840,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1496, 1500]}
+      - {file: tools/tests/test_bench_fw.py, lines: [52, 56]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1503, 1507]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing
@@ -9849,8 +9849,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [164, 168]}
-      - {file: tools/tests/test_bench_fw.py, lines: [831, 836]}
+      - {file: tools/tests/test_bench_fw.py, lines: [177, 181]}
+      - {file: tools/tests/test_bench_fw.py, lines: [842, 847]}
     keys:
       - {key: "056dbfb33b8729ca", places: [0, 1]}
     category: existing
@@ -9858,8 +9858,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [410, 416]}
-      - {file: tools/tests/test_bench_fw.py, lines: [513, 519]}
+      - {file: tools/tests/test_bench_fw.py, lines: [421, 427]}
+      - {file: tools/tests/test_bench_fw.py, lines: [524, 530]}
     keys:
       - {key: "540fcb1f5041fb74", places: [0, 1]}
     category: existing
@@ -9867,9 +9867,9 @@ groups:
   - kind: exact
     tokens: 59
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [532, 536]}
-      - {file: tools/tests/test_bench_fw.py, lines: [570, 574]}
-      - {file: tools/tests/test_bench_fw.py, lines: [615, 619]}
+      - {file: tools/tests/test_bench_fw.py, lines: [543, 547]}
+      - {file: tools/tests/test_bench_fw.py, lines: [581, 585]}
+      - {file: tools/tests/test_bench_fw.py, lines: [626, 630]}
     keys:
       - {key: "b654311de448ab4d", places: [0, 1]}
       - {key: "dc4bbe6416d89a9f", places: [0, 2]}
@@ -9878,8 +9878,8 @@ groups:
   - kind: exact
     tokens: 67
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [533, 537]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1048, 1052]}
+      - {file: tools/tests/test_bench_fw.py, lines: [544, 548]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1059, 1063]}
     keys:
       - {key: "721aecaf8bdff768", places: [0, 1]}
     category: existing
@@ -9887,8 +9887,8 @@ groups:
   - kind: exact
     tokens: 64
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [571, 576]}
-      - {file: tools/tests/test_bench_fw.py, lines: [616, 621]}
+      - {file: tools/tests/test_bench_fw.py, lines: [582, 587]}
+      - {file: tools/tests/test_bench_fw.py, lines: [627, 632]}
     keys:
       - {key: "7fc8484062902174", places: [0, 1]}
     category: existing
@@ -9896,8 +9896,8 @@ groups:
   - kind: exact
     tokens: 55
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [720, 724]}
-      - {file: tools/tests/test_bench_fw.py, lines: [732, 736]}
+      - {file: tools/tests/test_bench_fw.py, lines: [731, 735]}
+      - {file: tools/tests/test_bench_fw.py, lines: [743, 747]}
     keys:
       - {key: "ab8fa4d113b7ba93", places: [0, 1]}
     category: existing
@@ -9905,8 +9905,8 @@ groups:
   - kind: renamed
     tokens: 90
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [1037, 1046]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1061, 1072]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1048, 1057]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1072, 1083]}
     keys:
       - {key: "856e4f30ce19656f", places: [0, 1]}
     category: existing
@@ -9914,8 +9914,8 @@ groups:
   - kind: exact
     tokens: 58
     places:
-      - {file: tools/tests/test_bench_fw.py, lines: [1050, 1055]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1076, 1080]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1061, 1066]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1087, 1091]}
     keys:
       - {key: "3314a8e54c3eb93a", places: [0, 1]}
     category: existing
@@ -9929,20 +9929,11 @@ groups:
       - {key: "1be01bd317b26852", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: tools/tests/test_guide_sync.py, lines: [3, 14]}
-      - {file: tools/tests/test_phases.py, lines: [2, 14]}
-    keys:
-      - {key: "a62cffdf359dca02", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/test_package_linux.py, lines: [239, 243]}
-      - {file: tools/tests/test_package_linux.py, lines: [257, 261]}
+      - {file: tools/tests/test_package_linux.py, lines: [218, 222]}
+      - {file: tools/tests/test_package_linux.py, lines: [236, 240]}
     keys:
       - {key: "f624cc9a7f955166", places: [0, 1]}
     category: existing
@@ -10019,19 +10010,19 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [307, 316]}
-      - {file: tools/validation/checks.py, lines: [39, 49]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [254, 263]}
+      - {file: tools/validation/checks.py, lines: [40, 50]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact
-    tokens: 52
+    tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [597, 601]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [623, 627]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [593, 597]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [619, 623]}
     keys:
-      - {key: "9bd6af1e28497d55", places: [0, 1]}
+      - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -10056,7 +10047,7 @@ groups:
     tokens: 210
     places:
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [88, 104]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [253, 269]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [275, 291]}
     keys:
       - {key: "1a1a78b394982b75", places: [0, 1]}
     category: existing
@@ -10074,7 +10065,7 @@ groups:
     tokens: 205
     places:
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [90, 104]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [210, 224]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [232, 246]}
     keys:
       - {key: "02e0600c22215ecb", places: [0, 1]}
     category: existing
@@ -10128,7 +10119,7 @@ groups:
     tokens: 68
     places:
       - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [143, 149]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [195, 201]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [217, 223]}
     keys:
       - {key: "33f88114baceb7fc", places: [0, 1]}
     category: existing
@@ -10137,7 +10128,7 @@ groups:
     tokens: 242
     places:
       - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [149, 171]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [201, 223]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [223, 245]}
     keys:
       - {key: "2185c5288a5fcf6a", places: [0, 1]}
     category: existing
@@ -10145,10 +10136,10 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [179, 187]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [230, 238]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [201, 209]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [252, 260]}
     keys:
-      - {key: "75a88d416b6cdf12", places: [0, 1]}
+      - {key: "3cbe55f73a31174b", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -10190,8 +10181,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [175, 179]}
-      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [190, 194]}
+      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [181, 185]}
+      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [196, 200]}
     keys:
       - {key: "7f0b9a5d97f21caa", places: [0, 1]}
     category: existing

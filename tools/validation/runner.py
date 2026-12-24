@@ -141,10 +141,10 @@ def run_check(check, steps, previous, verbose, timings=None, *,
             report._console_print(f'  {check.name:<11} {note}', lock=console_lock)
 
         for idx, step in enumerate(steps):
-            gate = step_gate(step.kind, first=(idx == 0)) if step_gate is not None else contextlib.nullcontext()
+            gate = step_gate(step.kind, first=(idx == 0)) if step_gate is not None else contextlib.nullcontext(0.0)
             # A build step also holds a slot shared with every validate.py on this PC.
             slot = slots.build_slot(on_wait=waiting) if step.kind == 'build' else contextlib.nullcontext()
-            with gate:
+            with gate as lock_wait:
                 wait_started = time.monotonic()
                 with slot:
                     slot_wait = time.monotonic() - wait_started
@@ -165,6 +165,8 @@ def run_check(check, steps, previous, verbose, timings=None, *,
                             }
                             if step.kind == 'build':
                                 timing['slot_wait_seconds'] = round(slot_wait, 3)
+                            else:  # only one check tests at a time, unless --concurrency full
+                                timing['lock_wait_seconds'] = round(lock_wait, 3)
                             timings.append(timing)
         return retried
 

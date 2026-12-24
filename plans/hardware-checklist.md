@@ -29,6 +29,7 @@ settings after each run and log the script's PASS output.
 
 | Deferred check | Equipment and pass criteria |
 |---|---|
+| `python tools/hil.py run --suite bare-bench --only test_motor_mock_stall` | ESP32-S3 with a loops-only layout. The stall check passes on its first attempt with the fixed-rate status reader of #396; before it, about 1 in 15 failed. |
 | `loop_affinity_smoke --stacks` | Working DriveLink connection. Every required task, including the two temporary loops, has more than 1 KiB free. |
 | `imu_smoke --modules real --missing-sensor --sda 8 --scl 9` | User approval and GPIO 8/9 disconnected. InitFailed appears and ARM is refused. |
 | `aux_bus_bench --confirm-bare-board` and `aux_hil_bench --case bare --confirm-bare-board --out <new-directory>` | User approval and GPIO 4–5 and 10–15 disconnected. Both buses detect and clear overload, LinkDown alone blocks ARM, and `cli task-stats` confirms required stack headroom. Use the [aux bare-board procedure](../docs/bench.md#auxiliary-controller-phase-7). |

@@ -23,14 +23,14 @@ To install a release and operate a device, start with the [user guide](https://d
 
 ## Validation
 
-From the repository root, run the check closest to the change while iterating, and the checks CI will select before opening a pull request:
+From the repository root, run the test closest to the change while coding, and the quick check before a push (about a minute, no compiling):
 
 ```bash
-python tools/validate.py --only gen native fw-s3
-python tools/validate.py affected
+python tools/dev.py native test "part of a test name"
+python tools/validate.py quick
 ```
 
-CI is the gate: on a pull request it runs the jobs the change touches (the `ci:full` label runs every job), and all of them must pass before a merge. `python tools/validate.py full` runs every check but is never required. See [which checks to run](docs/development.md#checks-before-a-pr), the [checks and their toolchains](docs/development.md#validation-toolsvalidatepy) and the [repository rules](CLAUDE.md).
+CI is the only gate: on a pull request it runs the jobs the change touches (the `ci:full` label runs every job), and all of them must pass before a merge. `python tools/validate.py full` runs every check but is never required. See [which checks to run](docs/development.md#checks-before-a-pr), the [checks and their toolchains](docs/development.md#validation-toolsvalidatepy) and the [repository rules](CLAUDE.md).
 
 ## Licence
 

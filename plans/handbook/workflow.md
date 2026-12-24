@@ -40,8 +40,8 @@ This file holds only what this initiative adds. Each phase branches
 ## Parts
 
 - Implementation and guide phases run in cloud sessions.
-- A phase that adds or changes a check (E1, E2, E4) runs it once locally on
-  Windows in a local session (D-12); the PR stays a draft until then.
+- A phase that adds or changes a check needs no local Windows run; CI's
+  `tools-windows` job covers it (D-66).
 - E7c may take hardware photos in a local session; without them it uses
   `<PhotoSlot>`.
 

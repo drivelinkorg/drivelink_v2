@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 MCP_COMMAND = ('python', ['tools/dup.py', 'mcp'])
 # Copied from jscpd's v5.4.4 tag and adapted (.claude/skills/<name>/SKILL.md says how).
 JSCPD_SKILLS = ('jscpd', 'dry-refactoring', 'codebase-refactoring', 'compare-codebases', 'code-migration')

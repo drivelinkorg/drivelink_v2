@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-24 | motor stall fix | S3 `COM3`, bench image of `6df0322a`: `stall_check` from fresh boots, mock modules, old and fixed status reader | reproduced 2/30 with the old reader; 0/40 failed with the fixed one, 0/45 with 3.5 s stalls, 0/20 after the review fixes. Board restored. Evidence: `C:/hil/state/side-stall-20261224/` (`flow`, `fixed`, `stall3500`, `reviewed`) |
 | 2026-12-24 | HIL bare-bench | 20261224-101329-6df0322, 6df0322, 1cdbd446ff38 on COM3, normal 3249fa90b660941c, bench b86a7f10f086210a | pass-after-rerun (1 deferred, 27 pass, 1 pass-after-rerun). 1 test needed a rerun. Minimum free stack 1552 B. Normal image and layout restored. I6 B1 (S3). The rerun is test_motor_mock_stall's known host-timing flake. Evidence: C:/hil/state/20261224-101329-6df0322/report.json |
 | 2026-12-24 | I6 B0 (S3) | S3 `COM3` was on `ac48c98` (protocol v14, so `info` timed out): `bench_fw.py normal` at `6df0322a` | pass (`0.3.2+g6df0322`, build `3249fa90b660941c`, v15, settings kept). Evidence: `C:/hil/state/i6-bench-20261224/s3-b0-flash.log` |
 | 2026-12-24 | I6 B2 aux bus | H723 `COM10` (`01b0f69a`), aux lines disconnected: `aux_bus_bench.py --main h723` | pass (SPI, I2C, missing `imu.i2c`: InitFailed, ARM refused; `0` overruns; layout restored). Evidence: `C:/hil/state/i6-bench-20261224/h723-aux-bus-bench.json` |

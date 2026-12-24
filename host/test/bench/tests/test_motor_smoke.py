@@ -75,5 +75,76 @@ class TrackingTest(unittest.TestCase):
             self.position(lambda t: .5 * t)  # runs on through the target
 
 
+class StalledDevice:
+    """A 50 Hz control loop that a 2 s stall stops, behind the CLI on a fake clock.
+
+    Status is sent at 10 Hz. The monitor disarms `monitor_after` seconds into the
+    stall; the loop counts the 99 missed periods when the stall ends. A status
+    read without a fixed rate loses `detect` seconds to rate detection. Until the
+    stall, only one CLI call may come between two commands: they feed the watchdog.
+    """
+
+    def __init__(self, clock, monitor_after=.07, reason=4, detect=0.):
+        self.clock, self.monitor_after, self.reason, self.detect = clock, monitor_after, reason, detect
+        self.stalled_at, self.rearmed, self.unfed = math.inf, False, None
+
+    def feed(self, command):
+        if command == 'cmd-send':
+            self.unfed = 0
+        elif self.unfed is not None and self.stalled_at == math.inf:
+            self.unfed += 1
+            assert self.unfed == 1, ('two CLI calls without feeding the watchdog', command)
+
+    def __call__(self, command, *_):
+        self.feed(command)
+        self.clock.sleep(.1)
+        if command == 'bench-stall':
+            self.stalled_at = self.clock.now
+        self.rearmed |= command == 'arm'
+        duty = .2 if self.stalled_at == math.inf else 0.
+        return {'epoch': 1, 'typed_values': [1., 2., duty, 2., False, duty]}
+
+    def link_baud(self):
+        self('get')
+        return 921600
+
+    def frames(self, command, count, *, baud=None):
+        self.clock.sleep(.1 + (0 if baud else self.detect))
+        frames = []
+        for _ in range(count):
+            self.clock.sleep(.1)
+            into = self.clock.now - self.stalled_at
+            fault = into >= self.monitor_after
+            frames.append({'arm_state': 2 if fault else 1, 'last_disarm_reason': self.reason if fault else 0,
+                           'overruns': [{'loop_id': 0, 'overruns': 99 if into >= 2 else 0}]})
+        return frames
+
+
+class StallTest(unittest.TestCase):
+    def check(self, **kw):
+        clock = Clock()
+        self.enterContext(patch('motor_smoke.time', clock))
+        device = StalledDevice(clock, **kw)
+        groups = motor_smoke.Groups(device, [], [], 50, [])
+        groups.drive_sample([0, 2, 0], None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            motor_smoke.stall_check(device, groups, [0, 2, 0], 2000, 50)
+        return device
+
+    def test_accepts_a_disarm_during_the_stall(self):
+        self.assertTrue(self.check().rearmed)
+
+    def test_does_not_depend_on_finding_the_rate(self):
+        self.check(detect=2.)
+
+    def test_rejects_a_disarm_after_the_stall(self):
+        with self.assertRaisesRegex(AssertionError, 'not provably the monitor'):
+            self.check(monitor_after=2.)
+
+    def test_rejects_another_disarm_reason(self):
+        with self.assertRaisesRegex(AssertionError, 'not LoopStalled'):
+            self.check(reason=2)
+
+
 if __name__ == '__main__':
     unittest.main()
