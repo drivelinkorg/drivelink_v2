@@ -7,7 +7,7 @@ description: Run the next phase of a DriveLink initiative (plans/<initiative>/, 
 
 The shared rules are in
 [docs/agent-workflow.md](../../../docs/agent-workflow.md): read its Hard
-rules, Initiative folder, Branches, Checks, Bench, Review and PR description
+rules, Initiative folder, Branches, Checks, Feedback, Bench, Review and PR description
 sections first, and follow them throughout. Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
 
@@ -53,7 +53,8 @@ the guide's human content: the code and the
      checks naming this phase in `plans/hardware-checklist.md`; the
      hardware log only for the rows it needs;
    - the facts workflow.md says to check: verify them against primary
-     sources and say in the plan what was checked.
+     sources and say in the plan what was checked;
+   - the open feedback there: `python tools/feedback.py list --path <path>`.
 
 ## 2. Plan with the user (approval point)
 
@@ -104,7 +105,8 @@ the guide's human content: the code and the
 ## 5. Finish
 
 1. Complete the PR description: every step ticked, Validation, Handoff and
-   deviations from the plan.
+   deviations from the plan. File the problems you noticed outside the phase
+   and write the `Feedback:` line (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review), run
    it, and fill in the Review section. Push the fixes.
 3. If a Part 2 is planned, leave the PR a draft and tell the user to run

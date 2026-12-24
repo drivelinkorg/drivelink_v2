@@ -146,5 +146,24 @@ class StallTest(unittest.TestCase):
             self.check(reason=2)
 
 
+class ReceiveTaskTest(unittest.TestCase):
+    @staticmethod
+    def check(effective, **info):
+        rows = [{'name': 'main', 'effective': 0}, {'name': 'link_rx', 'effective': effective}]
+        motor_smoke.check_receive_unpinned(lambda command: rows, {'firmware_version': '1.0', 'core_count': 2, **info})
+
+    def test_accepts_an_unpinned_task(self):
+        self.check(-1)
+
+    def test_rejects_a_pinned_or_unreported_task(self):
+        for core in (0, 1, -2):
+            with self.subTest(core=core), self.assertRaisesRegex(AssertionError, 'pinned to a core'):
+                self.check(core)
+
+    def test_skips_a_single_core_device_and_vdev(self):
+        self.check(0, core_count=1)
+        self.check(-2, firmware_version='1.0-vdev')
+
+
 if __name__ == '__main__':
     unittest.main()

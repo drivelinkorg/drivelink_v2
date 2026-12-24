@@ -37,7 +37,7 @@ The owner serializes task and timer lifecycle calls.
   pinned after using the FPU. In instrumented (`CONFIG_CORE_BENCH_CRASH`)
   builds, `PeriodicTask::placement()` exposes initial and post-callback
   placement through `GetTaskStats`. Read observations outside the real-time
-  path.
+  path. The fixed tasks' rows give the core each is pinned to in every build.
 
 ### Shared by the backends (code_duplication/D-47)
 

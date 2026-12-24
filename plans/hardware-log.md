@@ -4,6 +4,9 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-24 | HIL bare-bench | 20261224-151711-e7c3cc3, e7c3cc3, 1cdbd446ff38 on COM3, normal 14caf3a21e4dbcf8, bench 864ecb2c284b12e9 | pass (2 pass). Normal image and layout restored. Issue 397: test_motor_mock and test_motor_mock_stall, with the unpinned-uart_rx check. Evidence: C:/hil/state/20261224-151711-e7c3cc3/report.json |
+| 2026-12-24 | issue 397 fix | S3 `COM3`, bench image of `cbb7292f`: 2 s loop stalls from fresh boots, mock modules | pass (43 boots, `0` late, `uart_rx` unpinned in all; 2 more boots failed in setup, before a stall). Board restored. Evidence: `C:/hil/state/issue-397-20261224/fixed.log` |
+| 2026-12-24 | issue 397 cause | S3 `COM3`, bench image of `f96830e8` with a pinning probe: the same stalls | reproduced: late 3/3 with `uart_rx` pinned to core 1, 0/18 on core 0. Board restored. Evidence: `C:/hil/state/issue-397-20261224/probe5.log` |
 | 2026-12-24 | HIL bare | 20261224-123457-f6dbd8f, f6dbd8f, 13003b000251353036343835 on COM10, normal 2c3e9c7207930337 | pass (7 pass). Minimum free stack 1872 B. Normal image and layout restored. Evidence: C:/hil/state/20261224-123457-f6dbd8f/report.json |
 | 2026-12-24 | HIL bare | 20261224-122907-f6dbd8f, f6dbd8f, 1cdbd446ff38 on COM3, normal 439d796113ec16e0 | pass (7 pass). Normal image and layout restored. Evidence: C:/hil/state/20261224-122907-f6dbd8f/report.json |
 | 2026-12-24 | motor stall fix | S3 `COM3`, bench image of `6df0322a`: `stall_check` from fresh boots, mock modules, old and fixed status reader | reproduced 2/30 with the old reader; 0/40 failed with the fixed one, 0/45 with 3.5 s stalls, 0/20 after the review fixes. Board restored. Evidence: `C:/hil/state/side-stall-20261224/` (`flow`, `fixed`, `stall3500`, `reviewed`) |

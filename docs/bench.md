@@ -120,6 +120,13 @@ bound to `127.0.0.1`, as above, never does.
   sees device events late. Judge timing from device data (timestamps, overrun
   counts), as `motor_smoke.py --stall` does. Never time anything with host
   clocks over the CH343.
+- **A CLI command that prints late.** Each command first waits for the board's
+  GET_INFO reply and prints nothing before it, so a late first line can mean a
+  late reply while the status frames arrived on time. Firmware without the fix
+  for [issue 397](https://github.com/drivelinkorg/drivelink_v2/issues/397)
+  could leave that request unread for a whole loop stall. With the fix, a
+  stall on core 0 (the factory `sensor` loop) still delays the reply and the
+  status frames: `core_cfg`, which sends them, is pinned there.
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
   each CLI process first sends GET_INFO at 921600. If no answer comes within
   200 ms, it tries the seven other rates for 200 ms each and hears nothing

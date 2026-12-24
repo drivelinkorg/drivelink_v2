@@ -29,7 +29,6 @@ settings after each run and log the script's PASS output.
 
 | Deferred check | Equipment and pass criteria |
 |---|---|
-| `python tools/hil.py run --suite bare-bench --only test_motor_mock_stall` | ESP32-S3 with a loops-only layout. The stall check passes on its first attempt with the fixed-rate status reader of #396; before it, about 1 in 15 failed. |
 | `loop_affinity_smoke --stacks` | Working DriveLink connection. Every required task, including the two temporary loops, has more than 1 KiB free. |
 | `imu_smoke --modules real --missing-sensor --sda 8 --scl 9` | User approval and GPIO 8/9 disconnected. InitFailed appears and ARM is refused. |
 | `aux_bus_bench --confirm-bare-board` and `aux_hil_bench --case bare --confirm-bare-board --out <new-directory>` | User approval and GPIO 4–5 and 10–15 disconnected. Both buses detect and clear overload, LinkDown alone blocks ARM, and `cli task-stats` confirms required stack headroom. Use the [aux bare-board procedure](../docs/bench.md#auxiliary-controller-phase-7). |
@@ -643,6 +642,12 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-24, issue 397 (PR #405, `e7c3cc39`) left the main ESP32-S3
+(`1cdbd446ff38`, `COM3`) as follows; no other board was used:
+- Confirmed normal `esp32s3-r8-xip` (`0.3.2+ge7c3cc3`, build
+  `14caf3a21e4dbcf8`, slot `0`, protocol `v15`, `descriptor_hash 2654651543`),
+  its earlier `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused.
 
 On 2026-12-24, `imu_i2c` Phase I5 Part 2 (PR #389, `imu_i2c-phase-i5`,
 `f6dbd8f0`) left the bench as follows (`bench.local.toml` not edited):
