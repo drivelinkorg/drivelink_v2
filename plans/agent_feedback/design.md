@@ -223,7 +223,8 @@ The user runs `/triage`. The skill:
    `feedback.py triage`.
 6. Names the next step for accepted items: one `/change`, or an `/initiative` for
    a group. It starts neither. For a lasting lesson, the step is a change to the
-   agent docs (D-17).
+   agent docs (D-17). An accepted advisory gets none of these, since they are public:
+   the user decides how it is fixed in private (D-26).
 
 ## 8. Summary issue (AF4)
 

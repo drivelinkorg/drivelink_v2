@@ -48,8 +48,8 @@ the repository root through the file's containing directory.
 - Follow the [agent workflow](docs/agent-workflow.md) and its skills:
   `/initiative` plans a multi-PR effort, `/phase` runs its next phase,
   `/bench-run` a PR's bench steps, `/review-pr`, `/promote` an integration
-  branch, `/change` one-off work, `/guide` the user guide in its own session.
-  Never merge a PR.
+  branch, `/change` one-off work, `/triage` the filed feedback, `/guide` the
+  user guide in its own session. Never merge a PR.
 - An initiative lives in `plans/<name>/` with a `workflow.md`;
   `python tools/phases.py list` shows them and `status <name>` the next
   phase. The PR is the record: a draft PR opens once the plan is agreed,

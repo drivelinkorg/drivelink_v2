@@ -4,8 +4,8 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-12 were taken in the planning
 interview on 2026-12-24; D-13 to D-24 were proposed after it and approved with
 the plan. D-25 and D-26 came from the review of the plan, D-27 to D-30 from the
-planning of AF1, D-31 and D-32 from the
-planning of AF2, D-36 and D-37 from the planning of AF3. The evidence is in [design.md](design.md).
+planning of AF1, D-31 and D-32 from the planning of AF2, D-36 and D-37 from the
+planning of AF3. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
