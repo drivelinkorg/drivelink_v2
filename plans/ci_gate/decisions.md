@@ -3,7 +3,7 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-13 were taken in the planning
 discussion on 2026-12-24; D-14 to D-17 were proposed in the plan,
-D-18 was taken when G1 was planned, and D-22 to D-25 when G3 was. The evidence
+D-18 was taken when G1 was planned, and D-22 to D-26 when G3 was. The evidence
 is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -33,3 +33,4 @@ is in [design.md](design.md).
 | D-23 | 2026-12-24 | Merge rule | `main` requires the job `CI passed`, which is green only when every selected job passed. Repository admins can bypass it, because `tools/release.py` pushes the version commit straight to `main`. The user makes the setting. On a draft the job has another name, so a draft's result never counts for a merge. |
 | D-24 | 2026-12-24 | Guide screenshots | The Linux host job renders them in every stage but a draft. Chosen over rendering only for `guide-preview`, which would show a broken GUI scenario first on `main`. |
 | D-25 | 2026-12-24 | Issue trial | The `main-broken` issue is tried before the merge with one real test issue, made from a past failed run and closed from a past green one. |
+| D-26 | 2026-12-24 | Agent tests | The Linux host job skips the tests labelled `agent`, which the `agent` job runs, as the docs already said. CI ran them twice, about 87 s of one worker. |

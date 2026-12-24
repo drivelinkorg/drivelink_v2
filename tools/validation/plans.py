@@ -234,6 +234,7 @@ def cmake_native_steps(source, jobs, extra):
 
 
 def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=()):
+    """The host superbuild and its tests; those labelled `agent` run in the agent check."""
     superbuild = config.ROOT / 'host/superbuild'
     configure = ['cmake', '--preset', configure_preset, *options]
     deps = (env if env is not None else os.environ).get('DRIVELINK_DEPS_CACHE')
@@ -244,7 +245,7 @@ def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=())
         config.Step('configure', configure, superbuild, env, kind='build'),
         config.Step('build', ['cmake', '--build', '--preset', preset, '--parallel', jobs], superbuild, env, kind='build'),
         config.Step('test', ['ctest', '--preset', preset, '--parallel', toolchains.ctest_jobs(jobs, cap=ctest_cap),
-                             '--no-tests=error'], superbuild, env, kind='test'),
+                             '-LE', 'agent', '--no-tests=error'], superbuild, env, kind='test'),
         config.Step('installed packages', [config.python(), 'host/test/install_smoke.py', '--build',
                                            f'host/superbuild/build/{preset}'], config.ROOT, env, kind='test'),
     ]

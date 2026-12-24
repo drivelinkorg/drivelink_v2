@@ -143,6 +143,7 @@ Log: [plans/ci_gate/decisions.md](../../plans/ci_gate/decisions.md) (live).
 | ci_gate/D-23 | 2026-12-24 | Merge rule | `main` requires the job `CI passed`, which is green only when every selected job passed. Repository admins can bypass it, because `tools/release.py` pushes the version commit straight to `main`. The user makes the setting. On a draft the job has another name, so a draft's result never counts for a merge. | active | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [docs/development.md](../development.md) |
 | ci_gate/D-24 | 2026-12-24 | Guide screenshots | The Linux host job renders them in every stage but a draft. Chosen over rendering only for `guide-preview`, which would show a broken GUI scenario first on `main`. | active | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [docs/development.md](../development.md) |
 | ci_gate/D-25 | 2026-12-24 | Issue trial | The `main-broken` issue is tried before the merge with one real test issue, made from a past failed run and closed from a past green one. | active |  |
+| ci_gate/D-26 | 2026-12-24 | Agent tests | The Linux host job skips the tests labelled `agent`, which the `agent` job runs, as the docs already said. CI ran them twice, about 87 s of one worker. | active | [tools/tests/test_dev.py](../../tools/tests/test_dev.py) |
 
 ## code_duplication
 

@@ -26,6 +26,6 @@ if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME agent-integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/agent_integration.py
     --agent $<TARGET_FILE:drivelink-agent> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
-  set_tests_properties(agent-integration PROPERTIES TIMEOUT 240 COST 85 LABELS agent)
+  set_tests_properties(agent-integration PROPERTIES TIMEOUT 240 LABELS agent)
   drivelink_tests_configure_vdev()
 endif()

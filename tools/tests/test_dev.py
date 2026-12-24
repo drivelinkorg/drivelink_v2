@@ -104,6 +104,15 @@ class HostPlanTest(unittest.TestCase):
         titles = [step.title for step in plans.plan_host('p', 'p', '1')]
         self.assertLessEqual({'configure', 'build', 'test'}, set(titles))
 
+    def test_the_agent_check_alone_runs_the_agent_tests(self):
+        # ci_gate/D-26. CTest's -LE leaves a label out, -L picks it.
+        host = next(step for step in plans.plan_host('p', 'p', '1') if step.title == 'test').argv
+        self.assertEqual(host[host.index('-LE') + 1], 'agent')
+        with mock.patch.object(toolchains, 'linux_probe', return_value=None), \
+                mock.patch.object(toolchains, 'ccache_env', return_value={}):
+            agent = next(step for step in plans.plan_agent('1') if step.title == 'test').argv
+        self.assertEqual(agent[agent.index('-L') + 1], 'agent')
+
 
 class HostTest(unittest.TestCase):
     def setUp(self):
