@@ -1,0 +1,21 @@
+# CI gate — Status
+
+[Design](design.md) · [Roadmap](roadmap.md) · [Decisions](decisions.md) ·
+[Workflow](workflow.md).
+
+This file is the phase table only. The rules are in the
+[agent workflow](../../docs/agent-workflow.md#statusmd) and
+[workflow.md](workflow.md). A phase's progress, validation results and
+handoff live in its PR description, and
+`python tools/phases.py status ci_gate` derives its state from that PR.
+
+States: planned, in progress, paused, merged. D and I are the difficulty
+and importance ratings (1–10) of the agent workflow.
+
+| Phase | Scope | Depends on | D | I | State | PR |
+|---|---|---|---|---|---|---|
+| G0 | Design, decisions, roadmap and status |  | 2 | 7 | in progress | |
+| G1 | Rules, `quick`, single tests and the tool tests | G0 | 5 | 9 | planned | |
+| G2 | Reliable Windows host tests | G0 | 7 | 9 | planned | |
+| G3 | Draft and ready CI, shorter runs, red `main` | G1, G2 | 5 | 7 | planned | |
+| G4 | Cloud sessions | G1 | 5 | 6 | planned | |

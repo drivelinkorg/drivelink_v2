@@ -1,0 +1,26 @@
+# CI gate — Decisions
+
+Every decision taken with the user, in order. A change adds a row and marks
+the old one "superseded by D-n". D-1 to D-13 were taken in the planning
+discussion on 2026-12-24; D-14 to D-17 were proposed in the plan. The evidence
+is in [design.md](design.md).
+
+| Id | Date | Area | Decision |
+|---|---|---|---|
+| D-1 | 2026-12-24 | Gate | CI is the only gate. No rule asks for a local suite before a push. Chosen over a small local gate with `native`, because sessions wait there for the PC's build slots. |
+| D-2 | 2026-12-24 | Before a push | A check of about a minute that compiles nothing: generated files, agent docs and duplication. |
+| D-3 | 2026-12-24 | While coding | A session builds one target and runs one filtered test where it works, on the PC or in the cloud. A filter that matches no test fails. Suites are left to CI. |
+| D-4 | 2026-12-24 | After a push | The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts. |
+| D-5 | 2026-12-24 | Tool tests | The tests of the repo's own scripts leave `gen` for a check of their own that runs only when its inputs change, several test files at a time. |
+| D-6 | 2026-12-24 | Draft PRs | A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft. |
+| D-7 | 2026-12-24 | Flaky tests | The causes are found and fixed. Chosen over retrying failed tests, which hides timing bugs, and over taking the tests out of the PR gate. |
+| D-8 | 2026-12-24 | Proof | A flaky test counts as fixed after the Windows test stage passes 20 times in CI with no failure. |
+| D-9 | 2026-12-24 | Cloud or PC | The user decides for each session. The repo works in both and names no default. |
+| D-10 | 2026-12-24 | Windows tools | A small Windows CI job runs the tool tests when their inputs change. It replaces the rule that a new or changed check runs once locally on Windows. |
+| D-11 | 2026-12-24 | Red `main` | CI opens or updates one tracking issue with the failed jobs and the commit, and closes it when `main` passes. The user chooses who fixes it. |
+| D-12 | 2026-12-24 | Local modes | `quick` becomes the check of D-2. `affected` and `full` stay as optional commands that no rule asks for. |
+| D-13 | 2026-12-24 | Initiative | Planned as an initiative, in place of four one-off changes. |
+| D-14 | 2026-12-24 | Name | Folder `plans/ci_gate/`, phase prefix `G`, branches `ci_gate-phase-<id>`. |
+| D-15 | 2026-12-24 | Single-test command | It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs. |
+| D-16 | 2026-12-24 | Label | The label of D-6 is `ci:affected`. `ci:full` keeps its meaning. |
+| D-17 | 2026-12-24 | ESP-IDF in the cloud | ESP-IDF builds are left to CI: the image is 4.3 GB compressed. |

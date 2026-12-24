@@ -308,3 +308,5 @@ over all of them.
   agent-doc checks.
 - [plans/aux_controller/](../plans/aux_controller/): aux controller.
 - [plans/pin_drive/](../plans/pin_drive/): drive settings for output pins.
+- [plans/ci_gate/](../plans/ci_gate/): validation speed, CI stages and cloud
+  sessions.
