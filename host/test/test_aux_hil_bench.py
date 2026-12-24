@@ -149,7 +149,8 @@ class H723ArgsTest(H723Inventory):
         with patch.object(PortSpec, 'resolve', return_value='COM7'):
             args = self.parse('--case', 'steady', '--transport', 'i2c', '--i2c-hz', '100000')
             self.assertEqual(args.aux_console, 'COM7')
-            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000))
+            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000,
+                                                          timeout_ms=20))
             self.assertEqual(args.h723_buses['spi']['unit'], 2)
             self.assertEqual(args.h723_pins['aux_nrst'], 0x3A)
             self.assertEqual(bench.loop_rate(args), 50)

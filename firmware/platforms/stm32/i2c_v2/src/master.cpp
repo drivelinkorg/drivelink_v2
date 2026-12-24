@@ -193,10 +193,11 @@ int32_t Master::transfer(uint8_t address, uint32_t timingr, std::span<const uint
         }
     }
 
-    // Two waits at most: a notification that arrives with the transfer still
-    // pending cannot come from this driver, but do not trust a single one.
+    // A wait that times out ends the transfer. A notification that arrives
+    // with the transfer still pending cannot come from this driver, but do not
+    // trust a single one: wait once more, and only once, to stay bounded.
     for (int attempt = 0; attempt < 2 && m_pending; ++attempt) {
-        (void)os::waitNotify(timeout_ms);
+        if (!os::waitNotify(timeout_ms)) { break; }
     }
     bool timed_out = false;
     {
