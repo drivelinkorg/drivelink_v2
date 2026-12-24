@@ -1039,8 +1039,12 @@ How each level matches, scores and finds its embedding model:
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
-`python tools/version.py` prints the full version and `--check` (in `gen`) fails
-on any mismatch.
+`python tools/version.py` prints the full version. `--check` (in `gen`) fails when
+a `package.xml` copy differs or a CMake build it lists (the firmware targets, the
+fixture, `protocol/`, `hwcaps/`, `libdrivelink/`, the superbuild and the ROS
+packages) doesn't take its version from `cmake/DriveLinkVersion.cmake`. It doesn't
+read the GUI's and agent's CMake files, nor the installer and `.deb` scripts,
+which take the version from `VERSION` when they run.
 
 - **Who uses it:** `cmake/DriveLinkVersion.cmake` gives it to every CMake project
   before `project()`: the firmware and HIL app as `PROJECT_VER` (GET_INFO's
