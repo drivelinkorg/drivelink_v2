@@ -70,14 +70,13 @@ merged.
 **Scope:**
 - The stages of design §5: the `ready_for_review` trigger, the selection, the
   `ci:affected` label, and their tests.
-- `host-hil-vdev` split into parts that run beside each other.
-- The guide screenshots out of the Linux host job for PRs that don't need them.
+- `host-integration` beside the other host tests, and `host-hil-vdev` split into
+  parts (D-22).
+- The guide screenshots out of the Linux host job on drafts (D-24).
+- A last job that passes only if every selected job passed, which the user makes
+  required on `main` (D-23).
 - The tracking issue for a red `main` (D-11).
 - `docs/development.md` and the skills that create or finish a PR.
-- **Open, for the user when G3 is planned:** whether `main` requires CI to pass
-  before a merge (design §5). Proposed: a last job that passes only if every
-  selected job passed, which the user makes required in the repo settings. The
-  alternative is no rule, as today.
 
 **Size:** about 600 to 1000 lines.
 
@@ -87,10 +86,7 @@ not hide a flaky test).
 **Gate:** the PR selects every job. It shows one run in each stage and compares
 the times with the targets. The issue is tried on a test run before the merge.
 
-**Notes from earlier phases:**
-- [Agent feedback](../agent_feedback/roadmap.md) AF4 also adds a workflow that
-  keeps one issue up to date. Whichever phase lands second reuses the other's
-  code.
+**Plan:** [phase-g3.md](phase-g3.md).
 
 ---
 

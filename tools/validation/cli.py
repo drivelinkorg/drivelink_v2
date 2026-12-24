@@ -36,6 +36,8 @@ def build_parser():
     parser.add_argument('--full', action='store_true',
                         help='with --affected, select every check and CI job on every architecture '
                              '(the ci:full PR label)')
+    parser.add_argument('--draft', action='store_true',
+                        help='with --affected REV, only the CI jobs a draft PR runs')
     parser.add_argument('--ci-images', action='store_true',
                         help='print prebuilt CI image refs (and missing GHCR builds with --check-ghcr) and exit')
     parser.add_argument('--owner', default='drivelinkorg',
@@ -65,7 +67,7 @@ def main(argv=None):
     sys.stdout.reconfigure(errors='replace')
 
     if args.affected is not None:
-        return ci_affected.print_affected(args.affected or None, full=args.full)
+        return ci_affected.print_affected(args.affected or None, full=args.full, draft=args.draft)
 
     if args.ci_images:
         return ci_images.print_ci_images(

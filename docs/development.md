@@ -643,8 +643,8 @@ integration, smoke and verify steps; the default kind).
   `ros-deb-install`).
 - `--fail-fast` cancels unstarted checks while running steps finish.
 - **Host CTest** uses up to four workers in `host-win` and `host-linux`.
-  `host-concurrency` (`RUN_SERIAL`) and the separate `host-integration` step run
-  alone. Every host test sets `DRIVELINK_VDEV_NO_SYNC=1`
+  Only `host-concurrency` (`RUN_SERIAL`) runs alone. A long test has a `COST` near
+  its seconds, so that CTest starts it first. Every host test sets `DRIVELINK_VDEV_NO_SYNC=1`
   (`host/cmake/TestEnv.cmake`, so it holds with or without a preset), and test
   vdevs skip disk flushes
   ([vdev persistence](../host/vdev/README.md#persistence-and-crashes)): a flush
@@ -745,7 +745,9 @@ changes. `--force` runs it anyway.
 **CI is the only gate** (ci_gate/D-1). On every pull request, CI runs the
 path-filtered jobs whose inputs the PR touches, in their `amd64` cells. Pushes to
 `main`, `v*` tags and `workflow_dispatch` run every job on both architectures.
-Every selected CI job must pass before a merge. No local suite is required.
+Every selected CI job must pass before a merge, which the job
+[`CI passed`](#result-of-a-run-ci-passed-main-issue) reports. No local suite is
+required.
 
 | When | What runs |
 |---|---|
@@ -757,6 +759,12 @@ Every selected CI job must pass before a merge. No local suite is required.
 
 An agent without Auto-fix stops after its push, and the user brings a failure back
 to it.
+
+**Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
+native, tool, docs, duplication and HIL unit tests, the Linux host tests, the agent
+and the firmware builds. Marking it ready runs everything it touches, on that commit
+and on every later push. The label `ci:affected` does the same on a draft; add it when
+the code is done and the PR stays a draft for another reason, such as its bench part.
 
 **Run a full CI on demand.** The `ci:full` label makes a PR's CI run every job on
 both architectures (`validate.py --affected --full`) and restarts CI. Add it only
@@ -793,7 +801,7 @@ an optional `--only` run.
 | `firmware/platforms/stm32/` | `fw-h723`, `fw-h723-package`, `aux-f411` and `native` |
 | `aux_controller/targets/stm32f411/`, `aux_controller/bootloader/` | `aux-f411` and `aux-native` (only `gen` when `notices/` changes) |
 | `aux_controller/targets/esp32s3/`, or the firmware HALs it uses (`motor_hal`, `rotary_encoder_hal`, `servo_hal`, `rtos_util`) | `aux-s3` and `aux-native` (the board files and pure helpers) |
-| `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
+| `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev-aux`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
 | Host library, CLI, vdev or GUI | `host-win`; `host-linux` for Linux, serial or PTY code |
@@ -1133,8 +1141,8 @@ Each job provides a toolchain and calls `tools/validate.py --only <checks>`; the
 commands are in the script.
 
 **`ci.yml` runs on** every pull request (`opened`, `synchronize`, `reopened`,
-`labeled`, where `labeled` restarts CI only for `ci:full`), pushes to `main`,
-pushed release tags (`v*`), a monthly UTC schedule (`0 3 1 * *`) and
+`ready_for_review`, `labeled`, where only a label that starts with `ci:` restarts
+CI), pushes to `main`, pushed release tags (`v*`), a monthly UTC schedule (`0 3 1 * *`) and
 `workflow_dispatch`.
 
 - **Timeouts:** every job sets a job-level `timeout-minutes` of roughly 3× its
@@ -1147,13 +1155,14 @@ pushed release tags (`v*`), a monthly UTC schedule (`0 3 1 * *`) and
 
 The first job, `changes`, runs `tools/validate.py --affected` and
 `--ci-images`. It emits the selected `jobs`, `arches`, the `matrices` of
-`linux-package`, `linux-install`, `ros-deb` and `apt-install`, and the image refs
-below.
+`linux-package`, `linux-install`, `ros-deb` and `apt-install`, whether the run is a
+`draft`'s, and the image refs below.
 
 | Event | Jobs | Architectures |
 |---|---|---|
-| Pull request (`--affected <base sha>`) | Those whose checks' inputs (the fingerprint pathspecs) or own `inputs` in `CI_JOBS` (such as the smoke scripts of `linux-install`) the commits touch, and the jobs they need | `amd64` |
-| Pull request that touches `.github/`, `tools/validate.py`, `tools/validation/` or `tools/ci.Dockerfile` | Every job | `amd64` |
+| Ready pull request, or a draft labelled `ci:affected` (`--affected <base sha>`) | Those whose checks' inputs (the fingerprint pathspecs) or own `inputs` in `CI_JOBS` (such as the smoke scripts of `linux-install`) the commits touch, and the jobs they need | `amd64` |
+| Draft pull request (`--affected <base sha> --draft`) | The same without `host-windows-tests`, `host-windows-package`, `linux-package`, `linux-install`, `ros`, `ros-deb`, `apt-repo`, `apt-install` and `guide-preview` (`draft=False` in `CI_JOBS`) | `amd64` |
+| Pull request that touches `.github/`, `tools/validate.py`, `tools/validation/` or `tools/ci.Dockerfile` | Every job; on a draft, every draft job | `amd64` |
 | Pull request labelled `ci:full` (`--full`) | Every job | Both |
 | Push to `main`, `v*` tag, `workflow_dispatch`, schedule, or a git error (with a warning) | Every job | Both |
 
@@ -1170,8 +1179,38 @@ below.
   `guide/screenshots.json`) or the CI itself change, with `ci:full`, and on every
   other event.
 - **Locally,** `python tools/validate.py --affected origin/main` prints the
-  selection for the current branch's commits (`--full` shows the `ci:full` one)
-  and `python tools/validate.py --ci-images` the image refs.
+  selection for the current branch's commits (`--draft` shows a draft's, `--full`
+  the `ci:full` one) and `python tools/validate.py --ci-images` the image refs.
+
+### Result of a run (`CI passed`, `main-issue`)
+
+Both use `tools/ci_result.py` (tests: `python tools/unit_tests.py test_ci_result`).
+
+- **`CI passed`** (job `ci-passed`) runs last and always. It fails when a job failed
+  or was cancelled, and when a selected job was skipped, as `linux-install` is after
+  a failed `linux-package`. A ruleset can require this one check on `main`
+  (ci_gate/D-23): Require status checks to pass, with `CI passed` from GitHub
+  Actions, and Repository admin in the bypass list, because `tools/release.py`
+  pushes the version commit straight to `main`. Give it a ruleset of its own: a
+  bypass covers its whole ruleset, and `main_protection` also forbids deleting and
+  force-pushing `main`.
+- **Its name changes** when the run says nothing about a merge into `main`. GitHub
+  keeps a check with the commit, whichever run made it, and counts a skipped one as
+  passed. So it is `Draft checks` on a draft without `ci:affected` or `ci:full` (green when the
+  run was cancelled, as `gh pr ready` does), `No CI for this label` when a label without the prefix `ci:` was added,
+  and `Checks passed, base is not main` on a PR into another branch.
+- **After a base change to `main`** `CI passed` is missing, because the change starts
+  no run. Push, or close and reopen the PR.
+- **`ci:full`** isn't enforced: a `CI passed` from before the label stays valid while
+  the full run goes. Wait for that run.
+- **`docs.yml` isn't covered:** it is a workflow of its own, which most PRs don't
+  start. Look at its result in a PR that touches the guide's inputs.
+- **`main-issue`** runs after every run on `main` (ci_gate/D-11), also a scheduled or
+  manual one. While CI fails there, one
+  open issue labelled `main-broken` names the commit, the failed jobs and the first
+  red run. Each run edits it, and the first green run closes it with a comment. A
+  cancelled run, or one whose commit is no longer the head of `main`, changes
+  nothing.
 
 ### Prebuilt images (`images-build`, `images`)
 
@@ -1231,7 +1270,7 @@ list.
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
 | `fw-h723` | `fw-h723`, `fw-h723-package` and `aux-f411` in the `amd64`-only `arm` image |
 | `fixture` | `fixture` in the same image |
-| `host-linux-tests` | `host-linux` in the `host` image (`ubuntu:26.04` with Ubuntu's Qt 6.10, the GUI's API floor). Also covers the installed CMake packages, the Linux PTY serial path and SIGINT during testgen START. It skips the `agent` ctest label, so each test runs once. Then it renders the guide's scenario list against vdev and uploads `guide-screenshots` |
+| `host-linux-tests` | `host-linux` in the `host` image (`ubuntu:26.04` with Ubuntu's Qt 6.10, the GUI's API floor). Also covers the installed CMake packages, the Linux PTY serial path and SIGINT during testgen START. It skips the `agent` ctest label, so each test runs once. Except on a draft, it then renders the guide's scenario list against vdev and uploads `guide-screenshots` (ci_gate/D-24) |
 | `host-windows-tests` | `host-win` on `windows-2025` with Python 3.12 (45-minute limit) and MSYS2's lld (`DRIVELINK_LLD`), so it links as it does locally |
 | `host-windows-package` | `installer` on `windows-2025` (30-minute limit), with GNU ld and Inno Setup 6.7.1 from Chocolatey when the runner lacks it. Uploads the setup exe as `drivelink-windows-installer` |
 | `agent` | `agent` in the `agent` image (no Qt). Uploads `agent-validation` on failure |
@@ -1362,7 +1401,7 @@ the summary in the job summary and posts nothing.
 
 | CTest | Covers |
 |---|---|
-| `host-hil-vdev` (`host/test/hil/`) | The HIL suite against vdev. `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` (`host/test/hil/`) | The HIL suite against vdev, in four parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`). `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
 | `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving. On MinGW, `test_thread_exit.cpp` fills thread storage as libgcc frees it and fails if a service thread's exit reads it |
 | `host-async` | A separate real-vdev consumer of the async API |
 | `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires |

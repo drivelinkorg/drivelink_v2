@@ -90,6 +90,8 @@ report or writes `none`, without further instructions.
 
 **Scope:**
 - `feedback.py report` and `.github/workflows/feedback.yml` (design §8).
+  It finds its issue like CI gate G3's issue for a red `main`
+  (`GitHub.open_issue` in `tools/github_rest.py`).
 - One comment when many reports wait for triage (D-33).
 
 **Size:** about 350 to 500 lines.

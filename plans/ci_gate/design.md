@@ -100,17 +100,22 @@ in the slowest. Starting the test program takes 0.1 s.
 - **Merging a draft:** GitHub
   [refuses it](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests),
   so a job left out of a draft can't be missed that way.
-- **Merging a ready PR early:** nothing prevents it today. `main`'s ruleset holds
-  only `deletion` and `non_fast_forward`, with no required check (read on
-  2026-12-24), so GitHub allows a merge while CI fails or still runs.
+- **Merging a ready PR early** (D-23): `main`'s ruleset held only `deletion` and
+  `non_fast_forward` on 2026-12-24, so GitHub allowed a merge while CI failed or
+  still ran. The last job, `CI passed`, is green only when every selected job
+  succeeded, and the user makes it required. A draft's last job is called `Draft
+  checks passed`, because a check counts for the commit whichever run made it.
+  `docs.yml`, the guide's check, is a workflow of its own and isn't covered.
 - **Cost:** marking a PR ready runs the draft's jobs again on the same commit.
 - **A PR with a bench part** stays a draft until the bench passes, so its Windows
   jobs run late unless it gets `ci:affected`.
-- **Shorter runs:** `host-hil-vdev` is one CTest of 200 to 240 s; it splits so
-  its parts run beside each other. The Linux host job sets a draft's length, so
-  the guide screenshots move out of it for PRs that don't need them.
+- **Shorter runs** (D-22, D-24): `host-integration`, 105 to 115 s, ran alone after
+  the other host tests and now runs beside them. `host-hil-vdev`, one CTest of 150
+  to 180 s, splits into four. A draft skips the guide screenshots, about 100 s of
+  the Linux host job.
 - **Targets:** a draft run within 10 min and a ready run within 12 min, when no
-  other run is queued.
+  other run is queued. A change that recompiles most of the host misses the second:
+  the Windows host job took 17 min with a cold compiler cache.
 - **Red `main`** (D-11): the last job of a push to `main` opens, updates or closes
   one issue labelled `main-broken`. A cancelled run changes nothing.
 

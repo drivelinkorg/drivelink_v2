@@ -85,12 +85,16 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
     touch (`tools/validate.py --affected`), in their `amd64` cells, with
     zero-warning builds. A skipped job counts as passing. A guide change
     alone doesn't run `guide-preview` there; `docs.yml` checks the guide.
+  - A draft leaves out the slow jobs (Windows host, packages, ROS); they run
+    when the PR is marked ready. The `ci:affected` label runs them on a draft,
+    such as one that only waits for its bench part.
   - The `ci:full` label runs every job on both architectures. Add it only
     when a full run is needed.
   - Pushes to `main`, `v*` tags and `workflow_dispatch` run every job on both
     architectures (see
     [CI](docs/development.md#ci-githubworkflowsciyml-and-githubworkflowsdocsyml)).
-  - Every selected job must pass before a PR is merged.
+  - Every selected job must pass before a PR is merged: the job `CI passed`
+    says so.
 - **What a session runs:**
   - While coding, the one test closest to the change:
     `python tools/dev.py native|aux-native|host test "<filter>"`, or
