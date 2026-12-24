@@ -12,8 +12,8 @@
 ///
 /// Configuration changes are read-modify-writes of registers shared by the
 /// port's 16 pins, so each one runs with interrupts masked (PRIMASK, a few
-/// dozen cycles) and may be called from any task. Setup time only. `write()`
-/// uses BSRR and `read()` reads IDR; both are safe anywhere, including an ISR.
+/// dozen cycles) and may be called from any task. All but `setSpeed()` are for
+/// setup time only. `write()` uses BSRR and `read()` reads IDR; both are safe anywhere, including an ISR.
 namespace stm32_gpio {
 
 struct Pin {
@@ -58,6 +58,12 @@ void setOutput(Pin pin, bool level, Speed speed = Speed::Medium) noexcept;
 /// pulls it low. The level is written before the mode changes, so a line
 /// set up released is never pulled low on the way.
 void setOpenDrain(Pin pin, bool level, Pull pull = Pull::None) noexcept;
+
+/// Change only the speed of a pin that is set up already, in any mode. The pin keeps
+/// driving; an edge at that moment has either speed. Not limited to setup time.
+/// The caller checks the pin: one more isValid() call here makes GCC put it out of line,
+/// which costs the F411 bootloaders 44 bytes for a call they never make.
+void setSpeed(Pin pin, Speed speed) noexcept;
 
 /// Back to the reset state of an STM32 pin: analog, no pull (high-Z).
 void setAnalog(Pin pin) noexcept;

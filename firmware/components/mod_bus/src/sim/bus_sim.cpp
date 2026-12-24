@@ -72,11 +72,32 @@ constexpr std::array kPools{
     hw::PeripheralPool{hw::PeripheralKind::Ledc, 0, 8, 0, 4},
     hw::PeripheralPool{hw::PeripheralKind::Pcnt, 0, 4},
 };
-constexpr hw::Mcu kSimMcu{.kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kPins, .pools = kPools};
+constexpr std::array kDriveLevels{
+    hw::DriveLevelDesc{.level = hw::DriveLevel::Low, .register_value = 0},
+    hw::DriveLevelDesc{.level = hw::DriveLevel::Medium, .register_value = 1},
+    hw::DriveLevelDesc{.level = hw::DriveLevel::High, .register_value = 2},
+    hw::DriveLevelDesc{.level = hw::DriveLevel::VeryHigh, .register_value = 3},
+};
+/// The pins without very_high.
+constexpr std::array kDrivePins{
+    hw::DrivePin{kWeakPin, hw::DriveLevel::Medium, hw::DriveLevel::High},
+    hw::DrivePin{kSpiPins[0], hw::DriveLevel::Medium, hw::DriveLevel::High},
+    hw::DrivePin{kSpiPins[1], hw::DriveLevel::Medium, hw::DriveLevel::High},
+    hw::DrivePin{kSpiPins[3], hw::DriveLevel::Medium, hw::DriveLevel::High},
+};
+constexpr std::array kSpiLinkPins{
+    hw::LinkPin{hw::PinFunction::SpiNss, kSpiPins[0]}, hw::LinkPin{hw::PinFunction::SpiSclk, kSpiPins[1]},
+    hw::LinkPin{hw::PinFunction::SpiMosi, kSpiPins[2]}, hw::LinkPin{hw::PinFunction::SpiMiso, kSpiPins[3]}};
+constexpr std::array kI2cLinkPins{hw::LinkPin{hw::PinFunction::I2cSda, kI2cPins[0]},
+                                  hw::LinkPin{hw::PinFunction::I2cScl, kI2cPins[1]}};
+constexpr hw::Mcu kSimMcu{.kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kPins, .pools = kPools,
+                          .drive = {.levels = kDriveLevels, .default_level = hw::DriveLevel::Medium, .pins = kDrivePins}};
 constexpr hw::Board kSimSpi{.id = static_cast<hw::BoardId>(0xF010), .mcu = &kSimMcu,
-                            .link_transport = hw::LinkTransport::SpiSlave, .hash = 0xF0100001};
+                            .link_transport = hw::LinkTransport::SpiSlave, .hash = 0xF0100001,
+                            .link_pins = kSpiLinkPins};
 constexpr hw::Board kSimI2c{.id = static_cast<hw::BoardId>(0xF011), .mcu = &kSimMcu,
-                            .link_transport = hw::LinkTransport::I2cSlave, .hash = 0xF0110001};
+                            .link_transport = hw::LinkTransport::I2cSlave, .hash = 0xF0110001,
+                            .link_pins = kI2cLinkPins};
 
 ac::Board simBoard(link::Transport transport, uint8_t node_id)
 {
@@ -102,6 +123,7 @@ public:
 
     bool motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved) override
     {
+        setDrives(channel, resolved);
         return open(channel, resolved.config.cls);
     }
     void motorWrite(uint8_t channel, uint16_t magnitude, bool reverse) override
@@ -126,10 +148,26 @@ public:
         return static_cast<int32_t>(c.start_count + delta * offset / m_sample_span);
     }
     void encoderClose(uint8_t channel) override { close(channel); }
-    bool servoOpen(uint8_t channel, const ac::ResolvedChannel &) override { return open(channel, link::ChannelClass::Servo); }
+    bool servoOpen(uint8_t channel, const ac::ResolvedChannel &resolved) override
+    {
+        setDrives(channel, resolved);
+        return open(channel, link::ChannelClass::Servo);
+    }
     void servoWrite(uint8_t channel, uint16_t pulse_us) override { m_channels[channel].pulse.store(pulse_us); }
     void servoClose(uint8_t channel) override { close(channel); }
     void setDriverEnable(bool on) override { m_enable.store(on); }
+    void setPinDrive(uint8_t pin, const hw::DriveLevelDesc &level) override
+    {
+        if (pin >= kFirstLinkPin && pin - kFirstLinkPin < m_link_drives.size()) {
+            m_link_drives[pin - kFirstLinkPin].store(static_cast<uint8_t>(level.level));
+        }
+    }
+    uint8_t linkDrive(uint8_t pin) const
+    {
+        return pin >= kFirstLinkPin && pin - kFirstLinkPin < m_link_drives.size()
+                   ? m_link_drives[pin - kFirstLinkPin].load()
+                   : uint8_t{0};
+    }
     uint8_t readStraps() override { return 0; }
 
     // The plant runs on the desktop clock. Spread its measured count change
@@ -162,6 +200,7 @@ public:
         out.driver_enabled = m_enable.load();
         out.servo_pulse_us = c.pulse.load();
         out.encoder_count = c.count.load();
+        out.drives = {c.drives[0].load(), c.drives[1].load()};
         return true;
     }
 
@@ -177,6 +216,11 @@ public:
             c.count.store(0);
             c.start_count = 0;
             c.end_count = 0;
+            c.drives[0].store(0);
+            c.drives[1].store(0);
+        }
+        for (auto &drive : m_link_drives) {
+            drive.store(0);
         }
         m_enable.store(false);
         m_sample_span = 0;
@@ -199,6 +243,7 @@ private:
         std::atomic<bool> reverse{false};
         std::atomic<uint16_t> pulse{0};
         std::atomic<int32_t> count{0};
+        std::array<std::atomic<uint8_t>, 2> drives{}; ///< hw::DriveLevel of the output pins
         int32_t start_count = 0; // sample window belongs to the bus loop
         int32_t end_count = 0;
     };
@@ -214,7 +259,18 @@ private:
         return true;
     }
 
+    void setDrives(uint8_t channel, const ac::ResolvedChannel &resolved)
+    {
+        for (size_t i = 0; i < m_channels[channel].drives.size(); ++i) {
+            const hw::DriveLevelDesc *level = resolved.drives[i];
+            m_channels[channel].drives[i].store(level != nullptr ? static_cast<uint8_t>(level->level) : uint8_t{0});
+        }
+    }
+
     void close(uint8_t channel) { m_channels[channel].open.store(false); }
+
+    static constexpr uint8_t kFirstLinkPin = kSpiPins[0];
+    std::array<std::atomic<uint8_t>, kSpiPins.size()> m_link_drives{};
 
     std::array<Channel, link::kMaxChannels> m_channels{};
     std::atomic<bool> m_enable{false};
@@ -630,6 +686,13 @@ bool simChannel(uint8_t node_id, uint8_t channel, SimChannelState &state)
     const std::lock_guard<std::mutex> lock(s_sims_mutex);
     SimNode *node = presentNode(node_id);
     return node != nullptr && node->hal.state(channel, state);
+}
+
+uint8_t simLinkDrive(uint8_t node_id, hw::PinFunction fn)
+{
+    const std::lock_guard<std::mutex> lock(s_sims_mutex);
+    const SimNode *node = presentNode(node_id);
+    return node != nullptr ? node->hal.linkDrive(hw::linkPin(*node->board.hardware, fn)) : uint8_t{0};
 }
 
 bool setSimEncoder(uint8_t node_id, uint8_t channel, int32_t count)

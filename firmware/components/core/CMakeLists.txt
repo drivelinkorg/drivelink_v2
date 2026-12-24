@@ -21,6 +21,7 @@ set(core_sources
     "src/link_service.cpp"
     "src/link_settings.cpp"
     "src/persistence.cpp"
+    "src/pin_drive.cpp"
     "src/ram_estimate.cpp"
     "src/registry.cpp"
     "src/value.cpp"
@@ -39,11 +40,14 @@ if(ESP_PLATFORM)
         INCLUDE_DIRS "include"
         PRIV_INCLUDE_DIRS "priv_include" "backend/freertos/include" "${idf_backend}/include"
         REQUIRES core_os protocol hwcaps
-        PRIV_REQUIRES link diag)
+        PRIV_REQUIRES link diag pin_drive)
 else()
+    if(NOT TARGET drivelink_pin_drive)
+        add_subdirectory(../pin_drive ${CMAKE_CURRENT_BINARY_DIR}/pin_drive)
+    endif()
     add_library(drivelink_core STATIC ${core_sources})
     target_include_directories(drivelink_core PUBLIC "include" PRIVATE "priv_include")
-    target_link_libraries(drivelink_core PUBLIC drivelink_core_os drivelink::protocol drivelink::hwcaps)
+    target_link_libraries(drivelink_core PUBLIC drivelink_core_os drivelink::protocol drivelink::hwcaps drivelink_pin_drive)
     target_compile_features(drivelink_core PUBLIC cxx_std_23)
     # A FreeRTOS target outside IDF (the H723) adds CoreLink. It links link,
     # diag and rtos_util, and supplies the hooks and

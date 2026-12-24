@@ -10,3 +10,20 @@ gpio_matrix: false
 # RM0468: TIM1/TIM8 (advanced) and TIM2/TIM3/TIM4/TIM5/TIM23/TIM24 (GP) support
 # hardware quadrature encoder interface mode on CH1 & CH2. TIM12..TIM17 do not.
 encoder_timers: [1, 2, 3, 4, 5, 8, 23, 24]
+# Output drive levels (pin_drive/D-1). `register` is the OSPEEDR value. Ratings: DS13313 Rev 5,
+# table 54 (HSLV off, VDD at least 2.7 V).
+# `compensation`: rated with the I/O compensation cell on (note 4).
+# PC13 to PC15 are supplied through the backup power switch: at most 2 MHz at 30 pF
+# (RM0468 Rev 3, page 246).
+drive:
+  default: medium
+  open_drain: low
+  levels:
+    low: {register: 0, rated_mhz: 12, load_pf: 50}
+    medium: {register: 1, rated_mhz: 60, load_pf: 50}
+    high: {register: 2, rated_mhz: 85, load_pf: 50, compensation: true}
+    very_high: {register: 3, rated_mhz: 100, load_pf: 50, compensation: true}
+  pins:
+    PC13: {max: low}
+    PC14: {max: low}
+    PC15: {max: low}

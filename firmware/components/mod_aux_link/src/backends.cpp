@@ -9,6 +9,17 @@
 
 namespace mod_aux_link {
 
+namespace {
+
+void passDrives(AuxLinkEngine &engine, size_t channel, std::span<const core::DrivenPin> pins)
+{
+    for (size_t i = 0; i < pins.size(); ++i) {
+        engine.setPinDrive(channel, i, pins[i].setting);
+    }
+}
+
+} // namespace
+
 // ---- RejectedFlag ------------------------------------------------------------
 
 void RejectedFlag::update(bool rejected)
@@ -29,6 +40,13 @@ AuxPwmDirOutput::AuxPwmDirOutput(AuxLinkEngine &engine, Lifetime alive, size_t c
 {
     m_engine.setDuty(m_channel, 0);
     m_engine.setForced(m_channel, true);
+}
+
+void AuxPwmDirOutput::setDrives(std::span<const core::DrivenPin> pins)
+{
+    if (live()) {
+        passDrives(m_engine, m_channel, pins);
+    }
 }
 
 int16_t AuxPwmDirOutput::wireDuty(float duty)
@@ -132,6 +150,13 @@ AuxServoOutput::AuxServoOutput(AuxLinkEngine &engine, Lifetime alive, size_t cha
       m_rejected(rejected, instance)
 {
     m_engine.setServo(m_channel, 0, 0);
+}
+
+void AuxServoOutput::setDrives(std::span<const core::DrivenPin> pins)
+{
+    if (live()) {
+        passDrives(m_engine, m_channel, pins);
+    }
 }
 
 uint16_t AuxServoOutput::ticksToUs(uint32_t duty_ticks, uint16_t pwm_freq_hz)

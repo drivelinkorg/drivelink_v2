@@ -11,7 +11,9 @@ is a host file and the wire descriptors keep their existing format.
 The optional `planning.yaml` supplies host-only rules. A pin need is required
 by default. Under `pins`, use `optional` for a pin that may be left unset or a
 slot number for a conditional SPI chip select. Under `spi_nodes`, name the bus
-reference and slot parameter on each attaching type. The generator checks
+reference and slot parameter on each attaching type. Under `link_drives`, name
+the function of the pin each drive setting of an attaching type's own link
+applies to. Under `clocks`, name the signal with a bus's real SPI clock. The generator checks
 these annotations against the definitions and excludes them from descriptor hashes.
 
 | Source file | Defines | Generated |
@@ -146,6 +148,7 @@ A retired item has only `id`, `name` and `retired: true`. It keeps its id in the
 | `frequency` | u16 or u32 param with `reboot_required`, at most one per type | `true` marks the param that sets the type's PWM frequency; the type needs a `motor_pwm` or `servo_pwm` pin |
 | `unit_of` | u8 param with `reboot_required`, not `gpio` | the group, or the ungrouped peripheral pin, whose peripheral unit this param names (`ItemFlag::HwUnit` 0x0200). It takes no `min`, `max` or `default`: the default is `0xFF`, no unit. Every group and every ungrouped peripheral pin (not `gpio_*`) needs exactly one |
 | `sub_unit_of` | as `unit_of` | a `motor_pwm` or `servo_pwm` pin that has a unit: this param names the frequency timer serving it where the board's MCU has one (the S3's LEDC timer, multi_controller/D-70), and stays `0xFF` elsewhere |
+| `drive` | `gpio` or `aux_pin` param, required with an output function (`gpio_out`, `gpio_open_drain`, `motor_pwm`, `servo_pwm`, `i2c_sda`, `i2c_scl`, `spi_sclk`, `spi_mosi`, `spi_nss`, `spi_cs`, `uart_tx`) | an unused item id: it adds the param `<pin>.drive` with that id, the pin's output drive level |
 | `testgen` | input | `true` lets a test signal drive it |
 | `tune` | live numeric or enum param (not `reboot_required` or `read_only`) | `true` shows it on the GUI's Tune page (`ItemFlag::Tune` 0x0100): a gain, or the enum that selects which gains act. See [adding-a-module.md](../adding-a-module.md) for the grouping convention |
 | `runs_in` | action (required) | `loop` or `paused` |
@@ -160,6 +163,7 @@ Every param, signal and input value is a 4-byte slot. Larger data goes through a
 - **Creation** is always dependencies first. **The tick order** follows `ref_order`: with the default `before` the referenced instance ticks first; with `after` it ticks after the instance that holds the ref. A controller has `feedback` (before) and `actuator` (`ref_order: after`), so a loop ticks feedback, controller, actuator. Neither the ref graph nor the tick graph may have a cycle.
 - **A pin param** (`gpio: true`) is a `u8` flagged `reboot_required`. `0xFF` (`defs::kNoGpio`) means no pin; it is the default and claims nothing. Any other value must be a pin the device allows, and no pin may be used twice on the device.
 - **An aux pin param** (`aux_pin: true`) uses a `u8` with the same pin annotations and 0xFF for unset. It omits the wire `Gpio` flag so hosts keep the aux's pin numbering. All the annotated pins in that type belong to its `node` reference. DriveLink checks that node's pins and units against the board reported by HELLO.
+- **A drive setting** (`drive: <id>` on an output pin, pin_drive/D-3) is written as a key of the pin and expands into the enum param `<pin>.drive`, right after the pin: `auto` (0, the default), `low`, `medium`, `high`, `very_high`, `locked_while_armed` and persistent. `hwcaps::resolveDrive()` turns it into what the pin's driver takes ([hwcaps](../../hwcaps/README.md#drive-levels)). `PinNeed::drive_param_id` and the planning catalogue's `drive` name the param; the hardware checker doesn't use it.
 - **A unit param** (`unit_of` or `sub_unit_of`) is a `u8` flagged `reboot_required` and `HwUnit`. It names the peripheral unit serving its pins, numbered as the board's MCU table names it: an S3 MCPWM operator, PCNT unit, LEDC channel or I2C port from 0, SPI2/SPI3 as 2/3; an STM32 timer, I2C or SPI by its number (TIM3 = 3). `0xFF` (`defs::kNoUnit`) means none; layout validation refuses a pin that needs its unit while the unit is unset (`UnitRequired`). The device never picks a unit (multi_controller/D-23, multi_controller/D-87).
 - **Pin needs** (`function`, `group`, `unit_of`, `sub_unit_of`, `frequency`) say what each pin does, for the hardware checker and the host's pin planner (multi_controller/D-18, multi_controller/D-96). `tools/gen/gen.py` writes them into each type's `TypeDesc` (`pin_needs`, `frequency_param_id`) and to each type page's "Pin needs" table. They enter the descriptor hash but not the wire descriptors. Layout validation runs the `hwcaps` checker on them against the board ([boards](../boards/README.md)): pin flags, functions, groups, units and shared frequencies (see [core.md](core.md)).
 
@@ -192,7 +196,7 @@ Everything else follows the module type rules above: ids, names, value types, li
 - Enums: `ItemKind`, `ValueType`, `ItemFlag` (bits `RebootRequired` 0x01, `Persist` 0x02, `ReadOnly` 0x04, `LockedWhileArmed` 0x08, `Testgen` 0x10, `Gpio` 0x20, `RefTicksAfter` 0x40, `Source` 0x80, `Tune` 0x0100, `HwUnit` 0x0200), `LoopClass` (bits `Realtime`, `NonRealtime`), `ActionPlacement` and `BlobDir`. Their numeric values are the describe protocol wire encoding.
 - `ItemDesc`: `id`, `kind`, `type`, `flags`, `name`, `unit`, `description`, `min_bits`, `max_bits`, `default_bits`, `has_min`, `has_max`, `enum_values`, `ref`, `runs_in`, `args`, `results` and `blob`.
 - `TypeDesc`: `name`, `type_id`, `loops` and `items`, and the firmware-internal `emergency_stop`, `pin_needs` and `frequency_param_id`.
-- `PinNeed`: `param_id`, `function` (`PinFunction`, the `hwcaps::PinFunction` values), `group`, `unit_param_id` and `sub_unit_param_id` (`kNoParam` 0xFFFF for none).
+- `PinNeed`: `param_id`, `function` (`PinFunction`, the `hwcaps::PinFunction` values), `group`, `unit_param_id`, `sub_unit_param_id` and `drive_param_id` (`kNoParam` 0xFFFF for none).
 - `findItem(type, id)`, `findType(table, type_id)`, `hasFlag`, `runsIn`, `f32Bits` and `f32FromBits`.
 - Wiring and pins: `kNoGpio` (0xFF), `kNoUnit` (0xFF), `kUnwired` (0), `wiringRef(type, inst)`, `isWiringRef`, `wiringRefType`, `wiringRefInstance` and `matchesWiringTarget(type_name, selector)`.
 

@@ -13,7 +13,11 @@ One auxiliary controller (aux) on a bus: runs the aux link session and its cycli
 | 0x0001 | `bus` | u32 |  |  |  | reboot_required, persist, ref:bus | The bus the aux is on. Required. |
 | 0x0002 | `node_id` | u8 |  | 0 .. 127 | 0 | reboot_required, persist | The aux's node id, unique on its bus: the CS slot on SPI, the 7-bit address on I2C (0x08..0x77), on bus.sim 0..15 with SPI framing or 0x08..0x17 with I2C. The bus refuses others. |
 | 0x0003 | `nrst` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional. |
+| 0x0005 | `nrst.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0004 | `timeout_ms` | u16 | ms | 0 .. 1000 | 0 | persist, locked_while_armed | The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed. |
+| 0x0006 | `miso.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the aux's MISO pin on an SPI bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport. |
+| 0x0007 | `sda.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the aux's SDA pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport. |
+| 0x0008 | `scl.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the aux's SCL pin on an I2C bus. auto: from the aux's board and the bus clock. A change starts a new link session. No effect on another transport. |
 
 ## Signals
 

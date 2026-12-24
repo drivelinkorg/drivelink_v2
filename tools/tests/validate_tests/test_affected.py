@@ -166,11 +166,10 @@ class AffectedTest(unittest.TestCase):
         # ROS packages ship it; the aux native tests build it strictly.
         selected_checks, _, _ = self.change('hwcaps/src/checker.cpp')
         for name in ('native', 'aux-native', 'host-win', 'host-linux', 'agent', 'deb', 'ros', 'ros-deb',
-                     'ros-deb-install', 'fw-s3', 'fw-h723'):
+                     'ros-deb-install', 'fw-s3', 'fw-h723', 'aux-s3', 'aux-f411'):
             self.assertIn(name, selected_checks)
         self.assertNotIn('guide', selected_checks)
         self.assertNotIn('fw-s3-hil-app', selected_checks)
-        self.assertNotIn('aux-s3', selected_checks)
 
     def test_stm32_platform_h723_target_and_vendor_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('firmware/platforms/stm32/boot/src/handoff.cpp')
@@ -261,6 +260,7 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
              'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, 'firmware/components/module_catalog',
+             'firmware/components/pin_drive',
              f':(exclude){config.FW_H723}/notices'),
         )
         # The package reads the same sources plus the notices and the packaging tools.

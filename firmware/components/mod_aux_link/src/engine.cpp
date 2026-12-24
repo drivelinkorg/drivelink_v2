@@ -1,10 +1,12 @@
 #include "drivelink/aux_common/channel_claims.hpp"
+#include "drivelink/hwcaps/drive.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 
 #include "mod_aux_link/engine.hpp"
 
 #include "core_os/atomics.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -20,6 +22,37 @@ namespace {
 constexpr uint32_t packServo(uint16_t output_us, uint16_t fallback_us)
 {
     return static_cast<uint32_t>(output_us) | (static_cast<uint32_t>(fallback_us) << 16U);
+}
+
+namespace caps = drivelink::hwcaps;
+
+/// The pin function of a link role (a valid enum value).
+caps::PinFunction roleFunction(link::LinkRole role)
+{
+    switch (role) {
+    case link::LinkRole::Miso:
+        return caps::PinFunction::SpiMiso;
+    case link::LinkRole::Sda:
+        return caps::PinFunction::I2cSda;
+    case link::LinkRole::Scl:
+        break;
+    }
+    return caps::PinFunction::I2cScl;
+}
+
+/// Whether every output pin of a channel has its setting's level. An `Auto`
+/// always passes.
+bool levelsExist(const caps::Mcu &mcu, const drivelink::aux_common::ChannelClaims &claims,
+                 const std::array<caps::DriveLevel, 2> &settings)
+{
+    for (size_t p = 0; p < std::min(claims.count, settings.size()); ++p) {
+        const auto &claim = claims.pins[p];
+        if (caps::isOutputFunction(claim.fn) && settings[p] != caps::DriveLevel::Auto &&
+            caps::resolveDrive(mcu, claim.pin, claim.fn, settings[p], 0U) == nullptr) {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -219,6 +252,122 @@ bool AuxLinkEngine::resetIntegratorsPending(size_t channel) const
     return isClosedLoop(channel) && (m_reset_pending & (1U << channel)) != 0U;
 }
 
+// ---- Drive levels ---------------------------------------------------------------
+
+void AuxLinkEngine::storeDrive(caps::DriveLevel &slot, caps::DriveLevel setting)
+{
+    if (slot != setting) {
+        slot = setting;
+        m_drives_changed = m_exchanges_started;
+    }
+}
+
+void AuxLinkEngine::setLinkDrive(link::LinkRole role, caps::DriveLevel setting)
+{
+    storeDrive(m_link_drives[static_cast<size_t>(role) - 1U], setting);
+}
+
+void AuxLinkEngine::setPinDrive(size_t channel, size_t output, caps::DriveLevel setting)
+{
+    if (channel < m_configure.count && output < m_pin_drives[channel].size()) {
+        storeDrive(m_pin_drives[channel][output], setting);
+    }
+}
+
+bool AuxLinkEngine::sendDrives(const caps::Board &board, bool channels)
+{
+    static_assert(link::kMaxPinDriveBytes <= link::kMaxConfigureBytes);
+    m_drives_sent = true;
+    m_drive_left_out = false;
+    link::PinDriveRequest list;
+    const auto add = [&](link::DriveTarget target, uint8_t id, const caps::DriveLevelDesc &level) {
+        list.entries[list.count++] = {target, id, static_cast<uint8_t>(level.level)};
+    };
+    for (const link::LinkRole role : {link::LinkRole::Miso, link::LinkRole::Sda, link::LinkRole::Scl}) {
+        const caps::PinFunction fn = roleFunction(role);
+        const uint8_t pin = caps::linkPin(board, fn);
+        if (pin == caps::kNoPin) {
+            continue; // the other transport's
+        }
+        const caps::DriveLevel setting = m_link_drives[static_cast<size_t>(role) - 1U];
+        const auto *level = caps::resolveDrive(*board.mcu, pin, fn, setting, m_bus.actualClockHz());
+        if (level != nullptr) {
+            add(link::DriveTarget::LinkRole, static_cast<uint8_t>(role), *level);
+        } else if (setting != caps::DriveLevel::Auto) {
+            m_drive_left_out = true;
+        }
+    }
+    // Up to the first refused channel. The checker accepted these together,
+    // so each pin is a usable one and appears once.
+    for (size_t i = 0; channels && i < m_configure.count && m_results[i] == link::ConfigResult::Ok; ++i) {
+        const auto claims = drivelink::aux_common::claimsForChannel(m_configure.channels[i]);
+        for (size_t p = 0; p < std::min(claims.count, m_pin_drives[i].size()); ++p) {
+            const auto &claim = claims.pins[p];
+            const auto *level = caps::isOutputFunction(claim.fn)
+                                    ? caps::resolveDrive(*board.mcu, claim.pin, claim.fn, m_pin_drives[i][p], 0U)
+                                    : nullptr;
+            if (level != nullptr) {
+                add(link::DriveTarget::ChannelPin, claim.pin, *level);
+            }
+        }
+    }
+    const size_t n = link::encodePinDriveRequest(list, m_request_buf.data(), m_request_buf.size());
+    if (n == 0U) {
+        m_drive_not_applied = m_drive_left_out;
+        return false;
+    }
+    sendRequest(link::msg::kPinDriveRequest, n);
+    return true;
+}
+
+void AuxLinkEngine::handleDrives(std::span<const uint8_t> body, int64_t now_us)
+{
+    link::PinDriveResponse response;
+    if (link::decodePinDriveResponse(body.data(), body.size(), response)) {
+        drivesAnswered(response.result == link::DriveResult::Ok, now_us);
+    } else if (m_updating) {
+        m_update.refused(link::msg::kPinDriveRequest, false, 0, now_us);
+    } else {
+        hold(now_us);
+    }
+}
+
+void AuxLinkEngine::drivesAnswered(bool applied, int64_t now_us)
+{
+    m_drive_not_applied = !applied || m_drive_left_out;
+    if (m_updating) {
+        m_update.answered(link::msg::kPinDriveRequest, {}, now_us);
+    } else {
+        afterDrives(now_us);
+    }
+}
+
+void AuxLinkEngine::afterDrives(int64_t now_us)
+{
+    if (m_phase == Phase::Bootloader) {
+        sendRequest(link::msg::kUpdateStatusRequest, 0);
+        return;
+    }
+    for (size_t i = 0; i < m_configure.count; ++i) {
+        if (m_results[i] != link::ConfigResult::Ok) {
+            // Not held yet: that would drop the acknowledgement the aux
+            // waits for before it changes its link pins.
+            report({refusal::kChannel, static_cast<uint8_t>(m_results[i]), m_owners[i]});
+            m_phase = Phase::Refused;
+            m_last_good_us = now_us;
+            return;
+        }
+    }
+    if (m_configure.count == 0U) {
+        // Nothing to configure: run on the empty image.
+        enterRunning(now_us);
+    } else if (m_armed) {
+        m_phase = Phase::AwaitDisarm; // CONFIGURE only while disarmed
+    } else {
+        sendConfigure();
+    }
+}
+
 // ---- Timing and arming ----------------------------------------------------------
 
 void AuxLinkEngine::setTiming(uint32_t period_us, uint16_t timeout_param_ms)
@@ -324,7 +473,13 @@ void AuxLinkEngine::serviceUpdate(int64_t now_us)
         restartSession(); // the driver goes on in the next session
     } else if (m_awaiting == 0U && !m_mailbox.sending()) {
         const UpdateDriver::Request request = m_update.next(now_us);
-        if (request.id != 0U) {
+        if (request.id == link::msg::kPinDriveRequest) {
+            // The driver knows when, the engine which levels.
+            const caps::Board *board = findAuxBoard(m_update.boardId());
+            if (board == nullptr || !sendDrives(*board, false)) {
+                m_update.answered(request.id, {}, now_us);
+            }
+        } else if (request.id != 0U) {
             sendRequest(request.id, request.body);
         }
     }
@@ -376,6 +531,8 @@ void AuxLinkEngine::poll(int64_t now_us)
 
     if (m_updating) {
         serviceUpdate(now_us);
+    } else if (m_drives_changed && !m_armed && !m_held) {
+        restartSession(); // the aux takes the new levels
     }
     switch (m_phase) {
     case Phase::Hold:
@@ -384,6 +541,7 @@ void AuxLinkEngine::poll(int64_t now_us)
         }
         break;
     case Phase::Diagnostics:
+    case Phase::Refused:
     case Phase::Running:
     case Phase::Bootloader:
         if (now_us - m_last_good_us > static_cast<int64_t>(m_effective_ms) * 1000) {
@@ -444,6 +602,7 @@ void AuxLinkEngine::startExchange(int64_t now_us)
     request.arm_gen = m_arm_gen;
     request.session = m_session;
     request.packed = m_next_packed;
+    request.after_drives = m_phase == Phase::Running || m_phase == Phase::Refused;
 
     bool may_announce = true;
     switch (m_phase) {
@@ -637,6 +796,12 @@ void AuxLinkEngine::handleState(const link::CyclicState &state, link::Image imag
             sendRequest(link::msg::kHelloRequest, 0);
         }
         return;
+    case Phase::Refused:
+        good();
+        if (drivesProven()) {
+            hold(now_us);
+        }
+        return;
     case Phase::Running:
         break;
     default:
@@ -646,6 +811,7 @@ void AuxLinkEngine::handleState(const link::CyclicState &state, link::Image imag
 
     if (m_target_layout.empty()) {
         good(); // a node without channels runs on the empty image
+        m_good_since_switch = m_good_since_switch || drivesProven();
         return;
     }
     if (image == link::Image::Empty || (state.status & link::status_flag::kUnconfigured) != 0U) {
@@ -771,6 +937,10 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
         m_awaiting = 0;
         m_attempts = 0;
         m_stall = 0;
+        if (request == link::msg::kPinDriveRequest) {
+            handleDrives({body, len}, now_us);
+            return;
+        }
         if (m_updating) {
             m_update.answered(request, {body, len}, now_us);
             return;
@@ -797,6 +967,10 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
         link::Rejected rejected;
         if (link::decodeRejected(body, len, rejected) && rejected.request_id == request) {
             m_awaiting = 0;
+            if (request == link::msg::kPinDriveRequest && rejected.reason == link::RejectReason::Malformed) {
+                drivesAnswered(false, now_us); // another PIN_DRIVE than ours
+                return;
+            }
             if (m_updating) {
                 m_update.refused(request, false, static_cast<uint8_t>(rejected.reason), now_us);
                 return;
@@ -809,6 +983,10 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
         uint8_t unsupported = 0;
         if (link::decodeUnsupported(body, len, unsupported) && unsupported == request) {
             m_awaiting = 0;
+            if (request == link::msg::kPinDriveRequest) {
+                drivesAnswered(false, now_us); // an older firmware
+                return;
+            }
             if (m_updating) {
                 m_update.refused(request, true, 0, now_us);
                 return;
@@ -816,6 +994,18 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
             refused({refusal::kUnsupported, unsupported, kWholeRequest}, now_us);
         }
     }
+}
+
+const caps::Board *AuxLinkEngine::findAuxBoard(uint16_t board_id) const
+{
+    const auto id = static_cast<caps::BoardId>(board_id);
+#ifndef ESP_PLATFORM
+    if (const auto *simulated = m_bus.simulatedBoard(); simulated != nullptr && simulated->id == id) {
+        return simulated;
+    }
+#endif
+    const caps::Board *board = caps::findBoard(id);
+    return board != nullptr && board->mcu != nullptr ? board : nullptr;
 }
 
 void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
@@ -836,7 +1026,10 @@ void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
         m_phase = Phase::Bootloader;
         m_last_good_us = now_us;
         m_bootloader_hello_us = now_us + kBootloaderRetryUs;
-        sendRequest(link::msg::kUpdateStatusRequest, 0);
+        const caps::Board *board = m_drives_sent ? nullptr : findAuxBoard(m_hello.board_id);
+        if (board == nullptr || !sendDrives(*board, false)) {
+            afterDrives(now_us);
+        }
         return;
     }
     m_in_bootloader = false; // the app answers
@@ -848,18 +1041,11 @@ void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
         return;
     }
     m_version_mismatch = false;
-    namespace hw = drivelink::hwcaps;
     namespace ac = drivelink::aux_common;
-    const auto id = static_cast<hw::BoardId>(m_hello.board_id);
-    const auto *board = hw::findBoard(id);
-#ifndef ESP_PLATFORM
-    if (const auto *simulated = m_bus.simulatedBoard(); simulated != nullptr && simulated->id == id) {
-        board = simulated;
-    }
-#endif
-    const auto transport = m_transport == link::Transport::Spi ? hw::LinkTransport::SpiSlave
-                                                               : hw::LinkTransport::I2cSlave;
-    m_board_mismatch = board == nullptr || board->mcu == nullptr || board->hash != m_hello.hwcaps_hash ||
+    const caps::Board *board = findAuxBoard(m_hello.board_id);
+    const auto transport = m_transport == link::Transport::Spi ? caps::LinkTransport::SpiSlave
+                                                               : caps::LinkTransport::I2cSlave;
+    m_board_mismatch = board == nullptr || board->hash != m_hello.hwcaps_hash ||
                        board->link_transport != transport || m_hello.transport != m_transport ||
                        static_cast<uint8_t>(board->mcu->kind) != static_cast<uint8_t>(m_hello.mcu);
     if (m_board_mismatch) {
@@ -867,26 +1053,22 @@ void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
         m_last_good_us = now_us;
         return;
     }
-    if (m_configure.count == 0U) {
-        // Nothing to configure: run on the empty image.
-        enterRunning(now_us);
-        return;
-    }
     m_checker.reset(*board, {.require_explicit_units = true});
     for (uint8_t i = 0; i < m_configure.count; ++i) {
         const auto claims = ac::claimsForChannel(m_configure.channels[i]);
         m_results[i] = ac::checkChannel(m_checker, i, claims);
+        if (m_results[i] == link::ConfigResult::Ok && !levelsExist(*board->mcu, claims, m_pin_drives[i])) {
+            m_results[i] = link::ConfigResult::OutOfRange;
+        }
         if (m_results[i] != link::ConfigResult::Ok) {
-            refused({refusal::kChannel, static_cast<uint8_t>(m_results[i]), m_owners[i]}, now_us);
-            return;
+            break; // refused after PIN_DRIVE: the link pins get their levels all the same
         }
         m_checker.commit();
     }
-    if (m_armed) {
-        m_phase = Phase::AwaitDisarm; // CONFIGURE only while disarmed
-        return;
+    m_phase = Phase::Drives;
+    if (!sendDrives(*board, true)) {
+        afterDrives(now_us);
     }
-    sendConfigure();
 }
 
 void AuxLinkEngine::handleUpdateStatus(std::span<const uint8_t> body, int64_t now_us)
@@ -1033,11 +1215,16 @@ void AuxLinkEngine::sendRequest(uint8_t id, std::span<const uint8_t> body)
     (void)m_mailbox.send(id, body.data(), body.size());
 }
 
-void AuxLinkEngine::refused(const Refusal &refusal, int64_t now_us)
+void AuxLinkEngine::report(const Refusal &refusal)
 {
     m_refusal = refusal;
     m_refusal_pending = true;
     m_last_refusal = static_cast<uint16_t>((refusal.kind << 8U) | refusal.reason);
+}
+
+void AuxLinkEngine::refused(const Refusal &refusal, int64_t now_us)
+{
+    report(refusal);
     hold(now_us);
 }
 
@@ -1077,6 +1264,8 @@ void AuxLinkEngine::restartSession()
     m_progress = false;
     m_good_since_switch = false;
     m_peer_pending = false;
+    m_drives_changed = false;
+    m_drives_sent = false;
     clearFaults();
 }
 
@@ -1130,6 +1319,7 @@ LinkState AuxLinkEngine::state() const
     }
     switch (m_phase) {
     case Phase::NewSession:
+    case Phase::Refused:
     case Phase::Hold:
     case Phase::Bootloader:
         return LinkState::Down;
@@ -1138,7 +1328,7 @@ LinkState AuxLinkEngine::state() const
     case Phase::Hello:
         return LinkState::Hello;
     case Phase::Running:
-        return m_target_layout.empty() || m_good_since_switch ? LinkState::Cyclic : LinkState::Configuring;
+        return m_good_since_switch ? LinkState::Cyclic : LinkState::Configuring;
     default:
         return LinkState::Configuring;
     }

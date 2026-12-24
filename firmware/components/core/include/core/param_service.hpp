@@ -93,6 +93,10 @@ public:
     /// Without it, `reboot_required` writes are `Unsupported`.
     void setPendingLayout(PendingLayout *pending) { m_pending = pending; }
 
+    /// The board's MCU, whose drive levels a pin's drive setting is checked against
+    /// (the core sets it at construction). Without it only `auto` is accepted.
+    void setMcu(const drivelink::hwcaps::Mcu *mcu) { m_mcu = mcu; }
+
     /// Apply a batch: `stage()`, then `complete()` with the loop's timeout.
     /// `applied` (at least as long as `entries`) receives the applied values;
     /// on failure its contents are unspecified.
@@ -145,6 +149,7 @@ private:
 
     Target lookup(const Ref &ref) const;
     Status validate(const SetEntry &entry, uint16_t i, uint32_t &applied, Target &t) const;
+    bool driveAccepted(const Target &t, uint32_t setting) const;
     Status applySystem(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin);
     Status applyOffline(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin);
 
@@ -153,6 +158,7 @@ private:
     SystemApplyFn m_system_apply;
     void *m_system_ctx;
     PendingLayout *m_pending = nullptr;
+    const drivelink::hwcaps::Mcu *m_mcu = nullptr;
     core_os::Mutex m_mutex; ///< guards the shadows
     std::atomic<bool> m_armed{false};
     const std::atomic<uint32_t> *m_arm_word = nullptr;

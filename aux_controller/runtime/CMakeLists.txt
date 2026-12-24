@@ -42,6 +42,7 @@ target_include_directories(drivelink_aux_runtime PUBLIC
     # The seams and core_os/types.hpp (the IDF build's module_seams).
     ${COMPONENTS_DIR}/mod_motor/include
     ${COMPONENTS_DIR}/mod_servo/include
+    ${COMPONENTS_DIR}/pin_drive/include
     ${COMPONENTS_DIR}/core_os/include
 )
 target_link_libraries(drivelink_aux_runtime PUBLIC drivelink::aux_common)

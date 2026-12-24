@@ -1,6 +1,7 @@
 #pragma once
 #include "command_view.hpp"
 #include "device_models.hpp"
+#include "drive_model.hpp"
 #include "layout_hardware.hpp"
 #include "layout_model.hpp"
 #include "live_model.hpp"
@@ -688,8 +689,11 @@ private:
     // Moves when the layout, the diagnostics or a declared board may have changed.
     int m_hardwareRevision=0;
     void updateHardware();
-    // The planner's choices for one node: {rows, fields, blocked, boards, auxKey, auxLabel, declared}.
-    QVariantMap hardwareView(const QString &key) const;
+    // The planner's choices and drive details for one node: {rows, fields, blocked,
+    // driveNotice, boards, auxKey, auxLabel, declared}, and how its table shows the drives.
+    QVariantMap hardwareView(const QString &key,DriveView &drives) const;
+    DriveView m_drives,m_auxDrives;
+    BusClocks m_busClocks;
     void planHardware(HardwareRequest request,std::optional<InstanceKey> selection);
     // Per item key: sending, applied, clamped, rejected, uncertain.
     QHash<QString,ParamEdit> m_edits;

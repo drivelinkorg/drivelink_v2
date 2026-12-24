@@ -128,6 +128,10 @@ with the [ESP-IDF backend](../../platforms/esp_idf/bus_master_idf/README.md) or
 the [STM32 backend](../../platforms/stm32/bus_master/README.md). Both hold their
 optional BOOT0 low but during a [ROM recovery](#rom-access).
 
+Their `drive` settings are applied at start and, while disarmed, live. The hook runs in the
+bus's loop. An I2C transfer is never on the wire then. An SPI frame may be, and can have
+an edge at either level; its CRC covers that.
+
 ### Loop budget
 
 - At the end of module ticks the core measures elapsed runtime. The bus adds
@@ -148,7 +152,13 @@ optional BOOT0 low but during a [ROM recovery](#rom-access).
 
 `unit` names the SPI unit (multi_controller/D-87). Transfers use mode 0, at
 10 MHz by default. The loop queues and fetches with zero timeout. Estimates use
-the selected clock plus 26 µs, measured on the S3.
+the real clock plus 26 µs, measured on the S3.
+
+**The real clock** (`Bus::actualClockHz()`, the signal `actual_clock_hz`) is the one the
+unit runs at, at or below `clock_hz`. The `auto` drive of the bus pins follows it
+(pin_drive/D-21). It is 0 while not known, on an S3 bus with no chip select, and `auto`
+then gives the default level. It is fixed from start on: `clock_hz` needs a restart, and
+nothing reopens the unit.
 
 | | ESP32-S3 | STM32H723 |
 |---|---|---|
@@ -179,7 +189,7 @@ Recovery runs on the owning loop.
 1. A stuck line raises `BusFault`.
 2. The bus retains the port claim, closes the controller and uses open-drain
    GPIO to clock up to nine pulses and send STOP when the lines permit.
-3. It reopens and clears `BusFault` once both lines are released and the driver
+3. It reopens, sets the pins' `drive` again, and clears `BusFault` once both lines are released and the driver
    is ready.
 
 **The reply window** starts after a transfer abort or recovery and lasts at
@@ -206,7 +216,8 @@ register it: adding one on a device fails with `NoFactory`.
   firmware's common code (`drivelink::aux_common::LinkSlave`, from
   [aux_controller/common](../../../aux_controller/common/README.md)) on a
   built-in ESP32-S3-like board (GPIO 1..18, each a motor PWM, DIR, encoder pin
-  or servo; GPIO 18 unsafe at reset; 6 MCPWM, 8 LEDC on 4 timers, 4 PCNT) with
+  or servo; GPIO 18 unsafe at reset; four drive levels, but no `very_high` on
+  GPIO 17, MISO, SDA and SCL; 6 MCPWM, 8 LEDC on 4 timers, 4 PCNT) with
   a simulated HAL. It reports this firmware's VERSION
   (`core_os::firmwareVersion()`), so the link comes up.
 - **Its program.** The aux boots an image from RAM flash through the F411
@@ -236,7 +247,7 @@ register it: adding one on a device fails with `NoFactory`.
   (every n-th: the same pattern every run), as an absent aux would answer.
 - **The exchange-time estimate:** SPI at 10 MHz plus 26 µs, I2C at 400 kHz
   (nine bits a byte, the addresses and starts) plus 33 µs.
-- **Test access.** `simChannel()` and `setSimEncoder()`
+- **Test access.** `simChannel()`, `simLinkDrive()` and `setSimEncoder()`
   ([`bus_sim.hpp`](src/sim/bus_sim.hpp)) read what a simulated aux drives and
   set what its encoders count, for tests and vdev's plant, on the first running
   bus.sim (the next one once it is destroyed). Any thread but a loop's tick may

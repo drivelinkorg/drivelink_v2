@@ -63,7 +63,8 @@ S3_HWCAPS = ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp3
              'hwcaps/defs/mcus/esp32s3.yaml', 'hwcaps/mcus/mcu_esp32s3.cpp',
              'hwcaps/include/drivelink/hwcaps/board.hpp', 'hwcaps/include/drivelink/hwcaps/types.hpp',
              'hwcaps/include/drivelink/hwcaps/checker.hpp', 'hwcaps/include/drivelink/hwcaps/pin_set.hpp',
-             'hwcaps/src/checker.cpp', 'hwcaps/src/mcu.cpp', 'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py')
+             'hwcaps/include/drivelink/hwcaps/drive.hpp', 'hwcaps/src/checker.cpp', 'hwcaps/src/drive.cpp',
+             'hwcaps/src/find_first.hpp', 'hwcaps/src/mcu.cpp', 'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py')
 # (patterns, suite, pytest -k terms or None for the full suite); the first match wins.
 # A pattern ending in / is a prefix; * matches within one path segment.
 AFFECTED_RULES = (

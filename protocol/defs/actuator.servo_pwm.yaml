@@ -3,7 +3,7 @@ type_id: 0x23
 realtime: any
 description: Standard positional RC PWM servo (50-333 Hz).
 items:
-  - {id: 1, kind: param, name: pwm_pin, type: u8, flags: [reboot_required], gpio: true, function: servo_pwm, description: "Servo PWM output pin."}
+  - {id: 1, kind: param, name: pwm_pin, type: u8, flags: [reboot_required], gpio: true, function: servo_pwm, drive: 16, description: "Servo PWM output pin."}
   - {id: 2, kind: param, name: pwm_freq_hz, type: u16, unit: Hz, min: 50, max: 333, default: 50, flags: [reboot_required], frequency: true, description: "PWM refresh frequency. Servos sharing a frequency timer share this frequency."}
   - {id: 3, kind: param, name: min_pulse_us, type: u16, unit: us, min: 300, max: 2700, default: 1000, flags: [locked_while_armed], description: "Calibrated minimum pulse width."}
   - {id: 4, kind: param, name: max_pulse_us, type: u16, unit: us, min: 300, max: 2700, default: 2000, flags: [locked_while_armed], description: "Calibrated maximum pulse width."}

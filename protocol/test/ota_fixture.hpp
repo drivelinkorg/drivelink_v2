@@ -13,9 +13,10 @@ inline void sealOtaFixture(std::vector<uint8_t> &bytes,size_t segment_bytes) {
 }
 
 // The S3 devkit's hwcaps table hash (hwcaps/include/drivelink/hwcaps/gen/boards.hpp),
-// which a native core reports; it changes whenever the hwcaps registry does, and
-// host/test/test_ota.cpp checks it against the generated value.
-inline constexpr uint32_t kOtaFixtureHwcapsHash=0x542F1FADU;
+// which a native core reports; it changes whenever the hwcaps registry, the MCU's
+// table or the board does, and host/test/test_ota.cpp checks it against the
+// generated value.
+inline constexpr uint32_t kOtaFixtureHwcapsHash=0x4FCF3050U;
 
 // Structurally valid unsigned app for native simulation; contains no executable
 // firmware and must never be flashed. Real hardware uses an IDF-built .bin.

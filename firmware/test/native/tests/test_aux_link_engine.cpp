@@ -4,6 +4,7 @@
 
 #include "doctest.h"
 
+#include <algorithm>
 #include <cstring>
 #include <atomic>
 #include <functional>
@@ -45,6 +46,9 @@ public:
         m_rx.assign(m_prepared.begin(), m_prepared.end());
         m_rx.resize(rx_len, 0);
         m_now += 1000;
+        if (silent) {
+            return true;
+        }
 
         link::FrameHeader header;
         link::CyclicCommand command;
@@ -55,6 +59,7 @@ public:
             m_cyc_seq = header.seq;
             if ((command.flags & link::command_flag::kNewSession) != 0U) {
                 m_mailbox.reset();
+                link_broken = false;
             }
             if (m_expect_packed && tx.size() >= g.rxBytes(true)) {
                 link::FrameHeader mh;
@@ -65,8 +70,14 @@ public:
                     m_mailbox.incoming(f);
                 }
             }
+            if (breaks_at_drive && !requests.empty() && requests.back() == link::msg::kPinDriveRequest &&
+                !m_mailbox.sending()) {
+                link_broken = true; // its answer is acknowledged: the new level
+            }
             if (m_mailbox.hasMessage()) {
                 std::vector<uint8_t> body;
+                requests.push_back(m_mailbox.messageId());
+                message.assign(m_mailbox.message(), m_mailbox.message() + m_mailbox.messageBytes());
                 const uint8_t id = m_respond(m_mailbox.messageId(), body);
                 m_mailbox.release();
                 if (id != 0U) {
@@ -82,7 +93,7 @@ public:
     mod_bus::Exchange poll(uint8_t) override
     {
         mod_bus::Exchange e;
-        e.status = mod_bus::ExchangeStatus::Done;
+        e.status = silent || link_broken ? mod_bus::ExchangeStatus::Failed : mod_bus::ExchangeStatus::Done;
         e.rx = m_rx;
         e.start_us = m_now;
         e.have_start = true;
@@ -90,6 +101,14 @@ public:
     }
 
     int64_t now() const { return m_now; }
+    const drivelink::hwcaps::Board *simulatedBoard() const override { return board; }
+
+    const drivelink::hwcaps::Board *board = nullptr;
+    std::vector<uint8_t> requests; ///< the id of each request
+    std::vector<uint8_t> message;  ///< the last one's body
+    bool silent = false;
+    bool breaks_at_drive = false; ///< replies fail from PIN_DRIVE's acknowledgement to the next session
+    bool link_broken = false;
 
 private:
     void prepare()
@@ -1002,4 +1021,516 @@ TEST_CASE("aux link engine: a malformed UPDATE_STATUS holds the link down (scrip
     CHECK(engine.helloValid());
     CHECK_FALSE(engine.auxInBootloader());
     CHECK(engine.state() == LinkState::Down);
+}
+
+// ---- PIN_DRIVE ------------------------------------------------------------------
+
+namespace {
+
+using drivelink::hwcaps::DriveLevel;
+using link::LinkRole;
+constexpr uint8_t kMiso = 0x1E; ///< of aux_test::stmBoard()
+
+/// What a scripted aux answers to PIN_DRIVE.
+enum class DriveAnswer { Ok, UnknownTarget, LevelMissing, Unsupported, Malformed, WrongState, BadBody };
+
+/// An engine and a scripted aux on kStmBoard, whose program is `program`. CONFIGURE is never answered.
+struct DriveScript {
+    explicit DriveScript(link::Program program, bool with_motor = false)
+        : aux([this, program](uint8_t request, std::vector<uint8_t> &body) { return respond(program, request, body); }),
+          engine(aux, EngineConfig{0, kMajor, kMinor, kPatch})
+    {
+        aux.board = &aux_test::kStmBoard;
+        if (with_motor) {
+            REQUIRE(engine.addChannel(aux_test::motor(0x08, 0x10, 20000, 1), 0x2400) == 0);
+        }
+        engine.setTiming(kPeriodUs, 0);
+    }
+
+    uint8_t respond(link::Program program, uint8_t request, std::vector<uint8_t> &body)
+    {
+        body.assign(link::kMaxHelloBytes, 0);
+        if (request == link::msg::kHelloRequest) {
+            link::Hello hello;
+            const auto plain = helloBody();
+            REQUIRE(link::decodeHello(plain.data(), plain.size(), hello));
+            hello.program = program;
+            hello.mcu = link::McuKind::Stm32f411;
+            hello.board_id = static_cast<uint16_t>(aux.board->id);
+            hello.hwcaps_hash = aux.board->hash;
+            body.resize(link::encodeHello(hello, body.data(), body.size()));
+        } else if (request == link::msg::kPinDriveRequest) {
+            return respondDrive(body);
+        } else if (request == link::msg::kUpdateStatusRequest) {
+            link::UpdateReport report;
+            report.hold_reason = link::HoldReason::NoRecord;
+            body.resize(link::encodeUpdateReport(report, body.data(), body.size()));
+        } else if (request == link::msg::kEnterBootloaderRequest) {
+            body.clear();
+        } else {
+            return 0; // no answer
+        }
+        return link::msg::responseTo(request);
+    }
+
+    uint8_t respondDrive(std::vector<uint8_t> &body)
+    {
+        const DriveAnswer now = answer;
+        if (refusals > 0 && --refusals == 0) {
+            answer = DriveAnswer::Ok;
+        }
+        if (now == DriveAnswer::Unsupported) {
+            body.resize(link::encodeUnsupported(link::msg::kPinDriveRequest, body.data(), body.size()));
+            return link::msg::kUnsupported;
+        }
+        if (now == DriveAnswer::Malformed || now == DriveAnswer::WrongState) {
+            const auto reason = now == DriveAnswer::Malformed ? link::RejectReason::Malformed : link::RejectReason::WrongState;
+            body.resize(link::encodeRejected({link::msg::kPinDriveRequest, reason}, body.data(), body.size()));
+            return link::msg::kRejected;
+        }
+        link::PinDriveResponse response;
+        if (now == DriveAnswer::UnknownTarget || now == DriveAnswer::LevelMissing) {
+            response.result = now == DriveAnswer::UnknownTarget ? link::DriveResult::UnknownTarget : link::DriveResult::LevelMissing;
+        }
+        body.resize(link::encodePinDriveResponse(response, body.data(), body.size()));
+        if (now == DriveAnswer::BadBody) {
+            body.push_back(0);
+        }
+        return link::msg::kPinDriveResponse;
+    }
+
+    bool tickUntil(const std::function<bool()> &done, int max_ticks = 20000)
+    {
+        for (int i = 0; i < max_ticks && !done(); ++i) {
+            tickScripted(engine, aux, 1);
+        }
+        return done();
+    }
+    int asked(uint8_t id) const { return static_cast<int>(std::count(aux.requests.begin(), aux.requests.end(), id)); }
+    bool askedOnce(uint8_t id) { return tickUntil([&] { return asked(id) > 0; }); }
+
+    void startUpdate(hw::ResetLine *reset = nullptr)
+    {
+        core::AuxUpdateJob::Begin b;
+        b.size = 4000;
+        b.target.mcu_kind = static_cast<uint8_t>(link::McuKind::Stm32f411);
+        b.target.board_id = static_cast<uint16_t>(aux.board->id);
+        job.reset(b);
+        engine.startUpdate(job, reset, aux.now());
+    }
+
+    DriveAnswer answer = DriveAnswer::Ok;
+    int refusals = 0; ///< answer Ok after this many; 0: `answer` stays
+    core::AuxUpdateJob job;
+    ScriptedAux aux;
+    AuxLinkEngine engine;
+};
+
+using Ids = std::vector<uint8_t>;
+
+} // namespace
+
+TEST_CASE("aux link drive: PIN_DRIVE follows HELLO, with the link pins and the channels' outputs")
+{
+    DriveScript s(link::Program::App, true);
+    s.engine.setPinDrive(0, 1, DriveLevel::Low);
+    REQUIRE(s.askedOnce(link::msg::kPinDriveRequest));
+    link::PinDriveRequest list;
+    REQUIRE(link::decodePinDriveRequest(s.aux.message.data(), s.aux.message.size(), list));
+    REQUIRE(list.count == 3);
+    const auto is = [&](size_t i, link::DriveTarget target, uint8_t id, DriveLevel level) {
+        const auto &e = list.entries[i];
+        return e.target == target && e.id == id && e.level == static_cast<uint8_t>(level);
+    };
+    CHECK(is(0, link::DriveTarget::LinkRole, static_cast<uint8_t>(LinkRole::Miso), DriveLevel::Medium));
+    CHECK(is(1, link::DriveTarget::ChannelPin, 0x08, DriveLevel::Medium));
+    CHECK(is(2, link::DriveTarget::ChannelPin, 0x10, DriveLevel::Low));
+    REQUIRE(s.askedOnce(link::msg::kConfigureRequest));
+    CHECK(s.aux.requests == Ids{link::msg::kHelloRequest, link::msg::kPinDriveRequest, link::msg::kConfigureRequest});
+    CHECK_FALSE(s.engine.driveNotApplied());
+}
+
+TEST_CASE("aux link drive: the settings reach the aux's pins, and auto is the default level")
+{
+    for (const link::Transport transport : {link::Transport::Spi, link::Transport::I2c}) {
+        CAPTURE(static_cast<int>(transport));
+        const bool spi = transport == link::Transport::Spi;
+        Rig rig(transport);
+        const std::vector<uint8_t> link_pins = spi ? std::vector<uint8_t>{kMiso} : std::vector<uint8_t>{50, 51};
+        const uint8_t pwm = spi ? 0x08 : 1;
+        for (const uint8_t pin : link_pins) {
+            rig.hal.drives[pin] = DriveLevel::Auto;
+        }
+        REQUIRE(rig.tickUntil([&] { return rig.engine.state() == LinkState::Hello; }));
+        for (const uint8_t pin : link_pins) {
+            CHECK(rig.hal.drives[pin] == DriveLevel::Medium); // the new session's
+        }
+        REQUIRE(rig.toCyclic());
+        for (const uint8_t pin : link_pins) {
+            CHECK(rig.hal.drives[pin] == DriveLevel::Medium);
+        }
+        CHECK(rig.hal.drives[pwm] == DriveLevel::Medium);
+
+        // A change while disarmed: one new session takes all of them.
+        const uint16_t epoch = rig.engine.epoch();
+        for (const LinkRole role : {LinkRole::Miso, LinkRole::Sda, LinkRole::Scl}) {
+            rig.engine.setLinkDrive(role, DriveLevel::High);
+        }
+        rig.engine.setPinDrive(0, 0, DriveLevel::Low);
+        rig.tick();
+        CHECK(rig.engine.state() != LinkState::Cyclic);
+        REQUIRE(rig.toCyclic());
+        CHECK(rig.engine.epoch() == epoch + 1U);
+        for (const uint8_t pin : link_pins) {
+            CHECK(rig.hal.drives[pin] == DriveLevel::High);
+        }
+        CHECK(rig.hal.drives[pwm] == DriveLevel::Low);
+        CHECK_FALSE(rig.engine.driveNotApplied());
+        CHECK_FALSE(rig.engine.takeLinkLost());
+        // The same value again changes nothing.
+        rig.engine.setPinDrive(0, 0, DriveLevel::Low);
+        rig.tick();
+        CHECK(rig.engine.state() == LinkState::Cyclic);
+    }
+}
+
+TEST_CASE("aux link drive: a change and ARM")
+{
+    Rig rig(link::Transport::Spi);
+    REQUIRE(rig.toCyclic());
+    SUBCASE("a change that arrives while armed waits for the disarm")
+    {
+        rig.engine.setArmed(true);
+        rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+        for (int i = 0; i < 100; ++i) {
+            rig.tick();
+            REQUIRE(rig.engine.state() == LinkState::Cyclic);
+        }
+        CHECK(rig.hal.drives[kMiso] == DriveLevel::Medium);
+        CHECK_FALSE(rig.engine.takeLinkLost());
+        rig.engine.setArmed(false);
+        rig.tick();
+        CHECK(rig.engine.state() != LinkState::Cyclic);
+    }
+    SUBCASE("ARM right after a change disarms the device")
+    {
+        rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+        rig.tick();
+        rig.engine.setArmed(true); // it was granted before LinkDown was raised
+        rig.tick();
+        CHECK(rig.engine.takeLinkLost());
+        rig.engine.setArmed(false);
+    }
+    REQUIRE(rig.toCyclic());
+    CHECK(rig.hal.drives[kMiso] == DriveLevel::High);
+}
+
+TEST_CASE("aux link drive: a change while armed, at any tick of the start, applies after the disarm")
+{
+    for (int ticks = 0; ticks < 40; ++ticks) {
+        CAPTURE(ticks);
+        Rig rig(link::Transport::Spi);
+        for (int i = 0; i < ticks; ++i) {
+            rig.tick();
+        }
+        rig.engine.setArmed(true);
+        rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+        rig.engine.setPinDrive(0, 0, DriveLevel::Low);
+        for (int i = 0; i < 100; ++i) {
+            rig.tick();
+            REQUIRE(rig.hal.drives[0x08] != DriveLevel::Low); // no CONFIGURE while armed
+        }
+        rig.engine.setArmed(false);
+        rig.tick();
+        REQUIRE(rig.toCyclic(3000));
+        CHECK(rig.hal.drives[kMiso] == DriveLevel::High);
+        CHECK(rig.hal.drives[0x08] == DriveLevel::Low);
+    }
+}
+
+TEST_CASE("aux link drive: the link is cyclic only at its levels, whichever frames of the start are lost")
+{
+    using Kind = aux_test::BusFault::Kind;
+    // A request's last byte is its mailbox frame's when it has one: the cyclic frame arrives.
+    for (const link::Transport transport : {link::Transport::Spi, link::Transport::I2c}) {
+        for (const bool with_channels : {true, false}) {
+            for (const Kind fault : {Kind::DropReply, Kind::CorruptRequestByte}) {
+                for (int first = 0; first < 30; ++first) {
+                    CAPTURE(static_cast<int>(transport));
+                    CAPTURE(with_channels);
+                    CAPTURE(static_cast<int>(fault));
+                    CAPTURE(first);
+                    Rig rig(transport, with_channels);
+                    const auto &pin = rig.hal.drives[transport == link::Transport::Spi ? kMiso : 50];
+                    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+                    rig.engine.setLinkDrive(LinkRole::Sda, DriveLevel::High);
+                    rig.engine.setLinkDrive(LinkRole::Scl, DriveLevel::High);
+                    for (int i = 0; i < 1500; ++i) {
+                        if (i == first) {
+                            rig.bus.setPersistentFault({.kind = fault});
+                        } else if (i == first + 3) {
+                            rig.bus.clearPersistentFault();
+                        }
+                        rig.tick();
+                        REQUIRE((rig.engine.state() != LinkState::Cyclic || pin == DriveLevel::High));
+                    }
+                    CHECK(rig.engine.state() == LinkState::Cyclic);
+                    CHECK_FALSE(rig.engine.driveNotApplied());
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("aux link drive: a refused channel is reported and the link pins get their levels all the same")
+{
+    const bool conflict = [] {
+        bool two = false;
+        SUBCASE("two channels on one pin") { two = true; }
+        SUBCASE("a level the pin lacks") {}
+        return two;
+    }();
+    Rig rig(aux_test::stmBoard(), conflict ? std::vector{aux_test::motor(0x08, 0x10, 20000, 1), aux_test::motor(0x08, 0x11, 20000, 1)}
+                                           : std::vector{aux_test::motor(0x08, 0x10, 20000, 1)});
+    if (!conflict) {
+        rig.engine.setPinDrive(0, 1, DriveLevel::VeryHigh);
+    }
+    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+    REQUIRE(rig.tickUntil([&] { return rig.engine.lastRefusal() != 0U; }));
+    const size_t channel = conflict ? 1 : 0;
+    CHECK(rig.engine.channelResult(channel) == (conflict ? link::ConfigResult::PinConflict : link::ConfigResult::OutOfRange));
+    Refusal refusal;
+    REQUIRE(rig.engine.takeRefusal(refusal));
+    CHECK(refusal.kind == refusal::kChannel);
+    CHECK(refusal.owner == 0x2400 + channel);
+    CHECK(rig.engine.state() == LinkState::Down);
+    CHECK(rig.tickUntil([&] { return rig.hal.drives[kMiso] == DriveLevel::High; }, 20));
+    CHECK_FALSE(rig.engine.driveNotApplied());
+    for (int i = 0; i < 500; ++i) { // held on the empty image, with those levels
+        rig.tick();
+    }
+    CHECK(rig.hal.drives[kMiso] == DriveLevel::High);
+    CHECK(rig.engine.state() == LinkState::Down);
+    if (!conflict) {
+        rig.engine.setPinDrive(0, 1, DriveLevel::High);
+        REQUIRE(rig.toCyclic());
+        CHECK(rig.hal.drives[0x10] == DriveLevel::High);
+    }
+}
+
+TEST_CASE("aux link drive: a link pin without its level stays at its default, with the warning")
+{
+    Rig rig(link::Transport::Spi);
+    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::VeryHigh);
+    rig.engine.setPinDrive(0, 0, DriveLevel::Low);
+    REQUIRE(rig.toCyclic());
+    CHECK(rig.engine.driveNotApplied());
+    CHECK(rig.hal.drives[kMiso] == DriveLevel::Medium);
+    CHECK(rig.hal.drives[0x08] == DriveLevel::Low); // the rest of the list applies
+    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::Low);
+    rig.tick();
+    REQUIRE(rig.toCyclic());
+    CHECK_FALSE(rig.engine.driveNotApplied());
+    CHECK(rig.hal.drives[kMiso] == DriveLevel::Low);
+}
+
+TEST_CASE("aux link drive: a node without channels whose link breaks at its level is never cyclic")
+{
+    Rig rig(link::Transport::Spi, false);
+    rig.adapter.rewrite_reply = [&](std::vector<uint8_t> &rx) {
+        if (rig.hal.drives[kMiso] == DriveLevel::High) {
+            std::fill(rx.begin(), rx.end(), uint8_t{0xFF});
+        }
+    };
+    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+    int broken = 0;
+    for (int i = 0; i < 2000; ++i) {
+        rig.tick();
+        REQUIRE(rig.engine.state() != LinkState::Cyclic);
+        broken += rig.hal.drives[kMiso] == DriveLevel::High ? 1 : 0;
+    }
+    CHECK(broken > 0);
+    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::Low);
+    REQUIRE(rig.toCyclic());
+    CHECK(rig.hal.drives[kMiso] == DriveLevel::Low);
+}
+
+TEST_CASE("aux link drive: an aux that doesn't take the list runs at its defaults, with the warning")
+{
+    for (const DriveAnswer answer : {DriveAnswer::Unsupported, DriveAnswer::UnknownTarget, DriveAnswer::LevelMissing,
+                                     DriveAnswer::Malformed}) {
+        CAPTURE(static_cast<int>(answer));
+        DriveScript with_motor(link::Program::App, true);
+        with_motor.answer = answer;
+        REQUIRE(with_motor.askedOnce(link::msg::kConfigureRequest));
+        CHECK(with_motor.engine.driveNotApplied());
+        CHECK(with_motor.engine.lastRefusal() == 0U);
+
+        DriveScript s(link::Program::App);
+        s.answer = answer;
+        REQUIRE(s.tickUntil([&] { return s.engine.state() == LinkState::Cyclic; }));
+        CHECK(s.engine.driveNotApplied());
+        // A session that takes them clears it.
+        s.answer = DriveAnswer::Ok;
+        s.engine.setLinkDrive(LinkRole::Miso, DriveLevel::Low);
+        tickScripted(s.engine, s.aux, 1);
+        REQUIRE(s.tickUntil([&] { return s.engine.state() == LinkState::Cyclic; }));
+        CHECK_FALSE(s.engine.driveNotApplied());
+    }
+}
+
+TEST_CASE("aux link drive: a wrong state or a malformed answer holds, then a new session asks again")
+{
+    for (const DriveAnswer answer : {DriveAnswer::WrongState, DriveAnswer::BadBody}) {
+        for (const auto program : {link::Program::App, link::Program::Bootloader}) {
+            CAPTURE(static_cast<int>(answer));
+            CAPTURE(static_cast<int>(program));
+            DriveScript s(program);
+            s.answer = answer;
+            s.refusals = 1;
+            REQUIRE(s.askedOnce(link::msg::kPinDriveRequest));
+            tickScripted(s.engine, s.aux, 20);
+            CHECK(s.engine.state() == LinkState::Down);
+            CHECK((s.engine.lastRefusal() != 0U) == (answer == DriveAnswer::WrongState));
+            CHECK_FALSE(s.engine.driveNotApplied());
+            CHECK(s.asked(link::msg::kPinDriveRequest) == 1);
+            REQUIRE(s.tickUntil([&] { return s.asked(link::msg::kPinDriveRequest) == 2; }));
+            REQUIRE(s.tickUntil([&] { return s.engine.state() == LinkState::Cyclic || s.engine.auxInBootloader(); }));
+        }
+    }
+}
+
+TEST_CASE("aux link drive: a held bootloader gets the link pins once per session")
+{
+    DriveScript s(link::Program::Bootloader, true);
+    s.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+    REQUIRE(s.askedOnce(link::msg::kPinDriveRequest));
+    link::PinDriveRequest list;
+    REQUIRE(link::decodePinDriveRequest(s.aux.message.data(), s.aux.message.size(), list));
+    CHECK(list.count == 1); // no channel pins
+    CHECK(list.entries[0].target == link::DriveTarget::LinkRole);
+    REQUIRE(s.tickUntil([&] { return s.asked(link::msg::kUpdateStatusRequest) == 3; }));
+    CHECK(s.aux.requests == Ids{link::msg::kHelloRequest, link::msg::kPinDriveRequest, link::msg::kUpdateStatusRequest,
+                                link::msg::kHelloRequest, link::msg::kUpdateStatusRequest, link::msg::kHelloRequest,
+                                link::msg::kUpdateStatusRequest});
+}
+
+TEST_CASE("aux link drive: nothing is sent to an aux held in reset; the change is in its next session")
+{
+    Rig rig(link::Transport::Spi);
+    REQUIRE(rig.toCyclic());
+    rig.engine.setHeld(true);
+    rig.engine.setLinkDrive(LinkRole::Miso, DriveLevel::High);
+    const size_t sent = rig.adapter.txs.size();
+    for (int i = 0; i < 50; ++i) {
+        rig.tick();
+    }
+    CHECK(rig.adapter.txs.size() == sent);
+    CHECK(rig.engine.state() == LinkState::HeldInReset);
+    rig.engine.setHeld(false);
+    REQUIRE(rig.toCyclic());
+    CHECK(rig.hal.drives[kMiso] == DriveLevel::High);
+}
+
+TEST_CASE("aux link drive: an update sends PIN_DRIVE before UPDATE_STATUS, and goes on without it")
+{
+    for (const DriveAnswer answer : {DriveAnswer::Ok, DriveAnswer::Unsupported, DriveAnswer::UnknownTarget,
+                                     DriveAnswer::LevelMissing, DriveAnswer::Malformed}) {
+        CAPTURE(static_cast<int>(answer));
+        DriveScript s(link::Program::Bootloader);
+        s.answer = answer;
+        s.startUpdate();
+        REQUIRE(s.askedOnce(link::msg::kUpdateBeginRequest));
+        CHECK(s.aux.requests == Ids{link::msg::kHelloRequest, link::msg::kPinDriveRequest,
+                                    link::msg::kUpdateStatusRequest, link::msg::kUpdateBeginRequest});
+        CHECK(s.job.active());
+        CHECK(s.engine.driveNotApplied() == (answer != DriveAnswer::Ok));
+    }
+}
+
+TEST_CASE("aux link drive: an update asks again after a wrong state, up to a bound")
+{
+    DriveScript s(link::Program::Bootloader);
+    s.answer = DriveAnswer::WrongState;
+    SUBCASE("it passes")
+    {
+        s.refusals = 2;
+        s.startUpdate();
+        REQUIRE(s.askedOnce(link::msg::kUpdateBeginRequest));
+        CHECK(s.asked(link::msg::kPinDriveRequest) == 3);
+        CHECK(s.asked(link::msg::kHelloRequest) == 1);
+        CHECK(s.job.active());
+        CHECK_FALSE(s.engine.driveNotApplied());
+    }
+    SUBCASE("it stays")
+    {
+        s.startUpdate();
+        REQUIRE(s.tickUntil([&] { return !s.job.active(); }));
+        CHECK(s.job.status().error == core::AuxUpdateJob::Error::Refused);
+        CHECK(s.asked(link::msg::kPinDriveRequest) == static_cast<int>(UpdateDriver::kMaxTries));
+    }
+    SUBCASE("an abort meanwhile starts the app")
+    {
+        s.startUpdate();
+        REQUIRE(s.askedOnce(link::msg::kPinDriveRequest));
+        s.job.requestAbort();
+        REQUIRE(s.askedOnce(link::msg::kBootAppRequest));
+        CHECK(s.asked(link::msg::kUpdateStatusRequest) == 0);
+    }
+}
+
+TEST_CASE("aux link drive: a level that breaks the link ends an update")
+{
+    DriveScript s(link::Program::Bootloader);
+    s.aux.breaks_at_drive = true;
+    s.startUpdate();
+    REQUIRE(s.tickUntil([&] { return !s.job.active(); }));
+    CHECK(s.job.status().error == core::AuxUpdateJob::Error::Unreachable);
+    CHECK(s.asked(link::msg::kPinDriveRequest) == static_cast<int>(UpdateDriver::kMaxTries));
+}
+
+TEST_CASE("aux link drive: a level that breaks the link after UPDATE_BEGIN ends the update, and an abort of it")
+{
+    for (const bool abort : {false, true}) {
+        CAPTURE(abort);
+        DriveScript s(link::Program::Bootloader); // never answers UPDATE_BEGIN
+        s.startUpdate();
+        REQUIRE(s.askedOnce(link::msg::kUpdateBeginRequest));
+        const int before = s.asked(link::msg::kPinDriveRequest);
+        s.aux.breaks_at_drive = true;
+        if (abort) {
+            s.job.requestAbort();
+        }
+        REQUIRE(s.tickUntil([&] { return !s.job.active(); }));
+        CHECK(s.asked(link::msg::kPinDriveRequest) == before + static_cast<int>(UpdateDriver::kMaxTries));
+        if (abort) {
+            CHECK(s.job.state() == core::AuxUpdateJob::State::Idle);
+        } else {
+            CHECK(s.job.status().error == core::AuxUpdateJob::Error::LinkLost);
+        }
+    }
+}
+
+TEST_CASE("aux link drive: after an NRST pulse ENTER_BOOTLOADER still comes first")
+{
+    struct Line final : hw::ResetLine {
+        explicit Line(ScriptedAux &a) : aux(a) {}
+        core_os::Err hold(bool in_reset) override
+        {
+            ++calls;
+            aux.silent = in_reset;
+            return core_os::kOk;
+        }
+        ScriptedAux &aux;
+        int calls = 0;
+    };
+    DriveScript s(link::Program::Bootloader);
+    Line line(s.aux);
+    s.aux.silent = true; // it hangs
+    s.startUpdate(&line);
+    REQUIRE(s.askedOnce(link::msg::kUpdateBeginRequest));
+    CHECK(line.calls == 2);
+    CHECK(s.aux.requests == Ids{link::msg::kEnterBootloaderRequest, link::msg::kHelloRequest,
+                                link::msg::kPinDriveRequest, link::msg::kUpdateStatusRequest,
+                                link::msg::kUpdateBeginRequest});
 }

@@ -16,3 +16,19 @@ pools:
   - {peripheral: i2c, first_unit: 0, unit_count: 2, exclusive: true}
   - {peripheral: spi, first_unit: 2, unit_count: 2, unit_cs_limits: [6, 3], exclusive: true}
   - {peripheral: uart, first_unit: 0, unit_count: 3, exclusive: true}
+# Output drive levels (pin_drive/D-1). `register` is the IDF's gpio_drive_cap_t, not the
+# raw FUN_DRV bits: GPIO17 and GPIO18 have 1 and 2 swapped there, which the IDF call
+# handles. Currents: ESP32-S3 TRM v1.8, pages 494 and 515; Espressif gives no maximum clock.
+# Reset defaults: ESP32-S3 datasheet v2.2, pin overview, note 5.
+drive:
+  default: high
+  levels:
+    low: {register: 0, current_ma: 5}
+    medium: {register: 1, current_ma: 10}
+    high: {register: 2, current_ma: 20}
+    very_high: {register: 3, current_ma: 40}
+  pins:
+    GPIO17: {default: medium}
+    GPIO18: {default: medium}
+    GPIO19: {default: very_high}
+    GPIO20: {default: very_high}

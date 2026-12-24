@@ -54,6 +54,26 @@ bool readEncoder(wire::Reader &r, EncoderConfig &encoder)
     return r.ok() && (flags & ~kEncoderPullup) == 0U;
 }
 
+bool pinDrivesValid(const PinDriveRequest &request)
+{
+    if (request.count == 0U || request.count > kMaxPinDrives) {
+        return false;
+    }
+    for (size_t i = 0; i < request.count; ++i) {
+        const PinDrive &e = request.entries[i];
+        if ((e.target != DriveTarget::LinkRole && e.target != DriveTarget::ChannelPin) || e.level < 1U ||
+            e.level > 4U) {
+            return false;
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (request.entries[j].target == e.target && request.entries[j].id == e.id) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool addressValid(const ClosedLoopAddress &address)
 {
     return address.epoch != 0U && address.channel < kMaxChannels;
@@ -373,6 +393,63 @@ bool decodeClosedLoopParams(const uint8_t *data, size_t len, ClosedLoopParams &p
         return false;
     }
     params = p;
+    return true;
+}
+
+size_t encodePinDriveRequest(const PinDriveRequest &request, uint8_t *out, size_t capacity)
+{
+    if (out == nullptr || !pinDrivesValid(request)) {
+        return 0;
+    }
+    wire::Writer w(out, capacity);
+    w.appendU8(request.count);
+    for (size_t i = 0; i < request.count; ++i) {
+        w.appendU8(static_cast<uint8_t>(request.entries[i].target));
+        w.appendU8(request.entries[i].id);
+        w.appendU8(request.entries[i].level);
+    }
+    return finish(w);
+}
+
+bool decodePinDriveRequest(const uint8_t *data, size_t len, PinDriveRequest &request)
+{
+    wire::Reader r(data, len);
+    PinDriveRequest q;
+    q.count = r.readU8();
+    if (q.count > kMaxPinDrives) {
+        return false;
+    }
+    for (size_t i = 0; i < q.count; ++i) {
+        q.entries[i] = {static_cast<DriveTarget>(r.readU8()), r.readU8(), r.readU8()};
+    }
+    if (!r.done() || !pinDrivesValid(q)) {
+        return false;
+    }
+    request = q;
+    return true;
+}
+
+size_t encodePinDriveResponse(const PinDriveResponse &response, uint8_t *out, size_t capacity)
+{
+    if (out == nullptr || static_cast<uint8_t>(response.result) > 2U || response.index >= kMaxPinDrives ||
+        (response.result == DriveResult::Ok && response.index != 0U)) {
+        return 0;
+    }
+    wire::Writer w(out, capacity);
+    w.appendU8(static_cast<uint8_t>(response.result));
+    w.appendU8(response.index);
+    return finish(w);
+}
+
+bool decodePinDriveResponse(const uint8_t *data, size_t len, PinDriveResponse &response)
+{
+    wire::Reader r(data, len);
+    const uint8_t result = r.readU8();
+    const uint8_t index = r.readU8();
+    if (!r.done() || result > 2U || index >= kMaxPinDrives || (result == 0U && index != 0U)) {
+        return false;
+    }
+    response = {static_cast<DriveResult>(result), index};
     return true;
 }
 

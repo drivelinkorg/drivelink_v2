@@ -15,13 +15,15 @@ namespace {
 namespace defs = drivelink::protocol::defs;
 namespace d = defs::actuator_pwm_dir;
 namespace codes = defs::diag::codes;
+
 /// The local type's hardware: GPIO pins on the MCPWM backend.
 std::unique_ptr<hw::PwmDirOutput> openLocal(core::InstanceContext &ctx, PwmDirHw &hw) {
     const bool bound = ctx.bindParam(d::kPwmPin, &hw.pwm_pin) && ctx.bindParam(d::kDirPin, &hw.dir_pin) &&
-        ctx.bindParam(d::kPwmFreqHz, &hw.pwm_freq_hz) && ctx.bindParam(d::kUnit, &hw.unit);
+        ctx.bindParam(d::kPwmFreqHz, &hw.pwm_freq_hz) && ctx.bindParam(d::kUnit, &hw.unit) &&
+        hw.drives.bind(ctx, &onPwmDirDrivesChanged);
     if (!bound) { return nullptr; }
-    return core::openLocalHardware(ctx, hw.pwm_pin != defs::kNoGpio && hw.dir_pin != defs::kNoGpio &&
-                                   hw.unit != defs::kNoUnit, [&](core_os::Err &err) {
+    return core::openLocalOutput(ctx, hw.pwm_pin != defs::kNoGpio && hw.dir_pin != defs::kNoGpio &&
+                                   hw.unit != defs::kNoUnit, hw.drives, [&](core_os::Err &err) {
         return hw::openPwmDir(hw.unit, hw.pwm_pin, hw.dir_pin, hw.pwm_freq_hz, err);
     });
 }
@@ -107,6 +109,12 @@ public:
         return core::Status::fail(core::Result::InvalidArgument, core::Detail::UnknownRef);
     }
 
+    /// The drive settings changed. Loop side and disarmed, so the PWM pin is
+    /// forced low and DIR holds its level. A failure is a DriverFault until a change succeeds.
+    void applyDrives() {
+        m_drive_failed = m_traits.apply_drives(*m_out, m_hw) != core_os::kOk;
+    }
+
 private:
     /// Force low and close the gate. Runs on the loop or on the monitor.
     void stop() {
@@ -126,7 +134,7 @@ private:
     /// Loop side: DriverFault is active from the first faulty tick until a
     /// tick whose write and last force succeeded, whoever raised it.
     void updateFault(bool faulty) {
-        if (faulty) {
+        if (faulty || m_drive_failed) {
             if (!m_fault_raised.load(std::memory_order_seq_cst)) { raiseFault(); }
         } else if (m_fault_raised.exchange(false, std::memory_order_seq_cst)) {
             core_os::clearDiag(m_traits.driver_fault, m_instance);
@@ -145,12 +153,17 @@ private:
     std::atomic<uint32_t> m_stop_epoch{0};     // bumped by every stop
     uint8_t m_instance = 255;
     bool m_invert = false;
+    bool m_drive_failed = false;               // loop-owned: the last drive change failed
     bool m_forced = true;                      // signal; loop-owned
     float m_limit = 1, m_applied = 0, m_prev_request = 0;
 };
 
 core::Instance *make(const core::InstanceConfig &) { return createPwmDir(kPwmDirTraits); }
 } // namespace
+
+void onPwmDirDrivesChanged(void *self, uint16_t) {
+    static_cast<PwmDirLogic *>(static_cast<core::Instance *>(self))->applyDrives();
+}
 
 const PwmDirTraits kPwmDirTraits{
     .invert = d::kInvert,
@@ -159,6 +172,7 @@ const PwmDirTraits kPwmDirTraits{
     .forced = d::kForced,
     .driver_fault = codes::actuator_pwm_dir::kDriverFault,
     .open = openLocal,
+    .apply_drives = [](hw::PwmDirOutput &, const PwmDirHw &hw) { return hw.drives.apply(); },
 };
 core::Instance *createPwmDir(const PwmDirTraits &traits) { return new PwmDirLogic(traits); }
 const core::ModuleType kPwmDirType{d::kDesc, make};

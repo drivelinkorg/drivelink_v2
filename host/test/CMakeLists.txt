@@ -5,6 +5,7 @@ add_executable(host_tests test_host.cpp test_time.cpp test_tuning.cpp test_ota.c
 target_sources(host_tests PRIVATE test_config.cpp test_config_yaml.cpp test_planning.cpp test_allocation_solver.cpp)
 target_sources(host_tests PRIVATE test_native_wait.cpp)
 target_sources(host_tests PRIVATE test_config_plan_report.cpp ../cli/src/config_plan_report.cpp)
+target_sources(host_tests PRIVATE ../vdev/src/pin_drive_sim.cpp) # the core's one platform call
 target_include_directories(host_tests PRIVATE ../libdrivelink/src)
 target_include_directories(host_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
 target_link_libraries(host_tests PRIVATE drivelink drivelink_asio drivelink_native_core

@@ -1,4 +1,5 @@
 #include "fake_servo_hw.hpp"
+#include "fake_pin_drive.hpp"
 #include "mod_servo/hardware.hpp"
 #include <mutex>
 
@@ -169,6 +170,7 @@ std::unique_ptr<ServoOutput> openServoPwm(uint8_t unit, uint8_t ledc_timer, uint
 
     Channel &ch = channels[ch_idx];
     ch.pwm_pin = pwm_pin;
+    fake_pin_drive::opened(pwm_pin);
     ch.pwm_freq_hz = pwm_freq_hz;
     ch.timer_index = static_cast<int>(tm_idx);
     ch.open.store(true);

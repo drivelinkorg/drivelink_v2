@@ -34,9 +34,22 @@ inline constexpr std::array kStmPins{
     hw::PinDesc{0x31, "", hw::pin_flag::kReserved},
 };
 inline constexpr std::array<uint8_t, 4> kStmTransport{0x1C, 0x1D, 0x1E, 0x1F};
-inline constexpr hw::Mcu kStmMcu{.kind = hw::McuKind::Stm32f411, .pins = kStmPins};
+inline constexpr std::array kStmLinkPins{
+    hw::LinkPin{hw::PinFunction::SpiNss, 0x1C}, hw::LinkPin{hw::PinFunction::SpiSclk, 0x1D},
+    hw::LinkPin{hw::PinFunction::SpiMosi, 0x1F}, hw::LinkPin{hw::PinFunction::SpiMiso, 0x1E}};
+/// Drive levels for the fixtures: no very_high, and PA15 takes low only.
+inline constexpr std::array kDriveLevels{
+    hw::DriveLevelDesc{.level = hw::DriveLevel::Low, .register_value = 0},
+    hw::DriveLevelDesc{.level = hw::DriveLevel::Medium, .register_value = 1},
+    hw::DriveLevelDesc{.level = hw::DriveLevel::High, .register_value = 2, .compensation = true},
+};
+inline constexpr std::array kDrivePins{hw::DrivePin{0x0F, hw::DriveLevel::Low, hw::DriveLevel::Low}};
+inline constexpr hw::DriveTable kDrive{
+    .levels = kDriveLevels, .default_level = hw::DriveLevel::Medium, .pins = kDrivePins};
+inline constexpr hw::Mcu kStmMcu{.kind = hw::McuKind::Stm32f411, .pins = kStmPins, .drive = kDrive};
 inline constexpr hw::Board kStmBoard{.id = static_cast<hw::BoardId>(0xF001), .mcu = &kStmMcu,
-                                     .link_transport = hw::LinkTransport::SpiSlave, .hash = 0x11112222};
+                                     .link_transport = hw::LinkTransport::SpiSlave, .hash = 0x11112222,
+                                     .link_pins = kStmLinkPins};
 
 inline constexpr std::array<uint8_t, 2> kEspTransport{50, 51};
 inline constexpr std::array<uint8_t, 2> kEspStraps{54, 55};
@@ -56,11 +69,16 @@ inline constexpr std::array kEspPools{
     hw::PeripheralPool{hw::PeripheralKind::Pcnt, 0, 4},
 };
 inline constexpr hw::Mcu kEspMcu{
-    .kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kEspPins, .pools = kEspPools};
+    .kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kEspPins, .pools = kEspPools, .drive = kDrive};
+inline constexpr std::array kEspI2cLinkPins{hw::LinkPin{hw::PinFunction::I2cSda, 50},
+                                            hw::LinkPin{hw::PinFunction::I2cScl, 51}};
+inline constexpr std::array kEspSpiLinkPins{hw::LinkPin{hw::PinFunction::SpiMiso, 51}};
 inline constexpr hw::Board kEspI2cBoard{.id = static_cast<hw::BoardId>(0xF002), .mcu = &kEspMcu,
-                                       .link_transport = hw::LinkTransport::I2cSlave, .hash = 0x22223333};
+                                       .link_transport = hw::LinkTransport::I2cSlave, .hash = 0x22223333,
+                                       .link_pins = kEspI2cLinkPins};
 inline constexpr hw::Board kEspSpiBoard{.id = static_cast<hw::BoardId>(0xF003), .mcu = &kEspMcu,
-                                       .link_transport = hw::LinkTransport::SpiSlave, .hash = 0x22224444};
+                                       .link_transport = hw::LinkTransport::SpiSlave, .hash = 0x22224444,
+                                       .link_pins = kEspSpiLinkPins};
 
 inline constexpr auto kLargePins = [] {
     auto pins = kEspPins;
@@ -68,11 +86,13 @@ inline constexpr auto kLargePins = [] {
     return pins;
 }();
 inline constexpr hw::Mcu kLargeMcu{
-    .kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kLargePins, .pools = kEspPools};
+    .kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kLargePins, .pools = kEspPools, .drive = kDrive};
 inline constexpr hw::Board kLargeSpiBoard{.id = static_cast<hw::BoardId>(0xF004), .mcu = &kLargeMcu,
-                                         .link_transport = hw::LinkTransport::SpiSlave, .hash = 0x33334444};
+                                         .link_transport = hw::LinkTransport::SpiSlave, .hash = 0x33334444,
+                                         .link_pins = kEspSpiLinkPins};
 inline constexpr hw::Board kLargeI2cBoard{.id = static_cast<hw::BoardId>(0xF005), .mcu = &kLargeMcu,
-                                         .link_transport = hw::LinkTransport::I2cSlave, .hash = 0x33335555};
+                                         .link_transport = hw::LinkTransport::I2cSlave, .hash = 0x33335555,
+                                         .link_pins = kEspI2cLinkPins};
 
 inline Board stmBoard()
 {

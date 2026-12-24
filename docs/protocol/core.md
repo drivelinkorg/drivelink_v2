@@ -292,6 +292,7 @@ needs ([definitions](definitions.md#wiring-and-pins)).
 | 71 | `ChannelConflict` | two pins on one channel of a fixed-function unit |
 | 72 | `UnitBusy` | a unit another entry already uses |
 | 73 | `FrequencyConflict` | a shared frequency timer named at a second frequency |
+| 81 | `DriveUnavailable` | a pin's `drive` level that the MCU or the pin lacks. `auto` always passes. A SET of a live `drive` setting is refused with it too, also when only the pending pin lacks the level (pin_drive/D-16) |
 
 Open PSRAM pin groups allow manual assignments that pass the usual checks. Host
 auto-allocation ranks pins in open groups last.

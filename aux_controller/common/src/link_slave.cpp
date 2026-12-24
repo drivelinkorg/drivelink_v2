@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "drivelink/hwcaps/drive.hpp"
+
 namespace drivelink::aux_common {
 
 namespace {
@@ -11,6 +13,20 @@ size_t maxSize(size_t a, size_t b) { return a > b ? a : b; }
 FrameLimits frameLimitsOf(const SlaveIdentity &identity)
 {
     return {identity.max_command_bytes, identity.max_state_bytes};
+}
+
+/// The pin function behind a LinkRole's wire value, or None.
+hwcaps::PinFunction roleFunction(uint8_t role)
+{
+    switch (static_cast<link::LinkRole>(role)) {
+    case link::LinkRole::Miso:
+        return hwcaps::PinFunction::SpiMiso;
+    case link::LinkRole::Sda:
+        return hwcaps::PinFunction::I2cSda;
+    case link::LinkRole::Scl:
+        return hwcaps::PinFunction::I2cScl;
+    }
+    return hwcaps::PinFunction::None;
 }
 
 } // namespace
@@ -44,6 +60,7 @@ BoardError LinkSlave::init(TimeUs now)
     m_staged_param_mask = 0;
     m_control_id = 0;
     m_notify_id = 0;
+    m_drives.count = 0; // the link pins get their levels at the first new-session command
     m_completed_params.fill({});
     m_completed_resets.fill({});
     m_last_cyc_seq = 0;
@@ -295,6 +312,9 @@ LinkSlave::CyclicOutcome LinkSlave::processCyclic(std::span<const uint8_t> rx, T
         m_staged_param_mask = 0;
         m_control_id = 0;
         m_notify_id = 0;
+        // HELLO always runs at the default levels (pin_drive/D-22).
+        m_drives.count = 0;
+        applyLinkDrives();
         out.reset_mailbox = true;
         if (m_active_epoch != 0U) {
             // DriveLink started a new session (it rebooted) while this aux
@@ -349,7 +369,11 @@ void LinkSlave::processMailbox(std::span<const uint8_t> rx, TimeUs now)
         // The master acked the response's last fragment.
         const uint8_t id = m_notify_id;
         m_notify_id = 0;
-        m_program->responseDelivered(id, now);
+        if (id == link::msg::kPinDriveRequest) {
+            applyLinkDrives();
+        } else {
+            m_program->responseDelivered(id, now);
+        }
     }
     dispatchMailbox(now);
 }
@@ -373,6 +397,10 @@ void LinkSlave::dispatchMailbox(TimeUs now)
         } else {
             handleCounters();
         }
+        break;
+    case link::msg::kPinDriveRequest:
+        // Never the program handler's: it must not end the reset window.
+        handlePinDrive(body, len);
         break;
     case link::msg::kConfigureRequest:
     case link::msg::kStartRequest:
@@ -471,6 +499,7 @@ void LinkSlave::handleStart(const uint8_t *body, size_t len, TimeUs now)
             sendRejected(link::msg::kStartRequest, link::RejectReason::WrongState);
             return;
         } else {
+            resolveDrives(m_board, m_drives, m_staged_plan);
             m_bank.start(m_staged_plan, now, m_staged_params);
             m_active_layout = m_staged_plan.layout();
             m_active_epoch = m_staged_plan.epoch;
@@ -591,6 +620,68 @@ void LinkSlave::handleProgram(uint8_t id, const uint8_t *body, size_t len, TimeU
     const size_t n = answer.len <= m_resp_buf.size() ? answer.len : 0U;
     if (m_mailbox.send(link::msg::responseTo(id), m_resp_buf.data(), n) && answer.notify_delivery) {
         m_notify_id = id;
+    }
+}
+
+void LinkSlave::handlePinDrive(const uint8_t *body, size_t len)
+{
+    if (!admit(link::msg::kPinDriveRequest, link::decodePinDriveRequest(body, len, m_scratch_drives))) {
+        return;
+    }
+    link::PinDriveResponse resp;
+    for (uint8_t i = 0; i < m_scratch_drives.count; ++i) {
+        const link::DriveResult result = checkDrive(m_scratch_drives.entries[i]);
+        if (result != link::DriveResult::Ok) {
+            resp = {result, i};
+            break;
+        }
+    }
+    sendResponse(link::msg::kPinDriveResponse,
+                 link::encodePinDriveResponse(resp, m_resp_buf.data(), m_resp_buf.size()));
+    if (resp.result == link::DriveResult::Ok) {
+        m_drives = m_scratch_drives;
+        // The answer goes out at the old level: the link pins change once
+        // the master has it.
+        m_notify_id = link::msg::kPinDriveRequest;
+    }
+}
+
+link::DriveResult LinkSlave::checkDrive(const link::PinDrive &entry) const
+{
+    // A fixed level depends on the pin alone, so any output function serves
+    // to look a channel pin's up.
+    uint8_t pin = kNoPin;
+    if (entry.target == link::DriveTarget::LinkRole) {
+        pin = hwcaps::linkPin(*m_board.hardware, roleFunction(entry.id));
+    } else if (!bootloader() && hwcaps::isModulePinAllowed(*m_board.hardware, entry.id)) {
+        pin = entry.id;
+    }
+    if (pin == kNoPin) {
+        return link::DriveResult::UnknownTarget;
+    }
+    const auto *level = hwcaps::resolveDrive(*m_board.hardware->mcu, pin, hwcaps::PinFunction::GpioOut,
+                                             static_cast<hwcaps::DriveLevel>(entry.level), 0U);
+    return level != nullptr ? link::DriveResult::Ok : link::DriveResult::LevelMissing;
+}
+
+void LinkSlave::applyLinkDrives()
+{
+    for (const link::LinkRole role : {link::LinkRole::Miso, link::LinkRole::Sda, link::LinkRole::Scl}) {
+        const auto id = static_cast<uint8_t>(role);
+        const hwcaps::PinFunction fn = roleFunction(id);
+        const uint8_t pin = hwcaps::linkPin(*m_board.hardware, fn);
+        auto setting = hwcaps::DriveLevel::Auto;
+        for (size_t i = 0; i < m_drives.count; ++i) {
+            const link::PinDrive &entry = m_drives.entries[i];
+            if (entry.target == link::DriveTarget::LinkRole && entry.id == id) {
+                setting = static_cast<hwcaps::DriveLevel>(entry.level);
+            }
+        }
+        // nullptr for a role this link lacks.
+        const auto *level = hwcaps::resolveDrive(*m_board.hardware->mcu, pin, fn, setting, 0U);
+        if (level != nullptr) {
+            m_hal.setPinDrive(pin, *level);
+        }
     }
 }
 

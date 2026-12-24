@@ -81,6 +81,10 @@ public:
     /// The clock the bus is set to, in Hz; fixed from start on. An I2C aux's
     /// image is built for one (aux_controller/D-20).
     virtual uint32_t clockHz() const = 0;
+    /// The clock the bus runs at, which an SPI unit may round down from `clockHz()`; 0 while
+    /// the driver doesn't know it. Fixed from start on. The `auto` drive levels of its pins
+    /// follow it (pin_drive/D-21).
+    virtual uint32_t actualClockHz() const { return clockHz(); }
 
 #ifndef ESP_PLATFORM
     /// Capability table for a synthetic aux on a native simulated bus.
