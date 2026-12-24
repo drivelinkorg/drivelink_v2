@@ -73,6 +73,30 @@ Log: [plans/aux_controller/decisions.md](../../plans/aux_controller/decisions.md
 | aux_controller/D-55 | 2026-12-22 | Branch | 10b3 is built on `aux_controller-phase-10b2` before that merges (user request). 10b1 and 10b2 merge into `main` first, then this PR. D-44 to D-50 are Phase 11's, on its own branch. | active |  |
 | aux_controller/D-56 | 2026-12-23 | Recovery in the GUI | Changes D-50: 10b2's Aux page merged without knowing recoveries, so Phase 11 makes it show an unfinished one as a recovery and offer only Abort. Starting a recovery stays with the CLI. | active |  |
 
+## ci_gate
+
+Log: [plans/ci_gate/decisions.md](../../plans/ci_gate/decisions.md) (live).
+
+| Id | Date | Area | Decision | Status | Cited by |
+|---|---|---|---|---|---|
+| ci_gate/D-1 | 2026-12-24 | Gate | CI is the only gate. No rule asks for a local suite before a push. Chosen over a small local gate with `native`, because sessions wait there for the PC's build slots. | active |  |
+| ci_gate/D-2 | 2026-12-24 | Before a push | A check of about a minute that compiles nothing: generated files, agent docs and duplication. | active |  |
+| ci_gate/D-3 | 2026-12-24 | While coding | A session builds one target and runs one filtered test where it works, on the PC or in the cloud. A filter that matches no test fails. Suites are left to CI. | active |  |
+| ci_gate/D-4 | 2026-12-24 | After a push | The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts. | active |  |
+| ci_gate/D-5 | 2026-12-24 | Tool tests | The tests of the repo's own scripts leave `gen` for a check of their own that runs only when its inputs change, several test files at a time. | active |  |
+| ci_gate/D-6 | 2026-12-24 | Draft PRs | A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft. | active |  |
+| ci_gate/D-7 | 2026-12-24 | Flaky tests | The causes are found and fixed. Chosen over retrying failed tests, which hides timing bugs, and over taking the tests out of the PR gate. | active |  |
+| ci_gate/D-8 | 2026-12-24 | Proof | A flaky test counts as fixed after the Windows test stage passes 20 times in CI with no failure. | active |  |
+| ci_gate/D-9 | 2026-12-24 | Cloud or PC | The user decides for each session. The repo works in both and names no default. | active |  |
+| ci_gate/D-10 | 2026-12-24 | Windows tools | A small Windows CI job runs the tool tests when their inputs change. It replaces the rule that a new or changed check runs once locally on Windows. | active |  |
+| ci_gate/D-11 | 2026-12-24 | Red `main` | CI opens or updates one tracking issue with the failed jobs and the commit, and closes it when `main` passes. The user chooses who fixes it. | active |  |
+| ci_gate/D-12 | 2026-12-24 | Local modes | `quick` becomes the check of D-2. `affected` and `full` stay as optional commands that no rule asks for. | active |  |
+| ci_gate/D-13 | 2026-12-24 | Initiative | Planned as an initiative, in place of four one-off changes. | active |  |
+| ci_gate/D-14 | 2026-12-24 | Name | Folder `plans/ci_gate/`, phase prefix `G`, branches `ci_gate-phase-<id>`. | active |  |
+| ci_gate/D-15 | 2026-12-24 | Single-test command | It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs. | active |  |
+| ci_gate/D-16 | 2026-12-24 | Label | The label of D-6 is `ci:affected`. `ci:full` keeps its meaning. | active |  |
+| ci_gate/D-17 | 2026-12-24 | ESP-IDF in the cloud | ESP-IDF builds are left to CI: the image is 4.3 GB compressed. | active |  |
+
 ## code_duplication
 
 Log: [plans/code_duplication/decisions.md](../../plans/code_duplication/decisions.md) (live).
