@@ -643,6 +643,10 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-24, the PR #411 stall check put the main ESP32-S3 (`COM3`) back to the
+issue 397 state below: the same image file (build `14caf3a21e4dbcf8`), layout and
+settings, disarmed, `bench-stall` refused. No other board was used.
+
 On 2026-12-24, issue 397 (PR #405, `e7c3cc39`) left the main ESP32-S3
 (`1cdbd446ff38`, `COM3`) as follows; no other board was used:
 - Confirmed normal `esp32s3-r8-xip` (`0.3.2+ge7c3cc3`, build

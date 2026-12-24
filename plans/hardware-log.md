@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-24 | PR 411 disarm in a stall | S3 `COM3`, bench image of `e7c3cc39`, CLI of `7191d0f8`: loop 1 (core 0) stalled 2.5-4 s, one mock actuator | pass (new CLI 8/8 disarmed in 58-105 ms; the CLI before the fix 0/4 during the stall). Board restored. Evidence: `C:/hil/state/disarm-stall-20261224/results.json`, `results-run1.json` |
 | 2026-12-24 | HIL bare-bench | 20261224-151711-e7c3cc3, e7c3cc3, 1cdbd446ff38 on COM3, normal 14caf3a21e4dbcf8, bench 864ecb2c284b12e9 | pass (2 pass). Normal image and layout restored. Issue 397: test_motor_mock and test_motor_mock_stall, with the unpinned-uart_rx check. Evidence: C:/hil/state/20261224-151711-e7c3cc3/report.json |
 | 2026-12-24 | issue 397 fix | S3 `COM3`, bench image of `cbb7292f`: 2 s loop stalls from fresh boots, mock modules | pass (43 boots, `0` late, `uart_rx` unpinned in all; 2 more boots failed in setup, before a stall). Board restored. Evidence: `C:/hil/state/issue-397-20261224/fixed.log` |
 | 2026-12-24 | issue 397 cause | S3 `COM3`, bench image of `f96830e8` with a pinning probe: the same stalls | reproduced: late 3/3 with `uart_rx` pinned to core 1, 0/18 on core 0. Board restored. Evidence: `C:/hil/state/issue-397-20261224/probe5.log` |
