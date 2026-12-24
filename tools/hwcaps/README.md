@@ -56,6 +56,5 @@ python -m unittest discover -s tools/hwcaps/tests
 ```
 
 They cover the real definitions with ST's XML, a synthetic MCU, and the board
-rules. The `gen` check runs them. The library's own tests are in `hwcaps/test/`
-and run in `native`, so a generator change needs
-`python tools/validate.py --only gen native aux-native`.
+rules. The `tools` check runs them. The library's own tests are in `hwcaps/test/`
+and run in `native`, which CI runs for a generator change, with `aux-native`.

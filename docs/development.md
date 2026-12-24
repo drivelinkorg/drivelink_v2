@@ -16,13 +16,29 @@ scoped `CLAUDE.md` files; host builds and usage are in
 
 ## Commands
 
-**The checks, one command** (in any shell; it exports ESP-IDF itself):
+**Before a push,** in any shell. It compiles nothing and takes about a minute; CI
+tests the rest ([checks before a PR](#checks-before-a-pr)):
 
 ```bash
-python tools/validate.py affected          # before pushing: the checks CI would select for your changes, that this PC can run
-python tools/validate.py quick             # generator, native and aux native tests, this OS's host tests; no IDF
-python tools/validate.py full              # every check, as CI runs them (30 to 45 min; never required, CI is the gate)
+python tools/validate.py quick
+```
+
+**One test while coding:** each command builds only the programs its tests need
+and fails when no test matches ([single tests](#single-tests)):
+
+```bash
+python tools/dev.py native test "allocation places"         # firmware tests, by part of a name
+python tools/dev.py aux-native test "LinkSlave: CONFIGURE"  # aux controller tests
+python tools/dev.py host test "^host-unit$"                 # a CTest regex
+python tools/unit_tests.py test_release                     # the tools' own tests, by file name
+```
+
+**Optional,** never required:
+
+```bash
 python tools/validate.py --only fw-s3      # one check (--list names them)
+python tools/validate.py affected          # the checks CI selects for your changes that this PC can run
+python tools/validate.py full              # every check (30 to 45 min)
 ```
 
 **A one-off command** runs through the launcher, which applies the repo tools'
@@ -124,14 +140,29 @@ python tools/bench_fw.py fixture --serial <picoboot-serial>
 They need no IDF export: CMake 3.20+, a C++23 compiler, Ninja and Python 3 with
 PyYAML.
 
-**Windows:**
+#### Single tests
 
-```powershell
-python tools/validate.py --only native --force
-python tools/devenv.py native -- firmware/test/native/build/ucrt64/native_tests.exe -tc="*SetTiming*"   # one test by hand
+```bash
+python tools/dev.py native test "allocation places"      # every test with this in its name
+python tools/dev.py native test "Link: START*"           # with a *, the pattern covers the whole name
+python tools/dev.py native test                          # all of them
 ```
 
-- The validator uses MSYS2 UCRT64's `gcc.exe` and `g++.exe` (GCC 16, version
+`aux-native test` does the same for the aux tests, and `host test "<regex>"` for
+the host's CTest tests.
+
+- **Only what the tests need is built,** with at most four compile jobs. The
+  commands take no [build slot](#concurrency), so they don't wait for another
+  session's build (ci_gate/D-15).
+- **No match is an error.** doctest itself reports success for a `-tc` pattern
+  that matches nothing, and reads a comma in it as the start of a second pattern.
+  The command takes a name with commas as it is; case is ignored.
+
+#### Toolchain
+
+**Windows:** `python tools/validate.py --only native --force` runs the check.
+
+- It uses MSYS2 UCRT64's `gcc.exe` and `g++.exe` (GCC 16, version
   checked; `C:\msys64\ucrt64\bin` unless `DRIVELINK_UCRT_BIN` or
   `msys2.ucrt_bin` says otherwise, see
   [Toolchain locations](#toolchain-locations)) with Qt's CMake, CTest and Ninja,
@@ -145,7 +176,6 @@ python tools/devenv.py native -- firmware/test/native/build/ucrt64/native_tests.
 cmake -S firmware/test/native -B firmware/test/native/build -G Ninja
 cmake --build firmware/test/native/build
 ctest --test-dir firmware/test/native/build --output-on-failure
-firmware/test/native/build/native_tests -tc="*SetTiming*"    # one test (doctest filter)
 ```
 
 **Aux native tests** cover [aux_controller/common](../aux_controller/common/README.md),
@@ -181,18 +211,18 @@ python tools/gen/gen.py --check
 python tools/hwcaps/gen.py --check
 python tools/decisions.py --check
 python tools/handbook/reference.py --check
-python -m unittest discover -s tools/gen/tests
-python -m unittest discover -s tools/hwcaps/tests
-python -m unittest discover -s tools/genlib/tests     # the write-or-check driver and YAML loader they share
-python -m unittest discover -s tools/handbook/tests
-python -m unittest tools/tests/test_decisions.py
+python tools/unit_tests.py                      # the tests of every script and generator (the tools check)
+python tools/unit_tests.py tools/gen            # those whose path contains this
 ```
+
+`tools/unit_tests.py` runs one process per test file, four at a time, without this
+PC's bench inventory. It fails when a file or the filter runs no test.
 
 `tools/handbook/reference.py` writes [settings.md](settings.md),
 [platforms.md](platforms.md), the `settings` and `platforms` sections of
 `guide/src/data/generated.json`, and the test expectations and shared constants
-it owns. The `gen` check runs its freshness check and tests without staging
-guide assets. Guide preparation uses the same reference builders.
+it owns. The `gen` check runs its freshness check and `tools` its tests, both
+without staging guide assets. Guide preparation uses the same reference builders.
 
 ### Agent docs
 
@@ -283,7 +313,7 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 - **`GUI on vdev`** builds both programs, starts a vdev on port 8765 and stops
   it when the GUI closes. The vdev's state and that GUI's settings are kept in
   `build/dev/`. Only one vdev may run at a time, as two would share the state.
-- A new task also goes into the table above; `gen` checks it
+- A new task also goes into the table above; `tools` checks it
   (`tools/tests/test_dev.py`).
 
 ## Build and preview the user guide
@@ -425,15 +455,15 @@ whether a checkout uses LF or CRLF.
 
 One script holds the list of checks and their commands. CI calls it with
 `--only`, so a check runs the same way locally and in CI. It needs only Python 3
-(with PyYAML for `gen`, `guide`, `docs`, `dup` and `native`). It never flashes a
+(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup` and `native`). It never flashes a
 board or opens a serial port. How the code is laid out:
 [tools/validation/README.md](../tools/validation/README.md).
 
 | Mode | Runs |
 |---|---|
-| `affected` | The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen`, which runs its tests, not every check as in CI |
-| `quick` (the default) | `gen`, `hil-unit`, `native`, `aux-native` and the host check of this OS (on Linux also `agent`) |
-| `full` | Every check. With nothing left out it is the full gate; a PR never needs it locally ([checks before a PR](#checks-before-a-pr)) |
+| `quick` (the default) | `gen`, `dup` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
+| `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
+| `full` | Optional. Every check; with nothing left out it is the full gate |
 
 `--only` and `--skip` pick by name. The summary names the checks a run left out.
 
@@ -441,7 +471,8 @@ board or opens a serial port. How the code is laid out:
 
 | Check | What it runs | Toolchain |
 |---|---|---|
-| `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), their tests, the scripts' own tests (`tools/tests`) and `protocol.py` | The Python that runs the script |
+| `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), `protocol.py`, and the rules that read the whole tree (`tools/tests/repo/code`): decision IDs, the guide marker, QML packages, partition tables | The Python that runs the script |
+| `tools` | The tests of the scripts, generators and this validator, through [`tools/unit_tests.py`](#generated-files). Selected by `tools/`, `.github/` and the other files those tests read | As `gen` |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
@@ -473,8 +504,9 @@ local only: CI builds the images in `fw-s3-package`.
 
 #### The `docs` check
 
-`tools/agent_docs.py check` and its tests, and `tools/decisions.py` with its
-tests:
+`tools/agent_docs.py check`, and the tests of the plans' and skills' own content
+(`tools/tests/repo/records`): the initiatives and decision logs parse, and each
+skill has its stub.
 
 - **Links:** in every agent doc (tracked Markdown outside `guide/`, vendored
   libraries and test data, and every `CLAUDE.md`) relative links and `#anchors`
@@ -490,9 +522,9 @@ tests:
   `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`) and names a row
   of a log. The [decision index](decisions/README.md) is current.
 - **Selected by** any agent doc (`plans/` included), any file of the skills
-  (`.claude/`, `.agents/`), and the decision tool. A code-only change doesn't
-  select it: the `gen` run of `test_agent_docs` checks the decision IDs and the
-  index then, so a cached `docs` pass can stand beside a failing `gen`.
+  (`.claude/`, `.agents/`), the MCP files, and the tools it runs. A code-only
+  change doesn't select it: `gen` checks the decision IDs and the index then, so a
+  cached `docs` pass can stand beside a failing `gen`.
 
 #### The `guide` check
 
@@ -598,7 +630,8 @@ integration, smoke and verify steps; the default kind).
   shared by every `validate.py` run on the PC, so several agent sessions'
   worktrees don't all compile at once. A waiting step prints
   `waiting for a build slot`, and the JSON report records the wait as the step's
-  `slot_wait_seconds`. The slots are lock files in
+  `slot_wait_seconds` (a `test` step's wait for the global lock is its
+  `lock_wait_seconds`). The slots are lock files in
   `%LOCALAPPDATA%/drivelink/build-slots` (`~/.cache/drivelink/build-slots` on
   Linux), freed by the OS when a run dies.
 - **Order:** `Check.after`: `apt-repo` waits for `deb`; `ros-deb-install` waits
@@ -622,9 +655,9 @@ integration, smoke and verify steps; the default kind).
 A check that passed shows as `pass (unchanged)` until a file in its inputs
 changes. `--force` runs it anyway.
 
-- **What a change reruns:** a change under `plans/`, `.claude/`, `.agents/` or
-  `.github/` reruns nothing but `docs` (for the Markdown of `plans/` and any
-  file of `.claude/` and `.agents/`). A change under `docs/` or to a `.md` file
+- **What a change reruns:** a change under `plans/`, `.claude/` or `.agents/`
+  reruns nothing but `docs` (for the Markdown of `plans/` and any file of
+  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`. A change under `docs/` or to a `.md` file
   reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
   `gen`, which covers the whole checkout, and the checks whose input paths cover
   the edited subsystem.
@@ -709,11 +742,21 @@ changes. `--force` runs it anyway.
 
 ### Checks before a PR
 
-**CI is the gate.** On every pull request, CI runs the path-filtered jobs whose
-inputs the PR touches, in their `amd64` cells. Pushes to `main`, `v*` tags and
-`workflow_dispatch` run every job on both architectures. Every selected CI job
-must pass before a merge. Local checks are for iterating: CI runs the full gate
-about three times faster than this PC, so a local `full` is never required.
+**CI is the only gate** (ci_gate/D-1). On every pull request, CI runs the
+path-filtered jobs whose inputs the PR touches, in their `amd64` cells. Pushes to
+`main`, `v*` tags and `workflow_dispatch` run every job on both architectures.
+Every selected CI job must pass before a merge. No local suite is required.
+
+| When | What runs |
+|---|---|
+| While coding | The one test closest to the change ([single tests](#single-tests)), or the one target it builds |
+| Before a push | `python tools/validate.py quick` |
+| After a push | CI's selected jobs. A session turns on Auto-fix for its PR, where its app has it, and doesn't wait or poll |
+| On a CI failure | Read that job's log, reproduce the one failing test, fix and push. **After two failed attempts at the same job, stop and tell the user** what was tried (ci_gate/D-4) |
+| Firmware behaviour on the device changes | The bare-board checks below |
+
+An agent without Auto-fix stops after its push, and the user brings a failure back
+to it.
 
 **Run a full CI on demand.** The `ci:full` label makes a PR's CI run every job on
 both architectures (`validate.py --affected --full`) and restarts CI. Add it only
@@ -730,21 +773,18 @@ A change under `.github/`, `tools/validate.py`, `tools/validation/` or
 `tools/ci.Dockerfile` already selects every job, though only in its `amd64`
 cells.
 
-**Locally, while iterating:**
-
-- Run the check closest to the change with `--only`, using the table below. CI
-  runs the same checks.
-- Before pushing, run `python tools/validate.py affected`: the checks CI will
-  select for the branch, minus what this PC can't run. Checks that already passed
-  on unchanged inputs are reused, so the `--only` runs cost nothing again.
-  `quick` is a fixed set, not the pre-push step.
-
-A change only in `plans/` or the skills selects just `docs`. Otherwise `gen`
-always runs in CI, and `native` too, unless the change is only docs or guide.
-`dup` runs for any change to code jscpd scans; a new copy fails it
+**What CI selects.** `python tools/validate.py --affected origin/main` prints it for
+the commits of the branch. A change only in `plans/` or the skills selects just
+`docs`. Otherwise `gen` always runs, and `native` too, unless the change is only
+docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
+`.github/` or another file its tests read. `dup` runs for any change to code
+jscpd scans; a new copy fails it
 ([duplication gate](#duplication-gate-toolsduppy)).
 
-| What changes | Checks to iterate with besides `gen` and `native` |
+The table names the checks closest to a change, for reading a CI failure or for
+an optional `--only` run.
+
+| What changes | Its checks, besides `gen` and `native` |
 |---|---|
 | ESP32-S3 firmware | `fw-s3`; also `fw-s3-r8-xip` and `fw-s3-r2-xip` for anything that may differ between the images (sdkconfig fragments, PSRAM, capture memory, flash layout) |
 | `uart_comm`, Kconfig or sdkconfig fragments, the HIL app | also `fw-s3-hil-app` |
@@ -762,13 +802,11 @@ always runs in CI, and `native` too, unless the change is only docs or guide.
 | Guide, or text the guide includes | `guide` |
 | Agent docs: Markdown outside `guide/`, `plans/` included, and any file of the skills | `docs` |
 
-- On Linux, `host-linux` takes the place of `host-win`. A check that cannot run
-  on the PC is left to CI and named in the PR.
-- **Keep `native` local** (`affected` runs it when its inputs change). CI runs it
-  only on Linux, the PC with UCRT64 GCC.
-- **A new or changed check, or its toolchain,** runs once locally on Windows (and
-  in WSL for the Linux checks the PC runs). CI covers only its own runners, and
-  the PC's setup is part of the check. Nothing else needs a local `full`.
+- On Linux, `host-linux` takes the place of `host-win`.
+- **A new or changed check, or its toolchain,** needs no local Windows run
+  (ci_gate/D-10): CI's `tools-windows`, `host-windows-tests` and
+  `host-windows-package` jobs cover Windows. `native` runs in CI only on Linux, so
+  a change to its Windows toolchain is tried with one filtered test on the PC.
 - **Run the bare-board checks** of the affected area when firmware behavior on
   the device changes, not for comments, docs or a new descriptor hash alone.
   Follow the standing approval and per-run approval conditions in the
@@ -776,8 +814,8 @@ always runs in CI, and `native` too, unless the change is only docs or guide.
   the run. Without the board, motor or sensor the check becomes a deferred item
   in the [hardware checklist](../plans/hardware-checklist.md) and does not block
   the PR.
-- **The PR says** which checks ran locally, at which commit, which are left to
-  CI, and whether it carries `ci:full`.
+- **The PR says** which tests ran locally, at which commit, and whether it carries
+  `ci:full`.
 - **Every selected CI job must pass before a merge** (jobs skipped by the path
   filter count as passing; jobs that run only on a tag aside). Rerun a failure
   that looks unrelated and name it in the PR, whether or not the rerun passes.
@@ -863,8 +901,10 @@ The `hil-unit` check and CI job need no hardware.
   unexecuted check never points to a stale log; a missing log file gives a null
   path.
 - **`steps`** holds the steps executed in this run, up to and including a failing
-  one: `title`, `kind`, `started_at`, `finished_at`, `duration_seconds` and
-  `slot_wait_seconds`. It is null when none ran.
+  one: `title`, `kind`, `started_at`, `finished_at` and `duration_seconds`. A
+  `build` step adds `slot_wait_seconds`, its wait for a machine-wide slot, and a
+  `test` step `lock_wait_seconds`, its wait for the test lock, the time before its
+  check could start included. `steps` is null when none ran.
 - **`execution`** is the actual attempt: its `source` (`worktree`, `revision`,
   `dirty`) and UTC start and end. A reused check keeps its original execution,
   also across worktrees, and has a null duration, as no test ran now. Old cache
@@ -1175,7 +1215,8 @@ list.
 | Job | Checks and environment |
 |---|---|
 | `native-tests` | `gen`, `native`, `aux-native` in the `base` image (`ubuntu:26.04`) |
-| `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` also runs its tests, including the check on the whole tree, so a new component without a README, or a bare decision ID in code, fails there too |
+| `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
+| `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
 | `dup` | `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt`. Appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |

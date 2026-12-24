@@ -63,7 +63,7 @@ and change what the user asks before opening the PR.
 ## 4. Finish
 
 1. Run `python tools/phases.py status <name> --offline` and `python
-   tools/validate.py --only gen` (the docs links). Commit, push, open the PR
+   tools/validate.py quick` (the docs links). Commit, push, open the PR
    into `main` with the PR description template: Steps are the folder
    files, Validation names the checks, Handoff names the first phases ready
    to start.

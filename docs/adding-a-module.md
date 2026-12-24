@@ -96,9 +96,10 @@ never renumber or reuse it.
 
 ## 3. Checks
 
-- [ ] `python tools/validate.py --only gen native fw-s3 fw-h723` and the
-      [other checks for what you touched](development.md#checks-before-a-pr)
-      pass.
+- [ ] The module's native tests pass
+      (`python tools/dev.py native test "<part of a name>"`), and
+      [`validate.py quick`](development.md#checks-before-a-pr) before the push.
+      CI builds the firmware and runs the rest.
 - [ ] Verify descriptor-driven conformance (`host/test/hil/test_conformance.py`)
       covers the new module on `vdev` (`host-hil-vdev` in `host-win`/`host-linux`)
       and on the bench (`python tools/hil.py run --suite bare --only test_conformance`).

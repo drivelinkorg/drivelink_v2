@@ -48,7 +48,7 @@ plan what was checked.
 Rows for the [checks before a PR](../../docs/development.md#checks-before-a-pr)
 table:
 
-| What changes | Checks to iterate with besides `gen` and `native` |
+| What changes | Its checks, besides `gen` and `native` |
 |---|---|
 | `aux_controller/common/`, `aux_controller/bootloader/`, the aux link in `protocol/` | `aux-native` (plus the `protocol/` row for `protocol/`) |
 | `aux_controller/runtime/` (from Phase 9b) | `aux-native` for its pure parts, `aux-s3`, and `aux-f411` from 9c |
@@ -59,8 +59,7 @@ table:
   the code it covers. New pure sources join the native test build.
 - Every aux check's inputs include `protocol/` and the shared libraries it
   builds from `firmware/components/`.
-- `ci:full` and one local Windows run for a phase that adds or changes a
-  check or a toolchain: Phase 9a (`aux-f411` and the Arm toolchain) and
+- `ci:full` for a phase that adds or changes a check or a toolchain: Phase 9a (`aux-f411` and the Arm toolchain) and
   Phases 10a, 10b1 and 11 (the `aux-f411` build and `tools/version.py`; the
   core version).
 

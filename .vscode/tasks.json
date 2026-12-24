@@ -326,7 +326,7 @@
     },
     {
       "label": "Validate affected",
-      "detail": "Before pushing: the checks CI would select for your changes",
+      "detail": "Optional: the checks CI selects for your changes",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },
@@ -336,6 +336,7 @@
     },
     {
       "label": "Validate quick",
+      "detail": "Before pushing: generated files, copies and docs (about a minute, no compiling)",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },
@@ -344,7 +345,7 @@
     },
     {
       "label": "Validate full",
-      "detail": "Every check, as CI runs them (30 to 45 min)",
+      "detail": "Optional: every check, as CI runs them (30 to 45 min)",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },
@@ -388,7 +389,7 @@
     },
     {
       "label": "Generate check",
-      "detail": "Generated files, versions and tool tests",
+      "detail": "Generated files, versions and rules of the whole tree",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },

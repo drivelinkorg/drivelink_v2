@@ -68,7 +68,7 @@ the guide's human content: the code and the
 4. Post a short plan summary (files, steps, tests, gate, bench runs, exit
    criteria, size) and build only after the user agrees.
 5. **Plan commit:** write `plans/<initiative>/phase-<id>.md` once (steps with
-   their tests, the gate (only what the affected checks miss), bench runs,
+   their tests, the gate (only what the affected CI jobs miss), bench runs,
    exit criteria; no checkboxes, no `Next:` line). Link it from the roadmap
    section. Set the phase's status row to `in progress` (add sub-phase rows if
    split) and run
@@ -94,9 +94,9 @@ the guide's human content: the code and the
 
 ## 4. Check
 
-1. Local checks and CI as in docs/agent-workflow.md, Checks, with the rows
-   and `ci:full` triggers in workflow.md's Gate. Don't wait for CI; name
-   in the PR what is left to it.
+1. Single tests, `quick` and CI as in docs/agent-workflow.md, Checks, with
+   the rows and `ci:full` triggers in workflow.md's Gate. Turn on Auto-fix
+   for the PR where the app has it; don't wait for CI.
 2. Bench runs as in docs/agent-workflow.md, Bench, and workflow.md's Bench
    and Extra rules. A required check that is blocked gets reported; a
    deferred one goes into the hardware checklist with a named later phase.

@@ -9728,8 +9728,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: tools/doctor.py, lines: [150, 157]}
-      - {file: tools/doctor.py, lines: [247, 254]}
+      - {file: tools/doctor.py, lines: [149, 156]}
+      - {file: tools/doctor.py, lines: [246, 253]}
     keys:
       - {key: "454d9f54f638de7a", places: [0, 1]}
     category: coincidental
@@ -10054,7 +10054,7 @@ groups:
     tokens: 210
     places:
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [88, 104]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [253, 269]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [275, 291]}
     keys:
       - {key: "1a1a78b394982b75", places: [0, 1]}
     category: existing
@@ -10072,7 +10072,7 @@ groups:
     tokens: 205
     places:
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [90, 104]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [210, 224]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [232, 246]}
     keys:
       - {key: "02e0600c22215ecb", places: [0, 1]}
     category: existing
@@ -10126,7 +10126,7 @@ groups:
     tokens: 68
     places:
       - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [143, 149]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [195, 201]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [217, 223]}
     keys:
       - {key: "33f88114baceb7fc", places: [0, 1]}
     category: existing
@@ -10135,7 +10135,7 @@ groups:
     tokens: 242
     places:
       - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [149, 171]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [201, 223]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [223, 245]}
     keys:
       - {key: "2185c5288a5fcf6a", places: [0, 1]}
     category: existing
@@ -10143,10 +10143,10 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [179, 187]}
-      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [230, 238]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [201, 209]}
+      - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [252, 260]}
     keys:
-      - {key: "75a88d416b6cdf12", places: [0, 1]}
+      - {key: "3cbe55f73a31174b", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
