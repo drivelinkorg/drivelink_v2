@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-24 | motor stall fix | S3 `COM3`, bench image of `6df0322a`: `stall_check` from fresh boots, mock modules, old and fixed status reader | reproduced 2/30 with the old reader; 0/40 failed with the fixed one. Normal image, NVS and layout restored. Evidence: `C:/hil/state/side-stall-20261224/flow`, `fixed` |
 | 2026-12-24 | 11 restore | H723 `COM10` (`1f028eda`, slot 1), F411 `COM13` (`db667d4c` `boot_i2c` + `i2c` 400k), `bench.local.toml` | pass (0x30/400k, H723 disarmed loops-only, inventory restored). Evidence: `C:/hil/state/aux-11-bench-20261223/final-f411-console.log` |
 | 2026-12-24 | 11 B2/B3/B4 I2C | H723 `COM10` (`1f028eda`) + F411 (`db667d4c` `i2c`), S3 `0x28`: `steady`, `recover` | pass (`27078 ms`, `0` overruns, max `6253 µs`, stack `1872 B`). Evidence: `C:/hil/state/aux-11-bench-20261223/b2-i2c-recover-2/report.json` |
 | 2026-12-24 | 11 overrun fix | H723 (`db667d4c` + uncommitted I2C fix) + F411 + S3: 80 recoveries, BOOT0 not held | pass (`0` timeouts, `0` overruns, 6 stale-BUSY resets). Evidence: `C:/hil/state/aux-11-bench-20261223/restart-probe-4-fix/report.json` |
