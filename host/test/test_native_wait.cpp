@@ -30,6 +30,8 @@ public:
         m_times[n % m_times.size()] = now;
     }
     bool fine() const { return m_best_us < 200000; }
+    static void onTick(void *ctx, uint32_t) { static_cast<Shortest20 *>(ctx)->mark(); }
+    static void onTimer(void *ctx) { static_cast<Shortest20 *>(ctx)->mark(); }
 
 private:
     std::array<Clock::time_point, 20> m_times{};
@@ -37,12 +39,17 @@ private:
     std::atomic<int64_t> m_best_us{INT64_MAX};
 };
 
-// Bounded only as a hang guard: with coarse waits it never becomes true.
-template <class Done> bool eventually(Done done)
+// Starts it and waits for 20 quick ticks, bounded only as a hang guard: with
+// coarse waits they never come.
+template <class Periodic, class... Args> void checkTicks(Args... args)
 {
+    Shortest20 ticks;
+    Periodic periodic;
+    REQUIRE(periodic.start(args..., &ticks) == core_os::kOk);
     const auto until = Clock::now() + 10s;
-    while (!done() && Clock::now() < until) { std::this_thread::sleep_for(5ms); }
-    return done();
+    while (!ticks.fine() && Clock::now() < until) { std::this_thread::sleep_for(5ms); }
+    CHECK(ticks.fine());
+    periodic.stop();
 }
 } // namespace
 
@@ -50,21 +57,9 @@ TEST_CASE("native 5 ms waits are not rounded up to the 64 Hz timer")
 {
     SUBCASE("PeriodicTask")
     {
-        Shortest20 ticks;
-        core_os::PeriodicTask task;
-        REQUIRE(task.start("t", 4096, 5, core_os::kNoAffinity, 5000,
-                           [](void *ctx, uint32_t) { static_cast<Shortest20 *>(ctx)->mark(); }, &ticks) == core_os::kOk);
-        CHECK(eventually([&] { return ticks.fine(); }));
-        task.stop();
+        checkTicks<core_os::PeriodicTask>("t", 4096, 5, core_os::kNoAffinity, 5000, Shortest20::onTick);
     }
-    SUBCASE("PeriodicTimer")
-    {
-        Shortest20 ticks;
-        core_os::PeriodicTimer timer;
-        REQUIRE(timer.start("t", 5000, [](void *ctx) { static_cast<Shortest20 *>(ctx)->mark(); }, &ticks) == core_os::kOk);
-        CHECK(eventually([&] { return ticks.fine(); }));
-        timer.stop();
-    }
+    SUBCASE("PeriodicTimer") { checkTicks<core_os::PeriodicTimer>("t", 5000, Shortest20::onTimer); }
     SUBCASE("Event timeout")
     {
         Shortest20 waits;
