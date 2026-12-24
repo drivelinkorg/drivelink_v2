@@ -340,6 +340,7 @@ Basic.ApplicationWindow {
                     onAddInstanceRequested: layoutDialogs.openAddInstance()
                     onAddLoopRequested: layoutDialogs.openAddLoop()
                     onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
+                    onAssignAllRequested: layoutDialogs.openAssignAll()
                     onLabelRequested: function(key, label) { layoutDialogs.openLabel(key, label) }
                     onPlotRequested: function(key) { connection.monitor.plotNode(key); shell.page = 3 }
                     onAuxRequested: function(key) { connection.selectAux(key); shell.page = shell.auxPage }

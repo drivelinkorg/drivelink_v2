@@ -69,6 +69,15 @@ AUTO_ASSIGN = [
     ['set', '72:0:1=%d' % (66 << 8), '38:0:14=%d' % (72 << 8)],
 ]
 
+# Auto-assign all: three more servos on the main board, one already wired.
+ASSIGN_ALL = ['layout-assign-all', 'layout-assign-all-review']
+ASSIGN_ALL_EXTRA = [
+    ['add', '35', 'gripper', '0'],
+    ['add', '35', 'pan', '0'],
+    ['add', '35', 'tilt', '0'],
+    ['set', '35:0:1=4', '35:0:14=0', '35:0:15=0'],
+]
+
 # The Aux page: two of vdev's simulated auxes on loop 0 at its 1 kHz, a servo
 # on the first (its pin, unit and timer are the simulated board's).
 AUX_LAYOUT = [
@@ -239,9 +248,9 @@ def render(gui, vdev, destination, scenario, cli=None):
             if scenario in LAYOUT:
                 screen, select, staged = LAYOUT[scenario]
                 provision(cli, endpoint, staged, CALIBRATED.get(scenario, ()))
-            if scenario == 'layout-auto-assign':
+            if scenario == 'layout-auto-assign' or scenario in ASSIGN_ALL:
                 select = '38:0'
-                for command in AUTO_ASSIGN:
+                for command in AUTO_ASSIGN + (ASSIGN_ALL_EXTRA if scenario in ASSIGN_ALL else []):
                     cli_run(cli, endpoint, command)
             if scenario in MONITOR:
                 provision(cli, endpoint, False)
@@ -366,7 +375,7 @@ def main():
     destination = Path(args.out).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     for scenario in (['connect', 'device'] if args.smoke else
-                     ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
+                     ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *ASSIGN_ALL, *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
                       'rename', 'reset', 'unsaved', 'notice',
                       'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES, 'aux-staged']):
         if not args.only or scenario in args.only:

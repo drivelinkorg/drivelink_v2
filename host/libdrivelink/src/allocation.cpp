@@ -161,7 +161,7 @@ uint32_t bits(const ModelItem &item, const ConfigValue *value, const std::string
 using SlotsByBus = std::map<std::string, std::set<uint8_t>>;
 
 SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &config,
-                    const AllocationOptions &options, const std::string *target_bus, ConfigIssues &issues)
+                    const AllocationOptions &options, const std::set<std::string> &target_buses, ConfigIssues &issues)
 {
     SlotsByBus used;
     for (const auto &[label, node] : *config.instances)
@@ -173,7 +173,7 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
         const auto *bus = reference(node, type->config, attachment.bus_param_id);
         const auto *target = bus ? lookup(*config.instances, *bus) : nullptr;
         ConfigIssues unrelated;
-        auto &bus_issues = !target_bus || (bus && *bus == *target_bus) ? issues : unrelated;
+        auto &bus_issues = target_buses.empty() || (bus && target_buses.contains(*bus)) ? issues : unrelated;
         if (!target || !target->type.starts_with("bus."))
         {
             bus_issues.push_back({paramPath(label, bus_item.name), "expected a bus instance in the effective layout"});
@@ -387,25 +387,31 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     AllocationLayouts layout{desired, effectiveLayout(desired, base, options.patch, options.reset_defaults)};
     issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, layout.effective), {.force_device = true});
     if (!issues.empty()) { return std::unexpected(std::move(issues)); }
-    const std::string *target_node = nullptr;
-    const std::string *target_bus = nullptr;
-    if (options.target_instance)
+    const bool targeted = !options.target_instances.empty();
+    bool target_main = false; // a target uses the main board's own pins
+    std::set<std::string> target_nodes;
+    std::set<std::string> target_buses; // the local targets, and the buses of the remote ones
+    for (const auto &label : options.target_instances)
     {
-        const auto &label = *options.target_instance;
         const auto *previous = base.instances ? lookup(*base.instances, label) : nullptr;
         const auto *selected = lookup(*layout.effective.instances, label);
         if (!options.patch || options.reset_defaults || !previous || !selected ||
             previous->type != selected->type || previous->loop != selected->loop ||
-            !desired.instances || desired.instances->size() != 1 || !desired.instances->contains(label) ||
+            !desired.instances || desired.instances->size() != options.target_instances.size() ||
+            !desired.instances->contains(label) ||
             desired.loops || desired.system)
         {
-            return std::unexpected(ConfigIssues{{"instances." + label, "expected a patch to one existing instance"}});
+            return std::unexpected(ConfigIssues{{"instances." + label, "expected a patch to the selected existing instances"}});
         }
         const auto &type = *planningType(catalogue, selected->type);
-        target_bus = &label;
-        if (type.remote_node_param_id != hw::kNoParamId)
+        if (type.remote_node_param_id == hw::kNoParamId)
         {
-            target_node = reference(*selected, type.config, type.remote_node_param_id);
+            target_main = true;
+            target_buses.insert(label);
+        }
+        else
+        {
+            const auto *target_node = reference(*selected, type.config, type.remote_node_param_id);
             const auto *node = target_node ? lookup(*layout.effective.instances, *target_node) : nullptr;
             const auto *node_type = node ? planningType(catalogue, node->type) : nullptr;
             if (!node_type || !node_type->spi_attachment)
@@ -413,14 +419,16 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
                 const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
                 return std::unexpected(ConfigIssues{{paramPath(label, item.name), "expected an auxiliary node in the effective layout"}});
             }
-            target_bus = reference(*node, node_type->config, node_type->spi_attachment->bus_param_id);
+            const auto *target_bus = reference(*node, node_type->config, node_type->spi_attachment->bus_param_id);
             if (!target_bus || !lookup(*layout.effective.instances, *target_bus))
             {
                 return std::unexpected(ConfigIssues{{"instances." + *target_node, "expected a bus for the auxiliary node"}});
             }
+            target_nodes.insert(*target_node);
+            target_buses.insert(*target_bus);
         }
     }
-    const auto slots = spiSlots(catalogue, layout.effective, options, target_bus, issues);
+    const auto slots = spiSlots(catalogue, layout.effective, options, target_buses, issues);
     std::map<std::string, AllocationDomain> domains;
     auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}, hw::pin_group::kAll}).first->second;
     // Online, the device says which of the board's pin groups it closed at boot.
@@ -450,7 +458,7 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         for (const auto &[node, aux] : options.aux_boards)
         {
             if (aux.board && !aux.verified && layout.effective.instances->contains(node) &&
-                (!options.target_instance || (target_node && node == *target_node)))
+                (!targeted || target_nodes.contains(node)))
             {
                 warnings.push_back({node, "planning.aux_boards." + node,
                                     "auxiliary board declaration has no matching live identity", {}, {},
@@ -463,12 +471,12 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         const auto &type = *planningType(catalogue, instance.type);
         if (type.pins.empty()) { continue; }
         const auto *prior = base.instances ? lookup(*base.instances, label) : nullptr;
-        if (prior && prior->type != instance.type) { prior = nullptr; }
+        if (options.reassign || (prior && prior->type != instance.type)) { prior = nullptr; }
         auto *domain = &main;
         if (type.remote_node_param_id != hw::kNoParamId)
         {
             const auto *node = reference(instance, type.config, type.remote_node_param_id);
-            if (options.target_instance && (!target_node || !node || *node != *target_node)) { continue; }
+            if (targeted && (!node || !target_nodes.contains(*node))) { continue; }
             const auto *target = node ? lookup(*layout.effective.instances, *node) : nullptr;
             const auto *aux = node ? lookup(options.aux_boards, *node) : nullptr;
             if (!target || !target->type.starts_with("link."))
@@ -488,9 +496,8 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
             const auto *previous_node = prior ? reference(*prior, type.config, type.remote_node_param_id) : nullptr;
             if (!previous_node || *previous_node != *node) { prior = nullptr; }
         }
-        else if (target_node && label != *target_bus) { continue; }
-        const bool require_complete = !options.target_instance || label == *options.target_instance ||
-                                      (target_node && label == *target_bus);
+        else if (targeted && !target_main && !target_buses.contains(label)) { continue; }
+        const bool require_complete = !targeted || options.target_instances.contains(label) || target_buses.contains(label);
         domain->instances.push_back(makeInstance(type, label, instance, prior, domain->board,
                                                  lookup(slots, label), require_complete, issues));
     }

@@ -352,25 +352,32 @@ ConfigVerifyResult verifyConfig(const DeviceSnapshot &snapshot, const DeviceConf
     return result;
 }
 
-ParamResult stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std::span<const Ref> refs,
-                            std::span<const uint32_t> values, std::span<const std::string> aux_nodes,
-                            const std::function<bool()> &still_allowed)
+AllocationStaging stageAllocation(Client &caller, const DeviceSnapshot &reviewed,
+                                  std::span<const AllocationBatch> batches, std::span<const std::string> aux_nodes,
+                                  const std::function<bool()> &still_allowed)
 {
-    if (refs.empty() || refs.size() != values.size()) { guardRefusal("no complete allocation batch to stage"); }
-    const InstanceKey key{refs.front().type, refs.front().instance};
-    const auto type = reviewed.types.find(key.first);
-    if (type == reviewed.types.end() || !reviewed.pending.contains(key))
+    if (batches.empty()) { guardRefusal("no complete allocation batch to stage"); }
+    for (const auto &batch : batches)
     {
-        guardRefusal("the selected instance is no longer pending");
-    }
-    for (const auto &ref : refs)
-    {
-        const auto item = type->second.items.find(ref.item);
-        if (InstanceKey{ref.type, ref.instance} != key || item == type->second.items.end() ||
-            !hasFlag(item->second.descriptor, defs::ItemFlag::RebootRequired) ||
-            hasFlag(item->second.descriptor, defs::ItemFlag::ReadOnly))
+        if (batch.refs.empty() || batch.refs.size() != batch.values.size())
         {
-            guardRefusal("allocation writes must be pending parameters on the selected instance");
+            guardRefusal("no complete allocation batch to stage");
+        }
+        if (batch.refs.size() > kMaxAllocationBatch) { guardRefusal("an allocation batch has too many values for one write"); }
+        for (const auto &ref : batch.refs)
+        {
+            const auto type = reviewed.types.find(ref.type);
+            if (type == reviewed.types.end() || !reviewed.pending.contains(InstanceKey{ref.type, ref.instance}))
+            {
+                guardRefusal("a selected instance is no longer pending");
+            }
+            const auto item = type->second.items.find(ref.item);
+            if (item == type->second.items.end() ||
+                !hasFlag(item->second.descriptor, defs::ItemFlag::RebootRequired) ||
+                hasFlag(item->second.descriptor, defs::ItemFlag::ReadOnly))
+            {
+                guardRefusal("allocation writes must be pending parameters");
+            }
         }
     }
 
@@ -408,15 +415,32 @@ ParamResult stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std:
     {
         guardRefusal("the device must be disarmed before staging an allocation");
     }
-    if (still_allowed && !still_allowed()) { guardRefusal("the connection or control lease changed during review"); }
-    auto reply = client.set(refs, values);
-    if (!reply.pending_reboot || !std::ranges::equal(reply.values, values))
+    const auto stage = [&](const AllocationBatch &batch) {
+        if (still_allowed && !still_allowed()) { guardRefusal("the connection or control lease changed during review"); }
+        const auto reply = client.set(batch.refs, batch.values);
+        if (!reply.pending_reboot || !std::ranges::equal(reply.values, batch.values))
+        {
+            Error error(ErrorKind::Protocol, "the device returned different values for the reviewed allocation");
+            error.outcome_unknown = true;
+            throw error;
+        }
+    };
+    AllocationStaging result;
+    for (const auto &batch : batches)
     {
-        Error error(ErrorKind::Protocol, "the device returned different values for the reviewed allocation");
-        error.outcome_unknown = true;
-        throw error;
+        try
+        {
+            stage(batch);
+        }
+        catch (const Error &error)
+        {
+            if (!result.batches) { throw; }
+            result.error = error;
+            return result;
+        }
+        ++result.batches;
     }
-    return reply;
+    return result;
 }
 
 ConfigApplyResult applyConfig(Client &caller, const DeviceSnapshot &snapshot, const DeviceConfig &config,

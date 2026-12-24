@@ -16,7 +16,8 @@ Item {
     function openAddLoop() { addLoop.open() }
     function openLabel(key, label) { labelDialog.key = key; labelDialog.current = label; labelDialog.open() }
     function openDiscard() { discardDialog.open() }
-    function openHardwareAllocation() { hardwareDialog.open() }
+    function openHardwareAllocation() { hardwareDialog.openFor(false) }
+    function openAssignAll() { hardwareDialog.openFor(true) }
     function cancel() { addInstance.reject(); addLoop.reject(); labelDialog.reject(); discardDialog.reject(); hardwareDialog.reject() }
 
     LayoutHardwareDialog {
