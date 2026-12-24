@@ -199,7 +199,7 @@ TEST_CASE("Sources: triple buffer stays coherent under a faster writer and lates
 
 TEST_CASE("Sources: production fusion ticks under the real-time guard") {
     Manual manual; core_os::KvStore store; core::Core c{core::CoreConfig{}};
-    writeLayout(store, {{115,0,0,"fusion",{{2,defs::sourceRef(114,0,256)}}},{114,0,1,"imu"}});
+    writeLayout(store, {{115,0,0,"fusion",{{2,defs::sourceRef(115,1,260)}}},{115,1,1,"producer"}});
     REQUIRE(c.init(mod_mock::kTypes).ok()); REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
     c.loop(1).runTick(1); c.loop(0).runTick(1);
     const auto *r = c.findRecord(115,0); REQUIRE(r->state == core::InstanceState::Running);

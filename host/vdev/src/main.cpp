@@ -365,7 +365,7 @@ struct Server
         config.system_type = &core::systemTypeFor(*board, system_type);
         if (test_setting) { config.system_type = &testSystemType(*config.system_type); }
         static const std::array<const core::ModuleType *, 14> types{
-            mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3],
+            mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[3], mod_mock::kTypes[2],
             mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
             &mod_bus::kI2cType, &mod_imu_i2c::kType,
             &mod_aux_link::kAuxLinkType, mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],

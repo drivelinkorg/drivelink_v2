@@ -671,7 +671,7 @@ TEST_CASE("Limits: link_values below what a loop pair uses is refused")
 {
     reset();
     namespace fus = defs::fusion_mock;
-    static const std::array<const core::ModuleType *, 2> types{&kFullType, mod_mock::kTypes[3]};
+    static const std::array<const core::ModuleType *, 2> types{&kFullType, mod_mock::kTypes[2]};
     core_os::KvStore store;
     writeLayout(store, {{fx::kTypeId, 0, 0, "producer"},
                         {fus::kTypeId, 0, 1, "consumer",

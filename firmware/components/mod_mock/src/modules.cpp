@@ -183,5 +183,5 @@ const core::ModuleType feedback{defs::feedback_mock::kDesc,make<Feedback>};
 const core::ModuleType imu{defs::imu_mock::kDesc,make<Imu>};
 const core::ModuleType fusion{defs::fusion_mock::kDesc,make<Fusion>};
 }
-const std::array<const core::ModuleType *,4> kTypes{&actuator,&feedback,&imu,&fusion};
+const std::array<const core::ModuleType *,4> kTypes{&actuator,&feedback,&fusion,&imu};
 }

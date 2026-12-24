@@ -7,6 +7,7 @@
 #include "core_os/boot_info.hpp"
 #include "mod_mock/modules.hpp"
 #include "drivelink/protocol/gen/types.hpp"
+#include "core_test_modules.hpp"
 #include <atomic>
 #include <vector>
 #include <thread>
@@ -96,8 +97,15 @@ TEST_CASE("Mock actions run through loop and paused handoffs after save and rebo
 }
 
 TEST_CASE("Action completion events are wake hints, not timeout evidence") {
-    Fixture f;uint8_t instance=0;
-    REQUIRE(f.core.addInstance(114,1,"imu",instance).ok());REQUIRE(f.core.save().ok());
+    testmod::reset();
+    namespace fx=drivelink::protocol::defs::fixture_full;
+    const std::array<const core::ModuleType *,1> types{&testmod::kFullType};
+    core_os::KvStore store;
+    {
+        core::Core first{core::CoreConfig{}};uint8_t instance=0;
+        REQUIRE(first.init(types).ok());REQUIRE(first.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+        REQUIRE(first.addInstance(fx::kTypeId,1,"full",instance).ok());REQUIRE(first.save().ok());
+    }
     // The loop ticks here, not on its timer: the stale completion always
     // arrives while the action is still queued, however the scheduler runs
     // the threads. At 1 Hz, runAction's staging timeout (3 periods) leaves
@@ -106,12 +114,12 @@ TEST_CASE("Action completion events are wake hints, not timeout evidence") {
         Manual() { core_os::native::setManualScheduling(true); }
         ~Manual() { core_os::native::setManualScheduling(false); }
     } manual;
-    core::Core c{core::CoreConfig{}};REQUIRE(c.init(mod_mock::kTypes).ok());REQUIRE(c.boot(core::prepareBoot(f.store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    core::Core c{core::CoreConfig{}};REQUIRE(c.init(types).ok());REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
     const core::SetEntry rate{{drivelink::protocol::defs::kLoopTypeId,1,1},1};uint32_t applied=0;
     REQUIRE(c.params().set({&rate,1},{&applied,1}).ok());REQUIRE(c.start().ok());
     auto &slot=c.loop(1).actionSlot();
     std::atomic<bool> done{false};core::Status st;core::ActionOut out;
-    std::thread config([&] { st=c.runAction({114,0,768},{},out);done.store(true,std::memory_order_release); });
+    std::thread config([&] { st=c.runAction({fx::kTypeId,0,fx::kReset},{},out);done.store(true,std::memory_order_release); });
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
     while(slot.state.load(std::memory_order_acquire)!=core::ActionState::Ready && std::chrono::steady_clock::now()<deadline) {
         std::this_thread::yield();
