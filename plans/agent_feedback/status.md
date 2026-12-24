@@ -16,7 +16,7 @@ and importance ratings (1–10) of the agent workflow.
 |---|---|---|---|---|---|---|
 | AF0 | Design, decisions, roadmap and status |  | 2 | 7 | merged | [#398](https://github.com/drivelinkorg/drivelink_v2/pull/398) |
 | AF1 | The feedback command | AF0 | 5 | 8 | merged | [#400](https://github.com/drivelinkorg/drivelink_v2/pull/400) |
-| AF2 | Rules for agents | AF1 | 3 | 8 | in progress | |
-| AF3 | Triage skill and the harvest | AF1 | 4 | 6 | planned | |
+| AF2 | Rules for agents | AF1 | 3 | 8 | merged | [#406](https://github.com/drivelinkorg/drivelink_v2/pull/406) |
+| AF3 | Triage skill and the harvest | AF1 | 4 | 6 | in progress | |
 | AF4 | Summary issue | AF1 | 3 | 4 | planned | |
 | AF5 | Review after four weeks | AF2, AF3, AF4 | 3 | 5 | planned | |
