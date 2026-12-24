@@ -196,7 +196,7 @@ vdev behaves normally.
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-disarm N` | Ignore the next N fast DISARM requests, including their replies (maximum 32) |
-| `drop-arm-reply N` | Suppress the Nth following ARM reply after applying the real operation, once (maximum 32) |
+| `drop-arm-reply N` | Suppress the reply of the Nth following ARM that is accepted, once (maximum 32); a refusal is answered and not counted |
 | `drop-reboot N` | Ignore the next N SYSTEM REBOOT requests: neither applied nor answered (maximum 32) |
 | `drop-aux-update N` | Ignore the next N AuxUpdate requests of any kind: neither applied nor answered (maximum 1000; 0 answers again) |
 | `drop-action-reply N` | Suppress the Nth following ACTION RUN reply after the action ran, once (maximum 32) |

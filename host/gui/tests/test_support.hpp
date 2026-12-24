@@ -79,8 +79,9 @@ using drivelink_test::armDevice;
 // and `ready` holds. Pressed again only after Busy/DisarmRaced.
 inline bool armAndWait(Connection &c,const std::function<bool()> &ready={},int timeout=8000) {
     bool raced=false;unsigned presses=1;
-    const auto refused=QObject::connect(&c,&Connection::armRefused,[&] {
-        const auto e=c.lastError();raced=drivelink_test::armRaced(e["result"].toInt(),e["detail"].toInt());
+    const auto refused=QObject::connect(&c,&Connection::armRefused,[&](const QString &why) {
+        // The agent's own refusal is not in lastError(), which then keeps an older one.
+        const auto e=c.lastError();raced=e["text"].toString()==why && drivelink_test::armRaced(e["result"].toInt(),e["detail"].toInt());
     });
     if(!c.arming()) {c.arm();}
     const bool ok=waitFor([&] {

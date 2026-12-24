@@ -989,7 +989,7 @@ private slots:
         QVERIFY(waitFor([&]{return pin()!=255u;}));
         QCOMPARE(sets(),before_staged+1);
         QVERIFY(!c.snapshot()->configured.contains({0x26,0}));
-        QVERIFY(c.pendingReboot());
+        QVERIFY(waitFor([&]{return c.pendingReboot();}));
 
         // A reboot between review and staging drops the proposal unsent.
         c.setParamValue("38:0:1",255);
@@ -2033,7 +2033,8 @@ private slots:
         QCOMPARE(c.layout()["counts"].toMap()["loopLimit"].toInt(),4);QCOMPARE(c.layout()["counts"].toMap()["loops"].toInt(),2);
         QCOMPARE(system(defs::system::kLimitsLoops,true),4u);
         // Staged and set back, never saved: the device keeps its reboot flag, but nothing saved waits.
-        c.setParamText("0:0:16","6");QVERIFY(waitFor([&]{return role("0:0:16",ParamTable::IsPending).toBool() && c.unsaved();}));
+        // The flags come with the next STATUS, up to 100 ms after the edit's reply.
+        c.setParamText("0:0:16","6");QVERIFY(waitFor([&]{return role("0:0:16",ParamTable::IsPending).toBool() && c.pendingReboot() && c.unsaved();}));
         c.setParamText("0:0:16","4");
         QVERIFY(waitFor([&]{return changes().isEmpty() && !role("0:0:16",ParamTable::IsPending).toBool();}));
         QVERIFY(c.pendingReboot());QVERIFY(c.unsaved());QVERIFY(!c.deviceSettings()["savedThenDiscarded"].toBool());
@@ -2047,7 +2048,7 @@ private slots:
         QVERIFY(changes().isEmpty());QVERIFY(!c.pendingReboot());c.dismissRebootNotice();
         // Saved, then discarded: the device keeps its reboot flag with nothing listed.
         // (b) before the discard the saved change is listed and nothing is unsaved.
-        c.setParamText("0:0:17","20");QVERIFY(waitFor([&]{return role("0:0:17",ParamTable::IsPending).toBool();}));
+        c.setParamText("0:0:17","20");QVERIFY(waitFor([&]{return role("0:0:17",ParamTable::IsPending).toBool() && c.pendingReboot() && c.unsaved();}));
         QVERIFY(c.deviceSettings()["unsaved"].toBool()==false);
         c.save();QVERIFY(waitFor([&]{return !c.unsaved() && !c.configBusy();}));
         QVERIFY(c.pendingReboot());QVERIFY(c.deviceSettings()["discardAfterSave"].toBool());
