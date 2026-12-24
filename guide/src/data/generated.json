@@ -15005,6 +15005,58 @@
         }
       },
       {
+        "name": "fusion.gain",
+        "type": "f32",
+        "unit": "",
+        "min": 0.0,
+        "max": 5.0,
+        "default": 0.5,
+        "values": [],
+        "flags": [
+          "persist"
+        ],
+        "description": "How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only.",
+        "itemId": 113,
+        "typeId": 48,
+        "moduleType": "imu.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/imu.i2c.yaml"
+        }
+      },
+      {
+        "name": "fusion.accel_rejection",
+        "type": "f32",
+        "unit": "deg",
+        "min": 0.0,
+        "max": 90.0,
+        "default": 10.0,
+        "values": [],
+        "flags": [
+          "persist"
+        ],
+        "description": "The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only.",
+        "itemId": 114,
+        "typeId": 48,
+        "moduleType": "imu.i2c",
+        "targets": [
+          "esp32s3",
+          "stm32h723",
+          "vdev"
+        ],
+        "layer": "runtime",
+        "storage": "layout",
+        "source": {
+          "path": "protocol/defs/imu.i2c.yaml"
+        }
+      },
+      {
         "name": "sclk",
         "type": "u8",
         "unit": "",

@@ -60,24 +60,26 @@ Type id `0x30`. Loops: non_realtime.
 | 0x006E | `mpu6050.accel_offset_x` | f32 | m/s2 | -50 .. 50 | 0 | persist | Subtracted from accel.x before its divisor. MPU6050 only. |
 | 0x006F | `mpu6050.accel_offset_y` | f32 | m/s2 | -50 .. 50 | 0 | persist | Subtracted from accel.y before its divisor. MPU6050 only. |
 | 0x0070 | `mpu6050.accel_offset_z` | f32 | m/s2 | -50 .. 50 | 0 | persist | Subtracted from accel.z before its divisor. MPU6050 only. |
+| 0x0071 | `fusion.gain` | f32 |  | 0 .. 5 | 0.5 | persist | How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only. |
+| 0x0072 | `fusion.accel_rejection` | f32 | deg | 0 .. 90 | 10 | persist | The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0100 | `yaw` | f32 | rad |  |  |  | BNO055 only. |
-| 0x0101 | `roll` | f32 | rad |  |  |  | BNO055 only. |
-| 0x0102 | `pitch` | f32 | rad |  |  |  | BNO055 only. |
-| 0x0103 | `quaternion.w` | f32 |  |  |  |  | BNO055 only. |
-| 0x0104 | `quaternion.x` | f32 |  |  |  |  | BNO055 only. |
-| 0x0105 | `quaternion.y` | f32 |  |  |  |  | BNO055 only. |
-| 0x0106 | `quaternion.z` | f32 |  |  |  |  | BNO055 only. |
-| 0x0107 | `linear_accel.x` | f32 | m/s2 |  |  |  | BNO055 only. |
-| 0x0108 | `linear_accel.y` | f32 | m/s2 |  |  |  | BNO055 only. |
-| 0x0109 | `linear_accel.z` | f32 | m/s2 |  |  |  | BNO055 only. |
-| 0x010A | `gravity.x` | f32 | m/s2 |  |  |  | BNO055 only. |
-| 0x010B | `gravity.y` | f32 | m/s2 |  |  |  | BNO055 only. |
-| 0x010C | `gravity.z` | f32 | m/s2 |  |  |  | BNO055 only. |
+| 0x0100 | `yaw` | f32 | rad |  |  |  | BNO055: clockwise. MPU6050: counter-clockwise, relative to the start (available bit 9). |
+| 0x0101 | `roll` | f32 | rad |  |  |  | BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi. |
+| 0x0102 | `pitch` | f32 | rad |  |  |  | BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi/2. |
+| 0x0103 | `quaternion.w` | f32 |  |  |  |  | Sensor to Earth, Z up. |
+| 0x0104 | `quaternion.x` | f32 |  |  |  |  |  |
+| 0x0105 | `quaternion.y` | f32 |  |  |  |  |  |
+| 0x0106 | `quaternion.z` | f32 |  |  |  |  |  |
+| 0x0107 | `linear_accel.x` | f32 | m/s2 |  |  |  |  |
+| 0x0108 | `linear_accel.y` | f32 | m/s2 |  |  |  |  |
+| 0x0109 | `linear_accel.z` | f32 | m/s2 |  |  |  |  |
+| 0x010A | `gravity.x` | f32 | m/s2 |  |  |  |  |
+| 0x010B | `gravity.y` | f32 | m/s2 |  |  |  |  |
+| 0x010C | `gravity.z` | f32 | m/s2 |  |  |  |  |
 | 0x010D | `accel.x` | f32 | m/s2 |  |  |  |  |
 | 0x010E | `accel.y` | f32 | m/s2 |  |  |  |  |
 | 0x010F | `accel.z` | f32 | m/s2 |  |  |  |  |
@@ -95,7 +97,7 @@ Type id `0x30`. Loops: non_realtime.
 | 0x011B | `valid` | bool |  |  |  |  |  |
 | 0x011C | `sample_age_us` | u32 | us |  |  |  |  |
 | 0x011D | `sample_count` | u32 |  |  |  |  |  |
-| 0x011E | `available` | u16 |  |  |  |  | Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation. |
+| 0x011E | `available` | u16 |  |  |  |  | Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050). |
 | 0x011F | `actual_mode` | u8 |  |  |  |  | BNO055 only. |
 
 ## Actions

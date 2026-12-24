@@ -2697,7 +2697,7 @@
       "loops": [
         "non_realtime"
       ],
-      "hash": 2862291688,
+      "hash": 2174384822,
       "items": [
         {
           "id": 3,
@@ -3544,6 +3544,36 @@
           "default_bits": 0,
           "min_bits": 3259498496,
           "max_bits": 1112014848
+        },
+        {
+          "id": 113,
+          "name": "fusion.gain",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1056964608,
+          "min_bits": 0,
+          "max_bits": 1084227584
+        },
+        {
+          "id": 114,
+          "name": "fusion.accel_rejection",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "deg",
+          "ref": null,
+          "values": [],
+          "default_bits": 1092616192,
+          "min_bits": 0,
+          "max_bits": 1119092736
         },
         {
           "id": 256,
