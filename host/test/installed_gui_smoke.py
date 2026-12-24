@@ -44,8 +44,8 @@ SCREENS = [
     ('layout', ['--select', '32:{controller}']),
     ('layout', ['--select', '{sensor_type}:{sensor}', '--panel'], CALIBRATION),
     ('tune', ['--tune', '32:{controller}']),
-    # Loop run times, the sensor loop module's first signal and the controller's velocity.
-    ('monitor', ['--plot', '5:0:258,5:1:258,{sensor_type}:{sensor}:256,32:{controller}:257', '--window', '10']),
+    # Loop run times, the IMU's yaw (or fusion.mock's combined) and the controller's velocity.
+    ('monitor', ['--plot', '5:0:258,5:1:258,{sensor_type}:{sensor}:{signal},32:{controller}:257', '--window', '10']),
     ('settings', []),
 ]
 
@@ -219,7 +219,7 @@ def main():
             # physical device gets fusion.mock (no pins are driven).
             sensor = [('imu_bus', I2C_BUS, 'h2g_bus', 1), ('sensor', IMU_I2C, 'h2g_imu', 1)] if args.vdev \
                 else [('sensor', FUSION_MOCK, 'h2g_fusion', 1)]
-            ids = {'sensor_type': IMU_I2C if args.vdev else FUSION_MOCK}
+            ids = {'sensor_type': IMU_I2C, 'signal': 256} if args.vdev else {'sensor_type': FUSION_MOCK, 'signal': 260}
             for key, type_, label, loop in [('actuator', 112, 'h2g_pwm', 0), ('encoder', 113, 'h2g_enc', 0),
                                             ('controller', 32, 'h2g_drive', 0), *sensor]:
                 ids[key] = cli('add', type_, label, loop)['instance']
