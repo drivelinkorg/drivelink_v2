@@ -62,3 +62,5 @@ You can also write a value as `--flag=value`.
 The ESP32-S3’s native USB port is for JTAG and flashing. The DriveLink protocol on an ESP32-S3 runs on its UART, which a dev board brings out through its CH343 adapter.
 
 Stopping or restarting the service disarms every online device at once. The agent exits when they have answered, or after 10 seconds, and logs any device that did not confirm. See [upgrade or remove the agent](/drivelink_v2/pi/maintenance/) for how package updates affect the service.
+
+To learn how this works inside, read [The agent and leases](/drivelink_v2/handbook/host/agent-and-leases/) and [Host settings](/drivelink_v2/handbook/configuration/host-settings/) in the Engineering Handbook.

@@ -54,3 +54,5 @@ Read the crash record (`drivelink-cli crash-record`) to see what crashed. [Diagn
 ## When ARM is refused
 
 If **ARM** is refused, read the failed checks before trying again. The board also refuses **ARM** while a serial link trial runs. A trial starts when the board restarts on a newly saved baud rate, link pins, or host link transport (`link.transport`), and lasts until you confirm the new link or it reverts. The app shows **No serial link trial active** as a failed check: confirm the serial link on the Device page, or wait for it to revert. After a stop, confirm the app shows the board as disarmed. Resume with the [first-spin checks](/drivelink_v2/pc/first-spin/).
+
+To learn how this works inside, read [Safety model](/drivelink_v2/handbook/safety/safety-model/), [State machines](/drivelink_v2/handbook/safety/state-machines/) and [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/) in the Engineering Handbook.

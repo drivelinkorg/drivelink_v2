@@ -103,7 +103,7 @@ To try this without hardware, use `bus.sim` in vdev in place of the real bus. Se
 
 | Card | Use it to |
 | --- | --- |
-| **Settings** | Change the node's `node_id`, `nrst` and `timeout_ms`, as in **Layout**. |
+| **Settings** | Change the node's bus, `node_id`, `nrst` and `timeout_ms`, as in **Layout**. |
 | **Board** | Choose which board the aux is. **Use reported board** picks the one the aux reports. The choice stays in this window and ends with a reboot or a disconnect. |
 | **Channels** | See the motors, encoders and servos on this aux, and open each one in **Layout**. |
 | **Status · live** | Check the link state, the aux's version, build and board, lost cycles and resets. |
@@ -180,3 +180,5 @@ drivelink-cli --endpoint serial://COM3 aux-update left_aux drivelink_f411_app.bi
 If the update stops part-way, the aux waits in its bootloader, `link_aux.AuxInBootloader` blocks **ARM**, and the **Aux** page shows the unfinished update. Choose **Continue…** with the same image to go on where it stopped, or run the same CLI command again. **Abort** ends the update. An aux whose old firmware is already erased then stays in its bootloader until you install an image.
 
 An image of another version is refused, because `VersionMismatch` would block **ARM**. Update the main board to the same version instead. To install it anyway, tick **Install although the versions differ (ARM stays blocked)** or add `--allow-version-mismatch`.
+
+To learn how this works inside, read [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/), [The aux link](/drivelink_v2/handbook/communication/aux-link/) and [Aux controller updates](/drivelink_v2/handbook/communication/aux-updates/) in the Engineering Handbook.

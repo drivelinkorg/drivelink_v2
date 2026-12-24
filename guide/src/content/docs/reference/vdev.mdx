@@ -137,3 +137,5 @@ Restart `drivelink-agent`, then connect `drivelink-gui` (via **Connect → Agent
 | `imu-reset UNIT ADDR` | Reset a simulated sensor: an MPU6050 goes to sleep, and a BNO055 loses its mode and calibration levels. |
 | `i2c-hold UNIT on\|off` | Hold the data line low on an I²C unit, so transfers time out until the bus clears it. |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of the first two open channels of the simulated aux at `node_id` `NODE` to `<PATH>.stats`, one channel per line. |
+
+To learn how this works inside, read [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/) and [Using the virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/) in the Engineering Handbook.

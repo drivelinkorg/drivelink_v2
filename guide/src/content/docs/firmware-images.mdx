@@ -49,3 +49,5 @@ When DriveLink assigns pins automatically, it uses pins in open PSRAM groups onl
 <Aside type="caution" title="GPIO33 to GPIO37 at boot">
   The `esp32s3` image briefly drives GPIO33 to GPIO37 at boot while it checks for octal PSRAM. Don’t connect anything that reacts to a short pulse, such as a motor driver’s enable input, to those pins.
 </Aside>
+
+To learn how this works inside, read [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/) and [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) in the Engineering Handbook.

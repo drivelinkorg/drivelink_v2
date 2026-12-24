@@ -57,3 +57,5 @@ Use `command.INTERFACE` and `mode.INTERFACE` to override the input and mode. Use
 | `imu_orientation` | `true` | Set `false` for an IMU without orientation, such as an MPU6050. `/imu` then marks its orientation as unknown (`orientation_covariance[0]` is `-1`). |
 | `controllers_file` | Installed `config/controllers.yaml` | Use a copy with your measured wheel radius and separation. |
 | `recovery_controllers` | `joint_state_broadcaster,imu_sensor_broadcaster,diff_drive_controller` | Comma-separated list of controllers to restore on recovery. The launch skips `imu_sensor_broadcaster` when the IMU is disabled. Including the drive controller makes recovery arm the device. |
+
+To learn how this works inside, read [The ROS 2 plugin](/drivelink_v2/handbook/host/ros2/) and [ROS 2 settings](/drivelink_v2/handbook/configuration/ros-settings/) in the Engineering Handbook.
