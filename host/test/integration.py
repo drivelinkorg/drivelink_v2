@@ -120,13 +120,13 @@ def main():
             '--report', str(vdev.state/'time-dry-run.json')], capture_output=True, text=True, timeout=25)
         assert time_check.returncode == 0, (time_check.stdout, time_check.stderr)
         print(time_check.stdout, end='')
-        for type_ in ('0', '112', '113', '114'):
+        for type_ in ('0', '112', '113', '115'):
             assert cli('items', type_)
         assert cli('codes')
         assert len(cli('instances')) == 2
         motor = cli('add', '112', 'motor')['instance']
         encoder = cli('add', '113', 'encoder')['instance']
-        imu = cli('add', '114', 'imu')['instance']
+        background = cli('add', '115', 'background', '1')['instance']
         assert len(cli('instances', 'pending')) == 5
         wiring = (112 << 8) | motor
         assert cli('set', f'113:{encoder}:1={wiring}')['pending_reboot']
@@ -146,8 +146,8 @@ def main():
         assert sub == {'epoch': 1, 'channel': 129}
         sample = cli('sub-stream', '0')
         assert len(sample['typed_values']) == 2 and sample['epoch'] == 1
-        cli('sub-config', '1', '1', '1', f'114:{imu}:256')
-        assert cli('sub-stream', '1')['typed_values'][0] != 0
+        cli('sub-config', '1', '1', '1', f'115:{background}:257')
+        assert cli('sub-stream', '1')['typed_values'] == [4294967295]  # no source: its age is invalid
         cli('sub-config', '2', '0', '1', '5:1:256', code=5)
         cli('cmd-config', '0', '0', f'112:{motor}:256', code=5)  # signals cannot be commanded
         command = cli('cmd-config', '0', '0', f'112:{motor}:512')
@@ -228,7 +228,7 @@ def main():
         cli('exit-safe-mode')
         assert cli('info')['running_instances'] == 5
         assert not cli('info')['flags'] & 8
-        cli('remove', '113', str(encoder)); cli('remove', '112', str(motor)); cli('remove', '114', str(imu))
+        cli('remove', '113', str(encoder)); cli('remove', '112', str(motor)); cli('remove', '115', str(background))
         cli('save'); cli.reboot(save=False); assert len(cli('instances')) == 2
         # A second process cannot share the persistent state directory.
         other = subprocess.run(vdev.argv(), capture_output=True, text=True, timeout=10)
@@ -289,14 +289,14 @@ def main():
         assert items['feedback.age_us']['value_type'] == 3
         assert cli('get', '0:0:21')['typed_values'] == [32]
         feedback = cli('add', '113', 'source_feedback', '0')['instance']
-        imu = cli('add', '114', 'source_imu', '1')['instance']
+        producer = cli('add', '115', 'source_producer', '1')['instance']
         fusion = cli('add', '115', 'fusion', '0')['instance']
         feedback_ref = (113 << 24) | (feedback << 16) | 256
-        imu_ref = (114 << 24) | (imu << 16) | 256
-        assert cli('set', f'115:{fusion}:1={feedback_ref}', f'115:{fusion}:2={imu_ref}')['pending_reboot']
-        cli('remove', '114', str(imu), code=5)
+        producer_ref = (115 << 24) | (producer << 16) | 260
+        assert cli('set', f'115:{fusion}:1={feedback_ref}', f'115:{fusion}:2={producer_ref}')['pending_reboot']
+        cli('remove', '115', str(producer), code=5)
         cli('save'); cli.reboot(save=False)
-        assert cli('get', f'115:{fusion}:1', f'115:{fusion}:2')['typed_values'] == [feedback_ref, imu_ref]
+        assert cli('get', f'115:{fusion}:1', f'115:{fusion}:2')['typed_values'] == [feedback_ref, producer_ref]
         cli('sub-config', '0', '0', '10', *(f'115:{fusion}:{i}' for i in range(256,261)))
         sample = cli('sub-stream', '0')['typed_values']
         assert sample[1] == 0 and 0 <= sample[3] < 4294967295
@@ -310,7 +310,7 @@ def main():
         cli('sub-config', '0', '0', '10', f'115:{fusion}:259')
         assert cli('sub-stream', '0')['typed_values'] == [4294967295]
         cli('sub-clear', '0'); cli('remove', '115', str(fusion))
-        cli('remove', '113', str(feedback)); cli('remove', '114', str(imu))
+        cli('remove', '113', str(feedback)); cli('remove', '115', str(producer))
         cli('save'); cli.reboot(save=False); assert len(cli('instances')) == 2
         from motor_smoke import run as motor_smoke
         from loop_affinity_smoke import run as loop_affinity_smoke

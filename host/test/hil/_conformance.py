@@ -76,9 +76,6 @@ ACTION_POLICY: dict[tuple[str, str], Run | Skip] = {
     ('controller.aux_cascade_pid', 'reset_integrators'): Run(frozenset({(RESULT_BUSY, DETAIL_WRONG_STATE)})),
     ('controller.aux_cascade_pid', 'params_ready'): Run(),
     ('feedback.mock', 'sample'): Run(),
-    ('imu.mock', 'sample'): Run(),
-    ('imu.mock', 'reset'): Run(),
-    ('imu.mock', 'calibration_apply'): Run(),
     ('imu.i2c', 'calibration_apply'): Skip('writes calibration to the sensor; full IMU checks are Phase D2'),
 }
 
@@ -88,12 +85,12 @@ MODULE_CATALOG = frozenset({
     'actuator.aux_pwm_dir', 'actuator.aux_servo_pwm', 'actuator.mock', 'actuator.pwm_dir',
     'actuator.servo_pwm', 'bus.i2c', 'bus.sim', 'bus.spi', 'controller.aux_cascade_pid',
     'controller.cascade_pid', 'feedback.aux_quadrature', 'feedback.mock', 'feedback.quadrature',
-    'fusion.mock', 'imu.i2c', 'imu.mock', 'link.aux',
+    'fusion.mock', 'imu.i2c', 'link.aux',
 })
 
 # Pinless types every target registers; guards against discovery itself shrinking.
 CORE_PINLESS_TYPES = frozenset({
-    'actuator.mock', 'feedback.mock', 'imu.mock', 'fusion.mock', 'controller.cascade_pid',
+    'actuator.mock', 'feedback.mock', 'fusion.mock', 'controller.cascade_pid',
 })
 
 # Physical hardware targets that apply BENCH_EXCLUSIONS (no physical sensor or aux peer

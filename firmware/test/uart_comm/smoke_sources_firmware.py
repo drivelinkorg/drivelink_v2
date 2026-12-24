@@ -86,8 +86,9 @@ def main():
             created.clear()
             add_failed = modified = False
             return
-        # Consumers first, so producer removal respects Referenced.
-        for type_, instance in sorted(created, key=lambda entry: entry[0] != 115):
+        # Newest first: consumers are added after their producers, so producer
+        # removal respects Referenced.
+        for type_, instance in reversed(created):
             c.request(2,3,bytes((type_,instance)),accepted=(0,2))
         c.request(1,5)
         info = c.reboot()
@@ -98,9 +99,10 @@ def main():
     report = {'seconds_per_run': args.seconds, 'loops': original['loops'], 'runs': []}
     try:
         feedback = add(113,'f4c_feedback',control)
-        imu = add(114,'f4c_imu',sensor)
+        # The cross-loop source: another fusion.mock, on the sensor loop.
+        producer = add(115,'f4c_producer',sensor)
         fusion = add(115,'f4c_fusion',control)
-        set_sources([(fusion,1,(113<<24)|(feedback<<16)|256), (fusion,2,(114<<24)|(imu<<16)|256)])
+        set_sources([(fusion,1,(113<<24)|(feedback<<16)|256), (fusion,2,(115<<24)|(producer<<16)|260)])
         c.request(1,5); c.reboot()
         epoch, channel = subscribe(control,[(115,fusion,item) for item in range(256,261)])
         values = sample(epoch,channel,5)

@@ -55,7 +55,7 @@ def run(cli_path, endpoint, check_stacks=False, stack_seconds=35, bench=False, r
     snapshot.refs.extend(core_refs)
     snapshot.values.extend(original_cores)
     snapshot.pending_refs = core_refs
-    placement = ((True, 'aff_rt', 112, 'aff_motor'), (False, 'aff_bg', 114, 'aff_imu'))
+    placement = ((True, 'aff_rt', 112, 'aff_motor'), (False, 'aff_bg', 115, 'aff_fusion'))
     snapshot.temporary = [entry for _, loop, module, label in placement for entry in ((5, loop), (module, label))]
     evidence = {'original_cores': original_cores}
     with preserve_layout(cli, info, snapshot, message='PASS loop placement restored original layout and core selections'):

@@ -82,10 +82,11 @@ def main():
         if not args.safe_mode:
             c.request(1,254,accepted=(1,)) # normal builds must reject crash injection
         total,_=c.page(1);assert total>=4
-        for type_ in (0,112,113,114):c.page(2,bytes((type_,)))
+        for type_ in (0,112,113,115):c.page(2,bytes((type_,)))
         c.page(4);print("PASS discovery and complete descriptor paging",flush=True)
         assert not original["flags"]&1,"discard or apply existing pending edits before smoke"
-        actuator=c.add(112,"f3b_motor");feedback=c.add(113,"f3b_encoder");imu=c.add(114,"f3b_imu")
+        background=next(loop["id"] for loop in original["loops"] if not loop["realtime"])
+        actuator=c.add(112,"f3b_motor");feedback=c.add(113,"f3b_encoder");fusion=c.add(115,"f3b_fusion",background)
         wiring=(112<<8)|actuator
         c.request(4,2,bytes((1,))+struct.pack("<BBHI",113,feedback,1,wiring),accepted=(8,))
         pending=c.request(2,1,b"\x01\x00\x00");assert struct.unpack_from("<H",pending)[0]==original["count"]+3
@@ -95,7 +96,6 @@ def main():
         out=c.action(112,actuator,768,(half,0,0,0));assert struct.unpack_from("<f",out)[0]==0
         out=c.action(113,feedback,768);assert struct.unpack_from("<f",out)[0]==0
         out=c.action(112,actuator,769,blob=b"echo");assert out[18:]==b"echo"
-        c.action(114,imu,768);c.action(114,imu,769)
         print("PASS layout, persistence, loop/paused actions and mocks",flush=True)
         if args.safe_mode:
             for _ in range(3):
@@ -106,7 +106,7 @@ def main():
             c.request(1,9);time.sleep(.7);info=c.connect();assert not info["flags"]&8
             assert info["count"]==original["count"]+3
             print("PASS crash-loop safe mode and recovery",flush=True)
-        for type_,inst in ((113,feedback),(112,actuator),(114,imu)):
+        for type_,inst in ((113,feedback),(112,actuator),(115,fusion)):
             c.request(2,3,bytes((type_,inst)))
         c.request(1,5);info=c.reboot();assert info["count"]==original["count"]
         deadline=time.monotonic()+3
