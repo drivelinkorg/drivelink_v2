@@ -88,11 +88,6 @@ the times with the targets. The issue is tried on a test run before the merge.
 
 **Plan:** [phase-g3.md](phase-g3.md).
 
-**Notes from earlier phases:**
-- [Agent feedback](../agent_feedback/roadmap.md) AF4 also adds a workflow that
-  keeps one issue up to date. Whichever phase lands second reuses the other's
-  code.
-
 ---
 
 ## G4 — Cloud sessions

@@ -61,5 +61,6 @@ Hard rules). The code and the
 4. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.
-5. If every required step passed, `gh pr ready <n>`. Tell the user the
+5. If every required step passed, `gh pr ready <n>`, which runs CI on
+   everything the change affects. Tell the user the
    results, what is deferred and the PR link. Then stop.

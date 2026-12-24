@@ -113,7 +113,7 @@ device.
   controller over a slower I2C connection.
 - Servo pulses have no plant.
 
-`host/test/aux_smoke.py` drives it end to end; the CTest `host-hil-vdev` runs
+`host/test/aux_smoke.py` drives it end to end; the CTest `host-hil-vdev-aux` runs
 it.
 
 ## Simulated I2C sensors

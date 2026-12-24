@@ -57,5 +57,6 @@ will change.
 3. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
 4. `gh pr ready <n>`, without waiting for CI, with Auto-fix on where the
-   app has it. Tell the user the PR link, what to review and what is open.
+   app has it. It starts the jobs a draft leaves out. If the PR has to stay a
+   draft, add the label `ci:affected` instead. Tell the user the PR link, what to review and what is open.
    Then stop.
