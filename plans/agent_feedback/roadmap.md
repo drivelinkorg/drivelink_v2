@@ -34,12 +34,15 @@ index and the notes in the CI gate roadmap.
 - The unit and failure tests of design §10.
 - The facts design §12 lists as not checked.
 
-**Size:** about 1200 to 1800 lines.
+**Size:** about 1600 to 2000 lines.
 
 **Depends on:** AF0.
 
-**Gate:** the affected checks, on Linux and Windows. One report is filed,
-seen again and closed on the real repository, with the user's agreement.
+**Plan:** [phase-af1.md](phase-af1.md).
+
+**Gate:** the affected checks, on Linux and Windows. Two test reports on the real
+repository, with the user's agreement: one is filed, seen again and closed, the
+other is closed as its duplicate.
 
 ---
 

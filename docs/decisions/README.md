@@ -42,6 +42,10 @@ Log: [plans/agent_feedback/decisions.md](../../plans/agent_feedback/decisions.md
 | agent_feedback/D-24 | 2026-12-24 | Name | Folder `plans/agent_feedback/`, phase prefix `AF`, branches `agent_feedback-phase-<id>`. | active |  |
 | agent_feedback/D-25 | 2026-12-24 | Existing issues | `search`, `add`, `show` and `seen` also accept an unlabelled issue whose author has write access, so known bugs and issues the user opens by hand are found. Issues by anyone else stay hidden unless labelled. Chosen over labelling the open issues once, which misses closed and later ones. | active |  |
 | agent_feedback/D-26 | 2026-12-24 | Security reports | A security report never goes into a PR description, a public issue or a comment, also when GitHub is unavailable. D-19 applies instead. | active |  |
+| agent_feedback/D-27 | 2026-12-24 | Write access | An author's write access (D-20, D-25) is read from GitHub's collaborator permission endpoint. The association `MEMBER` only means membership of the organisation, whose base permission is `read`. When the endpoint gives no answer, the text stays hidden. | active |  |
+| agent_feedback/D-28 | 2026-12-24 | Advisory sightings | When a security report matches a draft advisory, `seen GHSA-...` appends the evidence to that draft's description, since REST has no comments on advisories. The command reads the draft back to notice a lost addition. Chosen over only telling the user and over always filing a new draft. | active |  |
+| agent_feedback/D-29 | 2026-12-24 | Cloud trial | Whether a cloud session can create issues and advisories is tried in the CI gate's G4, which starts with a trial in a real cloud session. Until then a refusal is handled as in D-18, D-19 and D-26. | active |  |
+| agent_feedback/D-30 | 2026-12-24 | Search fallback | The keyword search of D-21 joins the words with `OR` and keeps only results whose title is close to the report's. Without `OR` it finds no reworded problem; without the filter it returns a third of all issues. | active |  |
 
 ## aux_controller
 
