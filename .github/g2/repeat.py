@@ -239,9 +239,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode, *args = sys.argv[1:]
     if mode == 'build':
-        if args == ['reboot-fix']:
-            subprocess.run(['git', 'apply', '--ignore-whitespace', '.github/g2/reboot.patch'], cwd=ROOT, check=True)
-        elif args:
+        if args:
             instrument()
         plan = steps()
         return any(run(plan[title]).returncode for title in ('configure', 'build'))

@@ -5670,7 +5670,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [307, 317]}
-      - {file: host/vdev/src/main.cpp, lines: [1184, 1198]}
+      - {file: host/vdev/src/main.cpp, lines: [1190, 1204]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost

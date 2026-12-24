@@ -161,6 +161,7 @@ its own registers (imu_i2c/D-40):
 - **Drain deadline.** Command, diag and time replies have two seconds from
   enqueue.
   - A failed TCP drain closes the connection and cancels a pending reboot.
+    A REBOOT reply that was sent takes effect, even if the client closes first.
   - A failed PTY drain drops queued replies and effects but keeps the master, so
     a new client can reconnect.
 - **Streams.** Idle PTY streams may wait for a reader; their queues stay bounded

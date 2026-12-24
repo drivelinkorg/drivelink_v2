@@ -1103,7 +1103,13 @@ void Peer::write()
     const auto epoch = generation;
     auto handler = [self, item, epoch](auto ec, size_t)
     {
-        if (self->closed || self->generation != epoch)
+        if (self->generation != epoch || self->server.stopping)
+        {
+            return;
+        }
+        // The client can read the reply and close before this runs. A reply
+        // that got out takes effect all the same, as on a device.
+        if (self->closed && (ec || item.after == core::AfterReply::None))
         {
             return;
         }
