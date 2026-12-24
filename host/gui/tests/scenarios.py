@@ -105,9 +105,10 @@ PANELS = ('layout-calibration', 'layout-calibration-applied')
 
 # H2d Monitor on the sample device: loop statistics, the IMU and the
 # controller on three plots; paused with A-B cursors; and a refused add:
-# the sensor loop at 1 kHz (live), twelve controller signals at 1 kHz take
-# about 80 % of the link, the IMU's first signal at 1 kHz would open a
-# second 1 kHz group (over 100 %) and is refused; 500 Hz fits.
+# the fusion loop at 1 kHz (live), twelve controller signals at 1 kHz take
+# about 80 % of the link, the fusion's combined signal at 1 kHz would open a
+# second 1 kHz group (over 100 %) and is refused; 500 Hz fits. Not the sensor
+# loop: a BNO055 read doesn't fit in 1 ms, and bus.i2c raises BusOverloaded.
 CONTROL = ','.join('32:0:%d' % item for item in
                    (0x100, 0x101, 0x102, 0x103, 0x110, 0x111, 0x112, 0x113, 0x114, 0x120, 0x121, 0x122))
 # H2d-2 Manual command (G5): armed with left_drive's velocity_sp held at
@@ -122,7 +123,7 @@ COMMANDS = '32:0:512@2.5=1.5,32:0:514=0.2:latch'
 MONITOR = {
     'monitor': (ARMED, PLOTS, '', '10', COMMANDS),
     'monitor-paused': ([], PLOTS, '', '10', ''),
-    'monitor-budget': ([['set', '5:1:1=1000']], CONTROL + ',48:0:256', '0:1,1:1', '5', ''),
+    'monitor-budget': ([['set', '5:2:1=1000']], CONTROL + ',115:0:260', '0:1,2:1', '5', ''),
     'monitor-command-disarmed': ([], PLOTS, '', '10', '32:0:512,32:0:514'),
 }
 # H2e-1 Tune (G5) on the sample device: left_drive in velocity mode on its
