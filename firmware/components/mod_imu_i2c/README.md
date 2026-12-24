@@ -9,14 +9,14 @@ calibration. Both main controllers and vdev register it.
 |---|---|
 | [Module lifecycle](src/module.cpp) | Binds instance storage, builds the model, checks the address against it, starts the [register client](../mod_bus/include/mod_bus/i2c_register_client.hpp), runs the publisher each tick and dispatches actions to the model. |
 | [Sample publisher](src/publisher.cpp) | Model-independent: turns the model's read outcome into a published sample, applies the per-axis [measurement divisors](include/mod_imu_i2c/divisors.hpp) and the temperature divisor, and raises and clears `ReadFailed`. |
-| [Model interface](include/mod_imu_i2c/model.hpp) | `Model`, one per sensor model, the read outcome and init failure it reports, the instance `State` (both models' params) and the factory `makeModel`. |
+| [Model interface](include/mod_imu_i2c/model.hpp) | `Model`, one per sensor model, the read outcome and init failure it reports, the instance `State` (both models' params, the fusion settings and the gyro and accel divisors) and the factory `makeModel`. |
 | [Sample status](src/sample_status.cpp) | Model-independent: validity, age, count, availability, the read midpoint and `ReadFailed`. |
 | [BNO055 model](src/bno055/model.cpp) | `mod_imu_i2c::bno055::Bno055`: the addresses 0x28 and 0x29, init with calibration restore, the sample read, mode availability and the calibration and mode actions. |
 | [BNO055 register driver](src/bno055/driver.cpp) | Sensor initialization, mode transitions, burst reads and calibration over `mod_bus::RegisterDevice`. |
 | [BNO055 sample state and calibration codec](src/bno055/state.cpp) | The published sample and the signal bindings of type 48, shared by the physical module and the virtual device's [mock IMU](../mod_mock/src/modules.cpp). |
 | [MPU6050 configuration](src/mpu6050/config.cpp) | `mod_imu_i2c::mpu6050`: the range, DLPF and divider params as register bytes, LSB scales and the sample period; the bias and offset params. |
 | [MPU6050 register driver](src/mpu6050/driver.cpp) | The register map, the start sequence (reset, identity, wake, config, Data Ready enable, readback), the single steps reinit uses, and the 15-byte burst decode with saturation. |
-| [MPU6050 model](src/mpu6050/model.cpp) | `Mpu6050`: the addresses 0x68 and 0x69, sampling with DATA_RDY, the stall time, the readback and the one-step-per-tick reinit; BNO055 actions answer `WrongModel`. |
+| [MPU6050 model](src/mpu6050/model.cpp) | `Mpu6050`: the addresses 0x68 and 0x69, sampling with DATA_RDY, the stall time, the readback, the one-step-per-tick reinit and the orientation of each fresh sample through [imu_fusion](../imu_fusion/README.md); BNO055 actions answer `WrongModel`. |
 
 ## The model interface
 
@@ -43,6 +43,11 @@ No call allocates. The published sample keeps the BNO055's layout
 (`mod_imu_i2c::Sample`), which holds every signal of the type; a model fills
 the parts it measures. `State` binds both models' params for every instance,
 so another model's params are stored and ignored.
+
+**A model without on-chip fusion** feeds an `imu_fusion::OrientationFilter` with
+what gets published (imu_i2c/D-49): it applies `State`'s gyro and accel divisors
+to a copy of the offset sample. The module still divides the sample itself, for
+every model.
 
 ### Adding a model
 
@@ -82,6 +87,17 @@ claim.
   10–20 ms timeout to 20–30 ms per driver wait. A transfer can span several
   waits, so that value cannot serve as a deadline for the whole tick.
 
+### MPU6050 orientation
+
+- **Time step:** the time between the ticks that read fresh samples, so a late
+  tick or a readback's missing sample doesn't shorten the turn.
+- **Restart:** the first sample, one after a reinit and one after a gap longer
+  than the stall time re-level the filter; its yaw lives as long as the
+  instance (imu_i2c/D-48).
+- **Settings:** `fusion.*` are live and reach the filter with the next sample.
+- What the signals mean is in the
+  [contract](../../../docs/protocol/imu.md#mpu6050-orientation).
+
 ### MPU6050 timing and budget
 
 - **One transfer per tick** at most (imu_i2c/D-24): the 15-byte burst from
@@ -108,8 +124,8 @@ claim.
 - **Scaling.** Before publishing, the module applies each instance's live
   measurement divisors to the decoded gyro, accelerometer, linear acceleration,
   gravity, magnetometer and temperature. The MPU6050 subtracts its gyro bias and
-  accel offset first. The BNO055's fused orientation comes directly from the
-  sensor. SAVE persists the divisors with the instance configuration. The
+  accel offset first and fuses the divided values. The BNO055's fused
+  orientation comes directly from the sensor. SAVE persists the divisors with the instance configuration. The
   parameter contract is
   [measurement scaling](../../../docs/protocol/imu.md#measurement-scaling).
 
@@ -120,8 +136,8 @@ claim.
 - [Model setting](../../test/native/tests/test_imu_i2c_model.cpp): the setting,
   the address check and the publisher.
 - MPU6050 [driver](../../test/native/tests/test_imu_mpu6050_driver.cpp) and
-  [model](../../test/native/tests/test_imu_mpu6050.cpp): start, samples, the stall
-  sweep and recovery.
+  [model](../../test/native/tests/test_imu_mpu6050.cpp): start, samples, orientation, the
+  stall sweep and recovery.
 - The register models these run against, with their fault hooks, live in
   [i2c_sim](../i2c_sim/README.md) (imu_i2c/D-39); the tests install them through
   `fake_imu_bus` and `fake_mpu6050`.

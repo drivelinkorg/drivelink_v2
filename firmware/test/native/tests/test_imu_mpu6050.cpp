@@ -19,6 +19,7 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <numbers>
 #include <random>
 #include <thread>
@@ -180,7 +181,10 @@ TEST_CASE("mpu6050: start at 0x68 and 0x69: reset, identity, config, Data Ready 
         CHECK(device.reg(0x1C) == 0x08); // g_4
         f.untilFresh();
         CHECK(f.signal(imu::kAvailable) == kAvailable);
+        CHECK(f.signal(imu::kAvailable) == 0x2BFU);
         CHECK(f.f(imu::kAccelZ) == doctest::Approx(kStandardGravity));
+        CHECK(f.f(imu::kQuaternionW) == doctest::Approx(1.0F));
+        CHECK(f.f(imu::kGravityZ) == doctest::Approx(kStandardGravity));
         CHECK(std::bit_cast<int32_t>(f.signal(imu::kTemperature)) == 35);
     }
 }
@@ -261,7 +265,17 @@ TEST_CASE("mpu6050: samples in SI units, offsets then divisors, live bias")
     CHECK(f.f(imu::kGyroZ) == doctest::Approx(100.0F * rad));
     CHECK(std::bit_cast<int32_t>(f.signal(imu::kTemperature)) == 47);
     CHECK(f.signal(imu::kAvailable) == kAvailable);
-    CHECK(f.f(imu::kQuaternionW) == 1.0F); // no orientation until I6
+    // The orientation comes from the published accel (imu_i2c/D-49), which it splits
+    // into gravity and linear acceleration.
+    float norm2 = 0;
+    for (const uint16_t id : {imu::kQuaternionW, imu::kQuaternionX, imu::kQuaternionY, imu::kQuaternionZ}) {
+        norm2 += f.f(id) * f.f(id);
+    }
+    CHECK(norm2 == doctest::Approx(1.0F));
+    for (uint16_t axis = 0; axis < 3; ++axis) {
+        CHECK(f.f(imu::kGravityX + axis) + f.f(imu::kLinearAccelX + axis) ==
+              doctest::Approx(f.f(imu::kAccelX + axis)).epsilon(0.001));
+    }
 
     // gyro_bias_z is live (imu_i2c/D-13): staged, it applies on the next sample.
     core::SetEntry bias{{imu::kTypeId, 0, imu::kMpu6050GyroBiasZ}, f32(1.0F)};
@@ -272,6 +286,178 @@ TEST_CASE("mpu6050: samples in SI units, offsets then divisors, live bias")
     REQUIRE(f.c->params().complete(pending, 0).ok());
     f.untilFresh(f.signal(imu::kSampleCount));
     CHECK(f.f(imu::kGyroZ) == doctest::Approx(100.0F * rad - 1.0F));
+}
+
+namespace {
+constexpr float kDeg = 180.0F / std::numbers::pi_v<float>;
+constexpr float kLsbG = 8192.0F;  // the default ±4 g
+constexpr float kLsbDps = 65.5F;  // the default ±500 °/s
+
+int16_t raw(float v) { return static_cast<int16_t>(std::lround(v)); }
+
+/// The sensor at rest at this roll and pitch, in degrees.
+void tilt(fake_mpu6050::Device &device, float roll, float pitch)
+{
+    const float r = roll / kDeg, p = pitch / kDeg;
+    device.accel = {raw(-kLsbG * std::sin(p)), raw(kLsbG * std::cos(p) * std::sin(r)),
+                    raw(kLsbG * std::cos(p) * std::cos(r))};
+}
+
+/// Ticks for `us` of simulated time; every outcome is Fresh or NoNewData.
+void run(SimFixture &f, int64_t us)
+{
+    for (const int64_t end = f.now + us; f.now < end;) {
+        const auto kind = f.tick().kind;
+        REQUIRE((kind == Kind::Fresh || kind == Kind::NoNewData));
+    }
+}
+
+void checkAngles(const mod_imu_i2c::Sample &s, float yaw, float pitch, float roll, float tolerance = 0.2F)
+{
+    CHECK(std::fabs(s.yaw * kDeg - yaw) < tolerance);
+    CHECK(std::fabs(s.pitch * kDeg - pitch) < tolerance);
+    CHECK(std::fabs(s.roll * kDeg - roll) < tolerance);
+}
+} // namespace
+
+TEST_CASE("mpu6050: the first sample carries the tilt with yaw 0, and it holds")
+{
+    SimFixture f;
+    tilt(f.device, 30, -20);
+    REQUIRE(f.until(Kind::Fresh));
+    checkAngles(f.sample, 0, -20, 30);
+    CHECK(f.sample.gravity[0] == doctest::Approx(f.sample.accel[0]).epsilon(0.001));
+    CHECK(std::fabs(f.sample.linear_accel[2]) < 0.01F);
+    run(f, 5'000'000);
+    checkAngles(f.sample, 0, -20, 30);
+}
+
+TEST_CASE("mpu6050: yaw integrates the gyro over the measured time between samples")
+{
+    // Late ticks and the readback's lost samples don't change the total.
+    std::mt19937 rng(6);
+    std::uniform_int_distribution<int> late(0, 4);
+    for (const uint8_t div : {uint8_t{0}, uint8_t{99}}) { // 1 kHz, and 10 Hz below the tick rate
+        CAPTURE(div);
+        Config config;
+        config.sample_rate_div = div;
+        SimFixture f(config);
+        f.device.gyro = {0, 0, raw(40 * kLsbDps)}; // from the start, inside the ramp
+        REQUIRE(f.until(Kind::Fresh));
+        const int64_t first = f.last_fresh;
+        while (f.now - first < 4'000'000) {
+            f.tickAfter(late(rng) == 0 ? 23'000 : 10'000);
+        }
+        REQUIRE(f.until(Kind::Fresh));
+        checkAngles(f.sample, 40.0F * static_cast<float>(f.last_fresh - first) * 1e-6F, 0, 0, 0.5F);
+    }
+}
+
+TEST_CASE("mpu6050: the offsets and divisors of the published gyro and accel reach the orientation")
+{
+    SimFixture f;
+    f.device.gyro = {0, 0, raw(40 * kLsbDps)};
+    f.device.accel = {raw(kLsbG / 2), 0, raw(kLsbG)};
+    f.state.mpu6050.offsets.gyro_bias[2] = 20 / kDeg;
+    f.state.gyro_divisors.value[2] = 2.0F; // (40 - 20) / 2 = 10 °/s
+    f.state.mpu6050.offsets.accel_offset[0] = kStandardGravity / 4;
+    f.state.accel_divisors.value[2] = 0.5F; // 0.25 g over 2 g
+    REQUIRE(f.until(Kind::Fresh));
+    const float pitch = -std::atan2(0.25F, 2.0F) * kDeg;
+    checkAngles(f.sample, 0, pitch, 0);
+    const int64_t first = f.last_fresh;
+    // The model hands out the offset sample; the module divides it.
+    CHECK(f.sample.accel[2] == doctest::Approx(kStandardGravity));
+    f.device.accel = {raw(kLsbG / 4), 0, raw(kLsbG / 2)}; // level after both corrections
+    REQUIRE(f.until(Kind::Fresh));
+    run(f, 3'000'000);
+    checkAngles(f.sample, 10.0F * static_cast<float>(f.last_fresh - first) * 1e-6F, 0, 0, 1.0F);
+}
+
+TEST_CASE("mpu6050: a reinit, a replug or a long gap keeps the yaw and takes the new tilt")
+{
+    SimFixture f;
+    REQUIRE(f.until(Kind::Fresh));
+    f.device.gyro = {0, 0, raw(45 * kLsbDps)};
+    run(f, 2'000'000);
+    f.device.gyro = {};
+    run(f, 20'000);
+    const float yaw = f.sample.yaw * kDeg;
+    REQUIRE(yaw > 80.0F);
+
+    f.device.stall_data_ready = true;
+    REQUIRE(f.until(Kind::NotReady));
+    tilt(f.device, 0, 35);
+    f.device.stall_data_ready = false;
+    REQUIRE(f.until(Kind::Fresh));
+    CHECK(reinits() == 1U);
+    checkAngles(f.sample, yaw, 35, 0);
+
+    f.device.unplug();
+    REQUIRE(f.until(Kind::NotReady));
+    tilt(f.device, -25, 0);
+    f.device.replug();
+    REQUIRE(f.until(Kind::Fresh));
+    checkAngles(f.sample, yaw, 0, -25);
+
+    // A tick later than the stall time, with a sample waiting: no reinit, and
+    // the gyro now says nothing about the turn meanwhile.
+    const auto before = reinits();
+    tilt(f.device, 15, 0);
+    f.device.gyro = {0, 0, raw(45 * kLsbDps)};
+    if (f.tickAfter(1'000'000).kind != Kind::Fresh) { // the readback was due, and took the read's place
+        REQUIRE(f.tick().kind == Kind::Fresh);
+    }
+    CHECK(reinits() == before);
+    checkAngles(f.sample, yaw, 0, 15);
+}
+
+TEST_CASE("mpu6050: fusion settings apply live")
+{
+    SimFixture f;
+    REQUIRE(f.until(Kind::Fresh));
+    f.device.gyro = {raw(1 * kLsbDps), 0, 0}; // an uncorrected 1 °/s bias
+    run(f, 20'000'000);
+    CHECK(f.sample.roll * kDeg == doctest::Approx(2.0F).epsilon(0.05)); // at gain 0.5
+    f.state.fusion.gain = 2.0F;
+    run(f, 10'000'000);
+    CHECK(f.sample.roll * kDeg == doctest::Approx(0.5F).epsilon(0.05));
+
+    // A 0.3 g push: ignored at 10 degrees, followed with the rejection off.
+    f.device.gyro = {};
+    f.state.fusion.gain = 0.5F;
+    run(f, 20'000'000);
+    f.device.accel = {raw(0.3F * kLsbG), 0, raw(kLsbG)};
+    run(f, 2'000'000);
+    CHECK(std::fabs(f.sample.pitch) * kDeg < 0.2F);
+    CHECK(f.sample.linear_accel[0] == doctest::Approx(0.3F * kStandardGravity).epsilon(0.02));
+    f.state.fusion.accel_rejection_deg = 0.0F;
+    run(f, 2'000'000);
+    CHECK(f.sample.pitch * kDeg < -8.0F);
+}
+
+TEST_CASE("mpu6050: a clipped gyro lets the accel correct the tilt fast, a clipped accel doesn't")
+{
+    for (const bool gyro_clips : {true, false}) {
+        CAPTURE(gyro_clips);
+        SimFixture f;
+        REQUIRE(f.until(Kind::Fresh));
+        run(f, 4'000'000); // past the ramp, so the rejection holds
+        if (gyro_clips) {
+            f.device.gyro = {0, 0, INT16_MAX};
+        } else {
+            f.device.accel[0] = INT16_MAX;
+        }
+        run(f, 20'000);
+        f.device.gyro = {};
+        tilt(f.device, 40, 0); // a turn the sensor didn't measure
+        run(f, 1'000'000);
+        if (gyro_clips) {
+            CHECK(std::fabs(f.sample.roll * kDeg - 40) < 1.0F);
+        } else {
+            CHECK(std::fabs(f.sample.roll * kDeg) < 2.0F); // rejected, for up to 5 s
+        }
+    }
 }
 
 TEST_CASE("mpu6050: a saturated axis counts Saturated and the sample stays valid")

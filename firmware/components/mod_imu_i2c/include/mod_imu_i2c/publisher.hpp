@@ -18,15 +18,14 @@ namespace mod_imu_i2c {
 /// a stub model.
 class SamplePublisher {
 public:
-    /// Binds the per-axis and temperature divisor params.
+    /// Binds the divisor params of linear_accel, gravity, mag and temperature;
+    /// `State` binds those of gyro and accel.
     bool bind(core::InstanceContext &ctx);
-    /// Sets every divisor to `value` (tests without an instance context).
-    void setDivisors(float value);
     /// One tick for `instance`: reads through `model` into `state`.
     void tick(Model &model, State &state, const TickInfo &tick, uint8_t instance);
 
 private:
-    std::array<AxisDivisors, 5> m_divisors{};
+    std::array<AxisDivisors, 3> m_divisors{};
     float m_temperature_scale = 1.0F;
 };
 

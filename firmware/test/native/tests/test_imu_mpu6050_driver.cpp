@@ -49,7 +49,7 @@ TEST_CASE("mpu6050 driver: decoding at every accel and gyro range")
                                                {131, -131, 1000}),
                                          config, s);
         CHECK(decoded.data_ready);
-        CHECK_FALSE(decoded.saturated);
+        CHECK_FALSE(decoded.saturated());
         CHECK(s.accel[0] == doctest::Approx(kStandardGravity));
         CHECK(s.accel[1] == doctest::Approx(-kStandardGravity));
         CHECK(s.accel[2] == 0.0F);
@@ -92,14 +92,17 @@ TEST_CASE("mpu6050 driver: saturation at both ends of every axis")
 {
     Config config;
     Sample s;
-    CHECK_FALSE(decodeBurst(burst(1, {32766, -32767, 0}, INT16_MAX, {32766, -32767, 0}), config, s).saturated);
+    CHECK_FALSE(decodeBurst(burst(1, {32766, -32767, 0}, INT16_MAX, {32766, -32767, 0}), config, s).saturated());
     for (size_t axis = 0; axis < 6; ++axis) {
         for (const int16_t full : {INT16_MAX, INT16_MIN}) {
             CAPTURE(axis);
             CAPTURE(full);
             std::array<int16_t, 3> accel{}, gyro{};
             (axis < 3 ? accel[axis] : gyro[axis - 3]) = full;
-            CHECK(decodeBurst(burst(1, accel, 0, gyro), config, s).saturated);
+            const auto decoded = decodeBurst(burst(1, accel, 0, gyro), config, s);
+            CHECK(decoded.saturated());
+            CHECK(decoded.accel_saturated == (axis < 3));
+            CHECK(decoded.gyro_saturated == (axis >= 3));
         }
     }
     CHECK(saturated(INT16_MAX));
