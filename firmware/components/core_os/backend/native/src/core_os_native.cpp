@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <mutex>
 #include <map>
 #include <utility>
 #include <tuple>
@@ -45,6 +47,9 @@ std::atomic<bool> s_capture_fail_next{false};
 std::atomic<size_t> s_free_internal{SIZE_MAX};
 std::atomic<PsramMode> s_psram_mode{PsramMode::None};
 std::array<std::atomic<uint32_t>, 2> s_diag_timing{};
+// Periodic tasks started under manual scheduling, for native::runManualTask.
+std::mutex s_manual_mutex;
+std::array<detail::PeriodicTaskState *, 32> s_manual_tasks{};
 
 } // namespace
 
@@ -88,6 +93,25 @@ void failPeriodicStartAfter(int32_t successes) { s_start_after.store(successes);
 void failNextPeriodChange() { s_period_after.store(0); }
 void failPeriodChangeAfter(int32_t successes) { s_period_after.store(successes); }
 void resetBootClock() { s_boot_offset.store(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-s_epoch).count()); }
+bool runManualTask(const char *name, uint32_t elapsed)
+{
+    TickFn fn = nullptr;
+    void *ctx = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_manual_mutex);
+        for (const auto *task : s_manual_tasks) {
+            if (task != nullptr && task->running.load() && task->name != nullptr &&
+                std::strcmp(task->name, name) == 0) {
+                fn = task->fn;
+                ctx = task->ctx;
+                break;
+            }
+        }
+    }
+    if (fn == nullptr) { return false; }
+    fn(ctx, elapsed);
+    return true;
+}
 }
 
 // -- Mutex ---------------------------------------------------------------------
@@ -176,8 +200,15 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
         m_state.stop = false;
         m_state.period_changed = false;
     }
+    m_state.name = name;
     m_state.running.store(true);
-    if (native::manualScheduling()) { return kOk; }
+    if (native::manualScheduling()) {
+        std::lock_guard<std::mutex> lock(s_manual_mutex);
+        for (auto &slot : s_manual_tasks) {
+            if (slot == nullptr) { slot = &m_state; break; }
+        }
+        return kOk;
+    }
 
     detail::PeriodicTaskState *state = &m_state;
     m_state.thread = std::thread([state]() {
@@ -236,6 +267,10 @@ void PeriodicTask::stop()
     }
     native_backend::endThread(m_state.mutex, m_state.wake, m_state.stop, m_state.thread);
     m_state.running.store(false);
+    std::lock_guard<std::mutex> lock(s_manual_mutex);
+    for (auto &slot : s_manual_tasks) {
+        if (slot == &m_state) { slot = nullptr; }
+    }
 }
 
 void PeriodicTask::setSupervised(bool) {}
