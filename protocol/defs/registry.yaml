@@ -20,10 +20,15 @@
 #     k<symbol>ChannelCount.
 #   - Module type ids live in each type's own file. Only the id reserved for
 #     `system` is set here.
+#   - retired_types: a removed module type's id and name. No type file may use
+#     either again.
 #   - Time ping uses an independent v1 on 0x02 / 0x42 (F8).
 
 system_type_id: 0x00
 loop_type_id: 0x05
+
+retired_types:
+  - {id: 0x72, name: imu.mock}
 
 msg_types:
   # -- core (F3 on) --

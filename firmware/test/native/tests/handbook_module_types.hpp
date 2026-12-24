@@ -12,10 +12,9 @@ struct ModuleType {
     std::string_view name;
 };
 
-inline constexpr std::array<ModuleType, 16> kPhysicalModuleTypes{{
+inline constexpr std::array<ModuleType, 15> kPhysicalModuleTypes{{
     {0x70, "actuator.mock"},
     {0x71, "feedback.mock"},
-    {0x72, "imu.mock"},
     {0x73, "fusion.mock"},
     {0x20, "controller.cascade_pid"},
     {0x21, "actuator.pwm_dir"},

@@ -48,8 +48,8 @@ const core::ModuleType kEstopType{drivelink::protocol::defs::fixture_estop::kDes
                                   [](const core::InstanceConfig &) -> core::Instance * { return new EstopModule; }};
 const core::ModuleType kCountingSensorType{drivelink::protocol::defs::fixture_sensor::kDesc,
                                            [](const core::InstanceConfig &) -> core::Instance * { return new CountingSensor; }};
-const std::array<const core::ModuleType *, 6> kTypesWithEstop{mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2],
-                                                              mod_mock::kTypes[3], &kEstopType, &kCountingSensorType};
+const std::array<const core::ModuleType *, 5> kTypesWithEstop{mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2],
+                                                              &kEstopType, &kCountingSensorType};
 
 struct Safety {
     Manual manual;
@@ -336,7 +336,7 @@ TEST_CASE("ARM requires a current command group and all interlocks") {
     CHECK(f.c.arm().detail==core::Detail::BlocksArm);
     core_os::clearDiag(codes::actuator_mock::kArmBlocked,0);
     REQUIRE(f.c.arm().ok()); f.c.disarm();
-    uint8_t instance = 255; REQUIRE(f.c.addInstance(114,19,"new",instance).ok());
+    uint8_t instance = 255; REQUIRE(f.c.addInstance(115,19,"new",instance).ok());
     CHECK(f.c.arm().detail==core::Detail::RebootPending);
 }
 TEST_CASE("Arming resets inputs and never replays pre-arm values through keepalives") {

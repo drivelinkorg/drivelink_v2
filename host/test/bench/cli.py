@@ -42,10 +42,10 @@ def retryable_rejection(command, result):
 
     A group publisher can lose its single atomic claim to the loop, and
     `arm`/`ack-fault` can hit DisarmRaced from Core::monitor()'s disarmed
-    kStopping sweep or a settling disarm. `testgen-run`/`cmd-run` ARM inside the
-    command and pass that refusal on (ci_gate/D-20); a generator start that a
-    disarm raced answers NotArmed instead, so it is never repeated. Unknown outcomes/timeouts and opaque
-    module-action Busy responses are not retried.
+    kStopping sweep or a settling disarm. `testgen-run` and `cmd-run` ARM
+    before they start or send anything, and only ARM (or `ack-fault`) answers
+    Busy/DisarmRaced: a START that races a disarm answers NotArmed. Unknown
+    outcomes/timeouts and opaque module-action Busy responses are not retried.
     """
     if result.get('result') != 5:
         return False

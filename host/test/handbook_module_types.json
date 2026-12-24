@@ -8,10 +8,6 @@
     "name": "feedback.mock"
   },
   {
-    "id": 114,
-    "name": "imu.mock"
-  },
-  {
     "id": 115,
     "name": "fusion.mock"
   },

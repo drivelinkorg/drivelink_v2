@@ -1,11 +1,10 @@
 """IMU signals and persistent calibration through the descriptor-driven CLI.
 
-Default: imu.mock on vdev or the bare board. --modules real requires a UART
-endpoint and the --model sensor (BNO055 by default, or an MPU6050) on
---sda/--scl; the default address follows the model. --modules sim runs the
-real imu.i2c on vdev's simulated sensors (imu_i2c I4): it needs vdev's
---scenario-file, through which it turns the motion and unplugs and replugs the
-sensor. --missing-sensor checks clean failure instead (an unplugged sensor on
+--modules real requires a UART endpoint and the --model sensor (BNO055 by
+default, or an MPU6050) on --sda/--scl; the default address follows the model.
+--modules sim runs the real imu.i2c on vdev's simulated sensors (imu_i2c I4):
+it needs vdev's --scenario-file, through which it turns the motion and unplugs
+and replugs the sensor. --missing-sensor checks clean failure instead (an unplugged sensor on
 vdev). --recovery (MPU6050) asks the operator to unplug and replug the
 breakout, or does it through the scenario file on vdev, where it also resets
 the sensor and makes its transfers and the bus fail. Requires a clean
@@ -26,7 +25,7 @@ from bench import Device, is_serial, is_vdev, preflight, preserve_layout, wait_u
 from aux_smoke import wiring
 
 
-I2C = 0x41
+I2C, IMU = 0x41, 48  # bus.i2c, imu.i2c
 # imu.i2c models (imu_i2c/D-27, I3): the default address and the InitFailed
 # stages that a missing sensor reports.
 DEFAULT_ADDRESS = {'bno055': 0x28, 'mpu6050': 0x68}
@@ -102,12 +101,12 @@ def _replace(source, target):
         return False
 
 
-def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, address=None, stack_wait=0,
+def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address=None, stack_wait=0,
         calibration_wait=0, skip_calibration=False, unit=0, model='bno055', recovery=False, scenario=None):
     if model not in DEFAULT_ADDRESS:
         raise RuntimeError(f'unknown model {model}; no configuration was changed')
-    if model != 'bno055' and modules == 'mock':
-        raise RuntimeError('--model mpu6050 requires --modules real or sim; no configuration was changed')
+    if modules not in ('real', 'sim'):
+        raise RuntimeError(f'unknown modules {modules}; no configuration was changed')
     if recovery and (model != 'mpu6050' or missing_sensor):
         raise RuntimeError('--recovery requires --model mpu6050 with the sensor attached; no configuration was changed')
     if modules == 'sim' and scenario is None:
@@ -120,24 +119,20 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
         raise RuntimeError('vdev has no physical IMU bus; no configuration was changed')
     if modules == 'sim' and not is_vdev(info):
         raise RuntimeError('--modules sim needs vdev\'s simulated sensors; no configuration was changed')
-    i2c = modules != 'mock'
-    type_ = 48 if i2c else 114
+    type_ = IMU
     types = cli('types')
-    if not any(t['type'] == type_ for t in types):
-        raise RuntimeError(f'IMU type {type_} unavailable; no configuration was changed')
+    if not all(any(t['type'] == needed for t in types) for needed in (IMU, I2C)):
+        raise RuntimeError('imu.i2c or bus.i2c unavailable; no configuration was changed')
     if modules == 'real' and not is_serial(endpoint):
         raise RuntimeError('real modules require UART; no configuration was changed')
-    if missing_sensor and modules == 'mock':
-        raise RuntimeError('--missing-sensor requires --modules real or sim; no configuration was changed')
     sensor = next(loop for loop in info['loops'] if not loop['realtime'])
     items = {i['name']: i['id'] for i in cli('items', type_)}
     assert all(n in items for n in ('yaw', 'quaternion.w', 'valid', 'sample_age_us', 'calibration_write'))
-    if i2c:
-        if 'bus' not in items or not any(t['type'] == I2C for t in types):
-            raise RuntimeError('shared I2C IMU descriptors unavailable; no configuration was changed')
-        if model != 'bno055' and not all(n in items for n in ('model', *MPU6050_PARAMS)):
-            raise RuntimeError(f'model {model} unavailable on this firmware; no configuration was changed')
-        bus_items = {i['name']: i['id'] for i in cli('items', I2C)}
+    if 'bus' not in items:
+        raise RuntimeError('shared I2C IMU descriptors unavailable; no configuration was changed')
+    if model != 'bno055' and not all(n in items for n in ('model', *MPU6050_PARAMS)):
+        raise RuntimeError(f'model {model} unavailable on this firmware; no configuration was changed')
+    bus_items = {i['name']: i['id'] for i in cli('items', I2C)}
     instance = None
     def ref(name):
         return f'{type_}:{instance}:{items[name]}'
@@ -159,7 +154,7 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
 
         wait_until(status_matches, ('IMU dirty status', expected, boundary), timeout=15)
 
-    snapshot.temporary = ([(I2C, 'imu_bus')] if i2c else []) + [(type_, 'imu_smoke')]
+    snapshot.temporary = [(I2C, 'imu_bus'), (type_, 'imu_smoke')]
     # Calibration refs belong to this new instance. Removing it restores the
     # original loops-only layout and drops the temporary calibration settings.
     with preserve_layout(cli, info, snapshot, message='PASS IMU smoke restored original layout and settings'):
@@ -168,16 +163,13 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
             # levels read 0 until calibration is applied (imu_i2c/D-41).
             scenario(f'imu-motion {SIM_RATE}')
             scenario(f'imu-reset {unit} {address:#x}')
-        if i2c:
-            bus = cli('add', I2C, 'imu_bus', sensor['id'])['instance']
-            instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
-            cli('set', *(f'{I2C}:{bus}:{bus_items[name]}={value}'
-                         for name, value in {'sda': sda, 'scl': scl, 'unit': unit}.items()),
-                f'{ref("bus")}={wiring(I2C, bus)}',
-                f'{ref("address")}={address}',
-                *([f'{ref("model")}={model}'] if model != 'bno055' else []))
-        else:
-            instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
+        bus = cli('add', I2C, 'imu_bus', sensor['id'])['instance']
+        instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
+        cli('set', *(f'{I2C}:{bus}:{bus_items[name]}={value}'
+                     for name, value in {'sda': sda, 'scl': scl, 'unit': unit}.items()),
+            f'{ref("bus")}={wiring(I2C, bus)}',
+            f'{ref("address")}={address}',
+            *([f'{ref("model")}={model}'] if model != 'bno055' else []))
         if missing_sensor:
             if modules == 'sim':
                 scenario(f'i2c-unplug {unit} {address:#x}')
@@ -244,7 +236,7 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
         # Never overwrite the physical sensor with synthetic calibration.
         initial = action('calibration_read')['blob_hex']
         assert len(bytes.fromhex(initial)) == 42
-        if modules != 'real':
+        if modules == 'sim':
             payload = struct.pack('<BB20h', 1, 1, *range(1,21)).hex()
         else:
             payload = initial
@@ -466,14 +458,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', required=True)
     parser.add_argument('--endpoint', required=True)
-    parser.add_argument('--modules', choices=['mock','real','sim'], default='mock')
+    parser.add_argument('--modules', choices=['real','sim'], required=True)
     parser.add_argument('--scenario-file', help="sim: vdev's --scenario-file, for the motion and the unplug")
     parser.add_argument('--missing-sensor', action='store_true')
     parser.add_argument('--sda', type=int, default=8)
     parser.add_argument('--scl', type=int, default=9)
     parser.add_argument('--unit', type=int, default=0, help='main MCU I2C unit serving SDA and SCL')
     parser.add_argument('--model', choices=sorted(DEFAULT_ADDRESS), default='bno055',
-                        help='imu.i2c model (real modules); the default address follows it')
+                        help='imu.i2c model; the default address follows it')
     parser.add_argument('--address', type=lambda s:int(s,0), default=None,
                         help='7-bit address (default 0x28 for bno055, 0x68 for mpu6050)')
     parser.add_argument('--recovery', action='store_true',

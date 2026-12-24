@@ -78,7 +78,7 @@ Usage, requirements and first-run rules of each script are in
 | `hardware_smoke.py` | The CLI on a bare ESP32-S3 |
 | `identity_smoke.py` | Name, device ID, SAVE and REVERT |
 | `motor_smoke.py` | Cascade controller on mocks or a real motor and encoder |
-| `imu_smoke.py` | `imu.mock`, simulated sensors or a real IMU |
+| `imu_smoke.py` | `imu.i2c` on vdev's simulated sensors or a real IMU |
 | `servo_smoke.py` | `actuator.servo_pwm` |
 | `aux_smoke.py` | Aux types on vdev's plant |
 | `aux_update_smoke.py` | Aux firmware updates on vdev |

@@ -348,8 +348,8 @@ Source parameters have `is_source: true` in item JSON.
 
 - Set one with the packed numeric reference described in
   [Sources](../../docs/protocol/core.md#sources), then `save` and `reboot`;
-  `0` disconnects it. For example, `set 115:0:2=1912602880` connects fusion.mock
-  instance 0's IMU source to imu.mock instance 0's yaw (type 114, signal 256).
+  `0` disconnects it. For example, `set 115:0:2=805306624` connects fusion.mock
+  instance 0's IMU source to imu.i2c instance 0's yaw (type 48, signal 256).
 - Read `<name>.value` and `<name>.age_us` on the consumer like any other item.
 
 ## Groups and commands

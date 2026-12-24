@@ -19,18 +19,20 @@ def run(cli_path, endpoint, *, stack_wait=0, report=None):
     settings = dict(zip(snapshot.refs, snapshot.values, strict=True))
     original_rates = [settings[ref] for ref in rate_refs]
     assert len(cli('types')) >= 4
-    for t in (0, 112, 113, 114):
+    for t in (0, 112, 113, 115):
         assert cli('items', str(t))
     assert cli('codes')
     # Unique labels allow a board with an existing mock layout.
     prefix = 'c' + format(int(time.time()) & 0xFFFFFF, 'x')
-    mock = [(112, prefix + 'm'), (113, prefix + 'e'), (114, prefix + 'i')]
-    snapshot.temporary = [*mock, (5, prefix + 'l'), (114, prefix + 'j')]
+    mock = [(112, prefix + 'm'), (113, prefix + 'e')]
+    snapshot.temporary = [*mock, (115, prefix + 'f'), (5, prefix + 'l'), (115, prefix + 'j')]
+    background = next(loop['id'] for loop in original_info['loops'] if not loop['realtime'])
     with preserve_layout(cli, original_info, snapshot, message='PASS original layout and rates restored'):
-        motor, encoder, imu = [cli('add', kind, label)['instance'] for kind, label in mock]
+        motor, encoder = [cli('add', kind, label)['instance'] for kind, label in mock]
+        cli('add', 115, prefix + 'f', background)
         extra_loop = cli('add', 5, prefix + 'l')['instance']
         assert cli('set', f'5:{extra_loop}:1=250')['pending_reboot']
-        cli('add', 114, prefix + 'j', extra_loop)
+        cli('add', 115, prefix + 'j', extra_loop)
         wiring = (112 << 8) | motor
         assert cli('set', f'113:{encoder}:1={wiring}')['pending_reboot']
         assert len(cli('instances', 'pending')) == len(original_layout) + 5
@@ -44,7 +46,6 @@ def run(cli_path, endpoint, *, stack_wait=0, report=None):
         assert cli('action', f'112:{motor}:768', '0.5')['typed_values'][0] == 0
         assert cli('action', f'113:{encoder}:768')['typed_values'][0] == 0
         assert cli('action', f'112:{motor}:769', '--blob', '6563686f')['blob_hex'] == '6563686f'
-        cli('action', f'114:{imu}:768'); cli('action', f'114:{imu}:769')
         info = cli('info')
         assert next(l for l in info['loops'] if l['id'] == extra_loop)['rate_hz'] == 250
         status = cli('status')

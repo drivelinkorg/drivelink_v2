@@ -356,15 +356,18 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
     scenarios, the HIL `test_imu_mock` and the synthetic `imu.mock`
     snapshots wait for I5; an `mpu6050` GUI shell test is I8's, an
     `mpu6050` ROS check on vdev I6's (D-43).
-- **I5 retires `imu.mock`.** Type id 114 stays reserved; its GUI panel
-  alias goes. `fusion.mock`'s IMU source targets any f32 signal and stays.
-  Mock runs on a bare board end; the bare board uses a real sensor.
+- **I5 retires `imu.mock`.** Type id 114 stays reserved: the generator
+  refuses a retired type's id and name (D-54). Its GUI panel alias goes.
+  `fusion.mock`'s IMU source targets any f32 signal and stays, and
+  `fusion.mock` takes the mock's place as the sensor-loop instance in tests
+  that need no IMU (D-55, D-56). Mock IMU runs on a bare board end; the bare
+  board uses a real sensor.
 
 ## 9. Host (D-20)
 
 - **The calibration panel** moves with the type name (`imu.i2c`). It shows
-  its BNO055 content for model `bno055` (or no `model` param, as on
-  `imu.mock`), and a short note otherwise.
+  its BNO055 content for model `bno055` (or no `model` param), and a short
+  note otherwise.
 - **The calibration file (D-29)** stays version 1: export writes `"type":
   "imu.i2c"` and `"model": "bno055"`, and import also accepts a legacy
   `"type": "imu.bno055"` file as model `bno055`.

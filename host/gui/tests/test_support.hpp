@@ -194,6 +194,15 @@ inline void setParams(Client &c,std::initializer_list<std::pair<Ref,uint32_t>> p
     for(const auto &[ref,value]:params) {refs.push_back(ref);values.push_back(value);}
     c.set(refs,values);
 }
+// imu.i2c (model bno055) and its bus on vdev's simulated I2C sensor at 0x28.
+inline constexpr uint8_t kImuI2c=48,kBusI2c=0x41;
+inline uint8_t addImu(Client &c,uint8_t loop) {
+    const auto bus=c.add(kBusI2c,"bus",loop).instance;const auto imu=c.add(kImuI2c,"imu",loop).instance;
+    // bus.i2c unit 0, sda 8 and scl 9; imu.i2c's bus ref and model bno055 (its default address 0x28).
+    setParams(c,{{{kBusI2c,bus,1},0},{{kBusI2c,bus,2},8},{{kBusI2c,bus,3},9},{{kImuI2c,imu,8},uint32_t(kBusI2c)<<8|bus},
+                 {{kImuI2c,imu,102},0}});
+    return imu;
+}
 // The velocity plant the Tune and Command cases drive: `driven` (mock PWM),
 // `enc` (an encoder on it) and `drive` (cascade_pid on both).
 struct Plant { uint8_t driven=0,enc=0,drive=0; };

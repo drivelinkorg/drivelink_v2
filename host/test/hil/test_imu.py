@@ -4,15 +4,7 @@ from __future__ import annotations
 import pytest
 
 from bench import as_endpoint
-from hil._helpers import endpoint_for
 import imu_smoke
-
-
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-IMU-MOCK',))
-def test_imu_mock(request, bench):
-    endpoint = endpoint_for(request, bench)
-    imu_smoke.run(bench.cli_path, endpoint, modules='mock')
 
 
 @pytest.mark.parametrize('model', ('bno055', 'mpu6050'))

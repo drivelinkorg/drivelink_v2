@@ -72,6 +72,22 @@ struct Rig {
 
 } // namespace
 
+TEST_CASE("Layout: add without a loop picks the lowest loop the type can run in")
+{
+    Rig rig;
+    const uint8_t any = rig.add(fx::kTypeId, core::kNoLoop, "any");
+    const uint8_t background = rig.add(fxs::kTypeId, core::kNoLoop, "background"); // not in a real-time loop
+    const auto loopOf = [&](uint8_t type, uint8_t inst) {
+        for (const auto &e : rig.core.pendingLayout().entries()) {
+            if (e.type_id == type && e.instance == inst) { return e.loop; }
+        }
+        return core::kNoLoop;
+    };
+    static_assert(kCtl < kSen); // so the lowest loop is the real-time one
+    CHECK(loopOf(fx::kTypeId, any) == kCtl);
+    CHECK(loopOf(fxs::kTypeId, background) == kSen);
+}
+
 TEST_CASE("Layout: add picks the lowest free id; remove, label and discard")
 {
     Rig rig;

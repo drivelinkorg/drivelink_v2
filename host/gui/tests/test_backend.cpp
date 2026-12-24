@@ -297,7 +297,7 @@ private slots:
         auto &act=s->types[112];act.descriptor={112,1,"actuator.m"};
         act.items[1]=item(1,"pin",ItemKind::Param,ValueType::U8,gpio);act.items[1].descriptor.default_bits=255;
         act.items[0x100]=item(0x100,"duty",ItemKind::Signal,ValueType::F32);
-        auto &imu=s->types[114];imu.descriptor={114,2,"imu.i"};
+        auto &imu=s->types[48];imu.descriptor={48,2,"imu.i2c"};
         imu.items[0x100]=item(0x100,"yaw",ItemKind::Signal,ValueType::F32);
         imu.items[0x101]=item(0x101,"count",ItemKind::Signal,ValueType::I32);
         auto &fusion=s->types[115];fusion.descriptor={115,3,"fusion.f"};
@@ -312,11 +312,11 @@ private slots:
         add(s->configured,32,0,0,"drive",{{1,uint32_t(defs::wiringRef(112,0))},{2,float(0.1f)},{3,EnumValue{1}}});
         add(s->configured,112,0,0,"pwm",{{1,uint8_t(4)}});
         add(s->configured,112,1,0,"old",{{1,uint8_t(255)}});
-        add(s->configured,114,0,3,"imu",{});
-        add(s->configured,115,0,3,"odom",{{1,uint32_t(defs::sourceRef(114,0,0x100))}});
+        add(s->configured,48,0,3,"imu",{});
+        add(s->configured,115,0,3,"odom",{{1,uint32_t(defs::sourceRef(48,0,0x100))}});
         s->pending=s->configured;
         s->pending.erase({112,1});                                    // pending remove
-        s->pending.at({114,0}).instance.label="imu_main";              // label change
+        s->pending.at({48,0}).instance.label="imu_main";              // label change
         add(s->pending,112,2,0,"aux",{{1,uint8_t(5)}});                // pending add, pin 5
         add(s->pending,112,3,3,"far",{{1,uint8_t(255)}});              // another loop
         s->pending.at({5,3}).params[2]=true;                           // reboot param change
@@ -333,14 +333,14 @@ private slots:
         QVERIFY(rangeText(ctrl.items[2]).contains("10"));
         // Loops by real-time compatibility; the default is the lowest compatible id.
         QCOMPARE(int(*defaultLoop(*s,32)),0);
-        QVERIFY(!defaultLoop(*s,114)); // slow is real-time in the pending layout
-        QVERIFY(!loopChoices(*s,114)[0].compatible);QVERIFY(!loopChoices(*s,114)[1].compatible);
+        QVERIFY(!defaultLoop(*s,48)); // slow is real-time in the pending layout
+        QVERIFY(!loopChoices(*s,48)[0].compatible);QVERIFY(!loopChoices(*s,48)[1].compatible);
         QCOMPARE(loopChoices(*s,115).size(),size_t(2));QVERIFY(loopChoices(*s,115)[1].compatible);
         QCOMPARE(typeNeed(1),QString("needs a real-time loop"));QCOMPARE(typeNeed(2),QString("not in a real-time loop"));
         QCOMPARE(typeNeed(3),QString("any loop"));
         // Remove follows the firmware: wired, read as a source, loop in use.
         QVERIFY(removeBlocker(*s,{112,0}).contains("drive is wired to it"));
-        QVERIFY(removeBlocker(*s,{114,0}).contains("odom reads it as a source"));
+        QVERIFY(removeBlocker(*s,{48,0}).contains("odom reads it as a source"));
         QVERIFY(removeBlocker(*s,{5,3}).contains("imu_main"));
         QVERIFY(removeBlocker(*s,{112,2}).isEmpty());QVERIFY(removeBlocker(*s,{32,0}).isEmpty());
         // Wiring: the category, same loop enabled, another loop disabled with the reason.
@@ -354,7 +354,7 @@ private slots:
         QStringList names;for(const auto &c:targets) {names<<c.text;}
         QVERIFY(names.contains("imu_main.yaw"));QVERIFY(names.contains("pwm.duty"));
         QVERIFY(!names.contains("imu_main.count"));QVERIFY(!names.join(" ").contains("odom."));
-        QCOMPARE(sourceText(*s,defs::sourceRef(114,0,0x100)),QString("imu_main.yaw"));
+        QCOMPARE(sourceText(*s,defs::sourceRef(48,0,0x100)),QString("imu_main.yaw"));
         QCOMPARE(wiringText(*s,0),QString("Not wired"));QCOMPARE(sourceText(*s,0),QString("Not connected"));
         // Staged changes, configured against pending.
         QStringList kinds;for(const auto &c:pendingChanges(*s)) {kinds<<c.kind+":"+c.subject;}
@@ -387,7 +387,7 @@ private slots:
         // The tree: loops by id, modules indented under what is wired to them.
         LayoutTree tree;QAbstractItemModelTester treeTester(&tree,QAbstractItemModelTester::FailureReportingMode::QtTest);
         tree.reset(s);
-        QCOMPARE(tree.keys(),(QStringList{"5:0","32:0","112:0","112:1","112:2","5:3","112:3","114:0","115:0"}));
+        QCOMPARE(tree.keys(),(QStringList{"5:0","32:0","112:0","112:1","112:2","5:3","48:0","112:3","115:0"}));
         QCOMPARE(tree.data(tree.index(2),LayoutTree::Depth).toInt(),2);
         QCOMPARE(tree.data(tree.index(3),LayoutTree::Pending).toString(),QString("remove"));
         QCOMPARE(tree.data(tree.index(4),LayoutTree::Pending).toString(),QString("add"));
@@ -444,7 +444,7 @@ private slots:
         act.items[0x300]=drive;
         auto reset=item(0x301,"reset",ItemKind::Action,ValueType::None);reset.descriptor.runs_in=ActionPlacement::Paused;
         reset.descriptor.blob_direction=BlobDir::Both;act.items[0x301]=reset;
-        auto &imu=s.types[114];imu.descriptor={114,2,"imu.mock"};
+        auto &imu=s.types[48];imu.descriptor={48,2,"imu.i2c"};
         imu.items[0x100]=item(0x100,"yaw",ItemKind::Signal,ValueType::F32);
         auto setMode=item(0x305,"set_mode",ItemKind::Action,ValueType::None);setMode.descriptor.runs_in=ActionPlacement::Paused;
         setMode.descriptor.args={{ValueType::U8,"mode",""}};imu.items[0x305]=setMode;
@@ -459,13 +459,13 @@ private slots:
             s.configured[{t,i}]={{t,i,uint8_t(t==5?255:l),state,label},std::move(params)};
         };
         add(5,0,0,"control",0,{{1,uint16_t(100)},{2,true}});add(5,1,0,"sensor",0,{{1,uint16_t(50)},{2,false}});
-        add(112,0,0,"left_pwm");add(112,1,0,"broken",1);add(114,0,1,"imu");
+        add(112,0,0,"left_pwm");add(112,1,0,"broken",1);add(48,0,1,"imu");
         add(115,0,1,"fusion",0,{{1,defs::sourceRef(112,0,0x101)}});
         s.pending=s.configured;
-        s.pending[{114,1}]={{114,1,1,0,"later"},{}};
+        s.pending[{48,1}]={{48,1,1,0,"later"},{}};
         // Running, failed, pending-only, safe mode.
         QVERIFY(notRunning(s,{112,0}).isEmpty());QVERIFY(notRunning(s,{5,1}).isEmpty());
-        QVERIFY(notRunning(s,{112,1}).contains("failed"));QVERIFY(notRunning(s,{114,1}).contains("Save and reboot"));
+        QVERIFY(notRunning(s,{112,1}).contains("failed"));QVERIFY(notRunning(s,{48,1}).contains("Save and reboot"));
         auto safe=s;safe.info.flags|=8;QVERIFY(notRunning(safe,{112,0}).contains("safe mode"));
         // Plans: a loop's statistics on its own id; an instance's source
         // signals first, then its own signals; the entry limit hides the rest.
@@ -475,7 +475,7 @@ private slots:
         QCOMPARE(plan->refs,(std::vector<Ref>{{115,0,0x100},{115,0,0x101},{115,0,0x104}}));QCOMPARE(plan->hidden,0);
         plan=livePlan(s,{115,0},2);QVERIFY(plan);QCOMPARE(plan->refs.size(),size_t(2));QCOMPARE(plan->hidden,1);
         plan=livePlan(s,{112,0},1);QVERIFY(plan);QCOMPARE(plan->refs.size(),size_t(1));QCOMPARE(plan->hidden,1);
-        QVERIFY(!livePlan(s,{112,1},64));QVERIFY(!livePlan(s,{114,1},64));QVERIFY(!livePlan(safe,{5,0},64));
+        QVERIFY(!livePlan(s,{112,1},64));QVERIFY(!livePlan(s,{48,1},64));QVERIFY(!livePlan(safe,{5,0},64));
         // Signal rows (inputs and generated source signals excluded).
         plan=livePlan(s,{115,0},64);
         LiveValues values{{valueBits(Value(1.5f)),1000,valueBits(Value(2.25f))},true};
@@ -512,7 +512,7 @@ private slots:
         auto unset=s;unset.configured.at({115,0}).params[1]=uint32_t(0);unset.pending=unset.configured;
         QCOMPARE(sourceLive(unset,{115,0},feedback,0,0,true).state,QString("notConnected"));
         // A staged target is never shown as live.
-        auto staged=s;staged.pending.at({115,0}).params[1]=defs::sourceRef(114,0,0x100);
+        auto staged=s;staged.pending.at({115,0}).params[1]=defs::sourceRef(48,0,0x100);
         state=sourceLive(staged,{115,0},feedback,valueBits(Value(1.5f)),10,true);
         QCOMPARE(state.state,QString("pending"));QVERIFY(state.valueText.isEmpty());
         QCOMPARE(sourceLive(s,{115,1},feedback,1,1,true).state,QString("pending"));
@@ -538,11 +538,11 @@ private slots:
         QVERIFY(actionBlock(s,{112,0},reset.descriptor,false,{},false).isEmpty());
         QVERIFY(actionBlock(s,{112,0},reset.descriptor,true,{},false).contains("real-time"));
         QVERIFY(actionBlock(s,{112,0},drive.descriptor,true,{},false).isEmpty());
-        QVERIFY(actionBlock(s,{114,0},setMode.descriptor,true,{},false).isEmpty());
+        QVERIFY(actionBlock(s,{48,0},setMode.descriptor,true,{},false).isEmpty());
         QVERIFY(actionBlock(s,{112,0},drive.descriptor,false,{},true).contains("Another action"));
         QCOMPARE(actionBlock(s,{112,0},drive.descriptor,false,"busy",false),QString("busy"));
         QVERIFY(actionBlock(s,{112,1},drive.descriptor,false,{},false).contains("failed"));
-        QVERIFY(actionBlock(s,{114,1},setMode.descriptor,false,{},false).contains("Save and reboot"));
+        QVERIFY(actionBlock(s,{48,1},setMode.descriptor,false,{},false).contains("Save and reboot"));
         auto removing=s;removing.pending.erase({112,0});
         QVERIFY(actionBlock(removing,{112,0},drive.descriptor,false,{},false).contains("Removed"));
         const auto actions=actionRows(s,{112,0},true,{},false);QCOMPARE(actions.size(),2);
@@ -559,7 +559,7 @@ private slots:
     void liveDataAndActions() {
         Fixture fixture(false,false,true);
         fixture.configure([&](Client &cl) {
-            cl.add(112,"left_pwm",0);cl.add(113,"left_enc",0);cl.add(114,"imu",1);cl.add(115,"fusion",1);
+            cl.add(112,"left_pwm",0);cl.add(113,"left_enc",0);addImu(cl,1);cl.add(115,"fusion",1);
             setParams(cl,{{{113,0,1},112u<<8},{{115,0,1},defs::sourceRef(113,0,0x101)}});
         });
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
@@ -599,7 +599,7 @@ private slots:
         QVERIFY(source("115:0:1")["note"].toString().contains("300 ms"));QVERIFY(!source("115:0:1")["valueText"].toString().isEmpty());
         QVERIFY(waitFor([&]{return source("115:0:1")["state"]=="valid";},5000));
         // A staged target is pending, never live.
-        c.setParamValue("115:0:2",defs::sourceRef(114,0,0x100));
+        c.setParamValue("115:0:2",defs::sourceRef(kImuI2c,0,0x100));
         QVERIFY(waitFor([&]{return source("115:0:2")["state"]=="pending";}));
         QVERIFY(source("115:0:2")["valueText"].toString().isEmpty());
         c.discardPending();QVERIFY(waitFor([&]{return source("115:0:2")["state"]=="notConnected" && !c.pendingReboot();}));
@@ -627,7 +627,7 @@ private slots:
         auto actionsSent=[&]{const auto text=QString::fromUtf8(fixture.stats());return text.section("actions ",1,1).section('\n',0,0).toInt();};
         c.runAction(action("sample")["key"].toString(),{},"");QVERIFY(settled("sample"));
         QCOMPARE(outcome("sample")["state"].toString(),QString("ok"));QCOMPARE(outcome("sample")["values"].toList().size(),2);
-        c.selectNode("114:0");QVERIFY(waitFor([&]{return !action("calibration_read").isEmpty();}));
+        c.selectNode("48:0");QVERIFY(waitFor([&]{return !action("calibration_read").isEmpty();}));
         c.runAction(action("calibration_read")["key"].toString(),{},"");QVERIFY(settled("calibration_read"));
         QCOMPARE(outcome("calibration_read")["state"].toString(),QString("ok"));
         const auto hex=outcome("calibration_read")["blobHex"].toString();QVERIFY(outcome("calibration_read")["blobSize"].toInt()>0);
@@ -648,7 +648,7 @@ private slots:
         c.selectNode("112:0");QVERIFY(waitFor([&]{return !action("reset").isEmpty();}));
         QVERIFY(action("reset")["blocked"].toString().contains("real-time"));QVERIFY(action("drive")["blocked"].toString().isEmpty());
         c.runAction(action("reset")["key"].toString(),{},"");QCOMPARE(outcome("reset")["state"].toString(),QString("refused"));
-        c.selectNode("114:0");QVERIFY(waitFor([&]{return !action("set_mode").isEmpty();}));
+        c.selectNode("48:0");QVERIFY(waitFor([&]{return !action("set_mode").isEmpty();}));
         QVERIFY(action("set_mode")["blocked"].toString().isEmpty());
         QCOMPARE(actionsSent(),sent);
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
@@ -1034,7 +1034,7 @@ private slots:
         c.addInstance(115,"odom",2);QVERIFY(last("addInstance"));
         QVERIFY(waitFor([&]{return c.snapshot()->pending.size()==7;}));
         const auto before=pendingCount();
-        c.addInstance(114,"imu",0);QVERIFY(last("addInstance"));QVERIFY(!results.last().at(1).toBool());
+        c.addInstance(kImuI2c,"imu",0);QVERIFY(last("addInstance"));QVERIFY(!results.last().at(1).toBool());
         QVERIFY(results.last().at(2).toString().contains("loop"));
         c.addInstance(112,"left_pwm",0);QVERIFY(last("addInstance"));QVERIFY(!results.last().at(1).toBool()); // LabelInUse
         QVERIFY(results.last().at(2).toString().contains("label"));
@@ -2347,7 +2347,7 @@ private slots:
         initShellResources();
         Fixture fixture;
         fixture.configure([&](Client &cl) {
-            cl.add(113,"left_enc",0);cl.add(114,"imu",1);cl.add(115,"fusion",1);
+            cl.add(113,"left_enc",0);addImu(cl,1);cl.add(115,"fusion",1);
             setParams(cl,{{{115,0,1},defs::sourceRef(113,0,0x101)}});
         });
         ShellWindow shell(false);auto &dir=shell.dir;auto &connection=shell.connection;
@@ -2392,7 +2392,7 @@ private slots:
         auto *ticks=visualChild(shown("statTicks"),"value");QVERIFY(ticks);
         QVERIFY(waitFor([&]{return ticks->property("text").toString()!=QString::fromUtf8("—");}));
         // The action form: one field per argument, checked before sending.
-        connection.selectNode("114:0");
+        connection.selectNode("48:0");
         QVERIFY(waitFor([&]{return shown("actionRun_set_mode") && shown("actionRun_set_mode")->isEnabled();}));
         auto *row=shown("action_set_mode");QVERIFY(row);
         click(shown("actionRun_set_mode"));
@@ -2410,13 +2410,13 @@ private slots:
         // and a send while blocked does nothing and keeps the typed input.
         QPointer<QQuickItem> keptRow(row),keptField(field);
         fixture.command("drop-action-reply 1");
-        connection.runAction("114:0:770",{},"");
-        QVERIFY(waitFor([&]{return connection.actionTable().row("114:0:773")["blocked"].toString().contains("Another");}));
+        connection.runAction("48:0:770",{},"");
+        QVERIFY(waitFor([&]{return connection.actionTable().row("48:0:773")["blocked"].toString().contains("Another");}));
         QVERIFY(waitFor([&]{return !send->isEnabled() && problem->property("text").toString().contains("Another");}));
         QVERIFY(QMetaObject::invokeMethod(row,"send"));
-        QVERIFY(connection.actionTable().row("114:0:773")["result"].toMap().isEmpty()); // nothing sent
+        QVERIFY(connection.actionTable().row("48:0:773")["result"].toMap().isEmpty()); // nothing sent
         QVERIFY(visualChild(row,"actionForm")->isVisible());
-        QVERIFY(waitFor([&]{return connection.actionTable().row("114:0:770")["result"].toMap()["state"]=="uncertain";},6000));
+        QVERIFY(waitFor([&]{return connection.actionTable().row("48:0:770")["result"].toMap()["state"]=="uncertain";},6000));
         QVERIFY(keptRow && keptField);QCOMPARE(keptField->property("text").toString(),QString("12"));
         QVERIFY(visualChild(row,"actionForm")->isVisible());
         QVERIFY(waitFor([&]{return send->isEnabled() && !problem->isVisible();}));

@@ -49,7 +49,7 @@ DeviceSnapshot sample() {
     act.items[0x102]=item(0x102,"count",ItemKind::Signal,ValueType::I32);
     act.items[0x200]=item(0x200,"duty",ItemKind::Input,ValueType::F32);
     act.items[0x300]=item(0x300,"drive",ItemKind::Action,ValueType::None);
-    auto &imu=s.types[114];imu.descriptor={114,2,"imu.mock"};
+    auto &imu=s.types[48];imu.descriptor={48,2,"imu.i2c"};
     imu.items[0x100]=item(0x100,"yaw",ItemKind::Signal,ValueType::F32,"rad");
     imu.items[0x110]=item(0x110,"gyro.x",ItemKind::Signal,ValueType::F32,"rad/s");
     s.info.loops={{0,"control",1000,1},{1,"sensor",100,0}};
@@ -57,9 +57,9 @@ DeviceSnapshot sample() {
     auto add=[&](uint8_t t,uint8_t i,uint8_t l,const char *label,uint8_t state=0) {
         s.configured[{t,i}]={{t,i,uint8_t(t==5?255:l),state,label},{}};
     };
-    add(5,0,0,"control");add(5,1,0,"sensor");add(112,0,0,"left_pwm");add(112,1,0,"broken",1);add(114,0,1,"imu");
+    add(5,0,0,"control");add(5,1,0,"sensor");add(112,0,0,"left_pwm");add(112,1,0,"broken",1);add(48,0,1,"imu");
     s.pending=s.configured;
-    s.pending[{114,1}]={{114,1,1,0,"later"},{}};
+    s.pending[{48,1}]={{48,1,1,0,"later"},{}};
     return s;
 }
 std::shared_ptr<const DeviceSnapshot> shared(DeviceSnapshot s) {return std::make_shared<const DeviceSnapshot>(std::move(s));}
@@ -190,10 +190,10 @@ private slots:
         QCOMPARE(catalogue[1].key,QString("112:0"));QCOMPARE(catalogue[1].title,QString("left_pwm"));
         QCOMPARE(catalogue[1].items.size(),size_t(4)); // three signals, then the input
         QVERIFY(!catalogue[1].items[2].input);QVERIFY(catalogue[1].items[3].input);QCOMPARE(catalogue[1].items[3].name,QString("duty"));
-        QCOMPARE(catalogue[2].key,QString("5:1"));QCOMPARE(catalogue[3].key,QString("114:0"));QCOMPARE(catalogue[3].loop,uint8_t(1));
+        QCOMPARE(catalogue[2].key,QString("5:1"));QCOMPARE(catalogue[3].key,QString("48:0"));QCOMPARE(catalogue[3].loop,uint8_t(1));
         QVERIFY(catalogue[0].subtitle.contains("1 kHz"));
         // Failed, pending-only and safe mode have nothing to plot.
-        QVERIFY(!monitorSignal(s,{112,1,0x100}));QVERIFY(!monitorSignal(s,{114,1,0x100}));QVERIFY(!monitorSignal(s,{112,0,0x300}));
+        QVERIFY(!monitorSignal(s,{112,1,0x100}));QVERIFY(!monitorSignal(s,{48,1,0x100}));QVERIFY(!monitorSignal(s,{112,0,0x300}));
         auto safe=s;safe.info.flags|=8;QVERIFY(monitorCatalogue(safe).empty());
         QCOMPARE(monitorSignal(s,{5,1,protocol::defs::loop::kTicks})->owner,QString("sensor"));
         // Values.
@@ -229,10 +229,10 @@ private slots:
         {PlotSet sped;sped.dividers[0]=1;QCOMPARE(dividerFor(sped,live,0),uint16_t(2));QCOMPARE(dividerFor(sped,s,0),uint16_t(1));}
         // Placement: by unit, else the first empty plot, else a new one.
         PlotSet set;
-        placeSignal(set,s,{112,0,0x100});placeSignal(set,s,{114,0,0x100});
+        placeSignal(set,s,{112,0,0x100});placeSignal(set,s,{48,0,0x100});
         QCOMPARE(set.plots.size(),size_t(2));
         set.plots.push_back({});
-        placeSignal(set,s,{114,0,0x110});QCOMPARE(set.plots[0].series.size(),size_t(2)); // rad/s joins rad/s
+        placeSignal(set,s,{48,0,0x110});QCOMPARE(set.plots[0].series.size(),size_t(2)); // rad/s joins rad/s
         placeSignal(set,s,{112,0,0x102});QCOMPARE(set.plots[2].series.size(),size_t(1)); // no unit: the empty plot
         placeSignal(set,s,{112,0,0x100});QCOMPARE(set.count(),size_t(4));                // already plotted
         // Plans: one group per loop, refs in plot order, the default rate.
@@ -240,14 +240,14 @@ private slots:
         QCOMPARE(plans.size(),size_t(2));
         QCOMPARE(plans[0].loop,uint8_t(0));QCOMPARE(plans[0].divider,uint16_t(10));
         QCOMPARE(plans[0].refs,(std::vector<Ref>{{112,0,0x100},{112,0,0x102}}));
-        QCOMPARE(plans[1].refs,(std::vector<Ref>{{114,0,0x110},{114,0,0x100}})); // gyro.x is on the first plot
+        QCOMPARE(plans[1].refs,(std::vector<Ref>{{48,0,0x110},{48,0,0x100}})); // gyro.x is on the first plot
         removeSignal(set,{112,0,0x102});QCOMPARE(set.plots.size(),size_t(3));QVERIFY(set.plots[2].series.empty());
-        auto pruned=set;auto booted=s;booted.configured.erase({114,0});pruneSignals(pruned,booted);QCOMPARE(pruned.count(),size_t(1));
+        auto pruned=set;auto booted=s;booted.configured.erase({48,0});pruneSignals(pruned,booted);QCOMPARE(pruned.count(),size_t(1));
         // Refusals: no free slot for a new loop; the entry limit; the cap.
         PlotSet one;placeSignal(one,s,{112,0,0x100});
         LinkContext none;none.freeSlots=0;
         QVERIFY(checkAdd(s,one,{112,0,0x101},none).ok);
-        auto check=checkAdd(s,one,{114,0,0x100},none);QVERIFY(!check.ok);QVERIFY(check.reason.contains("No free subscription slot"));
+        auto check=checkAdd(s,one,{48,0,0x100},none);QVERIFY(!check.ok);QVERIFY(check.reason.contains("No free subscription slot"));
         LinkContext tight;tight.entryLimit=1;
         check=checkAdd(s,one,{112,0,0x101},tight);QVERIFY(!check.ok);QVERIFY(check.reason.contains("group limit"));
         QVERIFY(!checkAdd(s,one,{112,1,0x100},{}).ok);
@@ -266,11 +266,11 @@ private slots:
         // The cap.
         PlotSet full;
         for(uint16_t i=0;i<kMaxPlotted;++i) {full.plots[0].series.push_back({112,0,uint16_t(0x100+i)});}
-        check=checkAdd(s,full,{114,0,0x100},{});QVERIFY(!check.ok);QVERIFY(check.reason.contains("16"));
+        check=checkAdd(s,full,{48,0,0x100},{});QVERIFY(!check.ok);QVERIFY(check.reason.contains("16"));
         // At most 8 plots: a signal that would need a ninth is refused.
         PlotSet eight;eight.plots.clear();
         for(size_t i=0;i<kMaxPlots;++i) {eight.plots.push_back({{{112,0,0x102}}});}
-        check=checkAdd(s,eight,{114,0,0x110},{});QVERIFY(!check.ok);QVERIFY(check.reason.contains("All 8 plots"));
+        check=checkAdd(s,eight,{48,0,0x110},{});QVERIFY(!check.ok);QVERIFY(check.reason.contains("All 8 plots"));
         // Over 100 % already (a live loop-rate change, another client): a
         // slower rate that still leaves it over is accepted, a faster one not.
         LinkContext over;over.others={{0,1,14}};over.freeSlots=2;
@@ -329,7 +329,7 @@ private slots:
         MonitorView view;QSignalSpy plans(&view,&MonitorView::plansChanged);
         view.setSnapshot(shared(sample()));plans.clear();
         QCOMPARE(view.browser().size(),4);
-        view.toggleSignal("112:0:256");view.toggleSignal("114:0:256");
+        view.toggleSignal("112:0:256");view.toggleSignal("48:0:256");
         QCOMPARE(view.plotted(),2);QCOMPARE(plans.count(),2);QCOMPARE(view.plans().size(),size_t(2));
         QCOMPARE(view.plots().size(),2);
         const auto first=view.plots()[0].toMap()["series"].toList()[0].toMap();
@@ -366,8 +366,8 @@ private slots:
         QCOMPARE(data.count(),1);QCOMPARE(view.nowUs(),1198000.0);QCOMPARE(view.ring("112:0:256")->size(),size_t(100));
         QCOMPARE(view.values()["112:0:256"].toString(),QString("1.25 rad/s"));
         // A signal not plotted (its group's pass still in flight) keeps no value.
-        const std::vector<Ref> gone{{114,0,0x110}};
-        view.setLatest(view.sinks(gone)[0],1);view.endAppend();QVERIFY(!view.values().contains("114:0:272"));
+        const std::vector<Ref> gone{{48,0,0x110}};
+        view.setLatest(view.sinks(gone)[0],1);view.endAppend();QVERIFY(!view.values().contains("48:0:272"));
         // Lost frames are published once per poll.
         QSignalSpy changes(&view,&MonitorView::changed);
         view.addLost(2);view.addLost(3);QCOMPARE(changes.count(),0);
@@ -397,8 +397,8 @@ private slots:
         for(int i=0;i<10;++i) {view.removePlot(0);}
         QCOMPARE(view.plots().size(),1);QCOMPARE(view.plotted(),0);
         // Boot: data cleared, signals that no longer run dropped.
-        view.toggleSignal("114:0:256");view.toggleSignal("112:0:256");
-        auto next=sample();next.generation=7;next.configured.erase({114,0});
+        view.toggleSignal("48:0:256");view.toggleSignal("112:0:256");
+        auto next=sample();next.generation=7;next.configured.erase({48,0});
         sinks=view.sinks(refs);view.push(sinks[0],5,0);view.endAppend();
         view.setSnapshot(shared(next));
         QCOMPARE(view.plotted(),1);QCOMPARE(view.nowUs(),0.0);QCOMPARE(view.ring("112:0:256")->size(),size_t(0));
@@ -428,7 +428,7 @@ private slots:
     // released off-page, and close clears exactly what it owns.
     void monitorOperations() {
         Fixture fixture;
-        fixture.configure([&](Client &cl) {cl.add(112,"first",0);cl.add(114,"imu",1);});
+        fixture.configure([&](Client &cl) {cl.add(112,"first",0);addImu(cl,1);});
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->info.loops.size()==2;},15000),
@@ -454,7 +454,7 @@ private slots:
         QCOMPARE(view.link()["groups"].toInt(),2);
         // One group per plotted loop, on a free slot.
         const uint8_t extra=1;
-        const InstanceKey second{114,0};
+        const InstanceKey second{kImuI2c,0};
         view.toggleSignal("112:0:256");
         QVERIFY(waitFor([&]{return c.monitorSubscriptions().size()==1;}));
         const auto slot=c.monitorSubscriptions()[0];

@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x8CE40B0B",
+    "descriptorHash": "0xE337F45B",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -1615,7 +1615,7 @@
         "clears": false,
         "blocksArm": false,
         "disarms": false,
-        "retired": false,
+        "retired": true,
         "arg0": "stage (instance-specific below 0x100, core 0x100 create, 0x101 start, 0x102 bind, 0x103 unbound)",
         "arg1": "unused",
         "description": "The module instance failed to start."
@@ -8991,941 +8991,6 @@
         "retired": []
       },
       {
-        "type": "imu.mock",
-        "ns": "imu_mock",
-        "typeId": 114,
-        "typeIdHex": "0x72",
-        "loops": [
-          "non_realtime"
-        ],
-        "description": "",
-        "params": [
-          {
-            "id": 1,
-            "idHex": "0x0001",
-            "name": "rate",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad/s",
-            "range": "-100 .. 100",
-            "default": "0.100000001",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 6,
-            "idHex": "0x0006",
-            "name": "startup_mode",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "0 .. 12",
-            "default": "12",
-            "flags": [
-              "reboot_required",
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 64,
-            "idHex": "0x0040",
-            "name": "calibration.valid",
-            "type": "bool",
-            "typeDisplay": "bool",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 65,
-            "idHex": "0x0041",
-            "name": "calibration.has_sic",
-            "type": "bool",
-            "typeDisplay": "bool",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 66,
-            "idHex": "0x0042",
-            "name": "calibration.accel_x",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 67,
-            "idHex": "0x0043",
-            "name": "calibration.accel_y",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 68,
-            "idHex": "0x0044",
-            "name": "calibration.accel_z",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 69,
-            "idHex": "0x0045",
-            "name": "calibration.accel_radius",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "0 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 70,
-            "idHex": "0x0046",
-            "name": "calibration.gyro_x",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 71,
-            "idHex": "0x0047",
-            "name": "calibration.gyro_y",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 72,
-            "idHex": "0x0048",
-            "name": "calibration.gyro_z",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 73,
-            "idHex": "0x0049",
-            "name": "calibration.mag_x",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 74,
-            "idHex": "0x004A",
-            "name": "calibration.mag_y",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 75,
-            "idHex": "0x004B",
-            "name": "calibration.mag_z",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 76,
-            "idHex": "0x004C",
-            "name": "calibration.mag_radius",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "0 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 77,
-            "idHex": "0x004D",
-            "name": "calibration.sic_0",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 78,
-            "idHex": "0x004E",
-            "name": "calibration.sic_1",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 79,
-            "idHex": "0x004F",
-            "name": "calibration.sic_2",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 80,
-            "idHex": "0x0050",
-            "name": "calibration.sic_3",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 81,
-            "idHex": "0x0051",
-            "name": "calibration.sic_4",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 82,
-            "idHex": "0x0052",
-            "name": "calibration.sic_5",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 83,
-            "idHex": "0x0053",
-            "name": "calibration.sic_6",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 84,
-            "idHex": "0x0054",
-            "name": "calibration.sic_7",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 85,
-            "idHex": "0x0055",
-            "name": "calibration.sic_8",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "",
-            "range": "-32768 .. 32767",
-            "default": "",
-            "flags": [
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          }
-        ],
-        "signals": [
-          {
-            "id": 256,
-            "idHex": "0x0100",
-            "name": "yaw",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 257,
-            "idHex": "0x0101",
-            "name": "roll",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 258,
-            "idHex": "0x0102",
-            "name": "pitch",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 259,
-            "idHex": "0x0103",
-            "name": "quaternion.w",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 260,
-            "idHex": "0x0104",
-            "name": "quaternion.x",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 261,
-            "idHex": "0x0105",
-            "name": "quaternion.y",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 262,
-            "idHex": "0x0106",
-            "name": "quaternion.z",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 263,
-            "idHex": "0x0107",
-            "name": "linear_accel.x",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 264,
-            "idHex": "0x0108",
-            "name": "linear_accel.y",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 265,
-            "idHex": "0x0109",
-            "name": "linear_accel.z",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 266,
-            "idHex": "0x010A",
-            "name": "gravity.x",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 267,
-            "idHex": "0x010B",
-            "name": "gravity.y",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 268,
-            "idHex": "0x010C",
-            "name": "gravity.z",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 269,
-            "idHex": "0x010D",
-            "name": "accel.x",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 270,
-            "idHex": "0x010E",
-            "name": "accel.y",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 271,
-            "idHex": "0x010F",
-            "name": "accel.z",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "m/s2",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 272,
-            "idHex": "0x0110",
-            "name": "gyro.x",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad/s",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 273,
-            "idHex": "0x0111",
-            "name": "gyro.y",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad/s",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 274,
-            "idHex": "0x0112",
-            "name": "gyro.z",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "rad/s",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 275,
-            "idHex": "0x0113",
-            "name": "mag.x",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "uT",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 276,
-            "idHex": "0x0114",
-            "name": "mag.y",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "uT",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 277,
-            "idHex": "0x0115",
-            "name": "mag.z",
-            "type": "f32",
-            "typeDisplay": "f32",
-            "unit": "uT",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 278,
-            "idHex": "0x0116",
-            "name": "temperature",
-            "type": "i32",
-            "typeDisplay": "i32",
-            "unit": "degC",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 279,
-            "idHex": "0x0117",
-            "name": "calibration_status.sys",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 280,
-            "idHex": "0x0118",
-            "name": "calibration_status.gyro",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 281,
-            "idHex": "0x0119",
-            "name": "calibration_status.accel",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 282,
-            "idHex": "0x011A",
-            "name": "calibration_status.mag",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 283,
-            "idHex": "0x011B",
-            "name": "valid",
-            "type": "bool",
-            "typeDisplay": "bool",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 284,
-            "idHex": "0x011C",
-            "name": "sample_age_us",
-            "type": "u32",
-            "typeDisplay": "u32",
-            "unit": "us",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 285,
-            "idHex": "0x011D",
-            "name": "sample_count",
-            "type": "u32",
-            "typeDisplay": "u32",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 286,
-            "idHex": "0x011E",
-            "name": "available",
-            "type": "u16",
-            "typeDisplay": "u16",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 287,
-            "idHex": "0x011F",
-            "name": "actual_mode",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "",
-            "flags": [],
-            "ref": null,
-            "values": [],
-            "description": ""
-          }
-        ],
-        "inputs": [],
-        "actions": [
-          {
-            "id": 768,
-            "idHex": "0x0300",
-            "name": "sample",
-            "runsIn": "loop",
-            "args": [],
-            "argsDisplay": "none",
-            "results": [
-              {
-                "name": "yaw",
-                "type": "f32",
-                "unit": ""
-              }
-            ],
-            "resultsDisplay": "yaw: f32",
-            "blob": "none",
-            "description": ""
-          },
-          {
-            "id": 769,
-            "idHex": "0x0301",
-            "name": "reset",
-            "runsIn": "paused",
-            "args": [],
-            "argsDisplay": "none",
-            "results": [],
-            "resultsDisplay": "none",
-            "blob": "none",
-            "description": ""
-          },
-          {
-            "id": 770,
-            "idHex": "0x0302",
-            "name": "calibration_read",
-            "runsIn": "paused",
-            "args": [],
-            "argsDisplay": "none",
-            "results": [],
-            "resultsDisplay": "none",
-            "blob": "out",
-            "description": ""
-          },
-          {
-            "id": 771,
-            "idHex": "0x0303",
-            "name": "calibration_write",
-            "runsIn": "paused",
-            "args": [],
-            "argsDisplay": "none",
-            "results": [],
-            "resultsDisplay": "none",
-            "blob": "in",
-            "description": ""
-          },
-          {
-            "id": 772,
-            "idHex": "0x0304",
-            "name": "calibration_apply",
-            "runsIn": "paused",
-            "args": [],
-            "argsDisplay": "none",
-            "results": [],
-            "resultsDisplay": "none",
-            "blob": "none",
-            "description": ""
-          },
-          {
-            "id": 773,
-            "idHex": "0x0305",
-            "name": "set_mode",
-            "runsIn": "paused",
-            "args": [
-              {
-                "name": "mode",
-                "type": "u8",
-                "unit": ""
-              }
-            ],
-            "argsDisplay": "mode: u8",
-            "results": [],
-            "resultsDisplay": "none",
-            "blob": "none",
-            "description": ""
-          }
-        ],
-        "retired": []
-      },
-      {
         "type": "fusion.mock",
         "ns": "fusion_mock",
         "typeId": 115,
@@ -16036,631 +15101,6 @@
         }
       },
       {
-        "name": "rate",
-        "type": "f32",
-        "unit": "rad/s",
-        "min": -100.0,
-        "max": 100.0,
-        "default": 0.10000000149011612,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 1,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "startup_mode",
-        "type": "u8",
-        "unit": "",
-        "min": 0,
-        "max": 12,
-        "default": 12,
-        "values": [],
-        "flags": [
-          "reboot_required",
-          "persist"
-        ],
-        "description": "",
-        "itemId": 6,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "boot",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.valid",
-        "type": "bool",
-        "unit": "",
-        "min": null,
-        "max": null,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 64,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.has_sic",
-        "type": "bool",
-        "unit": "",
-        "min": null,
-        "max": null,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 65,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.accel_x",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 66,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.accel_y",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 67,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.accel_z",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 68,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.accel_radius",
-        "type": "i32",
-        "unit": "",
-        "min": 0,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 69,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.gyro_x",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 70,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.gyro_y",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 71,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.gyro_z",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 72,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.mag_x",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 73,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.mag_y",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 74,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.mag_z",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 75,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.mag_radius",
-        "type": "i32",
-        "unit": "",
-        "min": 0,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 76,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_0",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 77,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_1",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 78,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_2",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 79,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_3",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 80,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_4",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 81,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_5",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 82,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_6",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 83,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_7",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 84,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
-        "name": "calibration.sic_8",
-        "type": "i32",
-        "unit": "",
-        "min": -32768,
-        "max": 32767,
-        "default": null,
-        "values": [],
-        "flags": [
-          "persist"
-        ],
-        "description": "",
-        "itemId": 85,
-        "typeId": 114,
-        "moduleType": "imu.mock",
-        "targets": [
-          "esp32s3",
-          "stm32h723",
-          "vdev"
-        ],
-        "layer": "runtime",
-        "storage": "layout",
-        "source": {
-          "path": "protocol/defs/imu.mock.yaml"
-        }
-      },
-      {
         "name": "feedback",
         "type": "u32",
         "unit": "",
@@ -18023,10 +16463,6 @@
             "name": "feedback.mock"
           },
           {
-            "id": 114,
-            "name": "imu.mock"
-          },
-          {
             "id": 115,
             "name": "fusion.mock"
           },
@@ -18291,10 +16727,6 @@
             "name": "feedback.mock"
           },
           {
-            "id": 114,
-            "name": "imu.mock"
-          },
-          {
             "id": 115,
             "name": "fusion.mock"
           },
@@ -18387,10 +16819,6 @@
           {
             "id": 113,
             "name": "feedback.mock"
-          },
-          {
-            "id": 114,
-            "name": "imu.mock"
           },
           {
             "id": 115,
@@ -19181,6 +17609,166 @@
           "date": "2026-12-23",
           "area": "Recovery in the GUI",
           "text": "Changes D-50: 10b2's Aux page merged without knowing recoveries, so Phase 11 makes it show an unfinished one as a recovery and offer only Abort. Starting a recovery stays with the CLI.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        }
+      ]
+    },
+    {
+      "initiative": "ci_gate",
+      "path": "plans/ci_gate/decisions.md",
+      "frozen": false,
+      "rows": [
+        {
+          "id": "ci_gate/D-1",
+          "date": "2026-12-24",
+          "area": "Gate",
+          "text": "CI is the only gate. No rule asks for a local suite before a push. Chosen over a small local gate with `native`, because sessions wait there for the PC's build slots.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-2",
+          "date": "2026-12-24",
+          "area": "Before a push",
+          "text": "A check of about a minute that compiles nothing: generated files, agent docs and duplication.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-3",
+          "date": "2026-12-24",
+          "area": "While coding",
+          "text": "A session builds one target and runs one filtered test where it works, on the PC or in the cloud. A filter that matches no test fails. Suites are left to CI.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-4",
+          "date": "2026-12-24",
+          "area": "After a push",
+          "text": "The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-5",
+          "date": "2026-12-24",
+          "area": "Tool tests",
+          "text": "The tests of the repo's own scripts leave `gen` for a check of their own that runs only when its inputs change, several test files at a time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-6",
+          "date": "2026-12-24",
+          "area": "Draft PRs",
+          "text": "A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-7",
+          "date": "2026-12-24",
+          "area": "Flaky tests",
+          "text": "The causes are found and fixed. Chosen over retrying failed tests, which hides timing bugs, and over taking the tests out of the PR gate.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-8",
+          "date": "2026-12-24",
+          "area": "Proof",
+          "text": "A flaky test counts as fixed after the Windows test stage passes 20 times in CI with no failure.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-9",
+          "date": "2026-12-24",
+          "area": "Cloud or PC",
+          "text": "The user decides for each session. The repo works in both and names no default.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-10",
+          "date": "2026-12-24",
+          "area": "Windows tools",
+          "text": "A small Windows CI job runs the tool tests when their inputs change. It replaces the rule that a new or changed check runs once locally on Windows.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-11",
+          "date": "2026-12-24",
+          "area": "Red `main`",
+          "text": "CI opens or updates one tracking issue with the failed jobs and the commit, and closes it when `main` passes. The user chooses who fixes it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-12",
+          "date": "2026-12-24",
+          "area": "Local modes",
+          "text": "`quick` becomes the check of D-2. `affected` and `full` stay as optional commands that no rule asks for.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-13",
+          "date": "2026-12-24",
+          "area": "Initiative",
+          "text": "Planned as an initiative, in place of four one-off changes.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-14",
+          "date": "2026-12-24",
+          "area": "Name",
+          "text": "Folder `plans/ci_gate/`, phase prefix `G`, branches `ci_gate-phase-<id>`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-15",
+          "date": "2026-12-24",
+          "area": "Single-test command",
+          "text": "It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-16",
+          "date": "2026-12-24",
+          "area": "Label",
+          "text": "The label of D-6 is `ci:affected`. `ci:full` keeps its meaning.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-17",
+          "date": "2026-12-24",
+          "area": "ESP-IDF in the cloud",
+          "text": "ESP-IDF builds are left to CI: the image is 4.3 GB compressed.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -21032,6 +19620,44 @@
             "firmware/components/imu_fusion/README.md",
             "tools/tests/validate_tests/test_affected.py"
           ]
+        },
+        {
+          "id": "imu_i2c/D-54",
+          "date": "2026-12-24",
+          "area": "Reserved type ids",
+          "text": "`protocol/defs/registry.yaml` lists retired module types (`retired_types`, id and name). The generator refuses a type file that reuses a retired id or name, and `docs/protocol/registry.md` lists them. `imu.mock` (114) is the first entry; its diag source `imu_mock` stays as an explicit source with its code retired. Holds D-5's reservation. Chosen over the retired diag source alone (it catches a reuse only when the new type has diag codes) and over documentation only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "imu_i2c/D-55",
+          "date": "2026-12-24",
+          "area": "Installed GUI smoke",
+          "text": "On a physical device `installed_gui_smoke.py` adds `fusion.mock` on the sensor loop for Monitor's plot and skips the calibration-panel screen, so it drives no pins. The panel is covered by the `--vdev` run and `gui-panels`. Chosen over an `imu.i2c` with no bus (the panel of a failed instance) and over `--sda`/`--scl` options (pin approval per run).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/test/installed_gui_smoke.py"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-56",
+          "date": "2026-12-24",
+          "area": "HIL coverage",
+          "text": "The HIL `test_imu_mock` goes with no replacement: `integration.py` runs `imu_smoke.py --modules sim` for both models on Windows and Linux. The bare-board core and sources smokes use `fusion.mock` on the sensor loop. A paused action on a non-real-time loop is then covered by the native tests, not on a bare board. Chosen over a vdev-only `test_imu_sim` (it repeats `integration.py`) and over a paused action on `fusion.mock` (another wire change).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "imu_i2c/D-57",
+          "date": "2026-12-24",
+          "area": "I5 parts",
+          "text": "I5's code and local checks run in one session (Part 1). Part 2 runs the bare-board checks with `/bench-run`: `test_core` and `test_conformance` on the S3, pinless conformance on the H723. A board that is absent gets a hardware checklist entry. Chosen over running the bench at the end of the same session (the bench lock was held) and over deferring both boards.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
@@ -23730,6 +22356,70 @@
       ]
     },
     {
+      "name": "ci_gate",
+      "title": "CI gate",
+      "state": "active",
+      "base": "main",
+      "phases": [
+        {
+          "id": "G0",
+          "scope": "Design, decisions, roadmap and status",
+          "depends": [],
+          "difficulty": "2",
+          "importance": "7",
+          "state": "in progress",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/393"
+          ]
+        },
+        {
+          "id": "G1",
+          "scope": "Rules, `quick`, single tests and the tool tests",
+          "depends": [
+            "G0"
+          ],
+          "difficulty": "5",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "G2",
+          "scope": "Reliable Windows host tests",
+          "depends": [
+            "G0"
+          ],
+          "difficulty": "7",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "G3",
+          "scope": "Draft and ready CI, shorter runs, red `main`",
+          "depends": [
+            "G1",
+            "G2"
+          ],
+          "difficulty": "5",
+          "importance": "7",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "G4",
+          "scope": "Cloud sessions",
+          "depends": [
+            "G1"
+          ],
+          "difficulty": "5",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        }
+      ]
+    },
+    {
       "name": "code_duplication",
       "title": "Code duplication",
       "state": "active",
@@ -24419,9 +23109,9 @@
           "depends": [
             "I4"
           ],
-          "difficulty": "3",
+          "difficulty": "4",
           "importance": "5",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {
