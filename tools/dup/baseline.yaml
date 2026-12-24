@@ -3865,7 +3865,7 @@ groups:
       - {key: "e5df388c8cb3c8dc", places: [0, 1]}
       - {key: "e63bdb4278f6db8e", places: [0, 8]}
     category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 51
     places:
@@ -6066,7 +6066,7 @@ groups:
       - {key: "1d5c352f3db13168", places: [0, 2]}
       - {key: "9302fbf343f9f5fe", places: [0, 1]}
     category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 56
     places:

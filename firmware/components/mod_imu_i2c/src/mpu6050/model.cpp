@@ -93,7 +93,7 @@ void Mpu6050::fuse(const TickInfo &tick, bool gyro_saturated, Sample &out)
     m_filter.configure({.sample_period_s = static_cast<float>(std::max(sample_us, tick.period_us)) * 1e-6F,
                         .gain = m_state.fusion.gain,
                         .accel_rejection_deg = m_state.fusion.accel_rejection_deg});
-    // The rotation during a gap is unknown: take the tilt again, keep the yaw (imu_i2c/D-48).
+    // The rotation during a gap is unknown: take the tilt again, with the nearest heading (imu_i2c/D-48).
     const int64_t elapsed_us = tick.now_us - m_last_ready_us;
     if (!m_fusing || elapsed_us > static_cast<int64_t>(stallTimeUs(sample_us, tick.period_us))) {
         m_filter.relevel(accel);

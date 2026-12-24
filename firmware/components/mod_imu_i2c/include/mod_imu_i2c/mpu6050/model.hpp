@@ -81,7 +81,7 @@ private:
     int64_t m_last_ready_us = 0;      ///< the last tick that saw DATA_RDY set
     int64_t m_last_readback_us = 0;
     int64_t m_step_us = 0;            ///< when the current wait started
-    imu_fusion::OrientationFilter m_filter; ///< its yaw outlives a reinit (imu_i2c/D-48)
+    imu_fusion::OrientationFilter m_filter; ///< its heading outlives a reinit (imu_i2c/D-48)
 };
 
 } // namespace mod_imu_i2c::mpu6050

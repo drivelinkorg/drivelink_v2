@@ -5,6 +5,7 @@
 #include "fake_bus_master.hpp"
 #include "fake_mpu6050.hpp"
 #include "imu_test_support.hpp"
+#include "instance_record.hpp"
 #include "mod_bus/i2c_register_client.hpp"
 #include "mod_bus/i2c_registers.hpp"
 #include "mod_bus/modules.hpp"
@@ -374,8 +375,9 @@ TEST_CASE("mpu6050: the offsets and divisors of the published gyro and accel rea
     checkAngles(f.sample, 10.0F * static_cast<float>(f.last_fresh - first) * 1e-6F, 0, 0, 1.0F);
 }
 
-TEST_CASE("mpu6050: a reinit, a replug or a long gap keeps the yaw and takes the new tilt")
+TEST_CASE("mpu6050: a reinit, a replug or a long gap keeps the heading and takes the new tilt")
 {
+    // Pitch alone changes, which leaves the yaw angle as it was (imu_i2c/D-48).
     SimFixture f;
     REQUIRE(f.until(Kind::Fresh));
     f.device.gyro = {0, 0, raw(45 * kLsbDps)};
@@ -395,21 +397,43 @@ TEST_CASE("mpu6050: a reinit, a replug or a long gap keeps the yaw and takes the
 
     f.device.unplug();
     REQUIRE(f.until(Kind::NotReady));
-    tilt(f.device, -25, 0);
+    tilt(f.device, 0, -25);
     f.device.replug();
     REQUIRE(f.until(Kind::Fresh));
-    checkAngles(f.sample, yaw, 0, -25);
+    checkAngles(f.sample, yaw, -25, 0);
 
     // A tick later than the stall time, with a sample waiting: no reinit, and
     // the gyro now says nothing about the turn meanwhile.
     const auto before = reinits();
-    tilt(f.device, 15, 0);
+    tilt(f.device, 0, 15);
     f.device.gyro = {0, 0, raw(45 * kLsbDps)};
     if (f.tickAfter(1'000'000).kind != Kind::Fresh) { // the readback was due, and took the read's place
         REQUIRE(f.tick().kind == Kind::Fresh);
     }
     CHECK(reinits() == before);
-    checkAngles(f.sample, yaw, 0, 15);
+    checkAngles(f.sample, yaw, 15, 0);
+}
+
+TEST_CASE("mpu6050: each fusion param binds its own field")
+{
+    const auto record = test_record::make(imu::kDesc, 0);
+    mod_imu_i2c::State state;
+    const std::array<std::pair<uint16_t, const float *>, 2> params{{
+        {imu::kFusionGain, &state.fusion.gain},
+        {imu::kFusionAccelRejection, &state.fusion.accel_rejection_deg},
+    }};
+    float value = 1.0F;
+    for (const auto &[id, field] : params) {
+        record->shadow[record->itemIndex(id)] = f32(value += 0.25F); // a boot value of its own
+    }
+    core::InstanceContext ctx(*record);
+    REQUIRE(state.bind(ctx));
+    value = 1.0F;
+    for (const auto &[id, field] : params) {
+        CAPTURE(id);
+        CHECK(*field == (value += 0.25F));
+        CHECK(record->bindings[record->itemIndex(id)].ptr == field); // where a live change goes
+    }
 }
 
 TEST_CASE("mpu6050: fusion settings apply live")

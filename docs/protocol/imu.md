@@ -92,7 +92,7 @@ A ROS consumer must account for the sensor frame and convention.
 | 6 | Magnetometer |
 | 7 | Temperature (accelerometer source, only with accelerometer enabled) |
 | 8 | Calibration status |
-| 9 | Yaw relative: measured from where the sensor started, and drifting (the MPU6050; never the BNO055) |
+| 9 | Yaw relative: measured from where the sensor started, and drifting. Set by the MPU6050 only: the BNO055 never reports it, although its yaw is relative too in the modes that fuse without the magnetometer (IMU) |
 
 ### Validity and age
 
@@ -270,8 +270,10 @@ the published gyro and accel, after the offsets and divisors.
   angle away from the estimated gravity, as in a push or a turn. After 5 s of
   that the accel is trusted again.
 - **Gaps.** After a reinit, or a gap longer than the stall time, the tilt is
-  taken from the accel again and yaw continues from its last value. The turn
-  during the gap is missing from it.
+  taken from the accel again, with the heading that turns the sensor least from
+  its last orientation. So a sensor that didn't move keeps its orientation, and
+  a turn about the vertical during the gap is missing. If roll and pitch both
+  changed, the `yaw` angle shifts too: by 1° for 10° each, by 9° for 20° and 50°.
 - **A clipped gyro** (`Saturated`) restarts the fast 3 s tilt correction and
   keeps the yaw; the part of the turn above the range is lost.
 

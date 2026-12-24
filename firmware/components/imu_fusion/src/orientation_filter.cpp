@@ -23,7 +23,18 @@ FusionVector toFusion(const Vec3 &v, float scale)
 
 float norm(const Vec3 &v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 
-float yawOf(const FusionQuaternion &q) { return FusionQuaternionToEuler(q).angle.yaw / kRadToDeg; }
+/// The heading that turns `tilt` about Earth z to the orientation nearest to
+/// `previous`. The Euler yaw can't serve here: near pitch ±90° only its
+/// combination with roll is defined, so keeping it alone would turn the sensor.
+float nearestHeading(const FusionQuaternion &previous, const FusionQuaternion &tilt)
+{
+    const auto &p = previous.element;
+    const auto &t = tilt.element;
+    // w and z of previous * conjugate(tilt): its turn about Earth z.
+    const float w = p.w * t.w + p.x * t.x + p.y * t.y + p.z * t.z;
+    const float z = p.z * t.w - p.w * t.z + p.y * t.x - p.x * t.y;
+    return 2.0F * std::atan2(z, w);
+}
 
 FusionQuaternion aboutAxis(size_t axis, float angle)
 {
@@ -68,6 +79,8 @@ void OrientationFilter::restartRamp(const FusionQuaternion &orientation)
 void OrientationFilter::relevel(const Vec3 &accel)
 {
     const FusionQuaternion previous = FusionAhrsGetQuaternion(&m_ahrs);
+    const bool first = !m_started;
+    m_started = true;
     if (norm(accel) < kMinAccel) {
         restartRamp(previous);
         return;
@@ -75,7 +88,8 @@ void OrientationFilter::relevel(const Vec3 &accel)
     const float roll = std::atan2(accel[1], accel[2]);
     const float pitch = std::atan2(-accel[0], std::hypot(accel[1], accel[2]));
     const FusionQuaternion tilt = FusionQuaternionProduct(aboutAxis(1, pitch), aboutAxis(0, roll));
-    restartRamp(FusionQuaternionProduct(aboutAxis(2, yawOf(previous)), tilt));
+    const float heading = first ? 0.0F : nearestHeading(previous, tilt);
+    restartRamp(FusionQuaternionProduct(aboutAxis(2, heading), tilt));
 }
 
 void OrientationFilter::update(const Vec3 &gyro, const Vec3 &accel, float dt_s, bool gyro_overrange)

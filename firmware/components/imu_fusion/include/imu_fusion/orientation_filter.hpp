@@ -46,9 +46,12 @@ public:
 
     /// Applies `settings` from the next update. Cheap when nothing changed.
     void configure(const Settings &settings);
-    /// Starts from `accel` (m/s²): sets the tilt from it, keeps the yaw (0 at
-    /// first) and restarts the 3 s ramp, whose high gain corrects a tilt taken
-    /// in motion. An accel near 0 (free fall) keeps the whole orientation.
+    /// Starts from `accel` (m/s²): sets the tilt from it and restarts the 3 s
+    /// ramp, whose high gain corrects a tilt taken in motion. The first call
+    /// starts at yaw 0. A later one takes the heading that turns the sensor
+    /// least from its last orientation: the yaw stays when only roll or only
+    /// pitch changed from level, and shifts a little when both did. An accel
+    /// near 0 (free fall) keeps the whole orientation.
     void relevel(const Vec3 &accel);
     /// One sample: `gyro` in rad/s, `accel` in m/s², `dt_s` since the previous
     /// sample. `gyro_overrange` says the gyro clipped, so the tilt is wrong by
@@ -64,6 +67,7 @@ private:
 
     Settings m_settings;
     FusionAhrs m_ahrs{};
+    bool m_started = false; ///< relevel() has run
 };
 
 } // namespace imu_fusion

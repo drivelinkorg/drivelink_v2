@@ -18,7 +18,8 @@ and [recovery](https://drivelinkorg.github.io/drivelink_v2/ros/recover/).
   10⁶ for yaw, so a localization filter ignores the drifting heading
   (imu_i2c/D-51). The quaternion itself is unchanged. Measure and set the gyro
   bias first ([imu.i2c](../../../docs/protocol/imu.md#model-mpu6050)): each °/s
-  tilts roll or pitch by 2°.
+  tilts roll or pitch by 2°. The argument also suits a BNO055 in IMU mode, whose
+  yaw has no magnetometer either.
 - **IMU without orientation** (a BNO055 mode without fusion). Pass `imu_orientation:=false` (Xacro: `imu_orientation="false"`). The
   sensor then gets `orientation=unknown` and exports the identity quaternion,
   and the launch sets the IMU broadcaster's `static_covariance_orientation` to

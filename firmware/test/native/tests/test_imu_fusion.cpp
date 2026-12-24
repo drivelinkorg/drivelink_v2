@@ -47,6 +47,16 @@ float tiltError(const Orientation &o, const Vec3 &gravity)
     return deg(std::acos(std::fmin(1.0F, dot / (kG * kG))));
 }
 
+/// The rotation between two orientations, in degrees.
+float turnBetween(const Orientation &a, const Orientation &b)
+{
+    float dot = 0;
+    for (size_t i = 0; i < a.quaternion.size(); ++i) {
+        dot += a.quaternion[i] * b.quaternion[i];
+    }
+    return deg(2.0F * std::acos(std::fmin(1.0F, std::fabs(dot))));
+}
+
 struct Rig {
     OrientationFilter filter;
     Vec3 accel = kLevel;
@@ -77,6 +87,11 @@ void checkAngles(const Orientation &o, float yaw, float pitch, float roll, float
     CHECK(std::fabs(deg(o.pitch) - pitch) < tolerance_deg);
     CHECK(std::fabs(deg(o.roll) - roll) < tolerance_deg);
     CHECK(std::fabs(norm(o) - 1.0F) < 1e-5F);
+    // The quaternion takes sensor axes to Earth axes: Earth z in the sensor frame is up.
+    const auto [w, x, y, z] = o.quaternion;
+    CHECK(std::fabs(o.gravity[0] - kG * 2 * (x * z - w * y)) < 1e-3F);
+    CHECK(std::fabs(o.gravity[1] - kG * 2 * (y * z + w * x)) < 1e-3F);
+    CHECK(std::fabs(o.gravity[2] - kG * (1 - 2 * (x * x + y * y))) < 1e-3F);
 }
 
 } // namespace
@@ -182,16 +197,42 @@ TEST_CASE("imu_fusion: a clipped gyro keeps the yaw and corrects the tilt fast")
     CHECK(std::fabs(deg(o.yaw) - 60) < 5.0F); // the tilt correction itself turns it a little
 }
 
-TEST_CASE("imu_fusion: a relevel takes the new tilt and keeps the yaw")
+TEST_CASE("imu_fusion: a relevel takes the new tilt and turns the sensor no more than that")
 {
-    Rig rig;
-    rig.settle();
-    rig.run({0, 0, rad(70)}, kLevel, 1);
-    const Vec3 tilted = restAccel(rad(-20), rad(50));
-    rig.accel = tilted;
-    rig.filter.relevel(tilted);
-    checkAngles(rig.now(), 70, 50, -20, 0.2F);
-    checkAngles(rig.settle(), 70, 50, -20, 0.2F);
+    struct Case {
+        float roll, pitch, yaw;
+    };
+    // From level, roll or pitch alone keeps the yaw. Both together shift it by
+    // 2 atan(tan(roll / 2) tan(pitch / 2)).
+    for (const auto &[roll, pitch, yaw] : {Case{0, 0, 70}, {-20, 0, 70}, {0, 50, 70}, {-20, 50, 60.6F}}) {
+        CAPTURE(roll);
+        CAPTURE(pitch);
+        Rig rig;
+        rig.settle();
+        rig.run({0, 0, rad(70)}, kLevel, 1);
+        const auto before = rig.now();
+        const Vec3 tilted = restAccel(rad(roll), rad(pitch));
+        rig.accel = tilted;
+        rig.filter.relevel(tilted);
+        checkAngles(rig.now(), yaw, pitch, roll, 0.2F);
+        CHECK(std::fabs(turnBetween(before, rig.now()) - tiltError(before, tilted)) < 0.2F);
+        checkAngles(rig.settle(), yaw, pitch, roll, 0.2F);
+    }
+}
+
+TEST_CASE("imu_fusion: a relevel of a still sensor doesn't turn it, also near vertical")
+{
+    // Near pitch +-90 the noise alone decides roll, and the Euler yaw with it.
+    for (const float pitch : {0.0F, 80.0F, 88.0F, 90.0F, -90.0F}) {
+        CAPTURE(pitch);
+        const Vec3 still = restAccel(0, rad(pitch));
+        Rig rig(still);
+        const auto before = rig.settle();
+        for (const auto &[y, z] : {std::pair{0.05F, 0.05F}, {-0.05F, 0.05F}, {-0.05F, -0.05F}, {0.05F, -0.05F}}) {
+            rig.filter.relevel({still[0], still[1] + y, still[2] + z}); // 0.4 degrees of noise
+            CHECK(turnBetween(before, rig.now()) < 1.0F);
+        }
+    }
 }
 
 TEST_CASE("imu_fusion: an accel without a direction changes no tilt")

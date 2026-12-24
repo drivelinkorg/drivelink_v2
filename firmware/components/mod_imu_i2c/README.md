@@ -92,7 +92,7 @@ claim.
 - **Time step:** the time between the ticks that read fresh samples, so a late
   tick or a readback's missing sample doesn't shorten the turn.
 - **Restart:** the first sample, one after a reinit and one after a gap longer
-  than the stall time re-level the filter; its yaw lives as long as the
+  than the stall time re-level the filter; its heading lives as long as the
   instance (imu_i2c/D-48).
 - **Settings:** `fusion.*` are live and reach the filter with the next sample.
 - What the signals mean is in the

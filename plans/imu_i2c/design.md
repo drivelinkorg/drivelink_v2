@@ -219,7 +219,7 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - starts with the tilt of the first accel sample and yaw 0, then runs the
     library's 3 s high-gain ramp (D-45);
   - after a reinit, or a gap longer than the stall time, takes the tilt from
-    the accel again and keeps the yaw (D-48);
+    the accel again, with the heading nearest to the last orientation (D-48);
   - restarts the ramp when a raw gyro axis is saturated, keeping the yaw.
     The model passes that flag, because the library's own limit would see
     the values after bias and divisor;

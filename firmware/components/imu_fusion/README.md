@@ -23,8 +23,10 @@ chip. It wraps the AHRS of x-io Fusion
   (imu_i2c/D-45).
 - **Motion:** the accel is ignored while it points more than
   `accel_rejection_deg` away from the estimated gravity, for at most 5 s.
-- **Gaps:** call `relevel()` for the first sample after one; it keeps the yaw
-  (imu_i2c/D-48).
+- **Gaps:** call `relevel()` for the first sample after one; it takes
+  the new tilt with the heading that turns the sensor least from its last
+  orientation (imu_i2c/D-48). A sensor that didn't move keeps its orientation,
+  also when an axis points straight up.
 - **Clipped gyro:** pass `gyro_overrange`; the ramp restarts and yaw stays.
 
 `gravity` is +9.81 on z when the sensor lies level, as its accelerometer reads
