@@ -489,9 +489,10 @@ tests:
   decision logs), code and YAML comments included, every decision ID is cited as
   `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`) and names a row
   of a log. The [decision index](decisions/README.md) is current.
-- **Selected by** any agent doc, `plans/` and the skills included, and by the
-  decision tool. For a code-only change the `gen` run of `test_agent_docs`
-  covers the decision IDs.
+- **Selected by** any agent doc (`plans/` included), any file of the skills
+  (`.claude/`, `.agents/`), and the decision tool. A code-only change doesn't
+  select it: the `gen` run of `test_agent_docs` checks the decision IDs and the
+  index then, so a cached `docs` pass can stand beside a failing `gen`.
 
 #### The `guide` check
 
@@ -622,10 +623,11 @@ A check that passed shows as `pass (unchanged)` until a file in its inputs
 changes. `--force` runs it anyway.
 
 - **What a change reruns:** a change under `plans/`, `.claude/`, `.agents/` or
-  `.github/` reruns nothing but `docs` (for the Markdown of the first three). A
-  change under `docs/` or to a `.md` file reruns `gen` and `docs` (and `guide`
-  for its inputs). A code change reruns `gen`, which covers the whole checkout,
-  and the checks whose input paths cover the edited subsystem.
+  `.github/` reruns nothing but `docs` (for the Markdown of `plans/` and any
+  file of `.claude/` and `.agents/`). A change under `docs/` or to a `.md` file
+  reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
+  `gen`, which covers the whole checkout, and the checks whose input paths cover
+  the edited subsystem.
 - **Shared across worktrees:** passes are in
   `$(git rev-parse --git-common-dir)/drivelink-validate/passes.json`, keyed by
   check name and input fingerprint, with atomic writes and a lock on
@@ -758,7 +760,7 @@ always runs in CI, and `native` too, unless the change is only docs or guide.
 | ROS packages, or what they use of the host library | `ros` |
 | Installer, `.deb`, apt, ROS or firmware packages | the check of that package |
 | Guide, or text the guide includes | `guide` |
-| Agent docs: Markdown outside `guide/`, `plans/` and the skills included | `docs` |
+| Agent docs: Markdown outside `guide/`, `plans/` included, and any file of the skills | `docs` |
 
 - On Linux, `host-linux` takes the place of `host-win`. A check that cannot run
   on the PC is left to CI and named in the PR.

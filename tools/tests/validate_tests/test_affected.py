@@ -10,7 +10,9 @@ import unittest
 from unittest import mock
 
 from ._helpers import Output
-from validation import checks, ci_affected, cli, config
+import agent_docs
+import decisions
+from validation import checks, ci_affected, cli, config, pathspecs
 
 
 class AffectedTest(unittest.TestCase):
@@ -28,6 +30,7 @@ class AffectedTest(unittest.TestCase):
              'protocol/defs/core.yaml', 'host/gui/main.cpp', 'host/ros/node.cpp', 'docs/development.md',
              'tools/decisions.py', 'tools/tests/test_decisions.py', 'docs/decisions/README.md',
              'guide/index.md', 'plans/status.md', '.claude/skill.md', '.github/workflows/ci.yml',
+             '.claude/skills/jscpd/LICENSE', '.agents/plugins/jscpd/plugin.json',
              'tools/validate.py', 'tools/validation/config.py', 'tools/setup_linux.sh', 'tools/setup_windows.py',
              'tools/apt_repo.py', 'tools/package_fw.py', 'tools/s3_images.py', 'tools/ci.Dockerfile',
              'tools/ros.Dockerfile',
@@ -111,6 +114,15 @@ class AffectedTest(unittest.TestCase):
         selected_checks, jobs, _ = self.change('plans/status.md', '.claude/skill.md')
         self.assertEqual(selected_checks, ['docs'])
         self.assertEqual(self.running(jobs), {'docs'})
+
+    def test_a_skill_file_that_is_not_markdown_selects_the_docs_check(self):
+        # The citation scan reads it, and gen doesn't cover the skills.
+        for name in ('.claude/skills/jscpd/LICENSE', '.agents/plugins/jscpd/plugin.json'):
+            with self.subTest(name):
+                self.git('switch', '-q', '--detach', 'base')
+                selected_checks, jobs, _ = self.change(name)
+                self.assertEqual(selected_checks, ['docs'])
+                self.assertEqual(self.running(jobs), {'docs'})
 
     def test_a_file_moved_out_of_a_check_s_inputs_still_selects_it(self):
         self.git('mv', 'firmware/targets/stm32h723/app/main.cpp', 'plans/main.cpp')
@@ -705,6 +717,16 @@ class CiJobsTest(unittest.TestCase):
                     found = {name for need in ci_affected.CI_JOBS[job].needs
                              for name in ci_affected.CI_JOBS[need].checks}
                 self.assertEqual(found, expected)
+
+    def test_every_file_scanned_for_citations_selects_a_check_of_the_index(self):
+        # A new or removed citation makes docs/decisions/README.md stale. docs checks the index, and
+        # so does gen, through test_agent_docs. A SELECTS_ALL change runs both.
+        specs = [checks.check_pathspec(c) for c in checks.CHECKS if c.name in ('gen', 'docs')]
+        specs.append(ci_affected.SELECTS_ALL)
+        repo, settings = agent_docs.Repo.load(config.ROOT), agent_docs.load_config(config.ROOT)
+        scanned = [path for path, _ in decisions.scan_files(repo, settings)]
+        self.assertTrue(scanned)
+        self.assertEqual([path for path in scanned if not any(pathspecs.matches(path, spec) for spec in specs)], [])
 
     def test_docs_yml_checks_every_guide_input_on_prs(self):
         # On a PR the guide check doesn't select guide-preview, so docs.yml must run for its inputs.
