@@ -89,7 +89,9 @@ report or writes `none`, without further instructions.
 ## AF4 — Summary issue
 
 **Scope:**
-- `feedback.py report` and `.github/workflows/feedback.yml` (design §8).
+- `feedback.py report` and `.github/workflows/feedback.yml` (design §8). CI gate G3
+  already keeps one issue up to date from CI (`tools/ci_result.py`, `main_issue`, and
+  the job `main-issue` in `ci.yml` with its permissions): reuse it.
 - **Open, for the user when AF4 is planned:** whether the workflow also adds a
   comment when many reports wait for triage. Editing an issue sends no
   notification; a comment does.

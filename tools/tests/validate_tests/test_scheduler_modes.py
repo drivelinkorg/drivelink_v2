@@ -69,7 +69,7 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertTrue(all(s.kind == 'test' for s in plans.plan_gen('4')))
             self.assertEqual([s.kind for s in plans.plan_native('4')], ['build', 'build', 'test'])
             self.assertEqual([s.kind for s in plans.plan_host('linux', 'linux', '4')],
-                             ['build', 'build', 'test', 'test', 'test'])
+                             ['build', 'build', 'test', 'test'])
             self.assertEqual([s.kind for s in plans.plan_agent('4')], ['build', 'build', 'test'])
             self.assertEqual([s.kind for s in plans.plan_deb('4')], ['build', 'test', 'build'])
             self.assertEqual([s.kind for s in plans.plan_apt_repo('4')], ['build', 'test'])

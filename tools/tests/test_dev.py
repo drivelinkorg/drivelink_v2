@@ -102,7 +102,16 @@ class CommandTest(unittest.TestCase):
 class HostPlanTest(unittest.TestCase):
     def test_the_plan_has_the_steps_dev_uses(self):
         titles = [step.title for step in plans.plan_host('p', 'p', '1')]
-        self.assertLessEqual({'configure', 'build', 'test', 'integration (verbose)'}, set(titles))
+        self.assertLessEqual({'configure', 'build', 'test'}, set(titles))
+
+    def test_the_agent_check_alone_runs_the_agent_tests(self):
+        # ci_gate/D-26. CTest's -LE leaves a label out, -L picks it.
+        host = next(step for step in plans.plan_host('p', 'p', '1') if step.title == 'test').argv
+        self.assertEqual(host[host.index('-LE') + 1], 'agent')
+        with mock.patch.object(toolchains, 'linux_probe', return_value=None), \
+                mock.patch.object(toolchains, 'ccache_env', return_value={}):
+            agent = next(step for step in plans.plan_agent('1') if step.title == 'test').argv
+        self.assertEqual(agent[agent.index('-L') + 1], 'agent')
 
 
 class HostTest(unittest.TestCase):
@@ -110,7 +119,7 @@ class HostTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.build = Path(folder.name)
-        steps = [config.Step(title, [title]) for title in ('configure', 'build', 'test', 'integration (verbose)')]
+        steps = [config.Step(title, [title]) for title in ('configure', 'build', 'test')]
         plan = mock.Mock(return_value=steps)
         for target, name, value in ((plans, 'plan_host_win', plan), (plans, 'plan_host', plan),
                                     (toolchains, 'linux_probe', mock.Mock()), (dev, 'run', mock.Mock(return_value=0)),
@@ -138,7 +147,7 @@ class HostTest(unittest.TestCase):
     def test_without_a_filter_everything_is_built_and_run(self):
         (self.build / 'build.ninja').touch()
         self.tools.test('')
-        self.assertEqual(self.ran(), [['build'], ['test'], ['integration (verbose)']])
+        self.assertEqual(self.ran(), [['build'], ['test']])
 
     def filtered(self, names, programs):
         (self.build / 'build.ninja').touch()

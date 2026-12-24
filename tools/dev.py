@@ -190,7 +190,7 @@ class Host:
 
     def test(self, regex=''):
         if not regex:
-            return self.build() or run_all([self.steps['test'], self.steps['integration (verbose)']])
+            return self.build() or run_all([self.steps['test']])
         step = self.steps['test']
         code = refresh(self.build_dir, self.steps['configure'], self.steps['build'])
         if code:
