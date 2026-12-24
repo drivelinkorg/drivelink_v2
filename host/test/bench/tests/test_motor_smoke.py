@@ -80,14 +80,23 @@ class StalledDevice:
 
     Status is sent at 10 Hz. The monitor disarms `monitor_after` seconds into the
     stall; the loop counts the 99 missed periods when the stall ends. A status
-    read without a fixed rate loses `detect` seconds to rate detection.
+    read without a fixed rate loses `detect` seconds to rate detection. Until the
+    stall, only one CLI call may come between two commands: they feed the watchdog.
     """
 
     def __init__(self, clock, monitor_after=.07, reason=4, detect=0.):
         self.clock, self.monitor_after, self.reason, self.detect = clock, monitor_after, reason, detect
-        self.stalled_at, self.rearmed = math.inf, False
+        self.stalled_at, self.rearmed, self.unfed = math.inf, False, None
+
+    def feed(self, command):
+        if command == 'cmd-send':
+            self.unfed = 0
+        elif self.unfed is not None and self.stalled_at == math.inf:
+            self.unfed += 1
+            assert self.unfed == 1, ('two CLI calls without feeding the watchdog', command)
 
     def __call__(self, command, *_):
+        self.feed(command)
         self.clock.sleep(.1)
         if command == 'bench-stall':
             self.stalled_at = self.clock.now
@@ -96,6 +105,7 @@ class StalledDevice:
         return {'epoch': 1, 'typed_values': [1., 2., duty, 2., False, duty]}
 
     def link_baud(self):
+        self('get')
         return 921600
 
     def frames(self, command, count, *, baud=None):
@@ -115,8 +125,10 @@ class StallTest(unittest.TestCase):
         clock = Clock()
         self.enterContext(patch('motor_smoke.time', clock))
         device = StalledDevice(clock, **kw)
+        groups = motor_smoke.Groups(device, [], [], 50, [])
+        groups.drive_sample([0, 2, 0], None)
         with contextlib.redirect_stdout(io.StringIO()):
-            motor_smoke.stall_check(device, motor_smoke.Groups(device, [], [], 50, []), [0, 2, 0], 2000, 50)
+            motor_smoke.stall_check(device, groups, [0, 2, 0], 2000, 50)
         return device
 
     def test_accepts_a_disarm_during_the_stall(self):
