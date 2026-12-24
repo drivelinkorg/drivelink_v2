@@ -85,6 +85,11 @@ not hide a flaky test).
 **Gate:** the PR selects every job. It shows one run in each stage and compares
 the times with the targets. The issue is tried on a test run before the merge.
 
+**Notes from earlier phases:**
+- [Agent feedback](../agent_feedback/roadmap.md) AF4 also adds a workflow that
+  keeps one issue up to date. Whichever phase lands second reuses the other's
+  code.
+
 ---
 
 ## G4 — Cloud sessions
@@ -105,3 +110,8 @@ the times with the targets. The issue is tried on a test run before the merge.
 
 **Gate:** in a cloud session: `quick`, one `native` test, one Linux host test and
 an H723 build pass, and a PR is opened and updated.
+
+**Notes from earlier phases:**
+- [Agent feedback](../agent_feedback/roadmap.md) AF1 adds a small REST module for
+  GitHub. If it has merged, use it for `tools/phases.py`; otherwise AF1 uses this
+  phase's.
