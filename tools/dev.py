@@ -3,7 +3,10 @@
 
   fw build|menuconfig|size|fullclean   idf.py on firmware/targets/esp32s3/ (generic image, build/)
   host configure|build [TARGET...]     this OS's debug preset of host/superbuild
-  host test [REGEX]                    build, then every test or those matching
+  host test [REGEX]                    every test, or those whose CTest name matches
+  native test [NAME]                   the firmware's native tests, or those with NAME in
+                                       their name; with a * in it, NAME is the whole name
+  aux-native test [NAME]               the same for the aux controller's
   vdev [--reset]                       the virtual device on tcp://127.0.0.1:8765
   gui [--vdev | --endpoint URL]        build and open the GUI; --vdev starts (and
                                        then stops) a virtual device for it;
@@ -13,6 +16,10 @@
   guide setup|build|serve              the Astro user guide (npm ci and Playwright's
                                        Chromium first when either is missing)
   notices                              rewrite the third-party notices
+
+The test commands build only the programs the tests need, with at most four
+compile jobs, and fail when no test matches. They take no build slot, so they
+don't wait for a validate.py that is building.
 
 The VS Code tasks (.vscode/tasks.json) call these. vdev state and the --vdev
 GUI's settings are kept in build/dev/. Flash with tools/bench_fw.py (its default
@@ -31,6 +38,7 @@ import sys
 import threading
 
 import bench_port
+import cmake_tests
 import jtag
 import package_common
 from validation import config, plans, toolchains, workspace
@@ -42,6 +50,7 @@ VDEV_STATE = OUT / 'vdev-state'
 GUI_SETTINGS = OUT / 'gui.ini'
 VDEV_PORT = 8765  # vdev's default
 GUIDE_NODE_MODULES = ROOT / 'guide' / 'node_modules'
+TEST_JOBS = str(min(4, os.cpu_count() or 4))  # one test runs beside other builds on the PC
 IDF_ACTIONS = {'build': ['build'], 'menuconfig': ['menuconfig'], 'size': ['size-components'],
                'fullclean': ['fullclean']}
 NOTICES = [[], *(['--manifest', f'{folder}/notices.json', '--output', f'{folder}/THIRD_PARTY_NOTICES.txt']
@@ -68,6 +77,19 @@ def run(argv, cwd=ROOT, env=None):
             pass
 
 
+def output_of(argv, cwd, env):
+    """What a program prints on standard output; its errors go to this terminal."""
+    program = shutil.which(str(argv[0]), path=env.get('PATH'))
+    if not program:
+        raise config.Unavailable(f'{argv[0]} not found')
+    result = subprocess.run([program, *map(str, argv[1:])], cwd=cwd, env=env, stdout=subprocess.PIPE,
+                            encoding='utf-8', errors='replace')
+    if result.returncode:
+        print(result.stdout, file=sys.stderr)
+        raise ToolError(f'{argv[0]} failed (exit {result.returncode})')
+    return result.stdout
+
+
 def run_all(steps):
     """Run validation Steps until one fails."""
     for step in steps:
@@ -89,13 +111,57 @@ def firmware(args):
     return run(['python', idf_py, *idf_command(args)], ROOT / config.FW_S3, env)
 
 
+# --- Native tests -----------------------------------------------------------
+
+def refresh(build_dir, configure, build):
+    """Configure a new build folder, and an old one whose CMake files changed."""
+    if not (build_dir / 'build.ninja').is_file():
+        return run_all([configure])
+    return run([*build.argv, '--target', 'build.ninja'], build.cwd, build.env)
+
+
+class Native:
+    """One native test project, with the steps of validate.py's check of it."""
+
+    def __init__(self, plan):
+        self.configure, self.build, self.all_tests = plan(TEST_JOBS)
+        self.build_dir = ROOT / self.build.argv[self.build.argv.index('--build') + 1]
+
+    def test(self, wanted=''):
+        if not wanted:
+            return run_all([self.configure, self.build, self.all_tests])
+        code = refresh(self.build_dir, self.configure, self.build)
+        if code:
+            return code
+        programs = cmake_tests.programs_with(self.build_dir, wanted)
+        if not programs:
+            raise ToolError(f'no test in {self.build.argv[2]} matches {wanted!r}')
+        code = run([*self.build.argv, '--target', *programs], self.build.cwd, self.build.env)
+        if code:
+            return code
+        chosen, ran = cmake_tests.doctest_filter(wanted), 0
+        for program in (str(self.build_dir / name) for name in programs):
+            # doctest passes when its filter matches nothing, so ask it for the number first.
+            count = cmake_tests.case_count(output_of([program, '--count', chosen], self.build_dir, self.build.env))
+            if count:
+                ran += count
+                code = run([program, chosen], self.build_dir, self.build.env) or code
+        if not ran:
+            raise ToolError(f'no test matching {wanted!r} is compiled in')
+        return code
+
+
+def native(args):
+    return Native({'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[args.command]).test(args.name)
+
+
 # --- Host -------------------------------------------------------------------
 
 class Host:
     """This OS's debug preset, with the steps of validate.py's host check."""
 
-    def __init__(self):
-        jobs = str(os.cpu_count() or 4)
+    def __init__(self, jobs=None):
+        jobs = jobs or str(os.cpu_count() or 4)
         if WINDOWS:
             self.preset, steps = 'windows-mingw', plans.plan_host_win(jobs)
         else:
@@ -124,20 +190,29 @@ class Host:
 
     def test(self, regex=''):
         if not regex:
-            return run_all([self.steps['test'], self.steps['integration (verbose)']])
+            return self.build() or run_all([self.steps['test'], self.steps['integration (verbose)']])
         step = self.steps['test']
-        return run(['ctest', '--preset', self.preset, '-R', regex, '--no-tests=error'], step.cwd, step.env)
+        code = refresh(self.build_dir, self.steps['configure'], self.steps['build'])
+        if code:
+            return code
+        names = cmake_tests.ctest_names(output_of(
+            ['ctest', '--preset', self.preset, '-R', regex, '--show-only=json-v1'], step.cwd, dict(step.env or os.environ)))
+        if not names:
+            raise ToolError(f'no host test matches {regex!r}')
+        programs = cmake_tests.programs_of(self.build_dir, names)
+        code = self.build(programs) if programs else 0  # a Python test may need none
+        return code or run(['ctest', '--preset', self.preset, '-R', regex, '--no-tests=error'], step.cwd, step.env)
 
 
 def host(args):
     if args.action == 'test' and len(args.operands) > 1:
         raise ToolError('host test takes one regex')
+    if args.action == 'test':
+        return Host(TEST_JOBS).test(*args.operands)
     tools = Host()
     if args.action == 'configure':
         return tools.configure()
-    if args.action == 'build':
-        return tools.build(args.operands)
-    return tools.build() or tools.test(*args.operands)
+    return tools.build(args.operands)
 
 
 def vdev_command(tools):
@@ -255,6 +330,11 @@ def arguments(argv):
     command.add_argument('action', choices=['configure', 'build', 'test'])
     command.add_argument('operands', nargs='*', help='targets to build, or a ctest regex')
     command.set_defaults(handler=host)
+    for name in ('native', 'aux-native'):
+        command = sub.add_parser(name)
+        command.add_argument('action', choices=['test'])
+        command.add_argument('name', nargs='?', default='', help='part of a test name, or a pattern with *')
+        command.set_defaults(handler=native)
     command = sub.add_parser('vdev')
     command.add_argument('--reset', action='store_true', help='remove the kept state instead of starting it')
     command.set_defaults(handler=vdev)
