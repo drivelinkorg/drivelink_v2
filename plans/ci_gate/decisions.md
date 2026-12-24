@@ -24,3 +24,5 @@ is in [design.md](design.md).
 | D-15 | 2026-12-24 | Single-test command | It extends `tools/dev.py`, which already has `host test [REGEX]`, with `native test` and `aux-native test`. Its build takes no build slot and is capped at four compile jobs. |
 | D-16 | 2026-12-24 | Label | The label of D-6 is `ci:affected`. `ci:full` keeps its meaning. |
 | D-17 | 2026-12-24 | ESP-IDF in the cloud | ESP-IDF builds are left to CI: the image is 4.3 GB compressed. |
+| D-19 | 2026-12-24 | Native timed waits | On Windows the native backend of `core_os` waits on high-resolution waitable timers, so vdev's loops run at their set rate. Chosen over lower loop rates in the tests, which leave vdev wrong for the next test. |
+| D-20 | 2026-12-24 | Refused ARM in tests | Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged. |

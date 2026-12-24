@@ -59,6 +59,8 @@ merged.
 
 **Gate:** 20 runs of the Windows test stage with no failure, linked from the PR.
 
+**Plan:** [phase-g2.md](phase-g2.md).
+
 ---
 
 ## G3 — Draft and ready CI, shorter runs, red `main`
