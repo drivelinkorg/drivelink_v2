@@ -71,7 +71,7 @@ python tools/feedback.py list --path firmware/components/core   # open feedback 
 python tools/feedback.py search "SAVE fails on the H723"
 python tools/feedback.py add --file report.yaml [--new]
 python tools/feedback.py seen 397 --evidence "..."             # or GHSA-..., a draft advisory
-python tools/feedback.py show 397                               # or GHSA-..., a draft advisory
+python tools/feedback.py show 397
 python tools/feedback.py flush                                  # send the queue
 python tools/feedback.py report [--post]                        # the summary issue (§8)
 ```

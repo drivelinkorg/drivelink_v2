@@ -22,9 +22,12 @@ to D-35 in [decisions.md](decisions.md). Agreed with the user on 2026-12-24.
 | 1 | This plan, D-33 to D-35, the design edits and the status rows | |
 | 2 | `report`: the sections of design §8, printed. At most 10 rows each | Each section, hostile titles, comments by strangers, no request for advisories, nothing written |
 | 3 | `report --post`: the label, the issue and the comment of D-33 | A new issue, an edited one, the comment once and again after the number dropped |
-| 4 | `show GHSA-...` reads a draft advisory, with the rule for security output | The draft, a published one, a missing one |
-| 5 | `.github/workflows/feedback.yml`: daily and by hand on `main`, a dry run on PRs that change it or the command | |
-| 6 | `tools/feedback/README.md` and `docs/development.md`; the label `feedback` off the test issues #402 and #403 | |
+| 4 | `.github/workflows/feedback.yml`: daily and by hand on `main`, a dry run on PRs that change it or the command | |
+| 5 | `tools/feedback/README.md` and `docs/development.md`; the label `feedback` off the test issues #402 and #403 | |
+
+`show GHSA-...`, which a note from AF2 asked of this phase, is built in
+[AF3](roadmap.md#af3--triage-and-the-harvest), where `/triage` needs it (agreed with
+the user on 2026-12-24).
 
 ## Gate
 
