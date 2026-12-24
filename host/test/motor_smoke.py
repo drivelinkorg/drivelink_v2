@@ -177,15 +177,18 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     real modules 6 is `forced` and 7 the encoder count. `motor` is the counts
     per output radian for the encoder check, None without a motor.
 
-    The proof uses device data, not host timing: a status frame can be read
-    long after it was sent (the serial port keeps a backlog between CLI
-    processes). A stalled tick counts its missed periods only when it ends,
-    so a Fault/LoopStalled frame whose loop-0 overrun count is still below
-    the jump the stall then adds was sent while the loop was stalled: the
-    monitor disarmed, not the loop.
+    The proof uses device data, not host timing. A stalled tick counts its
+    missed periods only when it ends, so a Fault/LoopStalled frame whose loop-0
+    overrun count is still below the jump the stall then adds was sent while
+    the loop was stalled: the monitor disarmed, not the loop. The host must
+    therefore receive a frame sent during the stall, so status is read at the
+    link's known rate: finding the rate can take as long as the stall
+    (Device.frames).
     """
     # One CLI call between watchdog feeds, as in Stream.drive: on the CH343
     # two calls can outlast the 1 s watchdog.
+    io.command(values)
+    baud = cli.link_baud()
     end = time.monotonic() + .3
     while True:
         io.command(values)
@@ -202,7 +205,7 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     frames, fault = [], None
     deadline = time.monotonic() + stall_ms / 1000 + 20
     while time.monotonic() < deadline:
-        frames += cli.frames('status', 10)
+        frames += cli.frames('status', 10, baud=baud)
         if fault is None:
             fault = next((f for f in frames if f['arm_state'] == 2), None)
         if fault is not None and loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump:

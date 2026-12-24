@@ -153,3 +153,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][-2:], ['status', '2'])
         self.assertEqual(run_json('cli', self.device.endpoint, 'status', 2, timeout=35),
                          [{'ok': True, 'data': {'status': 1}}, {'ok': True, 'data': {'status': 2}}])
+
+    def test_frames_at_a_fixed_rate_skip_rate_detection(self, run):
+        device = Device('cli', 'serial://COM3')
+        run.return_value = completed(data={'typed_values': [3]})
+        baud = device.link_baud()
+        self.assertEqual(baud, 921600)
+        self.assertNotIn('--baud', run.call_args.args[0])
+        device.frames('status', 2, baud=baud)
+        self.assertEqual(run.call_args.args[0],
+                         ['cli', '--endpoint', 'serial://COM3', '--baud', '921600', '--json', 'status', '2'])
+        run.reset_mock()
+        self.assertIsNone(self.device.link_baud())  # tcp:// has no rate
+        run.assert_not_called()
