@@ -1259,9 +1259,11 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
   reset during a recovery. Without its `nrst` the main refuses one.
 - **The erase** over DFU is asked for before the test layout is set up: on an
   active aux bus the F411's ROM may answer there instead of on USB.
-- **USB:** once the bootloader is erased, power the F411 without a USB data
-  connection (a charger or a power-only cable). With a USB host connected its ROM
-  answers there and not on the bus. The last prompt asks for the data cable back.
+- **USB:** once the bootloader is erased, power the F411 through a cable without
+  data wires. With a USB host connected its ROM answers there and not on the bus.
+  A charger on a data cable isn't safe either: a fast charger signals on D+ and
+  D−, and with one the ROM often didn't answer on SPI. The last prompt asks for
+  the data cable back.
 
 | WeAct H723 | Goes to | Role |
 |---|---|---|

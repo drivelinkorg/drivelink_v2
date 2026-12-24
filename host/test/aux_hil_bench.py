@@ -1166,8 +1166,8 @@ class Bench:
             self.report['recovery_failure'] = dict(progress=lines, output=output.strip(), status=status)
             evidence = f'{status}; {" / ".join([*lines, output.strip()])}'
             require(not answered, f'the ROM bootloader answered, then the recovery failed: {evidence}')
-            raise Pending("the ROM bootloader didn't answer. Check that BOOT0 was held and that no USB data was "
-                          f'connected: {evidence}')
+            raise Pending("the ROM bootloader didn't answer. Check that BOOT0 was held and that the F411's "
+                          f'USB cable has no data wires, even to a charger: {evidence}')
         if cut_at is not None:
             require(reached, 'the recovery ended before the CLI was killed')
             return None
@@ -1477,8 +1477,8 @@ def run(args, report):
         check_f411_boot(args, report)
     if args.case == 'recover':
         checkpoint('Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: python '
-                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 from a '
-                   'charger or a power-only cable, with no USB data connection, and power-cycle it')
+                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 through '
+                   'a cable without data wires (not a data cable to a charger), and power-cycle it')
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
     closed = args.case == 'closed-loop'

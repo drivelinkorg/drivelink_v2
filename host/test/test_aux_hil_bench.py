@@ -1010,7 +1010,7 @@ class RomRecoveryTest(PairInventory):
 
     def test_a_recovery_that_fails_early_keeps_its_evidence(self):
         status = dict(kind='recovery', state='error', error='flash', error_detail=256)
-        for lines, error, message in ((['aux entering 0%\n', 'no answer\n'], bench.Pending, "didn't answer.*flash.*no answer"),
+        for lines, error, message in ((['aux entering 0%\n', 'no answer\n'], bench.Pending, "didn't answer.*no data wires.*flash.*no answer"),
                                       (['aux entering 0%\n', 'aux erasing 0%\n'], RuntimeError, 'answered, then.*flash')):
             runner = self.runner('spi')
             runner.cli.side_effect = lambda *command, **_kw: status if command == ('aux-update-status',) else {}
