@@ -64,7 +64,7 @@ the issue, and only that is read back.
 `add` with category `security` creates a draft advisory and nothing public. If a
 draft is close, `seen GHSA-...` adds the evidence to it. Never put such a finding
 in a PR description, an issue or a comment, also not when the command fails: tell
-the user in your closing message.
+the user at once.
 
 ## The queue
 

@@ -28,16 +28,16 @@ Hard rules), except to resolve a merge conflict in it. The code and the
      the promote row is merged, every deferred check is recorded, and the
      user agrees. Name any phase that is not merged and stop.
 3. Read the roadmap's promote section (its scope and gate) for a promote.
-4. List the open feedback for the paths you change by hand (conflicts, the
-   promote scope): `python tools/feedback.py list --path <path>`.
+4. For a promote, list the open feedback for the paths its scope changes:
+   `python tools/feedback.py list --path <path>`.
 
 ## 2. Build the PR
 
 - **Sync:** branch `<branch_prefix>-sync-<yyyymmdd>` from
   `origin/<base>`, `git merge origin/main` (a merge, never a rebase of the
-  shared branch). Resolve conflicts by keeping both sides' intent; ask the
-  user when the two sides disagree on behaviour. Build and test what the
-  conflicts touched. PR into `<base>`.
+  shared branch). List the open feedback for the files in conflict, as in 1.4.
+  Resolve conflicts by keeping both sides' intent; ask the user when the two
+  sides disagree on behaviour. Build and test what the conflicts touched. PR into `<base>`.
 - **Promote:** branch `<branch_prefix>-promote` from `origin/<base>`, after
   a sync if `main` has moved. Do what the promote scope lists (removing
   temporary CI filters, notes and branch-only switches). Set the promote

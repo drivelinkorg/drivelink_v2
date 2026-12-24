@@ -69,10 +69,10 @@ a finding you can't show.
   phase. Board state left current. Fixes after the bench are named as not
   rerun.
 - **Feedback.** The description has the `Feedback:` line
-  (docs/agent-workflow.md, Feedback); a missing one is a should-fix. So is a
-  problem outside the PR that the description names but no issue in the line
-  covers. A security finding in public text is blocking: say where it is, and
-  don't repeat it in a comment.
+  (docs/agent-workflow.md, Feedback); a missing one is a should-fix. So is
+  feedback, as defined there, that the description names but the line doesn't
+  cover: not filed, queued or printed below it. A security finding in public
+  text is blocking: say where it is, and don't repeat it in a comment.
 - **Record.** The description has Steps, Validation, Review and Handoff.
   No progress ticks or `Next:` lines in the repo. Status rows change only as
   docs/agent-workflow.md says. Notes for later phases sit in their roadmap

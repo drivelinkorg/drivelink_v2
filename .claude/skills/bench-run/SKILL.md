@@ -55,7 +55,7 @@ Hard rules). The code and the
 2. The PR description: tick the bench steps, add a results table (step,
    verdict, measurements, evidence path), the bench fixes with their
    tests, and the deferred checks. File the problems you noticed outside the
-   PR and add them to its `Feedback:` line, keeping what is there
+   PR and add them to its `Feedback:` line, in place of `none`
    (docs/agent-workflow.md, Feedback).
 3. Push, with Auto-fix on where the app has it. Don't wait for CI.
 4. If a fix changed device behaviour, ask the user which review to run on

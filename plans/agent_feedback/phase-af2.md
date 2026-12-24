@@ -15,13 +15,13 @@ D-28, D-31 and D-32 in [decisions.md](decisions.md). Agreed with the user on
 | 4 | `/phase`, `/change`, `/bench-run`, `/promote`, `/initiative` and `/guide`: list the open feedback at the start, file and write the line at the end. In `/guide`, a product bug found while writing becomes a report |
 | 5 | `/review-pr`: check the line, and what the description names but nobody filed |
 | 6 | The gate proof below |
+| 7 | From the review: the security message of `tools/feedback.py` says to tell the user now, as in D-5 (tests: `test_feedback.py`) |
 
 The stubs in `.agents/skills/` don't change: no name or description does.
 
 ## Gate
 
-The affected CI jobs. No `ci:full`, no bench run, no unit tests: only text
-changes.
+The affected CI jobs. No `ci:full`, no bench run.
 
 **Proof:** one fresh session, started on this branch with a small real task whose
 brief doesn't mention feedback. It opens no PR, so by the rules it names what it
