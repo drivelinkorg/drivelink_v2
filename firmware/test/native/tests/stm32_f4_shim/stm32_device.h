@@ -16,11 +16,14 @@ namespace f4_shim {
 inline constexpr unsigned kPorts = 8; // A..H
 extern GPIO_TypeDef gpio[kPorts];
 extern RCC_TypeDef rcc;
+extern SYSCFG_TypeDef syscfg;
 } // namespace f4_shim
 
 #undef RCC
+#undef SYSCFG
 #undef GPIOA_BASE
 #undef GPIOB_BASE
 #define RCC (&f4_shim::rcc)
+#define SYSCFG (&f4_shim::syscfg)
 #define GPIOA_BASE (reinterpret_cast<uintptr_t>(&f4_shim::gpio[0]))
 #define GPIOB_BASE (reinterpret_cast<uintptr_t>(&f4_shim::gpio[1]))

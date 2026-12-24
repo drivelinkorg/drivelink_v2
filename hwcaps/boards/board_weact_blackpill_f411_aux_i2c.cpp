@@ -49,6 +49,11 @@ constexpr std::array<ReservedUnit, 2> kReservedUnits{ {
     {PeripheralKind::Timer, 5U, "system_timer"},
 } };
 
+constexpr std::array<LinkPin, 2> kLinkPins{ {
+    {PinFunction::I2cSda, 0x13U}, // PB3
+    {PinFunction::I2cScl, 0x1AU}, // PB10
+} };
+
 } // namespace
 
 const Board kBoardWeactBlackpillF411AuxI2c{
@@ -65,6 +70,7 @@ const Board kBoardWeactBlackpillF411AuxI2c{
     std::span<const ExternalFlash>{},
     std::span<const DefaultInstance>{},
     kReservedUnits,
+    kLinkPins,
 };
 
 } // namespace drivelink::hwcaps

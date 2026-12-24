@@ -802,7 +802,7 @@ private slots:
         QVERIFY(!cv.enabled());QVERIFY(cv.blocked().contains("Arm"));
         cv.press(dutyKey);cv.drag(dutyKey,0.2);QCOMPARE(cv.model().inputs()[size_t(cv.model().find(duty))].value,0.0);
         // Armed: a drag is sent and read back; the mock responds.
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && cv.enabled();}));
+        QVERIFY(armAndWait(c,[&]{return cv.enabled();}));
         const auto at=[&]{return cv.model().inputs()[size_t(cv.model().find(duty))];};
         cv.press(dutyKey);cv.drag(dutyKey,0.2);QCOMPARE(at().value,0.2);
         QVERIFY2(waitFor([&]{return latest(dutyKey) && std::abs(*latest(dutyKey)-0.2)<1e-6;}),
@@ -845,7 +845,7 @@ private slots:
         // not this window's ARM): the card refuses.
         {
             bool done=false;QString error;
-            c.runOnDevice([](Client &client){client.arm();},[&](QString e){error=e;done=true;});
+            c.runOnDevice([](Client &client){armDevice(client);},[&](QString e){error=e;done=true;});
             QVERIFY(waitFor([&]{return done;}));QVERIFY2(error.isEmpty(),qPrintable(error));
         }
         QVERIFY(waitFor([&]{return c.armState()==1;}));QTest::qWait(200);
@@ -879,8 +879,7 @@ private slots:
         auto *control=shown("command:"+key);
         auto *slider=visualChild(control,"commandSlider");QVERIFY(slider);
         QVERIFY(!slider->isEnabled());QVERIFY(shown("commandBlocked"));
-        connection.arm();
-        QVERIFY(waitFor([&]{return connection.armState()==1 && slider->isEnabled();}));
+        QVERIFY(armAndWait(connection,[&]{return slider->isEnabled();}));
         const auto at=[&]{return cv.model().inputs()[size_t(cv.model().find({112,0,0x200}))];};
         // A drag with the mouse: held and sending while pressed, a ramp to 0 after.
         QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.5));
@@ -1114,7 +1113,7 @@ private slots:
         const auto at=[&]{return cv.model().inputs()[size_t(index)];};
         qInfo("bench: device %s firmware %s, input %s to %g (limit %g)",qPrintable(c.deviceId()),qPrintable(c.info()["firmware"].toString()),
               qPrintable(inputKey),target,at().limit);
-        c.arm();QVERIFY2(waitFor([&]{return c.armState()==1 && cv.enabled();},5000),qPrintable(cv.blocked()));
+        QVERIFY2(armAndWait(c,[&]{return cv.enabled();},5000),qPrintable(cv.blocked()));
         cv.press(inputKey);cv.drag(inputKey,target);
         const double shown=at().value;QVERIFY(std::abs(shown-target)<=at().step);
         QVERIFY2(waitFor([&]{return latest(inputKey) && std::abs(*latest(inputKey)-shown)<1e-6;},3000),

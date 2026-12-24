@@ -77,7 +77,7 @@ QString notRunning(const DeviceSnapshot &s, InstanceKey k) {
     return {};
 }
 
-std::optional<LivePlan> livePlan(const DeviceSnapshot &s, InstanceKey k, size_t limit) {
+std::optional<LivePlan> livePlan(const DeviceSnapshot &s, InstanceKey k, size_t limit, std::optional<Ref> also) {
     if(!notRunning(s,k).isEmpty()) {return std::nullopt;}
     const auto *type=typeOf(s,k.first);const auto loop=loopOf(s,k);
     if(!type || !loop) {return std::nullopt;}
@@ -104,6 +104,7 @@ std::optional<LivePlan> livePlan(const DeviceSnapshot &s, InstanceKey k, size_t 
         if(plan.refs.size()<limit) {plan.refs.push_back({k.first,k.second,id});}
         else {++plan.hidden;}
     }
+    if(also && plan.refs.size()<limit && !indexOf(&plan,*also) && loopOf(s,{also->type,also->instance})==loop) {plan.refs.push_back(*also);}
     if(plan.refs.empty()) {return std::nullopt;}
     return plan;
 }

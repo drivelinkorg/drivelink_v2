@@ -18,8 +18,12 @@ inline constexpr uint8_t kTypeId = 0x24;
 
 /// param pwm_pin: The aux's PWM output pin, as the aux numbers it. 255 is unset. Checked against the aux board reported in HELLO.
 inline constexpr uint16_t kPwmPin = 0x0001;
+/// param pwm_pin.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kPwmPinDrive = 0x0008;
 /// param dir_pin: The aux's direction pin; high for negative duty (before invert). 255 is unset.
 inline constexpr uint16_t kDirPin = 0x0002;
+/// param dir_pin.drive: Output drive level of the pin. auto: from its function and SPI clock.
+inline constexpr uint16_t kDirPinDrive = 0x0009;
 /// param invert: Reverse the motor's direction.
 inline constexpr uint16_t kInvert = 0x0003;
 /// param duty_limit: Hard cap on the duty magnitude, applied after the controller.
@@ -36,13 +40,27 @@ inline constexpr uint16_t kAppliedDuty = 0x0100;
 inline constexpr uint16_t kForced = 0x0101;
 
 namespace detail {
+inline constexpr std::array<EnumValue, 5> kValues0008{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
+inline constexpr std::array<EnumValue, 5> kValues0009{{
+    {"auto", 0},
+    {"low", 1},
+    {"medium", 2},
+    {"high", 3},
+    {"very_high", 4},
+}};
 inline constexpr std::array<PinNeed, 2> kPinNeeds{{
-    {0x0001U, PinFunction::MotorPwm, 0U, 0x0007U, kNoParam}, // pwm_pin
-    {0x0002U, PinFunction::GpioOut, 0U, kNoParam, kNoParam}, // dir_pin
+    {0x0001U, PinFunction::MotorPwm, 0U, 0x0007U, kNoParam, 0x0008U}, // pwm_pin
+    {0x0002U, PinFunction::GpioOut, 0U, kNoParam, kNoParam, 0x0009U}, // dir_pin
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 9> kItems{{
+inline constexpr std::array<ItemDesc, 11> kItems{{
     ItemDesc{
         .id = 0x0001,
         .kind = ItemKind::Param,
@@ -64,6 +82,26 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x0008,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "pwm_pin.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0008,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0002,
         .kind = ItemKind::Param,
         .type = ValueType::U8,
@@ -77,6 +115,26 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0009,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
+        .name = "dir_pin.drive",
+        .unit = "",
+        .description = "Output drive level of the pin. auto: from its function and SPI clock.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0009,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},

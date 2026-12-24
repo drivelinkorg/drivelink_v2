@@ -80,6 +80,8 @@ One interface here, one implementation per platform.
   pin to its reset state with a pull-down, and logging a refused open.
 - Its open, close, pin-release and write behaviour is a safety rule
   (aux_controller/D-11; the header lists it): ask before changing any of it.
+- Drive levels go through [`pin_drive::set()`](../../firmware/components/pin_drive/README.md):
+  a motor's after its open, which forces PWM low, and before `releaseForce()`.
 - It builds against the seam headers only
   ([module_seams](../../firmware/platforms/esp_idf/module_seams/README.md) under
   ESP-IDF).

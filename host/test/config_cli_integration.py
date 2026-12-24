@@ -6,8 +6,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
-from bench import Vdev
+from bench import Vdev, retryable_rejection, wait_until
 from config_apply_integration import vdev
 
 
@@ -17,7 +18,13 @@ def command(args, endpoint, *words, code=0, json_output=True, agent_lease=False)
         argv.append('--json')
     if agent_lease:
         argv.extend(['--device', 'config-test', '--token', 'unused', '--lease'])
-    process = subprocess.run([*argv, *map(str, words)], capture_output=True, encoding='utf-8', timeout=23)
+    for _ in range(10):
+        process = subprocess.run([*argv, *map(str, words)], capture_output=True, encoding='utf-8', timeout=23)
+        # As bench.Device: an ARM that raced the monitor's sweep had no effect (ci_gate/D-20).
+        if not (code == 0 and words[0] == 'arm' and process.returncode == 5
+                and retryable_rejection(words, json.loads(process.stdout))):
+            break
+        time.sleep(.02)
     assert process.returncode == code, (words, code, process.returncode, process.stdout, process.stderr)
     if not json_output:
         return process.stdout
@@ -231,6 +238,23 @@ def verify_reboot_failure(run, root):
     assert [entry['label'] for entry in non_running] == ['failed-servo'], failed
 
 
+def pin_drive(run, root, process):
+    # vdev writes a line for a drive level other than the pin's default, and for each live change.
+    drive = '35:0:16'  # actuator.servo_pwm 0, pwm_pin.drive
+
+    def lines():
+        return [line for line in process.stderr_tail.splitlines() if 'drive' in line]
+
+    config = file(root / 'drive.json', instances={'servo': {
+        'type': 'actuator.servo_pwm', 'loop': 'sensor', 'params': {'pwm_pin': 8, 'unit': 0, 'ledc_timer': 0}}})
+    run('config', 'apply', config, '--patch', '--reboot', '--wait')
+    assert setting(run, drive) == 0 and not lines(), lines()
+    for value, name in ((1, 'low'), (4, 'very_high'), (0, 'high')):
+        run('set', f'{drive}={value}')
+        wait_until(lambda: lines()[-1:] == [f'vdev: pin 8 drive {name}'], f'pin 8 at {name}', timeout=5)
+    assert len(lines()) == 3, lines()
+
+
 def reboot_timeout(run, root, process, control):
     config = file(root / 'timeout.json', system={'limits.loops': 5})
     process.scenario(control, 1, 'drop-reboot 2')
@@ -269,6 +293,8 @@ def main():
         for workflow in (status_rates, pending_replacement, verify_reboot_failure):
             with vdev(args, root / workflow.__name__) as endpoint:
                 workflow(lambda *words, **kw: command(args, endpoint, *words, **kw), root)
+        with Vdev(args.vdev, state=root / 'pin-drive') as process:
+            pin_drive(lambda *words, **kw: command(args, process.endpoint, *words, **kw), root, process)
         control = root / 'control.txt'
         with Vdev(args.vdev, '--scenario-file', control, state=root / 'timeout') as process:
             reboot_timeout(lambda *words, **kw: command(args, process.endpoint, *words, **kw), root, process, control)

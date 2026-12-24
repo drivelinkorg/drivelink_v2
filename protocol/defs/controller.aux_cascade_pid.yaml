@@ -5,8 +5,8 @@ emergency_stop: true
 description: "A cascade controller that runs its motor and encoder loop on a link.aux node."
 items:
   - {id: 1, kind: param, name: node, type: u32, flags: [reboot_required], ref: link}
-  - {id: 2, kind: param, name: pwm_pin, type: u8, aux_pin: true, function: motor_pwm, flags: [reboot_required]}
-  - {id: 3, kind: param, name: dir_pin, type: u8, aux_pin: true, function: gpio_out, flags: [reboot_required]}
+  - {id: 2, kind: param, name: pwm_pin, type: u8, aux_pin: true, function: motor_pwm, drive: 13, flags: [reboot_required]}
+  - {id: 3, kind: param, name: dir_pin, type: u8, aux_pin: true, function: gpio_out, drive: 14, flags: [reboot_required]}
   - {id: 4, kind: param, name: pin_a, type: u8, aux_pin: true, function: encoder_a, group: encoder, flags: [reboot_required]}
   - {id: 5, kind: param, name: pin_b, type: u8, aux_pin: true, function: encoder_b, group: encoder, flags: [reboot_required]}
   - {id: 6, kind: param, name: pwm_freq_hz, type: u32, frequency: true, unit: Hz, min: 5000, max: 100000, default: 25000, flags: [reboot_required]}

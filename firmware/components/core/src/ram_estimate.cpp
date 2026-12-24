@@ -30,6 +30,9 @@ constexpr size_t kSourceLink = 512;
 /// layout, the one before, and slack for the vectors' growth.
 constexpr size_t kConfigCopies = 3;
 
+// The native H723 budget test counts bindings at this size.
+static_assert(sizeof(void *) != 4U || sizeof(detail::Binding) == 32U);
+
 /// The record of an instance of `type`, without its object.
 size_t recordBytes(const defs::TypeDesc &type)
 {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/defs.hpp"
 #include "mod_motor/hardware.hpp"
@@ -27,6 +28,7 @@ struct PwmDirHw {
     uint32_t pwm_freq_hz = 0;
     uint8_t unit = drivelink::protocol::defs::kNoUnit; ///< the PWM unit (multi_controller/D-87), validated by the core
     uint32_t node = 0; ///< the aux type's `node` ref (wiringRef), unused locally
+    core::PinDrives<2> drives; ///< bound by `open` to onPwmDirDrivesChanged()
 };
 
 struct PwmDirTraits {
@@ -42,7 +44,13 @@ struct PwmDirTraits {
     /// backend is taken last (an instance that fails after taking it would
     /// hold an output no emergency list stops).
     std::unique_ptr<hw::PwmDirOutput> (*open)(core::InstanceContext &ctx, PwmDirHw &hw);
+    /// The drive settings changed: apply them to the open `out`. The loop,
+    /// disarmed. An error is a DriverFault until a change succeeds.
+    core_os::Err (*apply_drives)(hw::PwmDirOutput &out, const PwmDirHw &hw);
 };
+
+/// The change hook of the type's drive settings.
+void onPwmDirDrivesChanged(void *self, uint16_t id);
 
 /// `actuator.pwm_dir`'s traits: GPIO pins on the local MCPWM backend.
 extern const PwmDirTraits kPwmDirTraits;

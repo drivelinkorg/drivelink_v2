@@ -5,6 +5,7 @@ import QtQuick.Templates as T
 // and DISARM stay reachable while it is open.
 T.ComboBox {
     id: control
+    property real popupMinWidth: 0
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, 160)
     implicitHeight: Theme.sizeControl
@@ -55,5 +56,5 @@ T.ComboBox {
         border.color: control.visualFocus ? Theme.borderFocus : control.hovered ? Theme.borderStrong : Theme.borderDefault
     }
 
-    popup: DLComboPopup { combo: control }
+    popup: DLComboPopup { combo: control; minWidth: control.popupMinWidth }
 }

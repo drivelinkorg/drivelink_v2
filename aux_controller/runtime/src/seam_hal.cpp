@@ -1,6 +1,7 @@
 #include "drivelink/aux_runtime/seam_hal.hpp"
 
 #include "drivelink/aux_common/hal_math.hpp"
+#include "pin_drive/pin_drive.hpp"
 
 namespace drivelink::aux_runtime {
 namespace {
@@ -10,6 +11,12 @@ namespace wire = drivelink::protocol::aux_link;
 
 /// A failure the seam reported without a code still refuses the open.
 core_os::Err orFailure(core_os::Err err) { return err != core_os::kOk ? err : -1; }
+
+/// Set a channel pin's resolved level, if its MCU has levels.
+core_os::Err setDrive(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc *level)
+{
+    return level != nullptr ? pin_drive::set(pin, *level) : core_os::kOk;
+}
 
 } // namespace
 
@@ -40,6 +47,12 @@ bool SeamHal::motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     }
     if (err == core_os::kOk) {
         err = slot.output->write(0.0f);
+    }
+    if (err == core_os::kOk) {
+        err = setDrive(cfg.pwm_pin, resolved.drives[0]);
+    }
+    if (err == core_os::kOk) {
+        err = setDrive(cfg.dir_pin, resolved.drives[1]);
     }
     if (err == core_os::kOk) {
         err = slot.output->releaseForce();
@@ -153,8 +166,10 @@ bool SeamHal::servoOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
         mod_servo::hw::openServoPwm(resolved.pins[0].unit, resolved.pins[0].sub_unit, cfg.pwm_pin, cfg.pwm_freq_hz, err);
     slot.pin = cfg.pwm_pin;
     slot.freq_hz = cfg.pwm_freq_hz;
-    if (!slot.output) {
-        refused(BoardIo::Channel::Servo, channel, resolved.config, orFailure(err), {cfg.pwm_pin});
+    err = slot.output ? setDrive(cfg.pwm_pin, resolved.drives[0]) : orFailure(err);
+    if (err != core_os::kOk) {
+        slot.output.reset();
+        refused(BoardIo::Channel::Servo, channel, resolved.config, err, {cfg.pwm_pin});
         return false;
     }
     return true;
@@ -186,6 +201,11 @@ void SeamHal::servoClose(uint8_t channel)
 }
 
 void SeamHal::setDriverEnable(bool on) { countError(m_io.setDriverEnable(on)); }
+
+void SeamHal::setPinDrive(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level)
+{
+    countError(pin_drive::set(pin, level));
+}
 
 uint8_t SeamHal::readStraps() { return m_io.readStraps(); }
 

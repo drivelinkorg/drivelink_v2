@@ -256,8 +256,9 @@ struct Session::Impl
     std::atomic<bool> closed{false};
     uint16_t max_payload=p::kMaxPayload;
     std::string failure="session closed";
-    size_t admitted=0, service_count=0, pending_streams=0;
+    size_t admitted=0, pending_streams=0;
     std::shared_ptr<std::atomic<size_t>> callback_count=std::make_shared<std::atomic<size_t>>(0);
+    std::shared_ptr<std::atomic<size_t>> service_count=std::make_shared<std::atomic<size_t>>(0);
     std::mutex delivery_mutex;
     std::deque<std::shared_ptr<detail::DeliverySlot>> deliveries;
     std::vector<std::weak_ptr<detail::Cancellation>> service_states;
@@ -1333,17 +1334,19 @@ void Session::enqueueService(const std::shared_ptr<detail::Cancellation> &state,
     auto &d=*m_impl;
     state->reservation=callbackSlot();
     {std::lock_guard lock(d.mutex);
-     if(d.service_count>=d.options.request_capacity) {throw Error(ErrorKind::Usage,"service capacity exhausted");}
-     ++d.service_count;
+     if(*d.service_count>=d.options.request_capacity) {throw Error(ErrorKind::Usage,"service capacity exhausted");}
+     ++*d.service_count;
      std::erase_if(d.service_states,[](const auto &weak){auto s=weak.lock();if(!s) {return true;}std::lock_guard guard(s->mutex);return s->done;});d.service_states.push_back(state);}
     if(d.closed) {
         std::function<void(Error)> terminate;
         {std::lock_guard lock(state->mutex);state->cancelled=true;terminate=state->terminate;}
         if(terminate) {terminate(Error(ErrorKind::Connection,"session closed"));}
     }
-    d.services.post([&d,state,task=std::move(task)]() mutable {
+    // A task can hold the last reference to the Session. The tasks queued behind
+    // it, cancelled by close(), then run after the Session is gone.
+    d.services.post([count=d.service_count,state,task=std::move(task)]() mutable {
         {const OperationScope scope(state);task();}
-        std::lock_guard lock(d.mutex);--d.service_count;
+        --*count;
     });
 }
 std::shared_ptr<void> Session::callbackSlot(bool disarm) {

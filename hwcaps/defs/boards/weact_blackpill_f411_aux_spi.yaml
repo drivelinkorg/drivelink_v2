@@ -19,6 +19,7 @@ mcu: stm32f411ceux
 
 link:
   transport: spi_slave
+  pins: {nss: PB12, sclk: PB13, mosi: PB15, miso: PB14}
 
 reserved_units:
   - {peripheral: timer, unit: 5, label: system_timer}

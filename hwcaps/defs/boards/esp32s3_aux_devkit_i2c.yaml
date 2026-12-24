@@ -13,6 +13,7 @@ mcu: esp32s3
 
 link:
   transport: i2c_slave
+  pins: {sda: GPIO4, scl: GPIO5}
 
 pins:
   GPIO0: {flags: [strap, unsafe_at_reset], label: BOOT}

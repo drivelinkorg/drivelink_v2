@@ -293,6 +293,16 @@ Window {
                 DLParamRow { width: 900; name: "rate_hz"; unit: "Hz"; valueText: "1000"; locked: true }
                 DLParamRow { width: 900; name: "mode"; editor: "enum"; enums: [{ value: 0, name: "open_loop" }, { value: 1, name: "velocity" }]; valueBits: 1 }
                 DLParamRow { width: 900; name: "realtime"; editor: "bool"; valueBits: 1; rebootRequired: true }
+                DLParamRow {
+                    width: 900; name: "sclk"; editor: "gpio"; valueText: "5"; pinName: "PA5"; rebootRequired: true
+                    drive: ({ key: "d", name: "sclk.drive", valueText: "auto", valueBits: 0, enums: [{ value: 0, name: "auto" }] })
+                    infoNote: "auto: medium (60 MHz) at the running 10 MHz clock"
+                }
+                DLParamRow {
+                    width: 900; name: "mosi"; editor: "gpio"; valueText: "7"; pinName: "PA7"; rebootRequired: true
+                    drive: ({ key: "d", name: "mosi.drive", valueText: "low", valueBits: 1, unsaved: true, enums: [{ value: 1, name: "low" }] })
+                    warningNote: "low is rated 12 MHz, below the running 20 MHz clock"
+                }
             }
             Column {
                 spacing: Theme.space8

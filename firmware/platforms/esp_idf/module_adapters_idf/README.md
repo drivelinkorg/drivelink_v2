@@ -14,6 +14,7 @@ DriveLink's core.
 | `motor_hw_idf.cpp` | The motor outputs and quadrature counters |
 | `servo_hw_idf.cpp` | The servo outputs |
 | `reset_line_idf.cpp` | The optional open-drain auxiliary reset line |
+| `pin_drive_idf.cpp` | [`pin_drive::set()`](../../../components/pin_drive/README.md), over `gpio_set_drive_capability()` |
 
 - The modules own their lifecycle and safety rules.
 - Each motor, encoder and servo open passes the unit the layout names (and a

@@ -1,5 +1,6 @@
 """Tests for fingerprinting, firmware version matching, and cross-worktree shared passes."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import unittest
 from unittest import mock
 
 from ._helpers import Output, TOOLS_DIR
-from validation import checks, cli, config, plans, runner, state
+from validation import checks, cli, config, plans, runner, slots, state
 
 
 class FingerprintTest(unittest.TestCase):
@@ -398,6 +399,21 @@ class SharedPassesTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(rep['checks'][0]['status'], 'passed')
             self.assertIn('warning: could not record shared pass', out)
+
+    def test_an_empty_lock_file_held_elsewhere_is_waited_for(self):
+        # A process that locks the file just after creating it leaves it empty.
+        # Another one must wait for it: on Windows, writing to it is refused.
+        lock_path = self.wt1 / 'held.lock'
+        holder = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
+        try:
+            self.assertTrue(slots._try_lock(holder))
+            with self.assertRaises(TimeoutError), state._lock_file(lock_path, timeout=0.1):
+                self.fail('the lock was taken twice')
+            slots._unlock(holder)
+            with state._lock_file(lock_path, timeout=0.1):
+                self.assertFalse(slots._try_lock(holder))
+        finally:
+            os.close(holder)
 
     def test_passes_lock_protects_concurrent_multiprocess_writes(self):
         passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()

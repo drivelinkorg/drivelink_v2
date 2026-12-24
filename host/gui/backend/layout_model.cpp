@@ -468,7 +468,7 @@ QHash<int,QByteArray> ParamTable::roleNames() const {
             {Unsaved,"unsaved"},{Locked,"locked"},{ReadOnly,"readOnly"},{RebootRequired,"rebootRequired"},
             {RangeText,"rangeText"},{Enums,"enums"},{ValueBits,"valueBits"},{EditState,"editState"},
             {EditNote,"editNote"},{EditText,"editText"},{Minimum,"minimum"},{Maximum,"maximum"},
-            {ValueType,"valueType"},{SafeNote,"safeNote"},{GroupStart,"groupStart"},{PinName,"pinName"}};
+            {ValueType,"valueType"},{SafeNote,"safeNote"},{GroupStart,"groupStart"},{PinName,"pinName"},{Drive,"drive"}};
 }
 QVariant ParamTable::data(const QModelIndex &i,int role) const {
     if(!i.isValid() || i.row()<0 || size_t(i.row())>=m_rows.size()) {return {};}
@@ -484,6 +484,7 @@ QVariant ParamTable::data(const QModelIndex &i,int role) const {
     case Minimum:return r.minimum;case Maximum:return r.maximum;case ValueType:return r.valueType;
     case SafeNote:return r.safeNote;
     case PinName:return r.pinName;
+    case Drive:return r.drive;
     // The first row of a named group: the card prints the heading there.
     case GroupStart:return !r.group.isEmpty() && (i.row()==0 || m_rows[i.row()-1].group!=r.group);
     default:return {};
@@ -512,16 +513,16 @@ void ParamTable::groupRows(std::vector<Row> &rows) {
     std::stable_sort(rows.begin(),rows.end(),[&](const Row &a,const Row &b) {return rank(a.group)<rank(b.group);});
 }
 void ParamTable::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot,std::optional<InstanceKey> node,bool armed,
-                       const QHash<QString,ParamEdit> &edits,const QSet<QString> &changed,int filter,const QString &text) {
+                       const QHash<QString,ParamEdit> &edits,const QSet<QString> &changed,int filter,const QString &text,
+                       const DriveRows &drives) {
     std::vector<Row> next;m_total=m_changed=m_pending=m_unsaved=0;
     if(snapshot && node) {
         const auto &s=*snapshot;
         const auto *c=configuredEntry(s,*node);const auto *p=pendingEntry(s,*node);
         const auto *t=typeOf(s,node->first);
         if(t && (c || p)) {
-            for(const auto &[id,item]:t->items) {
+            const auto rowOf=[&](uint16_t id,const ModelItem &item) {
                 const auto &d=item.descriptor;
-                if(d.kind!=ItemKind::Param || isWiring(d) || d.isSource()) {continue;}
                 Row r=describe(item,itemKey(node->first,node->second,id));
                 r.readOnly=r.readOnly || !p; // a removed instance is not edited
                 r.locked=armed && flag(d,defs::ItemFlag::LockedWhileArmed);
@@ -535,10 +536,30 @@ void ParamTable::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot,std
                     r.bits=staged.value_or(d.default_bits);r.value=formatValue(item,r.bits);r.pending=true;
                     r.pendingValue=r.value;
                 }
-                count(r,d,s.info,edits,changed);
-                if(filter==1 && !(r.pending || r.unsaved)) {continue;}
-                if(filter==2 && !r.pending) {continue;}
-                if(!text.isEmpty() && !r.name.contains(text,Qt::CaseInsensitive)) {continue;}
+                annotate(r,d,s.info,edits,changed);
+                return r;
+            };
+            std::set<uint16_t> beside;
+            for(const auto &[pin,drive]:drives.beside) {beside.insert(drive);}
+            for(const auto &[id,item]:t->items) {
+                const auto &d=item.descriptor;
+                if(d.kind!=ItemKind::Param || isWiring(d) || d.isSource() || beside.contains(id) || drives.hidden.contains(id)) {continue;}
+                Row r=rowOf(id,item);
+                bool pending=r.pending,unsaved=r.unsaved;auto names=r.name;
+                const auto drive=drives.beside.find(id);
+                if(const auto it=drive==drives.beside.end()?t->items.end():t->items.find(drive->second);it!=t->items.end()) {
+                    const auto v=rowOf(it->first,it->second);
+                    r.drive={{"key",v.key},{"name",v.name},{"valueText",v.value},{"pendingText",v.pendingValue},{"isPending",v.pending},
+                             {"valueBits",QVariant::fromValue(v.bits)},{"enums",v.enums},{"locked",v.locked},{"readOnly",v.readOnly},
+                             {"unsaved",v.unsaved},{"editState",v.editState},{"editNote",v.editNote}};
+                    pending=pending || v.pending;unsaved=unsaved || v.unsaved;names+=' '+v.name;
+                }
+                // One row each, not a group per role.
+                if(drives.roles.contains(id)) {r.group.clear();}
+                count(pending,unsaved);
+                if(filter==1 && !(pending || unsaved)) {continue;}
+                if(filter==2 && !pending) {continue;}
+                if(!text.isEmpty() && !names.contains(text,Qt::CaseInsensitive)) {continue;}
                 next.push_back(std::move(r));
             }
             groupRows(next);
@@ -546,17 +567,19 @@ void ParamTable::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot,std
     }
     publish(std::move(next));
 }
-void ParamTable::count(Row &r,const ItemDescriptor &d,const DeviceInfo &info,const QHash<QString,ParamEdit> &edits,
-                       const QSet<QString> &changed) {
+void ParamTable::annotate(Row &r,const ItemDescriptor &d,const DeviceInfo &info,const QHash<QString,ParamEdit> &edits,
+                          const QSet<QString> &changed) {
     if(isGpio(d)) {r.pinName=boardPinName(info,r.bits);}
     r.unsaved=changed.contains(r.key);
     if(const auto it=edits.find(r.key);it!=edits.end()) {
         r.editState=it->state;r.editNote=it->note;r.editText=it->text;
     }
+}
+void ParamTable::count(bool pending,bool unsaved) {
     ++m_total;
-    if(r.pending) {++m_pending;}
-    if(r.unsaved) {++m_unsaved;}
-    if(r.pending || r.unsaved) {++m_changed;}
+    if(pending) {++m_pending;}
+    if(unsaved) {++m_unsaved;}
+    if(pending || unsaved) {++m_changed;}
 }
 void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapshot,bool armed,const QHash<QString,ParamEdit> &edits,
                              const QSet<QString> &changed,bool safeMode,bool pendingReboot) {
@@ -583,7 +606,8 @@ void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapsh
                     if(safeMode && !pendingReboot) {r.value=savedText;}
                     else {r.pending=true;r.pendingValue=savedText;}
                 }
-                count(r,d,s.info,edits,changed);
+                annotate(r,d,s.info,edits,changed);
+                count(r.pending,r.unsaved);
                 next.push_back(std::move(r));
             }
             groupRows(next);

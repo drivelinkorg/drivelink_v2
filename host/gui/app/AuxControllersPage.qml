@@ -205,6 +205,20 @@ Item {
                                 backend: page.backend; blocked: page.node.blocked || ""
                             }
                         }
+                        Text {
+                            objectName: "auxDriveNotice"
+                            width: parent.width; wrapMode: Text.Wrap
+                            visible: text.length > 0
+                            text: page.hardware.driveNotice || ""
+                            font: Theme.fontCaption; color: Theme.textSecondary
+                        }
+                        Text {
+                            objectName: "auxDriveNote"
+                            width: parent.width; wrapMode: Text.Wrap
+                            visible: text.length > 0
+                            text: page.node.driveNote || ""
+                            font: Theme.fontCaption; color: Theme.stateArmed
+                        }
                         Column {
                             width: parent.width
                             spacing: Theme.space8
@@ -225,7 +239,7 @@ Item {
                         Text {
                             width: parent.width; wrapMode: Text.Wrap
                             text: page.boards.length > 0
-                                ? qsTr("Offers the pins and units of the channels on this aux. The choice stays in this window; it isn't sent to the device.")
+                                ? qsTr("Offers the pins and units of the channels on this aux, and tells what its drive levels mean. The choice stays in this window; it isn't sent to the device.")
                                 : qsTr("Wire the bus first: it decides which boards fit.")
                             font: Theme.fontCaption; color: Theme.textSecondary
                         }

@@ -61,6 +61,8 @@ merged.
 
 **Gate:** 20 runs of the Windows test stage with no failure, linked from the PR.
 
+**Plan:** [phase-g2.md](phase-g2.md).
+
 ---
 
 ## G3 — Draft and ready CI, shorter runs, red `main`
@@ -115,3 +117,6 @@ an H723 build pass, and a PR is opened and updated.
 - [Agent feedback](../agent_feedback/roadmap.md) AF1 adds a small REST module for
   GitHub. If it has merged, use it for `tools/phases.py`; otherwise AF1 uses this
   phase's.
+- The trial also checks whether a cloud session can create an issue, and a draft
+  security advisory with harmless test text, both closed afterwards
+  (agent_feedback/D-29). Ask the user before creating either.

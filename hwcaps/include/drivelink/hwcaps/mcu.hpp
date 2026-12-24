@@ -20,6 +20,7 @@ struct Mcu {
     uint32_t hash = 0;
     std::span<const PinDesc> pins{}; ///< sorted strictly ascending by `code`
     std::span<const PeripheralPool> pools{};
+    DriveTable drive{}; ///< read it through drive.hpp
 };
 
 /// Binary search `mcu.pins` for `code`; returns nullptr if absent.

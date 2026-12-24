@@ -18,6 +18,9 @@
 /// - `motorWrite` writes DIR only together with a nonzero magnitude (the
 ///   `motor_hal` contract); a zero magnitude only pulls PWM low. Common code
 ///   keeps the reversal rule, so DIR never changes under a nonzero output.
+/// - A `motorOpen` or `servoOpen` writes `resolved.drives` once the pins are
+///   set up and before the output can leave off, also for a default level: an
+///   earlier channel may have left another one on the pin.
 
 #include <cstdint>
 
@@ -54,6 +57,10 @@ public:
 
     /// The motor drivers' enable output (a board without one ignores it).
     virtual void setDriverEnable(bool on) = 0;
+
+    /// Set the output drive of one of the link's own pins, and nothing else
+    /// about it (pin_drive/D-7). A short register write.
+    virtual void setPinDrive(uint8_t pin, const hwcaps::DriveLevelDesc &level) = 0;
 
     /// The address straps' levels, bit i for strap i (read once at boot).
     virtual uint8_t readStraps() = 0;

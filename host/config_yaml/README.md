@@ -55,8 +55,9 @@ Include `drivelink/config_yaml.hpp`.
   `share/drivelink-cli/planning.json` under its prefix. An explicit file path
   takes precedence.
 - **Errors** identify the selected file and the invalid field when available.
-- **Versions.** Catalogue v2 includes required and optional pin rules and
-  conditional SPI chip-select slots. The loader can still read v1 for metadata.
+- **Versions.** Catalogue v2 includes required and optional pin rules,
+  conditional SPI chip-select slots, the drive setting of each output pin and
+  aux link role, and the clock signal of an SPI bus. The loader can still read v1 for metadata.
   To use a v1 override with the allocation SDK, regenerate it with the current
   definitions and generator.
 - **Trust.** Use catalogue files generated from trusted definitions.

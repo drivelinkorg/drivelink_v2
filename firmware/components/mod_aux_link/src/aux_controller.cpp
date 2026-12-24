@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include "core/instance.hpp"
+#include "core/pin_drive.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
@@ -57,6 +58,7 @@ public:
         }
         m_channel = static_cast<size_t>(index);
         m_engine = &node->engine();
+        passDrives();
         queueSettings();
         m_engine->setClosedLoopCommand(m_channel, {m_mode, 0.0F, 0});
         return true;
@@ -134,6 +136,7 @@ private:
             ctx.bindParam(d::kPwmPin, &m_config.motor.pwm_pin) &&
             ctx.bindParam(d::kDirPin, &m_config.motor.dir_pin) &&
             ctx.bindParam(d::kMotorUnit, &m_config.motor.unit) &&
+            m_drives.bind(ctx, &drivesChanged) &&
             ctx.bindParam(d::kPwmFreqHz, &m_config.motor.pwm_freq_hz) &&
             ctx.bindParam(d::kPinA, &m_config.encoder.pin_a) &&
             ctx.bindParam(d::kPinB, &m_config.encoder.pin_b) &&
@@ -183,6 +186,19 @@ private:
         controller.m_setpoint = 0;
     }
 
+    static void drivesChanged(void *self, uint16_t)
+    {
+        static_cast<AuxController *>(static_cast<core::Instance *>(self))->passDrives();
+    }
+
+    void passDrives()
+    {
+        const auto pins = m_drives.pins();
+        for (size_t i = 0; i < pins.size(); ++i) {
+            m_engine->setPinDrive(m_channel, i, pins[i].setting);
+        }
+    }
+
     void queueSettings()
     {
         if ((m_queued_rate != m_config.control_hz || m_queued_telemetry != m_config.telemetry) &&
@@ -220,6 +236,7 @@ private:
     uint16_t m_instance = 0;
     uint32_t m_ref = 0;
     link::ChannelConfig m_config;
+    core::PinDrives<2> m_drives; ///< of the PWM and DIR pins
     uint16_t m_queued_rate = 0;
     link::Telemetry m_queued_telemetry = link::Telemetry::Basic;
     link::ClosedLoopParams m_params;

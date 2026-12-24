@@ -100,6 +100,9 @@ Shared by both targets:
   [local backend setup](include/core/local_hardware.hpp) after binding their
   own descriptor fields. It reports unset hardware and backend failures with
   the stages of each module's `InitFailed` contract.
+- A module with output pins binds and applies their `drive` settings through
+  [`PinDrives`](include/core/pin_drive.hpp): at open, after a reopen and in the
+  change hook.
 
 ## Pins and units
 
@@ -107,6 +110,10 @@ Every entry's pins and units (its type's `pin_needs`, multi_controller/D-96)
 go through the hwcaps `LayoutChecker` against the board's
 [pin tables](../../../docs/boards/README.md). Core allocates the checker
 once; boot and the config task share it (multi_controller/D-88).
+
+An output pin's `drive` setting is checked after the claims: a level that the MCU
+or the pin lacks is `DriveUnavailable` (pin_drive/D-16). A live SET is checked against
+the running pin and against the pin a pending layout gives the instance.
 
 - Units are explicit (`UnitRequired`, multi_controller/D-87).
 - Outputs on `unsafe_at_reset` and `input_only` pins are refused

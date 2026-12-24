@@ -152,6 +152,12 @@ none, every field but `chunk` is 0.
 A reset turns the aux's outputs off, and the device is disarmed throughout. The
 other auxes on the bus keep running (aux_controller/D-37).
 
+**Drive levels.** Once the bootloader answers HELLO, the main sends it the link pins'
+levels ([PIN_DRIVE](aux-link.md#pin_drive)), then UPDATE_STATUS. A bootloader that
+doesn't take them is updated at its default levels. When the aux goes silent after
+PIN_DRIVE five times in a row, the update ends Unreachable, or LinkLost once
+UPDATE_BEGIN went out.
+
 ## Recovery
 
 RECOVER writes the aux's own bootloader back through the STM32 ROM bootloader,
@@ -196,6 +202,8 @@ them, and RECOVER refuses every other name (aux_controller/D-49).
 - **USB:** the F411's ROM bootloader prefers a connected USB host over the link.
   Unplug the aux's USB data cable first, from a charger too: activity on D+ and
   D− alone may keep the ROM off the link.
+- **Drive levels** of the aux don't apply to the ROM bootloader; the main's own pins
+  keep theirs.
 
 ## Rate
 

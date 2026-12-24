@@ -11,7 +11,7 @@ qt_add_library(drivelink_gui_backend STATIC
   backend/layout_model.cpp backend/layout_model.hpp backend/live_model.cpp backend/live_model.hpp
   backend/connection_aux_page.cpp backend/connection_aux_update.cpp backend/aux_update_model.cpp backend/aux_update_model.hpp
   backend/aux_status_model.cpp backend/aux_status_model.hpp
-  backend/connection_hardware.cpp backend/layout_hardware.cpp backend/layout_hardware.hpp
+  backend/connection_hardware.cpp backend/layout_hardware.cpp backend/layout_hardware.hpp backend/drive_model.cpp backend/drive_model.hpp
   backend/command_model.cpp backend/command_model.hpp backend/command_view.cpp backend/command_view.hpp
   backend/connection_monitor.cpp backend/monitor_model.cpp backend/monitor_model.hpp backend/monitor_view.cpp backend/monitor_view.hpp
   backend/connection_tune.cpp backend/identify_model.cpp backend/identify_model.hpp backend/identify_view.cpp backend/identify_view.hpp backend/tune_model.cpp backend/tune_model.hpp backend/tune_session.cpp backend/tune_session.hpp backend/tune_view.cpp backend/tune_view.hpp

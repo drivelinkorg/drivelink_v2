@@ -170,7 +170,14 @@ TEST_CASE("F411 boards: transport pins match the slave driver pins")
         CHECK(af->alt_func == spi.spi.af);
     }
 
+    CHECK(hw::linkPin(*spi.board.hardware, hw::PinFunction::SpiNss) == spi.spi.nss);
+    CHECK(hw::linkPin(*spi.board.hardware, hw::PinFunction::SpiSclk) == spi.spi.sck);
+    CHECK(hw::linkPin(*spi.board.hardware, hw::PinFunction::SpiMosi) == spi.spi.mosi);
+    CHECK(hw::linkPin(*spi.board.hardware, hw::PinFunction::SpiMiso) == spi.spi.miso);
+
     const F411Board i2c = aux_f411::blackpill::blackpillI2c();
+    CHECK(hw::linkPin(*i2c.board.hardware, hw::PinFunction::I2cSda) == i2c.i2c.sda);
+    CHECK(hw::linkPin(*i2c.board.hardware, hw::PinFunction::I2cScl) == i2c.i2c.scl);
     CHECK(i2c.board.transport == link::Transport::I2c);
     const std::array<uint8_t, 2> i2c_pins{i2c.i2c.scl, i2c.i2c.sda};
     CHECK(transportPinsAre(i2c, i2c_pins));

@@ -5,7 +5,6 @@
 // on the include path; the IDF build uses its own copy of this header.
 
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -13,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "core_os/detail/timed_wait.hpp"
 #include "core_os/types.hpp"
 
 namespace core_os::detail {
@@ -23,14 +23,14 @@ struct MutexState {
 
 struct EventState {
     std::mutex mutex;
-    std::condition_variable cv;
+    TimedWait wake;
     bool set = false;
 };
 
 struct PeriodicTaskState {
     std::thread thread;
-    std::mutex mutex; ///< guards stop and period_changed, for the condition variable
-    std::condition_variable cv;
+    std::mutex mutex; ///< guards stop and period_changed, for the wait
+    TimedWait wake;
     bool stop = false;
     bool period_changed = false;
     std::atomic<bool> running{false};
@@ -56,14 +56,14 @@ struct KvStoreState {
 struct OneShotState {
     std::thread thread;
     std::mutex mutex;
-    std::condition_variable cv;
+    TimedWait wake;
     bool cancel = false;
 };
 
 struct PeriodicTimerState {
     std::thread thread;
     std::mutex mutex;
-    std::condition_variable cv;
+    TimedWait wake;
     bool stop = false;
 };
 

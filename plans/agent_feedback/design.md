@@ -70,7 +70,7 @@ Measured on 2026-12-24 over the last 200 PRs (6 to 24 December).
 python tools/feedback.py list --path firmware/components/core   # open feedback there
 python tools/feedback.py search "SAVE fails on the H723"
 python tools/feedback.py add --file report.yaml [--new]
-python tools/feedback.py seen 397 --evidence "..."
+python tools/feedback.py seen 397 --evidence "..."             # or GHSA-..., a draft advisory
 python tools/feedback.py show 397
 python tools/feedback.py flush                                  # send the queue
 python tools/feedback.py report                                 # AF4
@@ -85,8 +85,9 @@ python tools/feedback.py report                                 # AF4
   issue it also sets `feedback:seen-again` (D-16). It asks for no category, so
   the skills say it too: evidence of an exploit never goes through `seen` (D-26).
 - **Issues without the label:** `search`, `add`, `show` and `seen` also accept
-  those whose author has write access (D-25). `list` shows only labelled ones,
-  since the others have no paths to filter by.
+  those whose author has write access (D-25), read from the collaborator
+  permission endpoint (D-27). `list` shows only labelled ones, since the others
+  have no paths to filter by.
 - **Every command** has `--json` and `--dry-run`. An error names the field and
   the fix.
 - **What it cannot do:** close, accept, defer or reject. Those belong to
@@ -101,10 +102,14 @@ python tools/feedback.py report                                 # AF4
 
 ### Duplicates
 
-- Candidates come from hybrid search (D-21). GitHub allows 10 of those requests
-  a minute; over the limit the command uses keyword search.
+- Candidates come from hybrid search (D-21), and every hit counts as a close match.
+  GitHub allows 10 of those requests a minute; over the limit the command uses
+  keyword search and keeps the results with a close title (D-30).
 - New issues may not be searchable yet, so `add` also compares titles with the
-  feedback issues of the last day, read from the issue list.
+  feedback issues of the last day, read from the issue list. That list lags too, by
+  about 3 seconds.
+- The hidden JSON of an issue counts only when its author has write access: the user
+  may label a stranger's issue after reading just its visible text.
 - Two sessions can still file the same problem at the same moment. Triage merges
   those: the newer issue closes as a duplicate and its evidence is kept.
 
@@ -114,12 +119,15 @@ python tools/feedback.py report                                 # AF4
   (`git rev-parse --git-common-dir`), where the validator already keeps state
   shared by worktrees. It survives a deleted worktree and a cleaned `build/`.
 - Each report is one file, written under a temporary name and renamed, so
-  parallel sessions don't damage each other's.
+  parallel sessions don't damage each other's. A file that can't be sent is set
+  aside and blocks no other; one in a newer format waits for a newer checkout.
 - The next `add`, `seen` or `flush` sends the queue under a lock. Before a retry
   it looks for the ID where the first try would have put it, so a request that
   succeeded without an answer isn't sent twice: a report in the recent feedback
-  issues, a sighting in the comments of its issue, a security report in the list
-  of draft advisories.
+  issues, a sighting in the comments of its issue or the text of its advisory, a
+  security report in the list of draft advisories.
+- After a lost answer the ID is looked for only 30 seconds later, because GitHub's
+  lists show a write late.
 - A queued report that has close matches by the time it is sent is filed anyway,
   with those matches listed in it for triage. The agent that could choose is gone.
 - **In a cloud session** the queue is lost with the machine, so the command
@@ -129,7 +137,10 @@ python tools/feedback.py report                                 # AF4
 ### Security reports (D-5, D-19, D-26)
 
 - `add` with category `security` creates a draft advisory and nothing public. It
-  compares the report with the existing drafts, not with issues.
+  compares the report with the existing drafts, not with issues. On a match the
+  agent runs `seen GHSA-...`, which appends its evidence to the draft (D-28), or
+  `add --new`. The command reads the draft back. An addition that another PC
+  overwrites only after that is lost: REST has no conditional update.
 - When the account can't create one, the command says so and saves the report in
   the queue on a PC. The agent describes it to the user in its closing message.
 - The PR line lists only public issues, so a session that filed only an advisory
@@ -274,8 +285,11 @@ Read or tried on 2026-12-24.
 | Issues close as `completed`, `not_planned` or `duplicate` | The same page |
 | A draft advisory can be created over REST by a repository admin or security manager | [REST advisories](https://docs.github.com/en/rest/security-advisories/repository-advisories) |
 | The user's issues have the association `MEMBER`; the Actions bot has `CONTRIBUTOR` | Read from #397 and #315 |
+| `MEMBER` means a member of the organisation, whose base permission here is `read`, so it doesn't prove write access | [GraphQL issues](https://docs.github.com/en/graphql/reference/issues) and the organisation's settings over REST |
+| The issue list shows a new or closed issue about 3 seconds late, with or without a label filter | Timed on #402 |
+| `duplicate_issue_id` takes the `id` of an issue, not its number | #403, closed as a duplicate of #402 |
+| A cloud session comments as the user, through the Claude app | Read from #331 and #292 |
 | Secret scanning, push protection and private vulnerability reporting are off | The repository's settings over REST |
 
-**Not checked yet:** which account a cloud session posts as and whether it can
-create issues and advisories, and whether an organisation member without write
-access also reads as `MEMBER`.
+**Not checked yet:** whether a cloud session can create issues and advisories. The
+CI gate's G4 tries it (D-29).

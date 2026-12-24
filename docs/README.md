@@ -161,6 +161,8 @@ over all of them.
   the module types registered by the ESP32-S3 and STM32H723.
 - [firmware/components/pid/README.md](../firmware/components/pid/README.md):
   PID math.
+- [firmware/components/pin_drive/README.md](../firmware/components/pin_drive/README.md):
+  the call that sets an output pin's drive, and its backends.
 - [firmware/components/rtos_util/README.md](../firmware/components/rtos_util/README.md):
   tasks and synchronization.
 - [firmware/components/velocity_estimator/README.md](../firmware/components/velocity_estimator/README.md):
@@ -291,6 +293,8 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/feedback/README.md](../tools/feedback/README.md): reporting problems
+  outside the task, and the GitHub REST module.
 - [tools/gen/README.md](../tools/gen/README.md): the protocol generator.
 - [tools/genlib/README.md](../tools/genlib/README.md): shared generator
   code.

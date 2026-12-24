@@ -81,6 +81,10 @@ A/B or GPIO motor DIR (the S3 routes them through its pin matrix).
 Each open takes the explicit unit verified by CONFIGURE. A servo also takes the
 verified LEDC timer (multi_controller/D-68).
 
+**Drive levels** ([PIN_DRIVE](../../../docs/protocol/aux-link.md#pin_drive)) cover the
+link's MISO, SDA and SCL and each channel's outputs; the driver enable keeps its
+default.
+
 ## Rules
 
 - **One context.** The link task (the runtime's `LinkRunner`, core 1, priority 20)

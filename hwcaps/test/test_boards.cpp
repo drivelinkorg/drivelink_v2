@@ -223,6 +223,11 @@ TEST_CASE("hwcaps boards: the F411 aux boards keep both buses, straps and enable
             CHECK((pinFlags(b, pin) & pin_flag::kLinkOnly) != 0U);
             CHECK_FALSE(isModulePinAllowed(b, pin));
         }
+        CHECK(b.link_pins.size() == c.link->size());
+        for (const LinkPin &entry : b.link_pins) {
+            CHECK(c.link->contains(entry.pin));
+            CHECK(linkPin(b, entry.fn) == entry.pin);
+        }
         for (uint8_t pin : *c.other) {
             CHECK(pinFlags(b, pin) == pin_flag::kReserved);
         }

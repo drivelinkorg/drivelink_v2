@@ -644,7 +644,7 @@ private slots:
         // Armed: paused actions on a real-time loop are refused locally;
         // loop actions and non-real-time paused actions stay available.
         QVERIFY2(waitFor([&]{return c.armEnabled();}),qPrintable(c.armBlockedReason()+" / "+c.lastError()["message"].toString()));
-        c.arm();QVERIFY2(waitFor([&]{return c.armState()==1;}),qPrintable(c.armBlockedReason()+" / "+c.lastError()["message"].toString()));
+        QVERIFY2(armAndWait(c),qPrintable(c.armBlockedReason()+" / "+c.lastError()["message"].toString()));
         c.selectNode("112:0");QVERIFY(waitFor([&]{return !action("reset").isEmpty();}));
         QVERIFY(action("reset")["blocked"].toString().contains("real-time"));QVERIFY(action("drive")["blocked"].toString().isEmpty());
         c.runAction(action("reset")["key"].toString(),{},"");QCOMPARE(outcome("reset")["state"].toString(),QString("refused"));
@@ -989,7 +989,7 @@ private slots:
         QVERIFY(waitFor([&]{return pin()!=255u;}));
         QCOMPARE(sets(),before_staged+1);
         QVERIFY(!c.snapshot()->configured.contains({0x26,0}));
-        QVERIFY(c.pendingReboot());
+        QVERIFY(waitFor([&]{return c.pendingReboot();}));
 
         // A reboot between review and staging drops the proposal unsent.
         c.setParamValue("38:0:1",255);
@@ -1082,7 +1082,7 @@ private slots:
         for(const auto &line:c.unsavedChanges()) {QVERIFY2(line.contains("sensor.rate_hz"),qPrintable(line));}
         // Armed: the layout and reboot params are locked; locked live params refused.
         QVERIFY(waitFor([&]{return c.armEnabled();}));
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(armAndWait(c));
         QVERIFY(waitFor([&]{return row("5:1:1").data(ParamTable::Locked).toBool();}));
         QVERIFY(c.layoutBlocked().contains("armed"));QVERIFY(c.layout()["addLoopBlocked"].toString().contains("armed"));
         c.addInstance(112,"later",0);QVERIFY(last("addInstance"));QVERIFY(results.last().at(2).toString().contains("armed"));
@@ -1148,7 +1148,7 @@ private slots:
         c.revert();QVERIFY(waitFor([&]{return c.deviceName().isEmpty() && !c.unsaved() && !c.configBusy();}));
         QVERIFY(c.unsavedChanges().isEmpty());
         // While armed, persistence and reboot are refused with a reason.
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(armAndWait(c));
         c.rename("bench-a");QVERIFY(waitFor([&]{return c.deviceName()=="bench-a" && !c.configBusy();})); // live while armed
         QVERIFY(c.actionBlocked()["save"].toString().contains("armed"));QVERIFY(c.actionBlocked()["reboot"].toString().contains("armed"));
         c.reboot();QCOMPARE(c.armState(),1);QVERIFY(c.lastError()["message"].toString().contains("armed"));
@@ -1304,7 +1304,7 @@ private slots:
         connect(&connection,&Connection::changed,&connection,[&]{wrongThread|=QThread::currentThread()!=connection.thread();});
         connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled();}));
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
+        QVERIFY(armAndWait(connection));
         QTest::qWait(1300);QCOMPARE(connection.armState(),1); // automatic keepalives
         const auto stats=fixture.stats();QVERIFY(stats.contains("values 0\n"));QVERIFY(!stats.contains("prefix 0\n"));
         fixture.command("fault");QVERIFY(waitFor([&]{return connection.armState()==2;}));
@@ -1332,7 +1332,7 @@ private slots:
     }
     void laterDisarmSurvivesFirstTimeout() {
         Fixture fixture;LocalConnection c;c.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return c.armEnabled();}));c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));QVERIFY(armAndWait(c));
         fixture.command("drop-disarm 1");c.disarm();QTest::qWait(50);c.disarm();
         QVERIFY(waitFor([&]{return c.armState()==0 && c.armEnabled();},6000));
         QCOMPARE(c.lastError()["kind"].toInt(),int(ErrorKind::Timeout));
@@ -1342,7 +1342,7 @@ private slots:
     void disarmBeforeSessionPublication() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
         LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(!c.linked()); // opening is deferred to the next GUI turn
         c.disarm();QVERIFY(waitFor([&]{return c.armEnabled();}));
@@ -1353,7 +1353,7 @@ private slots:
     void closeAfterUncertainArm() {
         Fixture fixture;LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return c.armEnabled();}));fixture.command("drop-arm-reply 1");
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(armAndWait(c));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();},8000));
         QVERIFY(!fixture.stats().contains("group "));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled();}));
@@ -1362,7 +1362,7 @@ private slots:
     void observerCloseWaitsForExplicitDisarm() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
         fixture.command("slow 100");fixture.command("drop-disarm 1");
         LocalConnection c;c.connectTo(fixture.endpoint);c.disarm();
         QVERIFY(waitFor([&]{return c.linked();}));
@@ -1375,7 +1375,7 @@ private slots:
     }
     void multipleLoopsAndNoValueWrites() {
         Fixture fixture;fixture.multiLoop();LocalConnection c;c.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return c.armEnabled();}));c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));QVERIFY(armAndWait(c));
         QTest::qWait(1200);const auto stats=fixture.stats();QVERIFY(stats.contains("values 0\n"));
         QVERIFY(stats.contains("group 0 0 "));QVERIFY(stats.contains("group 1 2 "));
         QCOMPARE(c.armState(),1);c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
@@ -1399,7 +1399,7 @@ private slots:
     void observeAlreadyArmed() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client c(s);c.info();auto g=c.cmdConfigure(0,0,{});
-         c.command(0,g.epoch,0);c.arm();c.command(0,g.epoch,1);c.info();}
+         c.command(0,g.epoch,0);armDevice(c);c.command(0,g.epoch,1);c.info();}
         LocalConnection connection;
         ConnectionFailureLog log(connection);
         connection.connectTo(fixture.endpoint);
@@ -1444,7 +1444,7 @@ private slots:
     void observeDuringSlowDiscovery() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
         fixture.command("slow 50");LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();},15000));
         QVERIFY(waitFor([&]{return c.armState()==0 && c.reason()=="Command watchdog";}));
@@ -1753,7 +1753,7 @@ private slots:
         QCOMPARE(c.deviceName(),QString("h2b-bench"));c.dismissRebootNotice();
         // Arm with prefix-only keepalives, hold, disarm.
         QVERIFY2(waitFor([&]{return c.armEnabled();},15000),qPrintable(c.armBlockedReason()));
-        c.arm();QVERIFY2(waitFor([&]{return c.armState()==1;}),qPrintable(c.lastError()["message"].toString()+" / "+c.reason()));
+        QVERIFY2(armAndWait(c),qPrintable(c.lastError()["message"].toString()+" / "+c.reason()));
         QVERIFY(c.actionBlocked()["save"].toString().contains("armed"));
         QTest::qWait(1500);QCOMPARE(c.armState(),1);
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0 && c.armEnabled();}));
@@ -1772,7 +1772,7 @@ private slots:
         QVERIFY2(waitFor([&]{return c.ready() && c.rebootNotice()["visible"].toBool();},30000),qPrintable(c.lastError()["message"].toString()));
         QCOMPARE(c.rebootNotice()["cause"].toString(),QString("Save and reboot"));c.dismissRebootNotice();
         QVERIFY2(waitFor([&]{return c.armEnabled();},15000),qPrintable(c.armBlockedReason()));
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1;}));
+        QVERIFY(armAndWait(c));
         const Ref diagnostic{kMockActuator,mock,770};
         QCOMPARE(device([&](Client &client){client.action(diagnostic,{1,1,0,0});}),QString());
         QVERIFY(waitFor([&]{return c.armState()==2 && c.activeFaults()>=1;}));
@@ -2033,7 +2033,8 @@ private slots:
         QCOMPARE(c.layout()["counts"].toMap()["loopLimit"].toInt(),4);QCOMPARE(c.layout()["counts"].toMap()["loops"].toInt(),2);
         QCOMPARE(system(defs::system::kLimitsLoops,true),4u);
         // Staged and set back, never saved: the device keeps its reboot flag, but nothing saved waits.
-        c.setParamText("0:0:16","6");QVERIFY(waitFor([&]{return role("0:0:16",ParamTable::IsPending).toBool() && c.unsaved();}));
+        // The flags come with the next STATUS, up to 100 ms after the edit's reply.
+        c.setParamText("0:0:16","6");QVERIFY(waitFor([&]{return role("0:0:16",ParamTable::IsPending).toBool() && c.pendingReboot() && c.unsaved();}));
         c.setParamText("0:0:16","4");
         QVERIFY(waitFor([&]{return changes().isEmpty() && !role("0:0:16",ParamTable::IsPending).toBool();}));
         QVERIFY(c.pendingReboot());QVERIFY(c.unsaved());QVERIFY(!c.deviceSettings()["savedThenDiscarded"].toBool());
@@ -2047,7 +2048,7 @@ private slots:
         QVERIFY(changes().isEmpty());QVERIFY(!c.pendingReboot());c.dismissRebootNotice();
         // Saved, then discarded: the device keeps its reboot flag with nothing listed.
         // (b) before the discard the saved change is listed and nothing is unsaved.
-        c.setParamText("0:0:17","20");QVERIFY(waitFor([&]{return role("0:0:17",ParamTable::IsPending).toBool();}));
+        c.setParamText("0:0:17","20");QVERIFY(waitFor([&]{return role("0:0:17",ParamTable::IsPending).toBool() && c.pendingReboot() && c.unsaved();}));
         QVERIFY(c.deviceSettings()["unsaved"].toBool()==false);
         c.save();QVERIFY(waitFor([&]{return !c.unsaved() && !c.configBusy();}));
         QVERIFY(c.pendingReboot());QVERIFY(c.deviceSettings()["discardAfterSave"].toBool());
@@ -2071,7 +2072,7 @@ private slots:
         c.dismissRebootNotice();
         // Armed: the reboot rows and watchdog_ms lock with the reason; live rows stay editable.
         QVERIFY(waitFor([&]{return c.armEnabled();},15000));
-        c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && role("0:0:16",ParamTable::Locked).toBool();}));
+        QVERIFY(armAndWait(c,[&]{return role("0:0:16",ParamTable::Locked).toBool();}));
         QVERIFY(role("0:0:4",ParamTable::Locked).toBool());QVERIFY(!role("0:0:3",ParamTable::Locked).toBool());
         QVERIFY(!role("0:0:33",ParamTable::Locked).toBool());
         c.setParamText("0:0:16","7");QVERIFY(role("0:0:16",ParamTable::EditNote).toString().contains("armed"));
@@ -2232,7 +2233,7 @@ private slots:
         // Armed: the reboot rows and watchdog_ms say so; the others stay editable.
         connection.discardPending();
         QVERIFY(waitFor([&]{return connection.armEnabled();}));
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
+        QVERIFY(armAndWait(connection));
         QVERIFY(waitFor([&]{return note("setting_limits.loops")=="Locked while armed";}));
         QCOMPARE(note("setting_watchdog_ms"),QString("Locked while armed"));
         QVERIFY(note("setting_status.rate_hz")!="Locked while armed");QVERIFY(note("setting_diag.poll_ms")!="Locked while armed");
@@ -2435,7 +2436,7 @@ private slots:
         QSignalSpy escapes(&keys,&SafetyKeys::escapeRequested);
         QQmlApplicationEngine engine;auto *window=loadShell(engine,connection,keys);QVERIFY(window);
         connection.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return connection.armEnabled();}));
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
+        QVERIFY(armAndWait(connection));
         QQmlComponent component(&engine);component.setData("import QtQuick\nimport QtQuick.Controls.Basic\nTextField {text: 'before'; width: 300; height: 40}",QUrl());
         std::unique_ptr<QObject> field(component.create());QVERIFY2(field,qPrintable(component.errorString()));
         auto *item=qobject_cast<QQuickItem *>(field.get());item->setParentItem(window->contentItem());item->forceActiveFocus();
@@ -2444,7 +2445,7 @@ private slots:
         QVERIFY(waitFor([&]{return connection.armState()==0 && connection.armEnabled();}));
         // A DISARM click takes no focus, so it never ends (and sends) an open
         // edit; the shell restores the text last committed, like Esc.
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
+        QVERIFY(armAndWait(connection));
         item->forceActiveFocus();field->setProperty("text","typed");keys.editCommitted();field->setProperty("text","more");
         auto *disarmButton=window->findChild<QQuickItem *>("disarmButton");QVERIFY(disarmButton);
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,disarmButton->mapToScene({disarmButton->width()/2,disarmButton->height()/2}).toPoint());
@@ -2466,11 +2467,11 @@ private slots:
         QVERIFY(waitFor([&]{return dialog->property("opened").toBool();}));
         auto *scrim=window->findChild<QQuickItem *>("pageScrim");auto *bar=window->findChild<QQuickItem *>("statusBar");
         QVERIFY(scrim && bar);QCOMPARE(scrim->mapToScene({0,0}).y(),bar->height());
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
+        QVERIFY(armAndWait(connection));
         QTest::keyClick(window,Qt::Key_Escape);QCOMPARE(escapes.count(),3);
         QVERIFY(waitFor([&]{return !dialog->property("visible").toBool() && connection.armState()==0 && connection.armEnabled();}));
         QMetaObject::invokeMethod(dialog,"open");QVERIFY(waitFor([&]{return dialog->property("opened").toBool();}));
-        connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
+        QVERIFY(armAndWait(connection));
         auto *button=window->findChild<QQuickItem *>("disarmButton");QVERIFY(button);
         const auto at=button->mapToScene({button->width()/2,button->height()/2});
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,at.toPoint());

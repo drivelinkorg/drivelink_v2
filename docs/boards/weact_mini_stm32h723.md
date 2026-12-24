@@ -12,7 +12,7 @@ Source: [`hwcaps/defs/boards/weact_mini_stm32h723.yaml`](../../hwcaps/defs/board
 | LED | PE3, active high |
 | External flash | W25Q64 (8 MB) on OCTOSPI1; W25Q64 (8 MB) on SPI1 |
 | Module pins | 62 of 82 |
-| Table hash | `0x3B029E58` |
+| Table hash | `0x3B9DA04D` |
 
 ## Reserved peripheral units
 

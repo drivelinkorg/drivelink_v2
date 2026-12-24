@@ -34,7 +34,11 @@ AuxPlant::AuxPlant() : m_thread([this] { run(); }) {}
 
 AuxPlant::~AuxPlant()
 {
-    m_stop.store(true);
+    {
+        std::lock_guard lock(m_mutex);
+        m_stop = true;
+    }
+    m_wake.notify();
     m_thread.join();
 }
 
@@ -43,8 +47,12 @@ void AuxPlant::run()
     // Indexed by framing, node and channel: fixed storage.
     static std::array<std::array<std::array<Wheel, kChannels>, kNodesPerFraming>, 2> wheels{};
     auto last = std::chrono::steady_clock::now();
-    while (!m_stop.load()) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    const auto stopped = [this] {
+        std::unique_lock lock(m_mutex);
+        return m_wake.waitUntil(lock, std::chrono::steady_clock::now() + std::chrono::milliseconds(1),
+                                [this] { return m_stop; });
+    };
+    while (!stopped()) {
         const auto now = std::chrono::steady_clock::now();
         const double dt = std::chrono::duration<double>(now - last).count();
         last = now;
