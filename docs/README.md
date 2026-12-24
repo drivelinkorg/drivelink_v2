@@ -125,6 +125,8 @@ over all of them.
   the firmware update library.
 - [firmware/components/i2c_sim/README.md](../firmware/components/i2c_sim/README.md):
   simulated I2C sensors (native only).
+- [firmware/components/imu_fusion/README.md](../firmware/components/imu_fusion/README.md):
+  6-axis orientation filter.
 - [firmware/components/link/README.md](../firmware/components/link/README.md):
   the device link.
 - [firmware/components/mod_aux_link/README.md](../firmware/components/mod_aux_link/README.md):

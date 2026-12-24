@@ -440,80 +440,88 @@ items:
   max: 50.0
   default: 0.0
   description: Subtracted from accel.z before its divisor. MPU6050 only.
+- id: 113
+  kind: param
+  name: fusion.gain
+  type: f32
+  min: 0.0
+  max: 5.0
+  default: 0.5
+  description: How fast the accel corrects the tilt of the orientation fused on the controller; 0 is gyro only. MPU6050 only.
+- id: 114
+  kind: param
+  name: fusion.accel_rejection
+  type: f32
+  unit: deg
+  min: 0.0
+  max: 90.0
+  default: 10.0
+  description: The fusion ignores the accel for up to 5 s while it points more than this away from the estimated gravity; 0 never ignores it. MPU6050 only.
 - id: 256
   kind: signal
   name: yaw
   type: f32
   unit: rad
-  description: BNO055 only.
+  description: "BNO055: clockwise. MPU6050: counter-clockwise, relative to the start (available bit 9)."
 - id: 257
   kind: signal
   name: roll
   type: f32
   unit: rad
-  description: BNO055 only.
+  description: "BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi."
 - id: 258
   kind: signal
   name: pitch
   type: f32
   unit: rad
-  description: BNO055 only.
+  description: "BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi/2."
 - id: 259
   kind: signal
   name: quaternion.w
   type: f32
-  description: BNO055 only.
+  description: "Sensor to Earth, Z up."
 - id: 260
   kind: signal
   name: quaternion.x
   type: f32
-  description: BNO055 only.
 - id: 261
   kind: signal
   name: quaternion.y
   type: f32
-  description: BNO055 only.
 - id: 262
   kind: signal
   name: quaternion.z
   type: f32
-  description: BNO055 only.
 - id: 263
   kind: signal
   name: linear_accel.x
   type: f32
   unit: m/s2
-  description: BNO055 only.
 - id: 264
   kind: signal
   name: linear_accel.y
   type: f32
   unit: m/s2
-  description: BNO055 only.
 - id: 265
   kind: signal
   name: linear_accel.z
   type: f32
   unit: m/s2
-  description: BNO055 only.
 - id: 266
   kind: signal
   name: gravity.x
   type: f32
   unit: m/s2
-  description: BNO055 only.
 - id: 267
   kind: signal
   name: gravity.y
   type: f32
   unit: m/s2
-  description: BNO055 only.
 - id: 268
   kind: signal
   name: gravity.z
   type: f32
   unit: m/s2
-  description: BNO055 only.
 - id: 269
   kind: signal
   name: accel.x
@@ -604,7 +612,7 @@ items:
   kind: signal
   name: available
   type: u16
-  description: "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation."
+  description: "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050)."
 - id: 287
   kind: signal
   name: actual_mode

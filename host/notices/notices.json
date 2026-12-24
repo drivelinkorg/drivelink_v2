@@ -95,6 +95,18 @@
       ],
       "note": "The STM32 pin and alternate-function tables of the hwcaps library are generated from its XML files (vendor/stm32_open_pin_data); compiled into libdrivelink and so into drivelink-cli, drivelink-vdev, drivelink-agent and drivelink-gui.",
       "dll_patterns": []
+    },
+    {
+      "name": "x-io Fusion",
+      "version": "v1.3.4",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2021 x-io Technologies",
+      "url": "https://github.com/xioTechnologies/Fusion/tree/1c688c3e924e22b3173c4475b334a9f2cf48f551",
+      "license_files": [
+        "../gui/notices/licenses/MIT.txt"
+      ],
+      "note": "IMU orientation filter (the AHRS part), compiled into drivelink-vdev.",
+      "dll_patterns": []
     }
   ]
 }

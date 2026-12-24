@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkVersion.cmake)
-project(drivelink_host VERSION ${DRIVELINK_VERSION} LANGUAGES CXX)
+# C for the vendored filter behind drivelink-vdev's IMU (firmware/components/imu_fusion).
+project(drivelink_host VERSION ${DRIVELINK_VERSION} LANGUAGES C CXX)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13.1)
   message(FATAL_ERROR "DriveLink host requires GCC 13.1 or newer for C++23")
 endif()

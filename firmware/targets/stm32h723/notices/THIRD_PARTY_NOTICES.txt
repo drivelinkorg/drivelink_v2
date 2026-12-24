@@ -23,6 +23,7 @@ littlefs                                      v2.11.3                           
 STM32_open_pin_data                           STM32CubeMX-DB.6.0.190                BSD-3-Clause
 Newlib / newlib-nano C library (libc, libm)   Arm GNU Toolchain 14.3.rel1           BSD and similar permissive licenses (see the newlib text)
 GCC runtime (libgcc, libstdc++)               14.3.1 (Arm GNU Toolchain 14.3.rel1)  GPL-3.0-or-later WITH GCC-exception-3.1
+x-io Fusion                                   v1.3.4                                MIT
 
 
 Components
@@ -108,6 +109,15 @@ Components
    Compiler runtime of the Arm GNU Toolchain, linked into the firmware. The GCC
    Runtime Library Exception permits distribution with software under other
    licenses.
+
+10. x-io Fusion v1.3.4
+   License: MIT
+   Copyright: Copyright (c) 2021 x-io Technologies
+   Source: https://github.com/xioTechnologies/Fusion/tree/1c688c3e924e22b3173c4475b334a9f2cf48f551
+   License text: [MIT] in the appendix
+
+   IMU orientation filter (the AHRS part), linked into this firmware by the
+   imu_fusion component.
 
 
 Appendix: license texts

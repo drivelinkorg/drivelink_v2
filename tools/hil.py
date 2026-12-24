@@ -103,7 +103,7 @@ AFFECTED_RULES = (
     (('firmware/components/mod_servo/', 'firmware/platforms/esp_idf/servo_hal/',
       'firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp'), 'bare',
      ('test_servo', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_imu_i2c/',), 'bare',
+    (('firmware/components/mod_imu_i2c/', 'firmware/components/imu_fusion/', 'vendor/xio_fusion/'), 'bare',
      ('test_imu', 'test_hardware_smoke', 'test_conformance')),
     (('firmware/components/mod_bus/', 'firmware/components/bus_master/',
       'firmware/platforms/esp_idf/bus_master_idf/'), 'bare',
@@ -143,7 +143,7 @@ AFFECTED_NOTES = (
 )
 # The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers,
 # and the pin cases (test_h723_pins.py) run motor_smoke.
-H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/',
+H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
                  'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
                  'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
