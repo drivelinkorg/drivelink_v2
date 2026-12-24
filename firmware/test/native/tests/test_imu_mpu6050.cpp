@@ -124,7 +124,7 @@ struct SimFixture {
         auto *registers = static_cast<mod_bus::I2cRegisters *>(
             c.findRecord(bus::kTypeId, 0)->object->queryInterface(mod_bus::kI2cRegistersInterface));
         REQUIRE(registers != nullptr);
-        REQUIRE(registers->attachRegisters(0x68, kSampleBytes) == 0);
+        REQUIRE(registers->attachRegisters(0x68, {.transfers = 1, .bytes = kSampleBytes}) == 0);
         client.bind(*registers, 0x68);
         state.mpu6050.config = config;
         model = std::make_unique<Mpu6050>(0, client, state);

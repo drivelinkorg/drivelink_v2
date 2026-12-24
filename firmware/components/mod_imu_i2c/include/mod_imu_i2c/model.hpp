@@ -6,6 +6,7 @@
 #include "core/instance.hpp"
 #include "core_os/types.hpp"
 #include "mod_bus/i2c_register_client.hpp"
+#include "mod_bus/i2c_registers.hpp"
 #include "mod_imu_i2c/bno055/state.hpp"
 #include "mod_imu_i2c/divisors.hpp"
 #include "mod_imu_i2c/mpu6050/config.hpp"
@@ -77,8 +78,9 @@ struct InitFailure {
 class Model {
 public:
     virtual ~Model() = default;
-    /// The bytes one tick reads, for the bus's per-tick budget.
-    virtual size_t sampleBytes() const = 0;
+    /// The most one regular tick transfers at the loop's period, for the bus's
+    /// budget. The module sets it again when the period changes (imu_i2c/D-62).
+    virtual mod_bus::RegisterBudget budget(uint32_t period_us) const = 0;
     /// Whether the sensor can answer at this 7-bit address.
     virtual bool addressValid(uint8_t address) const = 0;
     /// The start sequence's init: brings the sensor up and, on failure, sets

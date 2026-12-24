@@ -36,9 +36,11 @@ public:
             ctx.fail(kBus, -1, m_address);
             return false;
         }
+        m_registers = bus;
         m_bus.bind(*bus, m_address);
         InitFailure failure;
-        const auto started = mod_bus::startRegisterClient(*bus, m_address, m_model->sampleBytes(), kBus,
+        // The first tick sets the budget for the loop's period.
+        const auto started = mod_bus::startRegisterClient(*bus, m_address, m_model->budget(0), kBus,
             [this, &failure](uint32_t &stage) {
                 failure = {};
                 const auto err = m_model->init(failure);
@@ -56,6 +58,10 @@ public:
         return true;
     }
     void tick(const core::TickContext &t) override {
+        if (t.period_us != m_period_us) { // the loop's rate is live
+            m_period_us = t.period_us;
+            m_registers->setRegisterBudget(m_address, m_model->budget(m_period_us));
+        }
         m_publisher.tick(*m_model, m_state, {t.now_us, t.period_us}, m_instance);
     }
     core::Status runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out) override {
@@ -64,7 +70,9 @@ public:
 private:
     State m_state;
     SamplePublisher m_publisher;
+    mod_bus::I2cRegisters *m_registers = nullptr;
     uint32_t m_bus_ref = 0;
+    uint32_t m_period_us = 0;
     uint8_t m_instance = 255;
     uint8_t m_address = 0;
     ModelId m_model_id = ModelId::Bno055;

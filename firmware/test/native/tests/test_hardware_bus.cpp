@@ -686,9 +686,9 @@ TEST_CASE("Register clients share the controller, address claims and settings wi
     REQUIRE(registers != nullptr);
     auto &aux = *fixture.bus;
     REQUIRE(aux.attach(0x08));
-    REQUIRE(registers->attachRegisters(0x29, 54) == core_os::kOk);
+    REQUIRE(registers->attachRegisters(0x29, {.transfers = 1, .bytes = 54}) == core_os::kOk);
     CHECK_FALSE(aux.attach(0x29));
-    CHECK(registers->attachRegisters(0x08, 54) != core_os::kOk);
+    CHECK(registers->attachRegisters(0x08, {.transfers = 1, .bytes = 54}) != core_os::kOk);
     CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x08}, {Add, 0x29}});
     CHECK(i2c.opened_unit == 1);
     CHECK(i2c.added_hz == 100'000U);
@@ -719,7 +719,7 @@ TEST_CASE("A failed I2C startup rollback releases its address when removal succe
         fixture.instance->queryInterface(mod_bus::kI2cRegistersInterface));
     REQUIRE(registers != nullptr);
     REQUIRE(aux.attach(0x08));
-    REQUIRE(registers->attachRegisters(0x28, 54) == core_os::kOk);
+    REQUIRE(registers->attachRegisters(0x28, {.transfers = 1, .bytes = 54}) == core_os::kOk);
 
     i2c.calls.clear();
     i2c.remove_errors = 1;
@@ -750,7 +750,7 @@ TEST_CASE("Register errors leave working aux exchanges running and both clients 
     REQUIRE(registers != nullptr);
     auto &aux = *fixture.bus;
     REQUIRE(aux.attach(0x08));
-    REQUIRE(registers->attachRegisters(0x28, 54) == core_os::kOk);
+    REQUIRE(registers->attachRegisters(0x28, {.transfers = 1, .bytes = 54}) == core_os::kOk);
     const std::array<uint8_t, 1> reg{0x08};
     std::array<uint8_t, 54> sample{};
 
@@ -795,4 +795,61 @@ TEST_CASE("Bus budget credits the nominal sample once and keeps excess transfer 
     CHECK(budget.overloaded(10'000, 6'704)); // clock stretching leaves 380 us in measured runtime
     budget.beginTick();
     CHECK(budget.overloaded(10'000, 6'324)); // credit is local to the tick
+}
+
+TEST_CASE("Bus budget caps a client's credit at its estimate over all its transfers in a tick")
+{
+    mod_bus::BusBudget budget;
+    budget.set(0x28, 1'000);
+    budget.set(0x68, 1'700);
+    budget.beginTick();
+    budget.accountInTick(0x68, 300);
+    budget.accountInTick(0x68, 1'200);
+    budget.accountInTick(0x68, 700); // 2,200 us measured, 1,700 us credited
+    budget.accountInTick(0x28, 900);
+    // 2,700 us is half of the 5,400 us left when 4,600 us of other work remain.
+    CHECK_FALSE(budget.overloaded(10'000, 4'600 + 1'700 + 900));
+    CHECK(budget.overloaded(10'000, 4'600 + 1'700 + 902));
+    budget.beginTick();
+    budget.accountInTick(0x28, 900); // the same client as last tick starts from zero
+    CHECK_FALSE(budget.overloaded(10'000, 4'600 + 900));
+}
+
+TEST_CASE("A register budget of one transfer costs the same as one exchange")
+{
+    for (const uint32_t hz : {100'000U, 400'000U}) {
+        CHECK(mod_bus::i2cTimeUs(hz, {.transfers = 1, .bytes = 54}) == mod_bus::i2cTimeUs(hz, 1, 54));
+        CHECK(mod_bus::i2cTimeUs(hz, {.transfers = 1, .bytes = 15}) == mod_bus::i2cTimeUs(hz, 1, 15));
+    }
+    // Count, 42 bytes of frames and a 4-byte readback at 400 kHz.
+    CHECK(mod_bus::i2cTimeUs(400'000, {.transfers = 3, .bytes = 48}) == 1'305 + 390);
+}
+
+TEST_CASE("A register client changes its budget while running and BusOverloaded follows")
+{
+    I2cFixture fixture;
+    auto *registers = static_cast<mod_bus::I2cRegisters *>(
+        fixture.instance->queryInterface(mod_bus::kI2cRegistersInterface));
+    REQUIRE(registers != nullptr);
+    CHECK(registers->attachRegisters(0x68, {.transfers = 0, .bytes = 48}) != core_os::kOk);
+    CHECK(registers->attachRegisters(0x68, {.transfers = 1, .bytes = 0}) != core_os::kOk);
+    REQUIRE(registers->attachRegisters(0x68, {.transfers = 1, .bytes = 2}) == core_os::kOk);
+    const auto overloaded = [] {
+        const auto active = diag_active::active(defs::diag::codes::bus_i2c::kBusOverloaded);
+        return active && *active;
+    };
+    int64_t now_us = core_os::nowUs();
+    fixture.tick(now_us += 10'000);
+    CHECK_FALSE(overloaded());
+    registers->setRegisterBudget(0x68, {.transfers = 3, .bytes = 300}); // over 5 ms at 400 kHz
+    fixture.tick(now_us += 10'000);
+    CHECK(overloaded());
+    registers->setRegisterBudget(0x68, {.transfers = 3, .bytes = 48});
+    for (unsigned i = 0; i < 100; ++i) {
+        fixture.tick(now_us += 10'000);
+    }
+    CHECK_FALSE(overloaded());
+    registers->setRegisterBudget(0x29, {.transfers = 3, .bytes = 5'000}); // not attached: ignored
+    fixture.tick(now_us += 10'000);
+    CHECK_FALSE(overloaded());
 }

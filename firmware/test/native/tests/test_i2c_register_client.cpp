@@ -21,18 +21,19 @@ struct ScriptedRegisters final : mod_bus::I2cRegisters {
     bool recovers = false;
     unsigned attaches = 0, detaches = 0, recoveries = 0;
     uint8_t attached_address = 0, detached_address = 0;
-    size_t attached_bytes = 0;
+    mod_bus::RegisterBudget attached_budget{};
     std::vector<Transfer> transfers;
     std::array<uint8_t, 4> reply{0xA0, 0xA1, 0xA2, 0xA3};
     std::vector<uint32_t> delays;
 
-    core_os::Err attachRegisters(uint8_t address, size_t sample_bytes) override
+    core_os::Err attachRegisters(uint8_t address, mod_bus::RegisterBudget budget) override
     {
         ++attaches;
         attached_address = address;
-        attached_bytes = sample_bytes;
+        attached_budget = budget;
         return attach_error;
     }
+    void setRegisterBudget(uint8_t, mod_bus::RegisterBudget) override {}
     void detachRegisters(uint8_t address) override
     {
         ++detaches;
@@ -55,7 +56,7 @@ struct ScriptedRegisters final : mod_bus::I2cRegisters {
 };
 
 constexpr uint8_t kAddress = 0x28;
-constexpr size_t kBudget = 54;
+constexpr mod_bus::RegisterBudget kBudget{.transfers = 3, .bytes = 54};
 constexpr uint32_t kBusStage = 2;
 
 /// An init callback that fails the first `failures` calls at `stage`.
@@ -111,7 +112,7 @@ TEST_CASE("Register client start: success attaches once with the requested budge
     CHECK(r.err == 0);
     CHECK(bus.attaches == 1);
     CHECK(bus.attached_address == kAddress);
-    CHECK(bus.attached_bytes == kBudget);
+    CHECK((bus.attached_budget == kBudget));
     CHECK(init.calls == 1);
     CHECK(bus.recoveries == 0);
     CHECK(bus.detaches == 0);

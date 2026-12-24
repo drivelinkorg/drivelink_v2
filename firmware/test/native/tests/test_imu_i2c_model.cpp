@@ -118,7 +118,7 @@ TEST_CASE("imu.i2c: the BNO055 model accepts only its two addresses")
         CAPTURE(address);
         CHECK(model->addressValid(static_cast<uint8_t>(address)) == (address == 0x28 || address == 0x29));
     }
-    CHECK(model->sampleBytes() == 54U);
+    CHECK((model->budget(10'000) == mod_bus::RegisterBudget{.transfers = 1, .bytes = 54}));
     CHECK(std::unique_ptr<mod_imu_i2c::Model>(mod_imu_i2c::makeModel(1, 0, fake_imu_bus::devices[0], state)) != nullptr);
     CHECK(mod_imu_i2c::makeModel(2, 0, fake_imu_bus::devices[0], state) == nullptr);
 }
@@ -142,7 +142,7 @@ struct StubModel final : mod_imu_i2c::Model {
     mod_imu_i2c::ReadOutcome next;
     float accel_x = 0;
     mod_imu_i2c::TickInfo last_tick;
-    size_t sampleBytes() const override { return 15; }
+    mod_bus::RegisterBudget budget(uint32_t) const override { return {.transfers = 1, .bytes = 15}; }
     bool addressValid(uint8_t) const override { return true; }
     core_os::Err init(mod_imu_i2c::InitFailure &) override { return 0; }
     bool sampling() const override { return true; }

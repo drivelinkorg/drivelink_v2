@@ -71,16 +71,23 @@ public:
     bool attach(uint8_t node) override { return attachPeer(node, false) == core_os::kOk; }
     void detach(uint8_t node) override { detachPeer(node, false); }
 
-    core_os::Err attachRegisters(uint8_t address, size_t sample_bytes) override
+    core_os::Err attachRegisters(uint8_t address, RegisterBudget budget) override
     {
-        if (sample_bytes == 0 || sample_bytes > kMaxExchangeBytes) {
+        if (budget.transfers == 0U || budget.bytes == 0U) {
             return bus_master::invalidPinError();
         }
         const auto err = attachPeer(address, true);
         if (err == core_os::kOk) {
-            setBudget(address, 1, sample_bytes); // register selection + sample read
+            setRegisterBudget(address, budget);
         }
         return err;
+    }
+
+    void setRegisterBudget(uint8_t address, RegisterBudget budget) override
+    {
+        if (activePeer(address, true) != nullptr) {
+            setBudgetUs(address, i2cTimeUs(m_clock_hz, budget));
+        }
     }
 
     void detachRegisters(uint8_t address) override { detachPeer(address, true); }
