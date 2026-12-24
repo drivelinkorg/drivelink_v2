@@ -6709,7 +6709,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/remote_scenarios.py, lines: [149, 156]}
-      - {file: host/gui/tests/scenarios.py, lines: [225, 232]}
+      - {file: host/gui/tests/scenarios.py, lines: [226, 233]}
     keys:
       - {key: "70c19f975ac17979", places: [0, 1]}
     category: test-arrange
@@ -6717,7 +6717,7 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/scenarios.py, lines: [223, 231]}
+      - {file: host/gui/tests/scenarios.py, lines: [224, 232]}
       - {file: host/test/installed_gui_smoke.py, lines: [162, 170]}
     keys:
       - {key: "1ff74564c70e3732", places: [0, 1]}
