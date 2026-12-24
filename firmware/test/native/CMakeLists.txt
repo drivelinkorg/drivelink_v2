@@ -142,6 +142,7 @@ set(TEST_SOURCES
     tests/test_imu_i2c_model.cpp
     tests/test_imu_mpu6050_driver.cpp
     tests/test_imu_mpu6050.cpp
+    tests/test_imu_fusion.cpp
     tests/test_i2c_sim.cpp
     tests/fake_imu_bus.cpp
     tests/fake_mpu6050.cpp

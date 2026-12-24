@@ -4,15 +4,15 @@
 if(NOT TARGET drivelink_hwcaps)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../hwcaps" "${CMAKE_CURRENT_BINARY_DIR}/hwcaps")
 endif()
-foreach(component IN ITEMS diag core_os core bus_master mod_bus mod_motor mod_servo mod_imu_i2c mod_aux_link mod_mock
-                          module_catalog i2c_sim)
+foreach(component IN ITEMS diag core_os core bus_master mod_bus mod_motor mod_servo imu_fusion mod_imu_i2c mod_aux_link
+                          mod_mock module_catalog i2c_sim)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/${component}"
                      "${CMAKE_CURRENT_BINARY_DIR}/firmware/${component}")
 endforeach()
 
 set(DRIVELINK_NATIVE_FIRMWARE_TARGETS
     drivelink_core_os drivelink_core drivelink_diag drivelink_mod_bus
-    drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c
+    drivelink_mod_motor drivelink_mod_servo drivelink_imu_fusion drivelink_mod_imu_i2c
     drivelink_mod_aux_link drivelink_mod_mock drivelink_module_catalog drivelink_bus_sim
     drivelink_i2c_sim)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
