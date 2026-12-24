@@ -42,6 +42,8 @@ Every validation error names the file and the item. The exit code is 2 for an in
 ```yaml
 system_type_id: 0x00
 loop_type_id: 0x05
+retired_types:
+  - {id: 0x72, name: imu.mock}
 msg_types:
   - {name: diag_query, value: 0x23, direction: host_to_esp, description: "..."}
 channel_ranges:
@@ -55,6 +57,7 @@ Rules:
 - A range holds no MSG_TYPE entries, so every channel in it is usable: `k<symbol>ChannelCount` is `last - first + 1` (31 subscription channels, 32 command channels).
 - `symbol` names the constants `k<symbol>ChannelFirst` and `k<symbol>ChannelCount`.
 - `system_type_id` is `0x00`; `loop_type_id` is `0x05`, clear of the fixed diagnostic sources. Both are reserved. Other type ids are in their own files.
+- `retired_types` lists removed module types. Their ids and names are never reused: the generator refuses a type file that takes either, and [registry.md](registry.md) lists them. Remove a type by deleting its file and adding it here.
 
 The header's `static_assert`s repeat the checks in C++: unique values, each value in its class range, ranges inside the stream class and clear of every entry.
 
