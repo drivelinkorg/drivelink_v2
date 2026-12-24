@@ -6,7 +6,6 @@ catalogs:
   physical:
     - actuator.mock
     - feedback.mock
-    - imu.mock
     - fusion.mock
     - controller.cascade_pid
     - actuator.pwm_dir
@@ -23,7 +22,6 @@ catalogs:
   virtual:
     - actuator.mock
     - feedback.mock
-    - imu.mock
     - fusion.mock
     - controller.cascade_pid
     - actuator.servo_pwm

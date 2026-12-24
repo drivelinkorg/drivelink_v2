@@ -11,8 +11,8 @@ as root, e.g. in a clean ubuntu:26.04 container): apt installs the GUI's
 them at the end. It records the device's
 layout and loop rates, adds a mock layout (actuator, feedback and a controller
 in the control loop; in the sensor loop bus.i2c and imu.i2c, a BNO055 on
-vdev's simulated I2C (imu_i2c I4), or imu.mock on a physical device, where
-bus.i2c would drive pins), saves and reboots, then
+vdev's simulated I2C (imu_i2c I4), or fusion.mock on a physical device, where
+bus.i2c would drive pins (imu_i2c/D-55)), saves and reboots, then
 renders each screen with the installed drivelink-gui (on Windows with Qt and
 MinGW off PATH), both sizes and themes. Afterwards it removes the mocks, restores the
 rates, saves, reboots and checks the layout, rates and flags match the start;
@@ -34,17 +34,18 @@ import threading
 import time
 
 RATE_REFS = ['5:0:1', '5:1:1']
-I2C_BUS, IMU_I2C, IMU_MOCK = 0x41, 48, 114  # bus.i2c, imu.i2c, imu.mock
-# (screen, extra GUI options): every screen a physical device allows.
+I2C_BUS, IMU_I2C, FUSION_MOCK = 0x41, 48, 115  # bus.i2c, imu.i2c, fusion.mock
+CALIBRATION = 'layout-calibration'  # needs an IMU: vdev only
+# (screen, extra GUI options): every screen a physical device allows, and the calibration panel.
 SCREENS = [
     ('connect', []),
     ('device', []),
     ('drawer', []),
     ('layout', ['--select', '32:{controller}']),
-    ('layout', ['--select', '{imu_type}:{imu}', '--panel'], 'layout-calibration'),
+    ('layout', ['--select', '{sensor_type}:{sensor}', '--panel'], CALIBRATION),
     ('tune', ['--tune', '32:{controller}']),
-    # Loop run times, the IMU's first signal and the controller's velocity.
-    ('monitor', ['--plot', '5:0:258,5:1:258,{imu_type}:{imu}:256,32:{controller}:257', '--window', '10']),
+    # Loop run times, the IMU's yaw (or fusion.mock's combined) and the controller's velocity.
+    ('monitor', ['--plot', '5:0:258,5:1:258,{sensor_type}:{sensor}:{signal},32:{controller}:257', '--window', '10']),
     ('settings', []),
 ]
 
@@ -215,12 +216,12 @@ def main():
         created = []
         try:
             # vdev hosts a simulated BNO055 at 0x28 on every bus.i2c unit; a
-            # physical device keeps imu.mock (no pins are driven).
-            imu = [('imu_bus', I2C_BUS, 'h2g_bus', 1), ('imu', IMU_I2C, 'h2g_imu', 1)] if args.vdev \
-                else [('imu', IMU_MOCK, 'h2g_imu', 1)]
-            ids = {'imu_type': IMU_I2C if args.vdev else IMU_MOCK}
+            # physical device gets fusion.mock (no pins are driven).
+            sensor = [('imu_bus', I2C_BUS, 'h2g_bus', 1), ('sensor', IMU_I2C, 'h2g_imu', 1)] if args.vdev \
+                else [('sensor', FUSION_MOCK, 'h2g_fusion', 1)]
+            ids = {'sensor_type': IMU_I2C, 'signal': 256} if args.vdev else {'sensor_type': FUSION_MOCK, 'signal': 260}
             for key, type_, label, loop in [('actuator', 112, 'h2g_pwm', 0), ('encoder', 113, 'h2g_enc', 0),
-                                            ('controller', 32, 'h2g_drive', 0), *imu]:
+                                            ('controller', 32, 'h2g_drive', 0), *sensor]:
                 ids[key] = cli('add', type_, label, loop)['instance']
                 created.append((type_, ids[key]))
             cli('set', f'32:{ids["controller"]}:1={(112 << 8) | ids["actuator"]}',
@@ -229,7 +230,7 @@ def main():
             if args.vdev:
                 # bus.i2c: unit 0, sda 8, scl 9; imu.i2c: the bus ref (model bno055 at 0x28 by default).
                 cli('set', f'{I2C_BUS}:{ids["imu_bus"]}:1=0', f'{I2C_BUS}:{ids["imu_bus"]}:2=8',
-                    f'{I2C_BUS}:{ids["imu_bus"]}:3=9', f'{IMU_I2C}:{ids["imu"]}:8={(I2C_BUS << 8) | ids["imu_bus"]}')
+                    f'{I2C_BUS}:{ids["imu_bus"]}:3=9', f'{IMU_I2C}:{ids["sensor"]}:8={(I2C_BUS << 8) | ids["imu_bus"]}')
             cli('save')
             cli.reboot()
             assert len(cli('instances')) == len(original) + len(created), 'the mock layout did not load'
@@ -238,6 +239,8 @@ def main():
             for entry in SCREENS:
                 screen, options = entry[0], [o.format(**ids) for o in entry[1]]
                 name = entry[2] if len(entry) > 2 else screen
+                if name == CALIBRATION and not args.vdev:
+                    continue
                 render(gui, args.out, screen, options, endpoint, settings, name)
                 if screen != 'connect':
                     cli.connected()  # the device is still there after the GUI let go

@@ -227,7 +227,7 @@ I5 (D-43).
   `host/gui/tests/test_backend.cpp`, `test_monitor.cpp`, the pure cases
   of `test_panels.cpp` and the ROS `test_mapping.cpp`.
 
-**Size:** about 400–700 lines, mostly removals.
+**Size:** about 1000 lines without generated files.
 
 **Depends on:** I4.
 
@@ -244,7 +244,10 @@ I5 (D-43).
 
 **Gate:**
 - The affected checks.
-- Part 2: bare-board `test_conformance` on both MCUs.
+- Part 2: bare-board `test_conformance` on both MCUs, and `test_core` on the
+  S3 (D-57).
+
+**Plan:** [phase-i5.md](phase-i5.md) (D-54 to D-57).
 
 ---
 

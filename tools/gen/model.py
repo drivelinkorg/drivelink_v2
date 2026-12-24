@@ -99,12 +99,32 @@ def msg_class(value: int) -> str | None:
     return None
 
 
+def load_retired_types(f: str, entries, loop_id: int) -> list[dict]:
+    """The removed module types, whose ids and names are never reused."""
+    if not isinstance(entries, list):
+        fail(f, "retired_types must be a list")
+    retired: list[dict] = []
+    for e in entries:
+        where = f"{f}: retired type {e.get('name') if isinstance(e, dict) else e!r}"
+        if not isinstance(e, dict):
+            fail(where, "must be a mapping")
+        check_keys(where, e, {"id", "name"}, {"id", "name"})
+        if not is_int(e["id"]) or not 0x01 <= e["id"] <= 0xFE or e["id"] == loop_id:
+            fail(where, "id must be 0x01..0xFE and not the loop type id")
+        if not isinstance(e["name"], str) or not DOTTED.match(e["name"]):
+            fail(where, "name must be snake_case segments joined by dots")
+        if any(e["id"] == r["id"] or e["name"] == r["name"] for r in retired):
+            fail(where, "id or name listed twice")
+        retired.append({"id": e["id"], "name": e["name"]})
+    return sorted(retired, key=lambda r: r["id"])
+
+
 def load_registry(path: Path) -> dict:
     f = path.name
     doc = load_yaml(path)
     if not isinstance(doc, dict):
         fail(f, "must be a mapping")
-    check_keys(f, doc, {"system_type_id", "loop_type_id", "msg_types", "channel_ranges", "wire_enums"}, {"system_type_id", "msg_types", "channel_ranges"})
+    check_keys(f, doc, {"system_type_id", "loop_type_id", "retired_types", "msg_types", "channel_ranges", "wire_enums"}, {"system_type_id", "msg_types", "channel_ranges"})
 
     system_id = doc["system_type_id"]
     if not is_int(system_id) or system_id != 0:
@@ -113,6 +133,7 @@ def load_registry(path: Path) -> dict:
     loop_id = doc.get("loop_type_id", 5)
     if not is_int(loop_id) or not 1 <= loop_id <= 254 or loop_id in (1, 2, 3, 4, 16, 17, 18):
         fail(f, "loop_type_id must be 0x01..0xFE and clear of fixed diag sources")
+    retired_types = load_retired_types(f, doc.get("retired_types", []), loop_id)
     msgs: list[dict] = []
     by_value: dict[int, str] = {}
     by_name: set[str] = set()
@@ -209,7 +230,7 @@ def load_registry(path: Path) -> dict:
             if not isinstance(key, str) or not PASCAL_IDENT.fullmatch(key) or not is_int(value) or not 0 <= value <= 254 or value in seen:
                 fail(f, f"invalid or duplicate wire enum {name}.{key}")
             seen.add(value)
-    return {"system_type_id": system_id, "loop_type_id": loop_id, "msg_types": msgs, "channel_ranges": ranges, "wire_enums": wire_enums}
+    return {"system_type_id": system_id, "loop_type_id": loop_id, "retired_types": retired_types, "msg_types": msgs, "channel_ranges": ranges, "wire_enums": wire_enums}
 
 
 # -- diag codes ----------------------------------------------------------------
@@ -918,6 +939,11 @@ def load_defs(defs_dir: Path) -> dict:
         if t["type_id"] in seen:
             fail(f"{t['type']}.yaml", f"type_id 0x{t['type_id']:02X} already used by '{seen[t['type_id']]}'")
         seen[t["type_id"]] = t["type"]
+        for r in registry["retired_types"]:
+            if t["type_id"] == r["id"]:
+                fail(f"{t['type']}.yaml", f"type_id 0x{r['id']:02X} belongs to the retired type '{r['name']}' and is never reused")
+            if t["type"] == r["name"]:
+                fail(f"{t['type']}.yaml", f"'{r['name']}' is a retired type; its name is never reused")
     types.sort(key=lambda t: t["type_id"])
     diag = load_diag(defs_dir / DIAG_FILE, {t["ns"]:t["type_id"] for t in types if t["type_id"] != 0})
     result = {"registry": registry, "diag": diag, "types": types}

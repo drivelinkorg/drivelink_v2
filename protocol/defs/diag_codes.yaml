@@ -29,6 +29,7 @@ sources:
   motor_manager: 0x10
   time_sync: 0x11
   imu: 0x12
+  imu_mock: 0x72 # the retired module type (registry.yaml retired_types)
 
 codes:
   # ── system (app_main) ────────────────────────────────────────────────
@@ -530,6 +531,7 @@ codes:
   - source: imu_mock
     code: 0x0001
     name: InitFailed
+    retired: true
     severity: error
     kind: record
     clears: false

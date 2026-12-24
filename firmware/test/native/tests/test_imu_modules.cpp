@@ -39,12 +39,12 @@ struct DriverFixture {
 struct Fixture {
     Manual manual;
     core_os::KvStore store;
-    const std::array<const core::ModuleType *, 5> types{
-        mod_mock::kTypes[2], mod_mock::kTypes[3], &mod_imu_i2c::kType, &mod_bus::kI2cType, &mod_aux_link::kAuxLinkType};
+    const std::array<const core::ModuleType *, 4> types{
+        mod_mock::kTypes[2], &mod_imu_i2c::kType, &mod_bus::kI2cType, &mod_aux_link::kAuxLinkType};
     std::unique_ptr<core::Core> c;
-    uint8_t type = 114;
-    explicit Fixture(bool real = false, std::vector<core::ParamPair> extra = {}, uint8_t sys_error = 0,
-                     bool aux = false, bool legacy = false) : type(real ? 48 : 114) {
+    static constexpr uint8_t type = defs::imu_i2c::kTypeId;
+    explicit Fixture(std::vector<core::ParamPair> extra = {}, uint8_t sys_error = 0, bool aux = false,
+                     bool legacy = false) {
         namespace bus = defs::bus_i2c;
         namespace imu = defs::imu_i2c;
         namespace link = defs::link_aux;
@@ -52,7 +52,7 @@ struct Fixture {
         std::vector<core::persist::StoredInstance> layout(2);
         layout[0] = {5,1,255,"sensor",{{1,100},{2,0}}};
         layout[1] = {type,0,1,"imu",std::move(extra)};
-        if (real && !legacy) {
+        if (!legacy) {
             layout[1].pairs.push_back({imu::kBus, defs::wiringRef(bus::kTypeId, 0)});
             layout.push_back({bus::kTypeId,0,1,"bus",{{bus::kUnit,0},{bus::kSda,8},{bus::kScl,9}}});
         }
@@ -159,7 +159,7 @@ TEST_CASE("IMU calibration register order restore errors and independent devices
     REQUIRE(second.init()==0); REQUIRE(second.setMode(8)==0); CHECK(f.driver.mode()==12);
 }
 
-TEST_CASE("IMU mock actions persist through SAVE and reboot and reject malformed data") {
+TEST_CASE("IMU calibration actions persist through SAVE and reboot and reject malformed data") {
     Fixture f; core::ActionOut out;
     CHECK_FALSE(f.action(kCalibrationApply,out).ok());
     auto bytes=blob(); REQUIRE(f.action(kCalibrationWrite,out,bytes).ok());
@@ -178,7 +178,7 @@ TEST_CASE("IMU mock actions persist through SAVE and reboot and reject malformed
 }
 
 TEST_CASE("IMU real module stale values recovery and restore failure") {
-    Fixture f(true); REQUIRE(f.c->instancesFailed()==0); f.tick(); CHECK(f.signal(283)==1); CHECK(f.signal(285)>0);
+    Fixture f; REQUIRE(f.c->instancesFailed()==0); f.tick(); CHECK(f.signal(283)==1); CHECK(f.signal(285)>0);
     auto &device=fake_imu_bus::devices[0]; device.fail_read_reg=8; const auto count=f.signal(285);
     f.tick(); CHECK(f.signal(283)==0); CHECK(f.signal(285)==count); CHECK(f.signal(284)!=UINT32_MAX);
     device.fail_read_reg=-1; f.tick(); CHECK(f.signal(283)==1); CHECK(f.signal(285)==count+1);
@@ -190,7 +190,7 @@ TEST_CASE("IMU real module stale values recovery and restore failure") {
 
 TEST_CASE("BNO055 measurement divisors apply per axis and persist through SAVE and REVERT") {
     namespace d = defs::imu_i2c;
-    Fixture f(true);
+    Fixture f;
     REQUIRE(f.c->instancesFailed() == 0);
     auto &device = fake_imu_bus::devices[0];
     struct Axis { uint16_t param, signal; uint8_t reg; int16_t counts; };
@@ -323,7 +323,10 @@ TEST_CASE("IMU calibration is erased with removed instance and id reuse") {
     REQUIRE(f.action(kCalibrationWrite,out,bytes).ok()); REQUIRE(f.c->save().ok());
     REQUIRE(f.c->removeInstance(f.type,0).ok()); REQUIRE(f.c->save().ok()); f.reboot();
     uint8_t fresh=255;
-    REQUIRE(f.c->addInstance(f.type,1,"fresh",fresh).ok()); CHECK(fresh==0); REQUIRE(f.c->save().ok()); f.reboot();
+    REQUIRE(f.c->addInstance(f.type,1,"fresh",fresh).ok()); CHECK(fresh==0);
+    const core::SetEntry bus{{f.type,fresh,defs::imu_i2c::kBus},defs::wiringRef(defs::bus_i2c::kTypeId,0)}; uint32_t applied=0;
+    REQUIRE(f.c->params().set({&bus,1},{&applied,1}).accepted()); REQUIRE(f.c->save().ok()); f.reboot();
+    REQUIRE(f.c->instancesFailed()==0);
     CHECK(f.get(64)==0); CHECK(f.get(66)==0); CHECK_FALSE(f.action(kCalibrationApply,out).ok());
     REQUIRE(core::persist::eraseAll(f.store).ok()); f.reboot(); CHECK(f.c->instancesFailed()==0);
     CHECK(f.c->findRecord(f.type,0)==nullptr);
@@ -394,7 +397,7 @@ TEST_CASE("IMU ignores reserved OPR_MODE bits") {
 
 TEST_CASE("IMU initialization health errors gate ARM and readiness waits are bounded") {
     SUBCASE("core start failure") {
-        Fixture f(true,{},7); CHECK(f.c->instancesFailed()==1);
+        Fixture f({},7); CHECK(f.c->instancesFailed()==1);
         CHECK(f.c->arm().detail==core::Detail::StartFailed); CHECK(f.releasedAddress(0x28));
     }
     SUBCASE("initializing status cannot wait indefinitely") {
@@ -406,7 +409,7 @@ TEST_CASE("IMU initialization health errors gate ARM and readiness waits are bou
 TEST_CASE("IMU saved before the shared bus can be repaired in place") {
     namespace imu = defs::imu_i2c;
     namespace bus = defs::bus_i2c;
-    Fixture f(true, {{1, 8}, {2, 9}, {4, 400'000}, {5, 10}, {7, 0}, {imu::kAddress, 0x29},
+    Fixture f({{1, 8}, {2, 9}, {4, 400'000}, {5, 10}, {7, 0}, {imu::kAddress, 0x29},
                      {imu::kStartupMode, 8}, {imu::kCalibrationValid, 1}, {imu::kCalibrationAccelX, 123}},
               0, false, true);
     CHECK(f.c->instancesFailed() == 1);
@@ -438,7 +441,7 @@ TEST_CASE("BNO055 startup services a stuck I2C bus before the first tick") {
     using namespace fake_bus_master;
     using enum I2cOperation;
     namespace imu = defs::imu_i2c;
-    Fixture f(true, {}, 0, true);
+    Fixture f({}, 0, true);
     i2c.calls.clear();
     i2c.low_lines = bus_master::kSdaLow;
 
@@ -466,7 +469,7 @@ TEST_CASE("BNO055 startup services a stuck I2C bus before the first tick") {
 
 TEST_CASE("BNO055 samples reach consumers in the same tick and paused actions respect the aux loop") {
     namespace fusion = defs::fusion_mock;
-    Fixture f(true, {}, 0, true);
+    Fixture f({}, 0, true);
     REQUIRE(f.c->instancesFailed() == 0);
     CHECK(f.c->loop(1).refusesPauseWhileArmed());
     fake_imu_bus::put16(fake_imu_bus::devices[0], 0x1A, 900);
@@ -499,7 +502,7 @@ TEST_CASE("BNO055 samples reach consumers in the same tick and paused actions re
 }
 
 TEST_CASE("IMU reset and internal errors retain sample count and recover on healthy data") {
-    Fixture f(true); f.tick(); const auto count=f.signal(285);
+    Fixture f; f.tick(); const auto count=f.signal(285);
     auto &d=fake_imu_bus::devices[0]; d.regs[0x39]=1; d.regs[0x3A]=7;
     f.tick(); CHECK(f.signal(283)==0); CHECK(f.signal(285)==count);
     d.regs[0x39]=5; d.regs[0x3A]=0;

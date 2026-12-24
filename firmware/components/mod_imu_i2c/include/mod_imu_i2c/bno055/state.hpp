@@ -6,8 +6,8 @@
 
 namespace mod_imu_i2c::bno055 {
 
-// Shared item IDs in imu.i2c.yaml and imu.mock.yaml. These remain stable
-// within each type; the host discovers them rather than compiling this table.
+// Item IDs of imu.i2c.yaml, which stay stable; the host discovers them
+// rather than compiling this table.
 inline constexpr uint16_t kCalibrationValid = 64, kCalibrationHasSic = 65;
 inline constexpr uint16_t kCalibrationFirst = 66, kSignalFirst = 256;
 inline constexpr uint16_t kCalibrationRead = 770, kCalibrationWrite = 771;

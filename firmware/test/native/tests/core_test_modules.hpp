@@ -182,6 +182,14 @@ public:
         if (end_tick_position != 0.0f) { position = end_tick_position; }
     }
 
+    /// `reset` runs in the loop, `calibrate` paused; neither does anything.
+    core::Status runAction(uint16_t id, const core::ActionArgs &, core::ActionOut &) override
+    {
+        return id == fx::kReset || id == fx::kCalibrate
+                   ? core::Status::success()
+                   : core::Status::fail(core::Result::InvalidArgument, core::Detail::UnknownRef);
+    }
+
     static void onChange(void *self, uint16_t id)
     {
         auto *m = static_cast<FullModule *>(self);

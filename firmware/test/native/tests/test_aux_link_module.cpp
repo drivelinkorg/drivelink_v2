@@ -18,6 +18,7 @@
 #include "bus_sim.hpp"
 #include "core/core.hpp"
 #include "core/persistence.hpp"
+#include "core_test_modules.hpp"
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
@@ -26,7 +27,6 @@
 #include "drivelink/hwcaps/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
-#include "drivelink/protocol/gen/type_imu_mock.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "mod_aux_link/module.hpp"
@@ -43,6 +43,7 @@ namespace la = defs::link_aux;
 namespace bs = defs::bus_sim;
 namespace lp = defs::loop;
 namespace codes = defs::diag::codes::link_aux;
+namespace fx = defs::fixture_full;
 using mod_aux_link::LinkState;
 
 constexpr uint8_t kLink = la::kTypeId;
@@ -56,13 +57,13 @@ struct Options {
     uint8_t nrst = defs::kNoGpio;
     uint16_t timeout_ms = 0;
     bool wire_bus = true;
-    bool with_imu = false; ///< an imu.mock (paused actions) on the same loop
+    bool with_paused_action = false; ///< a fixture.full (a paused action) on the same loop
 };
 
 std::array<const core::ModuleType *, 6> moduleTypes()
 {
     return {&mod_bus::sim::kBusSimType, &mod_aux_link::kAuxLinkType, mod_mock::kTypes[0], mod_mock::kTypes[1],
-            mod_mock::kTypes[2], mod_mock::kTypes[3]};
+            mod_mock::kTypes[2], &testmod::kFullType};
 }
 
 /// Loop 0 with bus.sim (instance 0) and link.aux (instance 0) on it; loop 1
@@ -108,12 +109,12 @@ struct Fixture {
         motor.loop = 1;
         std::snprintf(motor.label, sizeof(motor.label), "motor");
         layout.push_back(motor);
-        if (o.with_imu) {
-            core::persist::StoredInstance imu{};
-            imu.type_id = defs::imu_mock::kTypeId;
-            imu.loop = 0;
-            std::snprintf(imu.label, sizeof(imu.label), "imu");
-            layout.push_back(imu);
+        if (o.with_paused_action) {
+            core::persist::StoredInstance full{};
+            full.type_id = fx::kTypeId;
+            full.loop = 0;
+            std::snprintf(full.label, sizeof(full.label), "full");
+            layout.push_back(full);
         }
         armable_core::start(c, store, types, layout);
     }
@@ -500,23 +501,24 @@ TEST_CASE("link.aux start: InitFailed stages and NRST held released")
 
 TEST_CASE("Paused actions: refused while armed on a loop that hosts link.aux, allowed disarmed")
 {
+    testmod::reset();
     Options o;
-    o.with_imu = true;
+    o.with_paused_action = true;
     Fixture f(o);
-    REQUIRE(f.running(defs::imu_mock::kTypeId));
+    REQUIRE(f.running(fx::kTypeId));
     CHECK(f.c.loop(0).refusesPauseWhileArmed());
     CHECK_FALSE(f.c.loop(0).realtime());
-    const core::Ref reset{defs::imu_mock::kTypeId, 0, defs::imu_mock::kReset};
+    const core::Ref calibrate{fx::kTypeId, 0, fx::kCalibrate};
     core::ActionOut out;
     f.c.params().setArmed(true);
-    const core::Status refused = f.c.runAction(reset, {}, out);
+    const core::Status refused = f.c.runAction(calibrate, {}, out);
     CHECK(refused.result == core::Result::Armed);
     CHECK(refused.detail == core::Detail::LockedWhileArmed);
     f.c.params().setArmed(false);
     std::atomic<bool> done{false};
     core::Status status;
     std::thread config([&] {
-        status = f.c.runAction(reset, {}, out);
+        status = f.c.runAction(calibrate, {}, out);
         done.store(true, std::memory_order_release);
     });
     while (!done.load(std::memory_order_acquire)) {
@@ -529,6 +531,7 @@ TEST_CASE("Paused actions: refused while armed on a loop that hosts link.aux, al
 
 TEST_CASE("Paused actions: a non-real-time loop without link.aux still allows them armed")
 {
+    testmod::reset();
     Manual manual;
     core_os::KvStore store;
     core::Core c{core::CoreConfig{}};
@@ -538,21 +541,21 @@ TEST_CASE("Paused actions: a non-real-time loop without link.aux still allows th
     layout[0].loop = core::kNoLoop;
     std::snprintf(layout[0].label, sizeof(layout[0].label), "loop0");
     layout[0].pairs = {{lp::kRateHz, 100}, {lp::kRealtime, 0}};
-    layout[1].type_id = defs::imu_mock::kTypeId;
+    layout[1].type_id = fx::kTypeId;
     layout[1].loop = 0;
-    std::snprintf(layout[1].label, sizeof(layout[1].label), "imu");
+    std::snprintf(layout[1].label, sizeof(layout[1].label), "full");
     REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
     REQUIRE(c.init(types).ok());
     REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
     REQUIRE(c.start().ok());
     CHECK_FALSE(c.loop(0).refusesPauseWhileArmed());
     c.params().setArmed(true);
-    const core::Ref reset{defs::imu_mock::kTypeId, 0, defs::imu_mock::kReset};
+    const core::Ref calibrate{fx::kTypeId, 0, fx::kCalibrate};
     core::ActionOut out;
     std::atomic<bool> done{false};
     core::Status status;
     std::thread config([&] {
-        status = c.runAction(reset, {}, out);
+        status = c.runAction(calibrate, {}, out);
         done.store(true, std::memory_order_release);
     });
     while (!done.load(std::memory_order_acquire)) {

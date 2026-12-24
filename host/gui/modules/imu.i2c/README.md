@@ -7,13 +7,11 @@ defines the blob, the three calibration actions and persistence.
 
 - **Loading.** Layout finds a panel by the device's type name
   (`DriveLink/Modules/<type name>/Panel.qml`, compiled in by
-  [`../CMakeLists.txt`](../CMakeLists.txt)). `imu.mock` loads the same panel
-  through [`../imu.mock/Panel.qml`](../imu.mock/Panel.qml) because it has the
-  same calibration contract.
+  [`../CMakeLists.txt`](../CMakeLists.txt)).
 - **Backend.** The panel uses only the generic backend surface; see the
   [GUI rules](../../CLAUDE.md#custom-panels).
 - **Model-aware** (imu_i2c/D-20). It shows the BNO055 calibration for model
-  `bno055`, or when the instance has no `model` param (as on `imu.mock`). For any
+  `bno055`, or when the instance has no `model` param. For any
   other model it shows only a short note and sends nothing.
 - **Running model.** It reads `model` from the layout node's `enumParams` map
   (the configured entry of every Enum param, else the pending one), through
@@ -114,8 +112,7 @@ UTF-8 JSON, suggested name `<device>-<instance>-<yyyymmdd-hhmmss>.imucal.json`:
 
 **Refused on import**, so nothing can be applied: not JSON, another `format` or
 `version`, a missing or out-of-range value, `sic` not nine values, `type` not the
-target's type name, or a `model` other than `bno055`. `imu.mock` refuses
-`imu.i2c` (and `imu.bno055`) files and the reverse. Unknown keys are ignored.
+target's type name, or a `model` other than `bno055`. Unknown keys are ignored.
 
 **Warnings** in the review, with Apply still possible: another device ID
 (offsets belong to one physical sensor and its mounting), another instance

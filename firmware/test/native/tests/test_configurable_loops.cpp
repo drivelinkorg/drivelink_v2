@@ -380,15 +380,15 @@ TEST_CASE("Configurable loops: one task failure leaves other loops and the link 
     core_os::KvStore store;
     auto a=storedLoop(0,true), b=storedLoop(7,false);
     core::persist::StoredInstance motor{};motor.type_id=112;motor.loop=0;std::strcpy(motor.label,"motor");
-    core::persist::StoredInstance imu{};imu.type_id=114;imu.loop=7;std::strcpy(imu.label,"imu");
-    const std::array entries{a,b,motor,imu};
+    core::persist::StoredInstance fusion{};fusion.type_id=115;fusion.loop=7;std::strcpy(fusion.label,"fusion");
+    const std::array entries{a,b,motor,fusion};
     REQUIRE(core::persist::saveConfig(store,1,entries,{}).ok());
     core_os::native::failPeriodicStartAfter(0);
     core::Core c(core::CoreConfig{}); boot(c,store); REQUIRE(c.start().ok());
     CHECK(c.findLoop(0)==nullptr); REQUIRE(c.findLoop(7));
     CHECK(c.findRecord(defs::kLoopTypeId,0)->state==core::InstanceState::Failed);
     CHECK(c.findRecord(112,0)->state==core::InstanceState::DependencyMissing);
-    CHECK(c.findRecord(114,0)->state==core::InstanceState::Running);
+    CHECK(c.findRecord(115,0)->state==core::InstanceState::Running);
     core::CommandService service(c,{}); const uint8_t query[]={drivelink::protocol::core_wire::kVersion,1,1,1};std::array<uint8_t,1024> reply{};
     CHECK(service.handle(query,reply)>6);CHECK(reply[4]==0);
     c.stop();

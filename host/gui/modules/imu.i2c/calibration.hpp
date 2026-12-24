@@ -1,5 +1,5 @@
 #pragma once
-// The imu.i2c calibration panel's logic (H2f), shared by imu.mock: the F6
+// The imu.i2c calibration panel's logic (H2f): the F6
 // action blob, the PC calibration file, the import review, the sensor state
 // read from Layout's live signals, guidance, the orientation projection, the
 // write → apply sequence and which content the panel shows for the model. Pure functions, no device calls; the QML side
@@ -38,7 +38,7 @@ inline constexpr qint64 kConfirmMs=3000;
 // ---- The model (imu_i2c/D-20, imu_i2c/D-29) -------------------------------------------------
 
 // The calibration on this panel is the BNO055's. imu.i2c's `model` param
-// names the sensor; imu.mock has no such param and the BNO055 contract.
+// names the sensor; an instance without that param reads as bno055.
 inline constexpr const char *kModelParam="model";
 inline constexpr const char *kBno055="bno055";
 inline constexpr const char *kTypeI2c="imu.i2c";
@@ -50,13 +50,13 @@ struct PanelContent {
     bool operator==(const PanelContent &) const=default;
 };
 // What the panel shows for an instance of `typeName` whose running `model`
-// param reads `model` ("" when the instance has no model row, as imu.mock):
+// param reads `model` ("" when the instance has no model row):
 // the calibration for model bno055 or none, a short note for any other model.
 // The panel sends nothing while it shows the note.
 PanelContent panelContent(const QString &typeName,const QString &model);
 // The running `model` of the selected instance from Layout's node map
 // (`backend.layout.node`): its `enumParams`, which the Params filter doesn't
-// touch (imu_i2c I3). "" when the instance has no model param (imu.mock).
+// touch (imu_i2c I3). "" when the instance has no model param.
 QString runningModel(const QVariantMap &node);
 
 // ---- Blob and calibration values ------------------------------------------------

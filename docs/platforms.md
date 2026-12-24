@@ -41,7 +41,6 @@ Offered module factories from the [target manifest](../tools/handbook/target_typ
 | --- | --- |
 | 0x70 | `actuator.mock` |
 | 0x71 | `feedback.mock` |
-| 0x72 | `imu.mock` |
 | 0x73 | `fusion.mock` |
 | 0x20 | `controller.cascade_pid` |
 | 0x21 | `actuator.pwm_dir` |
@@ -106,7 +105,6 @@ Offered module factories from the [target manifest](../tools/handbook/target_typ
 | --- | --- |
 | 0x70 | `actuator.mock` |
 | 0x71 | `feedback.mock` |
-| 0x72 | `imu.mock` |
 | 0x73 | `fusion.mock` |
 | 0x20 | `controller.cascade_pid` |
 | 0x21 | `actuator.pwm_dir` |
@@ -135,7 +133,6 @@ Offered module factories from the [target manifest](../tools/handbook/target_typ
 | --- | --- |
 | 0x70 | `actuator.mock` |
 | 0x71 | `feedback.mock` |
-| 0x72 | `imu.mock` |
 | 0x73 | `fusion.mock` |
 | 0x20 | `controller.cascade_pid` |
 | 0x23 | `actuator.servo_pwm` |

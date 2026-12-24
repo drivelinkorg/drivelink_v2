@@ -10,11 +10,10 @@
 
 namespace module_catalog {
 
-const std::array<const core::ModuleType *, 16> kModuleTypes{
+const std::array<const core::ModuleType *, 15> kModuleTypes{
     mod_mock::kTypes[0],
     mod_mock::kTypes[1],
     mod_mock::kTypes[2],
-    mod_mock::kTypes[3],
     mod_motor::kTypes[0],
     mod_motor::kHardwareTypes[0],
     mod_motor::kHardwareTypes[1],

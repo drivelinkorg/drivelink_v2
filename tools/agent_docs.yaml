@@ -59,7 +59,6 @@ exempt:
   host/notices: third-party notices of the CLI and agent packages
   host/ros: holds the two ROS packages, each with its README
   host/superbuild: the CMake superbuild and presets, described in host/README.md
-  host/gui/modules/imu.mock: one QML panel, retired with imu.mock (imu_i2c roadmap)
   tools/jtag: data of tools/jtag.py, described in docs/development.md
   tools/tests: the tests of the tools
 

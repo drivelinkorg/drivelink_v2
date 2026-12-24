@@ -142,9 +142,9 @@ struct Fixture {
             entry(defs::actuator_mock::kTypeId, 0, 1, "motor", {}),
         };
         layout.insert(layout.end(), more.begin(), more.end());
-        const std::array<const core::ModuleType *, 6> types{
+        const std::array<const core::ModuleType *, 5> types{
             sim ? &mod_bus::sim::kBusSimType : &kTestNodeType, &mod_aux_link::kAuxLinkType,
-            mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3]};
+            mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2]};
         armable_core::start(c, store, types, layout);
         service = std::make_unique<core::CommandService>(c, core::DeviceInfo{});
     }

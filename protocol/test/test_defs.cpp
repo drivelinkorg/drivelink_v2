@@ -65,9 +65,9 @@ TEST_CASE("Descriptor hash is set, and the diag table comes through")
     CHECK(diag::kCodeTable.size() == diag::kSlotCount);
     CHECK(diag::kSlotCount > 0);
     // System, loop, the controller, the hardware motor/servo/IMU types, the
-    // four aux channel types, four mock types, three buses and link.aux, ordered
+    // four aux channel types, three mock types, three buses and link.aux, ordered
     // by type id.
-    REQUIRE(kTypeTable.size() == 19);
+    REQUIRE(kTypeTable.size() == 18);
     CHECK(kTypeTable[0] == &system::kDesc);
     CHECK(kTypeTable[6] == &actuator_aux_pwm_dir::kDesc);
     CHECK(kTypeTable[7] == &feedback_aux_quadrature::kDesc);

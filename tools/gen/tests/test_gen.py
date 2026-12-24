@@ -406,6 +406,50 @@ class RegistryErrors(TempCase):
         self.assertSpecError("registry.yaml", "duplicate key 'system_type_id'")
 
 
+class RetiredTypes(TempCase):
+    LOOP = "system_type_id: 0x00\n"
+
+    def retire(self, entries: str) -> None:
+        self.mutate("registry.yaml", self.LOOP, f"{self.LOOP}retired_types: {entries}\n")
+
+    def test_listed_in_the_docs_and_the_hash(self) -> None:
+        base = self.hash()
+        self.assertEqual(self.run_gen()[0], 0)
+        self.assertNotIn("Retired module types", self.read("docs/protocol/registry.md"))
+        self.retire("[{id: 0x72, name: gone.late}, {id: 0x71, name: gone.early}]")
+        self.assertNotEqual(self.hash(), base)
+        self.assertEqual(self.run_gen()[0], 0)
+        doc = self.read("docs/protocol/registry.md")
+        self.assertIn("| 0x71 (113) | `gone.early` |\n| 0x72 (114) | `gone.late` |", doc)
+
+    def test_id_is_never_reused(self) -> None:
+        self.retire("[{id: 0x02, name: gone.type}]")
+        self.assertSpecError("fixture.sensor.yaml", "type_id 0x02 belongs to the retired type 'gone.type'")
+
+    def test_name_is_never_reused(self) -> None:
+        self.retire("[{id: 0x72, name: fixture.sensor}]")
+        self.assertSpecError("fixture.sensor.yaml", "'fixture.sensor' is a retired type")
+
+    def test_malformed_entries(self) -> None:
+        cases = [
+            ("not a list", "{id: 0x72, name: gone.type}", "retired_types must be a list"),
+            ("not a mapping", "[0x72]", "must be a mapping"),
+            ("missing name", "[{id: 0x72}]", "missing 'name'"),
+            ("unknown key", "[{id: 0x72, name: gone.type, why: x}]", "unknown key 'why'"),
+            ("system id", "[{id: 0x00, name: gone.type}]", "id must be 0x01..0xFE"),
+            ("loop id", "[{id: 0x05, name: gone.type}]", "id must be 0x01..0xFE and not the loop type id"),
+            ("bad name", "[{id: 0x72, name: GoneType}]", "name must be snake_case"),
+            ("id twice", "[{id: 0x72, name: gone.a}, {id: 0x72, name: gone.b}]", "id or name listed twice"),
+            ("name twice", "[{id: 0x72, name: gone.a}, {id: 0x73, name: gone.a}]", "id or name listed twice"),
+        ]
+        for label, entries, expected in cases:
+            with self.subTest(label):
+                shutil.rmtree(self.defs)
+                shutil.copytree(FIXTURES, self.defs)
+                self.retire(entries)
+                self.assertSpecError("registry.yaml", expected)
+
+
 class TypeErrors(TempCase):
     FULL = "fixture.full.yaml"
 

@@ -28,8 +28,8 @@ struct Motor {
     Manual manual;
     core_os::KvStore store;
     core::Core c{core::CoreConfig{}};
-    const std::array<const core::ModuleType *,5> types{
-        mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3], mod_motor::kTypes[0]};
+    const std::array<const core::ModuleType *,4> types{
+        mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_motor::kTypes[0]};
     Motor(bool controller = true, bool duplicate = false, uint32_t actuator_ref = 112U<<8, uint32_t feedback_ref = 113U<<8,
           float noise = 0) {
         std::vector<core::persist::StoredInstance> layout(controller ? (duplicate ? 5 : 4) : 3);

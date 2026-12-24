@@ -32,7 +32,7 @@ class HostRetryTest(unittest.TestCase):
     @mock.patch('bench.cli.subprocess.run')
     def test_opaque_action_busy_is_not_retried(self,run):
         run.return_value=self.completed(5,{'ok':False,'result':5,'detail':14})
-        with self.assertRaises(AssertionError): Device('cli','endpoint')('action','114:0:770')
+        with self.assertRaises(AssertionError): Device('cli','endpoint')('action','48:0:770')
         self.assertEqual(run.call_count,1)
 
     @mock.patch('bench.cli.subprocess.run')
@@ -62,11 +62,13 @@ class HostRetryTest(unittest.TestCase):
             self.assertTrue(retryable_rejection((cmd,),{'result':5,'detail':14}))
         for cmd in ('save','reboot','set','action'):
             self.assertFalse(retryable_rejection((cmd,),{'result':5,'detail':14}))
-        for cmd in ('arm','ack-fault'):
+        for cmd in ('arm','ack-fault','testgen-run','cmd-run'):
             self.assertTrue(retryable_rejection((cmd,),{'result':5,'detail':42}))
         for cmd in ('disarm','save','testgen-start'):
             self.assertFalse(retryable_rejection((cmd,),{'result':5,'detail':42}))
         self.assertFalse(retryable_rejection(('arm',),{'result':9,'detail':42}))
         self.assertFalse(retryable_rejection(('arm',),{'result':7,'detail':42}))
+        self.assertFalse(retryable_rejection(('testgen-run',),{'result':7,'detail':42}))  # NotArmed: START raced a disarm
+        self.assertFalse(retryable_rejection(('testgen-run',),{'result':5,'detail':14}))
         self.assertFalse(retryable_rejection(('sub-enable',),{'result':9,'detail':14}))
         self.assertTrue(retryable_rejection(('set',),{'result':5,'detail':15}))
