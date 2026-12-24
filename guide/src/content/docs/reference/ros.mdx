@@ -22,6 +22,11 @@ Use this reference with [your own robot description](/drivelink_v2/ros/robot/) o
 
 Each joint or sensor uses an `instance` parameter to select its DriveLink label. State interfaces ordinarily read the same-named device signals, with the IMU mappings below. Use `state.INTERFACE` to choose a different signal.
 
+An IMU sensor also takes an `orientation` parameter:
+
+- `required` (the default): activation fails, and a running robot reports an error, if a valid IMU sample has no orientation.
+- `unknown`: for an IMU without orientation, such as an MPU6050 or a BNO055 in a mode without fusion. The orientation interfaces then report a fixed identity quaternion. You can’t combine it with `state.orientation.*`.
+
 | State interface | Device signal and unit |
 | --- | --- |
 | Joint `position` | `position` in radians |
@@ -49,5 +54,6 @@ Use `command.INTERFACE` and `mode.INTERFACE` to override the input and mode. Use
 | `token` | Empty | Inline override for tests. |
 | `left_label`, `right_label` | `left`, `right` | Use the labels of your wheel controllers. |
 | `imu_label` | `imu` | Use the device IMU label. For a robot without an IMU, pass `imu_label:="''"` on the command line. |
+| `imu_orientation` | `true` | Set `false` for an IMU without orientation, such as an MPU6050. `/imu` then marks its orientation as unknown (`orientation_covariance[0]` is `-1`). |
 | `controllers_file` | Installed `config/controllers.yaml` | Use a copy with your measured wheel radius and separation. |
 | `recovery_controllers` | `joint_state_broadcaster,imu_sensor_broadcaster,diff_drive_controller` | Comma-separated list of controllers to restore on recovery. The launch skips `imu_sensor_broadcaster` when the IMU is disabled. Including the drive controller makes recovery arm the device. |

@@ -18,9 +18,9 @@ The tables list every type DriveLink defines. A board offers only some of them, 
 | --- | --- | --- | --- |
 | `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Yes | Yes | Yes |
 | `controller.cascade_pid` | Yes | Yes | Yes |
-| `actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055` | Yes | Yes | No |
+| `actuator.pwm_dir`, `feedback.quadrature`, `bus.spi` | Yes | Yes | No |
 | `actuator.servo_pwm` | Yes | Yes | Yes |
-| `bus.spi`, `bus.i2c` | Yes | Yes | No |
+| `bus.i2c`, `imu.i2c` | Yes | Yes | Yes, with simulated sensors |
 | `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | Yes | Yes | Yes |
 | `bus.sim` | No | No | Yes |
 

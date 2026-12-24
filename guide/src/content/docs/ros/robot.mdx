@@ -29,6 +29,8 @@ You need a working [two-wheel example](/drivelink_v2/ros/example/), the ROS envi
 
    For a robot without an IMU, pass `imu_label:="''"` to `xacro` or use `imu_label=""` in your `drivelink_diff_drive` call. Verify that the `ros2_control` block includes both wheel joints and omits the sensor. Omit `imu_sensor_broadcaster` from your launch and recovery setup.
 
+   For an IMU without orientation, such as an MPU6050, pass `imu_orientation:=false` to `xacro` or `imu_orientation="false"` in your `drivelink_diff_drive` call. In your own controller settings, set the first value of the broadcaster’s `static_covariance_orientation` to `-1`.
+
 </Steps>
 
 Use the generated description in your own robot launch with `robot_state_publisher` and `ros2_control_node`. The [installed example launch](/drivelink_v2/reference/ros/#bringup-launch-arguments) uses its bundled description. It accepts your labels and controller YAML for changes that fit the example’s geometry. With your own launch, check the state topics while the device is disarmed and follow the [stands test](/drivelink_v2/ros/drive/#check-motion-on-stands) before motion.

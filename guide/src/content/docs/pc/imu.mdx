@@ -1,14 +1,15 @@
 ---
 title: Add and calibrate the IMU
-description: Wire the Adafruit BNO055 over I²C, add imu.bno055 on the sensor loop, calibrate all four levels to 3, and save the profile to flash.
+description: Wire the Adafruit BNO055 over I²C, add imu.i2c on the sensor loop, calibrate all four levels to 3, and save the profile to flash. Includes the MPU6050.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 import ImuWiringDiagram from '../../../components/diagrams/ImuWiringDiagram.astro';
 import GuiScreenshot from '../../../components/GuiScreenshot.astro';
+import Incomplete from '../../../components/Incomplete.astro';
 import PhotoSlot from '../../../components/PhotoSlot.astro';
 
-You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Keep the board disarmed and the motor supply off. You’ll see the orientation update in the app and save a calibration profile for this sensor.
+You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Keep the board disarmed and the motor supply off. You’ll see the orientation update in the app and save a calibration profile for this sensor. If you have an MPU6050, read [Use an MPU6050](#use-an-mpu6050) first.
 
 <ImuWiringDiagram />
 
@@ -24,7 +25,7 @@ You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Ke
 
 2. In **Layout**, choose **Add → Instance** and add `bus.i2c` to the sensor loop. In **Params**, choose `I2C0` for `unit`, `GPIO8` for `sda`, and `GPIO9` for `scl` from the dropdown pickers for the wiring above. The bus sets the clock and transfer timeout for every device that uses it.
 
-3. Add `imu.bno055` to that loop and label it `imu`. In **Wiring**, choose the bus. In **Params**, check that `address` is `40` (hexadecimal `0x28`) for a breakout with its default address. Use **Review**, then **Save and reboot**. When the app reconnects, both instances should be running.
+3. Add `imu.i2c` to that loop and label it `imu`. In **Wiring**, choose the bus. In **Params**, check that `model` is `bno055` and `address` is `40` (hexadecimal `0x28`) for a breakout with its default address. Use **Review**, then **Save and reboot**. When the app reconnects, both instances should be running.
 
 4. Select **imu**, then **Calibration**. You should see four calibration levels and an orientation preview. Gently tilt the sensor and check that the displayed pose changes. If the panel has no live data, check the wiring and address before continuing.
 
@@ -38,10 +39,50 @@ You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Ke
 
 <GuiScreenshot scenario="layout-calibration-applied" />
 
+## Use an MPU6050
+
+An MPU6050 breakout uses the same `imu.i2c` type and the same bus.
+
+<Incomplete>
+**Works today:** the board publishes the MPU6050’s rotation rate, acceleration and temperature, and restarts the sensor by itself after a fault.
+
+**Not yet:** orientation, calibration in the app, and a sustained run signed off on real hardware. In bench tests, one GY-521 breakout kept falling back to sleep, so check that samples keep arriving before you rely on yours.
+</Incomplete>
+
+<Steps>
+
+1. Unplug USB and wire the breakout’s SDA, SCL, power and ground as in the [IMU pin table](/drivelink_v2/pc/wire/#imu-pins). SDA and SCL need pull-up resistors to 3V3, on the breakout or added by you. Connect AD0 to GND for address `0x68`, or to 3V3 for `0x69`.
+
+2. Add `bus.i2c` and `imu.i2c` as in steps 2 and 3 above. In the IMU’s **Params**, set `model` to `mpu6050` and `address` to `104` (`0x68`) or `105` (`0x69`). Use **Review**, then **Save and reboot**.
+
+3. Lay the sensor flat, face up, and keep it still. Add the IMU’s `accel.z`, `gyro.x`, `gyro.y`, `gyro.z` and `sample_count` signals to a plot in **Monitor**. `accel.z` should read about `9.81` m/s², the three `gyro` signals should stay near `0`, and `sample_count` should keep rising.
+
+4. If a `gyro` signal rests away from zero, enter that resting value in `mpu6050.gyro_bias_x`, `_y` or `_z` (rad/s). The board subtracts it from the next sample on. `mpu6050.accel_offset_x`, `_y` and `_z` do the same for acceleration, in m/s². Select **Save** to keep the values.
+
+</Steps>
+
+These settings need a save and reboot:
+
+| Parameter | Default | Choices |
+| --- | --- | --- |
+| `mpu6050.gyro_range` | `dps_500` | `dps_250`, `dps_500`, `dps_1000`, `dps_2000` |
+| `mpu6050.accel_range` | `g_4` | `g_2`, `g_4`, `g_8`, `g_16` |
+| `mpu6050.dlpf` (low-pass filter) | `hz_44` | `hz_5` to `hz_260` |
+| `mpu6050.sample_rate_div` | `0` | `0` to `255` |
+
+If **Faults** counts `Saturated`, the motion went past the range: choose a wider one. `Stalled` or `Reinit` means the sensor stopped answering and the board restarted it. Check its power, wiring and pull-ups. These records do not stop you from arming.
+
+The **Calibration** tab has no controls for this model yet. Parameters that start with `mpu6050.` apply only to the MPU6050, and the BNO055’s calibration actions are refused with `WrongModel`. For ROS 2, launch with [`imu_orientation:=false`](/drivelink_v2/reference/ros/#bringup-launch-arguments).
+
 ## Upgrade an existing IMU layout
 
-Keep your existing `imu.bno055` instance so it keeps its calibration and
-measurement settings. Add or select a `bus.i2c` on the IMU's loop. For a new
+`imu.i2c` is the new name of `imu.bno055`. A saved layout keeps working and
+shows the new name after the firmware update. In a
+[configuration file](/drivelink_v2/pc/config/), change the type name yourself.
+The app still imports calibration files saved under the old name.
+
+If your layout is older than `bus.i2c`, keep your existing IMU instance so it
+keeps its calibration and measurement settings. Add or select a `bus.i2c` on the IMU's loop. For a new
 bus, transfer the previous controller unit, pins, clock and transfer timeout
 to its **Params**. Then point the IMU's **Wiring** at that bus, save and reboot.
 
@@ -57,7 +98,7 @@ calibrating or changing the IMU's mode on a loop that hosts an aux.
 
 ## Adjust measurement scaling
 
-If an axis reads slightly high or low after calibration, each `imu.bno055` instance provides live, persistent divisor parameters under **Layout → Params** (also discoverable with `drivelink-cli items 48`):
+If an axis reads slightly high or low after calibration, each `imu.i2c` instance provides live, persistent divisor parameters under **Layout → Params** (also discoverable with `drivelink-cli items 48`):
 
 | Parameters | Scaled signals |
 | --- | --- |

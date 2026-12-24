@@ -50,7 +50,7 @@ The board offers the same 16 hardware, controller, bus, aux, and mock module typ
 | --- | --- |
 | `actuator.pwm_dir`, `feedback.quadrature`, `actuator.servo_pwm` | Brushed DC motors, quadrature encoders, and RC PWM servos on STM32 timers |
 | `controller.cascade_pid` | Position/velocity/duty cascade controller wired to local, aux, or mock instances |
-| `bus.spi`, `bus.i2c`, `imu.bno055` | SPI (`SPI1`–`SPI4`) and I²C (`I2C1`–`I2C5`) buses, and the BNO055 IMU wired to `bus.i2c` |
+| `bus.spi`, `bus.i2c`, `imu.i2c` | SPI (`SPI1`–`SPI4`) and I²C (`I2C1`–`I2C5`) buses, and an [IMU](/drivelink_v2/concepts/imu/) wired to `bus.i2c` |
 | `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | [Aux controllers](/drivelink_v2/concepts/aux-controller/) over SPI or I²C |
 | `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Simulated hardware, to try a layout with nothing wired |
 
