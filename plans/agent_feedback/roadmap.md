@@ -77,8 +77,7 @@ report or writes `none`, without further instructions.
 
 **Depends on:** AF1.
 
-**Gate:** the affected checks. Every harvested report has a verdict, and one
-accepted item is closed by a PR with `Fixes #n`.
+**Gate:** the affected checks. Every harvested report has a verdict.
 
 ---
 
@@ -104,6 +103,8 @@ the issue.
 **Scope:**
 - About four weeks after AF2 merges, measure D-22 and compare a sample of PRs
   with what they filed.
+- Check that accepted items were closed by PRs with `Fixes #n`, and that their
+  problems weren't seen again.
 - Ask the user which rules, fields or categories to change or remove, and make
   those changes.
 - Close the initiative, or plan what is missing.

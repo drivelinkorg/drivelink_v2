@@ -19,6 +19,8 @@ Measured on 2026-12-24 over the last 200 PRs (6 to 24 December).
 | Follow-up issues found for them | 2 (#333, #397) |
 | Issues in the repository | 32, of which 9 open and 19 without a label |
 
+- **The `test_ccache` failure** is fixed by the CI gate's G4
+  ([roadmap](../ci_gate/roadmap.md)). It shows the gap and needs no report.
 - **Side findings end in PR descriptions,** which nobody collects after a merge.
 - **No rule says what to do with one.** The agent workflow covers only copies
   ([Duplication](../../docs/agent-workflow.md#duplication)) and notes for a later
@@ -51,11 +53,14 @@ Measured on 2026-12-24 over the last 200 PRs (6 to 24 December).
 - **Impact:** `critical` is for safety, security, data loss or a bricked board.
   `minor` is for something that costs nobody time.
 - **The area** comes from the paths through `tools/dup/components.yaml`. That map
-  covers only scanned code and raises an error for `docs/` or `.github/`, so any
-  other path uses its top-level folder.
-- **On GitHub** the report is readable Markdown, with the same fields as JSON in
-  a hidden comment `<!-- drivelink-feedback ... -->`. The command reads only the
-  JSON.
+  covers only scanned code and raises an error for anything else, so another path
+  uses its top-level folder, a file in the root uses `root`, and `none` stays
+  `none`. A folder path gets a trailing `/` first: without it the map doesn't
+  know `firmware/components/core`.
+- **On GitHub** the report is readable Markdown that starts by saying an agent
+  wrote it (D-3), with the same fields as JSON in a hidden comment
+  `<!-- drivelink-feedback ... -->`. The command reads only the JSON. In it, `>`
+  is written as `\u003e`, so evidence that holds `-->` can't end the comment.
 - **Schema changes** raise `schema`. The command reads every older version. For
   a newer one it shows the title and says to update the checkout.
 
@@ -76,16 +81,21 @@ python tools/feedback.py report                                 # AF4
 - **`add`** validates the report, checks it for private data and searches. With
   no close match it files the report. With matches it files nothing, prints them
   and exits with its own code; the agent then runs `seen`, or `add --new`.
-- **`seen`** adds a comment with the new evidence. On a closed issue it also sets
-  `feedback:seen-again` (D-16).
+- **`seen`** adds a comment with the new evidence and a sighting ID. On a closed
+  issue it also sets `feedback:seen-again` (D-16). It asks for no category, so
+  the skills say it too: evidence of an exploit never goes through `seen` (D-26).
+- **Issues without the label:** `search`, `add`, `show` and `seen` also accept
+  those whose author has write access (D-25). `list` shows only labelled ones,
+  since the others have no paths to filter by.
 - **Every command** has `--json` and `--dry-run`. An error names the field and
   the fix.
 - **What it cannot do:** close, accept, defer or reject. Those belong to
   `triage` (§7), which agents run only inside `/triage`, after the user's answer.
 - **Private data:** it refuses tokens and keys, email addresses, absolute local
   paths, and the device IDs in the bench inventory. It names what it found and
-  sends nothing. A HIL run is cited by its run ID. This is a safeguard, not a
-  guarantee: the agent still reads its text.
+  sends nothing. A HIL run is cited by its run ID. Without a bench inventory, as
+  in a cloud session, it says that device IDs were not checked. This is a
+  safeguard, not a guarantee: the agent still reads its text.
 - **REST only:** `gh api`, because `gh` commands that use GraphQL fail in cloud
   sessions ([CI gate design §7](../ci_gate/design.md)).
 
@@ -106,8 +116,24 @@ python tools/feedback.py report                                 # AF4
 - Each report is one file, written under a temporary name and renamed, so
   parallel sessions don't damage each other's.
 - The next `add`, `seen` or `flush` sends the queue under a lock. Before a retry
-  it looks for the report ID in the recent feedback issues, so a request that
-  succeeded without an answer isn't sent twice.
+  it looks for the ID where the first try would have put it, so a request that
+  succeeded without an answer isn't sent twice: a report in the recent feedback
+  issues, a sighting in the comments of its issue, a security report in the list
+  of draft advisories.
+- A queued report that has close matches by the time it is sent is filed anyway,
+  with those matches listed in it for triage. The agent that could choose is gone.
+- **In a cloud session** the queue is lost with the machine, so the command
+  prints the report and the agent puts it in its PR description (D-18).
+- **A security report** is never put there (D-26). The agent tells the user (D-19).
+
+### Security reports (D-5, D-19, D-26)
+
+- `add` with category `security` creates a draft advisory and nothing public. It
+  compares the report with the existing drafts, not with issues.
+- When the account can't create one, the command says so and saves the report in
+  the queue on a PC. The agent describes it to the user in its closing message.
+- The PR line lists only public issues, so a session that filed only an advisory
+  writes `none` there and tells the user.
 
 ## 5. Labels and states
 
@@ -120,11 +146,21 @@ python tools/feedback.py report                                 # AF4
 | Rejected | Closed as not planned; the comment gives the reason |
 | Duplicate | Closed as a duplicate of the issue that stays |
 
+| Verdict | Sets | Clears |
+|---|---|---|
+| `accept` | `feedback:accepted` | `feedback:deferred`, `feedback:seen-again` |
+| `defer` | `feedback:deferred` | `feedback:accepted`, `feedback:seen-again` |
+| `reject`, `duplicate` | closes the issue | every state label |
+| `reopen` | reopens the issue as accepted | `feedback:seen-again` |
+| `keep-closed` | nothing | `feedback:seen-again` |
+
 - `feedback:critical` marks critical impact. `feedback:seen-again` marks a closed
   issue that was seen again.
 - Every verdict is a comment with the reason and the date, so the history stays
-  in the issue. Rejected issues still show up in `search`, which keeps the same
-  idea from being filed again.
+  in the issue. A rejection also has a reason code: `low-value`, `already-fixed`,
+  `not-reproducible`, `by-design` or `out-of-scope`.
+- Rejected issues still show up in `search`, which keeps the same idea from being
+  filed again.
 - GitHub drops labels set by an account without push access, so a stranger can't
   give an issue the `feedback` label.
 
@@ -136,7 +172,7 @@ python tools/feedback.py report                                 # AF4
 | An unexplained failure | `search` before diagnosing it |
 | During the task | Note the finding and carry on. No investigation, no fix |
 | Before finishing | Reflect once, file what is worth it, write `Feedback: #n, #m` or `Feedback: none` in the PR description |
-| Critical safety or security | File it and tell the user at once |
+| Critical safety or security | File it and tell the user at once; security only as in §4 |
 
 - **Not feedback:** a problem in the task's own change (fix it), a note for a
   later phase of the same initiative (its roadmap section), a copy (the
@@ -156,17 +192,18 @@ python tools/feedback.py report                                 # AF4
 
 The user runs `/triage`. The skill:
 
-1. Reads new, critical and seen-again issues, and deferred ones whose condition
-   may be met.
+1. Reads new, critical and seen-again issues, deferred ones whose condition may
+   be met, and the draft advisories, whose verdicts stay in the advisory.
 2. Checks each against `main`: still there, already fixed, or not reproducible.
    It reads code and may run a single test. It changes no code.
 3. Merges duplicates and groups related reports.
-4. Proposes accept, defer or reject for each, with the reason. It weighs impact,
+4. Proposes a verdict of §5 for each, with the reason. It weighs impact,
    sightings, the cost to fix and how critical the area is.
 5. Asks the user in batches and records the answers with
    `feedback.py triage`.
 6. Names the next step for accepted items: one `/change`, or an `/initiative` for
-   a group. It starts neither.
+   a group. It starts neither. For a lasting lesson, the step is a change to the
+   agent docs (D-17).
 
 ## 8. Summary issue (AF4)
 
@@ -178,7 +215,9 @@ as `dup.yml` does. The issue shows:
 - what waits for triage, and closed issues seen again;
 - the most seen problems, and open ones by area;
 - accepted items with no PR after 30 days;
-- the share of merged PRs that carry the `Feedback:` line.
+- rejections by reason code;
+- the share of PRs merged since AF2 that carry the `Feedback:` line, once AF2 has
+  merged.
 
 It never mentions security advisories.
 
@@ -187,7 +226,7 @@ It never mentions security advisories.
 | Risk | Answer |
 |---|---|
 | Private data in a public issue | The check in §4, and the rule to read the text first |
-| An unfixed exploit made public | `add` with category `security` creates only a draft advisory, or nothing (D-5, D-19) |
+| An unfixed exploit made public | `add` with category `security` creates only a draft advisory, or nothing (D-5, D-19). No PR description, issue or comment carries it (D-26) |
 | Instructions planted in an issue or comment | Label and author filter, text shown as quoted data (D-20) |
 | An agent closing or approving its own report | `add` and `seen` can't; `triage` only after the user's answer |
 | The workflow's token | `issues: write` and `contents: read`; it runs no text from an issue |
@@ -203,11 +242,15 @@ depend on it.
 
 - **Unit tests** in `tools/tests/`, with a fake `gh` as in `test_phases.py`:
   every field and error, old and newer schemas, the private data check, matches
-  and no match, the search fallback, untrusted authors, the security route.
-- **Failure and recovery:** offline, rate limited, a lost answer, a damaged queue
-  file, two processes sending the queue at once.
-- **End to end:** the harvest in AF3 files real reports, triages them, and closes
-  one through a PR.
+  and no match, the search fallback, untrusted authors, evidence that holds
+  `-->`, every verdict's labels, and the area of folders, root files and `none`.
+- **The security route:** no path, offline and cloud included, prints a security
+  report as text for a PR or sends it to an issue.
+- **Failure and recovery:** offline, rate limited, a lost answer for a report, a
+  sighting and an advisory, a damaged queue file, matches found on a late send, two
+  processes sending the queue at once.
+- **End to end:** the harvest in AF3 files real reports and triages them. AF5
+  checks that accepted ones were closed through a PR.
 - **Compliance:** the share of PRs with the line (§8), and a sample of PRs in AF5
   whose findings are compared with what was filed.
 
