@@ -20,7 +20,8 @@ and importance ratings (1–10) of the agent workflow.
 | I2 | `imu.i2c` in place, with a model setting | I1 | 5 | 7 | merged | [#330](https://github.com/drivelinkorg/drivelink_v2/pull/330) |
 | I3 | MPU6050 model (MVP) | I2 | 7 | 10 | merged | [#335](https://github.com/drivelinkorg/drivelink_v2/pull/335) |
 | I4 | Register-level IMU simulation on vdev | I3 | 6 | 7 | merged | [#342](https://github.com/drivelinkorg/drivelink_v2/pull/342) |
-| I5 | Retire `imu.mock` | I4 | 4 | 5 | in progress | |
-| I6 | Fusion | I3, I4 | 6 | 8 | in progress | |
-| I7 | FIFO, gyro-bias action and self-test | I3, I6 | 7 | 7 | planned | |
+| I5 | Retire `imu.mock` | I4 | 4 | 5 | merged | [#389](https://github.com/drivelinkorg/drivelink_v2/pull/389) |
+| I6 | Fusion | I3, I4 | 6 | 8 | merged | [#390](https://github.com/drivelinkorg/drivelink_v2/pull/390) |
+| I7 | FIFO and the gyro-bias action | I3, I6 | 7 | 7 | in progress | |
 | I8 | MPU6050 GUI panel (optional) | I7 | 4 | 4 | planned | |
+| I9 | Real MPU6050 and self-test (optional) | I7 | 5 | 7 | planned | |

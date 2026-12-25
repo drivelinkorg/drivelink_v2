@@ -111,8 +111,8 @@ by any register device on `bus.i2c` (imu_i2c/D-26):
 - `resolveI2cRegisters(ctx, ref)` returns the `I2cRegisters` behind a `bus.i2c`
   ref, or null when the ref is unset or the target has none. The module reports
   `InitFailed` itself.
-- `startRegisterClient(bus, address, sample_bytes, bus_stage, init)` runs the
-  start sequence: attach the address with its per-tick read budget, run
+- `startRegisterClient(bus, address, budget, bus_stage, init)` runs the
+  start sequence: attach the address with its per-tick `RegisterBudget`, run
   `init(stage)`, run it once more if init failed and `recoverStartupFault()`
   restored the bus, and detach if it still fails. It returns the error with
   `bus_stage` for an attach failure or the stage init reported. `init` is
@@ -140,8 +140,11 @@ an edge at either level; its CRC covers that.
 - Sampling continues while armed and the condition clears after one second of
   consecutive in-budget ticks. It blocks ARM.
 - Full loop runtime includes exchanges for the overrun diagnostics.
-- An IMU reads during the regular tick. Its bus credits the smaller of the
-  measured and reserved transfer times against the pre-end runtime in its own
+- An IMU reads during the regular tick. It reserves a `RegisterBudget`: its
+  transfers and the bytes after their register bytes. It changes the budget
+  with `setRegisterBudget()` when the loop's period changes what it reads
+  (imu_i2c/D-62). The bus credits the smaller of the measured and the reserved
+  time of all its transfers in the tick against the pre-end runtime in its own
   budget check. Excess time, such as clock stretching, still reduces the time
   left for that bus.
 - Startup and paused-action transfers are outside this check, and so is a

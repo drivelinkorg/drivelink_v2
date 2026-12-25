@@ -161,6 +161,8 @@ wire_enums:
     AuxRecoveryWiring: 80
     # An output drive level the chip or the pin lacks (pin_drive/D-16).
     DriveUnavailable: 81
+    # A sensor calibration needs the sensor at rest (imu_i2c I7, imu_i2c/D-61).
+    SensorMoving: 82
   ErrorCategory:
     Ok: 0
     Fail: 1

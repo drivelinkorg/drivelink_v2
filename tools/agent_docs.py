@@ -16,6 +16,7 @@ The check reports, as `path:line: problem`:
   pending, and a stale exempt or pending entry;
 - an agent doc that the index (docs/README.md) neither links nor covers with a
   linked folder;
+- a tracked file or directory whose name is a Windows reserved device name;
 - a decision ID (`D-<n>`) not cited as `<initiative>/D-<n>` (bare, or after
   another `/`) in any tracked text file outside the scan
   exclusions (`decision_scan_exclude`: plans/, vendored libraries, the guide's
@@ -31,6 +32,7 @@ not link-checked. Files come from
 
 Usage:
   python tools/agent_docs.py check     report every problem; exit 1 if any
+  python tools/agent_docs.py windows-paths  check only reserved device names; needs no PyYAML
   python tools/agent_docs.py compare <rev> [path ...]
       what the agent docs under the paths (default: all) lost since <rev>:
       words per file before and now, and the numbers (with their unit), code
@@ -57,6 +59,11 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = 'tools/agent_docs.yaml'
 REPO_URL = 'https://github.com/drivelinkorg/drivelink_v2/'
 SYMLINK_MODE = '120000'
+# Windows recognizes the ISO-8859-1 superscript digits in COM and LPT names too.
+WINDOWS_DEVICE_NAMES = {
+    'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$',
+    *(f'{prefix}{digit}' for prefix in ('COM', 'LPT') for digit in '123456789¹²³'),
+}
 
 FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})')
 INLINE_CODE = re.compile(r'(`+)(?:(?!\1).)+?\1', re.DOTALL)
@@ -254,6 +261,17 @@ def links(text: str):
 
 # --- The checks ---------------------------------------------------------------
 
+def windows_path_problems(repo: Repo) -> list[Problem]:
+    """Check every tracked file and its parent directories using index names only."""
+    problems = []
+    for path in sorted(repo.modes.keys() | repo.dirs):
+        name = path.rpartition('/')[2]
+        stem = name.partition('.')[0].rstrip(' ').upper()
+        if stem in WINDOWS_DEVICE_NAMES:
+            problems.append(Problem(path, 0, f'reserved Windows device name {stem}; rename this path'))
+    return problems
+
+
 class Checker:
     def __init__(self, repo: Repo, config: dict):
         self.repo = repo
@@ -424,6 +442,7 @@ class Checker:
             self.report(decisions.INDEX, 0, f'stale or missing: run `{decisions.COMMAND}` and commit the result')
 
     def run(self) -> list:
+        self.problems.extend(windows_path_problems(self.repo))
         self.check_links()
         self.check_symlinks()
         self.check_components()
@@ -515,6 +534,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('check', help='report every problem; exit 1 if any')
+    commands.add_parser('windows-paths', help='check tracked paths for reserved Windows device names')
     comparing = commands.add_parser('compare', help='what the agent docs lost since a revision')
     comparing.add_argument('rev', help='the revision to compare with')
     comparing.add_argument('paths', nargs='*', metavar='path', help='files or folders (default: every agent doc)')
@@ -528,13 +548,18 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding='utf-8')
         print('\n'.join(report))
         return 0
-    problems = check()
+    paths_only = args.command == 'windows-paths'
+    problems = windows_path_problems(Repo.load(ROOT)) if paths_only else check()
+    label = 'Windows paths' if paths_only else 'agent docs'
     for problem in problems:
         print(problem)
     if problems:
-        print(f'agent docs: {len(problems)} problem(s)', file=sys.stderr)
+        print(f'{label}: {len(problems)} problem(s)', file=sys.stderr)
         return 1
-    print('agent docs: links, symlinks, component READMEs, the index and decision IDs are in order')
+    if paths_only:
+        print('Windows paths: no reserved device names in tracked paths')
+    else:
+        print('agent docs: links, symlinks, component READMEs, the index, decision IDs and Windows paths are in order')
     return 0
 
 

@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "fake_bus_master.hpp"
 #include "fake_imu_bus.hpp"
+#include "imu_test_support.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_bus/modules.hpp"
 #include "mod_imu_i2c/bno055/driver.hpp"
@@ -18,7 +19,6 @@
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <limits>
 #include <thread>
@@ -87,10 +87,7 @@ struct Fixture {
         return core::loadValue(r->desc->items[i].type,r->bindings[i].ptr);
     }
     template <typename Fn> core::Status configure(Fn fn) {
-        std::atomic<bool> done{false}; core::Status status;
-        std::thread config([&] { status=fn(); done.store(true,std::memory_order_release); });
-        while (!done.load(std::memory_order_acquire)) { tick(); std::this_thread::sleep_for(std::chrono::microseconds(100)); }
-        config.join(); return status;
+        return imu_test::whileTicking(fn, [&] { tick(); });
     }
     core::Status action(uint16_t id, core::ActionOut &out, std::span<const uint8_t> blob={}, uint32_t value=0) {
         return configure([&] { core::ActionArgs in; in.blob=blob; in.values[0]=value; return c->runAction({type,0,id},in,out); });

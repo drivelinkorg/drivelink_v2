@@ -11,7 +11,7 @@ class Bno055 final : public Model {
 public:
     Bno055(uint8_t instance, mod_bus::RegisterDevice &device, State &state)
         : m_state(state), m_driver(device), m_instance(instance) {}
-    size_t sampleBytes() const override { return kSampleBytes; }
+    mod_bus::RegisterBudget budget(uint32_t) const override { return {.transfers = 1, .bytes = kSampleBytes}; }
     bool addressValid(uint8_t address) const override { return address == 0x28 || address == 0x29; }
     core_os::Err init(InitFailure &failure) override;
     bool sampling() const override { return m_driver.mode() != 0; }

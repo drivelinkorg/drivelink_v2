@@ -61,16 +61,16 @@ struct RegisterStart {
 };
 
 /// The register client start sequence, during `start()`: attach `address`
-/// with `sample_bytes` read bytes per tick, then run `init(stage)`, which
+/// with its per-tick `budget`, then run `init(stage)`, which
 /// returns an error and sets the stage it failed at. When init fails and the
 /// bus recovers a queued startup fault, init runs once more. When init still
 /// fails, the address is detached. An attach failure reports `bus_stage`.
 /// `init` is any callable `core_os::Err(uint32_t &)`, called in place.
 template <typename Init>
-RegisterStart startRegisterClient(I2cRegisters &bus, uint8_t address, size_t sample_bytes,
+RegisterStart startRegisterClient(I2cRegisters &bus, uint8_t address, RegisterBudget budget,
                                   uint32_t bus_stage, Init &&init)
 {
-    if (const auto err = bus.attachRegisters(address, sample_bytes)) {
+    if (const auto err = bus.attachRegisters(address, budget)) {
         return {err, bus_stage};
     }
     uint32_t stage = 0;

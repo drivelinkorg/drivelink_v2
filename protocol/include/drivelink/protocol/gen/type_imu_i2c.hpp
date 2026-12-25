@@ -106,7 +106,7 @@ inline constexpr uint16_t kMpu6050GyroRange = 0x0067;
 inline constexpr uint16_t kMpu6050AccelRange = 0x0068;
 /// param mpu6050.dlpf: Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only.
 inline constexpr uint16_t kMpu6050Dlpf = 0x0069;
-/// param mpu6050.sample_rate_div: Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.
+/// param mpu6050.sample_rate_div: Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV), at most 1 kHz. The default gives 200 Hz. MPU6050 only.
 inline constexpr uint16_t kMpu6050SampleRateDiv = 0x006A;
 /// param mpu6050.gyro_bias_x: Subtracted from gyro.x before its divisor. MPU6050 only.
 inline constexpr uint16_t kMpu6050GyroBiasX = 0x006B;
@@ -196,6 +196,8 @@ inline constexpr uint16_t kCalibrationWrite = 0x0303;
 inline constexpr uint16_t kCalibrationApply = 0x0304;
 /// action set_mode: BNO055 only.
 inline constexpr uint16_t kSetMode = 0x0305;
+/// action calibrate_gyro_bias: Averages the gyro for 0.8 s with the sensor at rest and sets mpu6050.gyro_bias_x/y/z; SAVE keeps them. Refused while the sensor moves. MPU6050 only.
+inline constexpr uint16_t kCalibrateGyroBias = 0x0306;
 
 // Retired ids, never reused: 0x0001 sda_pin, 0x0002 scl_pin, 0x0004 bus_hz, 0x0005 timeout_ms, 0x0007 unit
 
@@ -230,7 +232,7 @@ inline constexpr std::array<ActionArg, 1> kArgs0305{{
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 90> kItems{{
+inline constexpr std::array<ItemDesc, 91> kItems{{
     ItemDesc{
         .id = 0x0003,
         .kind = ItemKind::Param,
@@ -1138,10 +1140,10 @@ inline constexpr std::array<ItemDesc, 90> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "mpu6050.sample_rate_div",
         .unit = "",
-        .description = "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.",
+        .description = "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV), at most 1 kHz. The default gives 200 Hz. MPU6050 only.",
         .min_bits = 0x00000000,
         .max_bits = 0x000000FF,
-        .default_bits = 0x00000000,
+        .default_bits = 0x00000004,
         .has_min = true,
         .has_max = true,
         .enum_values = {},
@@ -2028,6 +2030,26 @@ inline constexpr std::array<ItemDesc, 90> kItems{{
         .ref = nullptr,
         .runs_in = ActionPlacement::Paused,
         .args = detail::kArgs0305,
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0306,
+        .kind = ItemKind::Action,
+        .type = ValueType::None,
+        .flags = flagBits(),
+        .name = "calibrate_gyro_bias",
+        .unit = "",
+        .description = "Averages the gyro for 0.8 s with the sensor at rest and sets mpu6050.gyro_bias_x/y/z; SAVE keeps them. Refused while the sensor moves. MPU6050 only.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000000,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::Paused,
+        .args = {},
         .results = {},
         .blob = BlobDir::None,
     },

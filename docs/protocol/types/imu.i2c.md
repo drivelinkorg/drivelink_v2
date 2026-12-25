@@ -55,7 +55,7 @@ BNO055 or MPU6050 inertial sensor on a shared bus.i2c, publishing motion and ori
 | 0x0067 | `mpu6050.gyro_range` | enum (dps_250=0, dps_500=1, dps_1000=2, dps_2000=3) |  |  | dps_500 | reboot_required, persist | Gyro full scale in degrees per second (GYRO_CONFIG FS_SEL). MPU6050 only. |
 | 0x0068 | `mpu6050.accel_range` | enum (g_2=0, g_4=1, g_8=2, g_16=3) |  |  | g_4 | reboot_required, persist | Accel full scale in g (ACCEL_CONFIG AFS_SEL). MPU6050 only. |
 | 0x0069 | `mpu6050.dlpf` | enum (hz_260=0, hz_184=1, hz_94=2, hz_44=3, hz_21=4, hz_10=5, hz_5=6) |  |  | hz_44 | reboot_required, persist | Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only. |
-| 0x006A | `mpu6050.sample_rate_div` | u8 |  | 0 .. 255 | 0 | reboot_required, persist | Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only. |
+| 0x006A | `mpu6050.sample_rate_div` | u8 |  | 0 .. 255 | 4 | reboot_required, persist | Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV), at most 1 kHz. The default gives 200 Hz. MPU6050 only. |
 | 0x006B | `mpu6050.gyro_bias_x` | f32 | rad/s | -10 .. 10 | 0 | persist | Subtracted from gyro.x before its divisor. MPU6050 only. |
 | 0x006C | `mpu6050.gyro_bias_y` | f32 | rad/s | -10 .. 10 | 0 | persist | Subtracted from gyro.y before its divisor. MPU6050 only. |
 | 0x006D | `mpu6050.gyro_bias_z` | f32 | rad/s | -10 .. 10 | 0 | persist | Subtracted from gyro.z before its divisor. MPU6050 only. |
@@ -110,6 +110,7 @@ BNO055 or MPU6050 inertial sensor on a shared bus.i2c, publishing motion and ori
 | 0x0303 | `calibration_write` | paused | none | none | in | BNO055 only. |
 | 0x0304 | `calibration_apply` | paused | none | none | none | BNO055 only. |
 | 0x0305 | `set_mode` | paused | mode: u8 | none | none | BNO055 only. |
+| 0x0306 | `calibrate_gyro_bias` | paused | none | none | none | Averages the gyro for 0.8 s with the sensor at rest and sets mpu6050.gyro_bias_x/y/z; SAVE keeps them. Refused while the sensor moves. MPU6050 only. |
 
 ## Retired ids
 

@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x1C004CB5",
+    "descriptorHash": "0x28873C28",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -703,6 +703,10 @@
       {
         "code": 81,
         "name": "DriveUnavailable"
+      },
+      {
+        "code": 82,
+        "name": "SensorMoving"
       }
     ],
     "diagnostics": [
@@ -1892,8 +1896,8 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage: 2 bus reference, address claim, or an address the model doesn't accept; 3 BNO055 identity and config; 4 BNO055 calibration restore; 5 MPU6050 identity; 6 MPU6050 config readback; core stages 0x100 through 0x103 retain their meaning",
-        "arg1": "the requested 7-bit address in stage 2 (the model value for an unknown model); the WHO_AM_I value read in stage 5 (0 on a bus error); otherwise unused",
+        "arg0": "stage: 2 bus reference, address claim, or an address the model doesn't accept; 3 BNO055 identity and config; 4 BNO055 calibration restore; 5 MPU6050 identity; 6 MPU6050 config readback; 7 MPU6050 sample rate above 1 kHz; core stages 0x100 through 0x103 retain their meaning",
+        "arg1": "the requested 7-bit address in stage 2 (the model value for an unknown model); the WHO_AM_I value read in stage 5 (0 on a bus error); the sample rate in Hz in stage 7; otherwise unused",
         "description": "Instance failed to start; esp_err carries the underlying bus or driver error."
       },
       {
@@ -1927,8 +1931,8 @@
         "disarms": false,
         "retired": false,
         "arg0": "action id",
-        "arg1": "actual mode (255 when mode restoration failed)",
-        "description": "A mode or calibration bus operation failed. esp_err carries the first bus error."
+        "arg1": "actual mode (255 when mode restoration failed); 0 on the MPU6050",
+        "description": "A mode or calibration bus operation failed, or the MPU6050 gave too few samples (esp_err -1). Otherwise esp_err carries the first bus error."
       },
       {
         "source": "imu_i2c",
@@ -1980,6 +1984,23 @@
         "arg0": "-",
         "arg1": "-",
         "description": "No new MPU6050 sample within the stall time; clears on the next published sample."
+      },
+      {
+        "source": "imu_i2c",
+        "sourceId": 48,
+        "sourceIdHex": "0x30",
+        "code": 7,
+        "codeHex": "0x0007",
+        "name": "FifoOverflow",
+        "severity": "warning",
+        "kind": "counter",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "The MPU6050's FIFO filled up before a tick read it, so samples were lost and the FIFO restarted (imu_i2c/D-59)."
       },
       {
         "source": "actuator_servo_pwm",
@@ -7438,14 +7459,14 @@
             "typeDisplay": "u8",
             "unit": "",
             "range": "0 .. 255",
-            "default": "0",
+            "default": "4",
             "flags": [
               "reboot_required",
               "persist"
             ],
             "ref": null,
             "values": [],
-            "description": "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only."
+            "description": "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV), at most 1 kHz. The default gives 200 Hz. MPU6050 only."
           },
           {
             "id": 107,
@@ -8081,6 +8102,18 @@
             "resultsDisplay": "none",
             "blob": "none",
             "description": "BNO055 only."
+          },
+          {
+            "id": 774,
+            "idHex": "0x0306",
+            "name": "calibrate_gyro_bias",
+            "runsIn": "paused",
+            "args": [],
+            "argsDisplay": "none",
+            "results": [],
+            "resultsDisplay": "none",
+            "blob": "none",
+            "description": "Averages the gyro for 0.8 s with the sensor at rest and sets mpu6050.gyro_bias_x/y/z; SAVE keeps them. Refused while the sensor moves. MPU6050 only."
           }
         ],
         "retired": [
@@ -15182,13 +15215,13 @@
         "unit": "",
         "min": 0,
         "max": 255,
-        "default": 0,
+        "default": 4,
         "values": [],
         "flags": [
           "reboot_required",
           "persist"
         ],
-        "description": "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.",
+        "description": "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV), at most 1 kHz. The default gives 200 Hz. MPU6050 only.",
         "itemId": 106,
         "typeId": 48,
         "moduleType": "imu.i2c",
@@ -18829,7 +18862,9 @@
           "text": "Agents have a standing approval to file feedback without asking, only through the feedback command. It marks the text as agent-written and refuses secrets, local paths and device IDs.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/agent-workflow.md"
+          ]
         },
         {
           "id": "agent_feedback/D-4",
@@ -18847,7 +18882,9 @@
           "text": "An exploitable security problem goes into a draft GitHub security advisory. A safety bug is a public issue marked critical, as today. The agent tells the user about both at once.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-6",
@@ -18901,7 +18938,10 @@
           "text": "A scheduled workflow keeps one summary issue up to date, like the duplication reports.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".github/workflows/feedback.yml",
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-12",
@@ -18969,7 +19009,9 @@
               "partial": true
             }
           ],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-19",
@@ -19001,7 +19043,9 @@
           "text": "GitHub's hybrid issue search finds candidates, with its keyword search as the fallback. It replaces the \"plain text search\" of D-7's discussion: it matches by meaning with no model or cache of ours.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-22",
@@ -19037,13 +19081,128 @@
           "text": "`search`, `add`, `show` and `seen` also accept an unlabelled issue whose author has write access, so known bugs and issues the user opens by hand are found. Issues by anyone else stay hidden unless labelled. Chosen over labelling the open issues once, which misses closed and later ones.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-26",
           "date": "2026-12-24",
           "area": "Security reports",
           "text": "A security report never goes into a PR description, a public issue or a comment, also when GitHub is unavailable. D-19 applies instead.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-27",
+          "date": "2026-12-24",
+          "area": "Write access",
+          "text": "An author's write access (D-20, D-25) is read from GitHub's collaborator permission endpoint. The association `MEMBER` only means membership of the organisation, whose base permission is `read`. When the endpoint gives no answer, the text stays hidden.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-28",
+          "date": "2026-12-24",
+          "area": "Advisory sightings",
+          "text": "When a security report matches a draft advisory, `seen GHSA-...` appends the evidence to that draft's description, since REST has no comments on advisories. The command reads the draft back to notice a lost addition. Chosen over only telling the user and over always filing a new draft.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-29",
+          "date": "2026-12-24",
+          "area": "Cloud trial",
+          "text": "Whether a cloud session can create issues and advisories is tried in the CI gate's G4, which starts with a trial in a real cloud session. Until then a refusal is handled as in D-18, D-19 and D-26.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-30",
+          "date": "2026-12-24",
+          "area": "Search fallback",
+          "text": "The keyword search of D-21 joins the words with `OR` and keeps only results whose title is close to the report's. Without `OR` it finds no reworded problem; without the filter it returns a third of all issues.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-31",
+          "date": "2026-12-24",
+          "area": "PR line",
+          "text": "The line says `none`, or lists the issues filed or seen, the reports still in the queue (`1 queued`) and those a cloud session couldn't send (`1 not sent`, with their text below the line), as in `Feedback: #397, 1 queued`. So the PR hides no report. Security reports are never counted there; the user is told. Chosen over writing `none` and over waiting until the queue is sent.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-32",
+          "date": "2026-12-24",
+          "area": "Reviewer",
+          "text": "`/review-pr` stays read-only for the PR it reviews. In its own session it files problems outside that PR with the feedback command; as a subagent it returns them, and the author session files them once.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-33",
+          "date": "2026-12-24",
+          "area": "Triage reminder",
+          "text": "The summary workflow adds one comment when 10 or more reports wait for triage (new ones, and closed ones seen again), and no other until fewer than 10 wait. Editing an issue notifies nobody. The comment mentions no account: the user subscribes to the issue once. Chosen over a weekly comment and over none.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-34",
+          "date": "2026-12-24",
+          "area": "PR share",
+          "text": "The summary's share of merged PRs with the `Feedback:` line covers the last 30 days, and none from before AF2 merged. Chosen over every PR since AF2, which moves less and costs more requests each month.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-35",
+          "date": "2026-12-24",
+          "area": "Report command",
+          "text": "`report` prints the summary, and only `report --post`, which the workflow runs, writes to GitHub. An accepted report has a PR only when an open or merged PR closes it (`Fixes #n`), and after a reopening only a later merge counts. A mention doesn't count, since every PR that files a report names it in its `Feedback:` line.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-36",
+          "date": "2026-12-24",
+          "area": "Harvest",
+          "text": "The harvest of D-12 also covers the PRs since the measurement and the frozen handoff files of the aux controller and HIL automation. It files critical and normal findings, and minor ones only when several PRs name them; a repeated finding is one issue that lists its PRs. The approval of the list and the first triage are one round: each finding is checked against `main` first and shown with a proposed verdict. Chosen over two rounds over the same items.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-37",
+          "date": "2026-12-24",
+          "area": "Triage of advisories",
+          "text": "`/triage` reads draft advisories with `list --security` and `show GHSA-...`, which quote them as data; a plain `list` never mentions them. The user's verdict is appended to the draft with `seen GHSA-...`. Closing or publishing an advisory stays with the user, on GitHub. Chosen over raw `gh api` calls in the skill and over a `triage` command for advisories, which are rare.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -19856,7 +20015,12 @@
           "text": "A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md",
+            "tools/tests/validate_tests/test_affected.py",
+            "tools/validation/ci_affected.py"
+          ]
         },
         {
           "id": "ci_gate/D-7",
@@ -19903,7 +20067,11 @@
           "text": "CI opens or updates one tracking issue with the failed jobs and the commit, and closes it when `main` passes. The user chooses who fixes it.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md",
+            "tools/ci_result.py"
+          ]
         },
         {
           "id": "ci_gate/D-12",
@@ -19959,7 +20127,9 @@
           "text": "ESP-IDF builds are left to CI: the image is 4.3 GB compressed.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/cloud.md"
+          ]
         },
         {
           "id": "ci_gate/D-18",
@@ -19971,6 +20141,145 @@
           "cited_by": [
             "tools/tests/repo/README.md",
             "tools/validation/checks.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-19",
+          "date": "2026-12-24",
+          "area": "Native timed waits",
+          "text": "On Windows the native backend of `core_os` waits on high-resolution waitable timers, so vdev's loops run at their set rate. Chosen over lower loop rates in the tests, which leave vdev wrong for the next test.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/core_os/README.md",
+            "firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp",
+            "host/test/test_native_wait.cpp"
+          ]
+        },
+        {
+          "id": "ci_gate/D-20",
+          "date": "2026-12-24",
+          "area": "Refused ARM in tests",
+          "text": "Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/test/CLAUDE.md",
+            "host/agent/test/agent_integration.py",
+            "host/test/arm_retry.hpp",
+            "host/test/config_cli_integration.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-21",
+          "date": "2026-12-24",
+          "area": "Loop priority on Windows",
+          "text": "The native backend of `core_os` runs its periodic task and timer threads at time-critical priority on Windows, always and not only in tests. At normal load of the CI runner vdev's loops missed over 90 % of their ticks and refused about half of the configuration changes; with it none of 489,199. A loop that hangs occupies one CPU core.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/core_os/README.md",
+            "firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp",
+            "host/test/test_native_wait.cpp",
+            "host/vdev/README.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-22",
+          "date": "2026-12-24",
+          "area": "Host test stage",
+          "text": "`host-integration` runs beside the other host tests, and `host-hil-vdev` splits into four CTests. The split alone, as first planned, saves about 35 s on Windows and nothing on Linux; both together save 85 to 120 s.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-23",
+          "date": "2026-12-24",
+          "area": "Merge rule",
+          "text": "`main` requires the job `CI passed`, which is green only when every selected job passed. Repository admins can bypass it, because `tools/release.py` pushes the version commit straight to `main`. The user makes the setting, in a ruleset of its own, because a bypass covers its whole ruleset. On a draft's quick run, and on a PR into another branch, the job has another name, so its result never counts for a merge into `main`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-24",
+          "date": "2026-12-24",
+          "area": "Guide screenshots",
+          "text": "The Linux host job renders them in every stage but a draft. Chosen over rendering only for `guide-preview`, which would show a broken GUI scenario first on `main`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-25",
+          "date": "2026-12-24",
+          "area": "Issue trial",
+          "text": "The `main-broken` issue is tried before the merge with one real test issue, made from a past failed run and closed from a past green one.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-26",
+          "date": "2026-12-24",
+          "area": "Agent tests",
+          "text": "The Linux host job skips the tests labelled `agent`, which the `agent` job runs, as the docs already said. CI ran them twice, about 87 s of one worker.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/tests/test_dev.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-27",
+          "date": "2026-12-24",
+          "area": "CI images",
+          "text": "On Linux without the toolchain and with Docker, `dev.py` and `validate.py` run themselves again in the check's CI image. Chosen over a separate launcher that sessions must know about. Native tests keep the session's own compiler.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/cloud.md",
+            "tools/validation/containers.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-28",
+          "date": "2026-12-24",
+          "area": "PR commands",
+          "text": "`tools/pr.py` replaces `gh pr` in the skills, over REST, on the PC and in the cloud. Marking a PR ready uses the cloud proxy's own route there and `gh pr ready` on the PC. Chosen over raw `gh api` calls in the skills and over a note for cloud sessions.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/cloud.md",
+            "tools/pr.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-29",
+          "date": "2026-12-24",
+          "area": "Guide in the cloud",
+          "text": "No change to the guide's build: Playwright's download works with full network access, and the docs name the host for limited access. Chosen over a fallback to the installed Chrome, a different version than CI's.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-30",
+          "date": "2026-12-24",
+          "area": "Cloud setup",
+          "text": "A SessionStart hook in the repo's `.claude/settings.json` runs `tools/cloud_setup.sh` in a cloud session and does nothing elsewhere. Chosen over a script in the environment's settings, which reruns only when its text changes or after about two days, and over a step each session runs itself.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/cloud.md",
+            "tools/tests/repo/records/test_agent_files.py"
           ]
         }
       ]
@@ -21302,9 +21611,7 @@
           "text": "The first delivery reads one 15-byte burst per tick, INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48), using DATA_RDY as the freshness check, with the DLPF below half the loop rate. The FIFO follows in a later phase. Chosen over FIFO from the start and over never adding the FIFO.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": [
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp"
-          ]
+          "cited_by": []
         },
         {
           "id": "imu_i2c/D-10",
@@ -21314,8 +21621,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "firmware/components/imu_fusion/include/imu_fusion/orientation_filter.hpp",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp"
+            "firmware/components/imu_fusion/include/imu_fusion/orientation_filter.hpp"
           ]
         },
         {
@@ -21388,7 +21694,9 @@
           "text": "In the FIFO phase, `I2cRegisters::attachRegisters` takes a transfer count as well as a byte count, with native tests for register clients and aux budgets. Chosen over reserving a worst-case byte figure.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_bus/include/mod_bus/i2c_registers.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-18",
@@ -21456,14 +21764,16 @@
           "id": "imu_i2c/D-24",
           "date": "2026-12-19",
           "area": "I3 transfers",
-          "text": "In I3 the MPU6050 makes one transfer per regular tick, as `I2cRegisters` requires until D-17 lands in I7: the 15-byte burst of D-9; a reinit is a state machine with one register write per tick; a config readback takes the place of the sample read on one tick about once a second. A reset is caught first by the DATA_RDY stall. Chosen over a 48-byte burst of 0x19–0x48 every tick and over moving D-17 into I3. Refines D-16.",
-          "status": "active",
-          "superseded_by": [],
+          "text": "Superseded by D-59 (I7). In I3 the MPU6050 makes one transfer per regular tick, as `I2cRegisters` requires until D-17 lands in I7: the 15-byte burst of D-9; a reinit is a state machine with one register write per tick; a config readback takes the place of the sample read on one tick about once a second. A reset is caught first by the DATA_RDY stall. Chosen over a 48-byte burst of 0x19–0x48 every tick and over moving D-17 into I3. Refines D-16.",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "imu_i2c/D-59",
+              "partial": false
+            }
+          ],
           "cited_by": [
-            "firmware/components/mod_imu_i2c/README.md",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
-            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp"
           ]
         },
         {
@@ -21506,8 +21816,7 @@
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/publisher.hpp",
             "firmware/test/native/tests/test_imu_i2c_model.cpp",
-            "host/test/imu_smoke.py",
-            "tools/dup/baseline.yaml"
+            "host/test/imu_smoke.py"
           ]
         },
         {
@@ -21600,7 +21909,6 @@
           "cited_by": [
             "firmware/components/mod_imu_i2c/README.md",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
             "firmware/test/native/tests/test_imu_mpu6050.cpp",
             "host/test/imu_smoke.py",
             "protocol/defs/diag_codes.yaml"
@@ -21640,17 +21948,15 @@
           "id": "imu_i2c/D-38",
           "date": "2026-12-20",
           "area": "Data ready",
-          "text": "The MPU6050 model enables the Data Ready interrupt (INT_ENABLE 0x38 = 0x01, DATA_RDY_EN): the register map says DATA_RDY_INT sets when a Data Ready interrupt is generated, and DATA_RDY_EN enables that interrupt (RM rev 4.0 §4.16, §4.17). `start()` writes it after the config burst and reads it back with stage 6; the reinit writes it as one more one-register step after the config burst. The 1 s readback stays 0x19–0x1C and PWR_MGMT_1; a lost enable shows as a stall and reinitializes. The INT pin pulses 50 µs per sample (LATCH_INT_EN 0) and is not wired. Found in I3's step 0 and agreed by the user. Chosen over relying on DATA_RDY_INT setting without the enable and leaving it to the bench. Refines D-9 and D-34.",
-          "status": "active",
-          "superseded_by": [],
-          "cited_by": [
-            "firmware/components/i2c_sim/README.md",
-            "firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp",
-            "firmware/components/i2c_sim/src/mpu6050.cpp",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
-            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/test/native/tests/test_imu_mpu6050.cpp"
-          ]
+          "text": "Superseded by D-59. The MPU6050 model enables the Data Ready interrupt (INT_ENABLE 0x38 = 0x01, DATA_RDY_EN): the register map says DATA_RDY_INT sets when a Data Ready interrupt is generated, and DATA_RDY_EN enables that interrupt (RM rev 4.0 §4.16, §4.17). `start()` writes it after the config burst and reads it back with stage 6; the reinit writes it as one more one-register step after the config burst. The 1 s readback stays 0x19–0x1C and PWR_MGMT_1; a lost enable shows as a stall and reinitializes. The INT pin pulses 50 µs per sample (LATCH_INT_EN 0) and is not wired. Found in I3's step 0 and agreed by the user. Chosen over relying on DATA_RDY_INT setting without the enable and leaving it to the bench. Refines D-9 and D-34.",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "imu_i2c/D-59",
+              "partial": false
+            }
+          ],
+          "cited_by": []
         },
         {
           "id": "imu_i2c/D-39",
@@ -21759,9 +22065,7 @@
           "text": "In I6 the bias comes only from the live `mpu6050.gyro_bias_*` params; the `calibrate_gyro_bias` action stays in I7 (D-13). A residual bias tilts the 6-axis result by 2° per °/s at gain 0.5 as well as drifting yaw, which `imu.md` documents, and `imu_smoke.py` measures and sets the bias before it checks tilt. Chosen over moving the action into I6 and over the library's `FusionBias`, which learns only offsets under 3 °/s and takes a slower real turn for bias.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": [
-            "host/test/imu_smoke.py"
-          ]
+          "cited_by": []
         },
         {
           "id": "imu_i2c/D-47",
@@ -21785,7 +22089,6 @@
             "firmware/components/imu_fusion/README.md",
             "firmware/components/mod_imu_i2c/README.md",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
-            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
             "firmware/test/native/tests/test_imu_mpu6050.cpp"
           ]
         },
@@ -21832,9 +22135,14 @@
           "id": "imu_i2c/D-52",
           "date": "2026-12-24",
           "area": "Bench",
-          "text": "I6's Part 2 runs only the bare S3 and H723. The real MPU6050 breakout on the S3 (deferred from I3) and on the H723 (D-37), with orientation, tilt and the sensor loop's `max_run_us` with fusion, move to I7. Chosen over trying another breakout in I6.",
-          "status": "active",
-          "superseded_by": [],
+          "text": "Superseded by D-63 for the breakout runs. I6's Part 2 runs only the bare S3 and H723. The real MPU6050 breakout on the S3 (deferred from I3) and on the H723 (D-37), with orientation, tilt and the sensor loop's `max_run_us` with fusion, move to I7. Chosen over trying another breakout in I6.",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "imu_i2c/D-63",
+              "partial": false
+            }
+          ],
           "cited_by": []
         },
         {
@@ -21884,6 +22192,89 @@
           "date": "2026-12-24",
           "area": "I5 parts",
           "text": "I5's code and local checks run in one session (Part 1). Part 2 runs the bare-board checks with `/bench-run`: `test_core` and `test_conformance` on the S3, pinless conformance on the H723. A board that is absent gets a hardware checklist entry. Chosen over running the bench at the end of the same session (the bench lock was held) and over deferring both boards.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "imu_i2c/D-58",
+          "date": "2026-12-24",
+          "area": "Sample rate",
+          "text": "The MPU6050 samples at 200 Hz by default (`mpu6050.sample_rate_div` 4 at the 1 kHz gyro output): 2 to 3 samples per 100 Hz tick, about 1.7 ms of bus time at 400 kHz [estimate], and above twice the default 44 Hz filter. A sample rate above 1 kHz fails `start()` with `InitFailed` stage 7 and the rate in arg1, because neither the FIFO nor the bus can carry 8 kHz and the accel updates at 1 kHz; `hz_260` needs a divider of 7 or more. A wire change, approved by the user; no version bump, as for D-30. Chosen over 250 Hz, over keeping 1 kHz (4.2 ms a tick, no room for an aux), over a fallback to one burst per tick (two sampling paths) and over letting it overflow. Changes D-32's default.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050_driver.cpp",
+            "host/test/hil/_conformance.py"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-59",
+          "date": "2026-12-24",
+          "area": "FIFO reads",
+          "text": "Each tick reads FIFO_COUNT and then every whole 14-byte frame (accel, temperature, gyro). A count with no room for another frame is an overflow. An overflow, a failed FIFO read or an unknown start restarts the FIFO, because the frame boundaries are lost. The stall is judged from the count, so the Data Ready interrupt is no longer enabled, and the 1 s readback is an extra transfer instead of taking the sample's place. Chosen over reading INT_STATUS each tick for the overflow bit. Replaces D-38 and D-24's one transfer per tick; the times of D-34 stay.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/diag-codes.md",
+            "firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp",
+            "firmware/components/i2c_sim/src/mpu6050.cpp",
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "protocol/defs/diag_codes.yaml",
+            "protocol/include/drivelink/protocol/gen/diag_codes.hpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-60",
+          "date": "2026-12-24",
+          "area": "Published sample",
+          "text": "Fusion takes every FIFO sample with its own time step. The tick publishes the newest one: gyro, accel, gravity, linear acceleration and orientation describe one instant, and `sample_age_us` is that instant's age. Chosen over publishing the tick's average, which lags the orientation by up to half a tick.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "firmware/test/native/tests/test_imu_i2c_model.cpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-61",
+          "date": "2026-12-24",
+          "area": "Bias action",
+          "text": "`calibrate_gyro_bias` (action 774) averages 160 samples at 200 Hz, 0.8 s, which fits the host's 1.5 s request timeout. A sensor that moves is refused with the new Detail `SensorMoving` = 82 (81 went to pin_drive's `DriveUnavailable` first), sent as `Busy/SensorMoving`. A steady turn slower than the largest plausible bias can't be told from bias; `imu.md` says so. A wire change, approved by the user; no version bump, as for D-33. Chosen over reusing `WrongState` and over a window argument (it needs a longer host timeout for one action). Completes D-13.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp",
+            "host/test/imu_smoke.py",
+            "protocol/defs/registry.yaml"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-62",
+          "date": "2026-12-24",
+          "area": "Budget updates",
+          "text": "A register client's budget is transfers and bytes per tick, and it can change it while running: a module doesn't know its loop's period in `start()`, and the loop's rate is live. The in-tick credit is capped at the client's whole estimate. Refines D-17.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/mod_bus/README.md",
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-63",
+          "date": "2026-12-24",
+          "area": "I7 bench",
+          "text": "No working MPU6050 breakout is at hand. I7's Part 2 runs only the bare S3 and H723. Every real-sensor check moves to a new optional phase I9, with the self-test, which couldn't be checked against a working part either. Replaces D-52's move to I7.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -23288,7 +23679,9 @@
             "firmware/targets/stm32h723/README.md",
             "firmware/targets/stm32h723/config/core_link_platform_config.hpp",
             "firmware/targets/stm32h723/config/diag_platform_config.hpp",
-            "firmware/targets/stm32h723/src/platform_hooks.cpp"
+            "firmware/targets/stm32h723/src/platform_hooks.cpp",
+            "firmware/test/native/CMakeLists.txt",
+            "firmware/test/native/core_link_platform/core_link_platform_config.hpp"
           ]
         },
         {
@@ -24071,7 +24464,18 @@
           "text": "Named levels `auto`, `low`, `medium`, `high`, `very_high`. A table per MCU in `hwcaps` maps them to registers and rated MHz, so a new controller only adds a table.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "hwcaps/README.md",
+            "hwcaps/defs/mcus/esp32s3.yaml",
+            "hwcaps/defs/mcus/stm32f411ceux.yaml",
+            "hwcaps/defs/mcus/stm32h723vgtx.yaml",
+            "hwcaps/include/drivelink/hwcaps/types.hpp",
+            "protocol/test/test_pin_needs.cpp",
+            "tools/genlib/README.md",
+            "tools/genlib/drive_levels.py",
+            "tools/hwcaps/README.md",
+            "tools/hwcaps/tests/test_gen.py"
+          ]
         },
         {
           "id": "pin_drive/D-2",
@@ -24089,7 +24493,11 @@
           "text": "Every pin has its own setting.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/definitions.md",
+            "protocol/include/drivelink/protocol/defs.hpp",
+            "tools/gen/tests/test_drive.py"
+          ]
         },
         {
           "id": "pin_drive/D-4",
@@ -24098,7 +24506,9 @@
           "text": "The setting is generated beside its pin (`sclk.drive`) from one YAML key on the pin item, as `source` items expand.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/gen/tests/test_drive.py"
+          ]
         },
         {
           "id": "pin_drive/D-5",
@@ -24116,7 +24526,10 @@
           "text": "A separate aux link message after HELLO and before CONFIGURE carries the levels of the link pins and of all aux channel pins. Each session starts at a safe default level and the aux stores nothing. CONFIGURE doesn't change. A wire change, approved by the user.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/aux-link.md",
+            "protocol/include/drivelink/protocol/aux_link/session.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-7",
@@ -24125,7 +24538,9 @@
           "text": "The aux's link pins are named by role, so the message serves SPI, I2C and a later UART link. `link.aux` has one setting per role: MISO, SDA and SCL now, TX later.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "aux_controller/common/include/drivelink/aux_common/hal.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-8",
@@ -24143,7 +24558,11 @@
           "text": "`auto` is the default and keeps today's level. It rises only on SPI pins, when the clock exceeds half the level's rated MHz at 50 pF. The ESP32-S3 has no ratings and stays at its default.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "hwcaps/README.md",
+            "hwcaps/include/drivelink/hwcaps/drive.hpp",
+            "hwcaps/test/test_drive.cpp"
+          ]
         },
         {
           "id": "pin_drive/D-10",
@@ -24152,7 +24571,9 @@
           "text": "The STM32 I/O compensation cell is enabled only when a pin first uses `high` or `very_high`.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/platforms/stm32/gpio/include/stm32_gpio/compensation.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-11",
@@ -24185,9 +24606,14 @@
           "id": "pin_drive/D-14",
           "date": "2026-12-23",
           "area": "Base",
-          "text": "The work starts from `aux_controller-phase-11` (#355, still open), an exception to \"Never stack on an open branch\", as aux_controller/D-44 was. The PRs move to `main` once #355 merges.",
-          "status": "active",
-          "superseded_by": [],
+          "text": "The work starts from `aux_controller-phase-11` (#355, still open), an exception to \"Never stack on an open branch\", as aux_controller/D-44 was. The PRs move to `main` once #355 merges. Superseded by D-24.",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "pin_drive/D-24",
+              "partial": false
+            }
+          ],
           "cited_by": []
         },
         {
@@ -24206,7 +24632,16 @@
           "text": "A level the chip or pin lacks is refused with its own wire Detail, never rounded to another level.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/core.md",
+            "firmware/components/core/README.md",
+            "firmware/components/core/include/core/layout_validation.hpp",
+            "firmware/components/core/include/core/pin_drive.hpp",
+            "firmware/test/native/tests/test_pin_drive.cpp",
+            "hwcaps/README.md",
+            "hwcaps/include/drivelink/hwcaps/drive.hpp",
+            "protocol/defs/registry.yaml"
+          ]
         },
         {
           "id": "pin_drive/D-17",
@@ -24215,7 +24650,9 @@
           "text": "A level rated below the SPI clock is allowed, with a warning on the host: a rating assumes a load the firmware can't know.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "host/libdrivelink/include/drivelink/planning.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-18",
@@ -24251,7 +24688,12 @@
           "text": "`auto` and the rating warning use the real SPI clock that the driver reports, not `clock_hz`, which the H723 rounds down (15 MHz asked runs at 10 MHz). `bus.spi` gets a read-only signal with it so the host makes the same choice. A wire addition, approved by the user. Chosen over a host copy of each chip's divider rule and over the requested clock.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_bus/README.md",
+            "firmware/components/mod_bus/include/mod_bus/bus.hpp",
+            "hwcaps/README.md",
+            "hwcaps/include/drivelink/hwcaps/drive.hpp"
+          ]
         },
         {
           "id": "pin_drive/D-22",
@@ -24260,13 +24702,150 @@
           "text": "A changed aux level restarts the aux session, as a changed closed-loop rate does, and goes out by the normal startup path. Chosen over sending it in the running session, where an ARM right after the change could end in a refusal, a lost link and a latched Fault.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "aux_controller/common/src/link_slave.cpp"
+          ]
         },
         {
           "id": "pin_drive/D-23",
           "date": "2026-12-23",
           "area": "Diagnostics",
           "text": "A new latched `link.aux` warning that doesn't block ARM says the drive settings aren't applied, for D-11. A wire addition, approved by the user. Chosen over showing it only in `last_refusal`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-24",
+          "date": "2026-12-23",
+          "area": "Base",
+          "text": "The phases merge into an integration branch `pin_drive`, cut from `aux_controller-phase-11` after a sync with `main`. The user merges it into `aux_controller-phase-11` after P4. Supersedes D-14. Its target after P4 is superseded by D-35.",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "pin_drive/D-35",
+              "partial": true
+            }
+          ],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-25",
+          "date": "2026-12-23",
+          "area": "Process",
+          "text": "One session orchestrates P1 to P4: it takes the phases' decisions inside this design, the PIN_DRIVE bytes included, and merges their PRs into `pin_drive`. A wire change the plan doesn't list and any safety-rule change still go to the user.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-26",
+          "date": "2026-12-23",
+          "area": "Process",
+          "text": "A phase runs one full `validate.py affected` before its PR is first pushed for review. After the review's fixes it runs only the checks closest to them, and CI covers the rest before the merge. The user's decision, to save time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "pin_drive/D-27",
+          "date": "2026-12-23",
+          "area": "Applying",
+          "text": "One call per platform, `pin_drive::set(pin, level)`, writes a level at open, on a live change and after an I2C reopen. The drive belongs to the pin, whatever peripheral uses it. Chosen over an argument to each driver's open plus a live call on each hardware interface, as design §5 first had it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/pin_drive/include/pin_drive/pin_drive.hpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-28",
+          "date": "2026-12-23",
+          "area": "Aux link",
+          "text": "An aux board's table names its link pins by function (`link_pins`), and they are part of its hash, as all board data is. Chosen over keeping them out of the hash, which would only help an unreleased build. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/hwcaps/tests/test_gen.py"
+          ]
+        },
+        {
+          "id": "pin_drive/D-29",
+          "date": "2026-12-23",
+          "area": "Failure",
+          "text": "An aux that answers PIN_DRIVE with UNSUPPORTED, a refused entry or REJECTED (malformed) runs at the default levels, with the warning of D-23. REJECTED (wrong state) can be transient: a session holds and starts again, as for any refused request, and an update asks again with a bound. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-link.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-30",
+          "date": "2026-12-23",
+          "area": "Live change",
+          "text": "A drive setting that reaches the loop just after an ARM is stored and takes effect with a new session after the disarm, so an armed link is never disturbed. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-link.md",
+            "firmware/components/mod_aux_link/README.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-31",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "The host describes a pin's drive for the pin its row shows, staged or running, and at the running clock, and offers only levels that both pins have, as the firmware accepts them. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-32",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "On a bus that takes either transport (`bus.sim`), the GUI shows the link roles of the chosen aux board's transport, or every role without a board. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/drive_model.cpp",
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-33",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "The GUI keeps the last real clock of a bus until the next boot, a disconnect, or the bus leaving the layout, since the clock is fixed once the bus runs. A clock of 0, or none yet, gives no rating warning. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/drive_model.hpp",
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-34",
+          "date": "2026-12-23",
+          "area": "Host",
+          "text": "When the device doesn't match the planning catalogue, the drive settings stay plain rows of their own, because the catalogue's ids can't be trusted then. Decided under D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/drive_model.hpp",
+            "host/gui/tests/test_drive.cpp"
+          ]
+        },
+        {
+          "id": "pin_drive/D-35",
+          "date": "2026-12-24",
+          "area": "Base",
+          "text": "#355 merged into `main` before `pin_drive` was ready, so `pin_drive` goes into `main` (#385, merged by the user), after a merge of `main` into it. P5 then works from `main`. Supersedes the target in D-24.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -24287,7 +24866,7 @@
           "depends": [],
           "difficulty": "2",
           "importance": "7",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/398"
           ]
@@ -24300,8 +24879,10 @@
           ],
           "difficulty": "5",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/400"
+          ]
         },
         {
           "id": "AF2",
@@ -24311,8 +24892,10 @@
           ],
           "difficulty": "3",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/406"
+          ]
         },
         {
           "id": "AF3",
@@ -24322,8 +24905,10 @@
           ],
           "difficulty": "4",
           "importance": "6",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/414"
+          ]
         },
         {
           "id": "AF4",
@@ -24333,7 +24918,7 @@
           ],
           "difficulty": "3",
           "importance": "4",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {
@@ -24672,7 +25257,7 @@
           "depends": [],
           "difficulty": "2",
           "importance": "7",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/393"
           ]
@@ -24685,8 +25270,10 @@
           ],
           "difficulty": "5",
           "importance": "9",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/394"
+          ]
         },
         {
           "id": "G2",
@@ -24696,8 +25283,10 @@
           ],
           "difficulty": "7",
           "importance": "9",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/395"
+          ]
         },
         {
           "id": "G3",
@@ -24708,8 +25297,10 @@
           ],
           "difficulty": "5",
           "importance": "7",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/408"
+          ]
         },
         {
           "id": "G4",
@@ -24719,7 +25310,7 @@
           ],
           "difficulty": "5",
           "importance": "6",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         }
       ]
@@ -25109,8 +25700,10 @@
           ],
           "difficulty": "4",
           "importance": "5",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/389"
+          ]
         },
         {
           "id": "I6",
@@ -25121,19 +25714,21 @@
           ],
           "difficulty": "6",
           "importance": "8",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/390"
+          ]
         },
         {
           "id": "I7",
-          "scope": "FIFO, gyro-bias action and self-test",
+          "scope": "FIFO and the gyro-bias action",
           "depends": [
             "I3",
             "I6"
           ],
           "difficulty": "7",
           "importance": "7",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {
@@ -25144,6 +25739,17 @@
           ],
           "difficulty": "4",
           "importance": "4",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "I9",
+          "scope": "Real MPU6050 and self-test (optional)",
+          "depends": [
+            "I7"
+          ],
+          "difficulty": "5",
+          "importance": "7",
           "state": "planned",
           "prs": []
         }
@@ -25161,8 +25767,10 @@
           "depends": [],
           "difficulty": "2",
           "importance": "7",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/362"
+          ]
         },
         {
           "id": "P1",
@@ -25172,8 +25780,10 @@
           ],
           "difficulty": "4",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/380"
+          ]
         },
         {
           "id": "P2",
@@ -25183,8 +25793,10 @@
           ],
           "difficulty": "6",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/381"
+          ]
         },
         {
           "id": "P3",
@@ -25194,8 +25806,10 @@
           ],
           "difficulty": "7",
           "importance": "9",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/382"
+          ]
         },
         {
           "id": "P4",
@@ -25203,10 +25817,12 @@
           "depends": [
             "P3"
           ],
-          "difficulty": "4",
+          "difficulty": "5",
           "importance": "5",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/383"
+          ]
         },
         {
           "id": "P5",

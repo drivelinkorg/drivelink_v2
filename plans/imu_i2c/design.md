@@ -133,30 +133,27 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - strict WHO_AM_I = 0x68 (D-12). Otherwise `InitFailed` at the identity
     stage, with the value read in arg1;
   - wake with the PLL on the gyro X reference;
-  - write range, DLPF and divider from the params, enable the Data Ready
-    interrupt (INT_ENABLE = 0x01, D-38), then read them back. A mismatch
-    fails at the config stage.
-- **One transfer per regular tick** (D-24), as `I2cRegisters` requires
-  until D-17 lands in I7.
-- **Each tick:**
-  - one burst of 15 bytes, INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48);
-  - DATA_RDY says whether a new sample arrived;
-  - the module converts to m/s², rad/s and °C, applies offsets and then
-    divisors, flags saturated raw values (±32767, −32768) and publishes;
-  - the DLPF default sits below half the factory sensor loop's rate.
+  - write range, DLPF and divider from the params, choose what enters the
+    FIFO, then read the config back. A mismatch fails at the config stage. A
+    sample rate above 1 kHz fails first, at stage 7 (D-58).
+- **Each tick** reads the FIFO ([section 5](#5-sampling-and-the-fifo-d-9-d-17)):
+  - the model converts to m/s², rad/s and °C, applies offsets and then
+    divisors, flags saturated raw values (±32767, −32768) and publishes the
+    newest sample;
+  - the DLPF default sits below half the default sample rate.
 - **Recovery (D-16, D-34):**
-  - triggers: a stall, a config readback that doesn't match, or 3
-    consecutive failed transfers. The readback takes the place of the
-    sample read on one tick about once a second, the tick right after a
-    fresh sample, alternating 0x19–0x1C and PWR_MGMT_1 (D-24);
+  - triggers: a stall, a config readback that doesn't match, 3 ticks with a
+    failed transfer and no sample between them, or 3 ticks in a row whose FIFO
+    count isn't whole frames. The readback is an extra transfer about once a
+    second, alternating 0x19–0x1C and USER_CTRL with PWR_MGMT_1 (D-59);
   - the stall time is derived from the configuration and the loop:
     T_stall = max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick), judged only
-    on a tick that read DATA_RDY clear. DATA_RDY stays latched until
-    INT_STATUS is read, so late or readback ticks raise no false stall;
+    on a tick that found no frame in the FIFO, so late ticks raise no false
+    stall;
   - the tick then reinitializes as a state machine, one register write per
     tick, with no sleeps;
   - the steps are reset, 100 ms, wake with PLL X, a 4-byte config write,
-    the Data Ready enable (D-38), readback, and a 50 ms settle; samples stay invalid until the settle,
+    the FIFO sources, readback, and a 50 ms settle; samples stay invalid until the settle,
     measured on `nowUs` timestamps, has passed, and a failed attempt
     retries after 1 s;
   - `Reinit` counts each attempt, and `Stalled` latches while no fresh
@@ -172,36 +169,41 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - Type 48's existing stages keep their meanings: 2 bus reference or
     address claim, 3 BNO055 identity and config, 4 calibration restore.
   - The MPU6050 takes new numbers: 5 identity (arg1 the WHO_AM_I value
-    read) and 6 config readback.
+    read), 6 config readback and 7 sample rate (arg1 the rate in Hz).
 - **Calibration (D-13):**
   - the existing gyro and accel divisors apply to both models. They live in
     the shared `State`, so the MPU6050 fuses the divided values (D-49);
   - the MPU6050 gyro bias and accel offset are params, applied in firmware;
-  - the paused `calibrate_gyro_bias` action (I7) averages while the sensor
+  - the paused `calibrate_gyro_bias` action (D-61) averages while the sensor
     is stationary, refuses on motion, and stages its result for SAVE like
-    `calibration_read`.
+    `calibration_read`. It changes the divider for 0.85 s and writes the
+    configuration back; the next tick restarts the FIFO.
 
 ## 5. Sampling and the FIFO (D-9, D-17)
 
-- **I3 reads one point sample per tick.**
-- **I7 adds the FIFO:**
-  - read FIFO_COUNT, then the data, so two transfers per tick;
-  - `attachRegisters` gains a transfer count (D-17);
-  - condense the samples to one published value, or feed fusion per
-    sample;
-  - detect, count and reset on overflow;
-  - reconstruct sample times from the read time and the output rate.
+I3 read one point sample per tick; I7 reads the FIFO.
+
+- **A tick** reads FIFO_COUNT, then every whole 14-byte frame, at most 7 per
+  transfer: a longer read can't finish within the default bus timeout at
+  100 kHz. A count that isn't whole frames is read once more in the same tick.
+- **Fusion** takes every frame with its own time step, and the newest is
+  published with its age (D-60).
+- **Sample times.** The newest frame's time advances by the sample period per
+  frame, held after the last count and within one period before this one.
+- **Overflow:** a count above 1010 bytes, with no room for another frame. It is
+  counted and the FIFO restarts. A loop slower than 72 sample periods overflows
+  every time, so it never publishes (`imu.md` says so).
+- **A restart** is three writes to USER_CTRL (0x00, 0x04, 0x40), because
+  FIFO_RESET works only while FIFO_EN is 0.
+- **Budget:** a client's budget is transfers and bytes per tick, and it can
+  change while running (D-62).
 - **Bus time at 400 kHz** [estimates, repo formula]:
 
   | Read | Time per tick |
   |---|---|
-  | 15-byte burst | ≈ 0.55 ms |
   | BNO055 54-byte burst | ≈ 1.42 ms |
-  | FIFO at a 1 kHz output rate on a 100 Hz loop (120 B) | ≈ 3.2 ms |
-  | FIFO at 200–250 Hz on a 100 Hz loop (24–36 B), with the count read | ≈ 1.0–1.3 ms |
-
-  I7 picks the default output rate against the BusOverloaded threshold. A
-  single read is capped at `kMaxExchangeBytes` = 276.
+  | FIFO at 1 kHz on a 100 Hz loop: the budget, 11 frames, count and readback | ≈ 4.2 ms |
+  | FIFO at the default 200 Hz on a 100 Hz loop: the budget, 3 frames, count and readback | ≈ 1.7 ms |
 
 ## 6. Fusion (D-10, D-11)
 
@@ -212,7 +214,7 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - pinned in `vendor/MANIFEST` (tag, commit, SHA-256 per file);
   - listed in both targets' `notices.json`, and in the host's and the GUI's,
     because vdev links it (D-53).
-- **The MPU6050 model** feeds it each sample (each FIFO sample from I7)
+- **The MPU6050 model** feeds it each sample (every FIFO sample)
   and publishes quaternion, Euler, gravity and linear acceleration, with
   `available` bit 9 set.
 - **The filter** (`imu_fusion::OrientationFilter`):
@@ -229,7 +231,7 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   bringup's `imu_yaw_relative:=true` sets the orientation covariance
   accordingly (D-51).
 - **Cost.** Expected to be small next to the I2C read [estimate]; I6
-  measures the size delta, I7 the sensor loop's `max_run_us` (D-52).
+  and I7 measure the size delta, I9 the sensor loop's `max_run_us` (D-63).
 
 ## 7. Facts and sources
 
@@ -272,6 +274,10 @@ RM-MPU-6000A-00 rev 4.0, 03/09/2012), with rev 3.2 for one sentence.
 | Sample rate = gyro output rate / (1 + SMPLRT_DIV); gyro output 8 kHz with DLPF_CFG 0 or 7, 1 kHz otherwise; accel output 1 kHz | RM 4.0 §4.2 (Register 25); PS 3.4 §6.6 |
 | DLPF (DLPF_CFG 0–6): accel 260/184/94/44/21/10/5 Hz, delay 0/2.0/3.0/4.9/8.5/13.8/19.0 ms; gyro 256/188/98/42/20/10/5 Hz, delay 0.98/1.9/2.8/4.8/8.3/13.4/18.6 ms; 7 reserved (8 kHz) | RM 4.0 §4.3 (Register 26) |
 | 1024-byte FIFO | PS 3.4 §7.17 |
+| FIFO_EN (0x23): bit 7 temperature, 6–4 gyro X/Y/Z, 3 accel; data enters at the sample rate, in register order | RM 4.0 §4.7 (Register 35), §4.33 |
+| USER_CTRL (0x6A): bit 6 FIFO_EN; bit 2 FIFO_RESET resets the buffer while FIFO_EN is 0 and clears itself | RM 4.0 §4.29 (Register 106) |
+| FIFO_COUNT_H/L (0x72, 0x73): the bytes in the FIFO; reading the high byte latches both | RM 4.0 §4.32 (Registers 114, 115) |
+| FIFO_R_W (0x74): on overflow the oldest data is lost; an empty FIFO returns the last byte again | RM 4.0 §4.33 (Register 116) |
 | Gyro start-up: ZRO settles to ±1 °/s of final within 30 ms from power-on (DLPF_CFG 0); no figure from sleep | PS 3.4 §6.1 |
 | INT_STATUS bits clear only when INT_STATUS is read while INT_RD_CLEAR = 0; reset value 0x00 | RM 4.0 §4.15 (Register 55), §3 |
 | DATA_RDY_INT "sets to 1 when a Data Ready interrupt is generated" and clears after INT_STATUS is read; DATA_RDY_EN "enables the Data Ready interrupt, which occurs each time a write operation to all of the sensor registers has been completed" | RM 4.0 §4.16, §4.17 (Registers 56, 58); RM 3.2 §4.22 |
@@ -288,6 +294,10 @@ RM-MPU-6000A-00 rev 4.0, 03/09/2012), with rev 3.2 for one sentence.
 - the axes figure, which the text copy can't show: B0 checks it against
   the breakout's silkscreen and a tilt at rest;
 - any rev 4.2 change to the rows above.
+
+**Not stated, so relied on only in simulation until I9:**
+- a burst read at 0x74 stays on that register;
+- the count reads full after an overflow.
 
 **Added in I4** for the BNO055 register model in `i2c_sim` (the driver
 already relied on the rest). Bosch's own PDF wasn't fetched; the rows come
@@ -392,8 +402,8 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
 - **Native:**
   - shared-component tests;
   - an MPU6050 register model with fault injection: NACK, timeout, a wrong
-    ID, sleep after reset, saturation, a stalled DATA_RDY and, in I7, FIFO
-    overflow;
+    ID, sleep after reset, saturation, a sensor that stops sampling, FIFO
+    overflow, a FIFO read that fails part way and stray FIFO bytes;
   - driver and module tests over the real `bus.i2c`;
   - fusion accuracy against synthetic motion: static tilt, a constant
     rate, a bias step;
@@ -403,7 +413,7 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
 - **Real breakout (D-21):**
   - identity, live samples, recovery after unplugging it, and range and
     divisor checks;
-  - I7 adds FIFO, the bias action and timing;
+  - I9 checks the FIFO, the bias action and timing (D-63);
   - no board means a hardware-checklist row.
 - **Size and timing:** firmware size delta and the sensor loop's
-  `max_run_us` in I3 and I7; I6 has only the size delta (D-52).
+  `max_run_us` in I3 and I9; I6 and I7 have only the size delta (D-52, D-63).

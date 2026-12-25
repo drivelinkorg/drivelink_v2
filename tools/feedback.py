@@ -236,6 +236,22 @@ def read_input(source, stdin):
         raise FeedbackError(f'--file: {error}') from None
 
 
+def cut_values(document, text):
+    """A problem for each plain value that a comment follows: in YAML a space and # start one.
+
+    The value itself stays out of the message, because it may belong to a security report."""
+    problems = []
+    for key, value in document.value:
+        if key.value not in REQUIRED + OPTIONAL:
+            continue  # validate() refuses the field
+        for node in value.value if value.id == 'sequence' else [value]:
+            if node.id == 'scalar' and node.style is None and re.compile('[ \t]+#').match(text, node.end_mark.index):
+                problems.append(f'{key.value}: a space and # at line {node.end_mark.line + 1}, column '
+                                f'{node.end_mark.column + 1} start a YAML comment, which cuts the value; put the value '
+                                'in quotes, or a real comment on its own line')
+    return problems
+
+
 def parse_input(text):
     try:
         import yaml
@@ -252,6 +268,9 @@ def parse_input(text):
                             'put long text under `evidence: |`') from None
     if not isinstance(data, dict):
         raise FeedbackError(f'--file: expected the fields {", ".join(REQUIRED)}')
+    problems = cut_values(yaml.compose(text, Loader=UniqueKeyLoader), text)
+    if problems:
+        raise FeedbackError(*problems)
     return data
 
 
