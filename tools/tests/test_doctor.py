@@ -114,6 +114,18 @@ class GuideGoalTest(OnLinux):
         line = self.lines(node='v20.11.0')['Node.js 22 (node, npm, npx)']
         self.assertEqual((line.state, line.detail), ('wrong', 'node reports v20.11.0'))
 
+    def test_node_must_be_new_enough_for_astro(self):
+        for version, state in (('v22.23.3', 'wrong'), ('v22.9.10', 'wrong'), ('v22.23.4', 'ok'),
+                               ('v22.100.0', 'ok'), ('v24.1.0', 'wrong'), ('nonsense', 'wrong')):
+            with self.subTest(version=version):
+                line = self.lines(node=version)['Node.js 22 (node, npm, npx)']
+                self.assertEqual(line.state, state)
+        self.assertIn('22.23.4 or a later 22.x', line.fix)
+
+    def test_node_minimum_matches_the_guides_engines(self):
+        package = json.loads((config.ROOT / 'guide/package.json').read_text(encoding='utf-8'))
+        self.assertEqual(package['engines']['node'], '^' + '.'.join(map(str, doctor.GUIDE_NODE)))
+
     def test_all_only_informs_about_the_guide(self):
         line = self.lines('all')['Guide Chromium (Playwright, renders Mermaid)']
         self.assertEqual(line.state, 'info')

@@ -335,8 +335,8 @@ python tools/guide.py build
 python tools/guide.py serve          # http://localhost:8000/drivelink_v2/
 ```
 
-Use `python3` on Linux. On Windows, Python 3 with PyYAML and Node 22 must be on
-`PATH`. The writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
+Use `python3` on Linux. On Windows, Python 3 with PyYAML and that Node version must be
+on `PATH`. The writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
 
 - **Browser:** `guide setup` puts it in Playwright's cache for your user
   (`~/.cache/ms-playwright` on Linux, `%LOCALAPPDATA%\ms-playwright` on Windows;
@@ -361,9 +361,11 @@ Use `python3` on Linux. On Windows, Python 3 with PyYAML and Node 22 must be on
 | `combine --apt DIR --out NEW_DIR [--site DIR]` | Copies the signed apt tree and overlays the built guide (default `build/guide/`). It checks every path and SHA-256 digest under `dists/` and `pool/` and `drivelink-archive-keyring.asc` against the original tree, then runs `check`. CI runs apt verification on the result. `serve --site NEW_DIR` previews a downloaded combined site |
 | `zip --site DIR --out FILE` | Packs a built guide (default `build/guide/`) for reading offline (handbook/D-39): `drivelink-docs-<VERSION>/` with the site under `drivelink_v2/`, a root `index.html` that redirects there and a `README.txt`. It runs `check` first, refuses the apt repository's paths, and writes sorted entries stamped with `SOURCE_DATE_EPOCH` (or 1980-01-01), so the same site gives the same bytes. To read it, unzip it, run `python -m http.server 8000` in that folder and open `http://localhost:8000/drivelink_v2/` |
 
-- **`overrides` in `guide/package.json`** lift packages that Mermaid 11 (`katex`)
-  and svgo 4 (`css-select`, `css-what`, `domutils`) pin to versions with known
-  vulnerabilities. Drop each one once its parent asks for a fixed version itself.
+- **`overrides` in `guide/package.json`** raise packages above the versions that
+  Mermaid 11 (`katex`) and svgo 4 (`css-select`, `css-what`, `domutils`) ask for.
+  The `katex` one covers only the stylesheet the renderer loads: Mermaid's bundle
+  has its own copy of KaTeX, which changes with Mermaid. Drop each override once
+  its parent asks for that version or a later one.
 - **Where things live:** sidebar entries in `guide/astro.config.mjs`, pages in
   `guide/src/content/docs/`, synced GUI colour tokens in
   `guide/src/styles/gui-tokens.css` (run `python host/gui/theme/gen_theme.py`
@@ -445,7 +447,7 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 **Doctor:** `python tools/doctor.py --for setup|quick|fw|host|bench|debug|guide|cloud|all`
 with one goal.
 
-- `guide` checks Node 22, PyYAML, the guide's npm dependencies and Chromium;
+- `guide` checks Node 22 (22.23.4 or later), PyYAML, the guide's npm dependencies and Chromium;
   `all` only informs about those.
 - `cloud` checks a [Claude cloud session](cloud.md).
 - `--json` reports each result and its fix.

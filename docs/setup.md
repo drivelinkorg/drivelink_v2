@@ -162,7 +162,7 @@ Only for the checks and jobs that need them:
   [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)
   (set `stm32.programmer` in the machine config if doctor cannot find it).
 - **Compiler cache:** `python tools/setup_windows.py ccache`.
-- **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
+- **The guide** (`guide/`): Node 22.23.4 or a later 22.x (`guide/.nvmrc`), from
   [nodejs.org](https://nodejs.org/en/download), then
   `python tools/dev.py guide setup`.
 - **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery),
@@ -235,7 +235,7 @@ To put it elsewhere, set `esp_idf.path` in the machine config (see
 
 - **STM32H723 firmware and the RP2350 fixture:** `sudo sh tools/setup_linux.sh arm`.
 - **ROS 2:** `sudo sh tools/setup_linux.sh ros`.
-- **The guide:** Node 22, as in `guide/.nvmrc` (for example with
+- **The guide:** Node 22.23.4 or a later 22.x (`guide/.nvmrc`; for example with
   [nvm](https://github.com/nvm-sh/nvm): `nvm install` in `guide/`), then
   `sudo sh tools/setup_linux.sh guide` and `python3 tools/dev.py guide setup`.
 - **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery).

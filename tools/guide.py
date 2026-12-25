@@ -684,7 +684,7 @@ def build_site(out, args):
     """Build and audit Astro output using a separate snapshot for the build."""
     npm = shutil.which('npm')
     if not npm:
-        raise GuideError('npm is not on PATH; install Node.js 22 to build the guide')
+        raise GuideError('npm is not on PATH; install Node.js 22.23.4 or a later 22.x to build the guide')
     if not (GUIDE / 'node_modules').is_dir():
         raise GuideError('guide dependencies are not installed; run: python tools/dev.py guide setup')
     check_handbook_pages()

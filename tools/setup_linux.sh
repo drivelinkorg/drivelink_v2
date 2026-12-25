@@ -144,7 +144,7 @@ if [ -z "$missing" ]; then
     else
         echo "setup_linux.sh: every '$profile' package is installed"
         if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then
-            echo "setup_linux.sh: note: guide builds also need Node.js 22 (node/npm) and 'python tools/dev.py guide setup'"
+            echo "setup_linux.sh: note: guide builds also need Node.js 22.23.4 or a later 22.x (node/npm) and 'python tools/dev.py guide setup'"
         fi
         exit 0
     fi
@@ -255,5 +255,5 @@ if [ "$profile" = dup ] && ! jscpd_ok; then
 fi
 
 if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then
-    echo "setup_linux.sh: note: guide builds also need Node.js 22 (node/npm) and 'python tools/dev.py guide setup'"
+    echo "setup_linux.sh: note: guide builds also need Node.js 22.23.4 or a later 22.x (node/npm) and 'python tools/dev.py guide setup'"
 fi
