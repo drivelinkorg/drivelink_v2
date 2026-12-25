@@ -33,6 +33,7 @@
 #include "core_os/native_task.hpp"
 #include "doctest.h"
 #include "drivelink/protocol/gen/registry.hpp"
+#include "module_test_support.hpp"
 #include "type_actuator_fixture.hpp"
 #include "type_feedback_fixture.hpp"
 #include "type_fixture_full.hpp"

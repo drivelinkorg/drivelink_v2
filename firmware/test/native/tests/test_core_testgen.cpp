@@ -29,8 +29,7 @@ struct Generator {
             {5,other_loop,255,other_loop==1 ? "sensor" : "sparse_loop",{{1,100},{2,1}}}});
         cfg.loop = 0; cfg.target = {fx::kTypeId,0,fx::kVelocitySp}; cfg.amplitude = 2;
         const std::array<core::Ref,2> refs{cfg.target, core::Ref{fx::kTypeId,2,fx::kVelocitySp}};
-        REQUIRE(c.groups().stageConfig(core::GroupKind::Command,0,0,1,refs).ok());
-        c.loop(0).runTick(1); REQUIRE(c.groups().complete(core::GroupKind::Command,0,0).ok());
+        module_test::commandGroup(c, refs);
         REQUIRE(c.start().ok()); REQUIRE(c.arm().ok()); c.loop(0).runTick(1); c.loop(1).runTick(1);
         // Synthetic device tick times stay beyond the real test runner clock;
         // termination also fences RX commands at the actual execution instant.
@@ -46,10 +45,7 @@ struct Generator {
     }
     void start() { REQUIRE(g().stageStart(cfg,run).ok()); tick(now); REQUIRE(g().complete(cfg.loop,0).ok()); }
     bool send(float a, float b, int64_t at) {
-        std::array<uint8_t,12> bytes{}; drivelink::protocol::wire::Writer w(bytes.data(),bytes.size());
-        w.appendU8(drivelink::protocol::core_wire::kVersion); w.appendU8(1); w.appendU16Le(0);
-        w.appendU32Le(f(a)); w.appendU32Le(f(b));
-        return c.groups().receiveCommand(0,bytes,at);
+        return module_test::sendCommand(c, std::array{a, b}, at);
     }
     float value(uint8_t instance=0) { return world().created[instance]->velocity_sp; }
     void doneEvent(Reason reason) {

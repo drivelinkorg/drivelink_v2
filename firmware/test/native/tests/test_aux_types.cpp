@@ -14,7 +14,7 @@
 
 #include "aux_link_rig.hpp"
 #include "core_os/native_diag.hpp"
-#include "diag_table.hpp"
+#include "diag_active.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "mod_aux_link/backends.hpp"
 
@@ -25,15 +25,7 @@ namespace codes = drivelink::protocol::defs::diag::codes;
 
 constexpr uint8_t kInstance = 7;
 
-bool active(const drivelink::protocol::defs::diag::Code &code, uint8_t instance = kInstance)
-{
-    auto &table = core_os::native::diagTable();
-    const auto slot = table.resolve(code.slot, instance);
-    if (slot >= diag::detail::kRuntimeSlots) {
-        return table.safetyOverflowActive(code, instance);
-    }
-    return (table.read(slot).state & diag::protocol::kStateActive) != 0;
-}
+bool active(const drivelink::protocol::defs::diag::Code &code) { return diag_active::safetyActive(code, kInstance); }
 
 std::shared_ptr<std::atomic<bool>> alive() { return std::make_shared<std::atomic<bool>>(true); }
 

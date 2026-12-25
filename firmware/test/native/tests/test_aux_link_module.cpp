@@ -22,7 +22,7 @@
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
-#include "diag_table.hpp"
+#include "diag_active.hpp"
 #include "drivelink/aux_common/configure_check.hpp"
 #include "drivelink/hwcaps/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
@@ -41,10 +41,12 @@ namespace {
 namespace defs = drivelink::protocol::defs;
 namespace la = defs::link_aux;
 namespace bs = defs::bus_sim;
-namespace lp = defs::loop;
 namespace codes = defs::diag::codes::link_aux;
 namespace fx = defs::fixture_full;
+using diag_active::safetyActive;
 using mod_aux_link::LinkState;
+using module_test::reports;
+using module_test::storedLoop;
 
 constexpr uint8_t kLink = la::kTypeId;
 constexpr uint8_t kBus = bs::kTypeId;
@@ -69,62 +71,33 @@ std::array<const core::ModuleType *, 6> moduleTypes()
 /// Loop 0 with bus.sim (instance 0) and link.aux (instance 0) on it; loop 1
 /// (real-time) with an actuator.mock whose input a command group targets,
 /// which ARM needs.
-struct Fixture {
-    Manual manual;
-    core_os::KvStore store;
-    core::Core c{core::CoreConfig{}};
+struct Fixture : module_test::CoreRig {
+    AuxFirmwareVersion version;
     std::array<const core::ModuleType *, 6> types = moduleTypes();
 
     explicit Fixture(const Options &o = {})
     {
-        std::vector<core::persist::StoredInstance> layout(3);
-        layout[0].type_id = defs::kLoopTypeId;
-        layout[0].loop = core::kNoLoop;
-        std::snprintf(layout[0].label, sizeof(layout[0].label), "loop0");
-        layout[0].pairs = {{lp::kRateHz, 100}, {lp::kRealtime, o.realtime ? 1U : 0U}};
-
-        layout[1].type_id = kBus;
-        layout[1].loop = 0;
-        std::snprintf(layout[1].label, sizeof(layout[1].label), "bus");
-        layout[1].pairs = {{bs::kTransport, o.transport},
-                           {bs::kPresentMask, o.present_mask},
-                           {bs::kLossPermille, o.loss_permille}};
-
-        layout[2].type_id = kLink;
-        layout[2].loop = 0;
-        std::snprintf(layout[2].label, sizeof(layout[2].label), "aux0");
-        layout[2].pairs = {{la::kNodeId, o.node_id}, {la::kNrst, o.nrst}, {la::kTimeoutMs, o.timeout_ms}};
+        std::vector<core::persist::StoredInstance> layout{
+            storedLoop(100, o.realtime),
+            {kBus, 0, 0, "bus",
+             {{bs::kTransport, o.transport}, {bs::kPresentMask, o.present_mask}, {bs::kLossPermille, o.loss_permille}}},
+            {kLink, 0, 0, "aux0",
+             {{la::kNodeId, o.node_id}, {la::kNrst, o.nrst}, {la::kTimeoutMs, o.timeout_ms}}},
+            storedLoop(100, true, 1),
+            {defs::actuator_mock::kTypeId, 0, 1, "motor", {}}};
         if (o.wire_bus) {
             layout[2].pairs.push_back({la::kBus, defs::wiringRef(kBus, 0)});
         }
-        core::persist::StoredInstance loop1{};
-        loop1.type_id = defs::kLoopTypeId;
-        loop1.instance = 1;
-        loop1.loop = core::kNoLoop;
-        std::snprintf(loop1.label, sizeof(loop1.label), "loop1");
-        loop1.pairs = {{lp::kRateHz, 100}, {lp::kRealtime, 1}};
-        layout.push_back(loop1);
-        core::persist::StoredInstance motor{};
-        motor.type_id = defs::actuator_mock::kTypeId;
-        motor.loop = 1;
-        std::snprintf(motor.label, sizeof(motor.label), "motor");
-        layout.push_back(motor);
         if (o.with_paused_action) {
-            core::persist::StoredInstance full{};
-            full.type_id = fx::kTypeId;
-            full.loop = 0;
-            std::snprintf(full.label, sizeof(full.label), "full");
-            layout.push_back(full);
+            layout.push_back({fx::kTypeId, 0, 0, "full", {}});
         }
         armable_core::start(c, store, types, layout);
     }
 
-    void tick(unsigned n = 1)
+    void runLoops() override
     {
-        for (unsigned i = 0; i < n; ++i) {
-            c.loop(0).runTick(1);
-            c.loop(1).runTick(1);
-        }
+        c.loop(0).runTick(1);
+        c.loop(1).runTick(1);
     }
 
     /// Tick about every millisecond until `done` (real_clock::waitUntil): for what link.aux times on the real clock (its timeout).
@@ -144,66 +117,10 @@ struct Fixture {
         return linkState() == state;
     }
 
-    uint32_t bits(uint8_t type, uint16_t id) const
-    {
-        const auto *r = c.findRecord(type, 0);
-        REQUIRE(r != nullptr);
-        REQUIRE(r->object != nullptr);
-        const auto i = r->itemIndex(id);
-        REQUIRE(i != core::detail::kNoItem);
-        return core::loadValue(r->desc->items[i].type, r->bindings[i].ptr);
-    }
-
-    core::Status armNow()
-    {
-        const core::Status st = c.arm();
-        INFO("arm: result ", static_cast<int>(st.result), " detail ", static_cast<int>(st.detail));
-        CHECK(st.ok());
-        return st;
-    }
-
     LinkState linkState() const { return static_cast<LinkState>(bits(kLink, la::kState)); }
 
-    core::Status set(uint8_t type, uint16_t id, uint32_t value)
-    {
-        const core::SetEntry entry{{type, 0, id}, value};
-        uint32_t applied = 0;
-        core::PendingSet pending;
-        const auto st = c.params().stage({&entry, 1}, {&applied, 1}, pending);
-        if (!st.ok()) {
-            return st;
-        }
-        tick();
-        return c.params().complete(pending, 0);
-    }
-
-    bool running(uint8_t type) const
-    {
-        const auto *r = c.findRecord(type, 0);
-        return r != nullptr && r->state == core::InstanceState::Running;
-    }
+    core::Status set(uint8_t type, uint16_t id, uint32_t value) { return trySet(type, id, value); }
 };
-
-bool active(defs::diag::Code code, uint8_t instance = 0)
-{
-    auto &table = core_os::native::diagTable();
-    const auto slot = table.resolve(code.slot, instance);
-    if (slot >= diag::detail::kRuntimeSlots) {
-        return code.disarms ? core_os::diagDisarmsActive() : core_os::diagBlocksArm();
-    }
-    return (table.read(slot).state & diag::protocol::kStateActive) != 0;
-}
-
-std::vector<core_os::native::RecordedReport> reports(defs::diag::Code code)
-{
-    std::vector<core_os::native::RecordedReport> out;
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.source == code.source && r.code.code == code.code) {
-            out.push_back(r);
-        }
-    }
-    return out;
-}
 
 } // namespace
 
@@ -217,13 +134,13 @@ TEST_CASE("link.aux on bus.sim reaches cyclic and arms (SPI and I2C)")
         Fixture f(o);
         REQUIRE(f.running(kBus));
         REQUIRE(f.running(kLink));
-        CHECK(active(codes::kLinkDown));
+        CHECK(safetyActive(codes::kLinkDown));
         CHECK(f.c.arm().detail == core::Detail::BlocksArm);
         REQUIRE(f.tickUntil(LinkState::Cyclic));
         f.tick();
-        CHECK_FALSE(active(codes::kLinkDown));
-        CHECK_FALSE(active(codes::kVersionMismatch));
-        CHECK_FALSE(active(codes::kTimeoutTooShort));
+        CHECK_FALSE(safetyActive(codes::kLinkDown));
+        CHECK_FALSE(safetyActive(codes::kVersionMismatch));
+        CHECK_FALSE(safetyActive(codes::kTimeoutTooShort));
         CHECK(f.bits(kLink, la::kLinkVersion) == drivelink::protocol::aux_link::kVersion);
         CHECK(f.bits(kLink, la::kFwVersion) == 0x000701U);
         CHECK(f.bits(kLink, la::kBuildId) == 0x51A0C0DEU);
@@ -236,7 +153,7 @@ TEST_CASE("link.aux on bus.sim reaches cyclic and arms (SPI and I2C)")
         CHECK(f.bits(kLink, la::kEffectiveTimeoutMs) == (i2c ? 38U : 36U));
         CHECK(f.bits(kLink, la::kGoodCycles) > 0U);
         CHECK(f.bits(kBus, bs::kExchanges) > 0U);
-        REQUIRE(f.armNow().ok());
+        REQUIRE(f.tryArm().ok());
         const uint32_t good = f.bits(kLink, la::kGoodCycles);
         const uint32_t lost = f.bits(kLink, la::kLostCycles);
         f.tick(50);
@@ -276,13 +193,13 @@ TEST_CASE("link.aux: the link pins' settings, and DriveNotApplied while the aux 
             f.tick();
         };
         change(DriveLevel::VeryHigh);
-        CHECK(active(codes::kDriveNotApplied));
+        CHECK(safetyActive(codes::kDriveNotApplied));
         CHECK(level() == DriveLevel::Medium);
-        REQUIRE(f.armNow().ok()); // a warning
+        REQUIRE(f.tryArm().ok()); // a warning
         f.c.disarm();
         f.tick();
         change(DriveLevel::High);
-        CHECK_FALSE(active(codes::kDriveNotApplied));
+        CHECK_FALSE(safetyActive(codes::kDriveNotApplied));
         CHECK(level() == DriveLevel::High);
     }
 }
@@ -294,7 +211,7 @@ TEST_CASE("link.aux on a real-time loop: cyclic and armed, allocation-free")
     Fixture f(o);
     REQUIRE(f.tickUntil(LinkState::Cyclic));
     f.tick();
-    REQUIRE(f.armNow().ok());
+    REQUIRE(f.tryArm().ok());
     f.tick(100);
     CHECK(f.c.armStatus() == core::ArmStatus::Armed);
     CHECK(f.linkState() == LinkState::Cyclic);
@@ -307,7 +224,7 @@ TEST_CASE("link.aux without an aux: LinkDown blocks ARM")
     Fixture f(o);
     f.tick(200);
     CHECK(f.linkState() == LinkState::Down);
-    CHECK(active(codes::kLinkDown));
+    CHECK(safetyActive(codes::kLinkDown));
     CHECK(f.c.arm().detail == core::Detail::BlocksArm);
     CHECK(f.bits(kLink, la::kGoodCycles) == 0U);
     CHECK(f.bits(kLink, la::kReplyAgeUs) == UINT32_MAX);
@@ -315,8 +232,8 @@ TEST_CASE("link.aux without an aux: LinkDown blocks ARM")
     REQUIRE(f.set(kBus, bs::kPresentMask, 1).ok());
     REQUIRE(f.tickUntil(LinkState::Cyclic));
     f.tick();
-    CHECK_FALSE(active(codes::kLinkDown));
-    REQUIRE(f.armNow().ok());
+    CHECK_FALSE(safetyActive(codes::kLinkDown));
+    REQUIRE(f.tryArm().ok());
 }
 
 TEST_CASE("link.aux: an aux vanishing while armed disarms; LinkLost clears after the disarm")
@@ -324,16 +241,16 @@ TEST_CASE("link.aux: an aux vanishing while armed disarms; LinkLost clears after
     Fixture f;
     REQUIRE(f.tickUntil(LinkState::Cyclic));
     f.tick();
-    REQUIRE(f.armNow().ok());
+    REQUIRE(f.tryArm().ok());
     f.tick();
     REQUIRE(f.set(kBus, bs::kPresentMask, 0).ok());
     // Lost cycles count until the effective timeout passes.
     REQUIRE(f.tickUntilFor([&] { return f.c.armStatus() == core::ArmStatus::Fault; }));
-    CHECK(active(codes::kLinkDown));
+    CHECK(safetyActive(codes::kLinkDown));
     f.tick(2);
     // The core disarmed; the node saw it and cleared LinkLost, so the Fault
     // can be acknowledged, while LinkDown keeps ARM blocked.
-    CHECK_FALSE(active(codes::kLinkLost));
+    CHECK_FALSE(safetyActive(codes::kLinkLost));
     REQUIRE(f.c.acknowledgeFault().ok());
     CHECK(f.c.arm().detail == core::Detail::BlocksArm);
     CHECK(f.bits(kLink, la::kLostCycles) > 0U);
@@ -347,7 +264,7 @@ TEST_CASE("link.aux: an aux vanishing while armed disarms; LinkLost clears after
     REQUIRE(resets.size() == 1U);
     CHECK(resets[0].arg0 != resets[0].arg1);
     CHECK(resets[0].instance == 0U);
-    REQUIRE(f.armNow().ok());
+    REQUIRE(f.tryArm().ok());
 }
 
 TEST_CASE("bus.sim: simChannel and setSimEncoder follow present_mask, from another thread too")
@@ -440,16 +357,16 @@ TEST_CASE("link.aux: timeout_ms, the floor and TimeoutTooShort")
     REQUIRE(f.tickUntil(LinkState::Cyclic));
     f.tick();
     CHECK(f.bits(kLink, la::kEffectiveTimeoutMs) == 20U);
-    CHECK(active(codes::kTimeoutTooShort));
+    CHECK(safetyActive(codes::kTimeoutTooShort));
     CHECK(f.c.arm().detail == core::Detail::BlocksArm);
     // A longer timeout is sent by a new CONFIGURE (disarmed), and fits.
     REQUIRE(f.set(kLink, la::kTimeoutMs, 200).ok());
     f.tick();
     CHECK(f.bits(kLink, la::kEffectiveTimeoutMs) == 200U);
-    CHECK_FALSE(active(codes::kTimeoutTooShort));
+    CHECK_FALSE(safetyActive(codes::kTimeoutTooShort));
     REQUIRE(f.tickUntil(LinkState::Cyclic));
     f.tick();
-    REQUIRE(f.armNow().ok());
+    REQUIRE(f.tryArm().ok());
     // Locked while armed.
     CHECK(f.set(kLink, la::kTimeoutMs, 300).result == core::Result::Armed);
 }
@@ -536,17 +453,8 @@ TEST_CASE("Paused actions: a non-real-time loop without link.aux still allows th
     core_os::KvStore store;
     core::Core c{core::CoreConfig{}};
     const auto types = moduleTypes();
-    std::vector<core::persist::StoredInstance> layout(2);
-    layout[0].type_id = defs::kLoopTypeId;
-    layout[0].loop = core::kNoLoop;
-    std::snprintf(layout[0].label, sizeof(layout[0].label), "loop0");
-    layout[0].pairs = {{lp::kRateHz, 100}, {lp::kRealtime, 0}};
-    layout[1].type_id = fx::kTypeId;
-    layout[1].loop = 0;
-    std::snprintf(layout[1].label, sizeof(layout[1].label), "full");
-    REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
-    REQUIRE(c.init(types).ok());
-    REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    module_test::boot(c, store, types,
+                      std::vector<core::persist::StoredInstance>{storedLoop(100, false), {fx::kTypeId, 0, 0, "full", {}}});
     REQUIRE(c.start().ok());
     CHECK_FALSE(c.loop(0).refusesPauseWhileArmed());
     c.params().setArmed(true);
