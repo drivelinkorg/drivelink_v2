@@ -20,9 +20,6 @@
 namespace spi_shim {
 GPIO_TypeDef gpio[kPorts];
 RCC_TypeDef rcc;
-uint32_t primask = 0;
-uint32_t nvic_priority[kIrqs];
-bool nvic_enabled[kIrqs];
 } // namespace spi_shim
 
 namespace {
@@ -128,11 +125,7 @@ struct Fresh {
         muxes = {};
         for (auto &port : spi_shim::gpio) { port = GPIO_TypeDef{}; }
         spi_shim::rcc = RCC_TypeDef{};
-        spi_shim::primask = 0;
-        for (int i = 0; i < spi_shim::kIrqs; ++i) {
-            spi_shim::nvic_priority[i] = 0;
-            spi_shim::nvic_enabled[i] = false;
-        }
+        irq_shim::state = {};
         events.clear();
         now_us = 1000;
         sleeps = 0;
@@ -238,8 +231,8 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK((spis[1].CFG2 & (kCfg2Master | kCfg2Ssm | kCfg2Afcntr)) == (kCfg2Master | kCfg2Ssm | kCfg2Afcntr));
     CHECK(spis[1].CR1.value == kCr1Ssi); // SPE off until a transfer
     for (const int irq : {36, 13, 14}) {
-        CHECK(spi_shim::nvic_enabled[irq]);
-        CHECK(spi_shim::nvic_priority[irq] == 6U);
+        CHECK(irq_shim::state.enabled[irq]);
+        CHECK(irq_shim::state.priority[irq] == 6U);
     }
 
     Master other;
@@ -253,7 +246,7 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) == 0U);
     CHECK(muxes[2].CCR == 0U);
     CHECK(spis[1].CFG2 == 0U);
-    CHECK_FALSE(spi_shim::nvic_enabled[36]);
+    CHECK_FALSE(irq_shim::state.enabled[36]);
     CHECK(spi.close() == kOk); // idempotent
     Master third;
     CHECK(third.open(2, 20'000'000) == kOk);
@@ -270,7 +263,7 @@ TEST_CASE("stm32 spi: SPI6, unknown units, no clock and unreachable rates are re
     setClocks(0, 80'000'000);
     CHECK(spi.open(2, 10'000'000) == kErrInvalidArg);
     CHECK(spi.open(4, 10'000'000) == kOk); // SPI4/5 have their own kernel clock
-    CHECK_FALSE(spi_shim::nvic_enabled[36]);
+    CHECK_FALSE(irq_shim::state.enabled[36]);
 }
 
 TEST_CASE("stm32 spi: slots need a valid pin, mode and DMA-region buffers")
