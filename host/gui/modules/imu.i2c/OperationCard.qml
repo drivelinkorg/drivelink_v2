@@ -2,13 +2,15 @@ import QtQuick
 import DriveLink.Style
 import DriveLink.Shell
 
-// Last operation: the outcome of the last Import, Read, Export or Apply. A
+// Last operation: the outcome of the last Import, Read, Export, Apply or bias
+// capture. A
 // device result is never inferred from a timeout; "uncertain" says so.
 Card {
     id: card
     objectName: "operationCard"
 
     property var panel
+    property string note
 
     readonly property var operation: panel.operation
 
@@ -88,7 +90,7 @@ Card {
     }
     Text {
         width: parent.width
-        text: qsTr("Operation results are shown here. Import and Export stay on this PC. A device result is never inferred from a timeout.")
+        text: card.note
         font: Theme.fontCaption
         color: Theme.textTertiary
         wrapMode: Text.Wrap

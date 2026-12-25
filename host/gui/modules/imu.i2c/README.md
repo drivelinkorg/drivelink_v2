@@ -1,37 +1,66 @@
-# imu.i2c calibration panel
+# imu.i2c panels
 
 The GUI's custom **Calibration** tab for `imu.i2c`, shown next to Params on
-Layout. The
-[IMU contract](../../../../docs/protocol/imu.md#calibration-actions-and-persistence)
-defines the blob, the three calibration actions and persistence.
+Layout. It has one panel per sensor model (imu_i2c/D-65):
+
+| Running `model` | Shows |
+|---|---|
+| `bno055`, or no `model` param | The calibration panel: levels, profile files, Read and Apply. The [IMU contract](../../../../docs/protocol/imu.md#calibration-actions-and-persistence) defines the blob, the three calibration actions and persistence |
+| `mpu6050` | [The MPU6050 panel](#the-mpu6050-panel): orientation and the gyro bias |
+| Any other | A short note; it sends nothing |
 
 - **Loading.** Layout finds a panel by the device's type name
   (`DriveLink/Modules/<type name>/Panel.qml`, compiled in by
   [`../CMakeLists.txt`](../CMakeLists.txt)).
 - **Backend.** The panel uses only the generic backend surface; see the
   [GUI rules](../../CLAUDE.md#custom-panels).
-- **Model-aware** (imu_i2c/D-20). It shows the BNO055 calibration for model
-  `bno055`, or when the instance has no `model` param. For any
-  other model it shows only a short note and sends nothing.
-- **Running model.** It reads `model` from the layout node's `enumParams` map
-  (the configured entry of every Enum param, else the pending one), through
-  `ImuCalibration.runningModel(node)`, so the Params tab filter never hides it.
+- **Running values.** `model` comes from the layout node's `enumParams` map and
+  the gyro bias from its `numberParams` map (imu_i2c/D-64): the configured
+  entry of every such param, else the pending one, so the Params tab filter
+  never hides them.
 
 ## Source map
 
 | File | Role |
 |---|---|
+| `Panel.qml` | What Layout loads: picks the panel by the running model, or shows the note |
+| `PanelDevice.qml` | Shared by both panels: the instance and its sensor state, its actions by name, sending one once, the per-instance memory and Last operation |
+| `CardColumns.qml` | Both panels' two columns of cards |
 | `calibration.hpp/.cpp` | Typed logic (Qt Core): which content the panel shows for the model (`panelContent`), the blob, the PC file, the import review, sensor state from live signals, guidance, the orientation projection and the write → apply sequence |
 | `calibration_qml.hpp/.cpp` | QML singleton `ImuCalibration` (`import DriveLink.Modules.ImuI2c`): converts maps at the boundary and keeps the per-instance memory, one per engine. Registered by [`../register.cpp`](../register.cpp) (`calibrationQml`) |
-| `CalibrationPanel.qml` | Owns state and every device call through the backend; its header is the cards' contract |
+| `gyro_bias.hpp/.cpp` | Typed logic of the MPU6050 panel: the rates and the bias, what blocks a capture and the states of one |
+| `Mpu6050Panel.qml`, `GyroBiasCard.qml` | The MPU6050 panel: its state and its one device call, and the bias card |
+| `CalibrationPanel.qml` | The BNO055 panel. Owns state and every device call through the backend; its header is the cards' contract |
 | `ApplyDialog.qml` | The Apply review; accepting it calls `CalibrationPanel.confirmApply()` |
-| `StatusBanner`, `LevelsRow`, `OrientationCard`, `GuidanceCard`, `FileCard`, `OperationCard` | Drawing only |
+| `StatusBanner`, `LevelsRow`, `OrientationCard`, `GuidanceCard`, `FileCard`, `OperationCard` | Drawing only. The MPU6050 panel uses `OrientationCard` and `OperationCard` too |
+
+## The MPU6050 panel
+
+- **Orientation.** The same card and states as [below](#live-view), with the
+  MPU6050's Euler convention: right-handed Z-Y-X, and a yaw that is relative and
+  drifts.
+- **Gyro bias.** In °/s: the live rate (the bias in use already taken off), the
+  bias in use, and the bias before the last capture that ran.
+- **Capture** runs
+  [`calibrate_gyro_bias`](../../../../docs/protocol/imu.md#model-mpu6050), which
+  pauses the sensor loop for about 1 s.
+  1. It opens an inline step that asks whether the robot is standing still,
+     because the device takes a slow, steady turn for bias (imu_i2c/D-66).
+     Cancel sends nothing.
+  2. Start sends the action once. It needs live data and passes the generic
+     paused-action rule.
+  3. "Captured" needs the reply and then two new valid sample counts, as for
+     [Apply](#read-import-and-apply). Save keeps the bias across a reboot.
+- **Refused** (the sensor moves, or a failed transfer): the panel shows the
+  device's reason, and the bias is unchanged.
+- **No reply, or the panel closed mid-capture:** recorded as "may have run".
+  Nothing is sent again.
 
 ## Live view
 
 Layout's live group (about 10 Hz) supplies the four levels, roll/pitch/yaw in
-degrees as the device reports them (BNO055 Windows convention: heading increases
-clockwise), the quaternion, and the sensor's X/Y/Z axes rotated by the
+degrees as the device reports them (for the BNO055 the Windows convention:
+heading increases clockwise), the quaternion, and the sensor's X/Y/Z axes rotated by the
 quaternion in a fixed isometric view.
 
 | State | When | Shows |
@@ -126,6 +155,8 @@ CTest `gui-panels` (`gui_panel_tests` in
 | Covers | Tests |
 |---|---|
 | Logic | `calibrationBlob`, `calibrationFileFormat`, `calibrationModel`, `calibrationSensor`, `calibrationAxes`, `calibrationSequence` |
+| The MPU6050's capture logic | `gyroBiasLogic` |
 | The singleton | `calibrationQml` |
 | The panel against vdev, on a `bus.i2c` and `imu.i2c` layout over the simulated BNO055 | `calibrationPanel` |
+| The MPU6050 panel against vdev's simulated MPU6050: a capture at rest, in a slow turn and refused in a fast one, Cancel, and unloading mid-capture | `gyroBiasPanel` |
 | A real sensor, by hand | `benchCalibration` ([bench cases](../../README.md#tests)) |

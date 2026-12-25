@@ -10,6 +10,7 @@ Card {
     objectName: "orientationCard"
 
     property var panel
+    property string note // the model's Euler convention
 
     readonly property var sensor: panel.sensor
     readonly property string previewState: sensor.state === "live" ? "live" : sensor.state === "stale" ? "stale" : "unavailable"
@@ -101,7 +102,7 @@ Card {
     }
     Text {
         width: parent.width
-        text: qsTr("Euler angles as the BNO055 reports them: heading increases clockwise.")
+        text: card.note
         font: Theme.fontCaption
         color: Theme.textTertiary
         wrapMode: Text.Wrap

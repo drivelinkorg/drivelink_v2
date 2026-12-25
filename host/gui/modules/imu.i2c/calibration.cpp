@@ -72,10 +72,10 @@ std::expected<Calibration,QString> decodeBlob(const QString &hex) {
 // ---- The model ----------------------------------------------------------------------
 
 PanelContent panelContent(const QString &typeName,const QString &model) {
-    if(typeName==QLatin1String(kTypeI2c) && !model.isEmpty() && model!=QLatin1String(kBno055)) {
-        return {false,QStringLiteral("Calibration for this model is not in this panel yet; use Params and Actions.")};
-    }
-    return {true,{}};
+    if(typeName.isEmpty()) {return {};}
+    if(typeName!=QLatin1String(kTypeI2c) || model.isEmpty() || model==QLatin1String(kBno055)) {return {true,{}};}
+    if(model==QLatin1String(kMpu6050)) {return {false,{},true};}
+    return {false,QStringLiteral("Calibration for this model is not in this panel yet; use Params and Actions.")};
 }
 
 QString runningModel(const QVariantMap &node) {
@@ -227,6 +227,11 @@ SensorState sensorState(const QVariantMap &live) {
         }
     }
     return s;
+}
+
+bool NewSamples::arrived(const SensorState &s) {
+    if(s.state==SensorKind::Live && s.sample_count!=count) {count=s.sample_count;++seen;}
+    return seen>=2;
 }
 
 bool fullyCalibrated(const SensorState &s) {return std::all_of(s.levels.begin(),s.levels.end(),[](int l){return l==3;});}
@@ -381,7 +386,7 @@ Advance advance(Sequence s,const View &view) {
         const auto a=observe(1,s.apply_key);
         switch(a.state) {
         case StepState::Ok:
-            s.phase=Phase::Confirming;s.confirm_count=view.sensor.sample_count;s.confirm_seen=0;s.confirm_since=view.now;
+            s.phase=Phase::Confirming;s.confirm={view.sensor.sample_count,0,view.now};
             s.note=QStringLiteral("Applied; waiting for a new valid sample.");break;
         case StepState::Refused:
             s.phase=Phase::Failed;s.note=QStringLiteral("Write succeeded (staged, Unsaved); Apply failed: ")+a.text;break;
@@ -398,12 +403,9 @@ Advance advance(Sequence s,const View &view) {
             s.phase=Phase::NoSample;s.note=QStringLiteral("Applied; the link closed before a new sample arrived.");
             return {s,false};
         }
-        if(view.sensor.state==SensorKind::Live && view.sensor.sample_count!=s.confirm_count) {
-            s.confirm_count=view.sensor.sample_count;++s.confirm_seen;
-        }
-        if(s.confirm_seen>=2) {
+        if(s.confirm.arrived(view.sensor)) {
             s.phase=Phase::Applied;s.note=QStringLiteral("Applied, and the sensor is sampling again. Save keeps it after a reboot.");
-        } else if(s.phase==Phase::Confirming && view.now-s.confirm_since>kConfirmMs) {
+        } else if(s.phase==Phase::Confirming && s.confirm.late(view.now)) {
             s.phase=Phase::NoSample;s.note=QStringLiteral("Applied, but no new valid sample has arrived yet.");
         }
     }

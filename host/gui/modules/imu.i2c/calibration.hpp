@@ -37,22 +37,26 @@ inline constexpr qint64 kConfirmMs=3000;
 
 // ---- The model (imu_i2c/D-20, imu_i2c/D-29) -------------------------------------------------
 
-// The calibration on this panel is the BNO055's. imu.i2c's `model` param
-// names the sensor; an instance without that param reads as bno055.
+// The calibration profile is the BNO055's, the gyro-bias capture the
+// MPU6050's (gyro_bias.hpp). imu.i2c's `model` param names the sensor; an
+// instance without that param reads as bno055.
 inline constexpr const char *kModelParam="model";
 inline constexpr const char *kBno055="bno055";
+inline constexpr const char *kMpu6050="mpu6050";
 inline constexpr const char *kTypeI2c="imu.i2c";
 // Files written before imu_i2c I2 name the type imu.bno055: read as imu.i2c, model bno055.
 inline constexpr const char *kLegacyType="imu.bno055";
 struct PanelContent {
     bool calibration=false; // the BNO055 calibration content
-    QString note;           // shown instead when calibration is false
+    QString note;           // shown when there is neither
+    bool gyro_bias=false;   // the MPU6050's panel
     bool operator==(const PanelContent &) const=default;
 };
 // What the panel shows for an instance of `typeName` whose running `model`
 // param reads `model` ("" when the instance has no model row):
-// the calibration for model bno055 or none, a short note for any other model.
-// The panel sends nothing while it shows the note.
+// the calibration for model bno055 or none, the gyro-bias panel for mpu6050, a
+// short note for any other model, and nothing for no type name (no instance:
+// the link is closing). The panel sends nothing while it shows a note.
 PanelContent panelContent(const QString &typeName,const QString &model);
 // The running `model` of the selected instance from Layout's node map
 // (`backend.layout.node`): its `enumParams`, which the Params filter doesn't
@@ -139,8 +143,21 @@ struct SensorState {
 // unavailable (not running, no telemetry), waiting (no sample yet), stale
 // (samples stopped, or `valid` is 0: the last pose stays), live. Levels only
 // while live and in a mode with calibration status (`available` bit 8).
-// Euler in degrees as the device reports it (BNO055: heading clockwise).
+// Euler in degrees as the device reports it (BNO055: heading clockwise;
+// MPU6050: yaw counter-clockwise).
 SensorState sensorState(const QVariantMap &live);
+// The wait for new samples after a paused action's reply: two new sample counts
+// while live, because a sample published before the action paused the loop can
+// still arrive after the reply, but not two.
+struct NewSamples {
+    double count=-1;
+    int seen=0;
+    qint64 since=0; // when the wait started, ms
+    bool operator==(const NewSamples &) const=default;
+    // One observation: whether both have arrived.
+    bool arrived(const SensorState &);
+    bool late(qint64 now) const {return now-since>kConfirmMs;}
+};
 bool fullyCalibrated(const SensorState &);
 // Why Read from IMU is disabled ("" when enabled); `blocked` is the
 // backend's reason for the action.
@@ -196,9 +213,7 @@ struct Sequence {
     Phase phase=Phase::Write;
     QString note;
     std::array<Step,2> steps;
-    double confirm_count=-1;
-    int confirm_seen=0;
-    qint64 confirm_since=0;
+    NewSamples confirm;
     bool operator==(const Sequence &) const=default;
 };
 // Nothing is sent by this.
@@ -220,8 +235,7 @@ struct Advance {
     bool send_apply=false; // the panel must now send calibration_apply, then markSent
 };
 // One observation of the backend. "Applied" needs the apply reply and then
-// two new sample counts while live: a sample published before the action
-// paused the loop can still arrive after the reply, but not two.
+// NewSamples.
 Advance advance(Sequence, const View &);
 
 QString stateName(StepState);
