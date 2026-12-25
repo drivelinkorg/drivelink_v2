@@ -36,6 +36,23 @@ std::vector<uint8_t> encode(uint8_t type, std::span<const uint8_t> payload)
     return frame;
 }
 
+/// The TIME response `bytes` hold, one whole frame.
+protocol::time_wire::Response decodeTimeResponse(std::span<const uint8_t> bytes)
+{
+    protocol::Scanner scanner(kPayloadLimit);
+    size_t space = 0;
+    auto* dest = scanner.writable(space);
+    REQUIRE(space >= bytes.size());
+    std::copy(bytes.begin(), bytes.end(), dest);
+    scanner.commit(bytes.size());
+    protocol::Scanner::Frame frame;
+    REQUIRE(scanner.next(frame));
+    CHECK(frame.msg_type == protocol::defs::msg::kTimeResponse);
+    protocol::time_wire::Response out;
+    REQUIRE(protocol::time_wire::decodeResponse(frame.payload, frame.len, out));
+    return out;
+}
+
 struct Write {
     std::vector<uint8_t> bytes;
     uint64_t time_us;
@@ -337,18 +354,8 @@ TEST_CASE("Firmware link preserves command priority, stamps at the write and wai
     REQUIRE(written.size() == 3);
     CHECK(written[0].bytes == encode(kResponse, {}));
     CHECK(written[2].bytes == encode(protocol::kStreamMin, {&sample, 1}));
-    protocol::Scanner scanner(kPayloadLimit);
     const auto& stamp = written[1];
-    size_t bytes_available = 0;
-    auto* receive_buffer = scanner.writable(bytes_available);
-    REQUIRE(bytes_available >= stamp.bytes.size());
-    std::copy(stamp.bytes.begin(), stamp.bytes.end(), receive_buffer);
-    scanner.commit(stamp.bytes.size());
-    protocol::Scanner::Frame decoded;
-    REQUIRE(scanner.next(decoded));
-    CHECK(decoded.msg_type == protocol::defs::msg::kTimeResponse);
-    protocol::time_wire::Response time;
-    REQUIRE(protocol::time_wire::decodeResponse(decoded.payload, decoded.len, time));
+    const auto time = decodeTimeResponse(stamp.bytes);
     CHECK(time.id == 42);
     CHECK(time.rx_us == 123);
     CHECK(time.tx_us >= unblocked_at);
@@ -418,17 +425,7 @@ TEST_CASE("Firmware time responder keeps the production codec and malformed-requ
     rig.io.feed(encode(protocol::defs::msg::kTimeRequest, request));
     const auto writes = rig.io.writes(1);
     REQUIRE(writes.size() == 1);
-    protocol::Scanner scanner(kPayloadLimit);
-    size_t space = 0;
-    auto* dest = scanner.writable(space);
-    REQUIRE(space >= writes[0].bytes.size());
-    std::copy(writes[0].bytes.begin(), writes[0].bytes.end(), dest);
-    scanner.commit(writes[0].bytes.size());
-    protocol::Scanner::Frame frame;
-    REQUIRE(scanner.next(frame));
-    CHECK(frame.msg_type == protocol::defs::msg::kTimeResponse);
-    protocol::time_wire::Response reply;
-    REQUIRE(protocol::time_wire::decodeResponse(frame.payload, frame.len, reply));
+    const auto reply = decodeTimeResponse(writes[0].bytes);
     CHECK(reply.id == 0x7132);
     CHECK(reply.rx_us <= reply.tx_us);
 }
@@ -469,16 +466,7 @@ TEST_CASE("Firmware link recovers from bounded backpressure, preserves FIFO orde
     REQUIRE(writes.size() == 2);
     CHECK(writes[0].bytes == encode(kResponse, first_payload));
 
-    protocol::Scanner scanner(kPayloadLimit);
-    size_t space = 0;
-    auto* dest = scanner.writable(space);
-    REQUIRE(space >= writes[1].bytes.size());
-    std::copy(writes[1].bytes.begin(), writes[1].bytes.end(), dest);
-    scanner.commit(writes[1].bytes.size());
-    protocol::Scanner::Frame frame;
-    REQUIRE(scanner.next(frame));
-    protocol::time_wire::Response decoded{};
-    REQUIRE(protocol::time_wire::decodeResponse(frame.payload, frame.len, decoded));
+    const auto decoded = decodeTimeResponse(writes[1].bytes);
     CHECK(decoded.id == 99);
     CHECK(decoded.rx_us == 456);
     CHECK(decoded.tx_us >= blocked_at);

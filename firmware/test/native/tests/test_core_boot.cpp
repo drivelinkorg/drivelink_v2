@@ -9,34 +9,15 @@
 #include "core/core.hpp"
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
 
 using namespace testmod;
-using core::Detail;
 using core::InstanceState;
-using core::Result;
 
 namespace {
 
-namespace sys = drivelink::protocol::defs::system;
-namespace lp = drivelink::protocol::defs::loop;
 namespace codes = drivelink::protocol::defs::diag::codes;
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 constexpr uint8_t kCtl = core::kFactoryControlLoop;
 constexpr uint8_t kSen = core::kFactorySensorLoop;
-
-/// Reports of `code`, in order.
-std::vector<core_os::native::RecordedReport> reportsOf(const drivelink::protocol::defs::diag::Code &code)
-{
-    std::vector<core_os::native::RecordedReport> out;
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.code == code.code && r.code.source == code.source) {
-            out.push_back(r);
-        }
-    }
-    return out;
-}
 
 /// An actuator, a controller and a feedback in one loop, the controller
 /// listed between them, plus one more feedback and actuator pair in the other
@@ -114,8 +95,8 @@ TEST_CASE("Boot: a failed instance leaves what is wired to it out, transitively,
         CHECK(c.instancesFailed() == 3);
         CHECK_FALSE(c.layoutInvalid());
 
-        CHECK(reportsOf(codes::core::kInstanceStartFailed).size() == 1);
-        const auto missing = reportsOf(codes::core::kDependencyMissing);
+        CHECK(module_test::reports(codes::core::kInstanceStartFailed).size() == 1);
+        const auto missing = module_test::reports(codes::core::kDependencyMissing);
         REQUIRE(missing.size() == 2);
         CHECK(missing[0].arg0 == static_cast<uint32_t>(key(wd::kTypeId, 0)));
         CHECK(missing[0].arg1 == wire(fb::kTypeId, 0));
@@ -161,13 +142,13 @@ TEST_CASE("Boot: an invalid layout entry is left out and sets layout_invalid")
     CHECK(c.instancesFailed() == 3);
     CHECK(world().create_log == std::vector<int>{key(fb::kTypeId, 0)});
 
-    const auto invalid = reportsOf(codes::core::kLayoutInvalid);
+    const auto invalid = module_test::reports(codes::core::kLayoutInvalid);
     REQUIRE(invalid.size() == 2);
     CHECK(invalid[0].arg0 == 0x6600);
     CHECK(invalid[0].arg1 == static_cast<uint32_t>(Detail::UnknownType));
     CHECK(invalid[1].arg0 == static_cast<uint32_t>(key(act::kTypeId, 0)));
     CHECK(invalid[1].arg1 == static_cast<uint32_t>(Detail::GpioNotAllowed));
-    const auto missing = reportsOf(codes::core::kDependencyMissing);
+    const auto missing = module_test::reports(codes::core::kDependencyMissing);
     REQUIRE(missing.size() == 1);
     CHECK(missing[0].arg1 == wire(act::kTypeId, 0));
     // The invalid entry's config is there to fix.
@@ -184,7 +165,7 @@ TEST_CASE("Boot: labels are unique, and the system params load before the loops 
     REQUIRE(bootCore(c, store).ok());
     CHECK(stateOf(c, fx::kTypeId, 1) == InstanceState::Invalid);
     CHECK(stateOf(c, fx::kTypeId, 2) == InstanceState::Invalid);
-    const auto invalid = reportsOf(codes::core::kLayoutInvalid);
+    const auto invalid = module_test::reports(codes::core::kLayoutInvalid);
     REQUIRE(invalid.size() == 2);
     CHECK(invalid[0].arg1 == static_cast<uint32_t>(Detail::LabelInUse));
     CHECK(invalid[1].arg1 == static_cast<uint32_t>(Detail::BadLabel));

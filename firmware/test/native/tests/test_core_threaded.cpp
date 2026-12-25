@@ -10,16 +10,11 @@
 
 #include "core/core.hpp"
 #include "core_test_modules.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
 
 using namespace testmod;
 using namespace std::chrono_literals;
 
 namespace {
-namespace sys = drivelink::protocol::defs::system;
-namespace lp = drivelink::protocol::defs::loop;
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 
 /// set() on a running loop, retrying only Busy/Withdrawn: the loop woke too
 /// late to take the batch within the staging timeout, so nothing changed

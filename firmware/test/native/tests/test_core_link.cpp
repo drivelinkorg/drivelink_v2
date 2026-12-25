@@ -24,23 +24,17 @@
 #include "core_os/native_ota.hpp"
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/link.hpp"
 
 using namespace testmod;
-using core::Detail;
 using core::LinkSettings;
-using core::Result;
 namespace linkstore = core::linkstore;
 namespace native = core_os::native;
 
 namespace {
 
-namespace sys = drivelink::protocol::defs::system;
 namespace hw = drivelink::hwcaps;
 namespace cw = drivelink::protocol::core_wire;
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 constexpr uint8_t kCtl = core::kFactoryControlLoop;
 constexpr int64_t kSecond = 1000000;
 
@@ -147,31 +141,17 @@ private:
     }
 };
 
-/// The arg0 (the link) of the `core.LinkReverted` reports, in order.
-std::vector<uint32_t> revertedLinks()
+/// The `core.LinkReverted` reports' arg0 (the link) or arg1 (the cause), in order.
+std::vector<uint32_t> linkReverted(uint32_t core_os::native::RecordedReport::*arg)
 {
-    const auto &code = drivelink::protocol::defs::diag::codes::core::kLinkReverted;
     std::vector<uint32_t> out;
-    for (const auto &r : native::recordedReports()) {
-        if (r.code.code == code.code && r.code.source == code.source) {
-            out.push_back(r.arg0);
-        }
+    for (const auto &r : module_test::reports(defs::diag::codes::core::kLinkReverted)) {
+        out.push_back(r.*arg);
     }
     return out;
 }
-
-/// The causes of the `core.LinkReverted` reports, in order.
-std::vector<uint32_t> reverts()
-{
-    const auto &code = drivelink::protocol::defs::diag::codes::core::kLinkReverted;
-    std::vector<uint32_t> out;
-    for (const auto &r : native::recordedReports()) {
-        if (r.code.code == code.code && r.code.source == code.source) {
-            out.push_back(r.arg1);
-        }
-    }
-    return out;
-}
+std::vector<uint32_t> revertedLinks() { return linkReverted(&core_os::native::RecordedReport::arg0); }
+std::vector<uint32_t> reverts() { return linkReverted(&core_os::native::RecordedReport::arg1); }
 
 bool is(const core::Status &st, Result result, Detail detail)
 {

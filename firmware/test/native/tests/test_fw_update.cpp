@@ -271,6 +271,23 @@ struct Bench {
     }
 };
 
+// `b` runs `old`, then boots with `neu` staged and the power cut at write or
+// erase `cut`: of the install or, with `rollback`, of the next boot, which
+// rolls the unconfirmed image back. Returns the cut boot's decision.
+// b.power.dead stays false when that boot finished before the cut.
+BootDecision cutBoot(Bench& b, const Image& old, const Image& neu, int cut, bool rollback = false) {
+    b.dfuFlash(old);
+    REQUIRE(b.boot().launch);
+    b.stage(neu);
+    if (rollback) {
+        const BootDecision installed = b.boot();
+        REQUIRE(installed.state.phase == Phase::Trial);
+        CHECK(installed.resumed_phase == Phase::Idle);  // Nothing was cut.
+    }
+    b.power.countdown = cut;
+    return b.boot();
+}
+
 // Boots until the engine launches or holds without a power cut.
 BootDecision settle(Bench& b) {
     b.power.reboot();
@@ -556,12 +573,7 @@ TEST_CASE("fw_update: a power cut at every write and erase of an install ends on
     for (int cut = 1; cut < 400; ++cut) {
         CAPTURE(cut);
         Bench b;
-        b.dfuFlash(old);
-        REQUIRE(b.boot().launch);
-        b.stage(neu);
-        b.power.ops = 0;
-        b.power.countdown = cut;
-        BootDecision first = b.boot();
+        const BootDecision first = cutBoot(b, old, neu, cut);
         if (!b.power.dead) {
             // The whole install ran before the cut point: every point was covered.
             completed = cut;
@@ -590,12 +602,7 @@ TEST_CASE("fw_update: a power cut at every write and erase of a rollback ends on
     for (int cut = 1; cut < 400; ++cut) {
         CAPTURE(cut);
         Bench b;
-        b.dfuFlash(old);
-        REQUIRE(b.boot().launch);
-        b.stage(neu);
-        REQUIRE(b.boot().state.phase == Phase::Trial);
-        b.power.countdown = cut;
-        b.boot();
+        cutBoot(b, old, neu, cut, true);
         if (!b.power.dead) {
             completed = cut;
             break;
@@ -622,16 +629,7 @@ TEST_CASE("fw_update: the boot after a cut install or rollback names the step it
             CAPTURE(rollback);
             CAPTURE(cut);
             Bench b;
-            b.dfuFlash(old);
-            REQUIRE(b.boot().launch);
-            b.stage(neu);
-            if (rollback) {
-                const BootDecision installed = b.boot();
-                REQUIRE(installed.state.phase == Phase::Trial);
-                CHECK(installed.resumed_phase == Phase::Idle);  // Nothing was cut.
-            }
-            b.power.countdown = cut;
-            b.boot();
+            cutBoot(b, old, neu, cut, rollback);
             if (!b.power.dead) {
                 break;
             }
@@ -681,11 +679,7 @@ TEST_CASE("fw_update: an interrupted first sector never looks bootable without t
     for (int cut = 1; cut < 400; ++cut) {
         CAPTURE(cut);
         Bench b;
-        b.dfuFlash(old);
-        REQUIRE(b.boot().launch);
-        b.stage(neu);
-        b.power.countdown = cut;
-        b.boot();
+        cutBoot(b, old, neu, cut);
         if (!b.power.dead) {
             break;
         }
@@ -857,11 +851,7 @@ TEST_CASE("fw_update: an image cut short by a power cut never launches without t
     for (int cut = 1; cut < 400; ++cut) {
         CAPTURE(cut);
         Bench b;
-        b.dfuFlash(old);
-        REQUIRE(b.boot().launch);
-        b.stage(neu);
-        b.power.countdown = cut;
-        b.boot();
+        cutBoot(b, old, neu, cut);
         if (!b.power.dead) {
             completed = cut;
             break;

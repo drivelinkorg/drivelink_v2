@@ -22,6 +22,7 @@
 
 #include "core/core.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
+#include "drivelink/protocol/gen/type_system.hpp"
 #include "core/instance.hpp"
 #include "core/module_type.hpp"
 #include "core/persistence.hpp"
@@ -48,6 +49,11 @@ namespace act = drivelink::protocol::defs::actuator_fixture;
 namespace fb = drivelink::protocol::defs::feedback_fixture;
 namespace wd = drivelink::protocol::defs::fixture_wired;
 namespace defs = drivelink::protocol::defs;
+namespace sys = defs::system;
+namespace lp = defs::loop;
+constexpr uint8_t kSys = defs::kSystemTypeId;
+using core::Detail;
+using core::Result;
 
 /// How the next FullModule behaves in start().
 enum class StartMode {
@@ -357,26 +363,16 @@ inline core::Instance *createSensor(const core::InstanceConfig &cfg)
     return remember(cfg, new SensorModule());
 }
 
-inline core::Instance *createActuator(const core::InstanceConfig &cfg)
+template <typename Module> core::Instance *createWiring(const core::InstanceConfig &cfg)
 {
-    return remember(cfg, new ActuatorModule(cfg));
-}
-
-inline core::Instance *createFeedback(const core::InstanceConfig &cfg)
-{
-    return remember(cfg, new FeedbackModule(cfg));
-}
-
-inline core::Instance *createWired(const core::InstanceConfig &cfg)
-{
-    return remember(cfg, new WiredModule(cfg));
+    return remember(cfg, new Module(cfg));
 }
 
 inline const core::ModuleType kFullType{fx::kDesc, &createFull};
 inline const core::ModuleType kSensorType{fxs::kDesc, &createSensor};
-inline const core::ModuleType kActuatorType{act::kDesc, &createActuator};
-inline const core::ModuleType kFeedbackType{fb::kDesc, &createFeedback};
-inline const core::ModuleType kWiredType{wd::kDesc, &createWired};
+inline const core::ModuleType kActuatorType{act::kDesc, &createWiring<ActuatorModule>};
+inline const core::ModuleType kFeedbackType{fb::kDesc, &createWiring<FeedbackModule>};
+inline const core::ModuleType kWiredType{wd::kDesc, &createWiring<WiredModule>};
 inline const std::array<const core::ModuleType *, 5> kTypes{&kFullType, &kSensorType, &kActuatorType,
                                                             &kFeedbackType, &kWiredType};
 
@@ -464,7 +460,6 @@ inline void writeLayout(core_os::KvStore &store, const std::vector<Inst> &insts,
         s.pairs = i.values;
         items.push_back(std::move(s));
     }
-    namespace lp = defs::loop;
     for (uint8_t id=0; id<2; ++id) {
         const bool present = std::any_of(items.begin(), items.end(), [id](const auto &i) {
             return i.type_id == defs::kLoopTypeId && i.instance == id;
@@ -509,5 +504,16 @@ inline uint32_t getParam(core::Core &c, uint8_t type, uint8_t inst, uint16_t id)
     REQUIRE(c.params().get({&r, 1}, {&v, 1}).ok());
     return v;
 }
+
+/// fixture.full 0 on loop 0 and 1 on loop 1, booted; the test ticks the loops.
+struct TwoFullModules {
+    core_os::KvStore store;
+    core::Core c{testConfig()};
+    TwoFullModules()
+    {
+        reset();
+        bootWith(c, store, {{fx::kTypeId, 0, 0, "a"}, {fx::kTypeId, 1, 1, "b"}});
+    }
+};
 
 } // namespace testmod
