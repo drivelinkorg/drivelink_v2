@@ -10,7 +10,10 @@ state: active
 # GUI file picker — Workflow
 
 Run `/phase gui_file_picker [id]` under the
-[agent workflow](../../docs/agent-workflow.md) on this PC (D-4).
+[agent workflow](../../docs/agent-workflow.md) on this PC (D-4). The FP0
+row links the plans PR because its branch uses the `-plans` suffix.
+`python tools/phases.py status gui_file_picker` resolves that PR and
+unblocks FP1 after it merges.
 
 ## Read
 
