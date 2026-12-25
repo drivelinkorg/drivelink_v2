@@ -56,6 +56,8 @@ context changes. Verify that session open requires a fresh Run before
 auto re-run and IMU import sends nothing. No `ci:full` or physical bench
 planned.
 
+**Plan:** [phase-fp2.md](phase-fp2.md).
+
 ## FP3 — Firmware and aux images, rollout
 
 **Scope:** Migrate both image pickers including Choose another, unfinished
