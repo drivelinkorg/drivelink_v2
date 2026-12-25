@@ -3,12 +3,12 @@ description: Restore or install Qt 6.12.0 (MinGW 13.1) and Qt's CMake and Ninja 
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.12'
     - name: Cache the pinned Qt and MinGW kit
       id: qt-cache
-      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: C:/Qt
         key: windows-2025-qt-6.12.0-mingw-13.1.0-aqt-5a49f2b-tools-v1
