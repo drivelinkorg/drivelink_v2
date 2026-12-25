@@ -1,0 +1,30 @@
+# Static analysis — Status
+
+[Design](design.md) · [Roadmap](roadmap.md) · [Decisions](decisions.md) ·
+[Workflow](workflow.md).
+
+This file is the phase table only. The rules are in the
+[agent workflow](../../docs/agent-workflow.md#statusmd) and
+[workflow.md](workflow.md). A phase's progress, validation results and
+handoff live in its PR description, and
+`python tools/phases.py status static_analysis` derives its state from that PR.
+
+States: planned, in progress, paused, merged. D and I are the difficulty
+and importance ratings (1–10) of the agent workflow.
+
+| Phase | Scope | Depends on | D | I | State | PR |
+|---|---|---|---|---|---|---|
+| Q0 | Design, decisions, roadmap and status |  | 3 | 7 | in progress | |
+| Q1 | Lint of Python, shell and workflows; no duplication upload | Q0 | 4 | 6 | planned | |
+| Q2a | One warning policy for all C++; `[[nodiscard]]` | Q0 | 5 | 8 | planned | |
+| Q2b | The stack-frame limit on every microcontroller build | Q2a | 6 | 8 | planned | |
+| Q3 | Nightly sanitizers | Q0 | 5 | 7 | planned | |
+| Q4 | Firmware layers and banned calls | Q0 | 7 | 9 | planned | |
+| Q5a | clang-tidy: firmware, aux and shared libraries | Q2a, Q4 | 6 | 7 | planned | |
+| Q5b | clang-tidy: host library, CLI, vdev, agent and GUI | Q5a | 5 | 6 | planned | |
+| Q6a | CodeQL; qmllint for the style module | Q1 | 4 | 5 | planned | |
+| Q6b | Size and stack trend | Q2b | 4 | 4 | planned | |
+| Q7a | Splits in the CLI and the GUI | Q5b | 5 | 5 | planned | |
+| Q7b | Splits in the host library | Q5b | 7 | 6 | planned | |
+| Q7c | Splits in the firmware and `hwcaps` | Q5a, Q2b | 7 | 8 | planned | |
+| Q8 | Bench run of the changed firmware | Q2b, Q3, Q4, Q5b, Q6a, Q6b, Q7a, Q7b, Q7c | 5 | 9 | planned | |

@@ -591,3 +591,37 @@ Log: [plans/pin_drive/decisions.md](../../plans/pin_drive/decisions.md) (live).
 | pin_drive/D-33 | 2026-12-23 | Host | The GUI keeps the last real clock of a bus until the next boot, a disconnect, or the bus leaving the layout, since the clock is fixed once the bus runs. A clock of 0, or none yet, gives no rating warning. Decided under D-25. | active | [host/gui/backend/drive_model.hpp](../../host/gui/backend/drive_model.hpp), [host/gui/tests/test_drive.cpp](../../host/gui/tests/test_drive.cpp) |
 | pin_drive/D-34 | 2026-12-23 | Host | When the device doesn't match the planning catalogue, the drive settings stay plain rows of their own, because the catalogue's ids can't be trusted then. Decided under D-25. | active | [host/gui/backend/drive_model.hpp](../../host/gui/backend/drive_model.hpp), [host/gui/tests/test_drive.cpp](../../host/gui/tests/test_drive.cpp) |
 | pin_drive/D-35 | 2026-12-24 | Base | #355 merged into `main` before `pin_drive` was ready, so `pin_drive` goes into `main` (#385, merged by the user), after a merge of `main` into it. P5 then works from `main`. Supersedes the target in D-24. | active |  |
+
+## static_analysis
+
+Log: [plans/static_analysis/decisions.md](../../plans/static_analysis/decisions.md) (live).
+
+| Id | Date | Area | Decision | Status | Cited by |
+|---|---|---|---|---|---|
+| static_analysis/D-1 | 2026-12-25 | Scope | Stack-frame limit, shared warnings, `[[nodiscard]]`, sanitizers, layer rules, a small clang-tidy profile, lint of Python, shell and workflows, CodeQL, qmllint for the GUI's style module, and a size and stack trend. Not in scope: qmllint for the whole app (about 2,600 findings), compile-time real-time checks with Clang's function effects, and the tools rejected in design §9. | active |  |
+| static_analysis/D-2 | 2026-12-25 | Existing findings | Fix every existing finding before a check blocks. Chosen over a baseline of old findings and over checks that only report. | active |  |
+| static_analysis/D-3 | 2026-12-25 | False positives | An inline suppression that names one rule and gives a reason. Nothing is suppressed by folder, file or a bare marker. | active |  |
+| static_analysis/D-4 | 2026-12-25 | Large functions | They are split before the complexity limit blocks. Chosen over a ceiling at each function's present score. | active |  |
+| static_analysis/D-5 | 2026-12-25 | Complexity limit | Cognitive complexity of at most 75 per function. Chosen over 50, which doubles the rewriting of working code, and 100. | active |  |
+| static_analysis/D-6 | 2026-12-25 | Blocking | Every check that runs on a pull request blocks its merge. The nightly sanitizers (D-7), the weekly CodeQL run on C++ and the size and stack trend report. | active |  |
+| static_analysis/D-7 | 2026-12-25 | Sanitizers | Nightly only. Chosen over running them on ready PRs, which would lengthen CI. | active |  |
+| static_analysis/D-8 | 2026-12-25 | Stack frames | At most 1,024 bytes per function on every microcontroller build. Chosen over 512 bytes and over a limit per target. | active |  |
+| static_analysis/D-9 | 2026-12-25 | Layers | Seven layers (design §5): contracts and pure code; `rtos_util` and `core_os`; services; `core`; modules; platforms; the aux runtime and all targets. A component includes only lower layers. Chosen over merging `rtos_util` into `core_os` and over three coarse layers. | active |  |
+| static_analysis/D-10 | 2026-12-25 | Layers | The check covers the main and the aux firmware. | active |  |
+| static_analysis/D-11 | 2026-12-25 | Layers | Every firmware component is assigned to a layer by name. An unassigned one fails the check; it is never skipped. | active |  |
+| static_analysis/D-12 | 2026-12-25 | Layers | A same-layer dependency needs an exception that is directional, narrow and documented. | active |  |
+| static_analysis/D-13 | 2026-12-25 | Layers | Circular dependencies are refused, also where exceptions exist. The present cycles are removed first. | active |  |
+| static_analysis/D-14 | 2026-12-25 | Layers | A platform implementation never depends on another one. This holds for future platforms without a change to the rule. | active |  |
+| static_analysis/D-15 | 2026-12-25 | Layers | The layer check runs in CI on pull requests. | active |  |
+| static_analysis/D-16 | 2026-12-25 | Test code | Tests get the shared compiler warnings. clang-tidy and the complexity limit cover product code only. | active |  |
+| static_analysis/D-17 | 2026-12-25 | Duplication alerts | The jscpd results are no longer uploaded to GitHub code scanning. The gate and the nightly tracking issue report the same copies. | active |  |
+| static_analysis/D-18 | 2026-12-25 | Order and bench | The checks come first and the function splits last. Bench testing is the final phase, in place of a bare-board run in each phase that changes device behaviour. Exception: a change to boot, update or safety code gets its bench run in its own phase. | active |  |
+| static_analysis/D-19 | 2026-12-25 | Name | Folder `plans/static_analysis/`, phase prefix `Q`, branches `static_analysis-phase-<id>`. | active |  |
+| static_analysis/D-20 | 2026-12-25 | One system | Each check is an entry in `tools/validation/`, so selection by changed files, local runs, reports and the `CI passed` job stay as they are. No second gate and no hosted dashboard. | active |  |
+| static_analysis/D-21 | 2026-12-25 | Local runs | `quick` gains the checks that compile nothing and take seconds: `layers` and `lint`. clang-tidy, sanitizers and CodeQL stay in CI. | active |  |
+| static_analysis/D-22 | 2026-12-25 | One rule, one tool | Where two tools find the same thing, one owns it (design §2). | active |  |
+| static_analysis/D-23 | 2026-12-25 | Wait for duplication phases | The splits wait for no phase of code_duplication: its remaining phases (X5, X8, X9a, X9b) don't touch the files that hold the 19 functions. The user's order was to wait where files overlap. | active |  |
+| static_analysis/D-24 | 2026-12-25 | cppcheck | One run while planning Q5a, to fix its real findings. Not a check: in 146 files it had 31 findings, of which one was real. | active |  |
+| static_analysis/D-25 | 2026-12-25 | HIL fixture | `fixture/` gets the shared warnings and the frame limit. It isn't in the layer table, because it shares no component with the firmware. | active |  |
+| static_analysis/D-26 | 2026-12-25 | Layers | A new small component, `os_base`, holds the clock, mutex, event and `TaskTimer`, in layer 2 between `rtos_util` and `core_os`. Include paths stay. Chosen over moving them into `rtos_util`. The aux S3 image needs the clock and can't link `core_os`. | active |  |
+| static_analysis/D-27 | 2026-12-25 | Bench rule | The root `CLAUDE.md` lets an initiative's `workflow.md` postpone bare-board checks where a recorded user decision says so, never for boot, update or safety changes. Without it, the root rule would override D-18. | active |  |

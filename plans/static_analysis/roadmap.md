@@ -1,0 +1,251 @@
+# Static analysis — Roadmap
+
+How the [design](design.md) gets built. The phase table is in
+[status.md](status.md), the decisions in [decisions.md](decisions.md), and
+each phase's progress, results and handoff in its PR description. When a
+phase starts, its detailed plan is made with the user and recorded once in
+`phase-<id>.md`, linked from its section here.
+
+Sizes are changed lines of code, tests and docs, without generated outputs.
+Q1, Q2a, Q3 and Q4 can start at the same time. Q2a and Q4 both edit the firmware's
+CMake files, so expect a small conflict in whichever merges second.
+
+---
+
+## Q0 — Plan
+
+**Scope:** this folder, the root `CLAUDE.md` row and the decision index.
+
+**Depends on:** none.
+
+**Gate:** the affected checks.
+
+---
+
+## Q1 — Lint of Python, shell and workflows
+
+**Scope:** design §7.
+- The `lint` check with ruff, shellcheck, actionlint and zizmor, its CI job, the pinned
+  tools in the setup scripts, the CI image and `doctor.py`, and its place in `quick`.
+- Every finding of the chosen rules fixed, or suppressed with a reason.
+- The rule on bare suppressions, for all tools.
+- The jscpd upload to code scanning removed (D-17), with its write permission, and the
+  old results deleted from GitHub if the user agrees.
+
+**Size:** about 1000 to 1500 lines, most of them small edits.
+
+**Depends on:** Q0.
+
+**Gate:** the PR selects every job. It records what `quick` takes before and after.
+
+---
+
+## Q2a — One warning policy
+
+**Scope:** design §3, without the frames.
+- The shared helper, used by every first-party C++ target, tests included (D-16).
+- The warnings measured on the Arm and Xtensa compilers, the agent, ROS and the tests
+  first. If the total is far above the 78 measured, the phase splits by area.
+- Every finding fixed, and the `-Wno-` flags removed.
+- `[[nodiscard]]` on the result types.
+
+**Size:** about 800 to 2000 lines, uncertain until the other compilers are measured.
+
+**Depends on:** Q0.
+
+**Gate:** `ci:full`. The image sizes before and after; what changed on the device goes to
+Q8's checklist rows.
+
+---
+
+## Q2b — The stack-frame limit
+
+**Scope:** design §3.
+- Frames measured on the S3, S3 aux, F411 app and bootloaders, and the fixture.
+- Every frame over 1,024 bytes reduced (D-8): six on the H723, the others to be counted.
+- The limit in the shared helper for all microcontroller builds, and the step in
+  `docs/adding-a-target.md`.
+
+**Size:** about 500 to 1200 lines.
+
+**Depends on:** Q2a.
+
+**Gate:** `ci:full`. A table of the frames before and after. A bench run of the H723's
+update and rollback for the change to `runBoot`, and of any other boot or update code it
+changes (D-18). The diag and aux link code goes to Q8's checklist rows.
+
+---
+
+## Q3 — Nightly sanitizers
+
+**Scope:** design §4.
+- The nightly workflow, its parallel parts and its tracking issue.
+- The undefined-behaviour and address builds of `native`, `aux-native` and the host
+  tests, and the existing thread build.
+- What they find, fixed. A product bug is shown to the user first.
+
+**Size:** about 500 to 1000 lines, uncertain until the first runs.
+
+**Depends on:** Q0.
+
+**Gate:** one nightly run with every suite clean.
+
+---
+
+## Q4 — Firmware layers and banned calls
+
+**Scope:** design §5.
+- The cycles removed as design §5 lists them, with the new `os_base` component (D-13,
+  D-26), on the ESP-IDF, STM32 and native builds.
+- `tools/layers.py`, the table with every component of the main and the aux firmware,
+  the exceptions with their reasons, and the banned calls.
+- The `layers` check in `quick` and in CI on pull requests (D-15).
+- The known deviations fixed.
+- Tests that each rule fails as it should:
+  - assignment: a main and an aux component without a row; a row without a folder;
+  - direction: an upward include; a CMake dependency without an include;
+  - exceptions: a reversed one, an unused one, one without a reason, and a header outside
+    the entry;
+  - cycles: one made only of exceptions;
+  - platforms: a made-up third platform that includes another; a written exception
+    between platforms; one target that includes another;
+  - headers: an ambiguous one, an unknown one, and a FreeRTOS wrapper that must not count
+    as a dependency on STM32;
+  - a platform header in shared code, and each banned call;
+  - selection: a change in each covered area selects `layers` in CI.
+- The layer table described in `firmware/README.md`, and the steps in
+  `docs/adding-a-target.md` and `docs/adding-a-module.md`.
+
+**Size:** about 1500 to 2500 lines.
+
+**Depends on:** Q0.
+
+**Gate:** the affected checks, which build every firmware target. The image sizes before
+and after. The moved task and synchronisation code goes to Q8's checklist rows.
+
+---
+
+## Q5a — clang-tidy for the firmware and shared libraries
+
+**Scope:** design §6 for `firmware/`, `aux_controller/`, `protocol/` and `hwcaps/`.
+- The profile, agreed with the user from a fresh run; the check, its selection of files,
+  its CI job and image; the nightly full run.
+- Every finding fixed, or suppressed with a reason; the one cppcheck run (D-24).
+- Complexity reported, not blocking.
+- The trial on the Arm build, with a recommendation.
+
+**Size:** about 1000 to 2000 lines.
+
+**Depends on:** Q2a and Q4, which change the same code first.
+
+**Gate:** the affected checks. The PR records the time of the check.
+
+---
+
+## Q5b — clang-tidy for the host
+
+**Scope:** the same profile for `host/libdrivelink`, `cli`, `vdev`, `agent` and `gui`.
+The GUI is measured in full first, its complexity included, and Q7a's list is updated.
+
+**Size:** about 1000 to 2000 lines.
+
+**Depends on:** Q5a.
+
+**Gate:** the affected checks.
+
+---
+
+## Q6a — CodeQL and QML style module
+
+**Scope:** design §7.
+- CodeQL for Python, JavaScript and workflows on pull requests, C++ weekly.
+- Every finding fixed or suppressed with a reason before it blocks.
+- qmllint for the style module in the Linux host job.
+
+**Size:** about 300 to 800 lines.
+
+**Depends on:** Q1, which clears the old results from code scanning.
+
+**Gate:** the affected checks, and one weekly C++ run started by hand.
+
+---
+
+## Q6b — Size and stack trend
+
+**Scope:** design §8.
+
+**Size:** about 400 to 700 lines.
+
+**Depends on:** Q2b.
+
+**Gate:** one nightly run that writes the issue.
+
+---
+
+## Q7a — Splits in the CLI and the GUI
+
+**Scope:** the functions design §6 lists for Q7a, and those Q5b adds. The complexity limit
+then blocks for `host/cli`, `host/gui`, `host/vdev` and `host/agent`.
+
+**Size:** about 2000 to 3000 lines, mostly moved.
+
+**Depends on:** Q5b.
+
+**Gate:** the affected checks.
+
+---
+
+## Q7b — Splits in the host library
+
+**Scope:** the functions design §6 lists for Q7b, most of them in the pin allocation. The
+limit then blocks for `host/libdrivelink`.
+
+**Size:** about 2000 to 3000 lines, mostly moved.
+
+**Depends on:** Q5b.
+
+**Gate:** the affected checks. The allocator gives the same result as before on every
+board and layout its tests cover.
+
+---
+
+## Q7c — Splits in the firmware and `hwcaps`
+
+**Scope:** the functions design §6 lists for Q7c. The limit then blocks for the firmware,
+aux and shared libraries. No change to command order, validation order or reply codes.
+
+**Size:** about 1000 to 2000 lines, mostly moved.
+
+**Depends on:** Q5a and Q2b.
+
+**Gate:** the affected checks. Frames and image sizes before and after. A bench run of
+start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18). The
+changed dispatch code goes to Q8's checklist rows.
+
+---
+
+## Q8 — Bench run
+
+**Scope:** the hardware checks of all firmware the earlier phases changed (D-18), on the
+bench PC, from one `main` commit.
+
+| Board | Checks |
+|---|---|
+| ESP32-S3 | The bare-board HIL suite on the normal and the bench image; OTA with confirm and rollback |
+| STM32H723 | The bare-board HIL suite; loader, update and rollback |
+| Aux on S3 and F411 | Bare link, steady run, boot, hold and update |
+| RP2350 fixture | Its self-checks and one run of the HIL suites that use it |
+
+- The rows that earlier phases added to the hardware checklist, each closed or explained.
+- **Pass:** every suite passes, each task keeps more than 1 KB of stack free, and no
+  stack mark is more than 256 bytes worse than its baseline.
+- A failure is traced over the merged phases and fixed here. A fix that needs its own
+  design goes to the user.
+- When everything passes, the initiative is finished.
+
+**Size:** fixes only.
+
+**Depends on:** every other phase.
+
+**Gate:** the bench runs. Equipment that is missing leaves its check deferred in the
+checklist.
