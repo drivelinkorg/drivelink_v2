@@ -30,7 +30,8 @@ being exercised.
 - **Time.** Agent clients ping the agent and compose its ClockModel.
 - **Uncertain outcomes.** Treat timed-out mutations and malformed mutation
   replies as uncertain. Automatically retry only eligible idempotent reads,
-  with the documented OTA WRITE exception for identical offset and data.
+  with the documented exceptions: OTA WRITE for identical offset and data, and
+  DISARM while it finds the serial rate.
   Reconcile uncertain OTA transitions through STATUS.
 - **Commands.** Command producers supply finite holds. Flush queued values
   and pending TX generations before changing modes. Boot, clear and close

@@ -660,6 +660,10 @@ On 2026-12-25, issue 427 (PR #449, `c2f92f03`) left the main ESP32-S3
   `5d7c25f89be56b21`, slot `0`, protocol `v15`), built at `-Os`, its
   earlier `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused.
 
+On 2026-12-24, the PR #411 stall check put the main ESP32-S3 (`COM3`) back to the
+issue 397 state below: the same image file (build `14caf3a21e4dbcf8`), layout and
+settings, disarmed, `bench-stall` refused. No other board was used.
+
 On 2026-12-24, issue 397 (PR #405, `e7c3cc39`) left the main ESP32-S3
 (`1cdbd446ff38`, `COM3`) as follows; no other board was used:
 - Confirmed normal `esp32s3-r8-xip` (`0.3.2+ge7c3cc3`, build

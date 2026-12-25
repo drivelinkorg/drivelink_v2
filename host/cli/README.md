@@ -27,7 +27,8 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   arguments and up to 512 blob bytes.
 - **Version check.** Every connection reads INFO and checks core v15 before the
   requested command runs, so a mismatched device fails before any mutation
-  (`incompatible core protocol; expected v15`, exit 6).
+  (`incompatible core protocol; expected v15`, exit 6). [`disarm`](#disarm) is
+  the exception.
 
 ## Output and exit codes
 
@@ -56,9 +57,15 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 | 5 | Device or agent rejection (`result`, `detail` set) |
 | 6 | Malformed or incompatible protocol, or a cancelled operation |
 
+**Unknown outcome.** When a write was sent and may have taken effect (a lost or
+malformed reply, a lost connection), the JSON error envelope also has
+`"outcome_unknown": true`. Other errors omit it. A `config` command that got as
+far as a result always has it, true or false.
+
 ## Writes
 
-- **No write is retried**, except that `ota-upload` resends identical WRITE
+- **No write is retried**, except that [`disarm`](#disarm) is repeated while it
+  finds the serial rate, and that `ota-upload` resends identical WRITE
   chunks at the same offset after STATUS confirms the acknowledged offset. It
   reconciles CONFIRM through STATUS and never repeats REBOOT. `aux-update` and
   `aux-recover` do the same with their WRITE, and settle BEGIN, RECOVER and
@@ -66,7 +73,29 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 - **A write timeout** has an unknown outcome. `cmd-run` and `testgen-run` still
   attempt DISARM when an ARM reply is lost.
 
-**Pending edits**
+### `disarm`
+
+`disarm` reaches a device that can't answer INFO, such as an ESP32-S3 whose
+core 0 is stalled: the firmware serves DISARM on link RX, apart from the task
+that answers everything else.
+
+- **Nothing is read first.** DISARM is the first request on the connection. A
+  device of another core version refuses it, and its reply gives the same error
+  as the version check (exit 6).
+- **Serial rate.** With `--baud auto`, DISARM itself goes out at 921600 and then
+  at the other rates until a device answers, for up to 5 s. The one that is
+  answered has disarmed the device; `disarm` then sends it once more for the
+  result. With `--baud RATE` or `tcp://` it goes out once.
+- **No reply** is exit 4 with an unknown outcome: the device may still be armed.
+  Run `disarm` again or cut the motor supply. Every error says whether DISARM was
+  sent.
+- **`--lease`** still takes the lease before DISARM, and sends no DISARM of its own
+  when that fails. DISARM needs no lease, so omit it unless the command should
+  also stop the holder.
+- **Through an agent**, the agent must have the device online. It reads INFO when
+  it opens a device, so one that it lost can't be reached until it answers INFO.
+
+### Pending edits
 
 - A parameter write that needs a reboot succeeds with `pending_reboot: true`.
   Layout edits (`add`, `remove`, `label`) also stay pending; `instances pending`

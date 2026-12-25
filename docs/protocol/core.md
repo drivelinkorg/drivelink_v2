@@ -508,7 +508,9 @@ tried yet is dropped at the recovery boot, so GET_PENDING shows the confirmed
 link.
 
 **Finding the rate.** A host that does not know the rate sends GET_INFO at one
-rate after another; the device answers at its own only.
+rate after another; the device answers at its own only. One that opens the link to
+disarm sends fast DISARM instead, which a device with a starved config task still
+answers.
 
 **Stored records.** The link records have format 2, which carries the
 transport. A format-1 record reads as missing, so the device comes up once on
