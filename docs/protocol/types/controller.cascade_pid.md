@@ -4,54 +4,56 @@
 
 Type id `0x20`. Loops: realtime.
 
+Motor controller with open-loop duty, velocity PID, and cascaded position and velocity PID modes.
+
 ## Params
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `actuator` | u32 |  |  |  | reboot_required, persist, ref_ticks_after, ref:actuator |  |
-| 0x0002 | `feedback` | u32 |  |  |  | reboot_required, persist, ref:feedback |  |
-| 0x0010 | `mode` | enum (open_loop=0, velocity=1, position=2) |  |  | open_loop | persist, tune |  |
-| 0x0011 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist |  |
-| 0x0012 | `velocity_limit` | f32 | rad/s | 0.00100000005 .. 1000 | 100 | persist |  |
-| 0x0020 | `vel.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0021 | `vel.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0022 | `vel.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0023 | `vel.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune |  |
-| 0x0030 | `pos.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0031 | `pos.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0032 | `pos.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0033 | `pos.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune |  |
+| 0x0001 | `actuator` | u32 |  |  |  | reboot_required, persist, ref_ticks_after, ref:actuator | Required actuator on the same loop. This controller claims its duty port. |
+| 0x0002 | `feedback` | u32 |  |  |  | reboot_required, persist, ref:feedback | Required position and velocity feedback on the same loop. |
+| 0x0010 | `mode` | enum (open_loop=0, velocity=1, position=2) |  |  | open_loop | persist, tune | Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs. |
+| 0x0011 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist | Maximum magnitude of the controller's duty command in any mode. |
+| 0x0012 | `velocity_limit` | f32 | rad/s | 0.00100000005 .. 1000 | 100 | persist | Maximum magnitude of the target velocity in velocity and position modes. |
+| 0x0020 | `vel.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune | Proportional gain of the velocity PID. |
+| 0x0021 | `vel.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune | Integral gain of the velocity PID. |
+| 0x0022 | `vel.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune | Derivative gain of the velocity PID, applied to measured velocity changes. |
+| 0x0023 | `vel.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune | Velocity PID derivative filter cutoff in Hz. 0 disables filtering. |
+| 0x0030 | `pos.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune | Proportional gain of the position PID. |
+| 0x0031 | `pos.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune | Integral gain of the position PID. |
+| 0x0032 | `pos.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune | Derivative gain of the position PID, applied to measured position changes. |
+| 0x0033 | `pos.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune | Position PID derivative filter cutoff in Hz. 0 disables filtering. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0100 | `position` | f32 | rad |  |  |  |  |
-| 0x0101 | `velocity` | f32 | rad/s |  |  |  |  |
-| 0x0102 | `duty` | f32 |  |  |  |  |  |
-| 0x0103 | `velocity_target` | f32 | rad/s |  |  |  |  |
-| 0x0104 | `waiting_for_command` | bool |  |  |  |  |  |
-| 0x0110 | `vel.error` | f32 |  |  |  |  |  |
-| 0x0111 | `vel.p_term` | f32 |  |  |  |  |  |
-| 0x0112 | `vel.i_term` | f32 |  |  |  |  |  |
-| 0x0113 | `vel.d_term` | f32 |  |  |  |  |  |
-| 0x0114 | `vel.integrator` | f32 |  |  |  |  |  |
-| 0x0120 | `pos.error` | f32 |  |  |  |  |  |
-| 0x0121 | `pos.p_term` | f32 |  |  |  |  |  |
-| 0x0122 | `pos.i_term` | f32 |  |  |  |  |  |
-| 0x0123 | `pos.d_term` | f32 |  |  |  |  |  |
-| 0x0124 | `pos.integrator` | f32 |  |  |  |  |  |
+| 0x0100 | `position` | f32 | rad |  |  |  | Measured position used by the controller. |
+| 0x0101 | `velocity` | f32 | rad/s |  |  |  | Measured velocity used by the controller. |
+| 0x0102 | `duty` | f32 |  |  |  |  | Signed duty commanded by the controller before actuator limits and gating. |
+| 0x0103 | `velocity_target` | f32 | rad/s |  |  |  | Limited setpoint passed to the velocity PID in velocity or position mode. |
+| 0x0104 | `waiting_for_command` | bool |  |  |  |  | True until a fresh command for the active mode is used after an arm transition or mode change. |
+| 0x0110 | `vel.error` | f32 |  |  |  |  | Target velocity minus measured velocity, in rad/s. |
+| 0x0111 | `vel.p_term` | f32 |  |  |  |  | Proportional contribution to duty. |
+| 0x0112 | `vel.i_term` | f32 |  |  |  |  | Integral contribution to duty. |
+| 0x0113 | `vel.d_term` | f32 |  |  |  |  | Derivative contribution to duty. |
+| 0x0114 | `vel.integrator` | f32 |  |  |  |  | Velocity PID integral state in duty units; also reported as vel.i_term. |
+| 0x0120 | `pos.error` | f32 |  |  |  |  | Target position minus measured position, in rad. |
+| 0x0121 | `pos.p_term` | f32 |  |  |  |  | Proportional contribution to the velocity target. |
+| 0x0122 | `pos.i_term` | f32 |  |  |  |  | Integral contribution to the velocity target. |
+| 0x0123 | `pos.d_term` | f32 |  |  |  |  | Derivative contribution to the velocity target. |
+| 0x0124 | `pos.integrator` | f32 |  |  |  |  | Position PID integral state in rad/s; also reported as pos.i_term. |
 
 ## Inputs
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0200 | `velocity_sp` | f32 | rad/s | -1000 .. 1000 |  | testgen |  |
-| 0x0201 | `position_sp` | f32 | rad |  |  | testgen |  |
-| 0x0202 | `duty_sp` | f32 |  | -1 .. 1 |  | testgen |  |
+| 0x0200 | `velocity_sp` | f32 | rad/s | -1000 .. 1000 |  | testgen | Requested output-shaft velocity in velocity mode. |
+| 0x0201 | `position_sp` | f32 | rad |  |  | testgen | Requested output-shaft position in position mode. |
+| 0x0202 | `duty_sp` | f32 |  | -1 .. 1 |  | testgen | Requested signed duty in open-loop mode. |
 
 ## Actions
 
 | Id | Name | Runs in | Args | Results | Blob | Description |
 |---|---|---|---|---|---|---|
-| 0x0300 | `reset_integrators` | loop | none | none | none |  |
+| 0x0300 | `reset_integrators` | loop | none | none | none | Clear the integral and derivative histories of both PIDs. |

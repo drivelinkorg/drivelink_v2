@@ -4,34 +4,36 @@
 
 Type id `0x70`. Loops: realtime. On the core's emergency-stop list (as an actuator).
 
+Simulated motor with a first-order velocity response to duty, for tests and vdev.
+
 ## Params
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `tau_s` | f32 | s | 0.00100000005 .. 10 | 0.100000001 | persist |  |
-| 0x0002 | `gain` | f32 |  | 0 .. 1000 | 10 | persist |  |
-| 0x0003 | `deadband` | f32 |  | 0 .. 1 | 0.0199999996 | persist |  |
-| 0x0004 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist |  |
-| 0x0005 | `one_tick_delay` | bool |  |  | true | persist |  |
+| 0x0001 | `tau_s` | f32 | s | 0.00100000005 .. 10 | 0.100000001 | persist | Time constant of the simulated velocity response. |
+| 0x0002 | `gain` | f32 |  | 0 .. 1000 | 10 | persist | Steady-state velocity in rad/s at full duty; the model multiplies applied duty by this gain. |
+| 0x0003 | `deadband` | f32 |  | 0 .. 1 | 0.0199999996 | persist | Duty magnitudes below this threshold are treated as zero. |
+| 0x0004 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist | Maximum duty magnitude the simulated motor can apply. |
+| 0x0005 | `one_tick_delay` | bool |  |  | true | persist | Apply the previous tick's duty request instead of the current one. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0102 | `applied_duty` | f32 |  |  |  |  |  |
-| 0x0100 | `velocity` | f32 | rad/s |  |  |  |  |
-| 0x0101 | `position` | f32 | rad |  |  |  |  |
+| 0x0102 | `applied_duty` | f32 |  |  |  |  | Signed duty used by the model after limits, deadband, gating, and any tick delay. |
+| 0x0100 | `velocity` | f32 | rad/s |  |  |  | Current simulated shaft velocity. |
+| 0x0101 | `position` | f32 | rad |  |  |  | Current simulated shaft position. |
 
 ## Inputs
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0200 | `duty` | f32 |  | -1 .. 1 |  | testgen |  |
+| 0x0200 | `duty` | f32 |  | -1 .. 1 |  | testgen | Direct signed duty request, used when no controller owns the actuator. |
 
 ## Actions
 
 | Id | Name | Runs in | Args | Results | Blob | Description |
 |---|---|---|---|---|---|---|
-| 0x0300 | `drive` | loop | duty: f32 | velocity: f32, position: f32 | none |  |
-| 0x0301 | `reset` | paused | none | none | both |  |
+| 0x0300 | `drive` | loop | duty: f32 | velocity: f32, position: f32 | none | Set direct duty and return the current velocity and position. Returns Busy if a controller owns the actuator. |
+| 0x0301 | `reset` | paused | none | none | both | Zero the simulated position, velocity, and duty and echo the input blob. |
 | 0x0302 | `diagnostic` | loop | disarms: bool, active: bool | none | none | Raise or clear a mock arm blocker (false) or disarming fault (true). |

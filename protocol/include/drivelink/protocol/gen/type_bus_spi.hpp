@@ -16,29 +16,29 @@ namespace drivelink::protocol::defs::bus_spi {
 /// Module type id of bus.spi.
 inline constexpr uint8_t kTypeId = 0x40;
 
-/// param sclk
+/// param sclk: Shared SPI clock output pin.
 inline constexpr uint16_t kSclk = 0x0001;
 /// param sclk.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kSclkDrive = 0x000C;
-/// param mosi
+/// param mosi: SPI data output from the main controller to the aux.
 inline constexpr uint16_t kMosi = 0x0002;
 /// param mosi.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kMosiDrive = 0x000D;
-/// param miso
+/// param miso: SPI data input from the selected aux to the main controller.
 inline constexpr uint16_t kMiso = 0x0003;
-/// param cs0
+/// param cs0: Chip-select output for an aux with node_id 0. Leave unset if unused.
 inline constexpr uint16_t kCs0 = 0x0004;
 /// param cs0.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kCs0Drive = 0x000E;
-/// param cs1
+/// param cs1: Chip-select output for an aux with node_id 1. Leave unset if unused.
 inline constexpr uint16_t kCs1 = 0x0005;
 /// param cs1.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kCs1Drive = 0x000F;
-/// param cs2
+/// param cs2: Chip-select output for an aux with node_id 2. Leave unset if unused.
 inline constexpr uint16_t kCs2 = 0x0006;
 /// param cs2.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kCs2Drive = 0x0010;
-/// param cs3
+/// param cs3: Chip-select output for an aux with node_id 3. Leave unset if unused.
 inline constexpr uint16_t kCs3 = 0x0007;
 /// param cs3.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kCs3Drive = 0x0011;
@@ -46,9 +46,9 @@ inline constexpr uint16_t kCs3Drive = 0x0011;
 inline constexpr uint16_t kBoot0 = 0x0008;
 /// param boot0.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kBoot0Drive = 0x0012;
-/// param spi_mode
+/// param spi_mode: SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0.
 inline constexpr uint16_t kSpiMode = 0x0009;
-/// param clock_hz
+/// param clock_hz: Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide.
 inline constexpr uint16_t kClockHz = 0x000A;
 /// param unit: The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it.
 inline constexpr uint16_t kUnit = 0x000B;
@@ -125,7 +125,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "sclk",
         .unit = "",
-        .description = "",
+        .description = "Shared SPI clock output pin.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -165,7 +165,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "mosi",
         .unit = "",
-        .description = "",
+        .description = "SPI data output from the main controller to the aux.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -205,7 +205,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "miso",
         .unit = "",
-        .description = "",
+        .description = "SPI data input from the selected aux to the main controller.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -225,7 +225,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "cs0",
         .unit = "",
-        .description = "",
+        .description = "Chip-select output for an aux with node_id 0. Leave unset if unused.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -265,7 +265,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "cs1",
         .unit = "",
-        .description = "",
+        .description = "Chip-select output for an aux with node_id 1. Leave unset if unused.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -305,7 +305,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "cs2",
         .unit = "",
-        .description = "",
+        .description = "Chip-select output for an aux with node_id 2. Leave unset if unused.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -345,7 +345,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "cs3",
         .unit = "",
-        .description = "",
+        .description = "Chip-select output for an aux with node_id 3. Leave unset if unused.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -425,7 +425,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "spi_mode",
         .unit = "",
-        .description = "",
+        .description = "SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000003,
         .default_bits = 0x00000000,
@@ -445,7 +445,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "clock_hz",
         .unit = "Hz",
-        .description = "",
+        .description = "Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide.",
         .min_bits = 0x000F4240,
         .max_bits = 0x03938700,
         .default_bits = 0x00989680,

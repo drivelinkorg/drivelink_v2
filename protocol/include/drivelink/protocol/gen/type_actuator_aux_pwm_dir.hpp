@@ -32,7 +32,7 @@ inline constexpr uint16_t kDutyLimit = 0x0004;
 inline constexpr uint16_t kPwmFreqHz = 0x0005;
 /// param node: The link.aux node of the aux that drives the output. Required.
 inline constexpr uint16_t kNode = 0x0006;
-/// param unit
+/// param unit: The motor PWM unit for pwm_pin, numbered by the aux board's MCU table.
 inline constexpr uint16_t kUnit = 0x0007;
 /// signal applied_duty: Duty sent to the aux after the force gate and the cap, before invert.
 inline constexpr uint16_t kAppliedDuty = 0x0100;
@@ -228,7 +228,7 @@ inline constexpr std::array<ItemDesc, 11> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::HwUnit),
         .name = "unit",
         .unit = "",
-        .description = "",
+        .description = "The motor PWM unit for pwm_pin, numbered by the aux board's MCU table.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,

@@ -10,67 +10,67 @@ A cascade controller that runs its motor and encoder loop on a link.aux node.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `node` | u32 |  |  |  | reboot_required, persist, ref:link |  |
-| 0x0002 | `pwm_pin` | u8 |  |  | 255 | reboot_required, persist |  |
+| 0x0001 | `node` | u32 |  |  |  | reboot_required, persist, ref:link | Required link.aux node on the same loop. Its aux runs the motor and encoder channel. |
+| 0x0002 | `pwm_pin` | u8 |  |  | 255 | reboot_required, persist | Motor PWM output pin in the aux's pin numbering. |
 | 0x000D | `pwm_pin.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0003 | `dir_pin` | u8 |  |  | 255 | reboot_required, persist |  |
+| 0x0003 | `dir_pin` | u8 |  |  | 255 | reboot_required, persist | Motor direction output pin in the aux's pin numbering. |
 | 0x000E | `dir_pin.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0004 | `pin_a` | u8 |  |  | 255 | reboot_required, persist |  |
-| 0x0005 | `pin_b` | u8 |  |  | 255 | reboot_required, persist |  |
-| 0x0006 | `pwm_freq_hz` | u32 | Hz | 5000 .. 100000 | 25000 | reboot_required, persist |  |
-| 0x0007 | `pullup` | bool |  |  | true | reboot_required, persist |  |
-| 0x0008 | `glitch_ns` | u16 | ns | 0 .. 10000 | 1000 | reboot_required, persist |  |
+| 0x0004 | `pin_a` | u8 |  |  | 255 | reboot_required, persist | Encoder channel A pin in the aux's pin numbering. |
+| 0x0005 | `pin_b` | u8 |  |  | 255 | reboot_required, persist | Encoder channel B pin in the aux's pin numbering. |
+| 0x0006 | `pwm_freq_hz` | u32 | Hz | 5000 .. 100000 | 25000 | reboot_required, persist | Motor PWM frequency on the aux. Its timer may round it. |
+| 0x0007 | `pullup` | bool |  |  | true | reboot_required, persist | Enable the aux's internal pull-ups on encoder channels A and B. |
+| 0x0008 | `glitch_ns` | u16 | ns | 0 .. 10000 | 1000 | reboot_required, persist | Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it. |
 | 0x0009 | `control_hz` | u16 | Hz | 1 .. 1000 | 1000 | persist, locked_while_armed | Control rate on the aux. The board validates the requested rate at CONFIGURE. |
 | 0x000A | `telemetry` | enum (basic=0, full=1) |  |  | basic | persist, locked_while_armed | Full telemetry includes both PID term sets. Basic telemetry omits these terms from the cyclic exchange. |
-| 0x0010 | `mode` | enum (open_loop=0, velocity=1, position=2) |  |  | open_loop | persist, tune |  |
-| 0x0011 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist |  |
-| 0x0012 | `velocity_limit` | f32 | rad/s | 0.00100000005 .. 1000 | 100 | persist |  |
-| 0x0020 | `vel.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0021 | `vel.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0022 | `vel.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0023 | `vel.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune |  |
-| 0x0030 | `pos.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0031 | `pos.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0032 | `pos.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune |  |
-| 0x0033 | `pos.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune |  |
-| 0x0040 | `motor_invert` | bool |  |  | false | persist, locked_while_armed |  |
-| 0x0041 | `motor_duty_cap` | f32 |  | 0 .. 1 | 1 | persist |  |
-| 0x0042 | `counts_per_rev` | f32 |  | 1 .. 1000000 | 1440 | reboot_required, persist |  |
-| 0x0043 | `gear_ratio` | f32 |  | 0.00100000005 .. 10000 | 1 | reboot_required, persist |  |
-| 0x0044 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist |  |
-| 0x0045 | `encoder_invert` | bool |  |  | false | persist, locked_while_armed |  |
-| 0x000B | `motor_unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit |  |
-| 0x000C | `encoder_unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit |  |
+| 0x0010 | `mode` | enum (open_loop=0, velocity=1, position=2) |  |  | open_loop | persist, tune | Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs. |
+| 0x0011 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist | Maximum magnitude of the controller's duty command in any mode. |
+| 0x0012 | `velocity_limit` | f32 | rad/s | 0.00100000005 .. 1000 | 100 | persist | Maximum magnitude of the target velocity in velocity and position modes. |
+| 0x0020 | `vel.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune | Proportional gain of the velocity PID. |
+| 0x0021 | `vel.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune | Integral gain of the velocity PID. |
+| 0x0022 | `vel.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune | Derivative gain of the velocity PID, applied to measured velocity changes. |
+| 0x0023 | `vel.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune | Velocity PID derivative filter cutoff in Hz. 0 disables filtering. |
+| 0x0030 | `pos.kp` | f32 |  | 0 .. 1000 | 0 | persist, tune | Proportional gain of the position PID. |
+| 0x0031 | `pos.ki` | f32 |  | 0 .. 1000 | 0 | persist, tune | Integral gain of the position PID. |
+| 0x0032 | `pos.kd` | f32 |  | 0 .. 1000 | 0 | persist, tune | Derivative gain of the position PID, applied to measured position changes. |
+| 0x0033 | `pos.d_cutoff` | f32 |  | 0 .. 5000 | 0 | persist, tune | Position PID derivative filter cutoff in Hz. 0 disables filtering. |
+| 0x0040 | `motor_invert` | bool |  |  | false | persist, locked_while_armed | Reverse the motor's direction for a given duty command. |
+| 0x0041 | `motor_duty_cap` | f32 |  | 0 .. 1 | 1 | persist | Hard cap on the duty magnitude, applied after the controller. |
+| 0x0042 | `counts_per_rev` | f32 |  | 1 .. 1000000 | 1440 | reboot_required, persist | Counts per motor revolution after 4x decoding. |
+| 0x0043 | `gear_ratio` | f32 |  | 0.00100000005 .. 10000 | 1 | reboot_required, persist | Motor revolutions per output revolution. |
+| 0x0044 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
+| 0x0045 | `encoder_invert` | bool |  |  | false | persist, locked_while_armed | Reverse the sign of the encoder count used by the controller. |
+| 0x000B | `motor_unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The motor PWM unit for pwm_pin, numbered by the aux board's MCU table. |
+| 0x000C | `encoder_unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The counter unit for encoder pins A and B, numbered by the aux board's MCU table. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0100 | `position` | f32 | rad |  |  |  |  |
-| 0x0101 | `velocity` | f32 | rad/s |  |  |  |  |
-| 0x0102 | `duty` | f32 |  |  |  |  |  |
-| 0x0103 | `velocity_target` | f32 | rad/s |  |  |  |  |
-| 0x0104 | `waiting_for_command` | bool |  |  |  |  |  |
+| 0x0100 | `position` | f32 | rad |  |  |  | Measured position used by the controller. |
+| 0x0101 | `velocity` | f32 | rad/s |  |  |  | Measured velocity used by the controller. |
+| 0x0102 | `duty` | f32 |  |  |  |  | Signed duty commanded by the controller before the motor duty cap and inversion. |
+| 0x0103 | `velocity_target` | f32 | rad/s |  |  |  | Limited setpoint passed to the velocity PID in velocity or position mode. |
+| 0x0104 | `waiting_for_command` | bool |  |  |  |  | True until a fresh command for the active mode is used after an arm transition or mode change. |
 | 0x0105 | `params_pending` | bool |  |  |  |  | True until the node is cyclic and the aux has acknowledged the latest parameters. |
 | 0x0106 | `state_age_us` | u32 | us |  |  |  | Age of the last state in this epoch. The maximum value denotes no current state. |
-| 0x0110 | `vel.error` | f32 |  |  |  |  |  |
-| 0x0111 | `vel.p_term` | f32 |  |  |  |  |  |
-| 0x0112 | `vel.i_term` | f32 |  |  |  |  |  |
-| 0x0113 | `vel.d_term` | f32 |  |  |  |  |  |
-| 0x0114 | `vel.integrator` | f32 |  |  |  |  |  |
-| 0x0120 | `pos.error` | f32 |  |  |  |  |  |
-| 0x0121 | `pos.p_term` | f32 |  |  |  |  |  |
-| 0x0122 | `pos.i_term` | f32 |  |  |  |  |  |
-| 0x0123 | `pos.d_term` | f32 |  |  |  |  |  |
-| 0x0124 | `pos.integrator` | f32 |  |  |  |  |  |
+| 0x0110 | `vel.error` | f32 |  |  |  |  | Target velocity minus measured velocity, in rad/s. Full telemetry only. |
+| 0x0111 | `vel.p_term` | f32 |  |  |  |  | Proportional contribution to duty. Full telemetry only. |
+| 0x0112 | `vel.i_term` | f32 |  |  |  |  | Integral contribution to duty. Full telemetry only. |
+| 0x0113 | `vel.d_term` | f32 |  |  |  |  | Derivative contribution to duty. Full telemetry only. |
+| 0x0114 | `vel.integrator` | f32 |  |  |  |  | Velocity PID integral state in duty units; also reported as vel.i_term. Full telemetry only. |
+| 0x0120 | `pos.error` | f32 |  |  |  |  | Target position minus measured position, in rad. Full telemetry only. |
+| 0x0121 | `pos.p_term` | f32 |  |  |  |  | Proportional contribution to the velocity target. Full telemetry only. |
+| 0x0122 | `pos.i_term` | f32 |  |  |  |  | Integral contribution to the velocity target. Full telemetry only. |
+| 0x0123 | `pos.d_term` | f32 |  |  |  |  | Derivative contribution to the velocity target. Full telemetry only. |
+| 0x0124 | `pos.integrator` | f32 |  |  |  |  | Position PID integral state in rad/s; also reported as pos.i_term. Full telemetry only. |
 
 ## Inputs
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0200 | `velocity_sp` | f32 | rad/s | -1000 .. 1000 |  | testgen |  |
-| 0x0201 | `position_sp` | f32 | rad |  |  | testgen |  |
-| 0x0202 | `duty_sp` | f32 |  | -1 .. 1 |  | testgen |  |
+| 0x0200 | `velocity_sp` | f32 | rad/s | -1000 .. 1000 |  | testgen | Requested output-shaft velocity in velocity mode. |
+| 0x0201 | `position_sp` | f32 | rad |  |  | testgen | Requested output-shaft position in position mode. |
+| 0x0202 | `duty_sp` | f32 |  | -1 .. 1 |  | testgen | Requested signed duty in open-loop mode. |
 
 ## Pin needs
 
@@ -90,5 +90,5 @@ Pins of one group share one peripheral unit, which the unit param names.
 
 | Id | Name | Runs in | Args | Results | Blob | Description |
 |---|---|---|---|---|---|---|
-| 0x0300 | `reset_integrators` | loop | none | none | none |  |
+| 0x0300 | `reset_integrators` | loop | none | none | none | Queue a reset of both PID histories on the aux. Returns Busy if the link is down or a reset is pending. |
 | 0x0301 | `params_ready` | loop | none | ready: bool | none | Read readiness without changing the controller. True when the node is cyclic and the aux has acknowledged the latest parameters. |

@@ -10,15 +10,15 @@ Deterministic fusion of sampled feedback and IMU values; missing inputs contribu
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `feedback` | u32 |  |  |  | reboot_required, persist, source |  |
-| 0x0002 | `imu` | u32 |  |  |  | reboot_required, persist, source |  |
+| 0x0001 | `feedback` | u32 |  |  |  | reboot_required, persist, source | Feedback source to sample and add to combined. |
+| 0x0002 | `imu` | u32 |  |  |  | reboot_required, persist, source | IMU angle source to sample and add to combined. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0100 | `feedback.value` | f32 |  |  |  |  |  |
-| 0x0101 | `feedback.age_us` | u32 | us |  |  |  |  |
-| 0x0102 | `imu.value` | f32 | rad |  |  |  |  |
-| 0x0103 | `imu.age_us` | u32 | us |  |  |  |  |
-| 0x0104 | `combined` | f32 |  |  |  |  |  |
+| 0x0100 | `feedback.value` | f32 |  |  |  |  | Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF. |
+| 0x0101 | `feedback.age_us` | u32 | us |  |  |  | Age of the sampled source value. 0xFFFFFFFF means no valid sample. |
+| 0x0102 | `imu.value` | f32 | rad |  |  |  | Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF. |
+| 0x0103 | `imu.age_us` | u32 | us |  |  |  | Age of the sampled source value. 0xFFFFFFFF means no valid sample. |
+| 0x0104 | `combined` | f32 |  |  |  |  | Sum of the sampled feedback and IMU values, with zero for any unavailable source. |

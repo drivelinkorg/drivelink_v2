@@ -12,6 +12,7 @@
 
 namespace drivelink::protocol::defs::feedback_quadrature {
 
+/// Reads a local quadrature encoder and estimates output-shaft position and velocity.
 /// Module type id of feedback.quadrature.
 inline constexpr uint8_t kTypeId = 0x22;
 
@@ -25,7 +26,7 @@ inline constexpr uint16_t kPullup = 0x0003;
 inline constexpr uint16_t kCountsPerRev = 0x0004;
 /// param gear_ratio: Motor revolutions per output revolution.
 inline constexpr uint16_t kGearRatio = 0x0005;
-/// param velocity_cutoff
+/// param velocity_cutoff: Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.
 inline constexpr uint16_t kVelocityCutoff = 0x0006;
 /// param invert: Reverse the count direction. A change flips the count's sign.
 inline constexpr uint16_t kInvert = 0x0007;
@@ -33,11 +34,11 @@ inline constexpr uint16_t kInvert = 0x0007;
 inline constexpr uint16_t kGlitchNs = 0x0008;
 /// param unit: The counter unit serving pin_a and pin_b, numbered as the board's MCU table names it (a PCNT unit, or an encoder timer).
 inline constexpr uint16_t kUnit = 0x0009;
-/// signal count
+/// signal count: Signed encoder count after inversion, before conversion through the gear ratio.
 inline constexpr uint16_t kCount = 0x0102;
-/// signal velocity
+/// signal velocity: Estimated output-shaft velocity from changes in the encoder count.
 inline constexpr uint16_t kVelocity = 0x0100;
-/// signal position
+/// signal position: Output-shaft angle calculated from the encoder count and gearing.
 inline constexpr uint16_t kPosition = 0x0101;
 
 namespace detail {
@@ -155,7 +156,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "velocity_cutoff",
         .unit = "Hz",
-        .description = "",
+        .description = "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x459C4000 /* 5000 */,
         .default_bits = 0x41F00000 /* 30 */,
@@ -235,7 +236,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "count",
         .unit = "",
-        .description = "",
+        .description = "Signed encoder count after inversion, before conversion through the gear ratio.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -255,7 +256,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "velocity",
         .unit = "rad/s",
-        .description = "",
+        .description = "Estimated output-shaft velocity from changes in the encoder count.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -275,7 +276,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "position",
         .unit = "rad",
-        .description = "",
+        .description = "Output-shaft angle calculated from the encoder count and gearing.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

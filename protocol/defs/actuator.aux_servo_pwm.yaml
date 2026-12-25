@@ -17,8 +17,8 @@ items:
   - {id: 12, kind: param, name: trim, type: f32, unit: rad, min: -0.5, max: 0.5, default: 0, description: "Mechanical horn offset applied before mapping; pulse stays within [min_pulse_us, max_pulse_us]."}
   - {id: 13, kind: param, name: max_speed, type: f32, unit: rad/s, min: 0, max: 100, default: 0, description: "Optional slew-rate limit (0 = unlimited)."}
   - {id: 14, kind: param, name: node, type: u32, flags: [reboot_required], ref: link, description: "The link.aux node of the aux that drives the servo. Required."}
-  - {id: 15, kind: param, name: unit, type: u8, unit_of: pwm_pin, flags: [reboot_required]}
-  - {id: 16, kind: param, name: ledc_timer, type: u8, sub_unit_of: pwm_pin, flags: [reboot_required]}
+  - {id: 15, kind: param, name: unit, type: u8, unit_of: pwm_pin, flags: [reboot_required], description: "The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer."}
+  - {id: 16, kind: param, name: ledc_timer, type: u8, sub_unit_of: pwm_pin, flags: [reboot_required], description: "The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC."}
   - {id: 256, kind: signal, name: target_position, type: f32, unit: rad, description: "Clamped target position after soft limits (0.0 when inactive/waiting)."}
   - {id: 257, kind: signal, name: applied_position, type: f32, unit: rad, description: "Position currently being output after slew limiting (0.0 when stopped)."}
   - {id: 258, kind: signal, name: applied_pulse_us, type: f32, unit: us, description: "Pulse width sent to the aux (0.0 when stopped)."}

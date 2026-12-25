@@ -4,6 +4,8 @@
 
 Type id `0x30`. Loops: non_realtime.
 
+BNO055 or MPU6050 inertial sensor on a shared bus.i2c, publishing motion and orientation.
+
 ## Params
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
@@ -71,32 +73,32 @@ Type id `0x30`. Loops: non_realtime.
 | 0x0101 | `roll` | f32 | rad |  |  |  | BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi. |
 | 0x0102 | `pitch` | f32 | rad |  |  |  | BNO055: its Windows convention. MPU6050: right-handed Z-Y-X, within +-pi/2. |
 | 0x0103 | `quaternion.w` | f32 |  |  |  |  | Sensor to Earth, Z up. |
-| 0x0104 | `quaternion.x` | f32 |  |  |  |  |  |
-| 0x0105 | `quaternion.y` | f32 |  |  |  |  |  |
-| 0x0106 | `quaternion.z` | f32 |  |  |  |  |  |
-| 0x0107 | `linear_accel.x` | f32 | m/s2 |  |  |  |  |
-| 0x0108 | `linear_accel.y` | f32 | m/s2 |  |  |  |  |
-| 0x0109 | `linear_accel.z` | f32 | m/s2 |  |  |  |  |
-| 0x010A | `gravity.x` | f32 | m/s2 |  |  |  |  |
-| 0x010B | `gravity.y` | f32 | m/s2 |  |  |  |  |
-| 0x010C | `gravity.z` | f32 | m/s2 |  |  |  |  |
-| 0x010D | `accel.x` | f32 | m/s2 |  |  |  |  |
-| 0x010E | `accel.y` | f32 | m/s2 |  |  |  |  |
-| 0x010F | `accel.z` | f32 | m/s2 |  |  |  |  |
-| 0x0110 | `gyro.x` | f32 | rad/s |  |  |  |  |
-| 0x0111 | `gyro.y` | f32 | rad/s |  |  |  |  |
-| 0x0112 | `gyro.z` | f32 | rad/s |  |  |  |  |
+| 0x0104 | `quaternion.x` | f32 |  |  |  |  | X component of the sensor-to-Earth orientation quaternion (Z up). |
+| 0x0105 | `quaternion.y` | f32 |  |  |  |  | Y component of the sensor-to-Earth orientation quaternion (Z up). |
+| 0x0106 | `quaternion.z` | f32 |  |  |  |  | Z component of the sensor-to-Earth orientation quaternion (Z up). |
+| 0x0107 | `linear_accel.x` | f32 | m/s2 |  |  |  | Acceleration along the sensor's X axis with gravity removed. |
+| 0x0108 | `linear_accel.y` | f32 | m/s2 |  |  |  | Acceleration along the sensor's Y axis with gravity removed. |
+| 0x0109 | `linear_accel.z` | f32 | m/s2 |  |  |  | Acceleration along the sensor's Z axis with gravity removed. |
+| 0x010A | `gravity.x` | f32 | m/s2 |  |  |  | Gravity component along the sensor's X axis. |
+| 0x010B | `gravity.y` | f32 | m/s2 |  |  |  | Gravity component along the sensor's Y axis. |
+| 0x010C | `gravity.z` | f32 | m/s2 |  |  |  | Gravity component along the sensor's Z axis. |
+| 0x010D | `accel.x` | f32 | m/s2 |  |  |  | Accelerometer reading along the sensor's X axis, including gravity. |
+| 0x010E | `accel.y` | f32 | m/s2 |  |  |  | Accelerometer reading along the sensor's Y axis, including gravity. |
+| 0x010F | `accel.z` | f32 | m/s2 |  |  |  | Accelerometer reading along the sensor's Z axis, including gravity. |
+| 0x0110 | `gyro.x` | f32 | rad/s |  |  |  | Angular velocity around the sensor's X axis. |
+| 0x0111 | `gyro.y` | f32 | rad/s |  |  |  | Angular velocity around the sensor's Y axis. |
+| 0x0112 | `gyro.z` | f32 | rad/s |  |  |  | Angular velocity around the sensor's Z axis. |
 | 0x0113 | `mag.x` | f32 | uT |  |  |  | BNO055 only. |
 | 0x0114 | `mag.y` | f32 | uT |  |  |  | BNO055 only. |
 | 0x0115 | `mag.z` | f32 | uT |  |  |  | BNO055 only. |
-| 0x0116 | `temperature` | i32 | degC |  |  |  |  |
+| 0x0116 | `temperature` | i32 | degC |  |  |  | Sensor temperature rounded to the nearest whole degree Celsius. |
 | 0x0117 | `calibration_status.sys` | u8 |  |  |  |  | BNO055 only. |
 | 0x0118 | `calibration_status.gyro` | u8 |  |  |  |  | BNO055 only. |
 | 0x0119 | `calibration_status.accel` | u8 |  |  |  |  | BNO055 only. |
 | 0x011A | `calibration_status.mag` | u8 |  |  |  |  | BNO055 only. |
-| 0x011B | `valid` | bool |  |  |  |  |  |
-| 0x011C | `sample_age_us` | u32 | us |  |  |  |  |
-| 0x011D | `sample_count` | u32 |  |  |  |  |  |
+| 0x011B | `valid` | bool |  |  |  |  | True when the published sample is valid. Check available for which measurements it contains. |
+| 0x011C | `sample_age_us` | u32 | us |  |  |  | Time since the last successful sample. Saturates at 0xFFFFFFFF, which also means no sample yet. |
+| 0x011D | `sample_count` | u32 |  |  |  |  | Number of successfully published samples. |
 | 0x011E | `available` | u16 |  |  |  |  | Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050). |
 | 0x011F | `actual_mode` | u8 |  |  |  |  | BNO055 only. |
 

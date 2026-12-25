@@ -26,7 +26,7 @@ inline constexpr uint16_t kPullup = 0x0003;
 inline constexpr uint16_t kCountsPerRev = 0x0004;
 /// param gear_ratio: Motor revolutions per output revolution.
 inline constexpr uint16_t kGearRatio = 0x0005;
-/// param velocity_cutoff
+/// param velocity_cutoff: Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.
 inline constexpr uint16_t kVelocityCutoff = 0x0006;
 /// param invert: Reverse the count direction. A change flips the count's sign.
 inline constexpr uint16_t kInvert = 0x0007;
@@ -34,13 +34,13 @@ inline constexpr uint16_t kInvert = 0x0007;
 inline constexpr uint16_t kGlitchNs = 0x0008;
 /// param node: The link.aux node of the aux that counts the encoder. Required.
 inline constexpr uint16_t kNode = 0x0009;
-/// param unit
+/// param unit: The counter unit for encoder pins A and B, numbered by the aux board's MCU table.
 inline constexpr uint16_t kUnit = 0x000A;
 /// signal count: The count, continued across an aux reset (motion during the reset is lost).
 inline constexpr uint16_t kCount = 0x0102;
-/// signal velocity
+/// signal velocity: Estimated output-shaft velocity from changes in the encoder count.
 inline constexpr uint16_t kVelocity = 0x0100;
-/// signal position
+/// signal position: Output-shaft angle calculated from the encoder count and gearing.
 inline constexpr uint16_t kPosition = 0x0101;
 
 namespace detail {
@@ -158,7 +158,7 @@ inline constexpr std::array<ItemDesc, 13> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "velocity_cutoff",
         .unit = "Hz",
-        .description = "",
+        .description = "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x459C4000 /* 5000 */,
         .default_bits = 0x41F00000 /* 30 */,
@@ -238,7 +238,7 @@ inline constexpr std::array<ItemDesc, 13> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::HwUnit),
         .name = "unit",
         .unit = "",
-        .description = "",
+        .description = "The counter unit for encoder pins A and B, numbered by the aux board's MCU table.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -278,7 +278,7 @@ inline constexpr std::array<ItemDesc, 13> kItems{{
         .flags = flagBits(),
         .name = "velocity",
         .unit = "rad/s",
-        .description = "",
+        .description = "Estimated output-shaft velocity from changes in the encoder count.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -298,7 +298,7 @@ inline constexpr std::array<ItemDesc, 13> kItems{{
         .flags = flagBits(),
         .name = "position",
         .unit = "rad",
-        .description = "",
+        .description = "Output-shaft angle calculated from the encoder count and gearing.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

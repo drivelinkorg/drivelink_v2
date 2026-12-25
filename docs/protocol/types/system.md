@@ -10,8 +10,8 @@ Device-wide settings owned by the core.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0003 | `status.rate_hz` | u16 | Hz | 1 .. 100 | 10 | persist |  |
-| 0x0004 | `watchdog_ms` | u16 | ms | 20 .. 1000 | 200 | persist, locked_while_armed |  |
+| 0x0003 | `status.rate_hz` | u16 | Hz | 1 .. 100 | 10 | persist | Target broadcast rate of the CORE_STATUS stream. |
+| 0x0004 | `watchdog_ms` | u16 | ms | 20 .. 1000 | 200 | persist, locked_while_armed | Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device. |
 | 0x0010 | `limits.loops` | u16 |  | 1 .. 8 | 4 | reboot_required, persist | Loop instances |
 | 0x0011 | `limits.instances` | u16 |  | 1 .. 64 | 16 | reboot_required, persist | Module instances, across all loops |
 | 0x0012 | `limits.sub_groups` | u16 |  | 1 .. 31 | 8 | reboot_required, persist | Subscription groups |

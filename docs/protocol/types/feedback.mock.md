@@ -4,27 +4,29 @@
 
 Type id `0x71`. Loops: realtime.
 
+Simulated quadrature encoder that quantizes a mock actuator's position and can add repeatable count noise.
+
 ## Params
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `actuator` | u32 |  |  |  | reboot_required, persist, ref_ticks_after, ref:actuator |  |
-| 0x0002 | `counts_per_rev` | f32 |  | 1 .. 1000000 | 1440 | reboot_required, persist |  |
-| 0x0003 | `gear_ratio` | f32 |  | 0.00100000005 .. 10000 | 1 | reboot_required, persist |  |
-| 0x0004 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist |  |
-| 0x0005 | `noise_counts` | f32 |  | 0 .. 100 | 0 | persist |  |
-| 0x0006 | `noise_seed` | u32 |  | 1 .. 4294967295 | 1 | persist |  |
+| 0x0001 | `actuator` | u32 |  |  |  | reboot_required, persist, ref_ticks_after, ref:actuator | Simulated actuator to sample on the same loop. If unwired, use zero position before adding noise. |
+| 0x0002 | `counts_per_rev` | f32 |  | 1 .. 1000000 | 1440 | reboot_required, persist | Simulated encoder counts per motor revolution. |
+| 0x0003 | `gear_ratio` | f32 |  | 0.00100000005 .. 10000 | 1 | reboot_required, persist | Motor revolutions per output revolution. |
+| 0x0004 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
+| 0x0005 | `noise_counts` | f32 |  | 0 .. 100 | 0 | persist | Maximum magnitude of the random offset added before rounding to counts. 0 disables noise. |
+| 0x0006 | `noise_seed` | u32 |  | 1 .. 4294967295 | 1 | persist | Seed for repeatable count noise. Changing it or resetting the actuator restarts the sequence. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0102 | `count` | i32 |  |  |  |  |  |
-| 0x0100 | `velocity` | f32 | rad/s |  |  |  |  |
-| 0x0101 | `position` | f32 | rad |  |  |  |  |
+| 0x0102 | `count` | i32 |  |  |  |  | Signed simulated encoder count after noise and rounding; wraps at the 32-bit limits. |
+| 0x0100 | `velocity` | f32 | rad/s |  |  |  | Estimated output-shaft velocity from changes in the encoder count. |
+| 0x0101 | `position` | f32 | rad |  |  |  | Output-shaft angle calculated from the encoder count and gearing. |
 
 ## Actions
 
 | Id | Name | Runs in | Args | Results | Blob | Description |
 |---|---|---|---|---|---|---|
-| 0x0300 | `sample` | loop | none | velocity: f32, position: f32 | none |  |
+| 0x0300 | `sample` | loop | none | velocity: f32, position: f32 | none | Return the latest velocity and position estimates without taking a new sample. |

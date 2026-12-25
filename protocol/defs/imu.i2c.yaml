@@ -1,6 +1,7 @@
 type: imu.i2c
 type_id: 48
 realtime: forbidden
+description: "BNO055 or MPU6050 inertial sensor on a shared bus.i2c, publishing motion and orientation."
 items:
 - id: 1
   name: sda_pin
@@ -484,74 +485,89 @@ items:
   kind: signal
   name: quaternion.x
   type: f32
+  description: X component of the sensor-to-Earth orientation quaternion (Z up).
 - id: 261
   kind: signal
   name: quaternion.y
   type: f32
+  description: Y component of the sensor-to-Earth orientation quaternion (Z up).
 - id: 262
   kind: signal
   name: quaternion.z
   type: f32
+  description: Z component of the sensor-to-Earth orientation quaternion (Z up).
 - id: 263
   kind: signal
   name: linear_accel.x
   type: f32
   unit: m/s2
+  description: Acceleration along the sensor's X axis with gravity removed.
 - id: 264
   kind: signal
   name: linear_accel.y
   type: f32
   unit: m/s2
+  description: Acceleration along the sensor's Y axis with gravity removed.
 - id: 265
   kind: signal
   name: linear_accel.z
   type: f32
   unit: m/s2
+  description: Acceleration along the sensor's Z axis with gravity removed.
 - id: 266
   kind: signal
   name: gravity.x
   type: f32
   unit: m/s2
+  description: Gravity component along the sensor's X axis.
 - id: 267
   kind: signal
   name: gravity.y
   type: f32
   unit: m/s2
+  description: Gravity component along the sensor's Y axis.
 - id: 268
   kind: signal
   name: gravity.z
   type: f32
   unit: m/s2
+  description: Gravity component along the sensor's Z axis.
 - id: 269
   kind: signal
   name: accel.x
   type: f32
   unit: m/s2
+  description: Accelerometer reading along the sensor's X axis, including gravity.
 - id: 270
   kind: signal
   name: accel.y
   type: f32
   unit: m/s2
+  description: Accelerometer reading along the sensor's Y axis, including gravity.
 - id: 271
   kind: signal
   name: accel.z
   type: f32
   unit: m/s2
+  description: Accelerometer reading along the sensor's Z axis, including gravity.
 - id: 272
   kind: signal
   name: gyro.x
   type: f32
   unit: rad/s
+  description: Angular velocity around the sensor's X axis.
 - id: 273
   kind: signal
   name: gyro.y
   type: f32
   unit: rad/s
+  description: Angular velocity around the sensor's Y axis.
 - id: 274
   kind: signal
   name: gyro.z
   type: f32
   unit: rad/s
+  description: Angular velocity around the sensor's Z axis.
 - id: 275
   kind: signal
   name: mag.x
@@ -575,6 +591,7 @@ items:
   name: temperature
   type: i32
   unit: degC
+  description: Sensor temperature rounded to the nearest whole degree Celsius.
 - id: 279
   kind: signal
   name: calibration_status.sys
@@ -599,15 +616,18 @@ items:
   kind: signal
   name: valid
   type: bool
+  description: "True when the published sample is valid. Check available for which measurements it contains."
 - id: 284
   kind: signal
   name: sample_age_us
   type: u32
   unit: us
+  description: "Time since the last successful sample. Saturates at 0xFFFFFFFF, which also means no sample yet."
 - id: 285
   kind: signal
   name: sample_count
   type: u32
+  description: Number of successfully published samples.
 - id: 286
   kind: signal
   name: available

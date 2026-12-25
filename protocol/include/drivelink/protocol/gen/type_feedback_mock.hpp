@@ -12,28 +12,29 @@
 
 namespace drivelink::protocol::defs::feedback_mock {
 
+/// Simulated quadrature encoder that quantizes a mock actuator's position and can add repeatable count noise.
 /// Module type id of feedback.mock.
 inline constexpr uint8_t kTypeId = 0x71;
 
-/// param actuator
+/// param actuator: Simulated actuator to sample on the same loop. If unwired, use zero position before adding noise.
 inline constexpr uint16_t kActuator = 0x0001;
-/// param counts_per_rev
+/// param counts_per_rev: Simulated encoder counts per motor revolution.
 inline constexpr uint16_t kCountsPerRev = 0x0002;
-/// param gear_ratio
+/// param gear_ratio: Motor revolutions per output revolution.
 inline constexpr uint16_t kGearRatio = 0x0003;
-/// param velocity_cutoff
+/// param velocity_cutoff: Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.
 inline constexpr uint16_t kVelocityCutoff = 0x0004;
-/// param noise_counts
+/// param noise_counts: Maximum magnitude of the random offset added before rounding to counts. 0 disables noise.
 inline constexpr uint16_t kNoiseCounts = 0x0005;
-/// param noise_seed
+/// param noise_seed: Seed for repeatable count noise. Changing it or resetting the actuator restarts the sequence.
 inline constexpr uint16_t kNoiseSeed = 0x0006;
-/// signal count
+/// signal count: Signed simulated encoder count after noise and rounding; wraps at the 32-bit limits.
 inline constexpr uint16_t kCount = 0x0102;
-/// signal velocity
+/// signal velocity: Estimated output-shaft velocity from changes in the encoder count.
 inline constexpr uint16_t kVelocity = 0x0100;
-/// signal position
+/// signal position: Output-shaft angle calculated from the encoder count and gearing.
 inline constexpr uint16_t kPosition = 0x0101;
-/// action sample
+/// action sample: Return the latest velocity and position estimates without taking a new sample.
 inline constexpr uint16_t kSample = 0x0300;
 
 namespace detail {
@@ -51,7 +52,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::RefTicksAfter),
         .name = "actuator",
         .unit = "",
-        .description = "",
+        .description = "Simulated actuator to sample on the same loop. If unwired, use zero position before adding noise.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -71,7 +72,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "counts_per_rev",
         .unit = "",
-        .description = "",
+        .description = "Simulated encoder counts per motor revolution.",
         .min_bits = 0x3F800000 /* 1 */,
         .max_bits = 0x49742400 /* 1000000 */,
         .default_bits = 0x44B40000 /* 1440 */,
@@ -91,7 +92,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "gear_ratio",
         .unit = "",
-        .description = "",
+        .description = "Motor revolutions per output revolution.",
         .min_bits = 0x3A83126F /* 0.00100000005 */,
         .max_bits = 0x461C4000 /* 10000 */,
         .default_bits = 0x3F800000 /* 1 */,
@@ -111,7 +112,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "velocity_cutoff",
         .unit = "Hz",
-        .description = "",
+        .description = "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x459C4000 /* 5000 */,
         .default_bits = 0x41F00000 /* 30 */,
@@ -131,7 +132,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "noise_counts",
         .unit = "",
-        .description = "",
+        .description = "Maximum magnitude of the random offset added before rounding to counts. 0 disables noise.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x42C80000 /* 100 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -151,7 +152,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "noise_seed",
         .unit = "",
-        .description = "",
+        .description = "Seed for repeatable count noise. Changing it or resetting the actuator restarts the sequence.",
         .min_bits = 0x00000001,
         .max_bits = 0xFFFFFFFF,
         .default_bits = 0x00000001,
@@ -171,7 +172,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(),
         .name = "count",
         .unit = "",
-        .description = "",
+        .description = "Signed simulated encoder count after noise and rounding; wraps at the 32-bit limits.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -191,7 +192,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(),
         .name = "velocity",
         .unit = "rad/s",
-        .description = "",
+        .description = "Estimated output-shaft velocity from changes in the encoder count.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -211,7 +212,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(),
         .name = "position",
         .unit = "rad",
-        .description = "",
+        .description = "Output-shaft angle calculated from the encoder count and gearing.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -231,7 +232,7 @@ inline constexpr std::array<ItemDesc, 10> kItems{{
         .flags = flagBits(),
         .name = "sample",
         .unit = "",
-        .description = "",
+        .description = "Return the latest velocity and position estimates without taking a new sample.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

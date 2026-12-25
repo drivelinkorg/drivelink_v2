@@ -14,8 +14,8 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `status.rate_hz` | 0x0003 | u16 | runtime | Hz | 1 to 100 | 10 | Saved layout | persist | [Definition](../protocol/defs/system.yaml) |  |
-| `watchdog_ms` | 0x0004 | u16 | runtime | ms | 20 to 1000 | 200 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/system.yaml) |  |
+| `status.rate_hz` | 0x0003 | u16 | runtime | Hz | 1 to 100 | 10 | Saved layout | persist | [Definition](../protocol/defs/system.yaml) | Target broadcast rate of the CORE_STATUS stream. |
+| `watchdog_ms` | 0x0004 | u16 | runtime | ms | 20 to 1000 | 200 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/system.yaml) | Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device. |
 | `limits.loops` | 0x0010 | u16 | boot | — | 1 to 8 | 4 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/system.yaml) | Loop instances |
 | `limits.instances` | 0x0011 | u16 | boot | — | 1 to 64 | 16 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/system.yaml) | Module instances, across all loops |
 | `limits.sub_groups` | 0x0012 | u16 | boot | — | 1 to 31 | 8 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/system.yaml) | Subscription groups |
@@ -37,11 +37,11 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `rate_hz` | 0x0001 | u16 | runtime | Hz | 1 to 2000 | 100 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/loop.yaml) |  |
-| `realtime` | 0x0002 | bool | boot | — | — | false | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) |  |
+| `rate_hz` | 0x0001 | u16 | runtime | Hz | 1 to 2000 | 100 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/loop.yaml) | Target tick rate. A change while disarmed restarts the loop timer. |
+| `realtime` | 0x0002 | bool | boot | — | — | false | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) | Select a real-time loop. Only modules compatible with the chosen loop class can run here. |
 | `core` | 0x0003 | enum | boot | — | `core_0` (0), `core_1` (1), `any` (2) | any | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) | Configured placement: Any core lets the scheduler choose initially; floating-point use can pin the task. `esp32s3_devkit` allows `core_0`, `core_1`, `any`. `weact_mini_stm32h723` allows `core_0`, `any`. |
-| `priority` | 0x0004 | u8 | boot | — | 1 to 20 | 10 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) |  |
-| `stack_bytes` | 0x0005 | u16 | boot | bytes | 3072 to 16384 | 4096 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) |  |
+| `priority` | 0x0004 | u8 | boot | — | 1 to 20 | 10 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) | Scheduler priority of the loop task; higher numbers mean higher priority. |
+| `stack_bytes` | 0x0005 | u16 | boot | bytes | 3072 to 16384 | 4096 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/loop.yaml) | Stack size allocated to the loop task. |
 
 ### `controller.cascade_pid`
 
@@ -49,19 +49,19 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Reference target `actuator`. |
-| `feedback` | 0x0002 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Reference target `feedback`. |
-| `mode` | 0x0010 | enum | runtime | — | `open_loop` (0), `velocity` (1), `position` (2) | open_loop | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `duty_limit` | 0x0011 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `velocity_limit` | 0x0012 | f32 | runtime | rad/s | 0.0010000000474974513 to 1000.0 | 100.0 | Saved layout | persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `vel.kp` | 0x0020 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `vel.ki` | 0x0021 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `vel.kd` | 0x0022 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `vel.d_cutoff` | 0x0023 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `pos.kp` | 0x0030 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `pos.ki` | 0x0031 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `pos.kd` | 0x0032 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `pos.d_cutoff` | 0x0033 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
+| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Required actuator on the same loop. This controller claims its duty port. Reference target `actuator`. |
+| `feedback` | 0x0002 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Required position and velocity feedback on the same loop. Reference target `feedback`. |
+| `mode` | 0x0010 | enum | runtime | — | `open_loop` (0), `velocity` (1), `position` (2) | open_loop | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs. |
+| `duty_limit` | 0x0011 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Maximum magnitude of the controller's duty command in any mode. |
+| `velocity_limit` | 0x0012 | f32 | runtime | rad/s | 0.0010000000474974513 to 1000.0 | 100.0 | Saved layout | persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Maximum magnitude of the target velocity in velocity and position modes. |
+| `vel.kp` | 0x0020 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Proportional gain of the velocity PID. |
+| `vel.ki` | 0x0021 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Integral gain of the velocity PID. |
+| `vel.kd` | 0x0022 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Derivative gain of the velocity PID, applied to measured velocity changes. |
+| `vel.d_cutoff` | 0x0023 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Velocity PID derivative filter cutoff in Hz. 0 disables filtering. |
+| `pos.kp` | 0x0030 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Proportional gain of the position PID. |
+| `pos.ki` | 0x0031 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Integral gain of the position PID. |
+| `pos.kd` | 0x0032 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Derivative gain of the position PID, applied to measured position changes. |
+| `pos.d_cutoff` | 0x0033 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Position PID derivative filter cutoff in Hz. 0 disables filtering. |
 
 ### `actuator.pwm_dir`
 
@@ -89,7 +89,7 @@ Targets — ESP32-S3, STM32H723.
 | `pullup` | 0x0003 | bool | boot | — | — | true | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.quadrature.yaml) | Internal pull-ups on A and B. |
 | `counts_per_rev` | 0x0004 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.quadrature.yaml) | Counts per motor revolution after 4x decoding. |
 | `gear_ratio` | 0x0005 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.quadrature.yaml) | Motor revolutions per output revolution. |
-| `velocity_cutoff` | 0x0006 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.quadrature.yaml) |  |
+| `velocity_cutoff` | 0x0006 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.quadrature.yaml) | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
 | `invert` | 0x0007 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/feedback.quadrature.yaml) | Reverse the count direction. A change flips the count's sign. |
 | `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.quadrature.yaml) | Glitch filter on A and B: shorter pulses are ignored. 0 turns it off. |
 | `unit` | 0x0009 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/feedback.quadrature.yaml) | The counter unit serving pin_a and pin_b, numbered as the board's MCU table names it (a PCNT unit, or an encoder timer). |
@@ -131,7 +131,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `duty_limit` | 0x0004 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Hard cap on the duty magnitude, applied after the controller. |
 | `pwm_freq_hz` | 0x0005 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | PWM frequency on the aux. Its timer may round it. |
 | `node` | 0x0006 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | The link.aux node of the aux that drives the output. Required. Reference target `link`. |
-| `unit` | 0x0007 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) |  |
+| `unit` | 0x0007 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | The motor PWM unit for pwm_pin, numbered by the aux board's MCU table. |
 
 ### `feedback.aux_quadrature`
 
@@ -144,11 +144,11 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `pullup` | 0x0003 | bool | boot | — | — | true | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Pull-ups on A and B on the aux. |
 | `counts_per_rev` | 0x0004 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Counts per motor revolution after 4x decoding. |
 | `gear_ratio` | 0x0005 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Motor revolutions per output revolution. |
-| `velocity_cutoff` | 0x0006 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) |  |
+| `velocity_cutoff` | 0x0006 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
 | `invert` | 0x0007 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Reverse the count direction. A change flips the count's sign. |
 | `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Glitch filter on A and B on the aux: shorter pulses are ignored. 0 turns it off. |
 | `node` | 0x0009 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | The link.aux node of the aux that counts the encoder. Required. Reference target `link`. |
-| `unit` | 0x000A | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) |  |
+| `unit` | 0x000A | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | The counter unit for encoder pins A and B, numbered by the aux board's MCU table. |
 
 ### `actuator.aux_servo_pwm`
 
@@ -171,8 +171,8 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `trim` | 0x000C | f32 | runtime | rad | -0.5 to 0.5 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Mechanical horn offset applied before mapping; pulse stays within [min_pulse_us, max_pulse_us]. |
 | `max_speed` | 0x000D | f32 | runtime | rad/s | 0.0 to 100.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Optional slew-rate limit (0 = unlimited). |
 | `node` | 0x000E | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | The link.aux node of the aux that drives the servo. Required. Reference target `link`. |
-| `unit` | 0x000F | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) |  |
-| `ledc_timer` | 0x0010 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) |  |
+| `unit` | 0x000F | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer. |
+| `ledc_timer` | 0x0010 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC. |
 
 ### `controller.aux_cascade_pid`
 
@@ -180,37 +180,37 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `node` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Reference target `link`. |
-| `pwm_pin` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `node` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Required link.aux node on the same loop. Its aux runs the motor and encoder channel. Reference target `link`. |
+| `pwm_pin` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Motor PWM output pin in the aux's pin numbering. |
 | `pwm_pin.drive` | 0x000D | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `dir_pin` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `dir_pin` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Motor direction output pin in the aux's pin numbering. |
 | `dir_pin.drive` | 0x000E | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `pin_a` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pin_b` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pwm_freq_hz` | 0x0006 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pullup` | 0x0007 | bool | boot | — | — | true | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `pin_a` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Encoder channel A pin in the aux's pin numbering. |
+| `pin_b` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Encoder channel B pin in the aux's pin numbering. |
+| `pwm_freq_hz` | 0x0006 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Motor PWM frequency on the aux. Its timer may round it. |
+| `pullup` | 0x0007 | bool | boot | — | — | true | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Enable the aux's internal pull-ups on encoder channels A and B. |
+| `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it. |
 | `control_hz` | 0x0009 | u16 | runtime | Hz | 1 to 1000 | 1000 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Control rate on the aux. The board validates the requested rate at CONFIGURE. |
 | `telemetry` | 0x000A | enum | runtime | — | `basic` (0), `full` (1) | basic | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Full telemetry includes both PID term sets. Basic telemetry omits these terms from the cyclic exchange. |
-| `mode` | 0x0010 | enum | runtime | — | `open_loop` (0), `velocity` (1), `position` (2) | open_loop | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `duty_limit` | 0x0011 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `velocity_limit` | 0x0012 | f32 | runtime | rad/s | 0.0010000000474974513 to 1000.0 | 100.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `vel.kp` | 0x0020 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `vel.ki` | 0x0021 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `vel.kd` | 0x0022 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `vel.d_cutoff` | 0x0023 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pos.kp` | 0x0030 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pos.ki` | 0x0031 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pos.kd` | 0x0032 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `pos.d_cutoff` | 0x0033 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `motor_invert` | 0x0040 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `motor_duty_cap` | 0x0041 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `counts_per_rev` | 0x0042 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `gear_ratio` | 0x0043 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `velocity_cutoff` | 0x0044 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `encoder_invert` | 0x0045 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `motor_unit` | 0x000B | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
-| `encoder_unit` | 0x000C | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `mode` | 0x0010 | enum | runtime | — | `open_loop` (0), `velocity` (1), `position` (2) | open_loop | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs. |
+| `duty_limit` | 0x0011 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Maximum magnitude of the controller's duty command in any mode. |
+| `velocity_limit` | 0x0012 | f32 | runtime | rad/s | 0.0010000000474974513 to 1000.0 | 100.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Maximum magnitude of the target velocity in velocity and position modes. |
+| `vel.kp` | 0x0020 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Proportional gain of the velocity PID. |
+| `vel.ki` | 0x0021 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Integral gain of the velocity PID. |
+| `vel.kd` | 0x0022 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Derivative gain of the velocity PID, applied to measured velocity changes. |
+| `vel.d_cutoff` | 0x0023 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Velocity PID derivative filter cutoff in Hz. 0 disables filtering. |
+| `pos.kp` | 0x0030 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Proportional gain of the position PID. |
+| `pos.ki` | 0x0031 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Integral gain of the position PID. |
+| `pos.kd` | 0x0032 | f32 | runtime | — | 0.0 to 1000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Derivative gain of the position PID, applied to measured position changes. |
+| `pos.d_cutoff` | 0x0033 | f32 | runtime | — | 0.0 to 5000.0 | 0.0 | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Position PID derivative filter cutoff in Hz. 0 disables filtering. |
+| `motor_invert` | 0x0040 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Reverse the motor's direction for a given duty command. |
+| `motor_duty_cap` | 0x0041 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Hard cap on the duty magnitude, applied after the controller. |
+| `counts_per_rev` | 0x0042 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Counts per motor revolution after 4x decoding. |
+| `gear_ratio` | 0x0043 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Motor revolutions per output revolution. |
+| `velocity_cutoff` | 0x0044 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
+| `encoder_invert` | 0x0045 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Reverse the sign of the encoder count used by the controller. |
+| `motor_unit` | 0x000B | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | The motor PWM unit for pwm_pin, numbered by the aux board's MCU table. |
+| `encoder_unit` | 0x000C | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | The counter unit for encoder pins A and B, numbered by the aux board's MCU table. |
 
 ### `imu.i2c`
 
@@ -279,23 +279,23 @@ Targets — ESP32-S3, STM32H723.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sclk` | 0x0001 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `sclk` | 0x0001 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | Shared SPI clock output pin. |
 | `sclk.drive` | 0x000C | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `mosi` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `mosi` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | SPI data output from the main controller to the aux. |
 | `mosi.drive` | 0x000D | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `miso` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
-| `cs0` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `miso` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | SPI data input from the selected aux to the main controller. |
+| `cs0` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | Chip-select output for an aux with node_id 0. Leave unset if unused. |
 | `cs0.drive` | 0x000E | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `cs1` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `cs1` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | Chip-select output for an aux with node_id 1. Leave unset if unused. |
 | `cs1.drive` | 0x000F | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `cs2` | 0x0006 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `cs2` | 0x0006 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | Chip-select output for an aux with node_id 2. Leave unset if unused. |
 | `cs2.drive` | 0x0010 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `cs3` | 0x0007 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `cs3` | 0x0007 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | Chip-select output for an aux with node_id 3. Leave unset if unused. |
 | `cs3.drive` | 0x0011 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `boot0` | 0x0008 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | `boot0.drive` | 0x0012 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `spi_mode` | 0x0009 | u8 | boot | — | 0 to 3 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) |  |
-| `clock_hz` | 0x000A | u32 | boot | Hz | 1000000 to 60000000 | 10000000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) |  |
+| `spi_mode` | 0x0009 | u8 | boot | — | 0 to 3 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) | SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0. |
+| `clock_hz` | 0x000A | u32 | boot | Hz | 1000000 to 60000000 | 10000000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) | Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide. |
 | `unit` | 0x000B | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/bus.spi.yaml) | The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it. |
 
 ### `bus.i2c`
@@ -305,13 +305,13 @@ Targets — ESP32-S3, STM32H723, vdev.
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `unit` | 0x0001 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/bus.i2c.yaml) | The I2C unit serving sda and scl, numbered as the board's MCU table names it. |
-| `sda` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) |  |
+| `sda` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) | Shared I2C data pin (SDA). |
 | `sda.drive` | 0x0007 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.i2c.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `scl` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) |  |
+| `scl` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) | Shared I2C clock pin (SCL). |
 | `scl.drive` | 0x0008 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.i2c.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `boot0` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | `boot0.drive` | 0x0009 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.i2c.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `clock_hz` | 0x0005 | u32 | boot | Hz | 100000 to 400000 | 400000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.i2c.yaml) |  |
+| `clock_hz` | 0x0005 | u32 | boot | Hz | 100000 to 400000 | 400000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.i2c.yaml) | Configured I2C clock rate for all attached devices. |
 | `timeout_ms` | 0x0006 | u16 | runtime | ms | 10 to 20 | 10 | Saved layout | persist | [Definition](../protocol/defs/bus.i2c.yaml) | Requested driver wait, rounded up to RTOS ticks with one added tick. |
 
 ### `bus.sim`
@@ -345,11 +345,11 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `tau_s` | 0x0001 | f32 | runtime | s | 0.0010000000474974513 to 10.0 | 0.10000000149011612 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) |  |
-| `gain` | 0x0002 | f32 | runtime | — | 0.0 to 1000.0 | 10.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) |  |
-| `deadband` | 0x0003 | f32 | runtime | — | 0.0 to 1.0 | 0.019999999552965164 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) |  |
-| `duty_limit` | 0x0004 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) |  |
-| `one_tick_delay` | 0x0005 | bool | runtime | — | — | true | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) |  |
+| `tau_s` | 0x0001 | f32 | runtime | s | 0.0010000000474974513 to 10.0 | 0.10000000149011612 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) | Time constant of the simulated velocity response. |
+| `gain` | 0x0002 | f32 | runtime | — | 0.0 to 1000.0 | 10.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) | Steady-state velocity in rad/s at full duty; the model multiplies applied duty by this gain. |
+| `deadband` | 0x0003 | f32 | runtime | — | 0.0 to 1.0 | 0.019999999552965164 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) | Duty magnitudes below this threshold are treated as zero. |
+| `duty_limit` | 0x0004 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) | Maximum duty magnitude the simulated motor can apply. |
+| `one_tick_delay` | 0x0005 | bool | runtime | — | — | true | Saved layout | persist | [Definition](../protocol/defs/actuator.mock.yaml) | Apply the previous tick's duty request instead of the current one. |
 
 ### `feedback.mock`
 
@@ -357,12 +357,12 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/feedback.mock.yaml) | Reference target `actuator`. |
-| `counts_per_rev` | 0x0002 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
-| `gear_ratio` | 0x0003 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
-| `velocity_cutoff` | 0x0004 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
-| `noise_counts` | 0x0005 | f32 | runtime | — | 0.0 to 100.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
-| `noise_seed` | 0x0006 | u32 | runtime | — | 1 to 4294967295 | 1 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
+| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/feedback.mock.yaml) | Simulated actuator to sample on the same loop. If unwired, use zero position before adding noise. Reference target `actuator`. |
+| `counts_per_rev` | 0x0002 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.mock.yaml) | Simulated encoder counts per motor revolution. |
+| `gear_ratio` | 0x0003 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.mock.yaml) | Motor revolutions per output revolution. |
+| `velocity_cutoff` | 0x0004 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
+| `noise_counts` | 0x0005 | f32 | runtime | — | 0.0 to 100.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) | Maximum magnitude of the random offset added before rounding to counts. 0 disables noise. |
+| `noise_seed` | 0x0006 | u32 | runtime | — | 1 to 4294967295 | 1 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) | Seed for repeatable count noise. Changing it or resetting the actuator restarts the sequence. |
 
 ### `fusion.mock`
 
@@ -370,8 +370,8 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `feedback` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, source | [Definition](../protocol/defs/fusion.mock.yaml) |  |
-| `imu` | 0x0002 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, source | [Definition](../protocol/defs/fusion.mock.yaml) |  |
+| `feedback` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, source | [Definition](../protocol/defs/fusion.mock.yaml) | Feedback source to sample and add to combined. |
+| `imu` | 0x0002 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, source | [Definition](../protocol/defs/fusion.mock.yaml) | IMU angle source to sample and add to combined. |
 
 ## Kconfig build settings
 

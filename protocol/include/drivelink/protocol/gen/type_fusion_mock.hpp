@@ -16,19 +16,19 @@ namespace drivelink::protocol::defs::fusion_mock {
 /// Module type id of fusion.mock.
 inline constexpr uint8_t kTypeId = 0x73;
 
-/// param feedback
+/// param feedback: Feedback source to sample and add to combined.
 inline constexpr uint16_t kFeedback = 0x0001;
-/// signal feedback.value
+/// signal feedback.value: Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF.
 inline constexpr uint16_t kFeedbackValue = 0x0100;
-/// signal feedback.age_us
+/// signal feedback.age_us: Age of the sampled source value. 0xFFFFFFFF means no valid sample.
 inline constexpr uint16_t kFeedbackAgeUs = 0x0101;
-/// param imu
+/// param imu: IMU angle source to sample and add to combined.
 inline constexpr uint16_t kImu = 0x0002;
-/// signal imu.value
+/// signal imu.value: Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF.
 inline constexpr uint16_t kImuValue = 0x0102;
-/// signal imu.age_us
+/// signal imu.age_us: Age of the sampled source value. 0xFFFFFFFF means no valid sample.
 inline constexpr uint16_t kImuAgeUs = 0x0103;
-/// signal combined
+/// signal combined: Sum of the sampled feedback and IMU values, with zero for any unavailable source.
 inline constexpr uint16_t kCombined = 0x0104;
 
 namespace detail {
@@ -42,7 +42,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Source),
         .name = "feedback",
         .unit = "",
-        .description = "",
+        .description = "Feedback source to sample and add to combined.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -62,7 +62,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "feedback.value",
         .unit = "",
-        .description = "",
+        .description = "Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -82,7 +82,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "feedback.age_us",
         .unit = "us",
-        .description = "",
+        .description = "Age of the sampled source value. 0xFFFFFFFF means no valid sample.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -102,7 +102,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Source),
         .name = "imu",
         .unit = "",
-        .description = "",
+        .description = "IMU angle source to sample and add to combined.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -122,7 +122,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "imu.value",
         .unit = "rad",
-        .description = "",
+        .description = "Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -142,7 +142,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "imu.age_us",
         .unit = "us",
-        .description = "",
+        .description = "Age of the sampled source value. 0xFFFFFFFF means no valid sample.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -162,7 +162,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "combined",
         .unit = "",
-        .description = "",
+        .description = "Sum of the sampled feedback and IMU values, with zero for any unavailable source.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

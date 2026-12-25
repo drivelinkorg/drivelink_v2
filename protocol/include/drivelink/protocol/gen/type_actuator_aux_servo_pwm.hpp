@@ -46,9 +46,9 @@ inline constexpr uint16_t kTrim = 0x000C;
 inline constexpr uint16_t kMaxSpeed = 0x000D;
 /// param node: The link.aux node of the aux that drives the servo. Required.
 inline constexpr uint16_t kNode = 0x000E;
-/// param unit
+/// param unit: The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer.
 inline constexpr uint16_t kUnit = 0x000F;
-/// param ledc_timer
+/// param ledc_timer: The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC.
 inline constexpr uint16_t kLedcTimer = 0x0010;
 /// signal target_position: Clamped target position after soft limits (0.0 when inactive/waiting).
 inline constexpr uint16_t kTargetPosition = 0x0100;
@@ -392,7 +392,7 @@ inline constexpr std::array<ItemDesc, 25> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::HwUnit),
         .name = "unit",
         .unit = "",
-        .description = "",
+        .description = "The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -412,7 +412,7 @@ inline constexpr std::array<ItemDesc, 25> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::HwUnit),
         .name = "ledc_timer",
         .unit = "",
-        .description = "",
+        .description = "The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,

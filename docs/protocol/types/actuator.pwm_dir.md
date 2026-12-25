@@ -4,6 +4,8 @@
 
 Type id `0x21`. Loops: realtime. On the core's emergency-stop list (as an actuator).
 
+Motor output with separate PWM and direction pins, driven by a controller on the same loop.
+
 ## Params
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |

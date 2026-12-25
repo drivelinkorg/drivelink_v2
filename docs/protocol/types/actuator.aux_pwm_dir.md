@@ -18,7 +18,7 @@ A PWM+DIR motor output on an aux controller: the logic of actuator.pwm_dir, with
 | 0x0004 | `duty_limit` | f32 |  | 0 .. 1 | 1 | persist | Hard cap on the duty magnitude, applied after the controller. |
 | 0x0005 | `pwm_freq_hz` | u32 | Hz | 5000 .. 100000 | 25000 | reboot_required, persist | PWM frequency on the aux. Its timer may round it. |
 | 0x0006 | `node` | u32 |  |  |  | reboot_required, persist, ref:link | The link.aux node of the aux that drives the output. Required. |
-| 0x0007 | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit |  |
+| 0x0007 | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The motor PWM unit for pwm_pin, numbered by the aux board's MCU table. |
 
 ## Signals
 
