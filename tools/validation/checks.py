@@ -127,6 +127,11 @@ CHECKS = [
     # Its component test reads the scanned files of every folder, docs and .github included.
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
+    config.Check('layers', 'firmware layers and banned calls: tools/layers.py against tools/layers.yaml, and its tests',
+                 plans.plan_layers,
+                 inputs=('firmware/components', 'firmware/platforms', 'firmware/targets', 'aux_controller',
+                         ':(exclude)aux_controller/test', 'protocol', 'hwcaps', 'cmake',
+                         'tools/layers.py', 'tools/layers.yaml', 'tools/tests/test_layers.py', *VALIDATE_INPUTS)),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
@@ -300,7 +305,7 @@ CHECKS = [
 
 
 # The check before a push (ci_gate/D-2): about a minute, on every OS, with no compiler.
-QUICK = ('gen', 'dup', 'docs')
+QUICK = ('gen', 'dup', 'layers', 'docs')
 
 
 def check_pathspec(check):

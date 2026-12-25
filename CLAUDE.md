@@ -90,7 +90,7 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
     `python tools/dev.py native|aux-native|host test "<filter>"`, or
     `python tools/unit_tests.py <file>` for the tools. Not a suite.
   - Before a push, `python tools/validate.py quick` (generated files, docs,
-    copies; about a minute, no compiling).
+    copies, firmware layers; about a minute, no compiling).
   - After a push, turn on Auto-fix for the PR, watch CI and fix the failures.
     Where Auto-fix is missing or blocked, watch with one background loop over
     `python tools/pr.py checks <n>` (see Long-running jobs).
