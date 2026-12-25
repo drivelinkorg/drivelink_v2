@@ -99,6 +99,10 @@ TOOLS_INPUTS = (
     # what the generators read and write
     'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
     *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
+    # what the compiler policy covers (test_cmake_warnings.py): every CMake file and the firmware's headers
+    'cmake', *(f':(glob){folder}/**/{name}' for folder in ('aux_controller', 'firmware', 'fixture', 'host', 'protocol')
+               for name in ('CMakeLists.txt', '*.cmake')),
+    *(f':(glob){folder}/**/*{suffix}' for folder in ('aux_controller', 'firmware') for suffix in ('.hpp', '.h')),
     # what the packagers, the bench tools and version.py read
     'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
     *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
