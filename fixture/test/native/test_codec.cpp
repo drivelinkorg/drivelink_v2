@@ -8,6 +8,46 @@
 
 using namespace drivelink::fixture;
 
+namespace {
+
+/// `msg` encodes to exactly `expected` (packed by hand from fixture/docs/protocol.md) and
+/// `expected` decodes to the same fields. Any other length and a smaller buffer are refused.
+template <class Msg, size_t N, class Encode, class Decode>
+void checkWire(const Msg &msg, const uint8_t (&expected)[N], Encode encode, Decode decode)
+{
+    std::array<uint8_t, kMaxPayload> buf{};
+    REQUIRE(encode(msg, buf.data(), buf.size()) == N);
+    CHECK(std::memcmp(buf.data(), expected, N) == 0);
+    CHECK(encode(msg, buf.data(), N) == N);
+    CHECK(encode(msg, buf.data(), N - 1U) == 0);
+    CHECK(encode(msg, nullptr, buf.size()) == 0);
+
+    // The fields all differ, so encoding the decoded message again shows a swapped pair.
+    Msg decoded{};
+    REQUIRE(decode(expected, N, decoded));
+    std::array<uint8_t, kMaxPayload> again{};
+    REQUIRE(encode(decoded, again.data(), again.size()) == N);
+    CHECK(std::memcmp(again.data(), expected, N) == 0);
+
+    std::array<uint8_t, N + 1U> longer{};
+    std::memcpy(longer.data(), expected, N);
+    for (size_t len = 0; len <= longer.size(); ++len) {
+        CAPTURE(len);
+        CHECK(decode(longer.data(), len, decoded) == (len == N));
+    }
+    CHECK_FALSE(decode(nullptr, N, decoded));
+}
+
+/// One summary with a different value in every field, and its 47 bytes.
+constexpr ChannelSummary kSummary{5, 1, 2, 0x11121314U, 0x21222324U, 0x31323334U, 0x41424344U, 0x51525354U,
+                                  0x6162636465666768ULL, 0x71727374U, 0x81828384U, 0x9192939495969798ULL};
+#define SUMMARY_BYTES                                                                                     \
+    0x05, 0x01, 0x02, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31, 0x44,       \
+        0x43, 0x42, 0x41, 0x54, 0x53, 0x52, 0x51, 0x68, 0x67, 0x66, 0x65, 0x64, 0x63, 0x62, 0x61, 0x74,   \
+        0x73, 0x72, 0x71, 0x84, 0x83, 0x82, 0x81, 0x98, 0x97, 0x96, 0x95, 0x94, 0x93, 0x92, 0x91
+
+} // namespace
+
 TEST_CASE("fixture CRC-16/CCITT-FALSE check value")
 {
     const char *check = "123456789";
@@ -190,165 +230,220 @@ TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
         REQUIRE(out.quad_count == 2);
         CHECK(out.quad[1].direction == -1);
     }
+}
 
-    SUBCASE("GET_CLOCK_RSP")
+TEST_CASE("fixture payloads match the bytes of the protocol document")
+{
+    const auto busy = Status::ErrBusy;
+
+    SUBCASE("HELLO response")
     {
-        GetClockResponse rsp{Status::Ok, 0x0123456789ABCDEFULL, 150000000U};
-        const size_t plen = encodeGetClockResponsePayload(rsp, buf.data(), buf.size());
-        REQUIRE(plen == 13);
-        GetClockResponse out{};
-        REQUIRE(decodeGetClockResponsePayload(buf.data(), plen, out));
-        CHECK(out.status == Status::Ok);
-        CHECK(out.uptime_us == rsp.uptime_us);
-        CHECK(out.sys_clk_hz == 150000000U);
+        HelloResponse rsp{};
+        rsp.proto_ver = 0x0102U;
+        rsp.sys_clk_hz = 0x11121314U;
+        rsp.capture_tick_hz = 0x21222324U;
+        rsp.capabilities = 0x31323334U;
+        rsp.board_id = {0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48};
+        rsp.fw_ver_len = 3;
+        rsp.fw_ver = {'a', 'b', 'c'};
+        rsp.channel_count = 2;
+        rsp.channels[0] = {1, 2, 3, 4};
+        rsp.channels[1] = {5, 6, 7, 8};
+        checkWire(rsp, {0x00, 0x02, 0x01, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34,
+                        0x33, 0x32, 0x31, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x03,
+                        0x61, 0x62, 0x63, 0x02, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08},
+                  encodeHelloPayload, decodeHelloPayload);
     }
-
-    SUBCASE("GPIO_CONFIG / READ / WRITE round-trips")
+    SUBCASE("RESET_TARGET")
     {
-        GpioConfigRequest creq{9, GpioMode::Output, 1};
-        REQUIRE(encodeGpioConfigPayload(creq, buf.data(), buf.size()) == 3);
-        GpioConfigRequest cout{};
-        REQUIRE(decodeGpioConfigPayload(buf.data(), 3, cout));
-        CHECK(cout.pin == 9);
-        CHECK(cout.mode == GpioMode::Output);
-        CHECK(cout.initial_level == 1);
-
-        GpioConfigResponse crsp{Status::Ok, 9, GpioMode::Output, 1};
-        REQUIRE(encodeGpioConfigResponsePayload(crsp, buf.data(), buf.size()) == 4);
-        GpioConfigResponse crspout{};
-        REQUIRE(decodeGpioConfigResponsePayload(buf.data(), 4, crspout));
-        CHECK(crspout.level == 1);
-
-        GpioReadRequest rreq{0x000001C0U};
-        REQUIRE(encodeGpioReadPayload(rreq, buf.data(), buf.size()) == 4);
-        GpioReadRequest rout{};
-        REQUIRE(decodeGpioReadPayload(buf.data(), 4, rout));
-        CHECK(rout.pin_mask == 0x000001C0U);
-
-        GpioReadResponse rrsp{Status::Ok, 0x00000040U, 987654ULL};
-        REQUIRE(encodeGpioReadResponsePayload(rrsp, buf.data(), buf.size()) == 13);
-        GpioReadResponse rrspout{};
-        REQUIRE(decodeGpioReadResponsePayload(buf.data(), 13, rrspout));
-        CHECK(rrspout.levels_mask == 0x00000040U);
-        CHECK(rrspout.uptime_us == 987654ULL);
-
-        GpioWriteRequest wreq{9, 0};
-        REQUIRE(encodeGpioWritePayload(wreq, buf.data(), buf.size()) == 2);
-        GpioWriteRequest wout{};
-        REQUIRE(decodeGpioWritePayload(buf.data(), 2, wout));
-        CHECK(wout.pin == 9);
-        CHECK(wout.level == 0);
-
-        GpioWriteResponse wrsp{Status::Ok, 9, 0, 123456ULL};
-        REQUIRE(encodeGpioWriteResponsePayload(wrsp, buf.data(), buf.size()) == 11);
-        GpioWriteResponse wrspout{};
-        REQUIRE(decodeGpioWriteResponsePayload(buf.data(), 11, wrspout));
-        CHECK(wrspout.uptime_us == 123456ULL);
+        checkWire(ResetTargetRequest{2, ResetAction::HoldReset, 0x1112U, 0x2122U},
+                  {0x02, 0x03, 0x12, 0x11, 0x22, 0x21}, encodeResetTargetPayload, decodeResetTargetPayload);
+        checkWire(ResetTargetResponse{busy, 2, 1}, {0x04, 0x02, 0x01},
+                  encodeResetTargetResponsePayload, decodeResetTargetResponsePayload);
     }
-
-    SUBCASE("QUAD_START / STOP / STATUS / GLITCH round-trips")
+    SUBCASE("SELF_QUAL response")
     {
-        QuadStartRequest qreq{800000U, -1, 70000U, 400U, 1000U, 0x01U, static_cast<uint8_t>(TargetId::H723)};
-        REQUIRE(encodeQuadStartPayload(qreq, buf.data(), buf.size()) == 19);
-        QuadStartRequest qout{};
-        REQUIRE(decodeQuadStartPayload(buf.data(), 19, qout));
-        CHECK(qout.edge_hz == 800000U);
-        CHECK(qout.dir == -1);
-        CHECK(qout.edge_count == 70000U);
-        CHECK(qout.glitch_width_ns == 400U);
-        CHECK(qout.glitch_every_n == 1000U);
-        CHECK(qout.glitch_chan_mask == 0x01U);
-        CHECK(qout.target_id == static_cast<uint8_t>(TargetId::H723));
-        CHECK_FALSE(decodeQuadStartPayload(buf.data(), 18, qout));
-
-        QuadStartResponse qsrsp{Status::Ok, 100000U, 400U, 555555ULL};
-        REQUIRE(encodeQuadStartResponsePayload(qsrsp, buf.data(), buf.size()) == 17);
-        QuadStartResponse qsout{};
-        REQUIRE(decodeQuadStartResponsePayload(buf.data(), 17, qsout));
-        CHECK(qsout.actual_edge_hz == 100000U);
-
-        QuadStopResponse stoprsp{Status::Ok, 70000ULL, 70U, 0U};
-        REQUIRE(encodeQuadStopResponsePayload(stoprsp, buf.data(), buf.size()) == 17);
-        QuadStopResponse stopout{};
-        REQUIRE(decodeQuadStopResponsePayload(buf.data(), 17, stopout));
-        CHECK(stopout.edges_emitted == 70000ULL);
-        CHECK(stopout.glitches_emitted == 70U);
-        CHECK(stopout.tx_underrun_count == 0U);
-
-        QuadStatusResponse strsp{Status::Ok, 1, 12345ULL, 3U, 0U};
-        REQUIRE(encodeQuadStatusResponsePayload(strsp, buf.data(), buf.size()) == 18);
-        QuadStatusResponse stout{};
-        REQUIRE(decodeQuadStatusResponsePayload(buf.data(), 18, stout));
-        CHECK(stout.active == 1);
-        CHECK(stout.edges_emitted == 12345ULL);
-
-        QuadGlitchRequest greq{0x03U, 500U, 5000U, 20U, static_cast<uint8_t>(TargetId::H723)};
-        REQUIRE(encodeQuadGlitchPayload(greq, buf.data(), buf.size()) == 12);
-        QuadGlitchRequest gout{};
-        REQUIRE(decodeQuadGlitchPayload(buf.data(), 12, gout));
-        CHECK(gout.count == 20U);
-        CHECK(gout.target_id == static_cast<uint8_t>(TargetId::H723));
-        CHECK_FALSE(decodeQuadGlitchPayload(buf.data(), 11, gout));
-
-        QuadGlitchResponse grsp{Status::Ok, 500U, 20U, 0U};
-        REQUIRE(encodeQuadGlitchResponsePayload(grsp, buf.data(), buf.size()) == 11);
-        QuadGlitchResponse grout{};
-        REQUIRE(decodeQuadGlitchResponsePayload(buf.data(), 11, grout));
-        CHECK(grout.emitted == 20U);
+        SelfQualResponse rsp{Status::ErrQualFailed, 1, 2, 0x11121314U, 0x21222324U, 0x31323334U, 3, 0x41424344U,
+                             1, {}, 1, {}};
+        rsp.pwm[0] = {0x51525354U, 0x61626364U, 0x71727374U, 0x81828384U, 0x91929394U, 4};
+        rsp.quad[0] = {0xA1A2A3A4U, 0xB1B2B3B4U, 0xC1C2C3C4U, 0xD1D2D3D4U, -1, 5};
+        checkWire(rsp, {0x06, 0x01, 0x02, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34, 0x33,
+                        0x32, 0x31, 0x03, 0x44, 0x43, 0x42, 0x41, 0x01, 0x54, 0x53, 0x52, 0x51, 0x64,
+                        0x63, 0x62, 0x61, 0x74, 0x73, 0x72, 0x71, 0x84, 0x83, 0x82, 0x81, 0x94, 0x93,
+                        0x92, 0x91, 0x04, 0x01, 0xA4, 0xA3, 0xA2, 0xA1, 0xB4, 0xB3, 0xB2, 0xB1, 0xC4,
+                        0xC3, 0xC2, 0xC1, 0xD4, 0xD3, 0xD2, 0xD1, 0xFF, 0x05},
+                  encodeSelfQualPayload, decodeSelfQualPayload);
     }
-
-    SUBCASE("CAPTURE_START / STOP / READ and BULK_EDGE_STREAM round-trips")
+    SUBCASE("REBOOT_TO_BOOTSEL request")
     {
-        CaptureStartResponse csrsp{Status::Ok, 0x07U, 777777ULL, 0x02U};
-        REQUIRE(encodeCaptureStartResponsePayload(csrsp, buf.data(), buf.size()) == 11);
-        CaptureStartResponse csout{};
-        REQUIRE(decodeCaptureStartResponsePayload(buf.data(), 11, csout));
-        CHECK(csout.active_mask == 0x07U);
-        CHECK(csout.initial_levels == 0x02U);
+        checkWire(kRebootToBootselMagic, {0x11, 0x5E, 0x07, 0xB0}, encodeRebootToBootselPayload,
+                  decodeRebootToBootselPayload);
+    }
+    SUBCASE("GET_CLOCK response")
+    {
+        checkWire(GetClockResponse{busy, 0x1112131415161718ULL, 0x21222324U},
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21},
+                  encodeGetClockResponsePayload, decodeGetClockResponsePayload);
+    }
+    SUBCASE("GPIO_CONFIG, GPIO_READ and GPIO_WRITE")
+    {
+        checkWire(GpioConfigRequest{9, GpioMode::Output, 1}, {0x09, 0x03, 0x01},
+                  encodeGpioConfigPayload, decodeGpioConfigPayload);
+        checkWire(GpioConfigResponse{busy, 9, GpioMode::Output, 1}, {0x04, 0x09, 0x03, 0x01},
+                  encodeGpioConfigResponsePayload, decodeGpioConfigResponsePayload);
+        checkWire(GpioReadRequest{0x11121314U}, {0x14, 0x13, 0x12, 0x11}, encodeGpioReadPayload,
+                  decodeGpioReadPayload);
+        checkWire(GpioReadResponse{busy, 0x11121314U, 0x2122232425262728ULL},
+                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x28, 0x27, 0x26, 0x25, 0x24, 0x23, 0x22, 0x21},
+                  encodeGpioReadResponsePayload, decodeGpioReadResponsePayload);
+        checkWire(GpioWriteRequest{9, 1}, {0x09, 0x01}, encodeGpioWritePayload, decodeGpioWritePayload);
+        checkWire(GpioWriteResponse{busy, 9, 1, 0x1112131415161718ULL},
+                  {0x04, 0x09, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11},
+                  encodeGpioWriteResponsePayload, decodeGpioWriteResponsePayload);
+    }
+    SUBCASE("QUAD_START, QUAD_STOP, QUAD_STATUS and QUAD_GLITCH")
+    {
+        checkWire(QuadStartRequest{0x11121314U, -1, 0x21222324U, 0x31323334U, 0x41424344U, 3, 2},
+                  {0x14, 0x13, 0x12, 0x11, 0xFF, 0x24, 0x23, 0x22, 0x21, 0x34,
+                   0x33, 0x32, 0x31, 0x44, 0x43, 0x42, 0x41, 0x03, 0x02},
+                  encodeQuadStartPayload, decodeQuadStartPayload);
+        checkWire(QuadStartResponse{busy, 0x11121314U, 0x21222324U, 0x3132333435363738ULL},
+                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21,
+                   0x38, 0x37, 0x36, 0x35, 0x34, 0x33, 0x32, 0x31},
+                  encodeQuadStartResponsePayload, decodeQuadStartResponsePayload);
+        checkWire(QuadStopResponse{busy, 0x1112131415161718ULL, 0x21222324U, 0x31323334U},
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
+                   0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31},
+                  encodeQuadStopResponsePayload, decodeQuadStopResponsePayload);
+        checkWire(QuadStatusResponse{busy, 1, 0x1112131415161718ULL, 0x21222324U, 0x31323334U},
+                  {0x04, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
+                   0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31},
+                  encodeQuadStatusResponsePayload, decodeQuadStatusResponsePayload);
+        checkWire(QuadGlitchRequest{3, 0x11121314U, 0x21222324U, 0x3132U, 2},
+                  {0x03, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x32, 0x31, 0x02},
+                  encodeQuadGlitchPayload, decodeQuadGlitchPayload);
+        checkWire(QuadGlitchResponse{busy, 0x11121314U, 0x2122U, 0x31323334U},
+                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31},
+                  encodeQuadGlitchResponsePayload, decodeQuadGlitchResponsePayload);
+    }
+    SUBCASE("CAPTURE_START, CAPTURE_STOP and CAPTURE_READ")
+    {
+        checkWire(CaptureStartRequest{7, 1}, {0x07, 0x01}, encodeCaptureStartPayload, decodeCaptureStartPayload);
+        checkWire(CaptureStartResponse{busy, 7, 0x1112131415161718ULL, 2},
+                  {0x04, 0x07, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02},
+                  encodeCaptureStartResponsePayload, decodeCaptureStartResponsePayload);
+        checkWire(CaptureStopResponse{busy, 0x1112131415161718ULL, 1, {kSummary}},
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x01, SUMMARY_BYTES},
+                  encodeCaptureStopResponsePayload, decodeCaptureStopResponsePayload);
+        checkWire(CaptureReadRequest{7, 1}, {0x07, 0x01}, encodeCaptureReadPayload, decodeCaptureReadPayload);
+        checkWire(CaptureReadResponse{busy, 0x1112131415161718ULL, 2, {kSummary, kSummary}},
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02, SUMMARY_BYTES, SUMMARY_BYTES},
+                  encodeCaptureReadResponsePayload, decodeCaptureReadResponsePayload);
+    }
+    SUBCASE("BULK_EDGE_STREAM")
+    {
+        BulkEdgeStreamPacket pkt{6, BulkEdgeFinalFlush, 0x11121314U, 2, 0x2122232480000000ULL, {}};
+        pkt.raw_words[0] = 0x80000064U;
+        pkt.raw_words[1] = 0x000003E8U;
+        checkWire(pkt, {0x06, 0x01, 0x14, 0x13, 0x12, 0x11, 0x02, 0x00, 0x00, 0x00, 0x00, 0x80,
+                        0x24, 0x23, 0x22, 0x21, 0x64, 0x00, 0x00, 0x80, 0xE8, 0x03, 0x00, 0x00},
+                  encodeBulkEdgeStreamPayload, decodeBulkEdgeStreamPayload);
+    }
+}
 
-        CaptureStopResponse stoprsp{};
-        stoprsp.status = Status::Ok;
-        stoprsp.stop_uptime_us = 888888ULL;
-        stoprsp.count = 2;
-        stoprsp.channels[0] = {0, 0, 0, 0, 200, 100, 1199, 1201, 120000ULL, 599, 601, 60000ULL};
-        stoprsp.channels[1] = {1, 1, 0, 0, 1, 0, 0, 0, 0ULL, 0, 0, 0ULL};
-        const size_t slen = encodeCaptureStopResponsePayload(stoprsp, buf.data(), buf.size());
-        REQUIRE(slen == 10U + 2U * 47U);
-        CaptureStopResponse stopout{};
-        REQUIRE(decodeCaptureStopResponsePayload(buf.data(), slen, stopout));
-        REQUIRE(stopout.count == 2);
-        CHECK(stopout.channels[0].period_sum_ticks == 120000ULL);
-        CHECK(stopout.channels[1].initial_level == 1);
+TEST_CASE("fixture payloads refuse counts and values outside their limits")
+{
+    std::array<uint8_t, kMaxPayload> buf{};
 
-        CaptureReadRequest crreq{0x01U, 1U};
-        REQUIRE(encodeCaptureReadPayload(crreq, buf.data(), buf.size()) == 2);
-        CaptureReadRequest crout{};
-        REQUIRE(decodeCaptureReadPayload(buf.data(), 2, crout));
-        CHECK(crout.reset_summary == 1U);
+    SUBCASE("HELLO version length and channel count")
+    {
+        HelloResponse rsp{};
+        CHECK(encodeHelloPayload(rsp, buf.data(), buf.size()) == 0); // no version
+        rsp.fw_ver_len = kMaxFwVersionLen;
+        rsp.channel_count = kMaxChannels;
+        const size_t len = encodeHelloPayload(rsp, buf.data(), buf.size());
+        REQUIRE(len == 25U + kMaxFwVersionLen + 4U * kMaxChannels);
+        HelloResponse out{};
+        CHECK(decodeHelloPayload(buf.data(), len, out));
 
-        CaptureReadResponse crrsp{Status::Ok, 999999ULL, 1, {stoprsp.channels[0]}};
-        const size_t rlen = encodeCaptureReadResponsePayload(crrsp, buf.data(), buf.size());
-        REQUIRE(rlen == 10U + 47U);
-        CaptureReadResponse crspout{};
-        REQUIRE(decodeCaptureReadResponsePayload(buf.data(), rlen, crspout));
-        CHECK(crspout.channels[0].high_sum_ticks == 60000ULL);
+        std::array<uint8_t, kMaxPayload> bad = buf;
+        bad[23] = 0; // fw_ver_len
+        CHECK_FALSE(decodeHelloPayload(bad.data(), len, out));
+        bad[23] = kMaxFwVersionLen + 1U;
+        CHECK_FALSE(decodeHelloPayload(bad.data(), bad.size(), out));
+        bad = buf;
+        bad[24U + kMaxFwVersionLen] = kMaxChannels + 1U;
+        CHECK_FALSE(decodeHelloPayload(bad.data(), len + 4U, out));
 
-        BulkEdgeStreamPacket bpkt{};
-        bpkt.chan = 6;
-        bpkt.flags = BulkEdgeFinalFlush;
-        bpkt.dropped = 0;
-        bpkt.count = 3;
-        bpkt.base_tick = 0x0000000100000000ULL;
-        bpkt.raw_words[0] = 0x80000064U;
-        bpkt.raw_words[1] = 0x000003E8U;
-        bpkt.raw_words[2] = 0x800007D0U;
-        const size_t blen = encodeBulkEdgeStreamPayload(bpkt, buf.data(), buf.size());
-        REQUIRE(blen == 16U + 12U);
-        BulkEdgeStreamPacket bout{};
-        REQUIRE(decodeBulkEdgeStreamPayload(buf.data(), blen, bout));
-        CHECK(bout.flags == BulkEdgeFinalFlush);
-        CHECK(bout.base_tick == 0x0000000100000000ULL);
-        REQUIRE(bout.count == 3);
-        CHECK(bout.raw_words[1] == 0x000003E8U);
+        rsp.fw_ver_len = kMaxFwVersionLen + 1U;
+        CHECK(encodeHelloPayload(rsp, buf.data(), buf.size()) == 0);
+        rsp.fw_ver_len = 1;
+        rsp.channel_count = kMaxChannels + 1U;
+        CHECK(encodeHelloPayload(rsp, buf.data(), buf.size()) == 0);
+    }
+    SUBCASE("SELF_QUAL check counts")
+    {
+        SelfQualResponse rsp{};
+        rsp.pwm_count = kMaxPwmQualChecks;
+        rsp.quad_count = kMaxQuadQualChecks;
+        const size_t len = encodeSelfQualPayload(rsp, buf.data(), buf.size());
+        REQUIRE(len == 22U + 21U * kMaxPwmQualChecks + 18U * kMaxQuadQualChecks);
+        SelfQualResponse out{};
+        CHECK(decodeSelfQualPayload(buf.data(), len, out));
+        buf[20] = kMaxPwmQualChecks + 1U;
+        CHECK_FALSE(decodeSelfQualPayload(buf.data(), len + 21U, out));
+        buf[20] = kMaxPwmQualChecks;
+        buf[21U + 21U * kMaxPwmQualChecks] = kMaxQuadQualChecks + 1U;
+        CHECK_FALSE(decodeSelfQualPayload(buf.data(), len + 18U, out));
+
+        rsp.pwm_count = kMaxPwmQualChecks + 1U;
+        CHECK(encodeSelfQualPayload(rsp, buf.data(), buf.size()) == 0);
+        rsp.pwm_count = 0;
+        rsp.quad_count = kMaxQuadQualChecks + 1U;
+        CHECK(encodeSelfQualPayload(rsp, buf.data(), buf.size()) == 0);
+    }
+    SUBCASE("CAPTURE_STOP and CAPTURE_READ summary count")
+    {
+        CaptureStopResponse stop{};
+        CaptureReadResponse read{};
+        stop.count = read.count = kMaxActiveCaptureChannels;
+        const size_t len = encodeCaptureStopResponsePayload(stop, buf.data(), buf.size());
+        REQUIRE(len == 10U + 47U * kMaxActiveCaptureChannels);
+        CHECK(encodeCaptureReadResponsePayload(read, buf.data(), buf.size()) == len);
+        buf[9] = kMaxActiveCaptureChannels + 1U;
+        CHECK_FALSE(decodeCaptureStopResponsePayload(buf.data(), len + 47U, stop));
+        CHECK_FALSE(decodeCaptureReadResponsePayload(buf.data(), len + 47U, read));
+
+        stop.count = read.count = kMaxActiveCaptureChannels + 1U;
+        CHECK(encodeCaptureStopResponsePayload(stop, buf.data(), buf.size()) == 0);
+        CHECK(encodeCaptureReadResponsePayload(read, buf.data(), buf.size()) == 0);
+    }
+    SUBCASE("BULK_EDGE_STREAM channel, flags, epoch and word count")
+    {
+        BulkEdgeStreamPacket good{};
+        good.count = kMaxBulkEdgeWords;
+        const size_t len = encodeBulkEdgeStreamPayload(good, buf.data(), buf.size());
+        REQUIRE(len == 16U + 4U * kMaxBulkEdgeWords);
+        BulkEdgeStreamPacket out{};
+        CHECK(decodeBulkEdgeStreamPayload(buf.data(), len, out));
+
+        // Offset of the field, the refused value, and the same value in the packet.
+        BulkEdgeStreamPacket chan = good, flags = good, epoch = good, count = good;
+        chan.chan = kMaxCaptureChannels;
+        flags.flags = 0x02U;
+        epoch.base_tick = 1U;
+        count.count = kMaxBulkEdgeWords + 1U;
+        for (const auto &pkt : {chan, flags, epoch, count}) {
+            CHECK(encodeBulkEdgeStreamPayload(pkt, buf.data(), buf.size()) == 0);
+        }
+        const std::array<std::array<uint8_t, 2>, 4> refused = {{
+            {0, kMaxCaptureChannels}, {1, 0x02U}, {8, 0x01U}, {6, kMaxBulkEdgeWords + 1U},
+        }};
+        for (const auto &[offset, value] : refused) {
+            CAPTURE(offset);
+            REQUIRE(encodeBulkEdgeStreamPayload(good, buf.data(), buf.size()) == len);
+            buf[offset] = value;
+            CHECK_FALSE(decodeBulkEdgeStreamPayload(buf.data(), offset == 6 ? len + 4U : len, out));
+        }
     }
 }
