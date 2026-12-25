@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from apt_repo import RepoError, SUITES, parse_control, read_deb
 from package_common import Failure, run, say
@@ -19,6 +20,8 @@ import version
 ROOT = Path(__file__).resolve().parents[1]
 # The packages that install only static archives and headers; later builds need them installed.
 STATIC_PACKAGES = ('drivelink_protocol', 'drivelink_hwcaps', 'drivelink')
+# Seconds before each further attempt at 'rosdep update'.
+ROSDEP_RETRY_DELAYS = (5, 15, 45)
 
 
 def call(*argv, cwd=None, env=None):
@@ -46,6 +49,17 @@ def build_deb(package, env):
         raise Failure(f'dpkg-buildpackage exited {result.returncode} for {package.name}')
 
 
+def rosdep_update(distro, env):
+    """Retry the download: rosdep gives up on the first HTTP 429 or 503 from raw.githubusercontent.com."""
+    for delay in ROSDEP_RETRY_DELAYS:
+        try:
+            return call('rosdep', 'update', '--rosdistro', distro, env=env)
+        except Failure as error:
+            say(f'{error}; trying again in {delay} s')
+            time.sleep(delay)
+    return call('rosdep', 'update', '--rosdistro', distro, env=env)
+
+
 def rosdep_environment(work, distro, codename):
     sources = work / 'rosdep'
     sources.mkdir()
@@ -56,7 +70,7 @@ def rosdep_environment(work, distro, codename):
     env = dict(os.environ, ROSDEP_SOURCE_PATH=f'{sources}:/etc/ros/rosdep/sources.list.d',
                ROS_HOME=str(work / 'ros-home'), ROS_DISTRO=distro, ROS_VERSION='2',
                ROS_PYTHON_VERSION='3', BLOOM_SKIP_ROSDEP_UPDATE='1', DEBIAN_FRONTEND='noninteractive')
-    call('rosdep', 'update', '--rosdistro', distro, env=env)
+    rosdep_update(distro, env)
     return env
 
 
