@@ -92,16 +92,16 @@ report or writes `none`, without further instructions.
 ## AF4 — Summary issue
 
 **Scope:**
-- `feedback.py report` and `.github/workflows/feedback.yml` (design §8). CI gate G3
-  already keeps one issue up to date from CI (`tools/ci_result.py`, `main_issue`, and
-  the job `main-issue` in `ci.yml` with its permissions): reuse it.
-- **Open, for the user when AF4 is planned:** whether the workflow also adds a
-  comment when many reports wait for triage. Editing an issue sends no
-  notification; a comment does.
+- `feedback.py report` and `.github/workflows/feedback.yml` (design §8).
+  It finds its issue like CI gate G3's issue for a red `main`
+  (`GitHub.open_issue` in `tools/github_rest.py`).
+- One comment when many reports wait for triage (D-33).
 
-**Size:** about 300 to 500 lines.
+**Size:** about 350 to 500 lines.
 
 **Depends on:** AF1.
+
+**Plan:** [phase-af4.md](phase-af4.md).
 
 **Gate:** the PR's dry run shows the issue text. The first run on `main` creates
 the issue.

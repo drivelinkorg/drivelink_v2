@@ -93,8 +93,7 @@ def main_issue(github, run_id):
     failed = [job for job in jobs if job['conclusion'] in BAD and job['name'] != GATE]
     passed = not failed and any(job['conclusion'] == 'success' for job in gate)
     failed = failed or gate  # the gate repeats what the others say, unless it failed alone
-    issue = next((item for item in github.pages('issues', {'labels': LABEL, 'state': 'open'})
-                  if 'pull_request' not in item), None)
+    issue = github.open_issue(LABEL)
     if passed:
         if issue is None:
             return 'main passes and no issue is open'

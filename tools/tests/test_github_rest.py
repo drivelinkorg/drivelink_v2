@@ -87,6 +87,13 @@ class RequestTest(unittest.TestCase):
         self.assertEqual([args[-1] for args, _ in gh.calls],
                          ['repos/o/r/issues?per_page=100&state=all', 'repos/o/r/issues?per_page=100&after=abc%3D'])
 
+    def test_the_open_issue_of_a_label_is_the_oldest_and_no_pull_request(self):
+        gh = Gh(answer(data=[{'number': 9}, {'number': 7}, {'number': 3, 'pull_request': {}}]), answer(data=[]))
+        github = GitHub('o/r', gh)
+        self.assertEqual(github.open_issue('x')['number'], 7)
+        self.assertIn('labels=x&state=open', gh.calls[0][0][-1])
+        self.assertIsNone(github.open_issue('x'))
+
     def test_gh_runs_without_its_debug_variables(self):
         # With them stderr holds the request's body, which may be a security report.
         done = subprocess.CompletedProcess([], 0, b'', b'')
