@@ -1,6 +1,7 @@
 """Tests for CI workflow timeouts, push triggers, and compiler/FetchContent cache gates."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from textwrap import dedent
@@ -9,6 +10,34 @@ import unittest
 
 from ._helpers import parse_yaml_subset
 from validation import config
+
+
+def action(step):
+    """The action a step uses, without the commit it is pinned to."""
+    return str(step.get('uses', '')).split('@')[0]
+
+
+class WorkflowPinsTest(unittest.TestCase):
+    PINNED = re.compile(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$')
+
+    def test_actions_are_pinned_to_a_commit_with_their_version(self):
+        files = sorted((config.ROOT / '.github').rglob('*.yml'))
+        found = 0
+        for path in files:
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                match = re.match(r'\s*(?:- )?uses:\s*(.*?)\s*$', line)
+                if not match or match[1].startswith('./'):
+                    continue
+                found += 1
+                with self.subTest(f'{path.name}:{number}'):
+                    self.assertRegex(match[1], self.PINNED)
+        self.assertGreater(found, 0)
+
+    def test_only_the_deploy_job_of_docs_yml_can_write(self):
+        doc = parse_yaml_subset((config.ROOT / '.github/workflows/docs.yml').read_text(encoding='utf-8'))
+        self.assertEqual(doc['permissions'], {'contents': 'read'})
+        self.assertNotIn('permissions', doc['jobs']['build'])
+        self.assertEqual(doc['jobs']['deploy']['permissions'], {'pages': 'write', 'id-token': 'write'})
 
 
 class WorkflowTimeoutsTest(unittest.TestCase):
@@ -84,7 +113,7 @@ class WorkflowCacheTest(unittest.TestCase):
             if not isinstance(steps, list):
                 continue
             uses_ccache = [s for s in steps if s.get('uses') == './.github/actions/ccache']
-            saves = [s for s in steps if s.get('uses') == 'actions/cache/save@v4']
+            saves = [s for s in steps if action(s) == 'actions/cache/save']
             for save in saves:
                 self.assertIn(self.PUSH_SAVE_GATE, save.get('if', ''),
                               f'{job} save step {save.get("name")} must only run on pushes to main')
@@ -144,7 +173,7 @@ class WorkflowCacheTest(unittest.TestCase):
         self.assertIn("!startsWith(github.ref, 'refs/tags/v')", win_install['if'])
         self.assertIn("runner.os == 'Windows'", win_install['if'])
 
-        restore = next(s for s in steps if s.get('uses') == 'actions/cache/restore@v4')
+        restore = next(s for s in steps if action(s) == 'actions/cache/restore')
         self.assertIn("!startsWith(github.ref, 'refs/tags/v')", restore['if'])
 
         config_text = '\n'.join(s.get('run', '') for s in steps if str(s.get('id', '')).startswith('config-'))
@@ -192,9 +221,9 @@ class WorkflowCacheTest(unittest.TestCase):
             if restores or saves:
                 self.assertEqual(len(restores), 1, job)
                 self.assertEqual(len(saves), 1, job)
-                self.assertEqual(restores[0].get('uses'), 'actions/cache/restore@v4', job)
+                self.assertEqual(action(restores[0]), 'actions/cache/restore', job)
                 self.assertIn("!startsWith(github.ref, 'refs/tags/v')", restores[0].get('if', ''), job)
-                self.assertEqual(saves[0].get('uses'), 'actions/cache/save@v4', job)
+                self.assertEqual(action(saves[0]), 'actions/cache/save', job)
                 self.assertIn("steps.deps-cache.outputs.cache-hit != 'true'", saves[0].get('if', ''), job)
                 self.assertIn(self.PUSH_SAVE_GATE, saves[0].get('if', ''), job)
                 validate_step = next(s for s in steps if 'validate.py --only' in s.get('run', ''))
@@ -221,7 +250,7 @@ class WorkflowCacheTest(unittest.TestCase):
                     is_guarded = ("!startsWith(github.ref, 'refs/tags/v')" in cond
                                   or self.PUSH_SAVE_GATE in cond)
                     self.assertTrue(is_guarded, f'{job} cache step {step.get("name")} must be off on tags')
-                if uses == 'actions/setup-node@v4':
+                if action(step) == 'actions/setup-node':
                     self.assertIn(job, toolcache_exceptions)
                 if uses == './.github/actions/windows-qt':
                     self.assertIn(job, {'host-windows-tests', 'host-windows-package'})

@@ -1175,6 +1175,11 @@ CI), pushes to `main`, pushed release tags (`v*`), a monthly UTC schedule (`0 3 
   `host-windows-package` keep 45- and 30-minute step timeouts inside 55- and
   35-minute job timeouts, so diagnostic artifacts still upload on a step timeout.
 - **Timings:** `validate.py` appends its per-step timings to the job summary.
+- **Actions are pinned** to a commit, with the version in a comment
+  (`uses: owner/name@<40 hex digits> # v1.2.3`); a tool test fails on anything
+  else. `.github/dependabot.yml` proposes updates each month.
+- **Permissions:** a workflow defaults to `contents: read`; a job that must write
+  asks for it itself.
 
 ### Which jobs run (`changes`)
 

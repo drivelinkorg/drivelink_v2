@@ -64,8 +64,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Deploys from main queue one at a time; each PR gets its own group so a busy
 # main can't cancel a PR's pending check.
@@ -80,8 +78,8 @@ jobs:
     outputs:
       artifact_name: ${{ steps.pages-artifact.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -103,7 +101,7 @@ jobs:
           DRIVELINK_REQUIRE_NODE: '1'
         run: python3 -m unittest discover -s host/gui/theme -p 'test_*.py'
       - name: Fetch existing gh-pages snapshot (if present)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         continue-on-error: true
         with:
           ref: gh-pages
@@ -120,7 +118,7 @@ jobs:
       # (handbook/D-39).
       - name: Upload the built site for review
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: guide-site
           path: guide/dist
@@ -149,7 +147,7 @@ jobs:
         run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           name: ${{ steps.pages-artifact.outputs.name }}
           path: build/pages
@@ -160,12 +158,15 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         with:
           artifact_name: ${{ needs.build.outputs.artifact_name }}

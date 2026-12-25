@@ -54,7 +54,7 @@ jobs:
       missing_image_builds: ${{ steps.select.outputs.missing_image_builds }}
       missing_image_manifests: ${{ steps.select.outputs.missing_image_manifests }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Check tracked paths for Windows reserved device names
@@ -116,14 +116,14 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.missing_image_builds) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Build and push ${{ matrix.key }} (${{ matrix.arch }})
         env:
           IMAGE_REF: ${{ matrix.ref }}
@@ -169,12 +169,12 @@ jobs:
           echo "images-build did not succeed (${{ needs.images-build.result }})" >&2
           exit 1
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Publish image manifests
         env:
           MANIFESTS_JSON: ${{ needs.changes.outputs.missing_image_manifests }}
@@ -206,13 +206,13 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/windows-qt
       # validate.py links the Debug test build with lld when it finds it (GNU ld
       # takes minutes per test program); host-windows-package keeps GNU ld.
       - name: Install lld (MSYS2 UCRT64)
         id: msys2
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           update: true
@@ -238,7 +238,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-windows-2025-amd64-${{ needs.changes.outputs.deps_key }}
@@ -249,7 +249,7 @@ jobs:
         run: python tools/validate.py --only host-win
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: host-windows-tests-validation
           path: build/validate/
@@ -267,13 +267,13 @@ jobs:
           }
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-windows-2025-amd64-${{ needs.changes.outputs.deps_key }}
@@ -290,7 +290,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/windows-qt
       - name: Compiler cache
         id: ccache
@@ -305,7 +305,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-windows-2025-amd64-${{ needs.changes.outputs.deps_key }}
@@ -321,14 +321,14 @@ jobs:
           DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
         run: python tools/validate.py --only installer
       - name: Upload the installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: drivelink-windows-installer
           path: build/installer/DriveLink-*-setup.exe
           if-no-files-found: error
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: host-windows-package-validation
           path: build/validate/
@@ -346,13 +346,13 @@ jobs:
           }
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-windows-2025-amd64-${{ needs.changes.outputs.deps_key }}
@@ -368,7 +368,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install host packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}" = true ]; then
@@ -389,7 +389,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ubuntu-26.04-amd64-${{ needs.changes.outputs.deps_key }}
@@ -413,7 +413,7 @@ jobs:
             --gui "$build/gui/app/drivelink-gui" --vdev "$build/vdev/drivelink-vdev" \
             --agent "$build/agent/drivelink-agent" --out build/guide-screenshots \
             --only $(python3 -c 'import json; print(*(name for name in json.load(open("guide/screenshots.json")) if name.startswith("remote-")))')
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !fromJSON(needs.changes.outputs.run).draft }}
         with:
           name: guide-screenshots
@@ -440,13 +440,13 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ubuntu-26.04-amd64-${{ needs.changes.outputs.deps_key }}
@@ -462,7 +462,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-agent-2604, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install agent packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-agent-2604, 'ghcr.io/') }}" = true ]; then
@@ -483,7 +483,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ubuntu-26.04-amd64-${{ needs.changes.outputs.deps_key }}
@@ -493,7 +493,7 @@ jobs:
         run: python3 tools/validate.py --only agent
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: agent-validation
           path: build/validate/
@@ -518,13 +518,13 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ubuntu-26.04-amd64-${{ needs.changes.outputs.deps_key }}
@@ -548,7 +548,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs[format('image-ros-{0}', matrix.distro)], 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install ROS packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs[format('image-ros-{0}', matrix.distro)], 'ghcr.io/') }}" = true ]; then
@@ -569,7 +569,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ros-${{ matrix.distro }}-amd64-${{ needs.changes.outputs.deps_key }}
@@ -579,7 +579,7 @@ jobs:
         run: python3 tools/validate.py --only ros
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ros-${{ matrix.distro }}-validation
           path: build/validate/
@@ -604,13 +604,13 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ros-${{ matrix.distro }}-amd64-${{ needs.changes.outputs.deps_key }}
@@ -632,7 +632,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs[matrix.image_key], 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install Linux package packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs[matrix.image_key], 'ghcr.io/') }}" = true ]; then
@@ -653,7 +653,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ubuntu-${{ matrix.release }}-${{ matrix.arch }}-${{ needs.changes.outputs.deps_key }}
@@ -666,14 +666,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 tools/validate.py --only deb
       - name: Upload the packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: drivelink-debs-${{ matrix.release }}-${{ matrix.arch }}
           path: build/deb/*.deb
           if-no-files-found: error
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-package-validation-${{ matrix.release }}-${{ matrix.arch }}
           path: build/validate/
@@ -698,13 +698,13 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ubuntu-${{ matrix.release }}-${{ matrix.arch }}-${{ needs.changes.outputs.deps_key }}
@@ -723,8 +723,8 @@ jobs:
       # Only git and Python: the packages' Depends must bring everything else.
       - name: Bootstrap git and Python
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: drivelink-debs-${{ matrix.release }}-${{ matrix.arch }}
           path: deb
@@ -735,7 +735,7 @@ jobs:
         run: python3 host/test/installed_gui_smoke.py --deb deb/drivelink_*.deb deb/drivelink-cli_*.deb --vdev --out build/installed-gui
       - name: Upload the screenshots
         if: always() && matrix.release == '26.04'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: drivelink-installed-screens-${{ matrix.arch }}
           path: build/installed-gui/
@@ -755,7 +755,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)], 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install ROS deb packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)], 'ghcr.io/') }}" = true ]; then
@@ -776,7 +776,7 @@ jobs:
       - name: Restore FetchContent cache
         id: deps-cache
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ros-deb-${{ needs.changes.outputs.deps_key }}
@@ -786,14 +786,14 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 tools/validate.py --only ros-deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: drivelink-debs-ros-${{ matrix.distro }}-${{ matrix.arch }}
           path: build/ros-debs/*.deb
           if-no-files-found: error
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ros-deb-${{ matrix.distro }}-${{ matrix.arch }}-validation
           path: build/validate/
@@ -818,13 +818,13 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
       - name: Save FetchContent cache
         if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/drivelink-deps
           key: deps-ros-deb-${{ needs.changes.outputs.deps_key }}
@@ -843,8 +843,8 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: drivelink-debs-*
           merge-multiple: true
@@ -864,7 +864,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 tools/validate.py --only apt-repo
       - name: Upload the repository
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apt-repo-test
           path: |
@@ -874,7 +874,7 @@ jobs:
           if-no-files-found: error
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apt-repo-validation
           path: build/validate/
@@ -893,8 +893,8 @@ jobs:
       # gpg signs the refused copy; the packages' Depends bring the rest.
       - name: Bootstrap git, Python and gpg
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 gnupg
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: apt-repo-test
           path: apt-repo
@@ -902,7 +902,7 @@ jobs:
         run: python3 tools/validate.py --only ros-deb-install
       - name: Upload validation diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ros-deb-install-${{ matrix.distro }}-${{ matrix.arch }}-validation
           path: build/validate/
@@ -922,7 +922,7 @@ jobs:
           - name: firmware/test/uart_comm
             check: fw-s3-hil-app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -964,7 +964,7 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
@@ -977,7 +977,7 @@ jobs:
     container: espressif/idf:v5.5.2
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -1019,7 +1019,7 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
@@ -1033,7 +1033,7 @@ jobs:
     # Three builds one after another (generic, r8-xip, r2-xip).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -1054,7 +1054,7 @@ jobs:
           . "$IDF_PATH/export.sh"
           python3 tools/validate.py --only fw-s3-package
       - name: Upload the firmware packages (a folder and a zip per image)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: drivelink-firmware
           path: build/firmware/drivelink-firmware-*
@@ -1080,7 +1080,7 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
@@ -1096,7 +1096,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install Arm GNU Toolchain
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}" = true ]; then
@@ -1141,7 +1141,7 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
@@ -1157,7 +1157,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install Arm GNU Toolchain and Pico SDK
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}" = true ]; then
@@ -1202,7 +1202,7 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
@@ -1214,21 +1214,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: guide/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: guide-screenshots
           path: screenshots
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: drivelink-firmware
           path: firmware-artifact
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: apt-repo-test
           path: apt-artifact
@@ -1252,7 +1252,7 @@ jobs:
             --apt-url http://localhost:8000/drivelink_v2 --fingerprint "$fingerprint"
           python3 tools/guide.py combine --apt apt-artifact/apt --out build/guide-preview
           python3 tools/apt_repo.py verify --repo build/guide-preview --key apt-artifact/apt-key.asc
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: guide-preview
           path: build/guide-preview/
@@ -1275,7 +1275,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check the result of every selected job
         if: ${{ !(github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')) }}
         env:
@@ -1296,7 +1296,7 @@ jobs:
       actions: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Open, edit or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1315,8 +1315,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: drivelink-*
           path: dist
@@ -1371,22 +1371,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: guide/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: drivelink-debs-*
           merge-multiple: true
           path: debs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: guide-screenshots
           path: screenshots
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: drivelink-firmware
           path: firmware-artifact
@@ -1443,7 +1443,7 @@ jobs:
       - name: Name this attempt's Pages artifact
         id: pages-artifact
         run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           name: ${{ steps.pages-artifact.outputs.name }}
           path: build/guide-publish
@@ -1464,7 +1464,7 @@ jobs:
     steps:
       - name: Deploy the checked Pages artifact
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         with:
           artifact_name: ${{ needs.apt-publish.outputs.artifact_name }}
 
@@ -1475,8 +1475,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install pytest==9.0.3
@@ -1490,8 +1490,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install PyYAML==6.0.3
@@ -1504,8 +1504,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install PyYAML==6.0.3
@@ -1518,8 +1518,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install PyYAML==6.0.3
@@ -1535,8 +1535,8 @@ jobs:
       contents: read
       security-events: write  # the SARIF upload to code scanning
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install -r tools/requirements-dev.txt
@@ -1546,13 +1546,13 @@ jobs:
         run: cat build/dup/gate/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the SARIF to code scanning
         if: always() && hashFiles('build/dup/gate/jscpd-report.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: build/dup/gate/jscpd-report.sarif
           category: jscpd
       - name: Upload the reports
         if: always() && hashFiles('build/dup/gate/dup-report.txt') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dup-reports
           path: build/dup/gate/
@@ -1569,7 +1569,7 @@ jobs:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify or install base packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}" = true ]; then
@@ -1611,7 +1611,7 @@ jobs:
           fi
       - name: Save compiler cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
