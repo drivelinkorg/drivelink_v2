@@ -238,7 +238,7 @@ target_include_directories(native_tests SYSTEM PRIVATE
     third_party/doctest
 )
 
-drivelink_warnings(native_tests -Wno-unused-parameter -Wno-sign-compare)
+drivelink_warnings(native_tests)
 
 target_link_options(native_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
 

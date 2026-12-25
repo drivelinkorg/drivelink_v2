@@ -14,7 +14,7 @@ target_include_directories(drivelink_aux_test_support PUBLIC ${CMAKE_CURRENT_LIS
 target_link_libraries(drivelink_aux_test_support PUBLIC drivelink::aux_common)
 target_compile_features(drivelink_aux_test_support PUBLIC cxx_std_20)
 set_target_properties(drivelink_aux_test_support PROPERTIES CXX_EXTENSIONS OFF)
-drivelink_warnings(drivelink_aux_test_support -Wconversion -Wshadow)
+drivelink_warnings(drivelink_aux_test_support)
 
 # Fake module hardware seams and a fake BoardIo for the runtime's SeamHal. A
 # library of its own: it defines the seams' free functions, which a test
@@ -29,4 +29,4 @@ target_include_directories(drivelink_aux_seam_fakes PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(drivelink_aux_seam_fakes PUBLIC drivelink::aux_runtime)
 target_compile_features(drivelink_aux_seam_fakes PUBLIC cxx_std_20)
 set_target_properties(drivelink_aux_seam_fakes PROPERTIES CXX_EXTENSIONS OFF)
-drivelink_warnings(drivelink_aux_seam_fakes -Wconversion -Wshadow)
+drivelink_warnings(drivelink_aux_seam_fakes)

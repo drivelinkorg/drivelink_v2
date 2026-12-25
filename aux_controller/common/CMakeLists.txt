@@ -23,7 +23,7 @@ if(ESP_PLATFORM)
         INCLUDE_DIRS "include"
         REQUIRES protocol hwcaps cascade velocity_estimator
     )
-    drivelink_warnings(${COMPONENT_LIB} -Wconversion -Wshadow)
+    drivelink_warnings(${COMPONENT_LIB})
     return()
 endif()
 
@@ -46,4 +46,4 @@ target_include_directories(drivelink_aux_common PUBLIC ${CMAKE_CURRENT_LIST_DIR}
 target_link_libraries(drivelink_aux_common PUBLIC drivelink_protocol drivelink::hwcaps drivelink_motor_control)
 target_compile_features(drivelink_aux_common PUBLIC cxx_std_20)
 set_target_properties(drivelink_aux_common PROPERTIES CXX_EXTENSIONS OFF)
-drivelink_warnings(drivelink_aux_common -Wconversion -Wshadow)
+drivelink_warnings(drivelink_aux_common)

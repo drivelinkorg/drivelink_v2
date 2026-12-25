@@ -335,7 +335,7 @@ target_link_libraries(drivelink_h723_modules PUBLIC drivelink_stm32_bus_master)
 # The shared component sources build with the native tests' warning set.
 foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)
-    drivelink_warnings(${_lib} -Wno-unused-parameter -Wno-sign-compare)
+    drivelink_warnings(${_lib})
 endforeach()
 
 drivelink_stm32_tinyusb_library(stm32h723_tinyusb FREERTOS stm32h723_freertos)

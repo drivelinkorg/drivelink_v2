@@ -16,4 +16,4 @@ target_include_directories(drivelink_aux_bootloader PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(drivelink_aux_bootloader PUBLIC drivelink::aux_common drivelink::fw_update)
 target_compile_features(drivelink_aux_bootloader PUBLIC cxx_std_20)
 set_target_properties(drivelink_aux_bootloader PROPERTIES CXX_EXTENSIONS OFF)
-drivelink_warnings(drivelink_aux_bootloader -Wconversion -Wshadow)
+drivelink_warnings(drivelink_aux_bootloader)

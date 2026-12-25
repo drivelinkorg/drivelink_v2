@@ -31,7 +31,7 @@ if(ESP_PLATFORM)
         REQUIRES common module_seams rtos_util freertos esp_hw_support
         PRIV_REQUIRES esp_system log
     )
-    drivelink_warnings(${COMPONENT_LIB} -Wconversion -Wshadow)
+    drivelink_warnings(${COMPONENT_LIB})
     return()
 endif()
 
@@ -49,7 +49,7 @@ target_include_directories(drivelink_aux_runtime PUBLIC
 target_link_libraries(drivelink_aux_runtime PUBLIC drivelink::aux_common)
 target_compile_features(drivelink_aux_runtime PUBLIC cxx_std_20)
 set_target_properties(drivelink_aux_runtime PROPERTIES CXX_EXTENSIONS OFF)
-drivelink_warnings(drivelink_aux_runtime -Wconversion -Wshadow)
+drivelink_warnings(drivelink_aux_runtime)
 
 if(DRIVELINK_AUX_RUNTIME_PLATFORM STREQUAL "stm32")
     add_library(drivelink_aux_runtime_stm32 STATIC
@@ -61,7 +61,7 @@ if(DRIVELINK_AUX_RUNTIME_PLATFORM STREQUAL "stm32")
     target_link_libraries(drivelink_aux_runtime_stm32 PUBLIC
         drivelink_aux_runtime drivelink_rtos_util drivelink_link PRIVATE drivelink_stm32_iwdg)
     set_target_properties(drivelink_aux_runtime_stm32 PROPERTIES CXX_EXTENSIONS OFF)
-    drivelink_warnings(drivelink_aux_runtime_stm32 -Wconversion -Wshadow)
+    drivelink_warnings(drivelink_aux_runtime_stm32)
 elseif(DRIVELINK_AUX_RUNTIME_PLATFORM)
     message(FATAL_ERROR "DRIVELINK_AUX_RUNTIME_PLATFORM: only stm32 is known")
 endif()

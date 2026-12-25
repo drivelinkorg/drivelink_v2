@@ -18,5 +18,5 @@ set(DRIVELINK_NATIVE_FIRMWARE_TARGETS
     drivelink_mod_aux_link drivelink_mod_mock drivelink_module_catalog drivelink_bus_sim
     drivelink_i2c_sim)
 foreach(library IN LISTS DRIVELINK_NATIVE_FIRMWARE_TARGETS)
-    drivelink_warnings(${library} -Wno-unused-parameter -Wno-sign-compare)
+    drivelink_warnings(${library})
 endforeach()
