@@ -233,6 +233,7 @@ Log: [plans/gui_file_picker/decisions.md](../../plans/gui_file_picker/decisions.
 | gui_file_picker/D-6 | 2026-12-25 | Layout | Center the picker under the status bar using the page scrim and a collapsible Places sidebar. Review the implemented states in the DriveLink gallery in both themes and at narrow sizes and display scales. Use the existing token and control set; no separate Figma pass. | active |  |
 | gui_file_picker/D-7 | 2026-12-25 | Locations and settings | Use standard Places and mounted roots plus one last accepted folder per workflow in the existing app settings. A current Tune session's folder takes priority. Fall back to usable Documents or Home when the stored path is unavailable. No user-managed favorites in the first release. | active |  |
 | gui_file_picker/D-8 | 2026-12-25 | Responsive acceptance | Move blocking filesystem reads, parsing and writes off the GUI thread as callers migrate. Preserve the existing device calls and GUI-thread model publication; discard stale results. Check the final normalized save target before writing and keep explicit overwrite confirmation. | active |  |
+| gui_file_picker/D-9 | 2026-12-25 | File activation | Enter and double-click on a listed file set the candidate. Only the explicit Open or Save action accepts it. Folder activation navigates. | active |  |
 
 ## handbook
 

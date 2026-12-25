@@ -88,6 +88,12 @@ target_link_libraries(gui_settings_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_settings_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
 add_dependencies(gui_settings_tests drivelink-vdev)
 
+qt_add_executable(gui_file_picker_tests test_file_picker.cpp test_support.hpp)
+set_target_properties(gui_file_picker_tests PROPERTIES WIN32_EXECUTABLE FALSE QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
+drivelink_warnings(gui_file_picker_tests)
+target_link_libraries(gui_file_picker_tests PRIVATE drivelink_gui_test_paths drivelink_gui_shell Qt6::Test)
+add_dependencies(gui_file_picker_tests drivelink-vdev)
+
 # Remote mode (H3b-1): the pure rules on both OSes; through drivelink-agent
 # and vdev where the agent builds (Linux).
 qt_add_executable(gui_remote_tests test_remote.cpp test_support.hpp)
@@ -123,6 +129,10 @@ add_test(NAME gui-gallery
   COMMAND drivelink-style-gallery --out ${CMAKE_CURRENT_BINARY_DIR}/gallery)
 set_tests_properties(gui-gallery PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "${gui_test_env}"
   PASS_REGULAR_EXPRESSION "gallery-light\\.png [0-9]+x[0-9]+")
+add_test(NAME gui-picker-gallery
+  COMMAND drivelink-style-gallery --picker --out ${CMAKE_CURRENT_BINARY_DIR}/gallery)
+set_tests_properties(gui-picker-gallery PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "${gui_test_env}"
+  PASS_REGULAR_EXPRESSION "picker-light\\.png [0-9]+x[0-9]+")
 add_test(NAME gui-backend COMMAND gui_backend_tests)
 set_tests_properties(gui-backend PROPERTIES TIMEOUT 300
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:60000")
@@ -137,6 +147,9 @@ set_tests_properties(gui-remote PROPERTIES TIMEOUT 240
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:90000")
 add_test(NAME gui-settings COMMAND gui_settings_tests)
 set_tests_properties(gui-settings PROPERTIES TIMEOUT 120
+  ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:60000")
+add_test(NAME gui-file-picker COMMAND gui_file_picker_tests)
+set_tests_properties(gui-file-picker PROPERTIES TIMEOUT 120
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:60000")
 add_test(NAME gui-aux-update COMMAND gui_aux_update_tests)
 set_tests_properties(gui-aux-update PROPERTIES TIMEOUT 300

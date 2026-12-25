@@ -69,7 +69,9 @@ Directory selection adds a generic mode with no production caller.
   the path, filename, inline status and actions usable while the list scrolls.
 - Browse via Places, parent/back/forward, clickable breadcrumbs and an
   editable path with a keyboard shortcut (e.g. Ctrl+L). Folder activation
-  navigates. The directory mode has an explicit Select Folder action.
+  navigates. Enter or double-click on a file row only selects it; the
+  focused Open or Save action accepts it. The directory mode has an
+  explicit Select Folder action (D-9).
   Direct input and a single file or directory dropped on the picker set
   a candidate or navigate as appropriate; they never accept automatically.
   Reject unsupported URLs, multiple drops and wrong item types clearly.

@@ -35,6 +35,8 @@ removable storage and UNC where available. Verify the window count, DISARM
 reachability, focus restoration and that a late result cannot accept a
 closed request. No `ci:full` or physical bench planned.
 
+**Plan:** [phase-fp1.md](phase-fp1.md).
+
 ## FP2 — Tune and IMU
 
 **Scope:** Migrate session open/save, both CSV command entry paths, and IMU

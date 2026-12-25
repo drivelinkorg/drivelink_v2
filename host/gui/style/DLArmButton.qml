@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 // Figma ArmButton. The status bar shows one in the centre (Arm, Arming, Ack
 // fault) and the red DISARM on the right. This control only draws the state and
 // reports the request; the shell (H2a-2) sends it, and owns the application-wide
-// Esc shortcut that always disarms.
+// Esc shortcut and its focus scope.
 //
 // Mode Arm while disabled is "Arm disabled" (lock icon); Disarm while disabled
 // is "Disarm disabled" (no link). Arming ignores clicks while ARM is in flight.
@@ -14,6 +14,7 @@ T.Button {
     enum Mode { Arm, Arming, Disarm, AckFault }
 
     property int mode: DLArmButton.Arm
+    property bool showEscapeHint: true
 
     signal armRequested()
     signal disarmRequested()
@@ -52,7 +53,7 @@ T.Button {
     // Tab reaches it; a click does not take focus, so clicking DISARM never
     // ends (and so sends) an open param edit. The shell cancels that edit.
     focusPolicy: Qt.TabFocus
-    Accessible.name: mode === DLArmButton.Disarm ? text + qsTr(" (Esc)") : text
+    Accessible.name: mode === DLArmButton.Disarm && showEscapeHint ? text + qsTr(" (Esc)") : text
 
     onClicked: {
         switch (mode) {
@@ -88,7 +89,7 @@ T.Button {
             Rectangle {
                 objectName: "escHint"
                 anchors.verticalCenter: parent.verticalCenter
-                visible: control.mode === DLArmButton.Disarm
+                visible: control.mode === DLArmButton.Disarm && control.showEscapeHint
                 implicitWidth: esc.implicitWidth + 2 * Theme.space4
                 implicitHeight: 18
                 radius: Theme.radiusSm

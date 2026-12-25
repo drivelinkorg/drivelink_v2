@@ -5516,6 +5516,15 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
+    tokens: 52
+    places:
+      - {file: host/gui/backend/file_picker.hpp, lines: [61, 66]}
+      - {file: host/gui/backend/file_picker.hpp, lines: [76, 81]}
+    keys:
+      - {key: "3ac7f6186ce8e9be", places: [0, 1]}
+    category: coincidental
+    reason: "Independent final Qt properties for displaying picker text and navigation/acceptance state."
+  - kind: renamed
     tokens: 50
     places:
       - {file: host/gui/backend/identify_view.cpp, lines: [51, 56]}
@@ -9060,8 +9069,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [622, 626]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [665, 669]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [614, 618]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [657, 661]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
