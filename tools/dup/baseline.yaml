@@ -1427,7 +1427,7 @@ groups:
     tokens: 63
     places:
       - {file: firmware/platforms/esp_idf/bus_master_idf/src/i2c.cpp, lines: [112, 121]}
-      - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [148, 156]}
+      - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [145, 153]}
     keys:
       - {key: "aea84654f7907f0c", places: [0, 1]}
     category: coincidental
@@ -1500,77 +1500,59 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [157, 166]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [159, 168]}
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp, lines: [70, 79]}
     keys:
       - {key: "a193ab2277829779", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Fields of the clock plan and of its results, one named value per line; neighbouring blocks only share the shape of a struct of integers."
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [157, 172]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [158, 173]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [159, 174]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [160, 175]}
     keys:
       - {key: "6357941f27d1650f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Fields of the clock plan and of its results, one named value per line; neighbouring blocks only share the shape of a struct of integers."
   - kind: renamed
     tokens: 84
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [158, 171]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [160, 173]}
       - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [8, 21]}
     keys:
       - {key: "5c3cf34cb1cc3581", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [348, 357]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [353, 362]}
-    keys:
-      - {key: "c4c4e55926496a1d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Fields of the clock plan and of its results, one named value per line; neighbouring blocks only share the shape of a struct of integers."
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [370, 374]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [371, 375]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [348, 352]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [349, 353]}
     keys:
       - {key: "4ea313a025c9c796", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [396, 405]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [403, 412]}
-    keys:
-      - {key: "53d431512ac0358b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per clock of the plan, each with its own source or divider and its own field (RM0468 RCC); a table would name the same fields once more."
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [425, 430]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [433, 438]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [439, 444]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [395, 400]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [403, 408]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [409, 414]}
     keys:
       - {key: "0e512dec5fb1e184", places: [0, 1]}
       - {key: "460af45bafdc2693", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per clock of the plan, each with its own source or divider and its own field (RM0468 RCC); a table would name the same fields once more."
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [435, 440]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [441, 446]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [405, 410]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [411, 416]}
     keys:
       - {key: "52f86af3f4895819", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per clock of the plan, each with its own source or divider and its own field (RM0468 RCC); a table would name the same fields once more."
   - kind: renamed
     tokens: 57
     places:
@@ -1578,8 +1560,8 @@ groups:
       - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [12, 22]}
     keys:
       - {key: "875057e98ab3baef", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of the hand-off block and offset checks that pin its layout for the loader: each line names its own field, and the layout must stay readable word by word."
   - kind: renamed
     tokens: 71
     places:
@@ -1587,8 +1569,8 @@ groups:
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp, lines: [86, 113]}
     keys:
       - {key: "9c67395fbf50c27a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of the hand-off block and offset checks that pin its layout for the loader: each line names its own field, and the layout must stay readable word by word."
   - kind: renamed
     tokens: 84
     places:
@@ -1596,8 +1578,8 @@ groups:
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp, lines: [128, 133]}
     keys:
       - {key: "d346c928e9a26197", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of the hand-off block and offset checks that pin its layout for the loader: each line names its own field, and the layout must stay readable word by word."
   - kind: renamed
     tokens: 74
     places:
@@ -1607,8 +1589,8 @@ groups:
     keys:
       - {key: "3590209fc9c899f6", places: [0, 2]}
       - {key: "c02da0ac77e57691", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of enumerators with explicit values; the LED codes, the fixture protocol and the capability types name unrelated things."
   - kind: renamed
     tokens: 72
     places:
@@ -1616,91 +1598,55 @@ groups:
       - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [117, 134]}
     keys:
       - {key: "8e9135b5825ea1c3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: firmware/platforms/stm32/boot/src/boot_policy.cpp, lines: [29, 38]}
-      - {file: firmware/platforms/stm32/boot/src/boot_policy.cpp, lines: [40, 49]}
-    keys:
-      - {key: "cc5d91ca0d65de45", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of enumerators with explicit values; the LED codes, the fixture protocol and the capability types name unrelated things."
   - kind: renamed
     tokens: 65
     places:
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [226, 234]}
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [227, 235]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [573, 581]}
+      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [59, 67]}
+      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [60, 68]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [578, 586]}
     keys:
       - {key: "a52d00098cc2b7f3", places: [0, 1]}
       - {key: "d90d4210118f933b", places: [1, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "setCrashFields() writes the crash fields into the hand-off block, readCrash() reads them back and the application copies USB statistics: field-by-field assignments of different structs, in opposite directions."
   - kind: renamed
     tokens: 86
     places:
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [226, 235]}
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [258, 267]}
+      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [59, 68]}
+      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [268, 277]}
     keys:
       - {key: "54636fc494a4a56b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [237, 246]}
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [300, 309]}
-    keys:
-      - {key: "48bc0413220c47fe", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "setCrashFields() writes the crash fields into the hand-off block, readCrash() reads them back and the application copies USB statistics: field-by-field assignments of different structs, in opposite directions."
   - kind: renamed
     tokens: 67
     places:
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [275, 283]}
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [337, 345]}
+      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [284, 292]}
+      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [323, 331]}
     keys:
       - {key: "8d3e3cd2870a6086", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [289, 297]}
-      - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [290, 298]}
-    keys:
-      - {key: "019b76aad710747d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two short hand-off functions with a validity check and a loop over their own words: readCrashElf() unpacks the crashed image's digest, readWatchdogName() a task name under other conditions."
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/platforms/stm32/boot/src/led_code.cpp, lines: [57, 68]}
-      - {file: firmware/platforms/stm32/boot/src/led_code.cpp, lines: [59, 70]}
+      - {file: firmware/platforms/stm32/boot/src/led_code.cpp, lines: [69, 80]}
+      - {file: firmware/platforms/stm32/boot/src/led_code.cpp, lines: [71, 82]}
     keys:
       - {key: "3f0b6a210a88ad2c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    places:
-      - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [97, 101]}
-      - {file: firmware/platforms/stm32/bus_master/src/spi.cpp, lines: [72, 76]}
-    keys:
-      - {key: "333b9eefcca60499", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One switch line per crash reason; the switch has no default, so the compiler reports a reason without an LED code."
   - kind: exact
     tokens: 63
     places:
-      - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [148, 155]}
+      - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [145, 152]}
       - {file: firmware/test/native/tests/fake_bus_master.cpp, lines: [175, 183]}
     keys:
       - {key: "fe94204a7cd97c99", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The STM32 I2C bus and the native tests' recording fake implement one bus_master interface (imu_i2c/D-39): the signature and the counts reset at the top are fixed by it, the transfers differ."
   - kind: renamed
     tokens: 93
     places:
@@ -1708,8 +1654,8 @@ groups:
       - {file: firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp, lines: [70, 78]}
     keys:
       - {key: "c6574ac5ebb22f2e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per reset flag of RCC_RSR and the reset reason it means, checked in priority order; each line names its own flag."
   - kind: renamed
     tokens: 57
     places:
@@ -1728,17 +1674,8 @@ groups:
       - {file: host/gui/backend/ota_model.cpp, lines: [11, 18]}
     keys:
       - {key: "e1a12241a565dbea", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/platforms/stm32/cortex_m/src/vector_jump.cpp, lines: [13, 20]}
-      - {file: firmware/targets/stm32h723/bootloader/main.cpp, lines: [214, 219]}
-    keys:
-      - {key: "a77085cc0b9922b8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One switch line per value, from different enums to different results in two programs: update status to error code on the device, job phase to dialog row in the host GUI."
   - kind: renamed
     tokens: 59
     places:
@@ -1785,23 +1722,14 @@ groups:
     category: hardware-sequence
     reason: "The same unlock, wait and program steps on each family's own flash registers (FLASH_SR/CR on the F4, SR1/CR1 on the H7), from RM0383 §3.5 and RM0468 §4; the family's device header decides which compiles (aux_controller 10a)."
   - kind: renamed
-    tokens: 58
+    tokens: 53
     places:
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [172, 176]}
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [199, 204]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [175, 179]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [202, 206]}
     keys:
-      - {key: "fa8ed5b2e60f7b4f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 96
-    places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [57, 69]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [70, 82]}
-    keys:
-      - {key: "32daebbddf2b51d5", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "603627b9e3d2db1c", places: [0, 1]}
+    category: coincidental
+    reason: "Opening checks of read() and program(): one needs a range inside the region, the other a range that is also aligned to flash words, and both already call the shared region helpers."
   - kind: renamed
     tokens: 73
     places:
@@ -1863,8 +1791,8 @@ groups:
       - {file: firmware/platforms/stm32/spi_h7/include/stm32_spi/master.hpp, lines: [1, 33]}
     keys:
       - {key: "4ab3deff0c813268", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
     tokens: 55
     places:
@@ -1872,8 +1800,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp, lines: [50, 61]}
     keys:
       - {key: "5ba122b07e59987c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
     tokens: 57
     places:
@@ -1881,8 +1809,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp, lines: [67, 76]}
     keys:
       - {key: "de91ff065f7f97a2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
     tokens: 82
     places:
@@ -1890,8 +1818,8 @@ groups:
       - {file: firmware/platforms/stm32/i2c_v2/priv_include/stm32_i2c/i2c_regs.hpp, lines: [29, 36]}
     keys:
       - {key: "91bad1edc4578ba0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Register bit constants from RM0468, one name and position per line."
   - kind: renamed
     tokens: 71
     places:
@@ -1919,100 +1847,46 @@ groups:
     keys:
       - {key: "2c7eb8dce5946c5f", places: [0, 2]}
       - {key: "8f6240500baf6c7b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
-    tokens: 199
+    tokens: 100
     places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [16, 49]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [15, 48]}
+      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [22, 32]}
+      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [21, 31]}
     keys:
-      - {key: "7f127d35cd0c24a2", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "00c660e8f4443684", places: [0, 1]}
+    category: hardware-sequence
+    reason: "Each driver maps its unit table's bus to the RCC enable and reset registers of that bus (RM0468 RCC_APBxENR/APBxRSTR): I2C uses APB1L and APB4, SPI and USART APB1L and APB2, each with its own Bus type. The enable and reset steps are shared in stm32_gpio::UnitClock."
   - kind: renamed
-    tokens: 107
+    tokens: 73
     places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [17, 39]}
-      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [25, 47]}
+      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [26, 36]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [39, 49]}
     keys:
-      - {key: "4ccdb8944cfc4553", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d33a6a603f201f5f", places: [0, 1]}
+    category: hardware-sequence
+    reason: "Each driver maps its unit table's bus to the RCC enable and reset registers of that bus (RM0468 RCC_APBxENR/APBxRSTR): I2C uses APB1L and APB4, SPI and USART APB1L and APB2, each with its own Bus type. The enable and reset steps are shared in stm32_gpio::UnitClock."
   - kind: renamed
-    tokens: 110
+    tokens: 68
     places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [19, 39]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [24, 43]}
+      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [41, 57]}
+      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [106, 122]}
     keys:
-      - {key: "ed32aa4b3c183f47", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "bf76becdc8280f63", places: [0, 1]}
+    category: coincidental
+    reason: "Each driver's public findUnit(), setClocks() and clockHz() over its own unit table and clock groups, already one line each around stm32_gpio::findUnit() (code_duplication/D-60)."
   - kind: renamed
-    tokens: 79
+    tokens: 84
     places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [39, 53]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [51, 65]}
+      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [41, 59]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [76, 96]}
+      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [30, 48]}
     keys:
-      - {key: "bb05252a0ad2ebe6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 87
-    places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [58, 77]}
-      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [128, 147]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [47, 66]}
-    keys:
-      - {key: "bb40ed72aa775e29", places: [1, 2]}
-      - {key: "f24a6237c577677d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 102
-    places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [58, 79]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [92, 115]}
-    keys:
-      - {key: "5dc0294d0291d30c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 98
-    places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [61, 79]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [50, 68]}
-    keys:
-      - {key: "af36cbae45453f54", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [94, 105]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [96, 108]}
-    keys:
-      - {key: "c08868dca595c375", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [112, 120]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [161, 169]}
-    keys:
-      - {key: "3f3bbbe7d72666e6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [134, 141]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [136, 143]}
-    keys:
-      - {key: "fdd11afd4643b903", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "3f2b0c499756c58b", places: [0, 1]}
+      - {key: "7b3b4849d6887ab2", places: [0, 2]}
+    category: coincidental
+    reason: "Each driver's public findUnit(), setClocks() and clockHz() over its own unit table and clock groups, already one line each around stm32_gpio::findUnit() (code_duplication/D-60)."
   - kind: renamed
     tokens: 87
     places:
@@ -2032,23 +1906,14 @@ groups:
     category: disproportionate-cost
     reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
-    tokens: 98
-    places:
-      - {file: firmware/platforms/stm32/module_adapters/src/pins.cpp, lines: [13, 19]}
-      - {file: firmware/platforms/stm32/module_adapters/src/pins.cpp, lines: [31, 38]}
-    keys:
-      - {key: "05637f67527cf725", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 58
     places:
       - {file: firmware/platforms/stm32/nor/include/stm32_nor/partition.hpp, lines: [11, 16]}
       - {file: firmware/platforms/stm32/nor/include/stm32_nor/partition.hpp, lines: [15, 19]}
     keys:
       - {key: "ab3e570f41eb49ea", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One-line forwarders of the partition interface to its flash device, each with its own signature."
   - kind: renamed
     tokens: 50
     places:
@@ -2056,53 +1921,26 @@ groups:
       - {file: firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp, lines: [51, 63]}
     keys:
       - {key: "fdb80bee1a1cdad5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
-    tokens: 52
+    tokens: 61
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [40, 44]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [44, 52]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [96, 101]}
+      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [49, 54]}
     keys:
-      - {key: "18cb09a32a003b47", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [115, 120]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [69, 74]}
-    keys:
-      - {key: "7b22152f7c539f0b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [120, 128]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [74, 82]}
-    keys:
-      - {key: "ba02ca37bae3a224", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 56
-    places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [140, 149]}
-      - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [94, 103]}
-    keys:
-      - {key: "376401aecd99785c", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "4a670bcbd0fabbc2", places: [0, 1]}
+    category: coincidental
+    reason: "The opening checks of two drivers' open(): already open, unit known, clock setting possible, unit free. The look-up and the claim are shared (stm32_gpio, code_duplication/D-60); the clock setting and what follows are each driver's own."
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [373, 380]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [382, 389]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [338, 345]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [347, 354]}
     keys:
       - {key: "759cfdc9f3a6a59d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: hardware-sequence
+    reason: "RX and TX stream set-up of one SPI transfer, RX first as RM0468 asks (SPI, communication using DMA). Directions, data registers and enable bits differ, and it is in startSlot(), which stays free of extra calls because it sets the interrupt-to-transfer time (code_duplication X4)."
   - kind: renamed
     tokens: 150
     places:
@@ -2110,8 +1948,8 @@ groups:
       - {file: firmware/platforms/stm32/spi_h7/src/spi_units_h72x.cpp, lines: [15, 34]}
     keys:
       - {key: "10b5598739a1d3d2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Unit table rows: base address, clock bit, interrupt and DMA link of each unit (RM0468); this is data checked against CMSIS."
   - kind: renamed
     tokens: 53
     places:
@@ -2128,8 +1966,8 @@ groups:
       - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [109, 125]}
     keys:
       - {key: "f42ff218eba8972f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads of the PWM output and the quadrature counter: different channels, state and calls on a timer."
   - kind: renamed
     tokens: 78
     places:
@@ -2155,8 +1993,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/src/usart_units_h72x.cpp, lines: [27, 31]}
     keys:
       - {key: "81102b4ab3a77b88", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 52
     places:
@@ -2164,8 +2002,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/src/usart_units_h72x.cpp, lines: [39, 47]}
     keys:
       - {key: "c8dd002edda25293", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Unit table rows: base address, clock bit, interrupt and DMA link of each unit (RM0468); this is data checked against CMSIS."
   - kind: renamed
     tokens: 51
     places:
@@ -2173,8 +2011,8 @@ groups:
       - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [7, 15]}
     keys:
       - {key: "b2a3c81ce6f1b4e5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of two result structs, the USB port's counters and the clock rates; only the shape of a struct of integers matches."
   - kind: renamed
     tokens: 65
     places:
@@ -2191,8 +2029,8 @@ groups:
       - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [447, 454]}
     keys:
       - {key: "b786a1390622a911", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One relaxed load per USB counter into the statistics it returns; each line is its own field."
   - kind: renamed
     tokens: 66
     places:
@@ -2200,8 +2038,8 @@ groups:
       - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [534, 551]}
     keys:
       - {key: "66bede343fa8e17b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "TinyUSB's callbacks have fixed names and signatures; each forwards its own event to the port that owns the controller."
   - kind: renamed
     tokens: 53
     places:
@@ -2212,42 +2050,6 @@ groups:
     category: independent-implementation
     reason: "The STM32 targets' shared CDC device descriptor and the Pico fixture's own: separate firmware with their own tinyusb configs, IDs and build; both fill tinyusb's tusb_desc_device_t the standard way"
   - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [63, 72]}
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [67, 76]}
-    keys:
-      - {key: "8fbd3b9850a2acb6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 147
-    places:
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [132, 152]}
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [167, 186]}
-    keys:
-      - {key: "53265b70b1152a4a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [144, 148]}
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [156, 160]}
-    keys:
-      - {key: "51299082ef41f5eb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    places:
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [154, 165]}
-      - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [185, 196]}
-    keys:
-      - {key: "fd22ca9ed5c92cee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 55
     places:
       - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [19, 23]}
@@ -2257,23 +2059,14 @@ groups:
     category: coincidental
     reason: "Each target's call to protocol::appDescriptorPlaceholder() with its own MCU, board, capability hash and image name: board data that changes with each board, not shared logic (X4)."
   - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [183, 194]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [599, 610]}
-    keys:
-      - {key: "2d4116c053c31a3e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [680, 688]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [684, 690]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [672, 680]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [676, 682]}
     keys:
       - {key: "faf4cd3c46d6796b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One call per driver that hands over the clocks of its own groups; the arguments are the plan's named fields."
   - kind: renamed
     tokens: 57
     places:
@@ -2281,8 +2074,8 @@ groups:
       - {file: firmware/targets/stm32h723/config/target_config.hpp, lines: [60, 69]}
     keys:
       - {key: "29b2ccf2c3133219", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Named target constants, one per line, each with its own meaning."
   - kind: renamed
     tokens: 81
     places:
@@ -2290,197 +2083,118 @@ groups:
       - {file: firmware/targets/stm32h723/src/bus_irqs.cpp, lines: [41, 49]}
     keys:
       - {key: "1ae687d96df63f13", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The interrupt vector names are fixed by the start-up file and each must be its own function; every line hands its unit number to the driver."
   - kind: renamed
-    tokens: 76
+    tokens: 90
     places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [27, 43]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [194, 210]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [47, 60]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [105, 118]}
     keys:
-      - {key: "0ca0a31b2897f59f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [30, 43]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [259, 272]}
-    keys:
-      - {key: "6aa43bd8ff897e15", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [31, 43]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [228, 240]}
-    keys:
-      - {key: "372232f3a0dd22e6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [46, 72]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [70, 96]}
-    keys:
-      - {key: "5e642a8b4a613f06", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [66, 82]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [106, 122]}
-    keys:
-      - {key: "4b4e6abd8e3efd05", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 164
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [92, 144]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [108, 160]}
-    keys:
-      - {key: "dd1bcb74f9444431", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 77
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [190, 208]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [204, 222]}
-    keys:
-      - {key: "3e507dd512fc38db", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 66
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [200, 213]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [262, 275]}
-    keys:
-      - {key: "c45074098897c8aa", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 99
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [200, 218]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [230, 248]}
-    keys:
-      - {key: "1ba05b1733d5a861", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [210, 218]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [224, 232]}
-    keys:
-      - {key: "39d2a4fe2deb1cd4", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "96b83fae0e1415a8", places: [0, 1]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
     tokens: 80
     places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [214, 229]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [276, 289]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [49, 60]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [142, 153]}
     keys:
-      - {key: "bd5b8ac5c675603e", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "9bcd34c71c8df627", places: [0, 1]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [51, 60]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [126, 135]}
+    keys:
+      - {key: "25498f7b532ac708", places: [0, 1]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: renamed
+    tokens: 81
+    places:
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [104, 117]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [112, 125]}
+    keys:
+      - {key: "e5a4234ec90b3c41", places: [0, 1]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: renamed
+    tokens: 67
+    places:
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [111, 120]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [128, 137]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [146, 155]}
+    keys:
+      - {key: "2c99140d5d587598", places: [0, 1]}
+      - {key: "dac7b14dc84425e5", places: [0, 2]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: renamed
+    tokens: 58
+    places:
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [123, 129]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [132, 138]}
+    keys:
+      - {key: "e2d43d18f84ca4fd", places: [0, 1]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: renamed
+    tokens: 85
+    places:
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [125, 136]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [135, 146]}
+    keys:
+      - {key: "acfcc2813a162829", places: [0, 1]}
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: renamed
+    tokens: 175
+    places:
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [254, 281]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [285, 311]}
+    keys:
+      - {key: "e3a39ca9f7e3c0d4", places: [0, 1]}
+    category: hardware-sequence
+    reason: "PLL1 and PLL2 are set up in the same order on their own registers through LL functions named per PLL (RM0468 RCC, PLL initialization); PLL2 runs only when the plan enables it. Passing some fifteen LL functions as arguments would be longer than the second sequence."
   - kind: renamed
     tokens: 61
     places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [225, 234]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [241, 250]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [316, 320]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [317, 321]}
     keys:
-      - {key: "3e1058d77487ef68", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "30ef82ae9e4ea681", places: [0, 1]}
+    category: coincidental
+    reason: "One comparison or copy per clock of the plan; each line names its own clock."
   - kind: renamed
-    tokens: 56
+    tokens: 52
     places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [226, 238]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [299, 306]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [330, 336]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [335, 338]}
     keys:
-      - {key: "e271aa8937e2d5b7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 99
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [226, 244]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [244, 262]}
-    keys:
-      - {key: "55cb4a47438a32da", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [234, 250]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [292, 303]}
-    keys:
-      - {key: "04aa3063c7a92965", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 167
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [390, 417]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [421, 447]}
-    keys:
-      - {key: "c7e5ef18e18f3401", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [451, 456]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [452, 457]}
-    keys:
-      - {key: "47f2674aa38261ad", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [466, 474]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [471, 477]}
-    keys:
-      - {key: "c93909c73bca9886", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1e070b93de6adf72", places: [0, 1]}
+    category: coincidental
+    reason: "One comparison or copy per clock of the plan; each line names its own clock."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [480, 485]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [481, 486]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [344, 349]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [345, 350]}
     keys:
       - {key: "8dfee89426a1b1ea", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One comparison or copy per clock of the plan; each line names its own clock."
   - kind: renamed
     tokens: 74
     places:
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [485, 491]}
-      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [486, 492]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [349, 355]}
+      - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [350, 356]}
     keys:
       - {key: "8b45240df42e9c95", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [60, 67]}
-      - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [67, 74]}
-    keys:
-      - {key: "75af94ec9dc52150", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One comparison or copy per clock of the plan; each line names its own clock."
   - kind: renamed
     tokens: 57
     places:
@@ -2969,12 +2683,12 @@ groups:
       - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [26, 36]}
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [5, 16]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [7, 18]}
-      - {file: host/gui/app/main.cpp, lines: [8, 18]}
+      - {file: host/gui/app/main.cpp, lines: [10, 20]}
       - {file: host/gui/tests/test_tune.cpp, lines: [24, 34]}
     keys:
       - {key: "2da4fe865dcd9319", places: [0, 1]}
-      - {key: "4ec4add7a89874f5", places: [0, 4]}
       - {key: "73434b2d08667a81", places: [0, 5]}
+      - {key: "9258ff40ba94bdf8", places: [0, 4]}
       - {key: "e941e10d10a07cad", places: [0, 2]}
       - {key: "fbb0f5837605b52d", places: [0, 3]}
     category: coincidental
@@ -2987,6 +2701,7 @@ groups:
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [5, 16]}
       - {file: host/cli/src/main.cpp, lines: [10, 21]}
       - {file: host/gui/app/main.cpp, lines: [6, 17]}
+      - {file: host/gui/app/main.cpp, lines: [8, 19]}
       - {file: host/gui/tests/test_backend.cpp, lines: [16, 27]}
       - {file: host/gui/tests/test_backend.cpp, lines: [18, 29]}
       - {file: host/gui/tests/test_backend.cpp, lines: [20, 31]}
@@ -3003,25 +2718,26 @@ groups:
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [38, 49]}
       - {file: host/vdev/src/main.cpp, lines: [37, 48]}
     keys:
-      - {key: "0511914fe8b86824", places: [0, 18]}
-      - {key: "05a0fb996b8a31d8", places: [0, 10]}
-      - {key: "14d9d35c5d81e3c6", places: [0, 8]}
+      - {key: "0511914fe8b86824", places: [0, 19]}
+      - {key: "05a0fb996b8a31d8", places: [0, 11]}
+      - {key: "14d9d35c5d81e3c6", places: [0, 9]}
       - {key: "1f19ac9ec1066fd5", places: [0, 2]}
-      - {key: "46c048e009afc1b5", places: [0, 11]}
-      - {key: "46ddf372a09a0c78", places: [0, 14]}
-      - {key: "4949449ec683235c", places: [0, 12]}
-      - {key: "6477c816d12d4f40", places: [0, 6]}
-      - {key: "6e69373412b2c4f1", places: [0, 9]}
-      - {key: "7a8da4199db19bc5", places: [0, 15]}
-      - {key: "92e999e2c4f34766", places: [0, 17]}
-      - {key: "aaa3eecb772f395c", places: [0, 4]}
+      - {key: "46c048e009afc1b5", places: [0, 12]}
+      - {key: "46ddf372a09a0c78", places: [0, 15]}
+      - {key: "4949449ec683235c", places: [0, 13]}
+      - {key: "5568de95dd625f14", places: [0, 5]}
+      - {key: "6477c816d12d4f40", places: [0, 7]}
+      - {key: "6e69373412b2c4f1", places: [0, 10]}
+      - {key: "7a8da4199db19bc5", places: [0, 16]}
+      - {key: "86fa6960c77d7031", places: [0, 4]}
+      - {key: "92e999e2c4f34766", places: [0, 18]}
       - {key: "af94323468bb0d7b", places: [0, 3]}
-      - {key: "baaa1a63a7f4ad3c", places: [0, 19]}
-      - {key: "d48434be5edcc976", places: [0, 13]}
-      - {key: "d7eb176172e0c50d", places: [0, 16]}
+      - {key: "baaa1a63a7f4ad3c", places: [0, 20]}
+      - {key: "d48434be5edcc976", places: [0, 14]}
+      - {key: "d7eb176172e0c50d", places: [0, 17]}
       - {key: "da99853371bc85ef", places: [0, 1]}
-      - {key: "f138f12aacb24159", places: [0, 5]}
-      - {key: "f2bc0ee9da9798e1", places: [0, 7]}
+      - {key: "f138f12aacb24159", places: [0, 6]}
+      - {key: "f2bc0ee9da9798e1", places: [0, 8]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -4829,7 +4545,7 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/gui/app/Card.qml, lines: [13, 23]}
+      - {file: host/gui/app/Card.qml, lines: [20, 30]}
       - {file: host/gui/style/DLGainControl.qml, lines: [39, 49]}
     keys:
       - {key: "bee597632074d8a7", places: [0, 1]}
@@ -4838,7 +4554,7 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/app/Card.qml, lines: [14, 26]}
+      - {file: host/gui/app/Card.qml, lines: [21, 33]}
       - {file: host/gui/app/MonitorPage.qml, lines: [46, 57]}
     keys:
       - {key: "9469b86b67f53553", places: [0, 1]}
@@ -5329,7 +5045,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [408, 413]}
+      - {file: host/gui/backend/connection_layout.cpp, lines: [410, 415]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [175, 178]}
     keys:
       - {key: "91e7422ba491d951", places: [0, 1]}
@@ -5861,7 +5577,7 @@ groups:
     tokens: 103
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1018, 1027]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1968, 1979]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1974, 1985]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -5943,7 +5659,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1673, 1685]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1726, 1737]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2107, 2117]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2113, 2123]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [948, 964]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
@@ -5968,7 +5684,7 @@ groups:
     tokens: 59
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1680, 1685]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2642, 2647]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2682, 2687]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -5977,7 +5693,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1733, 1738]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2643, 2648]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2683, 2688]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -5986,7 +5702,7 @@ groups:
     tokens: 66
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1733, 1739]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2113, 2119]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2119, 2125]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [960, 966]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -6005,8 +5721,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2076, 2080]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2084, 2087]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2082, 2086]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2090, 2093]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -6014,8 +5730,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2658, 2663]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2667, 2672]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2698, 2703]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2707, 2712]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -6136,8 +5852,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_settings.cpp, lines: [150, 154]}
-      - {file: host/gui/tests/test_settings.cpp, lines: [236, 239]}
+      - {file: host/gui/tests/test_settings.cpp, lines: [163, 167]}
+      - {file: host/gui/tests/test_settings.cpp, lines: [249, 252]}
     keys:
       - {key: "510f1512716af52d", places: [0, 1]}
     category: test-arrange
@@ -8243,14 +7959,23 @@ groups:
     category: coincidental
     reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
-    tokens: 131
+    tokens: 51
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [252, 270]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 297]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 285]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [286, 293]}
     keys:
-      - {key: "be7909843162df09", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "decodeRequest and decodeReplyIntoScratch each try the configured image, then the empty one, with their own decoder; decodeState and decodeReply each copy their scratch state out on success. Shared templates for both pairs, measured on their own, add 60 bytes of text to the ESP32-S3 main image and 64 to each S3 aux image, and none to the H723 (ESP-IDF v5.5.2, -Og, and Arm GCC 14.3.1, -Os; 2026-12-19): more flash in every S3 image to save a few short wrappers. The S3 figures predate the S3 images' move to -Os (issue 427) and were not measured again."
+      - {key: "0d40aeb7bc02310a", places: [0, 1]}
+    category: coincidental
+    reason: "Public decoders of a few lines: each names its own frame decoder and output around the shared decodeEitherImage() or decodeThenCopy(); what is left is the argument list."
+  - kind: renamed
+    tokens: 75
+    places:
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 288]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [294, 304]}
+    keys:
+      - {key: "3d15226d0e7f4ef8", places: [0, 1]}
+    category: coincidental
+    reason: "Public decoders of a few lines: each names its own frame decoder and output around the shared decodeEitherImage() or decodeThenCopy(); what is left is the argument list."
   - kind: renamed
     tokens: 58
     places:
@@ -8955,7 +8680,7 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: tools/tests/test_doctor.py, lines: [511, 521]}
+      - {file: tools/tests/test_doctor.py, lines: [523, 533]}
       - {file: tools/tests/validate_tests/test_slots.py, lines: [32, 42]}
     keys:
       - {key: "1be01bd317b26852", places: [0, 1]}
@@ -8964,8 +8689,8 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/test_package_linux.py, lines: [218, 222]}
-      - {file: tools/tests/test_package_linux.py, lines: [236, 240]}
+      - {file: tools/tests/test_package_linux.py, lines: [227, 231]}
+      - {file: tools/tests/test_package_linux.py, lines: [245, 249]}
     keys:
       - {key: "f624cc9a7f955166", places: [0, 1]}
     category: existing
@@ -9042,7 +8767,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [254, 263]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [256, 265]}
       - {file: tools/validation/checks.py, lines: [40, 50]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
@@ -9051,8 +8776,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [608, 612]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [651, 655]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [610, 614]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [653, 657]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
