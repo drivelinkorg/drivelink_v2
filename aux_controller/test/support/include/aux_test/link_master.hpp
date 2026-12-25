@@ -160,6 +160,16 @@ struct LinkMaster {
         return body;
     }
 
+    /// The same, decoded.
+    template <class T>
+    T takeMessage(uint8_t id, bool (*decode)(const uint8_t *, size_t, T &))
+    {
+        const std::vector<uint8_t> body = takeMessage(id);
+        T out;
+        REQUIRE(decode(body.data(), body.size(), out));
+        return out;
+    }
+
     /// `ticks` transfers with a mailbox exchange only where the endpoint still
     /// has something to send, such as the last acknowledgement.
     void flushMailbox(int ticks, const link::CyclicCommand &base = {})

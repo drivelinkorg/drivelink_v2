@@ -245,17 +245,10 @@ TEST_CASE("A monitor stop racing the ARM release is not undone by it") {
 }
 
 TEST_CASE("Concurrent monitor stops and loop ticks leave no effort after the stop") {
-    Hw f; auto &o = outputs[0]; auto &a = f.actuator();
+    Hw f; auto &o = outputs[0];
     f.arm();
-    std::atomic<bool> go{false};
-    std::thread monitor([&] {
-        while (!go.load()) {}
-        core_os::RealtimeScope rt(true);
-        for (int i = 0; i < 2000; ++i) { a.emergencyStop(); }
-    });
-    go = true;
-    for (int i = 0; i < 2000; ++i) { REQUIRE(f.send(.3F)); f.tick(); }
-    monitor.join();
+    // REQUIRE would leave the monitor thread joinable.
+    module_test::whileMonitorStops(f.actuator(), [&] { CHECK(f.send(.3F)); f.tick(); });
     REQUIRE(f.send(.3F)); f.tick();
     CHECK(o.forced); CHECK(o.duty == 0); CHECK(o.effective() == 0);
 }
@@ -263,15 +256,19 @@ TEST_CASE("Concurrent monitor stops and loop ticks leave no effort after the sto
 TEST_CASE("Driver errors raise a latched disarming DriverFault and force the output") {
     Hw f; auto &o = outputs[0];
     f.arm(); REQUIRE(f.send(.3F)); f.tick();
+    // The fault has cleared: ACK_FAULT and a new ARM drive the output again.
+    const auto checkRecovers = [&] {
+        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        REQUIRE(f.c.acknowledgeFault().ok());
+        f.arm(); REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == doctest::Approx(.3F));
+    };
     SUBCASE("a failed write") {
         o.fail_write = true; REQUIRE(f.send(.3F)); f.tick();
         CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault)); CHECK(o.forced);
         CHECK(f.c.armStatus() == core::ArmStatus::Fault);
         CHECK(f.c.acknowledgeFault().detail == core::Detail::FaultActive);
         o.fail_write = false; f.tick();
-        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
-        REQUIRE(f.c.acknowledgeFault().ok());
-        f.arm(); REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == doctest::Approx(.3F));
+        checkRecovers();
     }
     SUBCASE("a failed release on ARM keeps the output forced") {
         f.c.disarm(); f.tick();
@@ -294,9 +291,7 @@ TEST_CASE("Driver errors raise a latched disarming DriverFault and force the out
         CHECK(f.c.armStatus() == core::ArmStatus::Fault);
         f.tick(); // the disarm transition forces again, successfully
         f.tick();
-        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
-        REQUIRE(f.c.acknowledgeFault().ok());
-        f.arm(); REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == doctest::Approx(.3F));
+        checkRecovers();
     }
     SUBCASE("a failed monitor force stays active until a force succeeds") {
         o.fail_force = true;
@@ -459,13 +454,34 @@ TEST_CASE("Quadrature feedback scales, inverts across the int32 range and keeps 
     f.c.disarm(); f.c.loop(0).runTick(1); CHECK(f.count() == -INT32_MAX);
 }
 
+/// A counter whose samples carry their own times, read by the feedback alone.
+struct Measured : Hw {
+    Measured()
+        : Hw(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
+                     .measured_counter = true})
+    {
+    }
+    /// The counter read `count` at `time_us`; one tick of the loop takes it.
+    void sample(int64_t time_us, int32_t count)
+    {
+        counters[0].time_us = time_us; counters[0].count = count; c.loop(0).runTick(1);
+    }
+    static float rate(float counts, float seconds) { return counts / 1440.F * kTwoPi / seconds; }
+    /// Two samples 2 ms and 144 counts apart; returns the velocity they give.
+    float prime()
+    {
+        sample(1000, 0);
+        sample(3000, 144);
+        return rate(144, .002F);
+    }
+};
+
 TEST_CASE("A counter with measured timing: dt between its samples, stale samples skipped") {
-    Hw f(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
-                 .measured_counter = true});
+    Measured f;
     REQUIRE(counters[0].measured);
-    counters[0].time_us = 1000; counters[0].count = 0; f.c.loop(0).runTick(1); // primes
+    f.sample(1000, 0); // primes
     CHECK(f.get(kQuad, quad::kVelocity) == 0);
-    counters[0].time_us = 3000; counters[0].count = 144; f.c.loop(0).runTick(1);
+    f.sample(3000, 144);
     const float v = .1F * kTwoPi / .002F; // 0.1 rev in 2 ms, not in the 1 ms tick
     CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // No new sample: the count and the estimate stay, whatever the count reads.
@@ -473,54 +489,46 @@ TEST_CASE("A counter with measured timing: dt between its samples, stale samples
     CHECK(f.count() == 144); CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(.1F * kTwoPi));
     // The next fresh sample spans the gap: its own times, not the ticks'.
-    counters[0].stale = false; counters[0].time_us = 7000; counters[0].count = 288; f.c.loop(0).runTick(1);
+    counters[0].stale = false; f.sample(7000, 288);
     CHECK(f.count() == 288);
     CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(.1F * kTwoPi / .004F));
 }
 
 TEST_CASE("A measured sample not after the previous one becomes the new base, keeping the velocity") {
-    Hw f(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
-                 .measured_counter = true});
-    const auto rate = [](float counts, float seconds) { return counts / 1440.F * kTwoPi / seconds; };
-    counters[0].time_us = 1000; counters[0].count = 0; f.c.loop(0).runTick(1); // primes
-    counters[0].time_us = 3000; counters[0].count = 144; f.c.loop(0).runTick(1);
-    const float v = rate(144, .002F);
+    Measured f;
+    const float v = f.prime();
     REQUIRE(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // Backwards (a reset or reordered time base): the count and position
     // follow, the velocity stays.
-    counters[0].time_us = 2000; counters[0].count = 200; f.c.loop(0).runTick(1);
+    f.sample(2000, 200);
     CHECK(f.count() == 200);
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(200.F / 1440.F * kTwoPi));
     CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // The next interval is measured from that sample, time and count alike:
     // 100 counts in 2 ms, not 156 counts (from 144) in 1 ms (from 3000).
-    counters[0].time_us = 4000; counters[0].count = 300; f.c.loop(0).runTick(1);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(100, .002F)));
+    f.sample(4000, 300);
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(100, .002F)));
     // The same time again: a new base as well.
     counters[0].count = 350; f.c.loop(0).runTick(1);
     CHECK(f.count() == 350);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(100, .002F)));
-    counters[0].time_us = 5000; counters[0].count = 400; f.c.loop(0).runTick(1);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(50, .001F)));
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(100, .002F)));
+    f.sample(5000, 400);
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(50, .001F)));
 }
 
 TEST_CASE("A restarted counter's sample re-primes the estimator: the new base, velocity 0") {
-    Hw f(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
-                 .measured_counter = true});
-    const auto rate = [](float counts, float seconds) { return counts / 1440.F * kTwoPi / seconds; };
-    counters[0].time_us = 1000; counters[0].count = 0; f.c.loop(0).runTick(1); // primes
-    counters[0].time_us = 3000; counters[0].count = 144; f.c.loop(0).runTick(1);
-    const float v = rate(144, .002F);
+    Measured f;
+    const float v = f.prime();
     REQUIRE(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // An aux reset 50 ms later: the backend continues the count; the logic
     // must not read 6 counts over 50 ms as a speed, nor keep the old one.
-    counters[0].restart = true; counters[0].time_us = 53000; counters[0].count = 150; f.c.loop(0).runTick(1);
+    counters[0].restart = true; f.sample(53000, 150);
     CHECK(f.count() == 150);
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(150.F / 1440.F * kTwoPi));
     CHECK(f.get(kQuad, quad::kVelocity) == 0.F);
     // The next interval starts at the restart sample.
-    counters[0].time_us = 55000; counters[0].count = 222; f.c.loop(0).runTick(1);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(72, .002F)));
+    f.sample(55000, 222);
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(72, .002F)));
 }
 
 TEST_CASE("The logic polls each backend once per tick, before its write or read") {
@@ -548,7 +556,7 @@ TEST_CASE("A counter with nominal timing: a stale tick keeps the measurement and
     CHECK(f.count() == 144); CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     counters[0].stale = false; counters[0].count = 288; f.c.loop(0).runTick(1);
     CHECK(f.count() == 288);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(144, .003F))); // 1 ms + 2 ms skipped
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(144, .003F))); // 1 ms + 2 ms skipped
 }
 
 TEST_CASE("A second instantiation of the shared logic uses its own backend factory and diag codes") {

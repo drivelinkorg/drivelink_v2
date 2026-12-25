@@ -81,6 +81,12 @@ struct ServoOptions {
 
 /// One loop + one actuator.servo_pwm instance (instance 0), with a command
 /// group targeting position_sp.
+/// disarm_mode hold_park, parking at `position`.
+ServoOptions holdPark(float position)
+{
+    return {.extra = {{srv::kDisarmMode, 1}, {srv::kParkPosition, defs::f32Bits(position)}}};
+}
+
 struct ServoFixture : module_test::CoreRig {
     std::array<const core::ModuleType *, 1> types{&mod_servo::kServoPwmType};
     int64_t next_cmd_us = 0;
@@ -415,12 +421,7 @@ TEST_CASE("Servo calibration math: linear mapping, 14-bit ticks, invert, soft li
 
 TEST_CASE("Servo ConfigInvalid interlock blocks ARM, forces low even in hold_park, and clears when fixed")
 {
-    ServoFixture f(ServoOptions{
-        .extra = {
-            {srv::kDisarmMode, 1}, // hold_park
-            {srv::kParkPosition, defs::f32Bits(0.25F)},
-        },
-    });
+    ServoFixture f(holdPark(0.25F));
     auto &ch = channels[0];
     REQUIRE_FALSE(safetyActive(codes::kConfigInvalid));
     CHECK(f.getBool(srv::kOutputActive));
@@ -878,12 +879,7 @@ TEST_CASE("Servo concurrency and DriverFault: mid-write emergencyStop race, stre
 
     SUBCASE("mid-write emergencyStop race in hold_park: monitor park wins over stale active write")
     {
-        ServoFixture f(ServoOptions{
-            .extra = {
-                {srv::kDisarmMode, 1},
-                {srv::kParkPosition, defs::f32Bits(0.0F)},
-            },
-        });
+        ServoFixture f(holdPark(0.0F));
         auto &ch = channels[0];
         const uint32_t park_ticks = ch.effectiveTicks();
         REQUIRE(park_ticks == 1229U);
@@ -906,23 +902,12 @@ TEST_CASE("Servo concurrency and DriverFault: mid-write emergencyStop race, stre
     {
         ServoFixture f;
         auto &ch = channels[0];
-        auto &s = f.servo();
         f.arm();
-
-        std::atomic<bool> go{false};
-        std::thread monitor([&] {
-            while (!go.load()) {}
-            core_os::RealtimeScope rt(true);
-            for (int i = 0; i < 2000; ++i) {
-                s.emergencyStop();
-            }
-        });
-        go.store(true);
-        for (int i = 0; i < 2000; ++i) {
-            REQUIRE(f.send(0.7F));
+        // REQUIRE would leave the monitor thread joinable.
+        module_test::whileMonitorStops(f.servo(), [&] {
+            CHECK(f.send(0.7F));
             f.tick();
-        }
-        monitor.join();
+        });
 
         REQUIRE(f.send(0.7F));
         f.tick();
@@ -933,12 +918,7 @@ TEST_CASE("Servo concurrency and DriverFault: mid-write emergencyStop race, stre
 
     SUBCASE("DriverFault forces low even in hold_park, latches Fault, and recovers cleanly")
     {
-        ServoFixture f(ServoOptions{
-            .extra = {
-                {srv::kDisarmMode, 1},
-                {srv::kParkPosition, defs::f32Bits(0.0F)},
-            },
-        });
+        ServoFixture f(holdPark(0.0F));
         auto &ch = channels[0];
         f.arm();
         REQUIRE(f.send(0.5F));
@@ -972,12 +952,7 @@ TEST_CASE("Servo concurrency and DriverFault: mid-write emergencyStop race, stre
 
     SUBCASE("failed emergencyStop in hold_park falls back to stop() and raises DriverFault")
     {
-        ServoFixture f(ServoOptions{
-            .extra = {
-                {srv::kDisarmMode, 1},
-                {srv::kParkPosition, defs::f32Bits(0.0F)},
-            },
-        });
+        ServoFixture f(holdPark(0.0F));
         auto &ch = channels[0];
         f.arm();
         REQUIRE(f.send(0.5F));
@@ -1039,12 +1014,7 @@ TEST_CASE("Servo fallback: the park pulse while hold_park holds, 0 otherwise, pa
 
     SUBCASE("hold_park: park, trim, an invalid config, a fault and a disarm_mode change")
     {
-        ServoFixture f(ServoOptions{
-            .extra = {
-                {srv::kDisarmMode, 1},
-                {srv::kParkPosition, defs::f32Bits(0.25F)},
-            },
-        });
+        ServoFixture f(holdPark(0.25F));
         auto &ch = channels[0];
         const uint32_t park = ch.duty_ticks.load(); // disarmed in hold_park: the park pulse
         REQUIRE(park > 0U);
@@ -1100,12 +1070,7 @@ TEST_CASE("Servo fallback: the park pulse while hold_park holds, 0 otherwise, pa
 
     SUBCASE("a fault the monitor raises: the monitor never calls setFallback; the fault holds the fallback at 0 until a park write succeeds")
     {
-        ServoFixture f(ServoOptions{
-            .extra = {
-                {srv::kDisarmMode, 1},
-                {srv::kParkPosition, defs::f32Bits(0.25F)},
-            },
-        });
+        ServoFixture f(holdPark(0.25F));
         auto &ch = channels[0];
         const uint32_t park = ch.fallback_ticks.load();
         REQUIRE(park > 0U);

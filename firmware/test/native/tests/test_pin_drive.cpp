@@ -105,24 +105,14 @@ struct Rig {
         fake_bus_master::spi = {};
         fake_bus_master::spi.actual_hz = actual_hz;
         fake_bus_master::i2c = {};
-        std::vector<core::persist::StoredInstance> layout(entries.size() + 2U);
-        for (uint8_t i = 0; i < 2U; ++i) {
-            layout[i].type_id = defs::kLoopTypeId;
-            layout[i].instance = i;
-            layout[i].loop = core::kNoLoop;
-            std::snprintf(layout[i].label, sizeof(layout[i].label), "loop%u", static_cast<unsigned>(i));
-            layout[i].pairs = {{defs::loop::kRateHz, 100}, {defs::loop::kRealtime, i == 0U ? 1U : 0U}};
-        }
+        std::vector<core::persist::StoredInstance> layout{module_test::storedLoop(100, true),
+                                                          module_test::storedLoop(100, false, 1)};
         for (size_t i = 0; i < entries.size(); ++i) {
-            auto &item = layout[i + 2U];
-            item.type_id = entries[i].type;
-            item.loop = entries[i].loop;
-            std::snprintf(item.label, sizeof(item.label), "m%u", static_cast<unsigned>(i));
-            item.pairs = entries[i].pairs;
+            layout.push_back({entries[i].type, 0, entries[i].loop, "m", entries[i].pairs});
+            layout.back().label[1] = static_cast<char>('0' + i);
         }
         REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
-        REQUIRE(c.init(types).ok());
-        REQUIRE(c.boot(core::prepareBoot(store, board)).ok());
+        module_test::boot(c, store, types, board);
     }
 
     static core::CoreConfig configFor(const hw::Board &board)
@@ -138,23 +128,13 @@ struct Rig {
 
     core::Status set(uint8_t type, uint16_t id, uint32_t bits)
     {
-        const core::SetEntry entry{{type, 0, id}, bits};
-        uint32_t applied = 0;
-        core::PendingSet pending;
-        const core::Status st = c.params().stage({&entry, 1}, {&applied, 1}, pending);
-        if (!st.ok() || !pending.active()) {
-            return st;
-        }
-        pending.loop->runTick(1);
-        return c.params().complete(pending, 0);
+        return module_test::setNow(c, {{{type, 0, id}, bits}});
     }
 
     /// A setting or signal as the module holds it.
     uint32_t get(uint8_t type, uint16_t id) const
     {
-        const auto &record = *c.findRecord(type, 0);
-        const size_t i = record.itemIndex(id);
-        return core::loadValue(record.desc->items[i].type, record.bindings[i].ptr);
+        return module_test::item(c, type, id).bits;
     }
 
     ~Rig() { fake_pin_drive::reset(); }
@@ -244,12 +224,9 @@ TEST_CASE("Pin drive: a saved level the pin lacks fails the instance at boot, an
     Rig rig(gap.board, {motor(4, 6, {{pwm::kDirPinDrive, kVeryHigh}})});
     CHECK(rig.state(pwm::kTypeId) == core::InstanceState::Invalid);
     CHECK(rig.c.layoutInvalid());
-    const auto reports = core_os::native::recordedReports();
-    const auto it = std::ranges::find_if(reports, [](const auto &r) {
-        return r.code.source == codes::core::kLayoutInvalid.source && r.code.code == codes::core::kLayoutInvalid.code;
-    });
-    REQUIRE(it != reports.end());
-    CHECK(it->arg1 == static_cast<uint32_t>(Detail::DriveUnavailable));
+    const auto invalid = module_test::reports(codes::core::kLayoutInvalid);
+    REQUIRE(!invalid.empty());
+    CHECK(invalid[0].arg1 == static_cast<uint32_t>(Detail::DriveUnavailable));
     CHECK(fake_pin_drive::sets == 0);
 
     CHECK(rig.set(pwm::kTypeId, pwm::kDirPinDrive, kMedium).detail == Detail::DriveUnavailable);

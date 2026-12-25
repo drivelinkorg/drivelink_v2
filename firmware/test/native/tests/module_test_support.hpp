@@ -6,8 +6,10 @@
 // Test-only code: it allocates freely, and never inside a tick.
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include "core/core.hpp"
@@ -16,6 +18,7 @@
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
+#include "core_os/realtime.hpp"
 #include "doctest.h"
 #include "drivelink/hwcaps/registry.hpp"
 #include "drivelink/protocol/core_codec.hpp"
@@ -58,10 +61,11 @@ inline core::persist::StoredInstance storedLoop(uint32_t rate_hz, bool realtime,
 }
 
 /// init() with `types`, then boot() on what `store` holds.
-inline void boot(core::Core &c, core_os::KvStore &store, std::span<const core::ModuleType *const> types)
+inline void boot(core::Core &c, core_os::KvStore &store, std::span<const core::ModuleType *const> types,
+                 const drivelink::hwcaps::Board &board = drivelink::hwcaps::kBoardEsp32s3Devkit)
 {
     REQUIRE(c.init(types).ok());
-    REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    REQUIRE(c.boot(core::prepareBoot(store, board)).ok());
 }
 
 /// Save `layout` as the store's first generation, then boot `c` on it.
@@ -136,6 +140,20 @@ core::Status setParam(core::Core &c, const core::Ref &param, uint32_t bits, Tick
     return c.params().complete(pending, 0);
 }
 
+/// Set params without threads: staged, one tick of their loop, then completed.
+/// Offline and pending params need no tick.
+inline core::Status setNow(core::Core &c, const std::vector<core::SetEntry> &entries)
+{
+    std::vector<uint32_t> applied(entries.size());
+    core::PendingSet pending;
+    const core::Status st = c.params().stage(entries, applied, pending);
+    if (!st.ok() || !pending.active()) {
+        return st;
+    }
+    pending.loop->runTick(1);
+    return c.params().complete(pending, 0);
+}
+
 /// Every report of `code` since the last reset.
 inline std::vector<core_os::native::RecordedReport> reports(const defs::diag::Code &code)
 {
@@ -146,6 +164,26 @@ inline std::vector<core_os::native::RecordedReport> reports(const defs::diag::Co
         }
     }
     return out;
+}
+
+/// Runs `loop` 2000 times while another thread, the monitor's stand-in, calls
+/// `module`'s emergencyStop() 2000 times. Both are done on return.
+template <class Loop>
+void whileMonitorStops(core::Instance &module, Loop loop)
+{
+    std::atomic<bool> go{false};
+    std::thread monitor([&] {
+        while (!go.load()) {}
+        core_os::RealtimeScope rt(true);
+        for (int i = 0; i < 2000; ++i) {
+            module.emergencyStop();
+        }
+    });
+    go.store(true);
+    for (int i = 0; i < 2000; ++i) {
+        loop();
+    }
+    monitor.join();
 }
 
 /// A manually scheduled core on its own store. A fixture derives from it,

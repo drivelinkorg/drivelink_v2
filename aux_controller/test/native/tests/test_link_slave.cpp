@@ -407,9 +407,7 @@ TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS
     m.flushMailbox(4, run_cmd);
     REQUIRE(m.mailbox.send(link::msg::kCountersRequest, nullptr, 0));
     REQUIRE(m.awaitMessage(run_cmd));
-    const std::vector<uint8_t> counters = m.takeMessage(link::msg::kCountersResponse);
-    link::Counters wire_c;
-    REQUIRE(link::decodeCounters(counters.data(), counters.size(), wire_c));
+    const link::Counters wire_c = m.takeMessage(link::msg::kCountersResponse, link::decodeCounters);
     CHECK(wire_c.cyclic_good > 0);
     CHECK(wire_c.cyclic_epoch_mismatches == 1);
     CHECK(wire_c.mailbox_good > 0);

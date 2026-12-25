@@ -22,18 +22,7 @@ namespace {
 
 namespace codes = drivelink::protocol::defs::diag::codes;
 
-/// A live param write without threads: stage, one tick of the loop, complete.
-core::Status setNow(core::Core &c, std::vector<core::SetEntry> entries)
-{
-    std::vector<uint32_t> applied(entries.size());
-    core::PendingSet p;
-    const core::Status st = c.params().stage(entries, applied, p);
-    if (!st.ok() || !p.active()) {
-        return st;
-    }
-    p.loop->runTick(1);
-    return c.params().complete(p, 0);
-}
+using module_test::setNow;
 
 /// The running device on `store`, with an unsaved gain.
 struct Edited {

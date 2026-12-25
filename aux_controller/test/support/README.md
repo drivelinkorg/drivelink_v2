@@ -9,6 +9,7 @@ embedded-only: no heap allocation or fault-injection harnesses there.
 | [`fake_bus.hpp`](include/aux_test/fake_bus.hpp) | `FakeBus`: an SPI and an I2C bus with a simulated `TimeUs` clock and one-shot or persistent fault injection |
 | [`fake_hal.hpp`](include/aux_test/fake_hal.hpp) | `FakeHal`: `Hal` fake that logs every channel open/write/close and driver-enable call in order, injects open failures, holds simulated encoder counts and strap levels, and keeps each pin's drive level (`drives`) |
 | [`fake_seams.hpp`](include/aux_test/fake_seams.hpp) | `FakeSeams` and `FakeBoardIo` (library `drivelink_aux_seam_fakes`, which defines the seams' free functions): fake `mod_motor::hw` and `mod_servo::hw` backends and a fake `BoardIo` for the runtime's `SeamHal`. They log every open, write, force, destruction and pin release in one order, with injected open, write and read errors and a settable servo resolution |
+| [`link_master.hpp`](include/aux_test/link_master.hpp) | `LinkMaster`: the master end of the aux link for tests (HELLO, CONFIGURE, START, sequence numbers and mailbox transfers). A test derives from it and implements `run()`, which delivers one command to its slave or bus |
 | [`test_boards.hpp`](include/aux_test/test_boards.hpp) | `stmBoard()` (fixed-timer SPI board) and `espBoard()` (pooled I2C board with two address straps), plus channel-record helpers |
 
 `FakeBus` models:

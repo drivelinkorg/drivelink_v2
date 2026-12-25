@@ -135,6 +135,18 @@ struct Fresh {
     }
 };
 
+/// SPI2 at 10 MHz with slot 0 on kCs0 (mode 0) and slot 1 on kCs1.
+struct TwoSlots {
+    Fresh fresh;
+    Master spi;
+    explicit TwoSlots(uint8_t mode1 = 0)
+    {
+        REQUIRE(spi.open(2, 10'000'000) == kOk);
+        REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
+        REQUIRE(spi.addSlot(1, kCs1, mode1, buf(128), buf(192), 64) == kOk);
+    }
+};
+
 } // namespace
 
 // -- the register and platform model ----------------------------------------
@@ -366,11 +378,8 @@ TEST_CASE("stm32 spi: one transfer: the DMA setup, the chip-select order and the
 
 TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT interrupt")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 3, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus(3);
+    Master &spi = bus.spi;
     std::memset(spi.txBuffer(0), 0xA0, 8);
     std::memset(spi.txBuffer(1), 0xB0, 16);
     events.clear();
@@ -411,11 +420,8 @@ TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT in
 
 TEST_CASE("stm32 spi: one transfer runs at its own slower clock, the next at the unit's")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus;
+    Master &spi = bus.spi;
     const auto mbr = [] { return (spis[1].CFG1 >> kCfg1MbrPos) & 7U; };
     int32_t error = -1;
     CHECK_FALSE(spi.queue(0, 4, error, 200'000)); // below /256
@@ -468,11 +474,8 @@ TEST_CASE("stm32 spi: a busy slot is refused without an error, a bad length with
 
 TEST_CASE("stm32 spi: close while a transfer is pending")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus;
+    Master &spi = bus.spi;
     const auto cs_mode = [](uint8_t pin) {
         return (spi_shim::gpio[pin >> 4U].MODER >> (2U * (pin & 15U))) & 3U;
     };
@@ -506,11 +509,8 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
 
 TEST_CASE("stm32 spi: a DMA transfer error fails the slot and the queue goes on")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus;
+    Master &spi = bus.spi;
     int32_t error = -1;
     REQUIRE(spi.queue(0, 8, error));
     REQUIRE(spi.queue(1, 8, error));
