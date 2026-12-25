@@ -1051,7 +1051,12 @@ void LocalConnection::finishClose(bool lost) {
         m_snapshot.reset();m_instances.reset({});m_loops.reset({});m_faults.reset({});
         m_edits.clear();m_selected.clear();m_auxSelected.clear();rebuildLayout(true);
     }
-    if(c && m_reconnecting) {
+    if(c && m_reconnecting && !m_agent && !m_mismatch.isEmpty()) {
+        // The device came back with another core version: no retry can help,
+        // and the Connect page shows both versions.
+        m_reconnecting=false;clearRebootExpectation();m_linkExpectation.reset();
+        otaInterrupted(tr("The device came back with another core protocol version."));
+    } else if(c && m_reconnecting) {
         // A reconnect attempt after a requested reboot failed: retry within
         // the window. Only the link is reopened; REBOOT is never repeated.
         const int window=m_linkExpectation?(m_linkWaitOverrideMs>0?m_linkWaitOverrideMs:m_linkWaitMs):m_reconnectWindowMs;

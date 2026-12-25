@@ -99,8 +99,8 @@ DeviceSnapshot sample() {
 struct OldDevice {
     QTcpServer server;
     std::vector<QTcpSocket *> sockets;
-    OldDevice() {
-        server.listen(QHostAddress::LocalHost);
+    explicit OldDevice(quint16 port=0) {
+        server.listen(QHostAddress::LocalHost,port);
         QObject::connect(&server,&QTcpServer::newConnection,&server,[this] {
             auto *socket=server.nextPendingConnection();sockets.push_back(socket);
             auto buffer=std::make_shared<QByteArray>();
@@ -112,9 +112,9 @@ struct OldDevice {
                     const uint8_t type=uint8_t((*buffer)[3]);const auto payload=buffer->mid(7,n);buffer->remove(0,7+n+2);
                     if((type!=0x01 && type!=0x23) || payload.size()<3) {continue;}
                     const bool core=type==0x01;
-                    Bytes reply{uint8_t(core?protocol::core_wire::kVersion-1:2),uint8_t(payload[1]),uint8_t(payload[2])};
-                    if(core) {reply.push_back(uint8_t(payload[3]));reply.push_back(0);reply.push_back(0);}
-                    else {reply.push_back(0);}
+                    // A core that reads another version can't echo the ID, family or op.
+                    const Bytes reply=core?Bytes{uint8_t(protocol::core_wire::kVersion-1),0,0xFF,0xFF,1,1}
+                                          :Bytes{2,uint8_t(payload[1]),uint8_t(payload[2]),0};
                     Bytes frame(protocol::frameSize(reply.size()));
                     protocol::encodeFrame(frame.data(),frame.size(),uint8_t(type|0x40),reply.data(),reply.size());
                     socket->write(reinterpret_cast<const char *>(frame.data()),qint64(frame.size()));
@@ -1127,6 +1127,20 @@ private slots:
         QCOMPARE(c.mismatch()["device"].toInt(),int(protocol::core_wire::kVersion)-1);
         QCOMPARE(c.mismatch()["host"].toInt(),int(protocol::core_wire::kVersion));
         QVERIFY(!c.linked());QVERIFY(c.recentDevices().isEmpty());
+    }
+    // A device that comes back from a reboot with another core version: the
+    // reconnect ends at the first refusal, not with its window.
+    void rebootIntoOtherVersion() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
+        c.setReconnectWindow(60000);
+        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready();}));
+        c.reboot();QVERIFY(waitFor([&]{return c.reconnecting();},5000));
+        fixture.process.kill();fixture.process.waitForFinished(5000);
+        OldDevice device(quint16(fixture.endpoint.section(':',-1).toUInt()));QVERIFY(device.server.isListening());
+        QVERIFY(waitFor([&]{return !c.reconnecting() && !c.mismatch().isEmpty();},30000));
+        QCOMPARE(c.mismatch()["device"].toInt(),int(protocol::core_wire::kVersion)-1);
+        QVERIFY(!c.linkLost());QVERIFY(!c.linked());QVERIFY(!c.loading());
+        QVERIFY(c.actionBlocked()["reboot"].toString()!="The device is rebooting");
     }
     void deviceActionsAndRebootNotice() {
         Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));

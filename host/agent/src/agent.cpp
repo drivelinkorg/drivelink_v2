@@ -283,8 +283,9 @@ struct Device
 namespace
 {
 // A request that failed before it could reach the device (queue full, IDs
-// exhausted, link already gone) is answered Busy; a timeout stays unanswered.
-bool localFailure(const Error &e) { return !e.outcome_unknown && e.kind != ErrorKind::Timeout; }
+// exhausted, link already gone) is answered Busy; a timeout stays unanswered,
+// and so does a refusal of a device that now runs another core version.
+bool localFailure(const Error &e) { return !e.outcome_unknown && !e.peer_version && e.kind != ErrorKind::Timeout; }
 } // namespace
 
 // ---------------------------------------------------------------- Connection ----
@@ -971,7 +972,13 @@ void Device::refreshIdentity(bool after_boot)
             return info;
         },
             [this, link_id = link](std::expected<DeviceInfo, Error> info) {
-                if (link != link_id || !online || !info) { return; }
+                if (link != link_id || !online) { return; }
+                if (!info)
+                {
+                    // It booted into another core version on a link that stayed open.
+                    if (info.error().peer_version) { offline(info.error().what()); }
+                    return;
+                }
                 device_id = info->device_id;
                 name = info->name;
             });

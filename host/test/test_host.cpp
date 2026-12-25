@@ -263,6 +263,29 @@ TEST_CASE("an incompatible peer reports its wire version, and its refusal of a m
         }
     }
 }
+TEST_CASE("one refusal of another core version fails every request that was sent") {
+    FakeDevice device([](Socket &socket) {
+        answer(socket,readFrame(socket)); // the refusal's ID 0 is no pending request's
+        readFrame(socket);readFrame(socket);
+        sendFrame(socket,0x41,{uint8_t(protocol::core_wire::kVersion-1),0,0xFF,0xFF,1,1});
+        std::array<uint8_t,1> byte{};asio::error_code error;
+        socket.read_some(asio::buffer(byte),error); // until the session closes
+    });
+    SessionOptions options=testOptions();options.read_retries=0;
+    Session session(device.endpoint(),options);
+    session.request(1,1);
+    std::promise<std::expected<Reply,Error>> read,mutation;
+    session.asyncRequest(1,1,{},[&](auto result) {read.set_value(std::move(result));});
+    session.asyncRequest(1,5,{},[&](auto result) {mutation.set_value(std::move(result));});
+    const auto refused_read=read.get_future().get(),refused_mutation=mutation.get_future().get();
+    for(const auto *result:{&refused_read,&refused_mutation}) {
+        REQUIRE_FALSE(result->has_value());
+        CHECK(result->error().kind==ErrorKind::Protocol);
+        CHECK(result->error().peer_version==protocol::core_wire::kVersion-1);
+    }
+    // Which one the device refused is not known: the write stays uncertain.
+    CHECK_FALSE(refused_read.error().outcome_unknown);CHECK(refused_mutation.error().outcome_unknown);
+}
 TEST_CASE("submitted mutation failures report uncertainty while reads and preflight do not") {
     struct Request { uint8_t family,op;bool mutation; };
     for(const auto request:{Request{1,1,false},Request{1,5,true},Request{7,3,false}}) {

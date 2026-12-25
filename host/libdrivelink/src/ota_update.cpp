@@ -153,6 +153,13 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &opti
             if (const auto problem=otaBootProblem(result.verdict);!problem.empty()) { throw Error(ErrorKind::Protocol,problem); }
             return {result.status,true,result.confirmed,false,image_warning};
         } catch (const Error &e) {
+            if (e.peer_version) {
+                // Only the new image can have another version than before.
+                Error unconfirmed=e;
+                unconfirmed.setMessage(std::string(e.what())+"; the new image runs unconfirmed and a reset rolls it back; "
+                                       "to keep it, run ota-confirm from a CLI of its version");
+                throw unconfirmed;
+            }
             if (e.kind!=ErrorKind::Connection && e.kind!=ErrorKind::Timeout && !e.boot_changed) { throw; }
             failure=e.what();client.reset();if (session) { session->close();session.reset(); }
         }
