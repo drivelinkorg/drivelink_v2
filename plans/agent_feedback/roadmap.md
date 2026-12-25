@@ -71,16 +71,19 @@ report or writes `none`, without further instructions.
 
 **Scope:**
 - The `/triage` skill (design §7), its stub and its row in the skills table.
-- The harvest (D-12): the descriptions of the 200 PRs of design §1 and the
-  memory notes. What is already fixed is dropped, and repeats become one report
-  with its sightings.
+- Reading draft advisories with the command (D-37).
+- The harvest (D-12, D-36): the descriptions of the 200 PRs of design §1 and of the
+  newer ones, two frozen handoff files and the memory notes. What is already fixed
+  is dropped, and repeats become one report that lists its PRs.
 - The user approves the list before it is filed. Memory notes that hold a lesson
   for every agent are proposed for the agent docs instead.
-- A first triage of the result.
+- A first triage of the result, in the same round.
 
-**Size:** about 200 to 400 lines; most of the work is reading.
+**Size:** about 350 to 450 lines; most of the work is reading.
 
 **Depends on:** AF1.
+
+**Plan:** [phase-af3.md](phase-af3.md).
 
 **Gate:** the affected checks. Every harvested report has a verdict.
 
@@ -90,13 +93,15 @@ report or writes `none`, without further instructions.
 
 **Scope:**
 - `feedback.py report` and `.github/workflows/feedback.yml` (design §8).
-- **Open, for the user when AF4 is planned:** whether the workflow also adds a
-  comment when many reports wait for triage. Editing an issue sends no
-  notification; a comment does.
+  It finds its issue like CI gate G3's issue for a red `main`
+  (`GitHub.open_issue` in `tools/github_rest.py`).
+- One comment when many reports wait for triage (D-33).
 
-**Size:** about 300 to 500 lines.
+**Size:** about 350 to 500 lines.
 
 **Depends on:** AF1.
+
+**Plan:** [phase-af4.md](phase-af4.md).
 
 **Gate:** the PR's dry run shows the issue text. The first run on `main` creates
 the issue.
@@ -104,9 +109,6 @@ the issue.
 **Notes from earlier phases:**
 - AF2: the `Feedback:` line has the forms of D-31. Count a PR by a line that starts
   with `Feedback:`.
-- AF2: `show` takes only issue numbers. After exit code 3 on a security report an
-  agent sees just the draft's ID and title before it chooses `seen` or `--new`. Let
-  `show` read a draft advisory too.
 
 ---
 

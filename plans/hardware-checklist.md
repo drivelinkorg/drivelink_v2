@@ -552,6 +552,17 @@ main and aux images, with the driver supply off and the outputs unloaded.
 |---|---|---|
 | Two-devkit steady, reset and servo cases, disarmed | HIL Phase E, when the aux devkit and qualified [Phase 7 setup](../docs/bench.md#auxiliary-controller-phase-7) are available | SPI and I2C each report the matching board ID and table CRC-32 and start the requested explicit units. Verify 10,000 clean exchanges (SPI 10 MHz at 1 kHz and matched jumper I2C 100 kHz at 50 Hz), a disarmed reset that recovers cyclic, expected servo pulses on the unloaded pads and more than 1 KiB free on both aux task stacks. |
 
+### S3 aux at `-Os` (issue 427)
+
+**Status.** Deferred to [HIL Phase E](hil_automation/roadmap.md#phase-e--aux-bus-tap-and-fault-injection-f8): the S3 aux
+(COM5) was not connected on 2026-12-25, when its images moved from `-Og` to
+`-Os`. Use matching main and aux images, with the driver supply off and the
+outputs unloaded.
+
+| Check | When | Pass evidence |
+|---|---|---|
+| Two-devkit steady, reset and watchdog cases, SPI and I2C | HIL Phase E, or the next session with the S3 aux connected | The [two-devkit HIL](#two-devkit-hil-phase-7) criteria: 10,000 clean exchanges with zero unexpected losses and overruns, a disarmed reset that recovers cyclic, the watchdog latch, and more than 1 KiB free on both aux tasks. Delete `aux_controller/targets/esp32s3/build/*/sdkconfig` before building, and confirm `CONFIG_COMPILER_OPTIMIZATION_SIZE` in each build's `config/sdkconfig.h`. Run the steady case on an `-Og` build of the same commit in the same session too: the link task's longest service on the COM5 console at `-Os` is no longer than there. |
+
 ### M4 review fixes bare-board checks
 
 **Status.** Deferred by user approval for the M4 review-fix follow-up PR (`fix_m4_review_findings` into `multi_controller-v13`). Run on an unloaded bare ESP32-S3 with matching v13 firmware and host CLI, verify restoration of the saved layout and disarmed state, and record evidence in [hardware-log.md](hardware-log.md).
@@ -642,6 +653,12 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-25, issue 427 (PR #449, `c2f92f03`) left the main ESP32-S3
+(`1cdbd446ff38`, `COM3`) as follows; no other board was used:
+- Confirmed normal `esp32s3-r8-xip` (`0.3.2+gc2f92f0`, build
+  `5d7c25f89be56b21`, slot `0`, protocol `v15`), built at `-Os`, its
+  earlier `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused.
 
 On 2026-12-24, the PR #411 stall check put the main ESP32-S3 (`COM3`) back to the
 issue 397 state below: the same image file (build `14caf3a21e4dbcf8`), layout and

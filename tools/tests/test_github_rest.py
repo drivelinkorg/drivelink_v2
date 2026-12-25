@@ -51,6 +51,12 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(json.loads(text), {'title': 'Ünit "x"'})
         self.assertEqual(gh.calls[1][0][3], 'PATCH')
 
+    def test_another_format_is_text(self):
+        gh = Gh((0, 'HTTP/2.0 200 OK\r\n\r\ndiff --git a/x b/x\n\n+1\n', ''))
+        self.assertEqual(GitHub('o/r', gh).get('pulls/1', accept='application/vnd.github.diff').data,
+                         'diff --git a/x b/x\n\n+1\n')
+        self.assertEqual(gh.calls[0][0][-2:], ['--header', 'Accept: application/vnd.github.diff'])
+
     def test_no_answer_is_unavailable(self):
         self.assertIn('refused it', str(self.fails(Unavailable, (1, '', 'connection refused it'))))
         self.assertIn('gh auth login', str(self.fails(Unavailable, (4, '', 'to get started'))))
@@ -86,6 +92,13 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(list(GitHub('o/r', gh).pages('issues', {'state': 'all'})), [1, 2, 3])
         self.assertEqual([args[-1] for args, _ in gh.calls],
                          ['repos/o/r/issues?per_page=100&state=all', 'repos/o/r/issues?per_page=100&after=abc%3D'])
+
+    def test_the_open_issue_of_a_label_is_the_oldest_and_no_pull_request(self):
+        gh = Gh(answer(data=[{'number': 9}, {'number': 7}, {'number': 3, 'pull_request': {}}]), answer(data=[]))
+        github = GitHub('o/r', gh)
+        self.assertEqual(github.open_issue('x')['number'], 7)
+        self.assertIn('labels=x&state=open', gh.calls[0][0][-1])
+        self.assertIsNone(github.open_issue('x'))
 
     def test_gh_runs_without_its_debug_variables(self):
         # With them stderr holds the request's body, which may be a security report.

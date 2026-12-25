@@ -150,11 +150,13 @@ class GitHub:
         self.run = run
         self.clock = clock
 
-    def request(self, method, path, params=None, body=None):
+    def request(self, method, path, params=None, body=None, accept=None):
         path = path[1:] if path.startswith('/') else f'repos/{self.repo}/{path}'.rstrip('/')
         if params:
             path += '?' + urllib.parse.urlencode(params)
         args = ['api', '--include', '--method', method, path]
+        if accept:  # another format than JSON; the data is then text
+            args += ['--header', f'Accept: {accept}']
         text = None
         if body is not None:
             args += ['--input', '-']
@@ -172,8 +174,8 @@ class GitHub:
             raise
         return response
 
-    def get(self, path, params=None):
-        return self.request('GET', path, params)
+    def get(self, path, params=None, accept=None):
+        return self.request('GET', path, params, accept=accept)
 
     def post(self, path, body):
         return self.request('POST', path, body=body)
@@ -191,3 +193,8 @@ class GitHub:
             # Only the query of the next link: its path names the repository by number, which
             # a proxy that allows this repository by name may refuse.
             params = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(link[1]).query)) if link else None
+
+    def open_issue(self, label):
+        """The open issue a workflow keeps under its own label, or None. The oldest, should there ever be two."""
+        return min((issue for issue in self.pages('issues', {'labels': label, 'state': 'open'})
+                    if 'pull_request' not in issue), key=lambda issue: issue['number'], default=None)

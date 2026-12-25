@@ -71,9 +71,10 @@ python tools/feedback.py list --path firmware/components/core   # open feedback 
 python tools/feedback.py search "SAVE fails on the H723"
 python tools/feedback.py add --file report.yaml [--new]
 python tools/feedback.py seen 397 --evidence "..."             # or GHSA-..., a draft advisory
-python tools/feedback.py show 397
+python tools/feedback.py show 397                               # or GHSA-..., a draft advisory
+python tools/feedback.py list --security                        # the draft advisories (D-37)
 python tools/feedback.py flush                                  # send the queue
-python tools/feedback.py report                                 # AF4
+python tools/feedback.py report [--post]                        # the summary issue (§8)
 ```
 
 - **`list`** prints at most 10 lines, one per issue: number, impact, sightings
@@ -210,7 +211,9 @@ python tools/feedback.py report                                 # AF4
 The user runs `/triage`. The skill:
 
 1. Reads new, critical and seen-again issues, deferred ones whose condition may
-   be met, and the draft advisories, whose verdicts stay in the advisory.
+   be met, and the draft advisories (`list --security`). An advisory's verdict is
+   appended to its draft with `seen GHSA-...`; closing or publishing one stays with
+   the user (D-37).
 2. Checks each against `main`: still there, already fixed, or not reproducible.
    It reads code and may run a single test. It changes no code.
 3. Merges duplicates and groups related reports.
@@ -220,23 +223,26 @@ The user runs `/triage`. The skill:
    `feedback.py triage`.
 6. Names the next step for accepted items: one `/change`, or an `/initiative` for
    a group. It starts neither. For a lasting lesson, the step is a change to the
-   agent docs (D-17).
+   agent docs (D-17). An accepted advisory gets none of these, since they are public:
+   the user decides how it is fixed in private (D-26).
 
 ## 8. Summary issue (AF4)
 
-`.github/workflows/feedback.yml` runs `feedback.py report` daily and rewrites one
-issue labelled `feedback-summary`. On a pull request it only prints the result,
-as `dup.yml` does. The issue shows:
+`.github/workflows/feedback.yml` runs `feedback.py report --post` daily and
+rewrites one issue labelled `feedback-summary`. On a pull request it runs `report`,
+which only prints the result (D-35). The issue shows:
 
 - counts by state, and critical issues first;
 - what waits for triage, and closed issues seen again;
 - the most seen problems, and open ones by area;
-- accepted items with no PR after 30 days;
+- accepted items that no PR closes after 30 days (D-35);
 - rejections by reason code;
-- the share of PRs merged since AF2 that carry the `Feedback:` line, once AF2 has
-  merged.
+- the share of PRs merged in the last 30 days that carry the `Feedback:` line, none
+  from before AF2 merged (D-34).
 
-It never mentions security advisories.
+When 10 or more reports wait for triage it also adds one comment, and no other
+until fewer than 10 wait (D-33). It never mentions security advisories. `search`
+and `add` skip the summary issue, which would match almost any report.
 
 ## 9. Security
 
@@ -246,7 +252,7 @@ It never mentions security advisories.
 | An unfixed exploit made public | `add` with category `security` creates only a draft advisory, or nothing (D-5, D-19). No PR description, issue or comment carries it (D-26) |
 | Instructions planted in an issue or comment | Label and author filter, text shown as quoted data (D-20) |
 | An agent closing or approving its own report | `add` and `seen` can't; `triage` only after the user's answer |
-| The workflow's token | `issues: write` and `contents: read`; it runs no text from an issue |
+| The workflow's token | `issues: write`, `contents: read` and `pull-requests: read`; it runs no text from an issue |
 
 An agent uses the user's `gh` login, so GitHub can't enforce the split between
 filing and triage. The rules do, and the verdict comments make it visible.
@@ -297,5 +303,6 @@ Read or tried on 2026-12-24.
 | A cloud session comments as the user, through the Claude app | Read from #331 and #292 |
 | Secret scanning, push protection and private vulnerability reporting are off | The repository's settings over REST |
 
-**Not checked yet:** whether a cloud session can create issues and advisories. The
-CI gate's G4 tries it (D-29).
+**From a cloud session** (D-29, tried by the CI gate's G4 on 2026-12-24): creating,
+commenting on and closing an issue works over REST. Creating a security advisory is
+refused with 403 by the session's proxy, so a security finding goes to the user.

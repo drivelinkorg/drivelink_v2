@@ -219,7 +219,9 @@ latches its groups.
 - Link RX records the disarm generation with each queued command. ARM compares
   it with the current generation before arming, so a disarm cancels queued ARM
   requests even when the core was already disarmed. ACK_FAULT and the
-  disarmed monitor's stopping gate do not advance that generation.
+  disarmed monitor's stopping gate do not advance that generation. The
+  native tests build the production CoreLink on the native Link and drive
+  its command task by hand to check this path end to end.
 - ARM and ACK_FAULT check again between taking the safety ticket and
   committing.
 - SET and group CLEAR check at acceptance, including on the owning loop for a

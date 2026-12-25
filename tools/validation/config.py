@@ -21,10 +21,13 @@ F411_LINK_IMAGES = ('spi', 'i2c', 'i2c_100khz')
 F411_I2C_BUILD_DIRS = {'i2c': 'build/i2c', 'i2c_100khz': 'build/i2c-100khz'}
 # The hang image with the I2C bootloader, for updates of a hung app over I2C (aux_controller 10b1).
 F411_I2C_HANG_BUILD_DIR = 'build/startup-hang-i2c'
-OUT = ROOT / 'build' / 'validate'  # ignored by .gitignore (build/)
+OUT_VARIABLE = 'DRIVELINK_VALIDATE_OUT'  # set for a run inside another one (containers.py)
+OUT = ROOT / (os.environ.get(OUT_VARIABLE) or 'build/validate')  # ignored by .gitignore (build/)
 WINDOWS = os.name == 'nt'
 CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))
 GROUPS = bool(os.environ.get('GITHUB_ACTIONS'))
+CI_IMAGE_VARIABLE = 'DRIVELINK_CI_IMAGE'  # set in a container of containers.py
+CLOUD = os.environ.get('CLAUDE_CODE_REMOTE') == 'true'  # a Claude cloud session (docs/cloud.md)
 
 SHARED_PASSES_DIR = 'drivelink-validate'
 SHARED_PASSES_FILE = 'passes.json'
@@ -107,6 +110,7 @@ class Step:
     env: dict = None
     warning_free: bool = False  # fail on any "warning:" in the output, like CI
     kind: str = 'test'          # 'build' or 'test'; default 'test' is the safe choice
+    inner_report: Path = None   # the summary.json of the validate.py this step runs (containers.py)
 
     def __post_init__(self):
         if self.kind not in STEP_KINDS:
@@ -136,6 +140,7 @@ class CiJob:
     needs: tuple = ()
     inputs: tuple = ()  # pathspecs of the job's own steps that are not validate.py checks
     pr_checks: bool = True  # False: on a PR its checks don't select it (only its inputs or ci:full)
+    draft: bool = True  # False: not on a draft PR, unless it is labelled ci:affected or ci:full
 
 
 @dataclasses.dataclass(frozen=True)

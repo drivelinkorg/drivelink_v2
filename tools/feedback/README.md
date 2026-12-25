@@ -13,9 +13,11 @@ python tools/feedback.py list --state seen-again                # or new, accept
 python tools/feedback.py search "SAVE fails on the H723"        # by meaning, in any state
 python tools/feedback.py add --file report.yaml [--new]         # --file - reads standard input
 python tools/feedback.py seen 397 --evidence "..."              # or GHSA-..., a draft advisory; - reads standard input
-python tools/feedback.py show 397
+python tools/feedback.py show 397                               # or GHSA-..., a draft advisory
+python tools/feedback.py list --security                        # the draft advisories, which no other list mentions
 python tools/feedback.py flush                                  # send what waits on this PC
 python tools/feedback.py triage 397 VERDICT --reason "..."      # only in /triage, after the user's answer
+python tools/feedback.py report                                 # the state of all feedback
 ```
 
 Every command takes `--json` and `--dry-run`, which reads GitHub and writes
@@ -62,9 +64,9 @@ the issue, and only that is read back.
 ## Security reports
 
 `add` with category `security` creates a draft advisory and nothing public. If a
-draft is close, `seen GHSA-...` adds the evidence to it. Never put such a finding
-in a PR description, an issue or a comment, also not when the command fails: tell
-the user at once.
+draft is close, `show GHSA-...` prints it and `seen GHSA-...` adds the evidence to
+it. Never put such a finding in a PR description, an issue or a comment, also not
+when the command fails: tell the user at once.
 
 ## The queue
 
@@ -93,6 +95,23 @@ prints the report for the PR description, but never a security report.
 | `keep-closed` | | closed, without `feedback:seen-again` |
 
 A verdict that fails halfway can run again: nothing is written twice.
+
+## The summary issue
+
+`report` prints the state of all feedback: counts, what waits for triage, the
+problems seen most, open reports by area, accepted ones that no PR closes after 30
+days, rejections by reason, and the share of PRs merged in the last 30 days with a
+`Feedback:` line. It never reads the draft advisories.
+
+Only [`feedback.yml`](../../docs/development.md#feedbackyml) runs `report --post`,
+which rewrites the one open issue labelled `feedback-summary`, or creates it. When
+10 or more reports wait for triage it adds one comment, and no other until fewer
+than 10 have waited. Subscribe to the issue to be told, and
+leave it open: after it is closed the next run creates another, with no subscribers.
+
+- **A PR closes a report** when it is open or merged and says `Fixes #n` or another
+  of GitHub's closing words. After a report is reopened only a later merge counts. Naming the report in the `Feedback:` line doesn't count.
+- **`search`, `add` and `seen`** skip the summary issue.
 
 ## Files
 

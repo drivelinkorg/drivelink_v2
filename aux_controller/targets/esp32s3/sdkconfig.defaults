@@ -1,6 +1,8 @@
 # ESP32-S3 aux controller. The board file is a Kconfig choice (main/Kconfig.projbuild):
 # the SPI devkit board by default, sdkconfig.board_i2c for the I2C one.
 CONFIG_IDF_TARGET="esp32s3"
+# -Os, as the main S3 images (issue 427), instead of ESP-IDF's default -Og.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y

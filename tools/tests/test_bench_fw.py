@@ -77,7 +77,8 @@ class BenchTest(unittest.TestCase):
             content += ('#define CONFIG_HEAP_POISONING_COMPREHENSIVE 1\n' if self.debug
                         else '#define CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK 1\n')
             image = self.built_as or image_of(step.argv)
-            content += ''.join(f'#define CONFIG_{x} 1\n' for x, on in s3_images.expected(image).items() if on)
+            content += ''.join(f'#define CONFIG_{x} 1\n' for x, on in
+                               s3_images.expected(image, debug=self.debug).items() if on)
             content += f'#define CONFIG_DRIVELINK_IMAGE_NAME "{s3_images.NAMES[image]}"\n'
             header.write_text(content)
 

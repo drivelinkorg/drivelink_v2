@@ -230,7 +230,7 @@ python host/test/servo_smoke.py --cli <cli> --vdev <vdev> --pool-check
 ```
 
 It exercises `actuator.servo_pwm` end to end on vdev (`test_servo.py` in the
-CTest `host-hil-vdev`):
+CTest `host-hil-vdev-signals`):
 
 - discovery and the unset-pin `InitFailed`;
 - `stop_pwm`, `waiting_for_command` and the `testgen` step handoff;
@@ -259,7 +259,7 @@ python host/test/aux_update_smoke.py --cli <cli> --vdev <vdev>
 It updates `bus.sim`'s aux through `link.aux`
 ([aux updates](../docs/protocol/aux-update.md)): the refusals, a full update, an
 image of another version, and the CLI killed mid-update. `test_aux.py` runs it
-in the CTest `host-hil-vdev`.
+in the CTest `host-hil-vdev-aux`.
 
 ### Aux smoke
 
@@ -269,7 +269,7 @@ python host/test/aux_smoke.py --cli <cli> --vdev <vdev>
 
 It exercises the aux types end to end on vdev's `bus.sim` and plant
 ([vdev README](vdev/README.md#aux-controllers)); `test_aux.py` runs it in the
-CTest `host-hil-vdev`.
+CTest `host-hil-vdev-aux`.
 
 - **Discovery:** the aux types, their `node` ref and plain aux pins, and
   `ConfigRejected`.

@@ -1,6 +1,11 @@
-"""The agent files: MCP configs (code_duplication/D-25) and skills with their .agents stubs (code_duplication/D-24)."""
+"""The agent files: MCP configs (code_duplication/D-25) and skills with their .agents stubs (code_duplication/D-24),
+and the hook that sets up a cloud session (ci_gate/D-30)."""
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -66,6 +71,68 @@ class SkillsTest(unittest.TestCase):
                 self.assertIn('The MIT License', (folder / 'LICENSE').read_text(encoding='utf-8'))
                 stub = (ROOT / '.agents' / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
                 self.assertIn(f'`.claude/skills/{name}/SKILL.md`', stub)   # a pointer, not a second copy
+
+
+@unittest.skipUnless(shutil.which('sh'), 'needs a POSIX shell (Git for Windows has one)')
+class CloudSetupTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / 'tools').mkdir()
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding='utf-8', newline='\n')
+        path.chmod(0o755)
+
+    def sh(self, *argv, cloud='true', path=None):
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=self.root.as_posix())
+        env.pop('CLAUDE_CODE_REMOTE', None)
+        if cloud:
+            env['CLAUDE_CODE_REMOTE'] = cloud
+        if path:
+            env['PATH'] = f'{path}{os.pathsep}{env["PATH"]}'
+        done = subprocess.run([shutil.which('sh'), *argv], cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        return done.stdout
+
+    def test_the_hook_runs_the_setup_in_a_cloud_session_only(self):
+        settings = json.loads((ROOT / '.claude/settings.json').read_text(encoding='utf-8'))
+        entry, = settings['hooks']['SessionStart']
+        hook, = entry['hooks']
+        self.write('tools/cloud_setup.sh', 'echo ran\n')
+        self.assertEqual(self.sh('-c', hook['command']), 'ran\n')
+        self.assertEqual(self.sh('-c', hook['command'], cloud=''), '')
+        self.assertTrue((ROOT / 'tools/cloud_setup.sh').is_file())
+
+    def setup(self, jscpd_there, installs):
+        """Run the real script on a machine with fake installers."""
+        for name in ('tools/cloud_setup.sh', 'tools/requirements-dev.txt'):
+            self.write(name, (ROOT / name).read_text(encoding='utf-8'))
+        self.write('tools/setup_linux.sh', f'echo "setup $*" >> calls\n[ "$1" != --check ] || exit {int(not jscpd_there)}\n'
+                                           f'exit {int(not installs)}\n')
+        self.write('bin/python3', f'#!/bin/sh\necho "python3 $*" >> calls\n[ "$1" != -c ] || exit {int(not jscpd_there)}\n'
+                                  f'exit {int(not installs)}\n')
+        out = self.sh('tools/cloud_setup.sh', path=self.root / 'bin')
+        self.assertEqual(out.count('\n'), 1, out)  # it becomes part of the session's context
+        self.assertIn('docs/cloud.md', out)
+        return out, (self.root / 'calls').read_text(encoding='utf-8').splitlines()
+
+    def test_it_installs_what_is_missing(self):
+        out, calls = self.setup(jscpd_there=False, installs=True)
+        self.assertIn('is done', out)
+        self.assertEqual(calls[1], 'setup dup')
+        self.assertRegex(calls[3], r'^python3 -m pip install --quiet pyserial==[\d.]+$')
+
+    def test_it_installs_nothing_twice(self):
+        _, calls = self.setup(jscpd_there=True, installs=False)
+        self.assertEqual(calls, ['setup --check dup', 'python3 -c import serial'])
+
+    def test_a_failure_is_named_and_does_not_stop_the_session(self):
+        out, _ = self.setup(jscpd_there=False, installs=False)
+        self.assertIn('could not install: jscpd pyserial', out)
 
 
 if __name__ == '__main__':

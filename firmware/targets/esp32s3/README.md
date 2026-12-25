@@ -68,6 +68,15 @@ The module types come from the shared
   USB-JTAG powered.
 - The console and the logs are off in every image. Failures are reported
   through diag.
+- Every image is built at `-Os`, set in `sdkconfig.defaults`. On the bench it gave
+  the smallest image and the shortest average tick, against ESP-IDF's default
+  `-Og` and against `-O2`
+  ([issue 427](https://github.com/drivelinkorg/drivelink_v2/issues/427)). Only
+  `sdkconfig.debug` uses `-Og`, for stepping. `tools/s3_images.py` refuses a build
+  at another level, such as one that kept an older `sdkconfig`, for `bench_fw.py`,
+  the HIL runner, the `fw-s3*` checks and the packaging. A plain `idf.py build`
+  doesn't check
+  ([build traps](../../../docs/development.md#build-traps)).
 - The app version comes from the root `VERSION`; `bench_fw.py`'s
   `-D PROJECT_VER` overrides it.
 - [`stamp_app_descriptor.py`](../../../tools/stamp_app_descriptor.py) fills

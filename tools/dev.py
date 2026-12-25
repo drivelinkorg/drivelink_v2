@@ -41,7 +41,7 @@ import bench_port
 import cmake_tests
 import jtag
 import package_common
-from validation import config, plans, toolchains, workspace
+from validation import config, containers, plans, toolchains, workspace
 
 ROOT = config.ROOT
 WINDOWS = config.WINDOWS
@@ -190,7 +190,7 @@ class Host:
 
     def test(self, regex=''):
         if not regex:
-            return self.build() or run_all([self.steps['test'], self.steps['integration (verbose)']])
+            return self.build() or run_all([self.steps['test']])
         step = self.steps['test']
         code = refresh(self.build_dir, self.steps['configure'], self.steps['build'])
         if code:
@@ -354,10 +354,27 @@ def arguments(argv):
     return parser.parse_args(argv)
 
 
-def main(argv=None):
-    args = arguments(sys.argv[1:] if argv is None else argv)
+def with_ci_image(args, argv):
+    """Run the command; a host command without its Linux packages runs in CI's image."""
     try:
         return args.handler(args)
+    except workspace.SettingError:
+        raise
+    except config.Unavailable as missing:
+        if args.handler is not host or not containers.usable():
+            raise
+        try:
+            command = containers.command(containers.IMAGES['host-linux'], ['python3', 'tools/dev.py', *argv])
+        except config.Unavailable as error:
+            raise config.Unavailable(f'{missing}; its CI image: {error}') from None
+        return run(command)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    args = arguments(argv)
+    try:
+        return with_ci_image(args, argv)
     except config.Unavailable as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return 2

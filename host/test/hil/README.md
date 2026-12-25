@@ -10,7 +10,7 @@ come from the [bench library](../bench/README.md).
 # Offline harness unit tests (CTest `host-hil-harness-unit`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil/tests -v
 
-# Against vdev (CTest `host-hil-vdev`)
+# Against vdev (split over the CTests `host-hil-vdev-aux`, `-motor`, `-signals` and `-core`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hil/tests `
   --target vdev --cli <cli> --vdev <vdev> --probe-async <async_probe> --probe-link <link_probe>
 

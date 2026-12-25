@@ -1,5 +1,6 @@
 """Subprocess execution, compiler-crash retry, warning scan, and single-check run."""
 import contextlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -61,6 +62,15 @@ def execute(program, step, env, log, verbose, *, line_prefix='', console_lock=No
     return process.returncode, lines
 
 
+def inner_retried(path):
+    """Whether the validate.py run with this report needed the compiler-crash retry."""
+    try:
+        checks = json.loads(path.read_text(encoding='utf-8'))['checks']
+    except (OSError, ValueError, KeyError):
+        return False
+    return any(record.get('compiler_crash_retried') for record in checks)
+
+
 def run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
     """Run one step. Returns True if it passed only after a compiler-crash retry."""
     env = step.env or os.environ
@@ -79,8 +89,9 @@ def run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
     # The Windows xtensa GCC now and then segfaults on an IDF source in a full
     # build (firmware/CLAUDE.md, "Build traps"). The build tool resumes where
     # it stopped, so run the step once more. A crash that is not random fails
-    # again, and the retry is named in the result.
-    crashed = code != 0 and any('internal compiler error' in line for line in lines)
+    # again, and the retry is named in the result. A run in a CI image has done
+    # that itself and says so in its report.
+    crashed = code != 0 and not step.inner_report and any('internal compiler error' in line for line in lines)
     if crashed:
         log.write('Compiler crash: running this step once more\n')
         code, again = execute(program, step, env, log, verbose,
@@ -94,14 +105,14 @@ def run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
     if warnings:
         raise config.Failed(f'{step.title} has compiler warnings; the build must stay warning-free',
                             '\n'.join(warnings[:25]), warned=True)
-    return crashed
+    return crashed or bool(step.inner_report) and inner_retried(step.inner_report)
 
 
 def check_ccache_status(check_name, steps):
     """Return 'on', 'off', or None for a check's executed steps."""
     if check_name not in CCACHE_CHECKS or not steps:
         return None
-    if check_name in DOCKER_CCACHE_CHECKS:
+    if check_name in DOCKER_CCACHE_CHECKS or steps[0].argv[0] == 'docker':
         return 'off' if os.environ.get('CCACHE_DISABLE') == '1' else 'on'
     if check_name in IDF_CCACHE_CHECKS:
         env = steps[0].env or os.environ

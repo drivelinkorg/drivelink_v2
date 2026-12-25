@@ -1,6 +1,8 @@
 # Used only by tools/bench_fw.py in the isolated build_debug directory, for JTAG
 # debugging. Off: the stack watchpoint, so GDB has both hardware watchpoints.
 # On: heap corruption checks and a compiler stack guard. Slower than normal.
+# -Og instead of the images' -Os, so stepping and locals stay readable.
+CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
 # CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK is not set
 CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=y
 CONFIG_HEAP_POISONING_COMPREHENSIVE=y

@@ -434,6 +434,7 @@ SDK defaults and choices when it builds an image.
 | --- | --- |
 | `CONFIG_IDF_TARGET` | esp32s3 |
 | `CONFIG_DRIVELINK_IMAGE_NAME` | esp32s3 |
+| `CONFIG_COMPILER_OPTIMIZATION_SIZE` | true |
 | `CONFIG_ESPTOOLPY_FLASHMODE_QIO` | true |
 | `CONFIG_ESPTOOLPY_FLASHSIZE_4MB` | true |
 | `CONFIG_PARTITION_TABLE_CUSTOM` | true |
