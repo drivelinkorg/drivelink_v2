@@ -6,6 +6,7 @@
 #include "drivelink/protocol/link.hpp"
 #include "drivelink/protocol/scanner.hpp"
 #include "drivelink/protocol/time_codec.hpp"
+#include "core_version.hpp"
 #include <bitset>
 #include <atomic>
 #include <array>
@@ -488,8 +489,9 @@ struct Session::Impl
                             static_cast<uint8_t>(p::defs::SystemOp::Disarm),disarm_probed);
     }
     // One GET_INFO (or DISARM, detect_with_disarm) at the port's rate; true when
-    // its answer came. The answer of a device with another core version counts
-    // too: the rate is right. After a DISARM it is the refusal, and throws.
+    // its answer came. The refusal of a device with another core version throws:
+    // it carries no ID, so it may answer an earlier probe and doesn't prove the
+    // rate, but its version is right.
     bool answersAt(uint8_t seq,std::chrono::milliseconds wait) {
         // The adapter may still hold bytes of the rate before.
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -504,7 +506,7 @@ struct Session::Impl
                                             static_cast<uint8_t>(disarm ? p::defs::SystemOp::Disarm : p::defs::SystemOp::GetInfo)};
         Bytes frame(p::frameSize(request.size()));
         p::encodeFrame(frame.data(),frame.size(),disarm ? msg::kDisarm : msg::kCoreCommand,request.data(),request.size());
-        std::optional<uint8_t> refused_by; // the core version that refused DISARM
+        std::optional<uint8_t> refused_by; // the core version that refused the request
         bool found=false,expired=false;asio::error_code failed;
         auto cancel=[&] {asio::error_code ignored;serial.cancel(ignored);};
         asio::steady_timer timer(io,wait);
@@ -520,12 +522,10 @@ struct Session::Impl
                     std::copy_n(input.data()+offset,count,dst);scanner.commit(count);offset+=count;
                     p::Scanner::Frame f;
                     while(!found && scanner.next(f)) {
-                        if(f.msg_type!=msg::kCoreResponse || f.len<2) {continue;}
-                        // A device can't echo the ID of a version it doesn't read.
-                        if(disarm && f.len>=6 && f.payload[0]!=p::core_wire::kVersion) {refused_by=f.payload[0];found=true;continue;}
-                        if(f.payload[1]!=seq) {continue;}
-                        found=f.payload[0]!=p::core_wire::kVersion ||
-                            (f.len>=6 && f.payload[2]==request[2] && f.payload[3]==request[3]);
+                        if(f.msg_type!=msg::kCoreResponse || f.len<6) {continue;}
+                        if(f.payload[1]!=seq && !detail::refusesCoreVersion(f.payload,f.len)) {continue;}
+                        if(f.payload[0]!=p::core_wire::kVersion) {refused_by=f.payload[0];found=true;continue;}
+                        found=f.payload[2]==request[2] && f.payload[3]==request[3];
                     }
                 }
                 if(!found && !expired && !failed) {next();}
@@ -538,7 +538,7 @@ struct Session::Impl
         io.run();io.restart();
         if(failed) {throw detectError(ErrorKind::Connection,"serial port: "+failed.message());}
         if(refused_by) {
-            auto e=detectError(ErrorKind::Protocol,"incompatible core protocol; expected v"+std::to_string(p::core_wire::kVersion));
+            auto e=detectError(ErrorKind::Protocol,detail::incompatibleCore(*refused_by));
             e.outcome_unknown=false; // refused, so nothing was applied
             e.peer_version=*refused_by;throw e;
         }
@@ -933,6 +933,20 @@ struct Session::Impl
         Write queued{bytes,{},false,false};queued.agent_request=request;
         writes.push_back(std::move(queued));if(writes.size()==1) {write();}
     }
+    // The device has another core version. Its refusal names no request, but it
+    // refuses every core request alike, so all that were sent fail.
+    void refusedVersion(uint8_t version) {
+        std::vector<std::shared_ptr<Pending>> refused;
+        for(auto &[seq,r]:pending) {(void)seq;if(r->sent && r->kind!=msg::kDiagQuery) {refused.push_back(r);}}
+        for(auto &r:refused) {
+            auto failure=error(r,ErrorKind::Protocol,detail::incompatibleCore(version));
+            failure.peer_version=version;
+            // The device applied nothing of the refused request. With several
+            // out, one may have reached the version that ran before a reboot.
+            if(refused.size()==1) {failure.outcome_unknown=false;}
+            complete(r,std::unexpected(std::move(failure)),true);
+        }
+    }
     void receive(const p::Scanner::Frame &f) {
         if(f.msg_type==msg::kDiagEvent && f.len==17 && f.payload[0]==p::diag_wire::kVersion && f.payload[3]==4) {
             {std::lock_guard lock(mutex);boot_generation=next_clock_generation.fetch_add(1);clock={};}
@@ -965,6 +979,7 @@ struct Session::Impl
             estimator.add(sample);{std::lock_guard lock(mutex);clock=estimator.model(sample.host_rx_us);}
             finishPing(sample);return;
         }
+        if(f.msg_type==msg::kCoreResponse && detail::refusesCoreVersion(f.payload,f.len)) {refusedVersion(f.payload[0]);return;}
         if((f.msg_type==msg::kCoreResponse || f.msg_type==msg::kDiagQueryResponse) && f.len>=2) {
             auto it=pending.find(f.payload[1]);if(it==pending.end()) {return;}auto r=it->second;
             if(!r->sent) {return;} // a late reply to the ID's previous request
@@ -975,7 +990,7 @@ struct Session::Impl
             const bool wrong_version=f.payload[0]!=expected;
             if(truncated || wrong_version) {
                 auto failure=error(r,ErrorKind::Protocol,core && !truncated
-                    ? "incompatible core protocol; expected v"+std::to_string(expected)
+                    ? detail::incompatibleCore(f.payload[0])
                     : "incompatible protocol version or truncated response header");
                 if(wrong_version) {failure.peer_version=f.payload[0];}
                 // A device applies nothing of a core version it doesn't read.

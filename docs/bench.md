@@ -127,13 +127,13 @@ bound to `127.0.0.1`, as above, never does.
   could leave that request unread for a whole loop stall. With the fix, a
   stall on core 0 (the factory `sensor` loop) still delays the reply and the
   status frames: `core_cfg`, which sends them, is pinned there.
-- **A silent board can be an old one.** A board that enumerates but times out on
+- **A silent board can be an old one.** A board that enumerates but fails
   `info` may run firmware with another protocol version, older or newer than the
-  checkout. There is no wire backward compatibility, and the host can't match the
-  board's refusal to its request
-  ([issue 444](https://github.com/drivelinkorg/drivelink_v2/issues/444)), so the
-  CLI reports a timeout or "no device answered at any baud rate". Only `disarm`
-  recognizes the refusal and names the version (exit 6). Before calling
+  checkout. There is no wire backward compatibility. The CLI names both versions
+  (`incompatible core protocol v14; expected v15`, exit 6). A CLI built before the
+  fix for [issue 444](https://github.com/drivelinkorg/drivelink_v2/issues/444)
+  reports a timeout or "no device answered at any baud rate" instead; only its
+  `disarm` recognizes the refusal. Before calling
   the board unresponsive, compare the protocol version in its last
   [board state](../plans/hardware-checklist.md#board-state), which can be out of
   date, with `kVersion` in

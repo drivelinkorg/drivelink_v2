@@ -58,13 +58,13 @@ auto types = client.types();
   [link rates](../../protocol/include/drivelink/protocol/link.hpp), round after
   round until a device answers or `detect_timeout` ends (5 s, about three
   rounds; then `Timeout`). The port stays open throughout.
-- An answer of another core version counts: the rate is right, and `info()`
-  reports the mismatch.
+- A device of another core version refuses the request, and the constructor throws
+  `Protocol` with `peer_version`. At a fixed rate or over TCP the first request,
+  such as `info()`, throws it.
 - `detect_with_disarm` searches with DISARM instead, for a session opened to
   disarm: a device whose config task is starved answers only that. The answered
   probe has disarmed the device. A failed search that sent one sets
-  `outcome_unknown`, and a device of another core version throws `Protocol` with
-  `peer_version` from the constructor.
+  `outcome_unknown`, unless a device of another core version refused it.
 - `Session::baud()` is the rate in use; keep it as the next `last_baud`.
 - Opening blocks for up to `detect_timeout`, so do it off a UI thread.
 

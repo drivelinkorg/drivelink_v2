@@ -27,7 +27,7 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   arguments and up to 512 blob bytes.
 - **Version check.** Every connection reads INFO and checks core v15 before the
   requested command runs, so a mismatched device fails before any mutation
-  (`incompatible core protocol; expected v15`, exit 6). [`disarm`](#disarm) is
+  (`incompatible core protocol v14; expected v15`, exit 6). [`disarm`](#disarm) is
   the exception.
 
 ## Output and exit codes
