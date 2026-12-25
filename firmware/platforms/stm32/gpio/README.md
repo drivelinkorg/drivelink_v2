@@ -48,7 +48,7 @@ They live here because the STM32 drivers already link this library.
 |---|---|---|
 | [`irq_mask.hpp`](include/stm32_gpio/irq_mask.hpp) | `IrqMask`, the PRIMASK scope guard. It restores the previous mask, so it nests | This helper, the H7 flash driver, the TIM, SPI, I2C and USART drivers, both slaves |
 | [`irq_enable.hpp`](include/stm32_gpio/irq_enable.hpp) | Sets an interrupt's priority, clears it and enables it | The SPI, I2C and USART drivers, both slaves |
-| [`unit_clock.hpp`](include/stm32_gpio/unit_clock.hpp) | Turns a unit's RCC clock on (read back) and pulses its reset: `UnitClock` from the bus's registers and the unit's bit, or the free functions from the addresses in a unit table. `readBack()` waits for a register write to arrive | `UnitClock`: the TIM, SPI, I2C and USART drivers. The functions: both slaves |
+| [`unit_clock.hpp`](include/stm32_gpio/unit_clock.hpp) | Turns a unit's RCC clock on (read back) and pulses its reset: `UnitClock` from the bus's registers and the unit's bit, or the free functions from the addresses in a unit table. `readBack()` waits for a register write to arrive | `UnitClock`: the TIM, SPI, I2C and USART drivers. The functions: both slaves; `reg()` also the TIM driver |
 | [`unit_table.hpp`](include/stm32_gpio/unit_table.hpp) | `findUnit()` looks a unit number up in a driver's table; `UnitClaims` gives each unit one owner, which the interrupt handlers read | The TIM (`findUnit()` only), SPI, I2C and USART drivers |
 
 ## Families

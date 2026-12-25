@@ -34,7 +34,8 @@ public:
         return true;
     }
 
-    /// The unit is free again. The unit must be covered.
+    /// The unit is free again. The unit must be covered. Call it with interrupts masked, in the
+    /// section that turns the unit's interrupts off, so no handler sees a released unit.
     void release(uint8_t unit) noexcept { m_owners[unit] = nullptr; }
 
     /// The unit's owner, or null when it has none or is not covered.

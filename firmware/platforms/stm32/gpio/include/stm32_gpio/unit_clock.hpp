@@ -4,8 +4,8 @@
 
 namespace stm32_gpio {
 
-/// A peripheral register at `address`: the slave drivers' unit tables
-/// (spi_v1_slave/, i2c_v1_slave/) give their RCC registers by address.
+/// A peripheral register at `address`: the unit tables of the slave drivers
+/// (spi_v1_slave/, i2c_v1_slave/) and of tim/ give their RCC registers by address.
 inline volatile uint32_t &reg(uintptr_t address) noexcept
 {
     return *reinterpret_cast<volatile uint32_t *>(address);

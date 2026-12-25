@@ -1505,7 +1505,7 @@ groups:
     keys:
       - {key: "a193ab2277829779", places: [0, 1]}
     category: coincidental
-    reason: "Fields of the clock plan and of its results, one named value per line; neighbouring blocks only share the shape of a struct of integers."
+    reason: "Field lists of unrelated structs, a crash's registers and the clock rates or clock plan results; only the shape of a struct of integers matches."
   - kind: renamed
     tokens: 91
     places:
@@ -1561,7 +1561,7 @@ groups:
     keys:
       - {key: "875057e98ab3baef", places: [0, 1]}
     category: coincidental
-    reason: "Field lists of the hand-off block and offset checks that pin its layout for the loader: each line names its own field, and the layout must stay readable word by word."
+    reason: "Field lists of unrelated structs, a crash's registers and the clock rates or clock plan results; only the shape of a struct of integers matches."
   - kind: renamed
     tokens: 71
     places:
@@ -1646,7 +1646,7 @@ groups:
     keys:
       - {key: "fe94204a7cd97c99", places: [0, 1]}
     category: independent-implementation
-    reason: "The STM32 I2C bus and the native tests' recording fake implement one bus_master interface (imu_i2c/D-39): the signature and the counts reset at the top are fixed by it, the transfers differ."
+    reason: "The STM32 I2C bus and the native tests' recording fake implement one bus_master interface (imu_i2c/D-39), which fixes the signature and the optional counts; the bus clears the counts and transfers, the fake returns scripted ones."
   - kind: renamed
     tokens: 93
     places:
@@ -1940,7 +1940,7 @@ groups:
     keys:
       - {key: "759cfdc9f3a6a59d", places: [0, 1]}
     category: hardware-sequence
-    reason: "RX and TX stream set-up of one SPI transfer, RX first as RM0468 asks (SPI, communication using DMA). Directions, data registers and enable bits differ, and it is in startSlot(), which stays free of extra calls because it sets the interrupt-to-transfer time (code_duplication X4)."
+    reason: "RX and TX stream set-up of one SPI transfer, RX first as RM0468 asks (SPI, communication using DMA). Directions, data registers and enable bits differ, and it is in startSlot(), which stays free of extra calls because it runs in the SPI interrupt."
   - kind: renamed
     tokens: 150
     places:
@@ -1949,7 +1949,7 @@ groups:
     keys:
       - {key: "10b5598739a1d3d2", places: [0, 1]}
     category: coincidental
-    reason: "Unit table rows: base address, clock bit, interrupt and DMA link of each unit (RM0468); this is data checked against CMSIS."
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 53
     places:
@@ -2003,7 +2003,7 @@ groups:
     keys:
       - {key: "c8dd002edda25293", places: [0, 1]}
     category: coincidental
-    reason: "Unit table rows: base address, clock bit, interrupt and DMA link of each unit (RM0468); this is data checked against CMSIS."
+    reason: "One static_assert line per USART that its RCC reset bit sits at its enable bit, against CMSIS names; each line names its own unit."
   - kind: renamed
     tokens: 51
     places:
@@ -2166,8 +2166,8 @@ groups:
       - {file: firmware/targets/stm32h723/src/clocks.cpp, lines: [317, 321]}
     keys:
       - {key: "30ef82ae9e4ea681", places: [0, 1]}
-    category: coincidental
-    reason: "One comparison or copy per clock of the plan; each line names its own clock."
+    category: hardware-sequence
+    reason: "The bus prescalers, written before SYSCLK switches to PLL1 (RM0468 RCC, clock configuration): one LL call per bus, each with its own function, divider field and table column."
   - kind: renamed
     tokens: 52
     places:
@@ -2176,7 +2176,7 @@ groups:
     keys:
       - {key: "1e070b93de6adf72", places: [0, 1]}
     category: coincidental
-    reason: "One comparison or copy per clock of the plan; each line names its own clock."
+    reason: "One LL call per kernel clock selection, each with its own function, plan field and table."
   - kind: renamed
     tokens: 64
     places:
