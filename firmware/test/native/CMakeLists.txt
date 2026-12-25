@@ -170,6 +170,7 @@ set(TEST_SOURCES
     tests/test_aux_types_module.cpp
     tests/test_fw_update.cpp
     tests/test_stm32_boot.cpp
+    tests/test_stm32_boot_record.cpp
     tests/test_stm32_diagnostics.cpp
     tests/test_stm32_flash.cpp
     tests/test_stm32_nor.cpp
