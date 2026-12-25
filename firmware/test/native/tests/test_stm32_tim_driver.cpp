@@ -205,6 +205,40 @@ TEST_CASE("stm32 pin drive: a level sets its pin's speed, and only a level that 
     }
 }
 
+TEST_CASE("stm32 pins: a bus pin gets the alternate function of its unit, a timer pin its channel too")
+{
+    namespace hw = drivelink::hwcaps;
+    using hw::PeripheralKind;
+    using hw::PinFunction;
+    using stm32_module_adapters::AltPin;
+    stm32_module_adapters::setMcu(hw::kMcuStm32h723vgtx);
+
+    std::array<AltPin, 2> i2c{{{code('B', 9), PinFunction::I2cSda}, {code('B', 8), PinFunction::I2cScl}}};
+    CHECK(stm32_module_adapters::findAltFunctions(PeripheralKind::I2c, 1, i2c));
+    CHECK(i2c[0].af == 4);
+    CHECK(i2c[1].af == 4);
+    std::array<AltPin, 3> spi{
+        {{code('B', 13), PinFunction::SpiSclk}, {code('B', 15), PinFunction::SpiMosi}, {code('B', 14), PinFunction::SpiMiso}}};
+    CHECK(stm32_module_adapters::findAltFunctions(PeripheralKind::Spi, 2, spi));
+    for (const AltPin &pin : spi) { CHECK(pin.af == 5); }
+
+    // One pin without the mapping refuses them all: another unit, a swapped pair, no such pin.
+    CHECK_FALSE(stm32_module_adapters::findAltFunctions(PeripheralKind::I2c, 2, i2c));
+    CHECK_FALSE(stm32_module_adapters::findAltFunctions(PeripheralKind::I2c, hw::kNoUnit, i2c));
+    std::array<AltPin, 2> swapped{{{code('B', 9), PinFunction::I2cSda}, {code('B', 9), PinFunction::I2cScl}}};
+    CHECK_FALSE(stm32_module_adapters::findAltFunctions(PeripheralKind::I2c, 1, swapped));
+    std::array<AltPin, 1> no_pin{{{0xFF, PinFunction::I2cSda}}};
+    CHECK_FALSE(stm32_module_adapters::findAltFunctions(PeripheralKind::I2c, 1, no_pin));
+
+    stm32_module_adapters::TimerPin timer;
+    REQUIRE(stm32_module_adapters::findTimerPin(code('A', 6), PinFunction::MotorPwm, 3, timer));
+    CHECK(timer.channel == 1);
+    CHECK(timer.af == 2);
+    CHECK_FALSE(stm32_module_adapters::findTimerPin(code('A', 6), PinFunction::MotorPwm, 4, timer));
+    CHECK_FALSE(stm32_module_adapters::findTimerPin(code('A', 6), PinFunction::MotorPwm, hw::kNoUnit, timer));
+    CHECK(timer.channel == 1); // a refusal leaves it
+}
+
 TEST_CASE("stm32 gpio: an I2C pin is open-drain AF with its pull and speed (M11)")
 {
     const Fresh fresh;
