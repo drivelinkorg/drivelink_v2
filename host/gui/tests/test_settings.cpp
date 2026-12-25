@@ -138,6 +138,19 @@ private slots:
     }
     // Disconnected: Settings opens from the rail's footer (the page items stay
     // disabled), replaces the Connect page, and Close or the item leads back.
+    // The window buttons in the status bar, which is the title bar.
+    void windowButtons() {
+        ShellHarness h;QVERIFY(h.open());
+        QCOMPARE(h.window->visibility(),QWindow::Windowed);
+        const auto edges=[&] {return h.shown("windowEdges");};
+        QVERIFY(edges()); // offscreen has no system frame
+        QVERIFY(h.click("windowMaximize"));QCOMPARE(h.window->visibility(),QWindow::Maximized);QVERIFY(!edges());
+        QVERIFY(h.click("windowMaximize"));QCOMPARE(h.window->visibility(),QWindow::Windowed);QVERIFY(edges());
+        QVERIFY(h.click("windowMinimize"));QCOMPARE(h.window->visibility(),QWindow::Minimized);
+        h.window->showNormal();
+        QSignalSpy closing(h.window,SIGNAL(closing(QQuickCloseEvent*)));QVERIFY(closing.isValid());
+        QVERIFY(h.click("windowClose"));QCOMPARE(closing.count(),1);QVERIFY(!h.window->isVisible());
+    }
     void settingsPageBeforeConnecting() {
         ShellHarness h;QVERIFY(h.open());
         QVERIFY(h.item("navSettings") && h.item("navSettings")->isEnabled());

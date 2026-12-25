@@ -51,8 +51,10 @@ design system and the screens, and
 | Topic | Rule |
 |---|---|
 | App shell | A left nav rail (Device, Layout, Tune, Monitor, and Aux when the layout has an aux controller) and a top status bar on every screen |
-| Status bar | Three zones. Left: the DeviceChip (name, ID, port), with the lease chip beside it in remote mode. Centre: the StateChip with the last-disarm reason, the Arm / Ack fault button, the faults badge and the Unsaved and Pending flags. Right: the red DISARM with Esc. The arm state keeps a fixed place in the middle |
-| DISARM key | Esc, always, on every screen, even while a text field has focus (the field's edit is cancelled too). The exception is an open native dialog ([GUI rules](CLAUDE.md#disarm-and-dialogs)) |
+| Status bar | Three zones. Left: the DeviceChip (name, ID, port), with the lease chip beside it in remote mode. Centre: the StateChip with the last-disarm reason, the Arm / Ack fault button, the faults badge and the Unsaved and Pending flags. Right: the red DISARM with Esc. The arm state keeps a fixed place in the middle; in a window too narrow for that, the centre moves left and its reason is cut short, so nothing covers DISARM |
+| Title bar | The status bar replaces the system title bar on every OS (user decision 2026-12-25). The logo sits above the nav rail. Minimize, maximize and close take the top-right corner, with DISARM left of them behind a divider. They are neutral, also on hover: only DISARM is red |
+| Moving the window | Dragging an empty area of the status bar moves the window; a double-click maximizes or restores it. No control, badge or chip does either, enabled or not, nor does the area around DISARM |
+| DISARM key | Esc, always, on every screen, even while a text field has focus (the field's edit is cancelled too). It also works while the window is dragged. The exception is an open native dialog ([GUI rules](CLAUDE.md#disarm-and-dialogs)) |
 | DISARM availability | While connected, DISARM is always enabled and red, also when the device is already disarmed or in Fault (sending it is harmless). It is disabled only with no link (no device, link lost) |
 | DISARM over the agent | Any client may disarm, with or without the lease, so DISARM is enabled whenever the device is armed |
 | Modals and DISARM | Dialogs and overlays dim the page with a scrim (`color/bg/scrim`, dark in both modes) that starts under the status bar, so the status bar and DISARM stay live above every modal |

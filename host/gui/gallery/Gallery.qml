@@ -189,6 +189,7 @@ Window {
                 DLStatusBar {
                     width: parent.width
                     mode: DLStatusBar.Disarmed
+                    windowControls: true
                     deviceName: "bench-rig"
                     deviceId: "a4cf123e9b01"
                     link: DLDeviceChip.Agent

@@ -35,7 +35,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\drivelink-gui.exe
-; No SetupIconFile: the project has no application icon yet (Inno's default is used).
+SetupIconFile={#RepoRoot}\host\gui\resources\brand\drivelink.ico
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

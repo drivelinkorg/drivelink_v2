@@ -127,6 +127,15 @@ class ControlTest(unittest.TestCase):
                 self.assertNotIn(path, owned, f'{package.name} and {owned.get(path)}')
                 owned[path] = package.name
 
+    def test_gui_ships_the_icon_its_desktop_file_names(self):
+        gui = package_linux.BY_NAME['drivelink']
+        self.assertIn('\nIcon=drivelink\n', gui.files['usr/share/applications/drivelink.desktop'][0])
+        target = 'usr/share/icons/hicolor/256x256/apps/drivelink.png'
+        source, _ = gui.files[target]
+        with tempfile.TemporaryDirectory() as scratch:
+            package_linux.write(Path(scratch) / target, source, 0o644)
+            self.assertEqual((Path(scratch) / target).read_bytes(), source.read_bytes())
+
     def test_cli_ships_the_planning_catalogue(self):
         source, mode = CLI.files['usr/share/drivelink-cli/planning.json']
         self.assertEqual(source, package_linux.ROOT / 'host/data/planning.json')

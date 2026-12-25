@@ -1,4 +1,9 @@
-# Bundled fonts and icons
+# Bundled fonts, icons and logo
+
+`brand/` is DriveLink's own: the guide's two logos (`guide/src/assets/`), and
+its favicon (`guide/public/favicon.png`) without the empty margin, as
+`drivelink-icon.png` (256 px) and `drivelink.ico` (16 to 256 px). Replace them
+together with the guide's.
 
 Third-party files compiled into the `DriveLink.Style` Qt resources. They are
 committed unchanged so builds need no network. The installer ships these notices
