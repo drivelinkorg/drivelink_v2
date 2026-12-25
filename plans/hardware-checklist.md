@@ -654,10 +654,10 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
-On 2026-12-25, issue 427 (PR #449, `f36d4904`) left the main ESP32-S3
+On 2026-12-25, issue 427 (PR #449, `c2f92f03`) left the main ESP32-S3
 (`1cdbd446ff38`, `COM3`) as follows; no other board was used:
-- Confirmed normal `esp32s3-r8-xip` (`0.3.2+gf36d490`, build
-  `f032fc2080c97c44`, slot `0`, protocol `v15`), the first at `-Os`, its
+- Confirmed normal `esp32s3-r8-xip` (`0.3.2+gc2f92f0`, build
+  `5d7c25f89be56b21`, slot `0`, protocol `v15`), built at `-Os`, its
   earlier `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused.
 
 On 2026-12-24, issue 397 (PR #405, `e7c3cc39`) left the main ESP32-S3
