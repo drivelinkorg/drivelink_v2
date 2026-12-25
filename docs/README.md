@@ -336,3 +336,5 @@ over all of them.
   sessions.
 - [plans/agent_feedback/](../plans/agent_feedback/): how agents report problems
   outside their task, and triage.
+- [plans/static_analysis/](../plans/static_analysis/): compiler warnings, stack
+  frames, sanitizers, firmware layers, clang-tidy and lint.
