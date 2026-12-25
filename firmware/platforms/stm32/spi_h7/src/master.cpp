@@ -61,6 +61,12 @@ volatile uint32_t &resetReg(const UnitInfo &info) noexcept
     return info.bus == Bus::Apb1 ? RCC->APB1LRSTR : RCC->APB2RSTR;
 }
 
+/// A register's or buffer's address as the DMA takes it (32 bits on the target).
+uint32_t dmaAddress(const volatile void *data) noexcept
+{
+    return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
+}
+
 /// Clear every flag of one stream (LIFCR for streams 0-3, HIFCR for 4-7).
 void clearStreamFlags(DMA_TypeDef &dma, uint8_t index) noexcept
 {
@@ -373,8 +379,8 @@ void Master::startSlot(size_t index) noexcept
     spi.CR2 = static_cast<uint32_t>(slot.len);
 
     clearStreamFlags(dma, info.rx.index);
-    rx.PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi.RXDR));
-    rx.M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(slot.rx));
+    rx.PAR = dmaAddress(&spi.RXDR);
+    rx.M0AR = dmaAddress(slot.rx);
     rx.NDTR = static_cast<uint32_t>(slot.len);
     rx.FCR = 0; // direct mode
     rx.CR = kDmaMinc | kDmaPlHigh | kDmaTeie;
@@ -382,8 +388,8 @@ void Master::startSlot(size_t index) noexcept
     spi.CFG1 = spi.CFG1 | kCfg1Rxdmaen;
 
     clearStreamFlags(dma, info.tx.index);
-    tx.PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi.TXDR));
-    tx.M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(slot.tx));
+    tx.PAR = dmaAddress(&spi.TXDR);
+    tx.M0AR = dmaAddress(slot.tx);
     tx.NDTR = static_cast<uint32_t>(slot.len);
     tx.FCR = 0;
     tx.CR = kDmaDirMemToPeriph | kDmaMinc | kDmaPlHigh | kDmaTeie;

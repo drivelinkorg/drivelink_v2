@@ -12,6 +12,12 @@ using Encoded = std::array<char, 2 * kNameMax + 1>;
 using Path = std::array<char, 4 * kNameMax + 3>;
 static_assert(LFS_NAME_MAX == 2 * kNameMax);
 
+/// A device address, which always fits: the store is 1 MiB.
+constexpr uint32_t addressOf(lfs_block_t block, lfs_off_t off = 0)
+{
+    return static_cast<uint32_t>(block * kBlockSize + off);
+}
+
 bool encode(const char* name, Encoded& out)
 {
     if (!name || !*name) {
@@ -165,7 +171,7 @@ int LfsKv::read(const lfs_config* c, lfs_block_t block, lfs_off_t off, void* dat
     if (self.m_io_failed) {
         return LFS_ERR_IO;
     }
-    const int result = self.m_device.read(self.m_device.context, static_cast<uint32_t>(block * kBlockSize + off),
+    const int result = self.m_device.read(self.m_device.context, addressOf(block, off),
                                           {static_cast<uint8_t*>(data), len}, false);
     self.m_io_failed |= result < 0;
     return result;
@@ -178,8 +184,7 @@ int LfsKv::program(const lfs_config* c, lfs_block_t block, lfs_off_t off, const 
         return LFS_ERR_IO;
     }
     auto& dev = self.m_device;
-    const auto result = dev.program(dev.context, static_cast<uint32_t>(block * kBlockSize + off),
-                                    {static_cast<const uint8_t*>(data), len});
+    const auto result = dev.program(dev.context, addressOf(block, off), {static_cast<const uint8_t*>(data), len});
     self.m_io_failed |= result < 0;
     return result;
 }
@@ -190,7 +195,7 @@ int LfsKv::erase(const lfs_config* c, lfs_block_t block)
     if (self.m_io_failed) {
         return LFS_ERR_IO;
     }
-    const auto result = self.m_device.erase(self.m_device.context, static_cast<uint32_t>(block * kBlockSize));
+    const auto result = self.m_device.erase(self.m_device.context, addressOf(block));
     self.m_io_failed |= result < 0;
     return result;
 }
