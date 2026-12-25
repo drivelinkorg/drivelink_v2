@@ -356,6 +356,8 @@ note under I4).
 
 **Gate:** the affected checks (the GUI jobs).
 
+**Plan:** [phase-i8.md](phase-i8.md) (D-64 to D-67).
+
 ---
 
 ## I9 — Real MPU6050 and self-test (optional)
