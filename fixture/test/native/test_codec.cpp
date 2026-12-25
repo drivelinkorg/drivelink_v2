@@ -13,6 +13,8 @@ namespace {
 
 /// `msg` encodes to exactly `expected` (packed by hand from fixture/docs/protocol.md) and
 /// `expected` decodes to the same fields. Any other length and a smaller buffer are refused.
+/// Name every member in `msg`: the codec follows the struct, so without names two members of
+/// one type could trade places here and on the wire alike. With them that doesn't compile.
 template <class Msg, size_t N>
 void checkWire(const Msg &msg, const uint8_t (&expected)[N])
 {
@@ -23,7 +25,7 @@ void checkWire(const Msg &msg, const uint8_t (&expected)[N])
     CHECK(encodePayload(msg, buf.data(), N - 1U) == 0);
     CHECK(encodePayload(msg, nullptr, buf.size()) == 0);
 
-    // The fields all differ, so encoding the decoded message again shows a swapped pair.
+    // The decoded message encodes to the same bytes again.
     Msg decoded{};
     REQUIRE(decodePayload(expected, N, decoded));
     std::array<uint8_t, kMaxPayload> again{};
@@ -58,8 +60,11 @@ void checkFrame(MsgType type, uint16_t seq, const uint8_t *payload, size_t paylo
 }
 
 /// One summary with a different value in every field, and its 47 bytes.
-constexpr ChannelSummary kSummary{5, 1, 2, 0x11121314U, 0x21222324U, 0x31323334U, 0x41424344U, 0x51525354U,
-                                  0x6162636465666768ULL, 0x71727374U, 0x81828384U, 0x9192939495969798ULL};
+constexpr ChannelSummary kSummary{.chan = 5, .initial_level = 1, .final_level = 2, .overflow_count = 0x11121314U,
+                                  .edges = 0x21222324U, .cycles = 0x31323334U, .min_period_ticks = 0x41424344U,
+                                  .max_period_ticks = 0x51525354U, .period_sum_ticks = 0x6162636465666768ULL,
+                                  .min_high_ticks = 0x71727374U, .max_high_ticks = 0x81828384U,
+                                  .high_sum_ticks = 0x9192939495969798ULL};
 #define SUMMARY_BYTES                                                                                     \
     0x05, 0x01, 0x02, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31, 0x44,       \
         0x43, 0x42, 0x41, 0x54, 0x53, 0x52, 0x51, 0x68, 0x67, 0x66, 0x65, 0x64, 0x63, 0x62, 0x61, 0x74,   \
@@ -84,7 +89,9 @@ TEST_CASE("fixture framing golden wire vectors match Python codec")
     SUBCASE("RESET_TARGET_REQ target=0 PulseReset pulse=50 boot_hold=100 seq=0x0005")
     {
         std::array<uint8_t, 6> payload{};
-        REQUIRE(encodePayload(ResetTargetRequest{0, ResetAction::PulseReset, 50, 100}, payload.data(), payload.size()) ==
+        REQUIRE(encodePayload(ResetTargetRequest{.target_id = 0, .action = ResetAction::PulseReset, .pulse_ms = 50,
+                                                 .boot_hold_ms = 100},
+                              payload.data(), payload.size()) ==
                 payload.size());
         checkFrame(MsgType::ResetTargetReq, 0x0005U, payload.data(), payload.size(),
                    {0x03, 0x02, 0x05, 0x01, 0x01, 0x03, 0x01, 0x32, 0x02, 0x64, 0x03, 0x41, 0xE4, 0x00});
@@ -94,7 +101,8 @@ TEST_CASE("fixture framing golden wire vectors match Python codec")
     {
         // Raw: [0D, 09, 00, 00, 07, 01, crc_lo, crc_hi]
         std::array<uint8_t, 2> payload{};
-        REQUIRE(encodePayload(CaptureStartRequest{0x07U, CaptureFlagStreamBulk}, payload.data(), payload.size()) ==
+        REQUIRE(encodePayload(CaptureStartRequest{.chan_mask = 0x07U, .flags = CaptureFlagStreamBulk},
+                              payload.data(), payload.size()) ==
                 payload.size());
         checkFrame(MsgType::CaptureStartReq, 0x0009U, payload.data(), payload.size(),
                    {0x03, 0x0D, 0x09, 0x01, 0x05, 0x07, 0x01, 0x99, 0x61, 0x00});
@@ -133,10 +141,14 @@ TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
         rsp.fw_ver_len = static_cast<uint8_t>(std::strlen(ver));
         std::memcpy(rsp.fw_ver.data(), ver, rsp.fw_ver_len);
         rsp.channel_count = 4;
-        rsp.channels[0] = {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), 0, 0xFF};
-        rsp.channels[1] = {static_cast<uint8_t>(ChannelRole::MainEn), static_cast<uint8_t>(ChannelKind::ResetOd), 18, 19};
-        rsp.channels[2] = {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), 26, 0xFF};
-        rsp.channels[3] = {static_cast<uint8_t>(ChannelRole::H723PwmCap), static_cast<uint8_t>(ChannelKind::CaptureIn), 4, 0xFF};
+        rsp.channels[0] = {.role_id = static_cast<uint8_t>(ChannelRole::LoopTx0),
+                           .kind = static_cast<uint8_t>(ChannelKind::SelfQualTx), .pin_a = 0, .pin_b = 0xFF};
+        rsp.channels[1] = {.role_id = static_cast<uint8_t>(ChannelRole::MainEn),
+                           .kind = static_cast<uint8_t>(ChannelKind::ResetOd), .pin_a = 18, .pin_b = 19};
+        rsp.channels[2] = {.role_id = static_cast<uint8_t>(ChannelRole::H723Led),
+                           .kind = static_cast<uint8_t>(ChannelKind::SenseIn), .pin_a = 26, .pin_b = 0xFF};
+        rsp.channels[3] = {.role_id = static_cast<uint8_t>(ChannelRole::H723PwmCap),
+                           .kind = static_cast<uint8_t>(ChannelKind::CaptureIn), .pin_a = 4, .pin_b = 0xFF};
 
         const size_t plen = encodePayload(rsp, buf.data(), buf.size());
         REQUIRE(plen > 0);
@@ -178,13 +190,19 @@ TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
         rsp.clk_pass = 1;
         rsp.quad_tx_underruns = 0;
         rsp.pwm_count = 4;
-        rsp.pwm[0] = {1000, 500000, 30000, 15000, 20, 1};
-        rsp.pwm[1] = {20000, 250000, 1500, 375, 48, 1};
-        rsp.pwm[2] = {100000, 750000, 300, 225, 96, 1};
-        rsp.pwm[3] = {50, 75000, 600000, 45000, 10, 1};
+        rsp.pwm[0] = {.target_hz = 1000, .target_duty_ppm = 500000, .measured_period_ticks = 30000,
+                      .measured_high_ticks = 15000, .edges = 20, .pass = 1};
+        rsp.pwm[1] = {.target_hz = 20000, .target_duty_ppm = 250000, .measured_period_ticks = 1500,
+                      .measured_high_ticks = 375, .edges = 48, .pass = 1};
+        rsp.pwm[2] = {.target_hz = 100000, .target_duty_ppm = 750000, .measured_period_ticks = 300,
+                      .measured_high_ticks = 225, .edges = 96, .pass = 1};
+        rsp.pwm[3] = {.target_hz = 50, .target_duty_ppm = 75000, .measured_period_ticks = 600000,
+                      .measured_high_ticks = 45000, .edges = 10, .pass = 1};
         rsp.quad_count = 2;
-        rsp.quad[0] = {1000, 24, 120000, 30000, 1, 1};
-        rsp.quad[1] = {50000, 200, 2400, 600, -1, 1};
+        rsp.quad[0] = {.target_edge_hz = 1000, .measured_edges = 24, .period_ticks = 120000, .phase_ticks = 30000,
+                       .direction = 1, .pass = 1};
+        rsp.quad[1] = {.target_edge_hz = 50000, .measured_edges = 200, .period_ticks = 2400, .phase_ticks = 600,
+                       .direction = -1, .pass = 1};
 
         const size_t plen = encodePayload(rsp, buf.data(), buf.size());
         REQUIRE(plen == 142);
@@ -220,83 +238,105 @@ TEST_CASE("fixture payloads match the bytes of the protocol document")
         rsp.fw_ver_len = 3;
         rsp.fw_ver = {'a', 'b', 'c'};
         rsp.channel_count = 2;
-        rsp.channels[0] = {1, 2, 3, 4};
-        rsp.channels[1] = {5, 6, 7, 8};
+        rsp.channels[0] = {.role_id = 1, .kind = 2, .pin_a = 3, .pin_b = 4};
+        rsp.channels[1] = {.role_id = 5, .kind = 6, .pin_a = 7, .pin_b = 8};
         checkWire(rsp, {0x00, 0x02, 0x01, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34,
                         0x33, 0x32, 0x31, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x03,
                         0x61, 0x62, 0x63, 0x02, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08});
     }
     SUBCASE("RESET_TARGET")
     {
-        checkWire(ResetTargetRequest{2, ResetAction::HoldReset, 0x1112U, 0x2122U},
+        checkWire(ResetTargetRequest{.target_id = 2, .action = ResetAction::HoldReset, .pulse_ms = 0x1112U,
+                                     .boot_hold_ms = 0x2122U},
                   {0x02, 0x03, 0x12, 0x11, 0x22, 0x21});
-        checkWire(ResetTargetResponse{busy, 2, 1}, {0x04, 0x02, 0x01});
+        checkWire(ResetTargetResponse{.status = busy, .target_id = 2, .lines_state = 1}, {0x04, 0x02, 0x01});
     }
     SUBCASE("SELF_QUAL response")
     {
-        SelfQualResponse rsp{Status::ErrQualFailed, 1, 2, 0x11121314U, 0x21222324U, 0x31323334U, 3, 0x41424344U,
-                             1, {}, 1, {}};
-        rsp.pwm[0] = {0x51525354U, 0x61626364U, 0x71727374U, 0x81828384U, 0x91929394U, 4};
-        rsp.quad[0] = {0xA1A2A3A4U, 0xB1B2B3B4U, 0xC1C2C3C4U, 0xD1D2D3D4U, -1, 5};
-        checkWire(rsp, {0x06, 0x01, 0x02, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34, 0x33,
+        SelfQualResponse rsp{.status = Status::ErrQualFailed, .overall_pass = 7, .handoff_ok = 2,
+                             .clk_window_us = 0x11121314U, .clk_measured_ticks = 0x21222324U,
+                             .clk_expected_ticks = 0x31323334U, .clk_pass = 3, .quad_tx_underruns = 0x41424344U,
+                             .pwm_count = 1, .pwm = {}, .quad_count = 2, .quad = {}};
+        rsp.pwm[0] = {.target_hz = 0x51525354U, .target_duty_ppm = 0x61626364U,
+                      .measured_period_ticks = 0x71727374U, .measured_high_ticks = 0x81828384U,
+                      .edges = 0x91929394U, .pass = 4};
+        rsp.quad[0] = {.target_edge_hz = 0xA1A2A3A4U, .measured_edges = 0xB1B2B3B4U, .period_ticks = 0xC1C2C3C4U,
+                       .phase_ticks = 0xD1D2D3D4U, .direction = -1, .pass = 5};
+        rsp.quad[1] = {.target_edge_hz = 1, .measured_edges = 2, .period_ticks = 3, .phase_ticks = 4,
+                       .direction = 1, .pass = 6};
+        checkWire(rsp, {0x06, 0x07, 0x02, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34, 0x33,
                         0x32, 0x31, 0x03, 0x44, 0x43, 0x42, 0x41, 0x01, 0x54, 0x53, 0x52, 0x51, 0x64,
                         0x63, 0x62, 0x61, 0x74, 0x73, 0x72, 0x71, 0x84, 0x83, 0x82, 0x81, 0x94, 0x93,
-                        0x92, 0x91, 0x04, 0x01, 0xA4, 0xA3, 0xA2, 0xA1, 0xB4, 0xB3, 0xB2, 0xB1, 0xC4,
-                        0xC3, 0xC2, 0xC1, 0xD4, 0xD3, 0xD2, 0xD1, 0xFF, 0x05});
+                        0x92, 0x91, 0x04, 0x02, 0xA4, 0xA3, 0xA2, 0xA1, 0xB4, 0xB3, 0xB2, 0xB1, 0xC4,
+                        0xC3, 0xC2, 0xC1, 0xD4, 0xD3, 0xD2, 0xD1, 0xFF, 0x05,
+                        0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04,
+                        0x00, 0x00, 0x00, 0x01, 0x06});
     }
     SUBCASE("REBOOT_TO_BOOTSEL request")
     {
-        checkWire(RebootToBootselRequest{kRebootToBootselMagic}, {0x11, 0x5E, 0x07, 0xB0});
+        checkWire(RebootToBootselRequest{.magic = kRebootToBootselMagic}, {0x11, 0x5E, 0x07, 0xB0});
     }
     SUBCASE("GET_CLOCK response")
     {
-        checkWire(GetClockResponse{busy, 0x1112131415161718ULL, 0x21222324U},
+        checkWire(GetClockResponse{.status = busy, .uptime_us = 0x1112131415161718ULL, .sys_clk_hz = 0x21222324U},
                   {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21});
     }
     SUBCASE("GPIO_CONFIG, GPIO_READ and GPIO_WRITE")
     {
-        checkWire(GpioConfigRequest{9, GpioMode::Output, 1}, {0x09, 0x03, 0x01});
-        checkWire(GpioConfigResponse{busy, 9, GpioMode::Output, 1}, {0x04, 0x09, 0x03, 0x01});
-        checkWire(GpioReadRequest{0x11121314U}, {0x14, 0x13, 0x12, 0x11});
-        checkWire(GpioReadResponse{busy, 0x11121314U, 0x2122232425262728ULL},
+        checkWire(GpioConfigRequest{.pin = 9, .mode = GpioMode::Output, .initial_level = 1}, {0x09, 0x03, 0x01});
+        checkWire(GpioConfigResponse{.status = busy, .pin = 9, .mode = GpioMode::Output, .level = 1},
+                  {0x04, 0x09, 0x03, 0x01});
+        checkWire(GpioReadRequest{.pin_mask = 0x11121314U}, {0x14, 0x13, 0x12, 0x11});
+        checkWire(GpioReadResponse{.status = busy, .levels_mask = 0x11121314U, .uptime_us = 0x2122232425262728ULL},
                   {0x04, 0x14, 0x13, 0x12, 0x11, 0x28, 0x27, 0x26, 0x25, 0x24, 0x23, 0x22, 0x21});
-        checkWire(GpioWriteRequest{9, 1}, {0x09, 0x01});
-        checkWire(GpioWriteResponse{busy, 9, 1, 0x1112131415161718ULL},
+        checkWire(GpioWriteRequest{.pin = 9, .level = 1}, {0x09, 0x01});
+        checkWire(GpioWriteResponse{.status = busy, .pin = 9, .level = 1, .uptime_us = 0x1112131415161718ULL},
                   {0x04, 0x09, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11});
     }
     SUBCASE("QUAD_START, QUAD_STOP, QUAD_STATUS and QUAD_GLITCH")
     {
-        checkWire(QuadStartRequest{0x11121314U, -1, 0x21222324U, 0x31323334U, 0x41424344U, 3, 2},
+        checkWire(QuadStartRequest{.edge_hz = 0x11121314U, .dir = -1, .edge_count = 0x21222324U,
+                                   .glitch_width_ns = 0x31323334U, .glitch_every_n = 0x41424344U,
+                                   .glitch_chan_mask = 3, .target_id = 2},
                   {0x14, 0x13, 0x12, 0x11, 0xFF, 0x24, 0x23, 0x22, 0x21, 0x34,
                    0x33, 0x32, 0x31, 0x44, 0x43, 0x42, 0x41, 0x03, 0x02});
-        checkWire(QuadStartResponse{busy, 0x11121314U, 0x21222324U, 0x3132333435363738ULL},
+        checkWire(QuadStartResponse{.status = busy, .actual_edge_hz = 0x11121314U, .actual_glitch_ns = 0x21222324U,
+                                    .start_uptime_us = 0x3132333435363738ULL},
                   {0x04, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21,
                    0x38, 0x37, 0x36, 0x35, 0x34, 0x33, 0x32, 0x31});
-        checkWire(QuadStopResponse{busy, 0x1112131415161718ULL, 0x21222324U, 0x31323334U},
+        checkWire(QuadStopResponse{.status = busy, .edges_emitted = 0x1112131415161718ULL,
+                                   .glitches_emitted = 0x21222324U, .tx_underrun_count = 0x31323334U},
                   {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
                    0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31});
-        checkWire(QuadStatusResponse{busy, 1, 0x1112131415161718ULL, 0x21222324U, 0x31323334U},
+        checkWire(QuadStatusResponse{.status = busy, .active = 1, .edges_emitted = 0x1112131415161718ULL,
+                                     .glitches_emitted = 0x21222324U, .tx_underrun_count = 0x31323334U},
                   {0x04, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
                    0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31});
-        checkWire(QuadGlitchRequest{3, 0x11121314U, 0x21222324U, 0x3132U, 2},
+        checkWire(QuadGlitchRequest{.chan_mask = 3, .width_ns = 0x11121314U, .gap_ns = 0x21222324U,
+                                    .count = 0x3132U, .target_id = 2},
                   {0x03, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x32, 0x31, 0x02});
-        checkWire(QuadGlitchResponse{busy, 0x11121314U, 0x2122U, 0x31323334U},
+        checkWire(QuadGlitchResponse{.status = busy, .actual_width_ns = 0x11121314U, .emitted = 0x2122U,
+                                     .tx_underrun_count = 0x31323334U},
                   {0x04, 0x14, 0x13, 0x12, 0x11, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31});
     }
     SUBCASE("CAPTURE_START, CAPTURE_STOP and CAPTURE_READ")
     {
-        checkWire(CaptureStartRequest{7, 1}, {0x07, 0x01});
-        checkWire(CaptureStartResponse{busy, 7, 0x1112131415161718ULL, 2},
+        checkWire(CaptureStartRequest{.chan_mask = 7, .flags = 1}, {0x07, 0x01});
+        checkWire(CaptureStartResponse{.status = busy, .active_mask = 7, .start_uptime_us = 0x1112131415161718ULL,
+                                       .initial_levels = 2},
                   {0x04, 0x07, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02});
-        checkWire(CaptureStopResponse{busy, 0x1112131415161718ULL, 1, {kSummary}},
+        checkWire(CaptureStopResponse{.status = busy, .stop_uptime_us = 0x1112131415161718ULL, .count = 1,
+                                      .channels = {kSummary}},
                   {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x01, SUMMARY_BYTES});
-        checkWire(CaptureReadRequest{7, 1}, {0x07, 0x01});
-        checkWire(CaptureReadResponse{busy, 0x1112131415161718ULL, 2, {kSummary, kSummary}},
+        checkWire(CaptureReadRequest{.chan_mask = 7, .reset_summary = 1}, {0x07, 0x01});
+        checkWire(CaptureReadResponse{.status = busy, .uptime_us = 0x1112131415161718ULL, .count = 2,
+                                      .channels = {kSummary, kSummary}},
                   {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02, SUMMARY_BYTES, SUMMARY_BYTES});
     }
     SUBCASE("BULK_EDGE_STREAM")
     {
-        BulkEdgeStreamPacket pkt{6, BulkEdgeFinalFlush, 0x11121314U, 2, 0x2122232480000000ULL, {}};
+        BulkEdgeStreamPacket pkt{.chan = 6, .flags = BulkEdgeFinalFlush, .dropped = 0x11121314U, .count = 2,
+                                 .base_tick = 0x2122232480000000ULL, .raw_words = {}};
         pkt.raw_words[0] = 0x80000064U;
         pkt.raw_words[1] = 0x000003E8U;
         checkWire(pkt, {0x06, 0x01, 0x14, 0x13, 0x12, 0x11, 0x02, 0x00, 0x00, 0x00, 0x00, 0x80,
@@ -407,6 +447,8 @@ TEST_CASE("fixture requests without a payload refuse any byte")
     EmptyRequest req{};
     CHECK(decodePayload(&byte, 0, req));
     CHECK_FALSE(decodePayload(&byte, 1, req));
+    CHECK(decodePayload(nullptr, 0, req));
+    CHECK_FALSE(decodePayload(nullptr, 1, req));
 }
 
 TEST_CASE("fixture response types are the request type with bit 6 set")

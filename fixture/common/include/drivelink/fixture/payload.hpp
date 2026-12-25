@@ -65,6 +65,9 @@ size_t encodePayload(const Msg &msg, uint8_t *buf, size_t cap)
 template <class Msg>
 bool decodePayload(const uint8_t *buf, size_t len, Msg &msg)
 {
+    if (!buf && len != 0U) {
+        return false;
+    }
     msg = Msg{};
     PayloadReader reader(buf, len);
     return fields(reader, msg) && reader.atEnd();

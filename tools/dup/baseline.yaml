@@ -3935,12 +3935,23 @@ groups:
     category: test-arrange
     reason: "The bytes fed and the results checked step by step in one test case read better inline than behind a helper"
   - kind: renamed
-    tokens: 84
+    tokens: 59
     places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [270, 274]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [273, 277]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [93, 97]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [104, 108]}
     keys:
-      - {key: "a6499268fa15a760", places: [0, 1]}
+      - {key: "a243abdafa3b3d95", places: [0, 1]}
+    category: test-arrange
+    reason: "Each message's field values beside its expected bytes: the data of the golden wire test"
+  - kind: renamed
+    tokens: 83
+    places:
+      - {file: fixture/test/native/test_codec.cpp, lines: [301, 305]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [305, 309]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [317, 320]}
+    keys:
+      - {key: "9da71d46291ecf64", places: [0, 2]}
+      - {key: "ea6121337757447a", places: [0, 1]}
     category: test-arrange
     reason: "Each message's field values beside its expected bytes: the data of the golden wire test"
   - kind: renamed
