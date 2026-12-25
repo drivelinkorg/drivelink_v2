@@ -19,6 +19,7 @@ root=$(pwd)
 
 distro=${ROS_DISTRO:-}
 if [ -z "$distro" ]; then
+    # shellcheck source=/dev/null
     case "$(. /etc/os-release && echo "${VERSION_CODENAME:-}")" in
         resolute) distro=lyrical ;;
         noble) distro=jazzy ;;
@@ -52,7 +53,7 @@ case "$phase" in
     build|test)
         # setup.sh reads unset variables.
         set +u
-        # shellcheck disable=SC1090
+        # shellcheck disable=SC1090 # ROS installs it, for the distribution chosen above
         . "/opt/ros/$distro/setup.sh"
         set -u
         DRIVELINK_VDEV=$(program drivelink-vdev)
@@ -76,7 +77,7 @@ case "$phase" in
         else
             # The results summary first, then the run's status.
             status=0
-            # shellcheck disable=SC2086
+            # shellcheck disable=SC2086 # $common is a word list
             colcon --log-base "$out/log" test $common --event-handlers console_direct+ --return-code-on-test-failure \
                 --ctest-args --output-on-failure || status=$?
             colcon --log-base "$out/log" test-result --test-result-base "$out/build" --verbose || status=1
