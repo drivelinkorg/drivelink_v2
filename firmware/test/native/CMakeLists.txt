@@ -399,6 +399,7 @@ add_executable(stm32_i2c_driver_tests
 )
 target_include_directories(stm32_i2c_driver_tests PRIVATE
     tests/stm32_i2c_shim
+    ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/i2c_v2/include
     ${STM32_PLATFORM_DIR}/i2c_v2/priv_include
 )
@@ -410,6 +411,7 @@ add_test(NAME stm32_i2c_driver_tests COMMAND stm32_i2c_driver_tests)
 # The STM32 SPI DMA master and the GPIO helper on their register model (M11).
 add_executable(stm32_spi_driver_tests
     tests/test_stm32_spi_driver.cpp
+    tests/test_stm32_unit_table.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
 )
@@ -431,6 +433,7 @@ add_executable(stm32_usart_driver_tests
 )
 target_include_directories(stm32_usart_driver_tests PRIVATE
     tests/stm32_usart_shim
+    ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/usart/priv_include
 )
 target_include_directories(stm32_usart_driver_tests SYSTEM PRIVATE third_party/doctest)

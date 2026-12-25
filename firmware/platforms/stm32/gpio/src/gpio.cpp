@@ -31,6 +31,20 @@ void setDrive(GPIO_TypeDef &gpio, uint8_t number, Drive drive) noexcept
                                             : (gpio.OTYPER & ~(1U << number));
 }
 
+/// The level goes to BSRR first, so the pin never shows the other one.
+void configureOutput(Pin pin, bool level, Drive drive, Speed speed, Pull pull) noexcept
+{
+    if (!isValid(pin)) { return; }
+    enablePort(pin);
+    auto &gpio = port(pin);
+    write(pin, level);
+    const IrqMask mask;
+    setDrive(gpio, pin.number, drive);
+    setField2(gpio.OSPEEDR, pin.number, static_cast<uint32_t>(speed));
+    setField2(gpio.PUPDR, pin.number, static_cast<uint32_t>(pull));
+    setField2(gpio.MODER, pin.number, kModeOutput);
+}
+
 } // namespace
 
 void enablePort(Pin pin) noexcept
@@ -60,28 +74,12 @@ void setAlternate(Pin pin, uint8_t af, Pull pull, Drive drive, Speed speed) noex
 
 void setOutput(Pin pin, bool level, Speed speed) noexcept
 {
-    if (!isValid(pin)) { return; }
-    enablePort(pin);
-    auto &gpio = port(pin);
-    write(pin, level);
-    const IrqMask mask;
-    setDrive(gpio, pin.number, Drive::PushPull);
-    setField2(gpio.OSPEEDR, pin.number, static_cast<uint32_t>(speed));
-    setField2(gpio.PUPDR, pin.number, static_cast<uint32_t>(Pull::None));
-    setField2(gpio.MODER, pin.number, kModeOutput);
+    configureOutput(pin, level, Drive::PushPull, speed, Pull::None);
 }
 
 void setOpenDrain(Pin pin, bool level, Pull pull) noexcept
 {
-    if (!isValid(pin)) { return; }
-    enablePort(pin);
-    auto &gpio = port(pin);
-    write(pin, level);
-    const IrqMask mask;
-    setDrive(gpio, pin.number, Drive::OpenDrain);
-    setField2(gpio.OSPEEDR, pin.number, static_cast<uint32_t>(Speed::Low));
-    setField2(gpio.PUPDR, pin.number, static_cast<uint32_t>(pull));
-    setField2(gpio.MODER, pin.number, kModeOutput);
+    configureOutput(pin, level, Drive::OpenDrain, Speed::Low, pull);
 }
 
 void setSpeed(Pin pin, Speed speed) noexcept

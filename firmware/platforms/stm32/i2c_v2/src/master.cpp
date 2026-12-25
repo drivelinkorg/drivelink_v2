@@ -5,6 +5,10 @@
 
 #include <initializer_list>
 
+#include "stm32_gpio/irq_enable.hpp"
+#include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
+#include "stm32_gpio/unit_table.hpp"
 #include "stm32_i2c/i2c_regs.hpp"
 #include "stm32h7xx.h"
 
@@ -12,40 +16,19 @@ namespace stm32_i2c {
 namespace {
 
 using namespace regs;
+using stm32_gpio::IrqMask;
+using stm32_gpio::readBack;
 
-constexpr uint8_t kMaxUnitNumber = 7;
-Master *g_masters[kMaxUnitNumber + 1]{};
+constinit stm32_gpio::UnitClaims<Master, 7> g_masters;
 uint32_t g_i2c1235_hz = 0;
 uint32_t g_i2c4_hz = 0;
 
-class IrqMask {
-public:
-    IrqMask() noexcept : m_primask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqMask() { __set_PRIMASK(m_primask); }
-    IrqMask(const IrqMask &) = delete;
-    IrqMask &operator=(const IrqMask &) = delete;
-
-private:
-    uint32_t m_primask;
-};
-
-/// Read a register back, so the write before it has reached the peripheral.
-void readBack(const volatile uint32_t &reg) noexcept
-{
-    const uint32_t value = reg;
-    (void)value;
-}
-
 I2C_TypeDef &regsOf(const UnitInfo &info) noexcept { return *reinterpret_cast<I2C_TypeDef *>(info.base); }
 
-volatile uint32_t &enableReg(const UnitInfo &info) noexcept
+stm32_gpio::UnitClock clockOf(const UnitInfo &info) noexcept
 {
-    return info.bus == Bus::Apb1 ? RCC->APB1LENR : RCC->APB4ENR;
-}
-
-volatile uint32_t &resetReg(const UnitInfo &info) noexcept
-{
-    return info.bus == Bus::Apb1 ? RCC->APB1LRSTR : RCC->APB4RSTR;
+    if (info.bus == Bus::Apb1) { return {RCC->APB1LENR, RCC->APB1LRSTR, info.enable_bit}; }
+    return {RCC->APB4ENR, RCC->APB4RSTR, info.enable_bit};
 }
 
 /// Clear PE for longer than three APB cycles (RM0468: the software reset),
@@ -62,10 +45,7 @@ void cyclePe(I2C_TypeDef &i2c) noexcept
 
 const UnitInfo *findUnit(uint8_t unit) noexcept
 {
-    for (const auto &info : units()) {
-        if (info.unit == unit) { return &info; }
-    }
-    return nullptr;
+    return stm32_gpio::findUnit(units(), unit);
 }
 
 void setClocks(uint32_t i2c1235_hz, uint32_t i2c4_hz) noexcept
@@ -80,24 +60,12 @@ int32_t Master::open(uint8_t unit, ConfigurePins configure_pins, void *context) 
 {
     if (isOpen()) { return kErrBusy; }
     const UnitInfo *info = findUnit(unit);
-    if (info == nullptr || info->unit > kMaxUnitNumber || clockHz(*info) == 0U) { return kErrInvalidArg; }
-    {
-        const IrqMask mask;
-        if (g_masters[info->unit] != nullptr) { return kErrBusy; }
-        g_masters[info->unit] = this;
-    }
+    if (info == nullptr || !g_masters.covers(info->unit) || clockHz(*info) == 0U) { return kErrInvalidArg; }
+    if (!g_masters.claim(info->unit, *this)) { return kErrBusy; }
     m_info = info;
-    const uint32_t bit = 1U << info->enable_bit;
-    auto &enable = enableReg(*info);
-    auto &reset = resetReg(*info);
     {
         const IrqMask mask;
-        enable = enable | bit;
-        readBack(enable);
-        reset = reset | bit;
-        readBack(reset);
-        reset = reset & ~bit;
-        readBack(reset);
+        clockOf(*info).enableAndReset();
     }
     auto &i2c = regsOf(*info);
     // Analog filter on (ANFOFF = 0), DNF = 0, master only. TIMINGR is
@@ -110,9 +78,7 @@ int32_t Master::open(uint8_t unit, ConfigurePins configure_pins, void *context) 
     i2c.CR1 = kCr1Interrupts | kCr1Pe;
     readBack(i2c.CR1);
     for (const int16_t irq : {info->event_irq, info->error_irq}) {
-        NVIC_SetPriority(static_cast<IRQn_Type>(irq), kIrqPriority);
-        NVIC_ClearPendingIRQ(static_cast<IRQn_Type>(irq));
-        NVIC_EnableIRQ(static_cast<IRQn_Type>(irq));
+        stm32_gpio::enableIrq(irq, kIrqPriority);
     }
     return kOk;
 }
@@ -135,10 +101,8 @@ void Master::close() noexcept
     readBack(i2c.CR1);
     {
         const IrqMask mask;
-        auto &enable = enableReg(info);
-        enable = enable & ~(1U << info.enable_bit);
-        readBack(enable);
-        g_masters[info.unit] = nullptr;
+        clockOf(info).disable();
+        g_masters.release(info.unit);
         m_pending = false;
         m_phase = Phase::Idle;
     }
@@ -325,12 +289,12 @@ void Master::onError() noexcept
 
 void eventIrq(uint8_t unit) noexcept
 {
-    if (unit <= kMaxUnitNumber && g_masters[unit] != nullptr) { g_masters[unit]->onEvent(); }
+    if (Master *master = g_masters.owner(unit)) { master->onEvent(); }
 }
 
 void errorIrq(uint8_t unit) noexcept
 {
-    if (unit <= kMaxUnitNumber && g_masters[unit] != nullptr) { g_masters[unit]->onError(); }
+    if (Master *master = g_masters.owner(unit)) { master->onError(); }
 }
 
 } // namespace stm32_i2c

@@ -6,12 +6,16 @@
 
 #include "stm32_device.h"
 #include "stm32_gpio/gpio.hpp"
+#include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
+#include "stm32_gpio/unit_table.hpp"
 #include "stm32_tim/tim_regs.hpp"
 
 namespace stm32_tim {
 namespace {
 
 using namespace regs;
+using stm32_gpio::IrqMask;
 
 enum class Mode : uint8_t { None, Pwm, Encoder, Reserved };
 
@@ -26,27 +30,7 @@ UnitState g_state[kMaxUnitNumber + 1]{};
 uint32_t g_apb1_hz = 0;
 uint32_t g_apb2_hz = 0;
 
-class IrqMask {
-public:
-    IrqMask() noexcept : m_primask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqMask() { __set_PRIMASK(m_primask); }
-    IrqMask(const IrqMask &) = delete;
-    IrqMask &operator=(const IrqMask &) = delete;
-
-private:
-    uint32_t m_primask;
-};
-
-/// Read a register back, so the write before it has reached the peripheral.
-void readBack(const volatile uint32_t &reg) noexcept
-{
-    const uint32_t value = reg;
-    (void)value;
-}
-
 TIM_TypeDef &regsOf(uintptr_t base) noexcept { return *reinterpret_cast<TIM_TypeDef *>(base); }
-
-volatile uint32_t &rccWord(uintptr_t address) noexcept { return *reinterpret_cast<volatile uint32_t *>(address); }
 
 volatile uint32_t &ccmrOf(TIM_TypeDef &tim, uint8_t channel) noexcept
 {
@@ -72,15 +56,9 @@ void setOutputMode(TIM_TypeDef &tim, uint8_t channel, uint32_t mode) noexcept
 /// Enable the clock, reset the timer to its reset values and return it.
 TIM_TypeDef &powerUp(const UnitInfo &info) noexcept
 {
-    volatile uint32_t &enable = rccWord(info.rcc_enable);
-    volatile uint32_t &reset = rccWord(info.rcc_reset);
-    const uint32_t bit = 1U << info.enable_bit;
-    enable = enable | bit;
-    readBack(enable);
-    reset = reset | bit;
-    readBack(reset);
-    reset = reset & ~bit;
-    readBack(reset);
+    const stm32_gpio::UnitClock clock{stm32_gpio::reg(info.rcc_enable), stm32_gpio::reg(info.rcc_reset),
+                                      info.enable_bit};
+    clock.enableAndReset();
     return regsOf(info.base);
 }
 
@@ -91,7 +69,7 @@ void powerDown(const UnitInfo &info) noexcept
     tim.SMCR = 0;
     tim.CCER = 0;
     if (info.main_output) { tim.BDTR = 0; }
-    volatile uint32_t &enable = rccWord(info.rcc_enable);
+    volatile uint32_t &enable = stm32_gpio::reg(info.rcc_enable);
     enable = enable & ~(1U << info.enable_bit);
 }
 
@@ -132,10 +110,7 @@ constexpr uint32_t maxCompare(const UnitInfo &info, uint32_t period) noexcept
 
 const UnitInfo *findUnit(uint8_t unit) noexcept
 {
-    for (const auto &info : units()) {
-        if (info.unit == unit) { return &info; }
-    }
-    return nullptr;
+    return stm32_gpio::findUnit(units(), unit);
 }
 
 void setClocks(uint32_t apb1_timer_hz, uint32_t apb2_timer_hz) noexcept
