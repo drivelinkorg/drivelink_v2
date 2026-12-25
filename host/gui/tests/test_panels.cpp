@@ -82,6 +82,11 @@ struct PanelShell {
         else {QMetaObject::invokeMethod(panel,method,Q_RETURN_ARG(QVariant,result));}
         return result;
     }
+    // importFile or exportFile, and its result.
+    bool file(const char *method,const QString &url) {
+        call(method,url);
+        return !prop(panel,"fileStep").isEmpty() && waitFor([&]{return prop(panel,"fileStep").isEmpty();});
+    }
     QVariantMap sensor() {return prop(panel,"sensor");}
     QVariantMap levels() {return sensor().value("levels").toMap();}
     bool calibrated() {
@@ -469,21 +474,40 @@ private slots:
     void textFiles() {
         QTemporaryDir dir;LocalConnection c;
         const auto path=dir.filePath("a.imucal.json");
-        auto w=c.writeTextFile(QUrl::fromLocalFile(path).toString(),QString::fromUtf8("{\"é\":1}\n"));
+        QHash<int,QVariantMap> results;
+        connect(&c,&Connection::textFileFinished,&c,[&](int job,const QVariantMap &result) {results[job]=result;});
+        const auto wait=[&](int job) {return waitFor([&]{return results.contains(job);})?results[job]:QVariantMap{{"error","no result"}};};
+        const auto read=[&](const QString &file) {return wait(c.readTextFile(file));};
+        const auto write=[&](const QString &file,const QString &text,const QVariant &target={}) {return wait(c.writeTextFile(file,text,target));};
+        auto w=write(QUrl::fromLocalFile(path).toString(),QString::fromUtf8("{\"é\":1}\n"));
         QVERIFY2(w["ok"].toBool(),qPrintable(w["error"].toString()));QCOMPARE(w["path"].toString(),path);
-        auto r=c.readTextFile(QUrl::fromLocalFile(path).toString());
+        auto r=read(QUrl::fromLocalFile(path).toString());
         QVERIFY(r["ok"].toBool());QCOMPARE(r["text"].toString(),QString::fromUtf8("{\"é\":1}\n"));
-        QVERIFY(c.readTextFile(path)["ok"].toBool()); // a plain path too
-        QVERIFY(!c.readTextFile("http://example.com/a.json")["ok"].toBool());
-        QVERIFY(!c.writeTextFile("http://example.com/a.json","x")["ok"].toBool());
-        QVERIFY(!c.readTextFile(dir.filePath("missing.json"))["ok"].toBool());
+        QVERIFY(read(path)["ok"].toBool()); // a plain path too
+        QVERIFY(read("http://example.com/a.json")["error"].toString().contains("local"));
+        QVERIFY(write("http://example.com/a.json","x")["error"].toString().contains("local"));
+        QVERIFY(read(dir.filePath("missing.json"))["error"].toString().contains("Cannot open"));
         // Over the limit, both ways.
-        QVERIFY(!c.writeTextFile(path,QString(Connection::kPanelFileBytes+1,'x'))["ok"].toBool());
-        QCOMPARE(c.readTextFile(path)["text"].toString(),QString::fromUtf8("{\"é\":1}\n")); // unchanged
-        {QFile f(dir.filePath("big"));QVERIFY(f.open(QIODevice::WriteOnly));f.write(QByteArray(Connection::kPanelFileBytes+1,'x'));}
-        QVERIFY(c.readTextFile(dir.filePath("big"))["error"].toString().contains("larger"));
-        {QFile f(dir.filePath("bin"));QVERIFY(f.open(QIODevice::WriteOnly));f.write(QByteArray("\xff\xfe\x00",3));}
-        QVERIFY(c.readTextFile(dir.filePath("bin"))["error"].toString().contains("UTF-8"));
+        QVERIFY(write(path,QString(Connection::kPanelFileBytes+1,'x'))["error"].toString().contains("larger"));
+        QCOMPARE(read(path)["text"].toString(),QString::fromUtf8("{\"é\":1}\n")); // unchanged
+        QVERIFY(writeFile(dir.filePath("big"),QByteArray(Connection::kPanelFileBytes+1,'x')));
+        QVERIFY(read(dir.filePath("big"))["error"].toString().contains("larger"));
+        QVERIFY(writeFile(dir.filePath("bin"),QByteArray("\xff\xfe\x00",3)));
+        QVERIFY(read(dir.filePath("bin"))["error"].toString().contains("UTF-8"));
+        // Not over a file that changed since the picker showed it.
+        const auto shown=QVariant::fromValue(picker::checkSave(dir.path(),"a.imucal.json").destination);
+        QVERIFY(writeFile(path,"other"));
+        QVERIFY(!write(path,"x",shown)["ok"].toBool());QCOMPARE(readFile(path),QByteArray("other"));
+        // A cancelled read says nothing; its path is free once it ended. A
+        // refused second one has its own answer.
+        BlockedIo slow;c.panelFiles().setBeforeIoForTest(slow.hook(path));
+        const int stalled=c.readTextFile(path),second=c.readTextFile(path);
+        QVERIFY(!results.contains(second)); // never before the caller has the number
+        QVERIFY(wait(second)["error"].toString().contains("has not finished"));
+        c.cancelTextFile(stalled);slow.unblock();
+        QVERIFY(waitFor([&]{return !c.panelFiles().holds(path);}));
+        c.panelFiles().setBeforeIoForTest({});
+        QVERIFY(read(path)["ok"].toBool());QVERIFY(!results.contains(stalled));
     }
 
     // imu.i2c (model bno055) on vdev's simulated sensor at 0x28: levels are 0
@@ -513,19 +537,19 @@ private slots:
 
         // Refused imports send nothing.
         const auto before=c.actionResults();
-        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"other.json",calibrationFile("imu.other",c.deviceId(),"imu"))).toString());
+        QVERIFY(shell.file("importFile",QUrl::fromLocalFile(writeJson(dir,"other.json",calibrationFile("imu.other",c.deviceId(),"imu"))).toString()));
         QCOMPARE(panel->property("importError").toString(),QString("The file is for imu.other; this instance is imu.i2c"));
         QCOMPARE(state(panel),QString("refused"));
         auto broken=calibrationFile("imu.i2c",c.deviceId(),"imu");broken.remove("gyro");
-        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"broken.json",broken)).toString());
+        QVERIFY(shell.file("importFile",QUrl::fromLocalFile(writeJson(dir,"broken.json",broken)).toString()));
         QVERIFY(panel->property("importError").toString().contains("gyro is missing"));
         QVERIFY(panel->property("imported").isNull() || !panel->property("imported").isValid() ||
                 panel->property("imported").toMap().isEmpty());
         QCOMPARE(c.actionResults(),before);QVERIFY(c.actionRunning().isEmpty());
 
         // A file from another device: imported with a warning.
-        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"good.imucal.json",
-            calibrationFile("imu.i2c","aabbccddeeff","imu"))).toString());
+        QVERIFY(shell.file("importFile",QUrl::fromLocalFile(writeJson(dir,"good.imucal.json",
+            calibrationFile("imu.i2c","aabbccddeeff","imu"))).toString()));
         const auto imported=prop(panel,"imported");
         QCOMPARE(imported["fileName"].toString(),QString("good.imucal.json"));
         QCOMPARE(imported["warnings"].toList().size(),1);
@@ -564,7 +588,7 @@ private slots:
         QCOMPARE(lastRead["cal"].toMap()["mag"].toMap()["z"].toInt(),310);
         panel->setProperty("exportNote","test rig");
         const auto exported=dir.filePath("export.imucal.json");
-        shell.call("exportFile",QUrl::fromLocalFile(exported).toString());
+        QVERIFY(shell.file("exportFile",QUrl::fromLocalFile(exported).toString()));
         QCOMPARE(state(panel),QString("ok"));
         QFile f(exported);QVERIFY(f.open(QIODevice::ReadOnly));
         const auto file=QJsonDocument::fromJson(f.readAll()).object();
@@ -575,7 +599,7 @@ private slots:
         QCOMPARE(file["source"].toObject()["instance"].toString(),QString("imu"));
         QCOMPARE(file["levels"].toObject()["mag"].toInt(),3);
         // The export imports back without warnings.
-        shell.call("importFile",QUrl::fromLocalFile(exported).toString());
+        QVERIFY(shell.file("importFile",QUrl::fromLocalFile(exported).toString()));
         QCOMPARE(prop(panel,"imported")["warnings"].toList().size(),0);
 
         // The panel's memory survives another node and back.
@@ -610,6 +634,107 @@ private slots:
         QVERIFY(waitFor([&]{return !c.ready();},10000));
         QVERIFY(waitFor([&]{return shell.window->findChild<QObject *>("calibrationPanel")==nullptr;}));
         QVERIFY(c.actionRunning().isEmpty());
+    }
+
+    // The panel's Import and Export through the embedded picker, armed.
+    void calibrationFiles() {
+        initShellResources();
+        Fixture fixture;
+        fixture.configure([&](Client &cl) {addImu(cl,1);});
+        QTemporaryDir dir;PanelShell shell;
+        QObject::connect(&shell.keys,&SafetyKeys::escapeRequested,&shell.connection,&Connection::disarm);
+        QVERIFY(shell.open(fixture.endpoint,"48:0",dir.filePath("gui.ini")));
+        auto &c=shell.connection;auto *window=shell.window;
+        window->show();QVERIFY(QTest::qWaitForWindowExposed(window));window->requestActivate();
+        auto *picker=shellPicker(window);QVERIFY(picker);
+        const auto press=[&](const char *name) {
+            auto *button=shownItem(window,name);
+            if(!button || !button->isEnabled()) {return false;}
+            button->forceActiveFocus(Qt::TabFocusReason);QTest::keyClick(window,Qt::Key_Space);
+            return true;
+        };
+        const auto pickerOpen=[&]{return waitFor([&]{return picker->active() && !picker->loading();});};
+        const auto idle=[&]{return waitFor([&]{return prop(shell.panel,"fileStep").isEmpty();});};
+        const auto text=[&]{return prop(shell.panel,"operation")["text"].toString();};
+        const auto good=writeJson(dir,"good.imucal.json",calibrationFile("imu.i2c",c.deviceId(),"imu"));
+        // Imports `good` from a drive that hangs until `slow` is unblocked.
+        const auto slowImport=[&](BlockedIo &slow) {
+            c.panelFiles().setBeforeIoForTest(slow.hook(good));
+            return press("importButton") && pickFile(*picker,good) &&
+                waitFor([&]{return slow.started() && shownItem(window,"stopWaitingButton");});
+        };
+        QVERIFY(waitFor([&]{return c.armEnabled();}));QVERIFY(armAndWait(c));
+        const auto before=c.actionResults();const auto disarms=fixture.disarms();
+
+        // Escape inside the picker only cancels it.
+        QVERIFY(press("importButton") && pickerOpen());
+        QCOMPARE(picker->mode(),int(FilePicker::OpenFile));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return !picker->active() && shownItem(window,"importButton")->hasActiveFocus();}));
+        QCOMPARE(c.armState(),1);QCOMPARE(fixture.disarms(),disarms);
+
+        // A slow read: the other calibration steps wait; DISARM by mouse doesn't.
+        {
+            BlockedIo slow;QVERIFY(slowImport(slow));QCOMPARE(state(shell.panel),QString("running"));
+            QVERIFY(!shownItem(window,"importButton")->isEnabled() && !shownItem(window,"applyButton")->isEnabled());
+            QCOMPARE(shell.panel->property("readReason").toString(),QString("Wait for the current operation"));
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,"disarmButton")));
+            QVERIFY(waitFor([&]{return c.armState()==0;}));
+            QVERIFY(prop(shell.panel,"imported").isEmpty());
+            slow.unblock();QVERIFY(idle());
+        }
+        QCOMPARE(prop(shell.panel,"imported")["fileName"].toString(),QString("good.imucal.json"));
+        // Imported, and nothing sent: Apply is still the user's.
+        QTest::qWait(300);
+        QCOMPARE(c.actionResults(),before);QVERIFY(c.actionRunning().isEmpty());
+        QVERIFY(!shell.panel->property("dialogOpen").toBool());
+
+        // Stop waiting drops the file for good.
+        shell.call("discardImport");
+        {
+            BlockedIo slow;QVERIFY(slowImport(slow));
+            QVERIFY(QMetaObject::invokeMethod(shownItem(window,"stopWaitingButton"),"click"));
+            QVERIFY(text().contains("was not imported"));QVERIFY(shownItem(window,"importButton")->isEnabled());
+            slow.unblock();QVERIFY(waitFor([&]{return !c.panelFiles().holds(good);}));
+            QVERIFY(prop(shell.panel,"imported").isEmpty());
+        }
+
+        // Apply it to read the levels at 3, then export over an existing file.
+        c.panelFiles().setBeforeIoForTest({});
+        QVERIFY(press("importButton") && pickFile(*picker,good));QVERIFY(idle());
+        shell.call("confirmApply");
+        QVERIFY2(waitFor([&]{return state(shell.panel)=="ok";},10000),qPrintable(text()));
+        QVERIFY(waitFor([&]{return shell.panel->property("readReason").toString().isEmpty();}));
+        shell.call("read");
+        QVERIFY2(waitFor([&]{return state(shell.panel)=="ok" && !prop(shell.panel,"lastRead").isEmpty();},10000),qPrintable(text()));
+        const auto out=dir.filePath("out.json");QVERIFY(writeFile(out,"old"));
+        QVERIFY(press("exportButton") && pickerOpen());
+        QVERIFY(picker->name().endsWith(".imucal.json"));
+        QVERIFY(pickFile(*picker,out));QVERIFY(idle());
+        QCOMPARE(text(),QString("Saved out.json on this PC"));
+        QCOMPARE(QJsonDocument::fromJson(readFile(out)).object()["type"].toString(),QString("imu.i2c"));
+
+        // Another instance ends the request, and an export it interrupts is uncertain.
+        QVERIFY(press("exportButton") && pickerOpen());
+        c.selectNode("5:1");QVERIFY(waitFor([&]{return !picker->active();}));
+        const auto back=[&] {
+            c.selectNode("48:0");window->findChild<QObject *>("layoutPage")->setProperty("tab",1);
+            return waitFor([&]{shell.panel=window->findChild<QObject *>("calibrationPanel");return shell.panel && shownItem(window,"exportButton");});
+        };
+        QVERIFY(back());
+        BlockedIo slow;c.panelFiles().setBeforeIoForTest(slow.hook(out));
+        QVERIFY(press("exportButton") && pickFile(*picker,out));QVERIFY(waitFor([&]{return slow.started();}));
+        c.selectNode("5:1");QVERIFY(waitFor([&]{return window->findChild<QObject *>("calibrationPanel")==nullptr;}));
+        QVERIFY(back());
+        QCOMPARE(state(shell.panel),QString("uncertain"));QVERIFY(text().contains("may have been written"));
+        slow.unblock();QVERIFY(waitFor([&]{return !c.panelFiles().holds(out);}));
+
+        // Escape outside the picker disarms.
+        QVERIFY(waitFor([&]{return c.armEnabled();}));QVERIFY(armAndWait(c));
+        QVERIFY(press("importButton") && pickerOpen());
+        shownItem(window,"disarmButton")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return c.armState()==0 && !picker->active();}));
     }
 
     // imu.i2c (model mpu6050) on vdev's simulated sensor at 0x68: the bias
@@ -725,8 +850,8 @@ private slots:
         shell.call("read");
         QVERIFY2(waitFor([&]{return state(panel)!="running";},10000) && state(panel)=="ok",qPrintable(prop(panel,"operation")["text"].toString()));
         const auto exported=dir.filePath("bench.imucal.json");
-        shell.call("exportFile",QUrl::fromLocalFile(exported).toString());QCOMPARE(state(panel),QString("ok"));
-        shell.call("importFile",QUrl::fromLocalFile(exported).toString());
+        QVERIFY(shell.file("exportFile",QUrl::fromLocalFile(exported).toString()));QCOMPARE(state(panel),QString("ok"));
+        QVERIFY(shell.file("importFile",QUrl::fromLocalFile(exported).toString()));
         QVERIFY2(panel->property("importError").toString().isEmpty(),qPrintable(panel->property("importError").toString()));
         QCOMPARE(prop(panel,"imported")["warnings"].toList().size(),0);
         QVERIFY2(waitFor([&]{return panel->property("applyReason").toString().isEmpty();}),qPrintable(panel->property("applyReason").toString()));

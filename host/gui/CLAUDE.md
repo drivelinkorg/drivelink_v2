@@ -16,13 +16,16 @@ and [design.md](design.md) for the design rules.
 ## DISARM and dialogs
 
 - Keep DISARM reachable: no Qt modal popups (they block the status bar).
-- The only native dialogs are:
-  - the firmware and aux image pickers: non-modal, offered only while
-    disarmed, and nothing arms while one is open;
-  - Tune's session and CSV file dialogs: non-modal, allowed while armed (user
-    decision 2026-11-18);
-  - a custom panel's own file dialogs, under the same rules as Tune's.
-- While a native dialog is open Esc goes to it; DISARM stays clickable.
+- The only native dialogs are the firmware and aux image pickers: non-modal,
+  offered only while disarmed, and nothing arms while one is open. While one is
+  open Esc goes to it; DISARM stays clickable.
+- Every other file is chosen in the shell's embedded picker, through a
+  `FileRequest` ([README](README.md#embedded-file-picker)). Tune's and a custom
+  panel's requests are allowed while armed (user decision 2026-11-18). Esc with
+  the focus in the picker cancels it; elsewhere Esc is DISARM as always
+  (gui_file_picker/D-2).
+- Read and write a chosen file in a `FileJobs` job, never on the GUI thread, and
+  check on completion that the session or instance is still the one it was for.
 - Action forms are inline, never modal.
 
 ## Callbacks and close

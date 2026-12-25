@@ -54,7 +54,8 @@ The choices are below; D-10 and D-11 extend the design.
   thread; only the read and the write are jobs. Read, Apply and a second
   file operation wait while a file is being read, so a review never changes
   under the user.
-- **Closing the app** waits at most five seconds for file writes in flight.
+- **Closing the app** waits at most five seconds for Tune's writes in flight
+  and as long for a panel's.
 - **Not changed:** DISARM, Escape routing, the ARM inhibit, the wire, and the
   firmware and aux image pickers.
 

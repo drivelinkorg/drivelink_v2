@@ -389,6 +389,7 @@ Basic.ApplicationWindow {
                     dialogParent: body
                     visible: shell.page === 1
                     backend: shell.backend
+                    pickerHost: shell
                     onAddInstanceRequested: layoutDialogs.openAddInstance()
                     onAddLoopRequested: layoutDialogs.openAddLoop()
                     onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
@@ -414,6 +415,7 @@ Basic.ApplicationWindow {
                     anchors.fill: parent
                     visible: shell.page === 2
                     backend: shell.backend
+                    pickerHost: shell
                     blocked: shell.modalOpen || shell.drawerOpen || shell.armPopoverOpen || shell.reviewOpen
                 }
             }

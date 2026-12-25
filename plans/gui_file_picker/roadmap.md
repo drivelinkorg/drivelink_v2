@@ -78,3 +78,23 @@ cancel, stale context, blocked ARM, clickable DISARM and an active update
 unaffected by Escape. Exercise the actual picker in a Windows installer
 and Ubuntu package smoke check. No `ci:full` or physical bench planned
 for the host-only scope.
+
+**Notes from earlier phases:**
+- FP2: use [`FileRequest`](../../host/gui/app/FileRequest.qml) for both image
+  choosers. `Shell.qml` is itself the `host`; the aux target belongs in the
+  `context` or the payload. `openFilePicker` refuses while `imagePickerOpen`, which
+  still means a native dialog: redefine it as an active image request, keep
+  `setImagePickerOpen` on from open to close, and drop the refusal.
+- FP2: [`FileJobs`](../../host/gui/backend/file_jobs.hpp) runs a read off the GUI
+  thread and returns the result there. `Connection` has one for panels
+  (`panelFiles()`), which the image inspections can share. The result can arrive
+  after the device armed, changed or left: check again on completion.
+- FP2: `tests/test_support.hpp` has `shellPicker`, `pickFile` and `BlockedIo` (a
+  hanging drive). `pickerBlocksArm` there opens a native dialog by name.
+- FP2: `Shell.qml` holds the last `QtQuick.Dialogs` import. The dependency is in
+  `tools/package_linux.py` (`QML_PACKAGES`), `tools/setup_linux.sh` and
+  `host/gui/notices/notices.json` (Quick Dialogs 2, its two plugins and Labs
+  FolderListModel). No QML file imports `QtCore` any more, so check
+  `qml6-module-qtcore` and QmlCore as well.
+- FP2: `host/gui/CLAUDE.md`, `host/gui/design.md` and the picker section of
+  `host/gui/README.md` each still name the native image choosers.

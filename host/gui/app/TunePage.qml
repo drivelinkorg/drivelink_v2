@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Templates as T
-import QtQuick.Dialogs
 import DriveLink.Style
 
 // G5 Tune (H2e-1, H2e-2): Controller and gains and the Gain history on the
@@ -9,8 +8,8 @@ import DriveLink.Style
 // Runs and Session on the right. Run (F5) needs this window's ARM: while
 // disarmed it is disabled with "Arm first". With Auto re-run on, the gains
 // stay editable during a run and a change cancels it. Session files and CSV
-// use non-modal native dialogs (user decision 2026-11-18): DISARM stays
-// clickable while one is open. H2e-3 Plant identification: the centre has two
+// use the shell's file picker, also while armed (gui_file_picker/D-2): DISARM
+// stays clickable while it is open. H2e-3 Plant identification: the centre has two
 // tabs (Step runs, Plant identification); on the second the centre plots the
 // measured and fitted response and the right column shows IdentifyCards (the
 // check, the step, the model and the suggested gains) instead of Test signal,
@@ -20,6 +19,8 @@ Item {
     objectName: "tunePage"
 
     property var backend
+    // The shell, for its file picker (FileRequest.host).
+    property var pickerHost
     readonly property var tune: backend.tune
     readonly property var run: tune.run || ({})
     readonly property var testSignal: tune.testSignal || ({})
@@ -39,8 +40,6 @@ Item {
     readonly property var recovery: tune.recovery || ({})
     // Open asked over unsaved runs: the inline confirmation is showing.
     property bool confirmOpen: false
-    // The run a CSV dialog exports.
-    property int exportNumber: 0
     // Two gains per row where they fit (G5); one column at 1080p.
     readonly property bool wide: page.width >= 2100
     property bool blocked: false
@@ -65,48 +64,44 @@ Item {
         onActivated: page.tune.startRun()
     }
 
-    function exportCsv(number) {
-        if (number <= 0) return
-        page.exportNumber = number
-        csvDialog.selectedFile = page.session.folder + "/" + page.tune.suggestedName("csv", number)
-        csvDialog.open()
+    readonly property var sessionFilter: ({label: qsTr("DriveLink tune session"), patterns: ["*.tune.json", "*.json"]})
+    function saveSession(launcher) {
+        saveRequest.open(Object.assign(page.tune.saveNaming("session"), {
+            mode: FilePicker.SaveFile, title: qsTr("Save the tuning session"),
+            filters: [page.sessionFilter], initialFolder: page.session.folder, settingsKey: "tune-session"
+        }), launcher)
     }
-    function openSession() {
+    function exportCsv(number, launcher) {
+        if (number <= 0) return
+        csvRequest.open(Object.assign(page.tune.saveNaming("csv", number), {
+            mode: FilePicker.SaveFile, title: qsTr("Export run %1 as CSV").arg(number),
+            filters: [{label: qsTr("CSV"), patterns: ["*.csv"]}], initialFolder: page.session.folder, settingsKey: "tune-csv"
+        }), launcher, number)
+    }
+    function openSession(launcher) {
         if (page.session.canOpen !== true) return
         if (page.session.unsaved === true && !page.confirmOpen) { page.confirmOpen = true; return }
         page.confirmOpen = false
-        openDialog.open()
+        openRequest.open({
+            mode: FilePicker.OpenFile, title: qsTr("Open a tuning session"),
+            filters: [page.sessionFilter], initialFolder: page.session.folder, settingsKey: "tune-session"
+        }, launcher, page.session.revision)
     }
     function report(error) { page.tune.report(error) }
 
-    // Non-modal (user decision 2026-11-18): the status bar and DISARM stay
-    // clickable while a dialog is open; Esc closes the dialog first.
-    FileDialog {
-        id: saveDialog
-        title: qsTr("Save the tuning session")
-        fileMode: FileDialog.SaveFile
-        modality: Qt.NonModal
-        currentFolder: page.session.folder || ""
-        nameFilters: [qsTr("DriveLink tune session (*.tune.json)"), qsTr("All files (*)")]
-        onAccepted: page.report(page.tune.saveSession(selectedFile.toString()))
+    // A chosen file belongs to the session shown when the picker opened.
+    component SessionRequest: FileRequest { host: page.pickerHost; context: page.session.id }
+    SessionRequest {
+        id: saveRequest
+        onChosen: function(file, payload, target) { page.report(page.tune.saveSession(file.toString(), target)) }
     }
-    FileDialog {
-        id: openDialog
-        title: qsTr("Open a tuning session")
-        fileMode: FileDialog.OpenFile
-        modality: Qt.NonModal
-        currentFolder: page.session.folder || ""
-        nameFilters: [qsTr("DriveLink tune session (*.tune.json *.json)"), qsTr("All files (*)")]
-        onAccepted: page.report(page.tune.openSession(selectedFile.toString()))
+    SessionRequest {
+        id: openRequest
+        onChosen: function(file, revision) { page.report(page.tune.openSession(file.toString(), revision)) }
     }
-    FileDialog {
-        id: csvDialog
-        title: qsTr("Export run %1 as CSV").arg(page.exportNumber)
-        fileMode: FileDialog.SaveFile
-        modality: Qt.NonModal
-        currentFolder: page.session.folder || ""
-        nameFilters: [qsTr("CSV (*.csv)"), qsTr("All files (*)")]
-        onAccepted: page.report(page.tune.exportRun(page.exportNumber, selectedFile.toString()))
+    SessionRequest {
+        id: csvRequest
+        onChosen: function(file, number, target) { page.report(page.tune.exportRun(number, file.toString(), target)) }
     }
 
     // ---- Controller and gains, gain history ---------------------------------
@@ -660,7 +655,8 @@ Item {
                                 DLMenuItem {
                                     objectName: "tuneExport_" + runRow.number
                                     text: qsTr("Export CSV…")
-                                    onTriggered: page.exportCsv(runRow.number)
+                                    // After the menu closed and gave its focus back.
+                                    onTriggered: Qt.callLater(page.exportCsv, runRow.number, menuButton)
                                 }
                                 DLMenuItem {
                                     objectName: "tuneRemove_" + runRow.number
@@ -740,6 +736,7 @@ Item {
                             DLButton {
                                 objectName: "tuneRecoveryDiscard"
                                 text: qsTr("Discard")
+                                enabled: (page.session.fileBusy || "").length === 0
                                 onClicked: page.tune.discardRecovery()
                             }
                         }
@@ -755,20 +752,18 @@ Item {
                             iconName: "save"
                             text: qsTr("Save session…")
                             enabled: page.session.canSave === true
-                            onClicked: {
-                                saveDialog.selectedFile = page.session.folder + "/" + page.tune.suggestedName("session")
-                                saveDialog.open()
-                            }
+                            onClicked: page.saveSession(this)
                         }
                     }
                     DLReasonHover {
                         reason: page.session.canOpen ? "" : (page.session.openReason || "")
                         DLButton {
+                            id: openButton
                             objectName: "tuneOpen"
                             iconName: "folder-open"
                             text: qsTr("Open…")
                             enabled: page.session.canOpen === true
-                            onClicked: page.openSession()
+                            onClicked: page.openSession(this)
                         }
                     }
                     DLReasonHover {
@@ -779,8 +774,29 @@ Item {
                             text: qsTr("Export CSV…")
                             toolTipText: qsTr("The newest run; any run from its menu in Runs")
                             enabled: page.tune.runCount > 0
-                            onClicked: page.exportCsv(page.tune.newestRun())
+                            onClicked: page.exportCsv(page.tune.newestRun(), this)
                         }
+                    }
+                }
+                // A slow or unreachable drive: the page works on meanwhile.
+                Row {
+                    visible: (page.session.fileBusy || "").length > 0
+                    width: parent.width
+                    spacing: Theme.space8
+                    Text {
+                        objectName: "tuneFileBusy"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - stopWaiting.width - Theme.space8
+                        elide: Text.ElideMiddle
+                        text: page.session.fileBusy || ""
+                        textFormat: Text.PlainText
+                        font: Theme.fontBodyDefault; color: Theme.textSecondary
+                    }
+                    DLButton {
+                        id: stopWaiting
+                        objectName: "tuneStopWaiting"
+                        text: qsTr("Stop waiting")
+                        onClicked: page.tune.stopWaiting()
                     }
                 }
                 // Open over unsaved runs: confirm inline (no modal popup).
@@ -805,7 +821,8 @@ Item {
                                 objectName: "tuneOpenAnyway"
                                 kind: DLButton.Danger
                                 text: qsTr("Open anyway…")
-                                onClicked: page.openSession()
+                                // This button hides: the focus returns to Open.
+                                onClicked: page.openSession(openButton)
                             }
                             DLButton {
                                 text: qsTr("Cancel")

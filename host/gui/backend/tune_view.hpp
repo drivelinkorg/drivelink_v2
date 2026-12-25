@@ -7,6 +7,7 @@
 // are in tune_model and tune_session; the connection writes params, runs the
 // test signal and capture (connection_tune.cpp) and reports back here. Runs
 // and history are kept per device in memory and in a recovery file.
+#include "file_jobs.hpp"
 #include "identify_view.hpp"
 #include "rows.hpp"
 #include "tune_model.hpp"
@@ -99,7 +100,10 @@ class TuneView final : public QObject, public PlotSource {
     Q_PROPERTY(QVariantMap compare READ compare NOTIFY changed)
     // {on, allowed, pending, text}: Auto re-run.
     Q_PROPERTY(QVariantMap autoRerun READ autoRerun NOTIFY runChanged)
-    // {name, file, unsaved, canSave, saveReason, canOpen, openReason, folder}.
+    // {name, file, unsaved, canSave, saveReason, canOpen, openReason, folder
+    //  (of the session's file, "" without one), id (another number for another
+    //  session), revision (changes with every unsaved change), fileBusy (what
+    //  a save or open in progress does, "" without one)}.
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
     // {available, time}: an autosaved session of this device to restore.
     Q_PROPERTY(QVariantMap recovery READ recovery NOTIFY changed)
@@ -192,14 +196,22 @@ public:
     Q_INVOKABLE void exitCompare();
     Q_INVOKABLE void restoreCompare(bool b);
     Q_INVOKABLE void setAutoRerun(bool on);
-    // Files: a URL or local path; "" or why not.
-    Q_INVOKABLE QString saveSession(const QString &url);
-    Q_INVOKABLE QString openSession(const QString &url);
-    Q_INVOKABLE QString exportRun(int number, const QString &url);
+    // Files (gui_file_picker/D-11): a URL or local path. "" when the work
+    // started, else why not; the result comes as a changed session or a
+    // notification. One save, open or restore of the session at a time.
+    // `target`: the destination the picker checked. `revision`: the session's
+    // when the user chose to replace it (default: now).
+    Q_INVOKABLE QString saveSession(const QString &url, const QVariant &target={});
+    Q_INVOKABLE QString openSession(const QString &url, int revision=-1);
+    Q_INVOKABLE QString exportRun(int number, const QString &url, const QVariant &target={});
+    // Gives up on the save or open in progress. An open is dropped; a save
+    // that reaches the disk all the same is reported.
+    Q_INVOKABLE void stopWaiting();
     // A failure from QML (a dialog's result) as a toast.
     Q_INVOKABLE void report(const QString &text) { if(!text.isEmpty()) {emit notification(text,2);} }
-    // The file name a save dialog offers (no folder).
-    Q_INVOKABLE QString suggestedName(const QString &kind, int number=0) const;
+    // {suggestedName, defaultSuffix, acceptedSuffixes} of the save picker, for
+    // "session" or "csv" (of run `number`).
+    Q_INVOKABLE QVariantMap saveNaming(const QString &kind, int number=0) const;
     Q_INVOKABLE void restoreRecovery();
     Q_INVOKABLE void discardRecovery();
     // The newest run's number (0 without runs).
@@ -218,6 +230,7 @@ public:
     void flushAutosave();
     const std::vector<HistoryEntry> &historyList() const { return m_history; }
     bool unsaved() const { return m_dirty; }
+    FileJobs &files() { return m_files; }
     // What the next run uses; empty optional when the setup is not valid.
     using RunSetup=drivelink::gui::RunSetup;
     std::optional<RunSetup> runSetup(QString *problem=nullptr) const;
@@ -324,6 +337,14 @@ private:
     std::unique_ptr<QThread> m_autosaveThread;
     std::shared_ptr<QString> m_autosaveResult;
     std::optional<QDateTime> m_recoveryOffer;
+    // A recovery file to remove once the autosave in flight has landed.
+    QString m_dropRecovery;
+    // The session's save, open or restore in progress. Its result counts only
+    // while this still holds its token.
+    struct SessionFile { enum Kind { Save, Open, Restore } kind; int token; QString path; };
+    std::optional<SessionFile> m_sessionFile;
+    int m_fileToken=0;
+    int m_sessionId=1, m_revision=0;
     // H2e-3.
     IdentifyView m_identify;
     bool m_identifying=false;
@@ -365,5 +386,14 @@ private:
     SessionData sessionData() const;
     void applySession(SessionData, bool recovered);
     void clearSession();
+    QString suggestedName(const QString &kind, int number) const;
+    QString openBlocked(int revision) const;
+    int beginSessionFile(SessionFile::Kind, const QString &path);
+    bool endSessionFile(int token);
+    void abandonLoad(const QString &why);
+    QString loadSession(SessionFile::Kind, const QString &path, int revision);
+    void dropRecovery();
+    // Last: its jobs' results use the members above.
+    FileJobs m_files;
 };
 } // namespace drivelink::gui

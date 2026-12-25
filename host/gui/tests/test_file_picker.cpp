@@ -1,4 +1,5 @@
 #include "app_settings.hpp"
+#include "file_jobs.hpp"
 #include "file_picker.hpp"
 #include "test_support.hpp"
 
@@ -6,21 +7,14 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QQmlExpression>
-#include <QSemaphore>
 #include <QSignalSpy>
-#include <atomic>
+#include <array>
 
 using namespace drivelink::gui;
 using namespace drivelink::gui::test;
 using namespace Qt::StringLiterals;
 
 namespace {
-
-bool writeFile(const QString &path, QByteArrayView contents = "example")
-{
-    QFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(contents.data(), contents.size()) == contents.size();
-}
 
 FilePickerOptions options(const QString &folder, FilePicker::Mode mode = FilePicker::OpenFile)
 {
@@ -29,11 +23,6 @@ FilePickerOptions options(const QString &folder, FilePicker::Mode mode = FilePic
     result.title = u"Choose a file"_s;
     result.initialFolder = QUrl::fromLocalFile(folder);
     return result;
-}
-
-FilePicker *shellPicker(QQuickWindow *window)
-{
-    return window->property("fileSelection").value<FilePicker *>();
 }
 
 int findRow(const FilePicker &picker, const QString &name)
@@ -54,26 +43,6 @@ void acceptPath(FilePicker &picker, const QSignalSpy &finished, const QString &e
     QTRY_COMPARE(finished.count(), previous + 1);
     QCOMPARE(finished.last().at(1).toUrl().toLocalFile(), expected);
 }
-
-struct BlockedIo {
-    struct Barrier {
-        QSemaphore release;
-        std::atomic<bool> entered = false;
-    };
-    std::shared_ptr<Barrier> barrier = std::make_shared<Barrier>();
-
-    ~BlockedIo() { unblock(); }
-    void unblock() { barrier->release.release(); }
-    bool started() const { return barrier->entered.load(); }
-    auto hook(const QString &target) const {
-        return [target, barrier = barrier](const QString &path) {
-            if (path == target) {
-                barrier->entered = true;
-                barrier->release.tryAcquire(1, 15000);
-            }
-        };
-    }
-};
 
 } // namespace
 
@@ -293,6 +262,82 @@ private slots:
         picker.cancel();
         QCOMPARE(finished.count(), 2);
         QCOMPARE(finished.last().at(0).toInt(), current);
+    }
+
+    void fileJobs()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("a.json");
+        const auto checked = [&] { return picker::checkSave(dir.path(), u"a.json"_s).destination; };
+
+        // The atomic writer: only over what the picker showed, never half a file.
+        const auto absent = checked();
+        QCOMPARE(writeAtomically(path, "one", absent), QString());
+        QVERIFY(!writeAtomically(path, "two", absent).isEmpty()); // it has appeared since
+        const auto shown = checked();
+        QVERIFY(writeFile(path, "changed size"));
+        QVERIFY(!writeAtomically(path, "two", shown).isEmpty());
+        QVERIFY(!writeAtomically(path, "two", checked(), [] { return true; }).isEmpty());
+        QCOMPARE(readFile(path), "changed size"_ba);
+        QCOMPARE(writeAtomically(path, "two", checked()), QString());
+        QCOMPARE(readFile(path), "two"_ba);
+        QVERIFY(!writeAtomically(dir.filePath("missing/a.json"), "x").isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{u"a.json"_s});
+        QCOMPARE(checkedTarget(QVariant::fromValue(shown)), std::optional(shown));
+        QVERIFY(!checkedTarget({}));
+        QCOMPARE(chosenPath(QUrl::fromLocalFile(path).toString()), path);
+        QCOMPARE(chosenPath(path), path);
+        QVERIFY(chosenPath(u"https://host/a.json"_s).isEmpty());
+
+        FileJobs jobs;
+        std::array<BlockedIo, FileJobs::kMaxJobs> stalled;
+        QStringList done;
+        const auto start = [&](const QString &name, FileJobs::Kind kind = FileJobs::Write) {
+            jobs.start(kind, dir.filePath(name),
+                       [thread = QThread::currentThread()](const picker::Stopped &stopped) {
+                           return QThread::currentThread() == thread ? u"wrong thread"_s : stopped() ? u"stopped"_s : u"ok"_s;
+                       },
+                       [&, name](const QString &result) {
+                           QCOMPARE(QThread::currentThread(), thread());
+                           done << name + u' ' + result;
+                       });
+        };
+        for (int i = 0; i < FileJobs::kMaxJobs; ++i) {
+            const auto name = QString::number(i);
+            QVERIFY(jobs.blocked(dir.filePath(name)).isEmpty());
+            jobs.setBeforeIoForTest(stalled[size_t(i)].hook(dir.filePath(name)));
+            start(name);
+        }
+        // Each keeps its path until it ends, and no fifth starts meanwhile.
+        QVERIFY(jobs.holds(dir.filePath("0")) && !jobs.holds(dir.filePath("4")));
+        QVERIFY(jobs.blocked(dir.filePath("0")) != jobs.blocked(dir.filePath("4")));
+        QVERIFY(!jobs.blocked(dir.filePath("4")).isEmpty());
+        QTRY_VERIFY(stalled[0].started());
+        jobs.stop(dir.filePath("0"));
+        QVERIFY(jobs.holds(dir.filePath("0")));
+        stalled[0].unblock();
+        QTRY_COMPARE(done, QStringList{u"0 stopped"_s});
+        QVERIFY(!jobs.holds(dir.filePath("0")) && jobs.blocked(dir.filePath("4")).isEmpty());
+        // Closing: the writes end and their results arrive without the event loop.
+        for (auto &one : stalled) {
+            one.unblock();
+        }
+        jobs.finishWrites();
+        done.sort();
+        QCOMPARE(done, (QStringList{u"0 stopped"_s, u"1 ok"_s, u"2 ok"_s, u"3 ok"_s}));
+
+        // An owner that goes takes its callback along; it doesn't wait for a read.
+        BlockedIo reading;
+        {
+            FileJobs gone;
+            gone.setBeforeIoForTest(reading.hook(path));
+            gone.start(FileJobs::Read, path, [](const picker::Stopped &) { return 0; }, [&](int) { done << u"late"_s; });
+            QTRY_VERIFY(reading.started());
+        }
+        reading.unblock();
+        QTest::qWait(50);
+        QVERIFY(!done.contains(u"late"_s));
     }
 
     void largeDirectory()
