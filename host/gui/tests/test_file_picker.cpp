@@ -329,12 +329,15 @@ private slots:
 
         // An owner that goes takes its callback along; it doesn't wait for a read.
         BlockedIo reading;
+        QElapsedTimer leaving;
         {
             FileJobs gone;
             gone.setBeforeIoForTest(reading.hook(path));
             gone.start(FileJobs::Read, path, [](const picker::Stopped &) { return 0; }, [&](int) { done << u"late"_s; });
             QTRY_VERIFY(reading.started());
+            leaving.start();
         }
+        QVERIFY(leaving.elapsed() < FileJobs::kFinishMs / 2);
         reading.unblock();
         QTest::qWait(50);
         QVERIFY(!done.contains(u"late"_s));

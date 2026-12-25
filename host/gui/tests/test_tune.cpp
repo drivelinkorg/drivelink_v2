@@ -737,12 +737,17 @@ private slots:
         const auto addRun=[&] {view->addRun(stepRun(*device,0.1),*view->runSetup());};
         const auto noted=[&](const QString &text) {return waitFor([&]{return !notes.filter(text).isEmpty();});};
         const auto revision=[&] {return view->session()["revision"].toInt();};
+        // Waits for another version of the recovery file without opening it: an
+        // open file can't be replaced on Windows.
+        const auto written=[&] {return QFileInfo(recovery).lastModified();};
+        const auto rewritten=[&](const QDateTime &before) {return waitFor([&]{return QFile::exists(recovery) && written()!=before;});};
         const auto runsIn=[](const QString &path) {const auto d=readSession(readFile(path));return d?int(d->runs.size()):-1;};
         setUp();addRun();
 
         // A slow save: one session file at a time, and a change made meanwhile
         // stays unsaved and recoverable.
         QVERIFY(waitFor([&]{return QFile::exists(recovery);}));
+        auto last=written();
         {
             BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(a));
             QCOMPARE(view->saveSession(a),QString());
@@ -755,7 +760,7 @@ private slots:
         }
         QCOMPARE(runsIn(a),1);QCOMPARE(view->session()["file"].toString(),QString("a.tune.json"));
         QVERIFY(view->unsaved());
-        QVERIFY(waitFor([&]{return runsIn(recovery)==2;}));
+        QVERIFY(rewritten(last));QCOMPARE(runsIn(recovery),2);
         QVERIFY(view->saveSession(a).isEmpty() && fileDone(*view));
         QCOMPARE(runsIn(a),2);QVERIFY(!view->unsaved());
         QVERIFY(waitFor([&]{return !QFile::exists(recovery);}));
@@ -826,10 +831,35 @@ private slots:
             view->restoreRecovery();QVERIFY(waitFor([&]{return slow.started();}));
             view->discardRecovery();QVERIFY(QFile::exists(recovery)); // it is being read
             addRun();QTest::qWait(1200);QCOMPARE(runsIn(recovery),3); // and so not replaced yet
-            slow.unblock();QVERIFY(noted("was not restored"));
+            last=written();slow.unblock();QVERIFY(noted("was not restored"));
             QCOMPARE(view->runCount(),1);
             view->files().setBeforeIoForTest({});
-            QVERIFY(waitFor([&]{return runsIn(recovery)==1;}));
+            QVERIFY(rewritten(last));QCOMPARE(runsIn(recovery),1);
+        }
+        // Another device during that read: the new runs are written all the same.
+        view->setSnapshot(device,"other");view->setSnapshot(device,"dev");
+        {
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(recovery));
+            view->restoreRecovery();QVERIFY(waitFor([&]{return slow.started();}));
+            addRun();addRun();
+            const std::unique_ptr<QThread> later(QThread::create([barrier=slow.barrier] {QThread::msleep(200);barrier->release.release();}));
+            later->start();view->setSnapshot(device,"other");later->wait();
+            QCOMPARE(runsIn(recovery),2);
+            view->files().setBeforeIoForTest({});view->setSnapshot(device,"dev");
+            QVERIFY(waitFor([&]{return !view->files().holds(recovery);}));
+            view->restoreRecovery();QVERIFY(fileDone(*view));QCOMPARE(view->runCount(),2);
+        }
+
+        // Exports to a drive that hangs leave room for the session's files.
+        {
+            BlockedIo slow,also;const auto one=dir.filePath("1.csv"),two=dir.filePath("2.csv");
+            view->files().setBeforeIoForTest(slow.hook(one));QCOMPARE(view->exportRun(1,one),QString());
+            view->files().setBeforeIoForTest(also.hook(two));QCOMPARE(view->exportRun(1,two),QString());
+            QVERIFY(view->exportRun(1,dir.filePath("3.csv")).contains("earlier exports"));
+            QVERIFY(view->saveSession(a).isEmpty() && fileDone(*view));QVERIFY(!view->unsaved());
+            slow.unblock();also.unblock();
+            QVERIFY(waitFor([&]{return QFile::exists(one) && QFile::exists(two);}));
+            view->files().setBeforeIoForTest({});view->pinRun(1,true);
         }
 
         // Closing the app waits for the write; the saved session needs no recovery.
@@ -837,7 +867,7 @@ private slots:
         QCOMPARE(view->saveSession(b),QString());
         const std::unique_ptr<QThread> release(QThread::create([barrier=slow.barrier] {QThread::msleep(200);barrier->release.release();}));
         release->start();view.reset();release->wait();
-        QCOMPARE(runsIn(b),1);QVERIFY(!QFile::exists(recovery));
+        QCOMPARE(runsIn(b),2);QVERIFY(!QFile::exists(recovery));
         QCoreApplication::processEvents();QCOMPARE(guard.faults(),0);
     }
 
@@ -1736,9 +1766,19 @@ private slots:
         QVERIFY(waitFor([&]{return !picker->active();}));QVERIFY(fileDone(tv));
         QCOMPARE(c.armState(),1);QCOMPARE(fixture.disarms(),disarms);
 
+        // A file that appears after the picker checked is left alone.
+        tv.pinRun(1,true);
+        for(const auto &[button,path]:{std::pair{"tuneSave",shell.dir.filePath("late.tune.json")},std::pair{"tuneExportCsv",shell.dir.filePath("late.csv")}}) {
+            BlockedIo late;tv.files().setBeforeIoForTest(late.hook(path));log.toasts.clear();
+            QVERIFY(press(button));QVERIFY(pickFile(*picker,path));
+            QVERIFY(waitFor([&]{return late.started();}));
+            QVERIFY(writeFile(path,"somebody else's"));late.unblock();
+            QVERIFY(waitFor([&]{return !log.toasts.filter("Nothing was overwritten").isEmpty();}));
+            QCOMPARE(readFile(path),QByteArray("somebody else's"));QVERIFY(tv.unsaved());
+        }
+
         // A slow drive: the page shows it, and DISARM works by mouse.
         BlockedIo slow;tv.files().setBeforeIoForTest(slow.hook(file));
-        tv.pinRun(1,true);
         QVERIFY(press("tuneSave"));QVERIFY(pickFile(*picker,file));
         QVERIFY(waitFor([&]{return slow.started() && shown("tuneFileBusy") && shown("tuneStopWaiting");}));
         QVERIFY(!shown("tuneSave")->isEnabled() && !shown("tuneOpen")->isEnabled());

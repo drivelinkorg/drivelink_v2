@@ -83,6 +83,16 @@ void FileJobs::stop(const QString &path)
     }
 }
 
+void FileJobs::release(const QString &path)
+{
+    stop(path);
+    for (const auto &job : std::as_const(m_jobs)) {
+        if (job.path == path && job.thread) {
+            job.thread->wait(QDeadlineTimer(kFinishMs));
+        }
+    }
+}
+
 void FileJobs::waitForWrites()
 {
     if (std::exchange(m_waited, true)) {

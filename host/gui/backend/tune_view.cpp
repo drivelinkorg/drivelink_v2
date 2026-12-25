@@ -37,6 +37,8 @@ std::expected<SessionData,QString> readSessionFile(const QString &path, const pi
     if(file.size()>kMaxSessionBytes) {return std::unexpected(TuneView::tr("too large for a tune session"));}
     const auto bytes=file.readAll();
     if(file.error()!=QFileDevice::NoError) {return std::unexpected(file.errorString());}
+    // Not open while parsing: Windows can't replace an open file.
+    file.close();
     if(stopped()) {return std::unexpected(QString());}
     return readSession(bytes);
 }
@@ -1485,12 +1487,17 @@ QString TuneView::exportRun(int number, const QString &url, const QVariant &targ
     const auto chosen=chosenPath(url);
     if(chosen.isEmpty()) {return tr("No file chosen");}
     const auto path=csvFilePath(chosen);
-    if(const auto why=m_files.blocked(path);!why.isEmpty()) {return tr("Could not export %1: %2").arg(path,why);}
+    auto why=m_files.blocked(path);
+    // Leaves room for the session's own files next to a drive that hangs.
+    if(why.isEmpty() && m_exports>=kMaxExports) {why=tr("earlier exports have not finished");}
+    if(!why.isEmpty()) {return tr("Could not export %1: %2").arg(path,why);}
+    ++m_exports;
     m_files.start(FileJobs::Write,path,
         [path,run=*it,expected=checkedTarget(target)](const picker::Stopped &stopped) {
             return writeAtomically(path,runCsv(run).toUtf8(),expected,stopped);
         },
         [this,path,number](const QString &error) {
+            --m_exports;
             if(!error.isEmpty()) {emit notification(tr("Could not export %1: %2").arg(path,error),2);}
             else {emit notification(tr("Run %1 exported to %2").arg(number).arg(QFileInfo(path).fileName()),0);}
         });
@@ -1530,8 +1537,12 @@ void TuneView::writeAutosave(bool now) {
         return;
     }
     m_tooLargeNoted=false;
-    // A stopped restore still reads the file: the write would fail on Windows.
-    if(!now && m_files.holds(path)) {m_autosave.start();return;}
+    // A restore whose offer a new run replaced still reads the file: the write
+    // would fail on Windows.
+    if(m_files.holds(path)) {
+        if(!now) {m_autosave.start();return;}
+        m_files.release(path);
+    }
     if(m_autosaveThread) {
         // The last write still runs: later, or (closing) after it.
         if(m_autosaveThread->isRunning()) {

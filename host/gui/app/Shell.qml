@@ -35,6 +35,7 @@ Basic.ApplicationWindow {
     readonly property FilePicker fileSelection: filePicker
 
     function openFilePicker(options: filePickerOptions, owner: QtObject, launcher: Item): int {
+        if (imagePickerOpen) notify(qsTr("Close the image file dialog first"), 2)
         if (otherDialogOpen || pickerInterrupted || imagePickerOpen) return 0
         return filePicker.begin(options, owner, launcher)
     }

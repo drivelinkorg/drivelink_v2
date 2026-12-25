@@ -345,6 +345,8 @@ private:
     std::optional<SessionFile> m_sessionFile;
     int m_fileToken=0;
     int m_sessionId=1, m_revision=0;
+    static constexpr int kMaxExports=FileJobs::kMaxJobs/2;
+    int m_exports=0; // CSV files being written
     // H2e-3.
     IdentifyView m_identify;
     bool m_identifying=false;

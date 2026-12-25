@@ -79,6 +79,9 @@ public:
     // Asks this path's job to end without effect. A write that has reached its
     // commit still lands; the job keeps the path until it ends.
     void stop(const QString &path);
+    // Stops it and waits until it let go of the file, at most kFinishMs: for a
+    // write that can't be put off. Its result is still delivered later.
+    void release(const QString &path);
 
     // For an owner that goes away: waits for the writes in flight, together at
     // most kFinishMs, and delivers the results that are in.

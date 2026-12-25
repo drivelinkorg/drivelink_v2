@@ -107,7 +107,11 @@ Item {
             ? {title: qsTr("Export"), state: "uncertain", text: qsTr("Not waited for: %1 may have been written. Check the file.").arg(step.name), steps: []}
             : {title: qsTr("Import"), state: "info", text: qsTr("%1 was not imported; nothing was sent").arg(step.name), steps: []})
     }
-    function stopWaiting() { if (fileStep) endFileStep() }
+    function stopWaiting() {
+        if (!fileStep) return
+        backend.cancelTextFile(fileStep.job) // an export too, if it can still be stopped
+        endFileStep()
+    }
     Connections {
         target: panel.backend
         ignoreUnknownSignals: true

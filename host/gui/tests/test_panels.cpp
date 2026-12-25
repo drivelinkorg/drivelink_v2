@@ -714,6 +714,24 @@ private slots:
         QCOMPARE(text(),QString("Saved out.json on this PC"));
         QCOMPARE(QJsonDocument::fromJson(readFile(out)).object()["type"].toString(),QString("imu.i2c"));
 
+        // A file that appears after the picker checked is left alone, and an
+        // export stopped in time writes nothing.
+        for(const bool stop:{false,true}) {
+            const auto late=dir.filePath(stop?"stopped.json":"late.json");
+            BlockedIo slow;c.panelFiles().setBeforeIoForTest(slow.hook(late));
+            QVERIFY(press("exportButton") && pickFile(*picker,late));QVERIFY(waitFor([&]{return slow.started();}));
+            if(stop) {
+                QVERIFY(QMetaObject::invokeMethod(shownItem(window,"stopWaitingButton"),"click"));
+                QCOMPARE(state(shell.panel),QString("uncertain"));
+            } else {
+                QVERIFY(writeFile(late,"somebody else's"));
+            }
+            slow.unblock();QVERIFY(waitFor([&]{return !c.panelFiles().holds(late);}));QVERIFY(idle());
+            if(stop) {QVERIFY(!QFile::exists(late));}
+            else {QCOMPARE(state(shell.panel),QString("refused"));QCOMPARE(readFile(late),QByteArray("somebody else's"));}
+        }
+        c.panelFiles().setBeforeIoForTest({});
+
         // Another instance ends the request, and an export it interrupts is uncertain.
         QVERIFY(press("exportButton") && pickerOpen());
         c.selectNode("5:1");QVERIFY(waitFor([&]{return !picker->active();}));
