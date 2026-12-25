@@ -21,18 +21,11 @@
 #include "drivelink/protocol/gen/type_feedback_quadrature.hpp"
 #include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
 
 using namespace testmod;
-using core::Detail;
-using core::Result;
 
 namespace {
 
-namespace sys = drivelink::protocol::defs::system;
-namespace lp = drivelink::protocol::defs::loop;
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 constexpr uint8_t kCtl = core::kFactoryControlLoop;
 constexpr uint8_t kSen = core::kFactorySensorLoop;
 

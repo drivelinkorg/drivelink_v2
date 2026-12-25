@@ -251,6 +251,11 @@ changes; the ESP32-S3 bare-board I2C checks when its I2C master changes.
 **Gate:** the affected checks; bench in Part 2.
 
 **Notes from earlier phases:**
+- From X9a: the I2C, SPI and USART driver tests share their interrupt model and
+  hooked registers (`firmware/test/native/tests/stm32_irq_shim.hpp`); each shim
+  keeps its register layout. A driver scaffold shared by the three can be tested
+  on that header. The group `fake_bus_master.cpp` ~ `bus_master/src/i2c.cpp` is
+  still `existing` and X5's.
 - From X4 planning (D-46): X4 takes the STM32-only `motor_hw_stm32.cpp` ~
   `servo_hw_stm32.cpp` group with the other module adapters. X4's shared
   open-or-null helper and FreeRTOS `core_os` pieces
@@ -342,6 +347,8 @@ has an open PR when X8 starts, the open-PR rule above applies.
 ---
 
 ## X9a — Firmware and aux tests
+
+**Plan:** [phase-x9a.md](phase-x9a.md).
 
 **Area:** `firmware/test/`, `aux_controller/test/`. 228 `existing` groups on
 `74691afc`.

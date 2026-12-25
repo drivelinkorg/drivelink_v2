@@ -10,7 +10,8 @@
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
 #include "core_os/realtime.hpp"
-#include "diag_table.hpp"
+#include "diag_active.hpp"
+#include "module_test_support.hpp"
 #include "mod_motor/modules.hpp"
 #include "mod_motor/shared_logic.hpp"
 #include "drivelink/protocol/core_codec.hpp"
@@ -29,6 +30,8 @@ namespace defs = drivelink::protocol::defs;
 namespace codes = defs::diag::codes;
 namespace pwm = defs::actuator_pwm_dir;
 namespace quad = defs::feedback_quadrature;
+using diag_active::safetyActive;
+using module_test::reports;
 using fake_motor_hw::outputs;
 using fake_motor_hw::counters;
 constexpr uint8_t kPwm = pwm::kTypeId, kQuad = quad::kTypeId, kPid = 0x20;
@@ -68,14 +71,6 @@ core::Instance *makeTestQuad(const core::InstanceConfig &) { return mod_motor::c
 const core::ModuleType kTestPwmType{pwm::kDesc, makeTestPwm};
 const core::ModuleType kTestQuadType{quad::kDesc, makeTestQuad};
 
-struct Manual {
-    Manual() {
-        core_os::native::setManualScheduling(true); core_os::native::resetRecordedDiag();
-        core_os::native::resetBootInfo(); fake_motor_hw::reset();
-    }
-    ~Manual() { core_os::native::setManualScheduling(false); core_os::native::resetRecordedDiag(); }
-};
-
 struct Options {
     uint8_t pwm_pin = 4, dir_pin = 5, pin_a = 6, pin_b = 7;
     uint8_t pwm_unit = 0, quad_unit = 0; ///< the MCPWM operator and PCNT unit (multi_controller/D-87)
@@ -90,15 +85,12 @@ struct Options {
 /// loop 0 (1 kHz, real-time), actuator.pwm_dir 0, feedback.quadrature 0 and,
 /// optionally, controller.cascade_pid 0 wired to both. The fake plant is a
 /// first-order motor: 10 rad/s per unit duty, tau 0.1 s, 1440 counts/rev.
-struct Hw {
-    Manual manual;
-    core_os::KvStore store;
-    core::Core c{core::CoreConfig{}};
+struct Hw : module_test::CoreRig {
     std::array<const core::ModuleType *, 3> types{
         mod_motor::kTypes[0], mod_motor::kHardwareTypes[0], mod_motor::kHardwareTypes[1]};
     double plant_velocity = 0, plant_position = 0;
 
-    explicit Hw(Options o = {}) {
+    explicit Hw(Options o = {}) : CoreRig(fake_motor_hw::reset) {
         if (o.test_traits) { types[1] = &kTestPwmType; types[2] = &kTestQuadType; }
         std::vector<core::persist::StoredInstance> layout(o.controller ? 4 : 3);
         const uint8_t type_ids[]{defs::kLoopTypeId, kPwm, kQuad, kPid};
@@ -115,79 +107,31 @@ struct Hw {
             layout[3].pairs = {{1, uint32_t{kPwm} << 8}, {2, uint32_t{kQuad} << 8},
                 {32, defs::f32Bits(.12F)}, {33, defs::f32Bits(.8F)}, {48, defs::f32Bits(3.F)}, {49, defs::f32Bits(2.F)}};
         }
-        REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
         fake_motor_hw::fail_next_pwm_open = o.pwm_open_error;
         fake_motor_hw::fail_next_quadrature_open = o.quadrature_open_error;
         fake_motor_hw::next_measured = o.measured_counter;
         fake_motor_hw::next_glitch_cap_ns = o.glitch_cap_ns;
-        REQUIRE(c.init(types).ok()); REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+        module_test::boot(c, store, types, layout);
         if (o.controller && !c.instancesFailed()) {
-            std::array<core::Ref, 3> inputs{{{kPid, 0, 514}, {kPid, 0, 512}, {kPid, 0, 513}}};
-            REQUIRE(c.groups().stageConfig(core::GroupKind::Command, 0, 0, 1, inputs).ok());
-            tick(); REQUIRE(c.groups().complete(core::GroupKind::Command, 0, 0).ok());
+            module_test::commandGroup(c, std::array<core::Ref, 3>{{{kPid, 0, 514}, {kPid, 0, 512}, {kPid, 0, 513}}});
         }
         REQUIRE(c.start().ok());
     }
     /// One loop tick, then the plant integrates the duty the pins drive.
-    void tick(unsigned n = 1) {
-        for (unsigned i = 0; i < n; ++i) {
-            c.loop(0).runTick(1);
-            const double dt = .001, target = 10.0 * (outputs[0].open ? outputs[0].effective() : 0.F);
-            plant_velocity += (target - plant_velocity) * dt / .1;
-            plant_position += plant_velocity * dt;
-            counters[0].count = static_cast<int32_t>(std::lround(plant_position * 1440.0 / kTwoPi));
-        }
+    void step() override {
+        runLoops();
+        const double dt = .001, target = 10.0 * (outputs[0].open ? outputs[0].effective() : 0.F);
+        plant_velocity += (target - plant_velocity) * dt / .1;
+        plant_position += plant_velocity * dt;
+        counters[0].count = static_cast<int32_t>(std::lround(plant_position * 1440.0 / kTwoPi));
     }
-    float get(uint8_t type, uint16_t id) const {
-        const auto *r = c.findRecord(type, 0); const auto i = r->itemIndex(id);
-        REQUIRE(i != core::detail::kNoItem);
-        const auto bits = core::loadValue(r->desc->items[i].type, r->bindings[i].ptr);
-        switch (r->desc->items[i].type) {
-        case defs::ValueType::F32: return defs::f32FromBits(bits);
-        case defs::ValueType::I32: return static_cast<float>(static_cast<int32_t>(bits));
-        default: return static_cast<float>(bits);
-        }
-    }
-    int32_t count() const {
-        const auto *r = c.findRecord(kQuad, 0);
-        return static_cast<int32_t>(core::loadValue(defs::ValueType::I32, r->bindings[r->itemIndex(quad::kCount)].ptr));
-    }
-    void set(uint8_t type, uint16_t id, uint32_t bits) {
-        const core::SetEntry entry{{type, 0, id}, bits}; uint32_t applied;
-        core::PendingSet pending;
-        REQUIRE(c.params().stage({&entry, 1}, {&applied, 1}, pending).ok());
-        c.loop(0).runTick(1); REQUIRE(c.params().complete(pending, 0).ok());
-    }
+    int32_t count() const { return static_cast<int32_t>(bits(kQuad, quad::kCount)); }
     bool send(float duty, float velocity = 0, float position = 0, int64_t at = 0) {
-        std::array<uint8_t, 16> bytes{}; drivelink::protocol::wire::Writer w(bytes.data(), bytes.size());
-        w.appendU8(drivelink::protocol::core_wire::kVersion); w.appendU8(1); w.appendU16Le(0);
-        w.appendU32Le(defs::f32Bits(duty)); w.appendU32Le(defs::f32Bits(velocity)); w.appendU32Le(defs::f32Bits(position));
-        return c.groups().receiveCommand(0, {bytes.data(), w.size()}, at ? at : core_os::nowUs() + 1);
+        return module_test::sendCommand(c, std::array{duty, velocity, position}, at);
     }
-    void arm() { REQUIRE(c.arm().ok()); tick(); }
-    core::Instance &actuator() { return *c.findRecord(kPwm, 0)->object; }
+    core::Instance &actuator() { return instance(kPwm); }
 };
 
-/// Whether `code` is active for `instance`. Sparse slots are stable for the
-/// whole test binary and can run out; a code then lives in the safety
-/// overflow bits, which only the aggregate query reads (each test starts
-/// with no active safety code).
-bool active(defs::diag::Code code, uint8_t instance = 0) {
-    auto &table = core_os::native::diagTable();
-    const auto slot = table.resolve(code.slot, instance);
-    if (slot >= diag::detail::kRuntimeSlots) { return core_os::diagDisarmsActive(); }
-    return (table.read(slot).state & diag::protocol::kStateActive) != 0;
-}
-
-/// The type's own InitFailed records, which the core sends in place of
-/// core.InstanceStartFailed: arg0 is the stage, the instance is explicit.
-std::vector<core_os::native::RecordedReport> startFailures(defs::diag::Code code) {
-    std::vector<core_os::native::RecordedReport> out;
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.source == code.source && r.code.code == code.code) { out.push_back(r); }
-    }
-    return out;
-}
 } // namespace
 
 TEST_CASE("PWM+DIR output is forced from creation, gated while disarmed and released only by ARM") {
@@ -301,17 +245,10 @@ TEST_CASE("A monitor stop racing the ARM release is not undone by it") {
 }
 
 TEST_CASE("Concurrent monitor stops and loop ticks leave no effort after the stop") {
-    Hw f; auto &o = outputs[0]; auto &a = f.actuator();
+    Hw f; auto &o = outputs[0];
     f.arm();
-    std::atomic<bool> go{false};
-    std::thread monitor([&] {
-        while (!go.load()) {}
-        core_os::RealtimeScope rt(true);
-        for (int i = 0; i < 2000; ++i) { a.emergencyStop(); }
-    });
-    go = true;
-    for (int i = 0; i < 2000; ++i) { REQUIRE(f.send(.3F)); f.tick(); }
-    monitor.join();
+    // REQUIRE would leave the monitor thread joinable.
+    module_test::whileMonitorStops(f.actuator(), [&] { CHECK(f.send(.3F)); f.tick(); });
     REQUIRE(f.send(.3F)); f.tick();
     CHECK(o.forced); CHECK(o.duty == 0); CHECK(o.effective() == 0);
 }
@@ -319,15 +256,19 @@ TEST_CASE("Concurrent monitor stops and loop ticks leave no effort after the sto
 TEST_CASE("Driver errors raise a latched disarming DriverFault and force the output") {
     Hw f; auto &o = outputs[0];
     f.arm(); REQUIRE(f.send(.3F)); f.tick();
+    // The fault has cleared: ACK_FAULT and a new ARM drive the output again.
+    const auto checkRecovers = [&] {
+        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        REQUIRE(f.c.acknowledgeFault().ok());
+        f.arm(); REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == doctest::Approx(.3F));
+    };
     SUBCASE("a failed write") {
         o.fail_write = true; REQUIRE(f.send(.3F)); f.tick();
-        CHECK(active(codes::actuator_pwm_dir::kDriverFault)); CHECK(o.forced);
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault)); CHECK(o.forced);
         CHECK(f.c.armStatus() == core::ArmStatus::Fault);
         CHECK(f.c.acknowledgeFault().detail == core::Detail::FaultActive);
         o.fail_write = false; f.tick();
-        CHECK_FALSE(active(codes::actuator_pwm_dir::kDriverFault));
-        REQUIRE(f.c.acknowledgeFault().ok());
-        f.arm(); REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == doctest::Approx(.3F));
+        checkRecovers();
     }
     SUBCASE("a failed release on ARM keeps the output forced") {
         f.c.disarm(); f.tick();
@@ -337,7 +278,7 @@ TEST_CASE("Driver errors raise a latched disarming DriverFault and force the out
         // after ACK_FAULT instead of being blocked until a reboot.
         CHECK(f.c.armStatus() == core::ArmStatus::Fault); CHECK(o.forced);
         CHECK(f.get(kPwm, pwm::kForced) == 1);
-        CHECK_FALSE(active(codes::actuator_pwm_dir::kDriverFault));
+        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == 0);
         o.fail_release = false; REQUIRE(f.c.acknowledgeFault().ok()); f.arm();
         CHECK_FALSE(o.forced);
@@ -346,23 +287,21 @@ TEST_CASE("Driver errors raise a latched disarming DriverFault and force the out
         o.fail_force = true;
         { core_os::RealtimeScope rt(true); f.actuator().emergencyStop(); }
         o.fail_force = false;
-        CHECK(active(codes::actuator_pwm_dir::kDriverFault));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         CHECK(f.c.armStatus() == core::ArmStatus::Fault);
         f.tick(); // the disarm transition forces again, successfully
         f.tick();
-        CHECK_FALSE(active(codes::actuator_pwm_dir::kDriverFault));
-        REQUIRE(f.c.acknowledgeFault().ok());
-        f.arm(); REQUIRE(f.send(.3F)); f.tick(); CHECK(o.effective() == doctest::Approx(.3F));
+        checkRecovers();
     }
     SUBCASE("a failed monitor force stays active until a force succeeds") {
         o.fail_force = true;
         { core_os::RealtimeScope rt(true); f.actuator().emergencyStop(); }
-        CHECK(active(codes::actuator_pwm_dir::kDriverFault));
-        f.tick(); CHECK(active(codes::actuator_pwm_dir::kDriverFault));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        f.tick(); CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         CHECK(o.duty == 0); // the gate holds even though the hardware force failed
         o.fail_force = false;
         { core_os::RealtimeScope rt(true); f.actuator().emergencyStop(); }
-        f.tick(); CHECK_FALSE(active(codes::actuator_pwm_dir::kDriverFault)); CHECK(o.forced);
+        f.tick(); CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault)); CHECK(o.forced);
     }
 }
 
@@ -372,30 +311,30 @@ TEST_CASE("Start failures report their stage and take no hardware") {
     SUBCASE("an actuator pin left unset") {
         Hw f(Options{.pwm_pin = defs::kNoGpio});
         CHECK(f.c.instancesFailed()); CHECK(fake_motor_hw::output_count == 0);
-        const auto failures = startFailures(actuatorInit); REQUIRE(failures.size() == 1);
+        const auto failures = reports(actuatorInit); REQUIRE(failures.size() == 1);
         CHECK(failures[0].arg0 == 1); CHECK(failures[0].err == -1); CHECK(failures[0].instance == 0);
         CHECK_FALSE(f.c.arm().ok());
     }
     SUBCASE("an actuator driver failure carries its error") {
         Hw f(Options{.pwm_open_error = 0x105});
         CHECK(fake_motor_hw::output_count == 0);
-        const auto failures = startFailures(actuatorInit); REQUIRE(failures.size() == 1);
+        const auto failures = reports(actuatorInit); REQUIRE(failures.size() == 1);
         CHECK(failures[0].arg0 == 2); CHECK(failures[0].err == 0x105);
     }
     SUBCASE("a driver failure without an error code reports -1") {
         Hw f(Options{.pwm_open_error = fake_motor_hw::kNoErrorCode});
-        const auto failures = startFailures(actuatorInit); REQUIRE(failures.size() == 1);
+        const auto failures = reports(actuatorInit); REQUIRE(failures.size() == 1);
         CHECK(failures[0].arg0 == 2); CHECK(failures[0].err == -1);
     }
     SUBCASE("an encoder pin left unset") {
         Hw f(Options{.pin_b = defs::kNoGpio});
         CHECK(fake_motor_hw::counter_count == 0);
-        const auto failures = startFailures(encoderInit); REQUIRE(failures.size() == 1);
+        const auto failures = reports(encoderInit); REQUIRE(failures.size() == 1);
         CHECK(failures[0].arg0 == 1); CHECK(failures[0].err == -1);
     }
     SUBCASE("an encoder driver failure carries its error") {
         Hw f(Options{.quadrature_open_error = 0x105});
-        const auto failures = startFailures(encoderInit); REQUIRE(failures.size() == 1);
+        const auto failures = reports(encoderInit); REQUIRE(failures.size() == 1);
         CHECK(failures[0].arg0 == 2); CHECK(failures[0].err == 0x105);
         CHECK_FALSE(f.c.arm().ok());
     }
@@ -425,14 +364,14 @@ TEST_CASE("A filter longer than the counter has starts capped and warns once (mu
     const auto capped = codes::feedback_quadrature::kEncoderGlitchCapped;
     SUBCASE("capped") {
         Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 10000}}, .glitch_cap_ns = 3733});
-        const auto reports = startFailures(capped); REQUIRE(reports.size() == 1);
-        CHECK(reports[0].arg0 == 10000); CHECK(reports[0].arg1 == 3733); CHECK(reports[0].instance == 0);
+        const auto sent = reports(capped); REQUIRE(sent.size() == 1);
+        CHECK(sent[0].arg0 == 10000); CHECK(sent[0].arg1 == 3733); CHECK(sent[0].instance == 0);
         CHECK(counters[0].open.load());
         CHECK(f.c.arm().ok());
     }
     SUBCASE("within the longest filter: no report") {
         Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 3000}}, .glitch_cap_ns = 3733});
-        CHECK(startFailures(capped).empty());
+        CHECK(reports(capped).empty());
     }
 }
 
@@ -460,28 +399,22 @@ TEST_CASE("A staged PWM frequency or glitch filter applies at the next boot, cla
     REQUIRE(f.c.save().ok());
 
     core::Core next{core::CoreConfig{}};
-    REQUIRE(next.init(f.types).ok()); REQUIRE(next.boot(core::prepareBoot(f.store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    module_test::boot(next, f.store, f.types);
     REQUIRE(fake_motor_hw::output_count == 2); REQUIRE(fake_motor_hw::counter_count == 2);
     CHECK(outputs[1].pwm_freq_hz == 20000); CHECK(counters[1].glitch_ns == 0);
     CHECK(outputs[0].unit == 0); CHECK(outputs[1].unit == 1); CHECK(counters[1].unit == 1);
 }
 
 TEST_CASE("Two actuators run at their own PWM frequencies") {
-    Manual manual;
+    module_test::Manual manual(fake_motor_hw::reset);
     core_os::KvStore store;
-    std::vector<core::persist::StoredInstance> layout(3);
-    const uint8_t type_ids[]{defs::kLoopTypeId, kPwm, kPwm};
-    for (size_t i = 0; i < layout.size(); ++i) {
-        layout[i].type_id = type_ids[i]; layout[i].instance = i == 2 ? 1 : 0; layout[i].loop = i == 0 ? 255 : 0;
-        std::snprintf(layout[i].label, sizeof(layout[i].label), "m%u", static_cast<unsigned>(i));
-    }
-    layout[0].pairs = {{1, 1000}, {2, 1}};
-    layout[1].pairs = {{pwm::kPwmPin, 4}, {pwm::kDirPin, 5}, {pwm::kPwmFreqHz, 5000}, {pwm::kUnit, 0}};
-    layout[2].pairs = {{pwm::kPwmPin, 6}, {pwm::kDirPin, 7}, {pwm::kPwmFreqHz, 100000}, {pwm::kUnit, 1}};
-    REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
+    const std::vector<core::persist::StoredInstance> layout{
+        module_test::storedLoop(1000, true),
+        {kPwm, 0, 0, "m1", {{pwm::kPwmPin, 4}, {pwm::kDirPin, 5}, {pwm::kPwmFreqHz, 5000}, {pwm::kUnit, 0}}},
+        {kPwm, 1, 0, "m2", {{pwm::kPwmPin, 6}, {pwm::kDirPin, 7}, {pwm::kPwmFreqHz, 100000}, {pwm::kUnit, 1}}}};
     core::Core c{core::CoreConfig{}};
     const std::array<const core::ModuleType *, 1> types{mod_motor::kHardwareTypes[0]};
-    REQUIRE(c.init(types).ok()); REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    module_test::boot(c, store, types, layout);
     REQUIRE(fake_motor_hw::output_count == 2);
     CHECK(outputs[0].pwm_pin == 4); CHECK(outputs[0].pwm_freq_hz == 5000);
     CHECK(outputs[1].pwm_pin == 6); CHECK(outputs[1].pwm_freq_hz == 100000);
@@ -521,13 +454,34 @@ TEST_CASE("Quadrature feedback scales, inverts across the int32 range and keeps 
     f.c.disarm(); f.c.loop(0).runTick(1); CHECK(f.count() == -INT32_MAX);
 }
 
+/// A counter whose samples carry their own times, read by the feedback alone.
+struct Measured : Hw {
+    Measured()
+        : Hw(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
+                     .measured_counter = true})
+    {
+    }
+    /// The counter read `count` at `time_us`; one tick of the loop takes it.
+    void sample(int64_t time_us, int32_t count)
+    {
+        counters[0].time_us = time_us; counters[0].count = count; c.loop(0).runTick(1);
+    }
+    static float rate(float counts, float seconds) { return counts / 1440.F * kTwoPi / seconds; }
+    /// Two samples 2 ms and 144 counts apart; returns the velocity they give.
+    float prime()
+    {
+        sample(1000, 0);
+        sample(3000, 144);
+        return rate(144, .002F);
+    }
+};
+
 TEST_CASE("A counter with measured timing: dt between its samples, stale samples skipped") {
-    Hw f(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
-                 .measured_counter = true});
+    Measured f;
     REQUIRE(counters[0].measured);
-    counters[0].time_us = 1000; counters[0].count = 0; f.c.loop(0).runTick(1); // primes
+    f.sample(1000, 0); // primes
     CHECK(f.get(kQuad, quad::kVelocity) == 0);
-    counters[0].time_us = 3000; counters[0].count = 144; f.c.loop(0).runTick(1);
+    f.sample(3000, 144);
     const float v = .1F * kTwoPi / .002F; // 0.1 rev in 2 ms, not in the 1 ms tick
     CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // No new sample: the count and the estimate stay, whatever the count reads.
@@ -535,54 +489,46 @@ TEST_CASE("A counter with measured timing: dt between its samples, stale samples
     CHECK(f.count() == 144); CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(.1F * kTwoPi));
     // The next fresh sample spans the gap: its own times, not the ticks'.
-    counters[0].stale = false; counters[0].time_us = 7000; counters[0].count = 288; f.c.loop(0).runTick(1);
+    counters[0].stale = false; f.sample(7000, 288);
     CHECK(f.count() == 288);
     CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(.1F * kTwoPi / .004F));
 }
 
 TEST_CASE("A measured sample not after the previous one becomes the new base, keeping the velocity") {
-    Hw f(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
-                 .measured_counter = true});
-    const auto rate = [](float counts, float seconds) { return counts / 1440.F * kTwoPi / seconds; };
-    counters[0].time_us = 1000; counters[0].count = 0; f.c.loop(0).runTick(1); // primes
-    counters[0].time_us = 3000; counters[0].count = 144; f.c.loop(0).runTick(1);
-    const float v = rate(144, .002F);
+    Measured f;
+    const float v = f.prime();
     REQUIRE(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // Backwards (a reset or reordered time base): the count and position
     // follow, the velocity stays.
-    counters[0].time_us = 2000; counters[0].count = 200; f.c.loop(0).runTick(1);
+    f.sample(2000, 200);
     CHECK(f.count() == 200);
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(200.F / 1440.F * kTwoPi));
     CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // The next interval is measured from that sample, time and count alike:
     // 100 counts in 2 ms, not 156 counts (from 144) in 1 ms (from 3000).
-    counters[0].time_us = 4000; counters[0].count = 300; f.c.loop(0).runTick(1);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(100, .002F)));
+    f.sample(4000, 300);
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(100, .002F)));
     // The same time again: a new base as well.
     counters[0].count = 350; f.c.loop(0).runTick(1);
     CHECK(f.count() == 350);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(100, .002F)));
-    counters[0].time_us = 5000; counters[0].count = 400; f.c.loop(0).runTick(1);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(50, .001F)));
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(100, .002F)));
+    f.sample(5000, 400);
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(50, .001F)));
 }
 
 TEST_CASE("A restarted counter's sample re-primes the estimator: the new base, velocity 0") {
-    Hw f(Options{.controller = false, .quadrature_extra = {{quad::kVelocityCutoff, defs::f32Bits(0.F)}},
-                 .measured_counter = true});
-    const auto rate = [](float counts, float seconds) { return counts / 1440.F * kTwoPi / seconds; };
-    counters[0].time_us = 1000; counters[0].count = 0; f.c.loop(0).runTick(1); // primes
-    counters[0].time_us = 3000; counters[0].count = 144; f.c.loop(0).runTick(1);
-    const float v = rate(144, .002F);
+    Measured f;
+    const float v = f.prime();
     REQUIRE(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     // An aux reset 50 ms later: the backend continues the count; the logic
     // must not read 6 counts over 50 ms as a speed, nor keep the old one.
-    counters[0].restart = true; counters[0].time_us = 53000; counters[0].count = 150; f.c.loop(0).runTick(1);
+    counters[0].restart = true; f.sample(53000, 150);
     CHECK(f.count() == 150);
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(150.F / 1440.F * kTwoPi));
     CHECK(f.get(kQuad, quad::kVelocity) == 0.F);
     // The next interval starts at the restart sample.
-    counters[0].time_us = 55000; counters[0].count = 222; f.c.loop(0).runTick(1);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(72, .002F)));
+    f.sample(55000, 222);
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(72, .002F)));
 }
 
 TEST_CASE("The logic polls each backend once per tick, before its write or read") {
@@ -610,7 +556,7 @@ TEST_CASE("A counter with nominal timing: a stale tick keeps the measurement and
     CHECK(f.count() == 144); CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(v));
     counters[0].stale = false; counters[0].count = 288; f.c.loop(0).runTick(1);
     CHECK(f.count() == 288);
-    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(rate(144, .003F))); // 1 ms + 2 ms skipped
+    CHECK(f.get(kQuad, quad::kVelocity) == doctest::Approx(Measured::rate(144, .003F))); // 1 ms + 2 ms skipped
 }
 
 TEST_CASE("A second instantiation of the shared logic uses its own backend factory and diag codes") {
@@ -624,18 +570,18 @@ TEST_CASE("A second instantiation of the shared logic uses its own backend facto
     CHECK(o.effective() == doctest::Approx(.3F)); CHECK_FALSE(o.forced);
     SUBCASE("a failed write raises the traits' code, not actuator_pwm_dir's") {
         o.fail_write = true; REQUIRE(f.send(.3F)); f.tick();
-        CHECK(active(codes::actuator_servo_pwm::kDriverFault)); CHECK(o.forced);
+        CHECK(safetyActive(codes::actuator_servo_pwm::kDriverFault)); CHECK(o.forced);
         CHECK(f.c.armStatus() == core::ArmStatus::Fault);
         o.fail_write = false; f.tick();
-        CHECK_FALSE(active(codes::actuator_servo_pwm::kDriverFault));
+        CHECK_FALSE(safetyActive(codes::actuator_servo_pwm::kDriverFault));
         REQUIRE(f.c.acknowledgeFault().ok());
     }
     SUBCASE("a failed read raises the traits' code, not feedback_quadrature's") {
         counters[0].fail_read = true; f.c.loop(0).runTick(1);
-        CHECK(active(codes::actuator_pwm_dir::kDriverFault));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         CHECK(std::isnan(f.get(kQuad, quad::kPosition)));
         counters[0].fail_read = false; f.c.loop(0).runTick(1);
-        CHECK_FALSE(active(codes::actuator_pwm_dir::kDriverFault));
+        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         REQUIRE(f.c.acknowledgeFault().ok());
     }
 }
@@ -647,10 +593,10 @@ TEST_CASE("A failed encoder read reports NaN, raises ReadFailed and the controll
     counters[0].fail_read = true; REQUIRE(f.send(.3F)); f.c.loop(0).runTick(1);
     CHECK(std::isnan(f.get(kQuad, quad::kPosition))); CHECK(std::isnan(f.get(kQuad, quad::kVelocity)));
     CHECK(o.duty == 0);
-    CHECK(active(codes::feedback_quadrature::kReadFailed));
+    CHECK(safetyActive(codes::feedback_quadrature::kReadFailed));
     CHECK(f.c.armStatus() == core::ArmStatus::Fault);
     counters[0].fail_read = false; f.c.loop(0).runTick(1);
-    CHECK_FALSE(active(codes::feedback_quadrature::kReadFailed));
+    CHECK_FALSE(safetyActive(codes::feedback_quadrature::kReadFailed));
     CHECK(std::isfinite(f.get(kQuad, quad::kPosition)));
     REQUIRE(f.c.acknowledgeFault().ok());
 }

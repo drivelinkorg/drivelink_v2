@@ -6,21 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../stm32_irq_shim.hpp"
+
 namespace spi_shim {
 enum class Reg : uint8_t { SpiCr1, SpiIer, SpiIfcr, GpioBsrr, DmaLifcr, DmaHifcr };
-void write(void *reg, Reg which, uint32_t value);
+/// Reads give the stored word.
+inline uint32_t read(const void *reg, Reg) { return *static_cast<const uint32_t *>(reg); }
+void write(void *reg, Reg which, uint32_t value); ///< the test defines it
 } // namespace spi_shim
-
-template <spi_shim::Reg kWhich>
-struct HookedReg {
-    uint32_t value = 0;
-    operator uint32_t() const { return value; }
-    HookedReg &operator=(uint32_t v)
-    {
-        spi_shim::write(this, kWhich, v);
-        return *this;
-    }
-};
 
 struct GPIO_TypeDef {
     uint32_t MODER = 0;
@@ -77,27 +70,12 @@ struct DMAMUX_Channel_TypeDef {
     uint32_t CCR = 0;
 };
 
-enum IRQn_Type : int {};
-
 namespace spi_shim {
-inline constexpr int kIrqs = 256;
 inline constexpr unsigned kPorts = 11;
 extern GPIO_TypeDef gpio[kPorts];
 extern RCC_TypeDef rcc;
-extern uint32_t primask;
-extern uint32_t nvic_priority[kIrqs];
-extern bool nvic_enabled[kIrqs];
 } // namespace spi_shim
 
 #define RCC (&spi_shim::rcc)
 #define GPIOA_BASE (reinterpret_cast<uintptr_t>(&spi_shim::gpio[0]))
 #define GPIOB_BASE (reinterpret_cast<uintptr_t>(&spi_shim::gpio[1]))
-
-inline uint32_t __get_PRIMASK() { return spi_shim::primask; }
-inline void __set_PRIMASK(uint32_t mask) { spi_shim::primask = mask; }
-inline void __disable_irq() { spi_shim::primask = 1; }
-
-inline void NVIC_SetPriority(IRQn_Type irq, uint32_t priority) { spi_shim::nvic_priority[irq] = priority; }
-inline void NVIC_ClearPendingIRQ(IRQn_Type) {}
-inline void NVIC_EnableIRQ(IRQn_Type irq) { spi_shim::nvic_enabled[irq] = true; }
-inline void NVIC_DisableIRQ(IRQn_Type irq) { spi_shim::nvic_enabled[irq] = false; }

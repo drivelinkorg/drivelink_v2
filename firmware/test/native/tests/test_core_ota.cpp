@@ -8,6 +8,7 @@
 #include "core_os/native_task.hpp"
 #include "core_os/native_diag.hpp"
 #include "mod_mock/modules.hpp"
+#include "module_test_support.hpp"
 #include "../../../../protocol/test/ota_fixture.hpp"
 #include <filesystem>
 #include <fstream>
@@ -15,14 +16,13 @@
 
 namespace p=drivelink::protocol;
 namespace {
-struct Manual {
-    Manual() { core_os::native::setManualScheduling(true);core_os::native::resetBootInfo();core_os::native::resetRecordedDiag(); }
-    ~Manual() { core_os::native::setManualScheduling(false);core_os::native::setOtaDirectory({});core_os::native::setOtaUnsupported(false);core_os::native::resetRecordedDiag(); }
+struct Manual : module_test::Manual {
+    ~Manual() { core_os::native::setOtaDirectory({});core_os::native::setOtaUnsupported(false); }
 };
 struct Fixture {
     Manual manual;core_os::KvStore store;core::Core core{{}};core::CommandService service{core,{}};
     std::vector<uint8_t> image=otaFixture();
-    Fixture() { REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());REQUIRE(core.start().ok()); }
+    Fixture() { module_test::boot(core,store,mod_mock::kTypes);REQUIRE(core.start().ok()); }
     void begin() { REQUIRE(core.ota().begin(static_cast<uint32_t>(image.size()),p::sha256(image)).ok()); }
     void upload() {
         begin();for (uint32_t i=0;i<image.size();) {
@@ -187,14 +187,10 @@ TEST_CASE("Native OTA persists selection and fails closed on torn metadata") {
 TEST_CASE("OTA mutations refuse armed devices and remain available in safe mode") {
     SUBCASE("armed") {
         Manual manual;core_os::KvStore store;
-        std::array<core::persist::StoredInstance,2> layout{};
-        layout[0].type_id=p::defs::kLoopTypeId;layout[0].instance=0;layout[0].loop=255;
-        std::strcpy(layout[0].label,"control");layout[0].pairs={{1,1000},{2,1}};
-        layout[1].type_id=112;layout[1].instance=0;layout[1].loop=0;std::strcpy(layout[1].label,"motor");
-        REQUIRE(core::persist::saveConfig(store,1,layout,{}).ok());
-        core::Core c({});REQUIRE(c.init(mod_mock::kTypes).ok());REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        const core::Ref input{112,0,512};REQUIRE(c.groups().stageConfig(core::GroupKind::Command,0,0,1,{&input,1}).ok());
-        c.loop(0).runTick(1);REQUIRE(c.groups().complete(core::GroupKind::Command,0,0).ok());REQUIRE(c.start().ok());REQUIRE(c.arm().ok());
+        const std::array<core::persist::StoredInstance,2> layout{{module_test::storedLoop(1000,true),{112,0,0,"motor",{}}}};
+        core::Core c({});module_test::boot(c,store,mod_mock::kTypes,layout);
+        const core::Ref input{112,0,512};module_test::commandGroup(c,{&input,1});
+        REQUIRE(c.start().ok());REQUIRE(c.arm().ok());
         auto &ota=c.ota();const auto image=otaFixture();
         CHECK(ota.begin(static_cast<uint32_t>(image.size()),p::sha256(image)).result==core::Result::Armed);
         CHECK(ota.write(0,std::span(image).first(1)).result==core::Result::Armed);
@@ -203,7 +199,7 @@ TEST_CASE("OTA mutations refuse armed devices and remain available in safe mode"
     }
     SUBCASE("safe mode") {
         Manual manual;core_os::storeCrashCount(2);core_os::native::setResetWasCrash(true);
-        core_os::KvStore store;core::Core c({});REQUIRE(c.init(mod_mock::kTypes).ok());REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+        core_os::KvStore store;core::Core c({});module_test::boot(c,store,mod_mock::kTypes);
         REQUIRE(c.safeMode());CHECK(c.loopCount()==0);
         const auto image=otaFixture();REQUIRE(c.ota().begin(static_cast<uint32_t>(image.size()),p::sha256(image)).ok());
         REQUIRE(c.ota().abort().ok());CHECK_FALSE(c.ota().blocksArm());

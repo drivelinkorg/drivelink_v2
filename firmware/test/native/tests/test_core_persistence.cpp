@@ -15,32 +15,25 @@
 #include "core/persistence.hpp"
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
 
 using namespace testmod;
-using core::Detail;
-using core::Result;
 
 namespace {
 
-namespace sys = drivelink::protocol::defs::system;
-namespace lp = drivelink::protocol::defs::loop;
 namespace codes = drivelink::protocol::defs::diag::codes;
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 
-/// A live param write without threads: stage, one tick of the loop, complete.
-core::Status setNow(core::Core &c, std::vector<core::SetEntry> entries)
-{
-    std::vector<uint32_t> applied(entries.size());
-    core::PendingSet p;
-    const core::Status st = c.params().stage(entries, applied, p);
-    if (!st.ok() || !p.active()) {
-        return st;
+using module_test::setNow;
+
+/// The running device on `store`, with an unsaved gain.
+struct Edited {
+    core::Core c{testConfig()};
+    Edited(core_os::KvStore &store, float gain)
+    {
+        reset();
+        REQUIRE(bootCore(c, store).ok());
+        REQUIRE(setNow(c, {entry(fx::kTypeId, 0, fx::kGain, f(gain))}).ok());
     }
-    p.loop->runTick(1);
-    return c.params().complete(p, 0);
-}
+};
 
 /// The generation in a layout slot (0 when it is missing or invalid).
 uint32_t layoutGen(core_os::KvStore &store, int slot)
@@ -155,10 +148,8 @@ TEST_CASE("Persistence: a power loss after any number of writes leaves the previ
         core_os::KvStore store;
         baseline(store); // gen 2: gain 2.0
         {
-            reset();
-            core::Core c(testConfig());
-            REQUIRE(bootCore(c, store).ok());
-            REQUIRE(setNow(c, {entry(fx::kTypeId, 0, fx::kGain, f(3.0f))}).ok());
+            Edited edited(store, 3.0f);
+            core::Core &c = edited.c;
             core_os::native::failWritesAfter(store, k);
             const core::Status st = c.save();
             if (k < writes) {
@@ -189,10 +180,8 @@ TEST_CASE("Persistence: after an incomplete newer generation, SAVE never overwri
         core_os::KvStore store;
         baseline(store);
         {
-            reset();
-            core::Core c(testConfig());
-            REQUIRE(bootCore(c, store).ok());
-            REQUIRE(setNow(c, {entry(fx::kTypeId, 0, fx::kGain, f(3.0f))}).ok());
+            Edited edited(store, 3.0f);
+            core::Core &c = edited.c;
             REQUIRE(c.save().ok()); // gen 3, slot b
         }
         core_os::native::removeKey(store, "t01i00", "p_b");
@@ -223,10 +212,8 @@ TEST_CASE("Persistence: a torn layout blob or a torn instance blob falls back to
             core_os::KvStore store;
             baseline(store);
             {
-                reset();
-                core::Core c(testConfig());
-                REQUIRE(bootCore(c, store).ok());
-                REQUIRE(setNow(c, {entry(fx::kTypeId, 0, fx::kGain, f(3.0f))}).ok());
+                Edited edited(store, 3.0f);
+                core::Core &c = edited.c;
                 core_os::native::tearWriteAfter(store, torn, mode);
                 CHECK(c.save().ok()); // the store said yes
             }

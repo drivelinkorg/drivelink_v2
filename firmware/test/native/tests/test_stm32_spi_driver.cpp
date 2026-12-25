@@ -20,9 +20,6 @@
 namespace spi_shim {
 GPIO_TypeDef gpio[kPorts];
 RCC_TypeDef rcc;
-uint32_t primask = 0;
-uint32_t nvic_priority[kIrqs];
-bool nvic_enabled[kIrqs];
 } // namespace spi_shim
 
 namespace {
@@ -128,17 +125,25 @@ struct Fresh {
         muxes = {};
         for (auto &port : spi_shim::gpio) { port = GPIO_TypeDef{}; }
         spi_shim::rcc = RCC_TypeDef{};
-        spi_shim::primask = 0;
-        for (int i = 0; i < spi_shim::kIrqs; ++i) {
-            spi_shim::nvic_priority[i] = 0;
-            spi_shim::nvic_enabled[i] = false;
-        }
+        irq_shim::state = {};
         events.clear();
         now_us = 1000;
         sleeps = 0;
         complete_on_sleep = -1;
         dma_region.fill(0);
         setClocks(80'000'000, 80'000'000);
+    }
+};
+
+/// SPI2 at 10 MHz with slot 0 on kCs0 (mode 0) and slot 1 on kCs1.
+struct TwoSlots {
+    Fresh fresh;
+    Master spi;
+    explicit TwoSlots(uint8_t mode1 = 0)
+    {
+        REQUIRE(spi.open(2, 10'000'000) == kOk);
+        REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
+        REQUIRE(spi.addSlot(1, kCs1, mode1, buf(128), buf(192), 64) == kOk);
     }
 };
 
@@ -238,8 +243,8 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK((spis[1].CFG2 & (kCfg2Master | kCfg2Ssm | kCfg2Afcntr)) == (kCfg2Master | kCfg2Ssm | kCfg2Afcntr));
     CHECK(spis[1].CR1.value == kCr1Ssi); // SPE off until a transfer
     for (const int irq : {36, 13, 14}) {
-        CHECK(spi_shim::nvic_enabled[irq]);
-        CHECK(spi_shim::nvic_priority[irq] == 6U);
+        CHECK(irq_shim::state.enabled[irq]);
+        CHECK(irq_shim::state.priority[irq] == 6U);
     }
 
     Master other;
@@ -253,7 +258,7 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) == 0U);
     CHECK(muxes[2].CCR == 0U);
     CHECK(spis[1].CFG2 == 0U);
-    CHECK_FALSE(spi_shim::nvic_enabled[36]);
+    CHECK_FALSE(irq_shim::state.enabled[36]);
     CHECK(spi.close() == kOk); // idempotent
     Master third;
     CHECK(third.open(2, 20'000'000) == kOk);
@@ -270,7 +275,7 @@ TEST_CASE("stm32 spi: SPI6, unknown units, no clock and unreachable rates are re
     setClocks(0, 80'000'000);
     CHECK(spi.open(2, 10'000'000) == kErrInvalidArg);
     CHECK(spi.open(4, 10'000'000) == kOk); // SPI4/5 have their own kernel clock
-    CHECK_FALSE(spi_shim::nvic_enabled[36]);
+    CHECK_FALSE(irq_shim::state.enabled[36]);
 }
 
 TEST_CASE("stm32 spi: slots need a valid pin, mode and DMA-region buffers")
@@ -373,11 +378,8 @@ TEST_CASE("stm32 spi: one transfer: the DMA setup, the chip-select order and the
 
 TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT interrupt")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 3, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus(3);
+    Master &spi = bus.spi;
     std::memset(spi.txBuffer(0), 0xA0, 8);
     std::memset(spi.txBuffer(1), 0xB0, 16);
     events.clear();
@@ -418,11 +420,8 @@ TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT in
 
 TEST_CASE("stm32 spi: one transfer runs at its own slower clock, the next at the unit's")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus;
+    Master &spi = bus.spi;
     const auto mbr = [] { return (spis[1].CFG1 >> kCfg1MbrPos) & 7U; };
     int32_t error = -1;
     CHECK_FALSE(spi.queue(0, 4, error, 200'000)); // below /256
@@ -475,11 +474,8 @@ TEST_CASE("stm32 spi: a busy slot is refused without an error, a bad length with
 
 TEST_CASE("stm32 spi: close while a transfer is pending")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus;
+    Master &spi = bus.spi;
     const auto cs_mode = [](uint8_t pin) {
         return (spi_shim::gpio[pin >> 4U].MODER >> (2U * (pin & 15U))) & 3U;
     };
@@ -513,11 +509,8 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
 
 TEST_CASE("stm32 spi: a DMA transfer error fails the slot and the queue goes on")
 {
-    Fresh fresh;
-    Master spi;
-    REQUIRE(spi.open(2, 10'000'000) == kOk);
-    REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
-    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    TwoSlots bus;
+    Master &spi = bus.spi;
     int32_t error = -1;
     REQUIRE(spi.queue(0, 8, error));
     REQUIRE(spi.queue(1, 8, error));

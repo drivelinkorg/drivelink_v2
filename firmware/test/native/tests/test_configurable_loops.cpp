@@ -13,6 +13,7 @@
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "mod_mock/modules.hpp"
+#include "module_test_support.hpp"
 #include <cstdlib>
 #include <atomic>
 #include <chrono>
@@ -43,8 +44,7 @@ core::persist::StoredInstance storedLoop(uint8_t id, bool realtime)
 void boot(core::Core &c, core_os::KvStore &store)
 {
     core_os::native::resetBootInfo();
-    REQUIRE(c.init(mod_mock::kTypes).ok());
-    REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    module_test::boot(c, store, mod_mock::kTypes);
 }
 core::Status set(core::Core &c, uint8_t type, uint8_t instance, uint16_t id, uint32_t value)
 {
@@ -346,11 +346,7 @@ TEST_CASE("Configurable loops: REVERT stops at a loop that misses its batch, and
         return defs::f32FromBits(bits);
     };
     const float saved=gain();
-    const core::SetEntry edit{{112,0,act::kGain},defs::f32Bits(saved+1.F)}; uint32_t applied=0;
-    core::PendingSet pending;
-    REQUIRE(c.params().stage({&edit,1},{&applied,1},pending).ok());
-    c.loop(0).runTick(1);
-    REQUIRE(c.params().complete(pending,0).ok());
+    REQUIRE(module_test::setParam(c,{112,0,act::kGain},defs::f32Bits(saved+1.F),[&c] { c.loop(0).runTick(1); }).ok());
     REQUIRE(set(c,defs::kLoopTypeId,0,lp::kRateHz,40).ok());
     REQUIRE(c.setName("unsaved").ok());
 

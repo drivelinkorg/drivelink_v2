@@ -1,5 +1,6 @@
 #include <doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <span>
@@ -8,6 +9,7 @@
 
 #include "drivelink/aux_common/link_slave.hpp"
 #include "aux_test/fake_hal.hpp"
+#include "aux_test/link_master.hpp"
 #include "aux_test/test_boards.hpp"
 
 using namespace drivelink::aux_common;
@@ -30,126 +32,79 @@ SlaveIdentity testIdentity(link::McuKind mcu = link::McuKind::Stm32f411, uint16_
     return id;
 }
 
-/// Minimal master helper for unit-testing LinkSlave directly over onTransfer.
-struct DirectMaster {
+/// A master that calls LinkSlave::onTransfer directly, for its unit tests.
+struct DirectMaster : LinkMaster {
     LinkSlave &slave;
-    link::Transport transport;
-    uint8_t node_id;
-    link::Layout layout;
-    uint16_t epoch = 0;
-    uint8_t cyc_seq = 0;
-    uint8_t mbx_seq = 0;
-    link::MailboxEndpoint mailbox;
-    bool next_packed = false;
     bool run_control_timer = false;
     TimeUs clock = 1000;
 
-    DirectMaster(LinkSlave &s)
-        : slave(s), transport(s.board().transport), node_id(s.nodeId())
+    explicit DirectMaster(LinkSlave &s) : LinkMaster(s.board().transport, s.nodeId()), slave(s) { request_limit = 120; }
+
+    Reply exchange(const link::CyclicCommand &cmd, bool announce_mbx, uint32_t step_us = 1000,
+                   uint32_t proc_delay_us = 50, bool have_start = true)
     {
-    }
-
-    struct ExchangeResult {
-        link::FrameHeader cyc_header;
-        link::CyclicState state;
-        link::Image image = link::Image::Configured;
-        link::FrameError cyc_err = link::FrameError::None;
-        bool had_mbx = false;
-        link::FrameHeader mbx_header;
-        link::Fragment mbx_frag;
-        link::FrameError mbx_err = link::FrameError::None;
-    };
-
-    ExchangeResult exchange(const link::CyclicCommand &cmd_in, bool announce_mbx, uint32_t step_us = 1000,
-                            uint32_t proc_delay_us = 50, bool have_start = true)
-    {
-        const bool packed = next_packed;
-        link::CyclicCommand cmd = cmd_in;
-        cmd.epoch = epoch;
-        if (announce_mbx) {
-            cmd.flags = static_cast<uint8_t>(cmd.flags | link::command_flag::kMailboxFollows);
-        }
-
-        std::array<uint8_t, link::kMaxCommandFrameBytes> cyc_buf{};
-        const size_t cyc_len = link::encodeCommand(layout, node_id, ++cyc_seq, cmd, cyc_buf.data(), cyc_buf.size());
-        REQUIRE(cyc_len == layout.commandFrameBytes());
-
-        std::array<uint8_t, link::kMailboxFrameBytes> mbx_buf{};
-        std::span<const uint8_t> mbx_span;
-        if (packed) {
-            const link::Fragment f = mailbox.outgoing();
-            const size_t n =
-                link::encodeMailbox(mbx_buf.data(), mbx_buf.size(), {link::Kind::MailboxRequest, node_id, ++mbx_seq}, f);
-            REQUIRE(n == link::kMailboxFrameBytes);
-            mbx_span = mbx_buf;
-        }
-
-        std::array<uint8_t, kMaxTransferBytes> tx_buf{};
-        const size_t tx_len = packRequest(transport, layout, {cyc_buf.data(), cyc_len}, mbx_span, tx_buf.data(),
-                                          tx_buf.size());
-        REQUIRE(tx_len > 0U);
-
+        const Transfer t = nextTransfer(cmd, announce_mbx);
         // Capture slave's prepared reply BEFORE delivering our request (replies
         // are prepared ahead of the exchange).
         const PreparedReply prep = slave.preparedReply();
-        std::vector<uint8_t> rx_copy(prep.tx.begin(), prep.tx.end());
+        const std::vector<uint8_t> rx(prep.tx.begin(), prep.tx.end());
 
         // Deliver request (simulating SPI RX capacity cap).
-        const size_t delivered = tx_len <= prep.rx_capacity ? tx_len : prep.rx_capacity;
         const TimeUs start = clock;
         clock += proc_delay_us;
-        slave.onTransfer({tx_buf.data(), delivered}, start, have_start, clock);
+        slave.onTransfer(t.tx().first(std::min(t.len, prep.rx_capacity)), start, have_start, clock);
         clock = start + step_us;
         if (run_control_timer) {
             (void)slave.poll(clock);
         }
-
-        next_packed = announce_mbx;
-
-        ExchangeResult res;
-        res.cyc_err =
-            link::decodeReply(layout, node_id, rx_copy.data(), rx_copy.size(), res.cyc_header, res.state, res.image);
-        if (packed) {
-            res.had_mbx = true;
-            const TransferGeometry g = transferGeometry(transport, layout);
-            if (rx_copy.size() >= g.txBytes(true)) {
-                res.mbx_err = link::decodeMailbox(rx_copy.data() + g.tx_mailbox_offset, link::kMailboxFrameBytes,
-                                                  link::Kind::MailboxReply, node_id, res.mbx_header, res.mbx_frag);
-                if (res.mbx_err == link::FrameError::None) {
-                    mailbox.incoming(res.mbx_frag);
-                }
-            } else {
-                res.mbx_err = link::FrameError::Short;
-            }
-        }
-        return res;
+        Reply r;
+        decodeReply(rx, t.packed, r);
+        return r;
     }
 
-    /// Send one mailbox request and pump exchanges until the response arrives
-    /// (and the final ACK is delivered).
-    bool roundTrip(uint8_t req_id, const uint8_t *body, size_t len, uint8_t &resp_id, std::vector<uint8_t> &resp_body,
-                   int max_ticks = 120, const link::CyclicCommand &base = link::CyclicCommand{})
+    Reply run(const link::CyclicCommand &cmd, bool announce_mbx) override { return exchange(cmd, announce_mbx); }
+
+    /// The switch transfer after START: `first` at the layout and epoch of `cfg`.
+    void switchTo(const link::ConfigureRequest &cfg, const link::CyclicCommand &first)
     {
-        REQUIRE(mailbox.send(req_id, body, len));
-        bool got = false;
-        for (int i = 0; i < max_ticks; ++i) {
-            const bool want = mailbox.wantsExchange() || !got;
-            const auto res = exchange(base, want);
-            if (res.had_mbx && res.mbx_err == link::FrameError::None && mailbox.hasMessage()) {
-                resp_id = mailbox.messageId();
-                resp_body.assign(mailbox.message(), mailbox.message() + mailbox.messageBytes());
-                mailbox.release();
-                got = true;
-            }
-            if (got && !mailbox.wantsExchange() && !next_packed &&
-                (res.cyc_err == link::FrameError::None &&
-                 (res.state.status & link::status_flag::kMailboxPending) == 0U)) {
-                return true;
-            }
-        }
-        return got;
+        layout = link::layoutOf(cfg);
+        epoch = cfg.epoch;
+        (void)exchange(first, false);
     }
 };
+
+/// One initialised slave and its direct master.
+struct SlaveRig {
+    FakeHal hal;
+    LinkSlave slave;
+    DirectMaster m{slave};
+
+    explicit SlaveRig(const Board &board = stmBoard(), const SlaveIdentity &id = testIdentity(), TimeUs now = 0)
+        : slave(board, id, hal)
+    {
+        REQUIRE(slave.init(now) == BoardError::None);
+        m.node_id = slave.nodeId(); // known only after init()
+    }
+};
+
+/// A cyclic reply frame of `slave` in `layout`, which must decode.
+struct DecodedState {
+    link::FrameHeader header;
+    link::CyclicState state;
+};
+DecodedState decoded(const LinkSlave &slave, const link::Layout &layout, std::span<const uint8_t> frame)
+{
+    DecodedState d;
+    REQUIRE(link::decodeState(layout, slave.nodeId(), frame.data(), frame.size(), d.header, d.state) ==
+            link::FrameError::None);
+    return d;
+}
+
+/// The one-servo layout most cases run.
+link::ConfigureRequest oneServo(uint16_t epoch = 1, uint16_t timeout_ms = 20)
+{
+    return request({servo(0x09, 50, 1, hw::kNoUnit)}, epoch, timeout_ms);
+}
 
 } // namespace
 
@@ -161,24 +116,17 @@ TEST_CASE("LinkSlave accepts only staged closed-loop starts and deduplicates app
         const Board board = spi ? stmBoard() : espBoard();
         const auto channel = spi ? closedLoop(0x08, 0x10, 0x00, 0x01, 1000, link::Telemetry::Full, 1, 2)
                                  : closedLoop(1, 2, 3, 4, 1000, link::Telemetry::Full);
-        FakeHal hal;
-        LinkSlave slave(board, testIdentity(), hal);
-        REQUIRE(slave.init(0) == BoardError::None);
-        DirectMaster master(slave);
+        SlaveRig rig(board);
+        auto &[hal, slave, master] = rig;
         master.run_control_timer = true;
         std::array<uint8_t, link::kMaxConfigureBytes> bytes{};
         uint8_t response = 0;
         std::vector<uint8_t> body;
         const auto cfg = request({channel});
-        auto n = link::encodeConfigureRequest(cfg, bytes.data(), bytes.size());
-        REQUIRE(master.roundTrip(link::msg::kConfigureRequest, bytes.data(), n, response, body));
-        REQUIRE(response == link::msg::kConfigureResponse);
-        link::ConfigureResponse configured;
-        REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), configured));
-        REQUIRE(configured.accepted());
+        master.configureAccepted(cfg);
 
-        n = link::encodeStartRequest({cfg.epoch}, bytes.data(), bytes.size());
-        REQUIRE(master.roundTrip(link::msg::kStartRequest, bytes.data(), n, response, body));
+        auto n = link::encodeStartRequest({cfg.epoch}, bytes.data(), bytes.size());
+        REQUIRE(master.request(link::msg::kStartRequest, bytes.data(), n, response, body));
         CHECK(response == link::msg::kRejected);
         CHECK(slave.activeEpoch() == 0U);
 
@@ -188,17 +136,15 @@ TEST_CASE("LinkSlave accepts only staged closed-loop starts and deduplicates app
         for (float gain : {1.0F, 0.0F}) {
             params.vel.ki = gain; // even a conflicting retry must keep the original snapshot
             n = link::encodeClosedLoopParams(params, bytes.data(), bytes.size());
-            REQUIRE(master.roundTrip(link::msg::kSetClosedLoopParamsRequest, bytes.data(), n, response, body));
+            REQUIRE(master.request(link::msg::kSetClosedLoopParamsRequest, bytes.data(), n, response, body));
             CHECK(response == link::msg::kSetClosedLoopParamsResponse);
         }
         n = link::encodeStartRequest({cfg.epoch}, bytes.data(), bytes.size());
-        REQUIRE(master.roundTrip(link::msg::kStartRequest, bytes.data(), n, response, body));
+        REQUIRE(master.request(link::msg::kStartRequest, bytes.data(), n, response, body));
         REQUIRE(response == link::msg::kStartResponse);
-        master.layout = link::layoutOf(cfg);
-        master.epoch = cfg.epoch;
         link::CyclicCommand cmd;
         cmd.force_mask = 1;
-        (void)master.exchange(cmd, false);
+        master.switchTo(cfg, cmd);
         cmd.arm_gen = 1;
         cmd.channels[0].closed_loop.mode = link::ControlMode::Velocity;
         (void)master.exchange(cmd, false);
@@ -216,7 +162,7 @@ TEST_CASE("LinkSlave accepts only staged closed-loop starts and deduplicates app
 
         const link::ClosedLoopAddress reset{cfg.epoch, 0, 101};
         n = link::encodeClosedLoopAddress(reset, bytes.data(), bytes.size());
-        REQUIRE(master.roundTrip(link::msg::kResetIntegratorsRequest, bytes.data(), n, response, body, 120, cmd));
+        REQUIRE(master.request(link::msg::kResetIntegratorsRequest, bytes.data(), n, response, body, cmd));
         CHECK(response == link::msg::kResetIntegratorsResponse);
         link::ClosedLoopAddress acknowledged;
         REQUIRE(link::decodeClosedLoopAddress(body.data(), body.size(), acknowledged));
@@ -226,7 +172,7 @@ TEST_CASE("LinkSlave accepts only staged closed-loop starts and deduplicates app
             (void)integrator();
         }
         const float before_retry = integrator();
-        REQUIRE(master.roundTrip(link::msg::kResetIntegratorsRequest, bytes.data(), n, response, body, 120, cmd));
+        REQUIRE(master.request(link::msg::kResetIntegratorsRequest, bytes.data(), n, response, body, cmd));
         CHECK(response == link::msg::kResetIntegratorsResponse);
         CHECK(integrator() > before_retry);
     }
@@ -279,14 +225,7 @@ TEST_CASE("LinkSlave SEQ rule, bad frames and kNewSession reset")
     REQUIRE(n == 13);
     slave.onTransfer({buf.data(), 16}, 100, true, 120);
 
-    auto readSeq = [&]() {
-        link::FrameHeader h;
-        link::CyclicState st;
-        const auto p = slave.preparedReply();
-        REQUIRE(link::decodeState(link::Layout{}, slave.nodeId(), p.tx.data(), p.tx.size(), h, st) ==
-                link::FrameError::None);
-        return h.seq;
-    };
+    auto readSeq = [&]() { return decoded(slave, {}, slave.preparedReply().tx).header.seq; };
     CHECK(readSeq() == 7);
     CHECK(slave.counters().cyclic_good == 1);
 
@@ -311,7 +250,7 @@ TEST_CASE("LinkSlave SEQ rule, bad frames and kNewSession reset")
     DirectMaster m(slave);
     uint8_t resp_id = 0;
     std::vector<uint8_t> resp_body;
-    REQUIRE(m.roundTrip(link::msg::kCountersRequest, nullptr, 0, resp_id, resp_body));
+    REQUIRE(m.request(link::msg::kCountersRequest, nullptr, 0, resp_id, resp_body));
     CHECK(resp_id == link::msg::kCountersResponse);
 
     // Send a kNewSession flagged command, then verify a fresh HELLO succeeds
@@ -324,24 +263,17 @@ TEST_CASE("LinkSlave SEQ rule, bad frames and kNewSession reset")
     CHECK(after_ns.cyc_header.seq == static_cast<uint8_t>(m.cyc_seq - 1U));
     m.mailbox.reset();
 
-    REQUIRE(m.roundTrip(link::msg::kHelloRequest, nullptr, 0, resp_id, resp_body));
+    REQUIRE(m.request(link::msg::kHelloRequest, nullptr, 0, resp_id, resp_body));
     CHECK(resp_id == link::msg::kHelloResponse);
 }
 
 TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS, REJECTED, UNSUPPORTED")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(link::McuKind::Stm32f411, 0x55AA), hal);
-    REQUIRE(slave.init(100) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig(stmBoard(), testIdentity(link::McuKind::Stm32f411, 0x55AA), 100);
+    auto &[hal, slave, m] = rig;
 
     // 1. HELLO.
-    uint8_t resp_id = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.roundTrip(link::msg::kHelloRequest, nullptr, 0, resp_id, body));
-    CHECK(resp_id == link::msg::kHelloResponse);
-    link::Hello hello;
-    REQUIRE(link::decodeHello(body.data(), body.size(), hello));
+    const link::Hello hello = m.hello();
     CHECK(hello.link_version == link::kVersion);
     CHECK(hello.fw_minor == 3);
     CHECK(hello.build_id == 0xCAFEBABE);
@@ -354,7 +286,9 @@ TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS
 
     // 2. Malformed HELLO (non-empty body) -> REJECTED(Malformed).
     const uint8_t junk = 0x99;
-    REQUIRE(m.roundTrip(link::msg::kHelloRequest, &junk, 1, resp_id, body));
+    uint8_t resp_id = 0;
+    std::vector<uint8_t> body;
+    REQUIRE(m.request(link::msg::kHelloRequest, &junk, 1, resp_id, body));
     CHECK(resp_id == link::msg::kRejected);
     link::Rejected rej;
     REQUIRE(link::decodeRejected(body.data(), body.size(), rej));
@@ -362,41 +296,27 @@ TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS
     CHECK(rej.reason == link::RejectReason::Malformed);
 
     // 3. Unknown request id -> UNSUPPORTED.
-    REQUIRE(m.roundTrip(0x42, nullptr, 0, resp_id, body));
+    REQUIRE(m.request(0x42, nullptr, 0, resp_id, body));
     CHECK(resp_id == link::msg::kUnsupported);
     uint8_t unsup_id = 0;
     REQUIRE(link::decodeUnsupported(body.data(), body.size(), unsup_id));
     CHECK(unsup_id == 0x42);
 
     // 4. START before CONFIGURE -> NotConfigured.
-    std::array<uint8_t, 16> req_buf{};
-    size_t req_len = link::encodeStartRequest({1}, req_buf.data(), req_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, req_buf.data(), req_len, resp_id, body));
-    CHECK(resp_id == link::msg::kStartResponse);
-    link::StartResponse sr;
-    REQUIRE(link::decodeStartResponse(body.data(), body.size(), sr));
-    CHECK(sr.epoch == 1);
-    CHECK(sr.result == link::StartResult::NotConfigured);
+    CHECK(m.start(1) == link::StartResult::NotConfigured);
 
     // 5. CONFIGURE with invalid timeout_ms (0 and 1001) -> REJECTED(Malformed).
     auto cfg_bad_tmo = request({motor(0x08, 0x10, 20000, 1)}, 1, 0);
-    std::array<uint8_t, link::kMaxConfigureBytes> cfg_buf{};
-    req_len = link::encodeConfigureRequest(cfg_bad_tmo, cfg_buf.data(), cfg_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, cfg_buf.data(), req_len, resp_id, body));
-    CHECK(resp_id == link::msg::kRejected);
+    CHECK(m.configure(cfg_bad_tmo, body) == link::msg::kRejected);
     REQUIRE(link::decodeRejected(body.data(), body.size(), rej));
     CHECK(rej.reason == link::RejectReason::Malformed);
 
     cfg_bad_tmo.timeout_ms = 1001;
-    req_len = link::encodeConfigureRequest(cfg_bad_tmo, cfg_buf.data(), cfg_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, cfg_buf.data(), req_len, resp_id, body));
-    CHECK(resp_id == link::msg::kRejected);
+    CHECK(m.configure(cfg_bad_tmo, body) == link::msg::kRejected);
 
     // 6. CONFIGURE with channel error (unsafe pin) -> ConfigureResponse not accepted.
     auto cfg_bad_pin = request({motor(0x0F, 0x10, 20000)}, 1, 20);
-    req_len = link::encodeConfigureRequest(cfg_bad_pin, cfg_buf.data(), cfg_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, cfg_buf.data(), req_len, resp_id, body));
-    CHECK(resp_id == link::msg::kConfigureResponse);
+    CHECK(m.configure(cfg_bad_pin, body) == link::msg::kConfigureResponse);
     link::ConfigureResponse cr;
     REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), cr));
     CHECK_FALSE(cr.accepted());
@@ -404,25 +324,14 @@ TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS
 
     // 7. Valid CONFIGURE (motor ch 0 + encoder ch 1) -> accepted.
     auto cfg = request({motor(0x08, 0x10, 20000, 1), encoder(0x00, 0x01, 200, 2)}, 1, 20);
-    req_len = link::encodeConfigureRequest(cfg, cfg_buf.data(), cfg_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, cfg_buf.data(), req_len, resp_id, body));
-    CHECK(resp_id == link::msg::kConfigureResponse);
-    REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), cr));
-    CHECK(cr.accepted());
+    m.configureAccepted(cfg);
     CHECK(slave.activeEpoch() == 0); // not active until START
 
     // 8. START with wrong epoch -> EpochMismatch.
-    req_len = link::encodeStartRequest({2}, req_buf.data(), req_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, req_buf.data(), req_len, resp_id, body));
-    REQUIRE(link::decodeStartResponse(body.data(), body.size(), sr));
-    CHECK(sr.result == link::StartResult::EpochMismatch);
+    CHECK(m.start(2) == link::StartResult::EpochMismatch);
 
     // 9. START with epoch 1 -> Ok; slave keeps empty wire layout until cmd(L_new)!
-    req_len = link::encodeStartRequest({1}, req_buf.data(), req_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, req_buf.data(), req_len, resp_id, body));
-    REQUIRE(link::decodeStartResponse(body.data(), body.size(), sr));
-    CHECK(sr.epoch == 1);
-    CHECK(sr.result == link::StartResult::Ok);
+    CHECK(m.start(1) == link::StartResult::Ok);
     CHECK(slave.activeEpoch() == 1);
     CHECK(slave.pendingLayoutSwitch());
     CHECK(slave.wireEpoch() == 0);
@@ -430,9 +339,7 @@ TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS
           transferGeometry(link::Transport::Spi, link::layoutOf(cfg)).rxBytes(true));
 
     // Retried START(1) while still pending switch is idempotent Ok!
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, req_buf.data(), req_len, resp_id, body));
-    REQUIRE(link::decodeStartResponse(body.data(), body.size(), sr));
-    CHECK(sr.result == link::StartResult::Ok);
+    CHECK(m.start(1) == link::StartResult::Ok);
 
     // Now DriveLink switches to L_new, epoch 1.
     m.layout = link::layoutOf(cfg);
@@ -481,81 +388,40 @@ TEST_CASE("LinkSlave session: HELLO, CONFIGURE, START, deferred switch, COUNTERS
 
     // Keep motor released while sending CONFIGURE and START via mailbox.
     auto cfg2 = request({motor(0x08, 0x10, 20000, 1)}, 2, 20);
-    req_len = link::encodeConfigureRequest(cfg2, cfg_buf.data(), cfg_buf.size());
-    REQUIRE(m.mailbox.send(link::msg::kConfigureRequest, cfg_buf.data(), req_len));
-    bool got_rej = false;
-    for (int i = 0; i < 40 && !got_rej; ++i) {
-        const auto res = m.exchange(run_cmd, true);
-        if (res.had_mbx && res.mbx_err == link::FrameError::None && m.mailbox.hasMessage()) {
-            CHECK(m.mailbox.messageId() == link::msg::kRejected);
-            REQUIRE(link::decodeRejected(m.mailbox.message(), m.mailbox.messageBytes(), rej));
-            CHECK(rej.request_id == link::msg::kConfigureRequest);
-            CHECK(rej.reason == link::RejectReason::WrongState);
-            m.mailbox.release();
-            got_rej = true;
-        }
-    }
-    CHECK(got_rej);
+    const auto sendRefused = [&, &m = m](uint8_t id, const std::vector<uint8_t> &refused) {
+        CAPTURE(id);
+        REQUIRE(m.mailbox.send(id, refused.data(), refused.size()));
+        REQUIRE(m.awaitMessage(run_cmd));
+        const std::vector<uint8_t> answer = m.takeMessage(link::msg::kRejected);
+        REQUIRE(link::decodeRejected(answer.data(), answer.size(), rej));
+        CHECK(rej.request_id == id);
+        CHECK(rej.reason == link::RejectReason::WrongState);
+    };
+    sendRefused(link::msg::kConfigureRequest, encoded(cfg2));
 
     // Flush ACK and also check START is refused with WrongState.
-    for (int i = 0; i < 4; ++i) {
-        (void)m.exchange(run_cmd, m.mailbox.wantsExchange());
-    }
-    req_len = link::encodeStartRequest({2}, req_buf.data(), req_buf.size());
-    REQUIRE(m.mailbox.send(link::msg::kStartRequest, req_buf.data(), req_len));
-    got_rej = false;
-    for (int i = 0; i < 40 && !got_rej; ++i) {
-        const auto res = m.exchange(run_cmd, true);
-        if (res.had_mbx && res.mbx_err == link::FrameError::None && m.mailbox.hasMessage()) {
-            CHECK(m.mailbox.messageId() == link::msg::kRejected);
-            REQUIRE(link::decodeRejected(m.mailbox.message(), m.mailbox.messageBytes(), rej));
-            CHECK(rej.request_id == link::msg::kStartRequest);
-            CHECK(rej.reason == link::RejectReason::WrongState);
-            m.mailbox.release();
-            got_rej = true;
-        }
-    }
-    CHECK(got_rej);
+    m.flushMailbox(4, run_cmd);
+    sendRefused(link::msg::kStartRequest, encoded(link::StartRequest{2}));
 
     // COUNTERS request succeeds even while motor runs.
-    for (int i = 0; i < 4; ++i) {
-        (void)m.exchange(run_cmd, m.mailbox.wantsExchange());
-    }
+    m.flushMailbox(4, run_cmd);
     REQUIRE(m.mailbox.send(link::msg::kCountersRequest, nullptr, 0));
-    bool got_cnt = false;
-    for (int i = 0; i < 40 && !got_cnt; ++i) {
-        const auto res = m.exchange(run_cmd, true);
-        if (res.had_mbx && res.mbx_err == link::FrameError::None && m.mailbox.hasMessage()) {
-            CHECK(m.mailbox.messageId() == link::msg::kCountersResponse);
-            link::Counters wire_c;
-            REQUIRE(link::decodeCounters(m.mailbox.message(), m.mailbox.messageBytes(), wire_c));
-            CHECK(wire_c.cyclic_good > 0);
-            CHECK(wire_c.cyclic_epoch_mismatches == 1);
-            CHECK(wire_c.mailbox_good > 0);
-            CHECK(wire_c.mailbox_errors == 0);
-            m.mailbox.release();
-            got_cnt = true;
-        }
-    }
-    CHECK(got_cnt);
+    REQUIRE(m.awaitMessage(run_cmd));
+    const link::Counters wire_c = m.takeMessage(link::msg::kCountersResponse, link::decodeCounters);
+    CHECK(wire_c.cyclic_good > 0);
+    CHECK(wire_c.cyclic_epoch_mismatches == 1);
+    CHECK(wire_c.mailbox_good > 0);
+    CHECK(wire_c.mailbox_errors == 0);
 }
 
 TEST_CASE("LinkSlave empty-image one-time transition drops config and clears watchdog latch")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
 
     auto cfg = request({motor(0x08, 0x10, 20000, 1)}, 1, 20);
-    std::array<uint8_t, link::kMaxConfigureBytes> cfg_buf{};
-    size_t n = link::encodeConfigureRequest(cfg, cfg_buf.data(), cfg_buf.size());
-    uint8_t resp_id = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, cfg_buf.data(), n, resp_id, body));
-    std::array<uint8_t, 8> start_buf{};
-    n = link::encodeStartRequest({1}, start_buf.data(), start_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, start_buf.data(), n, resp_id, body));
+    m.configureAccepted(cfg);
+    REQUIRE(m.start(1) == link::StartResult::Ok);
 
     // Empty commands BEFORE the first active-epoch command do NOT drop config.
     (void)m.exchange(link::CyclicCommand{}, false);
@@ -581,14 +447,8 @@ TEST_CASE("LinkSlave empty-image one-time transition drops config and clears wat
     CHECK_FALSE(hal.enable);
 
     // Verify prepared reply immediately carries kWatchdogTripped.
-    {
-        const auto p = slave.preparedReply();
-        link::FrameHeader h;
-        link::CyclicState st;
-        REQUIRE(link::decodeState(m.layout, slave.nodeId(), p.tx.data(), p.tx.size(), h, st) ==
-                link::FrameError::None);
-        CHECK((st.status & link::status_flag::kWatchdogTripped) != 0U);
-    }
+    CHECK((decoded(slave, m.layout, slave.preparedReply().tx).state.status & link::status_flag::kWatchdogTripped) !=
+          0U);
 
     // Now simulate DriveLink rebooting: sends empty command.
     m.layout.clear();
@@ -638,11 +498,7 @@ TEST_CASE("LinkSlave unexpected packed transfer is ignored, counted and preserve
     CHECK(slave.counters().mailbox_errors == 0);
     CHECK(slave.stats().unexpected_packed == 1);
     // Mailbox did NOT process HELLO, so kMailboxPending is 0.
-    link::FrameHeader h;
-    link::CyclicState st;
-    const auto p = slave.preparedReply();
-    REQUIRE(link::decodeState(link::Layout{}, slave.nodeId(), p.tx.data(), p.tx.size(), h, st) ==
-            link::FrameError::None);
+    const auto [h, st] = decoded(slave, {}, slave.preparedReply().tx);
     CHECK(h.seq == 3);
     CHECK((st.status & link::status_flag::kMailboxPending) == 0U);
 }
@@ -652,21 +508,13 @@ TEST_CASE("LinkSlave sample_offset_us wraps across u32 and handles have_start fa
     // Start a second before the u32 wrap so the clock crosses it while
     // commands keep flowing (no watchdog trip on the way).
     constexpr TimeUs kBoot = 0xFFF0'0000U;
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(kBoot) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig(stmBoard(), testIdentity(), kBoot);
+    auto &[hal, slave, m] = rig;
     m.clock = kBoot;
 
     auto cfg = request({encoder(0x00, 0x01, 0, 2)}, 1, 50);
-    std::array<uint8_t, link::kMaxConfigureBytes> cfg_buf{};
-    size_t n = link::encodeConfigureRequest(cfg, cfg_buf.data(), cfg_buf.size());
-    uint8_t resp_id = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, cfg_buf.data(), n, resp_id, body));
-    std::array<uint8_t, 8> start_buf{};
-    n = link::encodeStartRequest({1}, start_buf.data(), start_buf.size());
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, start_buf.data(), n, resp_id, body));
+    m.configureAccepted(cfg);
+    REQUIRE(m.start(1) == link::StartResult::Ok);
 
     m.layout = link::layoutOf(cfg);
     m.epoch = 1;
@@ -747,16 +595,14 @@ TEST_CASE("LinkSlave separate-frame entry points onCyclic and onMailbox")
     };
 
     TimeUs t = 1000;
-    std::array<uint8_t, link::kMaxConfigureBytes> cfg_buf{};
-    size_t n = link::encodeConfigureRequest(cfg, cfg_buf.data(), cfg_buf.size());
+    const std::vector<uint8_t> configure = encoded(cfg);
     uint8_t rid = 0;
     std::vector<uint8_t> rbody;
-    runSeparateMbx(link::msg::kConfigureRequest, cfg_buf.data(), n, rid, rbody, t);
+    runSeparateMbx(link::msg::kConfigureRequest, configure.data(), configure.size(), rid, rbody, t);
     CHECK(rid == link::msg::kConfigureResponse);
 
-    std::array<uint8_t, 8> start_buf{};
-    n = link::encodeStartRequest({1}, start_buf.data(), start_buf.size());
-    runSeparateMbx(link::msg::kStartRequest, start_buf.data(), n, rid, rbody, t);
+    const std::vector<uint8_t> start = encoded(link::StartRequest{1});
+    runSeparateMbx(link::msg::kStartRequest, start.data(), start.size(), rid, rbody, t);
     CHECK(rid == link::msg::kStartResponse);
 
     // First cyclic command switches layout; sample_offset_us is 120 µs.
@@ -764,7 +610,7 @@ TEST_CASE("LinkSlave separate-frame entry points onCyclic and onMailbox")
     std::array<uint8_t, link::kMaxCommandFrameBytes> cbuf{};
     link::CyclicCommand cmd;
     cmd.epoch = 1;
-    n = link::encodeCommand(l, slave.nodeId(), 1, cmd, cbuf.data(), cbuf.size());
+    const size_t n = link::encodeCommand(l, slave.nodeId(), 1, cmd, cbuf.data(), cbuf.size());
     hal.counts[0] = 77;
     slave.onCyclic({cbuf.data(), n}, 5000, true, 5120);
 
@@ -776,10 +622,7 @@ TEST_CASE("LinkSlave separate-frame entry points onCyclic and onMailbox")
                                 link::Fragment{}) == link::kMailboxFrameBytes);
     slave.onMailbox(idle_mbx, 5400);
 
-    const auto cyc_rep = slave.cyclicReply();
-    link::FrameHeader h;
-    link::CyclicState st;
-    REQUIRE(link::decodeState(l, slave.nodeId(), cyc_rep.data(), cyc_rep.size(), h, st) == link::FrameError::None);
+    const link::CyclicState st = decoded(slave, l, slave.cyclicReply()).state;
     CHECK(st.channels[0].count == 77);
     CHECK(st.channels[0].sample_offset_us == 400);
 }
@@ -808,18 +651,6 @@ bool logHasPrefix(const std::vector<std::string> &log, const std::string &prefix
     return false;
 }
 
-/// CONFIGURE over the mailbox; returns the response id and fills `body`.
-uint8_t configureVia(DirectMaster &m, const link::ConfigureRequest &cfg, std::vector<uint8_t> &body,
-                     const link::CyclicCommand &base = link::CyclicCommand{})
-{
-    std::array<uint8_t, link::kMaxConfigureBytes> buf{};
-    const size_t n = link::encodeConfigureRequest(cfg, buf.data(), buf.size());
-    REQUIRE(n > 0U);
-    uint8_t rid = 0;
-    REQUIRE(m.roundTrip(link::msg::kConfigureRequest, buf.data(), n, rid, body, 120, base));
-    return rid;
-}
-
 link::RejectReason rejectedReason(const std::vector<uint8_t> &body)
 {
     link::Rejected rej;
@@ -828,33 +659,13 @@ link::RejectReason rejectedReason(const std::vector<uint8_t> &body)
     return rej.reason;
 }
 
-link::StartResult startVia(DirectMaster &m, uint16_t epoch, const link::CyclicCommand &base = link::CyclicCommand{})
-{
-    std::array<uint8_t, 8> buf{};
-    const size_t n = link::encodeStartRequest({epoch}, buf.data(), buf.size());
-    uint8_t rid = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.roundTrip(link::msg::kStartRequest, buf.data(), n, rid, body, 120, base));
-    REQUIRE(rid == link::msg::kStartResponse);
-    link::StartResponse sr;
-    REQUIRE(link::decodeStartResponse(body.data(), body.size(), sr));
-    CHECK(sr.epoch == epoch);
-    return sr.result;
-}
-
 /// CONFIGURE (accepted), START (Ok) and the switch transfer.
 void bringUp(DirectMaster &m, const link::ConfigureRequest &cfg, const link::CyclicCommand &base = {},
              const link::CyclicCommand &first = {})
 {
-    std::vector<uint8_t> body;
-    REQUIRE(configureVia(m, cfg, body, base) == link::msg::kConfigureResponse);
-    link::ConfigureResponse cr;
-    REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), cr));
-    REQUIRE(cr.accepted());
-    REQUIRE(startVia(m, cfg.epoch, base) == link::StartResult::Ok);
-    m.layout = link::layoutOf(cfg);
-    m.epoch = cfg.epoch;
-    (void)m.exchange(first, false);
+    m.configureAccepted(cfg, base);
+    REQUIRE(m.start(cfg.epoch, base) == link::StartResult::Ok);
+    m.switchTo(cfg, first);
     REQUIRE_FALSE(m.slave.pendingLayoutSwitch());
     REQUIRE(m.slave.wireEpoch() == cfg.epoch);
 }
@@ -864,17 +675,15 @@ void bringUp(DirectMaster &m, const link::ConfigureRequest &cfg, const link::Cyc
 TEST_CASE("LinkSlave: a DriveLink reboot during a pending first START drops it, and a new plan with the same "
           "epoch is applied")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
     std::vector<uint8_t> body;
 
     // Old DriveLink: [servo] at epoch 1, START Ok, never switches; it stalls
     // and the watchdog latches while the switch is pending.
-    const auto cfg_old = request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20);
-    REQUIRE(configureVia(m, cfg_old, body) == link::msg::kConfigureResponse);
-    REQUIRE(startVia(m, 1) == link::StartResult::Ok);
+    const auto cfg_old = oneServo();
+    REQUIRE(m.configure(cfg_old, body) == link::msg::kConfigureResponse);
+    REQUIRE(m.start(1) == link::StartResult::Ok);
     REQUIRE(slave.pendingLayoutSwitch());
     CHECK(slave.poll(m.clock + 30000));
     REQUIRE(slave.channels().watchdogTripped());
@@ -896,8 +705,8 @@ TEST_CASE("LinkSlave: a DriveLink reboot during a pending first START drops it, 
     // [motor, motor] at the same epoch 1: the same 11-byte command payload as
     // [servo], so only a fresh plan keeps the frames apart.
     const auto cfg_new = request({motor(0x08, 0x10, 20000, 1), motor(0x00, 0x11, 20000, 2)}, 1, 20);
-    REQUIRE(configureVia(m, cfg_new, body) == link::msg::kConfigureResponse);
-    REQUIRE(startVia(m, 1) == link::StartResult::Ok);
+    REQUIRE(m.configure(cfg_new, body) == link::msg::kConfigureResponse);
+    REQUIRE(m.start(1) == link::StartResult::Ok);
     CHECK(slave.activeLayout() == link::layoutOf(cfg_new));
     const auto open_log = hal.take();
     CHECK(logHas(open_log, "motorOpen 0"));
@@ -920,11 +729,9 @@ TEST_CASE("LinkSlave: a DriveLink reboot during a pending first START drops it, 
 
 TEST_CASE("LinkSlave: kNewSession on a configured command while running drops the configuration")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
-    bringUp(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20));
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
+    bringUp(m, oneServo());
 
     link::CyclicCommand cmd;
     cmd.flags = link::command_flag::kNewSession;
@@ -942,17 +749,15 @@ TEST_CASE("LinkSlave: kNewSession on a configured command while running drops th
 TEST_CASE("LinkSlave: CONFIGURE refuses a running or started epoch, only an accepted CONFIGURE holds a plan, "
           "and a late START retry is Ok")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
     std::vector<uint8_t> body;
-    bringUp(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20));
+    bringUp(m, oneServo());
 
     // A START retried after the switch (its first answer came late): Ok, and
     // nothing is reopened.
     hal.take();
-    CHECK(startVia(m, 1) == link::StartResult::Ok);
+    CHECK(m.start(1) == link::StartResult::Ok);
     const auto retry_log = hal.take();
     CHECK_FALSE(logHasPrefix(retry_log, "servoOpen"));
     CHECK_FALSE(logHasPrefix(retry_log, "servoClose"));
@@ -960,42 +765,40 @@ TEST_CASE("LinkSlave: CONFIGURE refuses a running or started epoch, only an acce
     CHECK(slave.wireEpoch() == 1);
 
     // The running epoch can't be configured again.
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20), body) == link::msg::kRejected);
+    REQUIRE(m.configure(oneServo(), body) == link::msg::kRejected);
     CHECK(rejectedReason(body) == link::RejectReason::WrongState);
 
     // An accepted CONFIGURE (epoch 2) is dropped by a later refused one.
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 2, 20), body) == link::msg::kConfigureResponse);
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20), body) == link::msg::kRejected);
-    CHECK(startVia(m, 2) == link::StartResult::NotConfigured);
+    REQUIRE(m.configure(oneServo(2), body) == link::msg::kConfigureResponse);
+    REQUIRE(m.configure(oneServo(), body) == link::msg::kRejected);
+    CHECK(m.start(2) == link::StartResult::NotConfigured);
 
     // ... and by a malformed one (timeout 0).
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 2, 20), body) == link::msg::kConfigureResponse);
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 3, 0), body) == link::msg::kRejected);
+    REQUIRE(m.configure(oneServo(2), body) == link::msg::kConfigureResponse);
+    REQUIRE(m.configure(oneServo(3, 0), body) == link::msg::kRejected);
     CHECK(rejectedReason(body) == link::RejectReason::Malformed);
-    CHECK(startVia(m, 2) == link::StartResult::NotConfigured);
+    CHECK(m.start(2) == link::StartResult::NotConfigured);
 
     // ... and by one whose channels fail their checks (unsafe pin).
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 2, 20), body) == link::msg::kConfigureResponse);
-    REQUIRE(configureVia(m, request({motor(0x0F, 0x10, 20000)}, 3, 20), body) == link::msg::kConfigureResponse);
-    CHECK(startVia(m, 2) == link::StartResult::NotConfigured);
+    REQUIRE(m.configure(oneServo(2), body) == link::msg::kConfigureResponse);
+    REQUIRE(m.configure(request({motor(0x0F, 0x10, 20000)}, 3, 20), body) == link::msg::kConfigureResponse);
+    CHECK(m.start(2) == link::StartResult::NotConfigured);
 
     // A started, not yet switched epoch can't be configured again either.
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit), servo(0x02, 50, 2, hw::kNoUnit)}, 2, 20), body) ==
+    REQUIRE(m.configure(request({servo(0x09, 50, 1, hw::kNoUnit), servo(0x02, 50, 2, hw::kNoUnit)}, 2, 20), body) ==
             link::msg::kConfigureResponse);
-    REQUIRE(startVia(m, 2) == link::StartResult::Ok);
+    REQUIRE(m.start(2) == link::StartResult::Ok);
     REQUIRE(slave.pendingLayoutSwitch());
-    REQUIRE(configureVia(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 2, 20), body) == link::msg::kRejected);
+    REQUIRE(m.configure(oneServo(2), body) == link::msg::kRejected);
     CHECK(rejectedReason(body) == link::RejectReason::WrongState);
-    CHECK(startVia(m, 2) == link::StartResult::Ok); // the pending START still answers Ok
+    CHECK(m.start(2) == link::StartResult::Ok); // the pending START still answers Ok
     CHECK(slave.activeLayout() == link::layoutOf(request({servo(0x09, 50, 1, hw::kNoUnit), servo(0x02, 50, 2, hw::kNoUnit)}, 2, 20)));
 }
 
 TEST_CASE("LinkSlave: wrong-epoch commands do not feed the watchdog")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
     link::CyclicCommand forced;
     forced.arm_gen = 3;
     forced.force_mask = 0x0001;
@@ -1042,10 +845,8 @@ TEST_CASE("LinkSlave: wrong-epoch commands do not feed the watchdog")
 
 TEST_CASE("LinkSlave: a now slightly older than the last command neither trips nor skews sample_offset_us")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
     bringUp(m, request({encoder(0x00, 0x01, 0, 2)}, 1, 20));
 
     // The exchange starts at `start` and is fed at start + 50; a timer that
@@ -1061,10 +862,7 @@ TEST_CASE("LinkSlave: a now slightly older than the last command neither trips n
     REQUIRE(link::encodeMailbox(idle.data(), idle.size(), {link::Kind::MailboxRequest, slave.nodeId(), 1},
                                 link::Fragment{}) == link::kMailboxFrameBytes);
     slave.onMailbox(idle, start - 5);
-    link::FrameHeader h;
-    link::CyclicState st;
-    const auto rep = slave.cyclicReply();
-    REQUIRE(link::decodeState(m.layout, slave.nodeId(), rep.data(), rep.size(), h, st) == link::FrameError::None);
+    const link::CyclicState st = decoded(slave, m.layout, slave.cyclicReply()).state;
     CHECK(st.channels[0].sample_offset_us == 0U);
 }
 
@@ -1088,39 +886,33 @@ TEST_CASE("LinkSlave: identity frame limits are validated at init and enforced a
     // Room for one encoder in the state frame (13 + 8 bytes).
     SlaveIdentity id = testIdentity();
     id.max_state_bytes = 21;
-    LinkSlave slave(stmBoard(), id, hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig(stmBoard(), id);
+    DirectMaster &m = rig.m;
 
-    uint8_t rid = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.roundTrip(link::msg::kHelloRequest, nullptr, 0, rid, body));
-    link::Hello hello;
-    REQUIRE(link::decodeHello(body.data(), body.size(), hello));
+    const link::Hello hello = m.hello();
     CHECK(hello.max_state_bytes == 21);
     CHECK(hello.max_command_bytes == link::kMaxCommandFrameBytes);
 
-    REQUIRE(configureVia(m, request({encoder(0x00, 0x01, 0, 2), encoder(0x06, 0x07, 0, 3)}, 1, 20), body) ==
+    std::vector<uint8_t> body;
+    REQUIRE(m.configure(request({encoder(0x00, 0x01, 0, 2), encoder(0x06, 0x07, 0, 3)}, 1, 20), body) ==
             link::msg::kConfigureResponse);
     link::ConfigureResponse cr;
     REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), cr));
     CHECK(cr.results[0] == link::ConfigResult::Ok);
     CHECK(cr.results[1] == link::ConfigResult::TooManyChannels);
     CHECK_FALSE(cr.accepted());
-    CHECK(startVia(m, 1) == link::StartResult::NotConfigured);
+    CHECK(m.start(1) == link::StartResult::NotConfigured);
 
-    REQUIRE(configureVia(m, request({encoder(0x00, 0x01, 0, 2)}, 1, 20), body) == link::msg::kConfigureResponse);
+    REQUIRE(m.configure(request({encoder(0x00, 0x01, 0, 2)}, 1, 20), body) == link::msg::kConfigureResponse);
     REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), cr));
     CHECK(cr.accepted());
 }
 
 TEST_CASE("LinkSlave: init() restarts every counter")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
-    bringUp(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20));
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
+    bringUp(m, oneServo());
     REQUIRE(slave.poll(m.clock + 25000));
 
     // A fragment past a gap after the reset: out of order.
@@ -1150,11 +942,9 @@ TEST_CASE("LinkSlave: init() restarts every counter")
 
 TEST_CASE("LinkSlave: the reply storage is zero up to rx_capacity, and poll() keeps a prepared mailbox reply")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
-    bringUp(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20));
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
+    bringUp(m, oneServo());
 
     // Prepare a packed reply, then run it: the next (unpacked) reply must not
     // leave the old mailbox frame behind it.
@@ -1170,10 +960,7 @@ TEST_CASE("LinkSlave: the reply storage is zero up to rx_capacity, and poll() ke
     const PreparedReply after_trip = slave.preparedReply();
     REQUIRE(after_trip.packed);
     CHECK(std::vector<uint8_t>(after_trip.tx.begin() + 20, after_trip.tx.end()) == mbx);
-    link::FrameHeader h;
-    link::CyclicState st;
-    REQUIRE(link::decodeState(m.layout, slave.nodeId(), after_trip.tx.data(), after_trip.tx.size(), h, st) ==
-            link::FrameError::None);
+    const link::CyclicState st = decoded(slave, m.layout, after_trip.tx).state;
     CHECK((st.status & link::status_flag::kWatchdogTripped) != 0U);
 
     m.clock += 25000;
@@ -1189,20 +976,18 @@ TEST_CASE("LinkSlave: the reply storage is zero up to rx_capacity, and poll() ke
 
 TEST_CASE("LinkSlave: unexpected packed transfer and counter classes while a switch is pending")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster m(slave);
-    bringUp(m, request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20));
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
+    bringUp(m, oneServo());
     std::vector<uint8_t> body;
     const auto cfg2 = request({servo(0x09, 50, 1, hw::kNoUnit), servo(0x02, 50, 2, hw::kNoUnit)}, 2, 20);
-    REQUIRE(configureVia(m, cfg2, body) == link::msg::kConfigureResponse);
-    REQUIRE(startVia(m, 2) == link::StartResult::Ok);
+    REQUIRE(m.configure(cfg2, body) == link::msg::kConfigureResponse);
+    REQUIRE(m.start(2) == link::StartResult::Ok);
     REQUIRE(slave.pendingLayoutSwitch());
 
     // An L_old command (wire layout [servo], SPI L = 20) with a bad CRC is a
     // CRC error, not a header error from the longer L_new attempt.
-    const link::Layout l_old = link::layoutOf(request({servo(0x09, 50, 1, hw::kNoUnit)}, 1, 20));
+    const link::Layout l_old = link::layoutOf(oneServo());
     std::array<uint8_t, kMaxTransferBytes> wire{};
     link::CyclicCommand cmd;
     cmd.epoch = 1;
@@ -1255,42 +1040,20 @@ struct FakeBootHandler final : ProgramHandler {
     void poll(TimeUs) override { ++polls; }
 };
 
-/// One request through `m`: the response id, its body in `out`.
-uint8_t ask(DirectMaster &m, uint8_t id, std::span<const uint8_t> body, std::vector<uint8_t> &out,
-            const link::CyclicCommand &base = link::CyclicCommand{})
-{
-    uint8_t resp_id = 0;
-    REQUIRE(m.roundTrip(id, body.data(), body.size(), resp_id, out, 120, base));
-    return resp_id;
-}
-
 /// The reason a REJECTED answer to `id` gives (its two bytes: the id, the reason).
 link::RejectReason rejectReason(DirectMaster &m, uint8_t id, std::span<const uint8_t> body = {})
 {
     std::vector<uint8_t> out;
-    CHECK(ask(m, id, body, out) == link::msg::kRejected);
+    CHECK(m.ask(id, body, out) == link::msg::kRejected);
     REQUIRE(out.size() == 2U);
     CHECK(out[0] == id);
     return static_cast<link::RejectReason>(out[1]);
 }
 
-link::Hello askHello(DirectMaster &m)
-{
-    std::vector<uint8_t> out;
-    REQUIRE(ask(m, link::msg::kHelloRequest, {}, out) == link::msg::kHelloResponse);
-    link::Hello hello;
-    REQUIRE(link::decodeHello(out.data(), out.size(), hello));
-    return hello;
-}
-
 /// CONFIGURE (or START) for one motor on ch 0 at epoch 1, encoded.
 std::vector<uint8_t> motorRequest(bool start)
 {
-    std::array<uint8_t, link::kMaxConfigureBytes> buf{};
-    const size_t len = start ? link::encodeStartRequest({1}, buf.data(), buf.size())
-                             : link::encodeConfigureRequest(request({motor(0x08, 0x10, 20000, 1)}, 1, 20),
-                                                            buf.data(), buf.size());
-    return {buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(len)};
+    return start ? encoded(link::StartRequest{1}) : encoded(request({motor(0x08, 0x10, 20000, 1)}, 1, 20));
 }
 
 /// An app LinkSlave with its program handler, after init.
@@ -1310,14 +1073,12 @@ constexpr std::array<uint8_t, 6> kProgramRequests{
 
 TEST_CASE("LinkSlave v4: without a program handler the bootloader and update requests are UNSUPPORTED")
 {
-    FakeHal hal;
-    LinkSlave slave(stmBoard(), testIdentity(), hal);
-    REQUIRE(slave.init(100) == BoardError::None);
-    DirectMaster m(slave);
+    SlaveRig rig(stmBoard(), testIdentity(), 100);
+    auto &[hal, slave, m] = rig;
     for (const uint8_t id : kProgramRequests) {
         CAPTURE(id);
         std::vector<uint8_t> out;
-        CHECK(ask(m, id, {}, out) == link::msg::kUnsupported);
+        CHECK(m.ask(id, {}, out) == link::msg::kUnsupported);
         CHECK(out == std::vector<uint8_t>{id});
     }
 }
@@ -1329,7 +1090,7 @@ TEST_CASE("LinkSlave v4: the app answers ENTER_BOOTLOADER, refuses updates and r
     FakeEntry &entry = f.entry;
     LinkSlave &slave = f.slave;
     DirectMaster m(slave);
-    const link::Hello hello = askHello(m);
+    const link::Hello hello = m.hello();
     CHECK(hello.program == link::Program::App);
     CHECK(hello.max_channels == 8);
 
@@ -1346,18 +1107,10 @@ TEST_CASE("LinkSlave v4: the app answers ENTER_BOOTLOADER, refuses updates and r
 
     // An empty answer, and the reset only after the master acked it in full.
     REQUIRE(m.mailbox.send(link::msg::kEnterBootloaderRequest, nullptr, 0));
-    int exchanges = 0;
-    while (!m.mailbox.hasMessage() && exchanges++ < 40) {
-        (void)m.exchange(link::CyclicCommand{}, true);
-    }
-    REQUIRE(m.mailbox.hasMessage());
-    CHECK(m.mailbox.messageId() == link::msg::kEnterBootloaderResponse);
-    CHECK(m.mailbox.messageBytes() == 0);
-    m.mailbox.release();
+    REQUIRE(m.awaitMessage());
+    CHECK(m.takeMessage(link::msg::kEnterBootloaderResponse).empty());
     CHECK(entry.entered == 0); // its ack has not gone out yet
-    for (int i = 0; i < 4; ++i) {
-        (void)m.exchange(link::CyclicCommand{}, m.mailbox.wantsExchange());
-    }
+    m.flushMailbox(4);
     CHECK(entry.entered == 1);
 }
 
@@ -1368,8 +1121,8 @@ TEST_CASE("LinkSlave v4: the app refuses ENTER_BOOTLOADER while a started motor 
     LinkSlave &slave = f.slave;
     DirectMaster m(slave);
     std::vector<uint8_t> out;
-    REQUIRE(ask(m, link::msg::kConfigureRequest, motorRequest(false), out) == link::msg::kConfigureResponse);
-    REQUIRE(ask(m, link::msg::kStartRequest, motorRequest(true), out) == link::msg::kStartResponse);
+    REQUIRE(m.ask(link::msg::kConfigureRequest, motorRequest(false), out) == link::msg::kConfigureResponse);
+    REQUIRE(m.ask(link::msg::kStartRequest, motorRequest(true), out) == link::msg::kStartResponse);
     m.layout.add(link::ChannelClass::Motor);
     m.epoch = 1;
 
@@ -1383,7 +1136,7 @@ TEST_CASE("LinkSlave v4: the app refuses ENTER_BOOTLOADER while a started motor 
     cmd.force_mask = 1;
     (void)m.exchange(cmd, false);
     REQUIRE_FALSE(slave.channels().anyMotorReleased());
-    CHECK(ask(m, link::msg::kEnterBootloaderRequest, {}, out, cmd) == link::msg::kEnterBootloaderResponse);
+    CHECK(m.ask(link::msg::kEnterBootloaderRequest, {}, out, cmd) == link::msg::kEnterBootloaderResponse);
     CHECK(entry.entered == 1);
 }
 
@@ -1394,7 +1147,7 @@ TEST_CASE("LinkSlave v4: a bootloader's handler reports program 1, runs no chann
     LinkSlave slave(stmBoard(), testIdentity(), hal, &boot);
     REQUIRE(slave.init(100) == BoardError::None);
     DirectMaster m(slave);
-    const link::Hello hello = askHello(m);
+    const link::Hello hello = m.hello();
     CHECK(hello.program == link::Program::Bootloader);
     CHECK(hello.max_channels == 0);
 
@@ -1407,7 +1160,7 @@ TEST_CASE("LinkSlave v4: a bootloader's handler reports program 1, runs no chann
 
     for (const uint8_t id : kProgramRequests) {
         std::vector<uint8_t> out;
-        CHECK(ask(m, id, {}, out) == link::msg::responseTo(id));
+        CHECK(m.ask(id, {}, out) == link::msg::responseTo(id));
     }
     CHECK(boot.handled == 6);
     const int polls = boot.polls;
@@ -1426,7 +1179,7 @@ link::UpdateAck updateAck(DirectMaster &m, uint8_t id, std::span<const uint8_t> 
 {
     for (int tries = 0; tries < 50; ++tries) {
         std::vector<uint8_t> out;
-        REQUIRE(ask(m, id, body, out) == link::msg::responseTo(id));
+        REQUIRE(m.ask(id, body, out) == link::msg::responseTo(id));
         link::UpdateAck ack;
         REQUIRE(link::decodeUpdateAck(out.data(), out.size(), ack));
         if (ack.status != link::UpdateStatus::Busy) {
@@ -1452,7 +1205,7 @@ TEST_CASE("LinkSlave v4: a whole update through the bootloader's handler, then B
     REQUIRE(slave.init(100) == BoardError::None);
     DirectMaster m(slave);
     m.run_control_timer = true; // the bootloader's loop polls between exchanges
-    CHECK(askHello(m).program == link::Program::Bootloader);
+    CHECK(m.hello().program == link::Program::Bootloader);
 
     const auto image = makeImage(2600, 30);
     std::array<uint8_t, link::kUpdateBeginBytes> begin{};
@@ -1470,7 +1223,7 @@ TEST_CASE("LinkSlave v4: a whole update through the bootloader's handler, then B
     std::vector<uint8_t> out;
     link::UpdateStatus status = link::UpdateStatus::Busy;
     while (status == link::UpdateStatus::Busy) {
-        REQUIRE(ask(m, link::msg::kUpdateFinishRequest, {}, out) == link::msg::kUpdateFinishResponse);
+        REQUIRE(m.ask(link::msg::kUpdateFinishRequest, {}, out) == link::msg::kUpdateFinishResponse);
         REQUIRE(link::decodeUpdateResult(out.data(), out.size(), status));
     }
     CHECK(status == link::UpdateStatus::Accepted);
@@ -1478,13 +1231,13 @@ TEST_CASE("LinkSlave v4: a whole update through the bootloader's handler, then B
     for (int polls = 0; updater.busy() && polls < 1000; ++polls) {
         (void)slave.poll(m.clock);
     }
-    REQUIRE(ask(m, link::msg::kUpdateStatusRequest, {}, out) == link::msg::kUpdateStatusResponse);
+    REQUIRE(m.ask(link::msg::kUpdateStatusRequest, {}, out) == link::msg::kUpdateStatusResponse);
     REQUIRE(link::decodeUpdateReport(out.data(), out.size(), report));
     CHECK(report.state == link::UpdateState::Installed);
     CHECK(report.hold_reason == link::HoldReason::NoRecord);
 
     CHECK(actions.restarts == 0);
-    REQUIRE(ask(m, link::msg::kBootAppRequest, {}, out) == link::msg::kBootAppResponse);
+    REQUIRE(m.ask(link::msg::kBootAppRequest, {}, out) == link::msg::kBootAppResponse);
     CHECK(actions.restarts == 1); // after the master acknowledged the answer
     CHECK(updater.checkImage() == link::HoldReason::None);
 }
@@ -1531,11 +1284,15 @@ struct DriveRig {
     /// Send a request and return the response id; its body goes to `body`.
     uint8_t ask(uint8_t id, std::span<const uint8_t> request)
     {
-        link::CyclicCommand forced; // CONFIGURE is refused while a motor is released
-        forced.force_mask = master.layout.empty() ? uint16_t{0} : uint16_t{1}; // the motor is channel 0
-        uint8_t response = 0;
-        REQUIRE(master.roundTrip(id, request.data(), request.size(), response, body, 120, forced));
-        return response;
+        return master.ask(id, request, body, forced());
+    }
+
+    /// CONFIGURE is refused while a motor is released.
+    link::CyclicCommand forced() const
+    {
+        link::CyclicCommand cmd;
+        cmd.force_mask = master.layout.empty() ? uint16_t{0} : uint16_t{1}; // the motor is channel 0
+        return cmd;
     }
 
     link::PinDriveResponse send(std::initializer_list<link::PinDrive> entries)
@@ -1555,19 +1312,11 @@ struct DriveRig {
 
     void configureAndStart(const link::ConfigureRequest &cfg)
     {
-        std::array<uint8_t, link::kMaxConfigureBytes> bytes{};
-        size_t n = link::encodeConfigureRequest(cfg, bytes.data(), bytes.size());
-        REQUIRE(ask(link::msg::kConfigureRequest, std::span{bytes}.first(n)) == link::msg::kConfigureResponse);
-        link::ConfigureResponse configured;
-        REQUIRE(link::decodeConfigureResponse(body.data(), body.size(), configured));
-        REQUIRE(configured.accepted());
-        n = link::encodeStartRequest({cfg.epoch}, bytes.data(), bytes.size());
-        REQUIRE(ask(link::msg::kStartRequest, std::span{bytes}.first(n)) == link::msg::kStartResponse);
-        master.layout = link::layoutOf(cfg);
-        master.epoch = cfg.epoch;
+        master.configureAccepted(cfg, forced());
+        REQUIRE(master.start(cfg.epoch, forced()) == link::StartResult::Ok);
         link::CyclicCommand cmd;
         cmd.force_mask = 1;
-        (void)master.exchange(cmd, false);
+        master.switchTo(cfg, cmd);
     }
 
     FakeHal hal;
@@ -1610,7 +1359,7 @@ TEST_CASE("LinkSlave PIN_DRIVE: the acknowledgement that comes with the next req
 {
     DriveRig rig;
     REQUIRE(rig.send({role(link::LinkRole::Miso, DriveLevel::Low)}).result == link::DriveResult::Ok);
-    // roundTrip() ends once the slave has its ack.
+    // request() ends once the slave has its ack.
     CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Low);
     // A later list without the role puts it back at its default.
     REQUIRE(rig.send({channelPin(0x08, DriveLevel::Low)}).result == link::DriveResult::Ok);
@@ -1619,10 +1368,8 @@ TEST_CASE("LinkSlave PIN_DRIVE: the acknowledgement that comes with the next req
 
 TEST_CASE("LinkSlave PIN_DRIVE: both I2C roles")
 {
-    FakeHal hal;
-    LinkSlave slave(espBoard(), testIdentity(link::McuKind::Esp32s3), hal);
-    REQUIRE(slave.init(0) == BoardError::None);
-    DirectMaster master(slave);
+    SlaveRig rig(espBoard(), testIdentity(link::McuKind::Esp32s3));
+    auto &[hal, slave, master] = rig;
     link::CyclicCommand cmd;
     cmd.flags = link::command_flag::kNewSession;
     (void)master.exchange(cmd, false);
@@ -1631,7 +1378,7 @@ TEST_CASE("LinkSlave PIN_DRIVE: both I2C roles")
     const std::array<uint8_t, 7> list{2, 1, 2, 1, 1, 3, 3}; // SDA low, SCL high
     uint8_t response = 0;
     std::vector<uint8_t> body;
-    REQUIRE(master.roundTrip(link::msg::kPinDriveRequest, list.data(), list.size(), response, body));
+    REQUIRE(master.request(link::msg::kPinDriveRequest, list.data(), list.size(), response, body));
     REQUIRE(response == link::msg::kPinDriveResponse);
     CHECK(body == std::vector<uint8_t>{0, 0});
     CHECK(hal.drives[50] == DriveLevel::Low);
@@ -1716,7 +1463,7 @@ TEST_CASE("LinkSlave PIN_DRIVE: malformed, and wrong state while a motor is rele
     REQUIRE(rig.slave.channels().anyMotorReleased());
     const std::array<uint8_t, 4> high{1, 1, 1, 3};
     uint8_t response = 0;
-    REQUIRE(rig.master.roundTrip(link::msg::kPinDriveRequest, high.data(), high.size(), response, rig.body, 120, cmd));
+    REQUIRE(rig.master.request(link::msg::kPinDriveRequest, high.data(), high.size(), response, rig.body, cmd));
     CHECK(response == link::msg::kRejected);
     CHECK(rig.body == std::vector<uint8_t>{link::msg::kPinDriveRequest, 2});
     CHECK(rig.hal.drives[kMisoPin] == DriveLevel::Medium);

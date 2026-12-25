@@ -15,6 +15,13 @@ namespace {
 
 using namespace stm32_boot;
 
+// Reset causes the policy tests start from. A test that checks other flags
+// defines its own.
+constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
+constexpr ResetCause kFaultReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
+constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
+constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
+
 constexpr H723ClockPlan makeValidWeAct480Plan() {
     H723ClockPlan plan{};
     plan.hse_hz = 25'000'000u;
@@ -500,10 +507,6 @@ TEST_CASE("stm32_boot: clock samples extend across an unhandled TIM6 wrap") {
 
 TEST_CASE("stm32_boot: pure boot policy handles consecutive faults, hangs, mixed failures, and idempotence") {
     HandoffBlock block{};
-    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
-    constexpr ResetCause kFaultReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
-    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
-    constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
 
     // Cold boot launches app with healthy heartbeat.
     CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
@@ -592,9 +595,7 @@ TEST_CASE("stm32_boot: pure boot policy handles consecutive faults, hangs, mixed
 
 TEST_CASE("stm32_boot: pure boot policy handles K1 DFU, BOOT0 ROM-Go, intentional reboot, and supervisor watchdog") {
     HandoffBlock block{};
-    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
-    constexpr ResetCause kSoftReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
-    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
+    constexpr ResetCause kSoftReset = kFaultReset; // An intentional reboot has the same flags.
 
     // Put loader into recovery hold with a retained HardFault.
     CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
@@ -740,9 +741,6 @@ TEST_CASE("stm32_boot: handoff v5 keeps the crashed image's ELF SHA and migrates
 
 TEST_CASE("stm32_boot: an image the loader changed starts with a clear startup guard") {
     HandoffBlock block{};
-    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
-    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
-
     CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
     CHECK(evaluateLoaderBoot(block, kPor, true).launch_app);
     // Two early watchdog resets of the old image.
@@ -767,11 +765,6 @@ TEST_CASE("stm32_boot: an image the loader changed starts with a clear startup g
 
 TEST_CASE("stm32_boot: the loader skips an update engine that faults two boots in a row") {
     HandoffBlock block{};
-    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
-    constexpr ResetCause kFaultReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
-    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
-    constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
-
     CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
     CHECK(beginLoaderEngine(block, kPor));
     CHECK(validateHandoff(block));
@@ -819,10 +812,8 @@ TEST_CASE("stm32_boot: the loader skips an update engine that faults two boots i
 
 TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU (multi_controller/D-150)") {
     HandoffBlock block{};
-    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
     constexpr ResetCause kSoftReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01400000u};
     constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04400000u};
-    constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
     constexpr ResetCause kWindowWatchdog{.pin_reset = true, .other_reset = true, .raw_rsr = 0x10400000u};
     constexpr ResetCause kLowPower{.pin_reset = true, .other_reset = true, .raw_rsr = 0x40400000u};
     static_assert(isExternalPinReset(kPinReset));

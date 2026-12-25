@@ -43,6 +43,7 @@ namespace spi = defs::bus_spi;
 namespace i2c = defs::bus_i2c;
 namespace la = defs::link_aux;
 using core::Detail;
+using diag_active::safetyActive;
 using core::Result;
 using fake_pin_drive::level;
 using hw::DriveLevel;
@@ -105,24 +106,14 @@ struct Rig {
         fake_bus_master::spi = {};
         fake_bus_master::spi.actual_hz = actual_hz;
         fake_bus_master::i2c = {};
-        std::vector<core::persist::StoredInstance> layout(entries.size() + 2U);
-        for (uint8_t i = 0; i < 2U; ++i) {
-            layout[i].type_id = defs::kLoopTypeId;
-            layout[i].instance = i;
-            layout[i].loop = core::kNoLoop;
-            std::snprintf(layout[i].label, sizeof(layout[i].label), "loop%u", static_cast<unsigned>(i));
-            layout[i].pairs = {{defs::loop::kRateHz, 100}, {defs::loop::kRealtime, i == 0U ? 1U : 0U}};
-        }
+        std::vector<core::persist::StoredInstance> layout{module_test::storedLoop(100, true),
+                                                          module_test::storedLoop(100, false, 1)};
         for (size_t i = 0; i < entries.size(); ++i) {
-            auto &item = layout[i + 2U];
-            item.type_id = entries[i].type;
-            item.loop = entries[i].loop;
-            std::snprintf(item.label, sizeof(item.label), "m%u", static_cast<unsigned>(i));
-            item.pairs = entries[i].pairs;
+            layout.push_back({entries[i].type, 0, entries[i].loop, "m", entries[i].pairs});
+            layout.back().label[1] = static_cast<char>('0' + i);
         }
         REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
-        REQUIRE(c.init(types).ok());
-        REQUIRE(c.boot(core::prepareBoot(store, board)).ok());
+        module_test::boot(c, store, types, board);
     }
 
     static core::CoreConfig configFor(const hw::Board &board)
@@ -138,23 +129,13 @@ struct Rig {
 
     core::Status set(uint8_t type, uint16_t id, uint32_t bits)
     {
-        const core::SetEntry entry{{type, 0, id}, bits};
-        uint32_t applied = 0;
-        core::PendingSet pending;
-        const core::Status st = c.params().stage({&entry, 1}, {&applied, 1}, pending);
-        if (!st.ok() || !pending.active()) {
-            return st;
-        }
-        pending.loop->runTick(1);
-        return c.params().complete(pending, 0);
+        return module_test::setNow(c, {{{type, 0, id}, bits}});
     }
 
     /// A setting or signal as the module holds it.
     uint32_t get(uint8_t type, uint16_t id) const
     {
-        const auto &record = *c.findRecord(type, 0);
-        const size_t i = record.itemIndex(id);
-        return core::loadValue(record.desc->items[i].type, record.bindings[i].ptr);
+        return module_test::item(c, type, id).bits;
     }
 
     ~Rig() { fake_pin_drive::reset(); }
@@ -167,12 +148,6 @@ void checkInitFailed(const defs::diag::Code &code, uint32_t stage)
     CHECK(std::ranges::any_of(core_os::native::recordedReports(), [&](const auto &r) {
         return r.code.slot == code.slot && r.arg0 == stage && r.err == kDriveError;
     }));
-}
-
-/// Whether `code` is active or not, as `expected`; true if it got no slot (diag_active.hpp).
-bool activeIs(const defs::diag::Code &code, bool expected)
-{
-    return diag_active::active(code).value_or(expected) == expected;
 }
 
 Entry motor(uint32_t pwm_pin, uint32_t dir_pin, std::vector<core::ParamPair> extra = {})
@@ -244,12 +219,9 @@ TEST_CASE("Pin drive: a saved level the pin lacks fails the instance at boot, an
     Rig rig(gap.board, {motor(4, 6, {{pwm::kDirPinDrive, kVeryHigh}})});
     CHECK(rig.state(pwm::kTypeId) == core::InstanceState::Invalid);
     CHECK(rig.c.layoutInvalid());
-    const auto reports = core_os::native::recordedReports();
-    const auto it = std::ranges::find_if(reports, [](const auto &r) {
-        return r.code.source == codes::core::kLayoutInvalid.source && r.code.code == codes::core::kLayoutInvalid.code;
-    });
-    REQUIRE(it != reports.end());
-    CHECK(it->arg1 == static_cast<uint32_t>(Detail::DriveUnavailable));
+    const auto invalid = module_test::reports(codes::core::kLayoutInvalid);
+    REQUIRE(!invalid.empty());
+    CHECK(invalid[0].arg1 == static_cast<uint32_t>(Detail::DriveUnavailable));
     CHECK(fake_pin_drive::sets == 0);
 
     CHECK(rig.set(pwm::kTypeId, pwm::kDirPinDrive, kMedium).detail == Detail::DriveUnavailable);
@@ -459,20 +431,20 @@ TEST_CASE("Pin drive: a level the driver refuses fails the start, and shows live
         Rig rig(hw::kBoardEsp32s3Devkit, {motor(6, 7), servo_entry, i2cBus()});
         fake_pin_drive::error = kDriveError;
         CHECK(rig.set(pwm::kTypeId, pwm::kPwmPinDrive, kLow).ok());
-        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, true));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         CHECK(rig.set(servo::kTypeId, servo::kPwmPinDrive, kLow).ok());
-        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, true));
+        CHECK(safetyActive(codes::actuator_servo_pwm::kDriverFault));
         CHECK(rig.set(i2c::kTypeId, i2c::kSdaDrive, kLow).ok());
         CHECK(core_os::native::counterTotal(codes::bus_i2c::kDriverErrors, 0) == 1);
 
         // The faults last until a change succeeds.
         rig.c.loop(0).runTick(1);
-        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, true));
-        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, true));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        CHECK(safetyActive(codes::actuator_servo_pwm::kDriverFault));
         fake_pin_drive::error = core_os::kOk;
         CHECK(rig.set(pwm::kTypeId, pwm::kPwmPinDrive, kMedium).ok());
         CHECK(rig.set(servo::kTypeId, servo::kPwmPinDrive, kMedium).ok());
-        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, false));
-        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, false));
+        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        CHECK_FALSE(safetyActive(codes::actuator_servo_pwm::kDriverFault));
     }
 }

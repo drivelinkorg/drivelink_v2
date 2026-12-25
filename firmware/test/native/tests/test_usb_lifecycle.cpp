@@ -661,6 +661,23 @@ TEST_CASE("UsbLifecycle + Link: reset and suspend across all orderings isolate t
     CHECK(packets[0] == encodeFrame(0x41, fresh_rsp));
 }
 
+/// A restart the during-restart hook upsets (`injected`: it ran) leaves another
+/// restart pending; that one runs cleanly and clears SDIS.
+static void checkFollowUpRestart(FakeUsbController& usb, const bool& injected) {
+    CHECK_FALSE(usb.runUsbTaskStep());
+    REQUIRE(injected);
+    CHECK(usb.restartCount() == 1);
+    CHECK(usb.sdis());
+    CHECK(usb.state() == LifecycleState::Invalidated);
+    CHECK(usb.lifecycle().restartPending());
+
+    CHECK_FALSE(usb.runUsbTaskStep());
+    CHECK(usb.restartCount() == 2);
+    CHECK_FALSE(usb.sdis());
+    CHECK(usb.state() == LifecycleState::Unconfigured);
+    CHECK_FALSE(usb.lifecycle().restartPending());
+}
+
 TEST_CASE("UsbLifecycle: suspend during Restarting marks restartPending and clears SDIS on follow-up restart") {
     FakeUsbController usb;
     usb.enumerateFresh(12);
@@ -680,19 +697,7 @@ TEST_CASE("UsbLifecycle: suspend during Restarting marks restartPending and clea
         usb.runIsr();
     });
 
-    CHECK_FALSE(usb.runUsbTaskStep());
-    REQUIRE(injected);
-    CHECK(usb.restartCount() == 1);
-    CHECK(usb.sdis());
-    CHECK(usb.state() == LifecycleState::Invalidated);
-    CHECK(usb.lifecycle().restartPending());
-
-    // Follow-up restart executes cleanly, clears SDIS, and permits fresh enumeration.
-    CHECK_FALSE(usb.runUsbTaskStep());
-    CHECK(usb.restartCount() == 2);
-    CHECK_FALSE(usb.sdis());
-    CHECK(usb.state() == LifecycleState::Unconfigured);
-    CHECK_FALSE(usb.lifecycle().restartPending());
+    checkFollowUpRestart(usb, injected);
 
     usb.enumerateFresh(13);
     CHECK(usb.state() == LifecycleState::Active);
@@ -715,18 +720,7 @@ TEST_CASE("UsbLifecycle: event queue overflow during Restarting marks restartPen
         usb.queueDcdEvent({kEvSetup, false}, true);
     });
 
-    CHECK_FALSE(usb.runUsbTaskStep());
-    REQUIRE(overflow_injected);
-    CHECK(usb.restartCount() == 1);
-    CHECK(usb.sdis());
-    CHECK(usb.state() == LifecycleState::Invalidated);
-    CHECK(usb.lifecycle().restartPending());
-
-    CHECK_FALSE(usb.runUsbTaskStep());
-    CHECK(usb.restartCount() == 2);
-    CHECK_FALSE(usb.sdis());
-    CHECK(usb.state() == LifecycleState::Unconfigured);
-    CHECK_FALSE(usb.lifecycle().restartPending());
+    checkFollowUpRestart(usb, overflow_injected);
 
     usb.enumerateFresh(15);
     CHECK(usb.state() == LifecycleState::Active);

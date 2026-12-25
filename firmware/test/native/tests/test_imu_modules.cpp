@@ -27,9 +27,8 @@
 namespace {
 using namespace mod_imu_i2c::bno055;
 namespace defs = drivelink::protocol::defs;
-struct Manual {
-    Manual() { core_os::native::setManualScheduling(true); core_os::native::resetBootInfo(); core_os::native::resetRecordedDiag(); fake_imu_bus::reset(); }
-    ~Manual() { core_os::native::setManualScheduling(false); }
+struct Manual : module_test::Manual {
+    Manual() : module_test::Manual(fake_imu_bus::reset) {}
 };
 struct DriverFixture {
     Manual manual;
@@ -68,7 +67,7 @@ struct Fixture {
     void reboot() {
         c.reset();
         c = std::make_unique<core::Core>(core::CoreConfig{});
-        REQUIRE(c->init(types).ok()); REQUIRE(c->boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok()); REQUIRE(c->start().ok());
+        module_test::boot(*c, store, types); REQUIRE(c->start().ok());
     }
     void tick() { c->loop(1).runTick(1); }
     bool releasedAddress(uint8_t address) {

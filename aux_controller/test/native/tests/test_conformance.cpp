@@ -8,6 +8,7 @@
 
 #include "aux_test/fake_bus.hpp"
 #include "aux_test/fake_hal.hpp"
+#include "aux_test/link_master.hpp"
 #include "aux_test/test_boards.hpp"
 #include "drivelink/aux_common/link_slave.hpp"
 
@@ -16,13 +17,6 @@ using namespace aux_test;
 namespace link = drivelink::protocol::aux_link;
 
 namespace {
-
-struct LargeBoardFixture {
-    Board board;
-
-    explicit LargeBoardFixture(link::Transport transport)
-        : board(largeBoard(transport)) {}
-};
 
 SlaveIdentity makeIdentity(link::McuKind mcu, uint16_t session_id = 0x4201)
 {
@@ -39,93 +33,31 @@ SlaveIdentity makeIdentity(link::McuKind mcu, uint16_t session_id = 0x4201)
 }
 
 /// Transport-agnostic test master speaking the aux link over FakeBus.
-struct ConformanceMaster {
+struct ConformanceMaster : LinkMaster {
     FakeBus &bus;
-    uint8_t node_id;
-    link::Layout layout;
-    uint16_t epoch = 0;
-    uint8_t cyc_seq = 0;
-    uint8_t mbx_seq = 0;
-    link::MailboxEndpoint mailbox;
-    bool next_packed = false;
     uint32_t tick_us = 1000;
-    uint32_t mbx_errors = 0; ///< packed mailbox replies that failed to decode
 
-    ConformanceMaster(FakeBus &b, uint8_t id) : bus(b), node_id(id) {}
+    ConformanceMaster(FakeBus &b, uint8_t id) : LinkMaster(b.transport(), id), bus(b) {}
 
-    struct TickResult {
+    struct TickResult : Reply {
         BusStatus bus_status = BusStatus::Ok;
-        link::FrameError cyc_err = link::FrameError::Short;
-        link::FrameHeader cyc_header;
-        link::CyclicState state;
-        link::Image image = link::Image::Configured;
-        bool had_mbx = false;
-        link::FrameError mbx_err = link::FrameError::None;
-        link::FrameHeader mbx_header;
-        link::Fragment mbx_frag;
-        TimeUs exchange_start = 0;
     };
 
-    TickResult tick(const link::CyclicCommand &cmd_in, bool announce_mbx)
+    TickResult tick(const link::CyclicCommand &cmd, bool announce_mbx)
     {
-        const bool packed = next_packed;
-        link::CyclicCommand cmd = cmd_in;
-        cmd.epoch = epoch;
-        if (announce_mbx) {
-            cmd.flags = static_cast<uint8_t>(cmd.flags | link::command_flag::kMailboxFollows);
-        }
-
-        std::array<uint8_t, link::kMaxCommandFrameBytes> cyc_buf{};
-        const size_t cyc_len = link::encodeCommand(layout, node_id, ++cyc_seq, cmd, cyc_buf.data(), cyc_buf.size());
-        REQUIRE(cyc_len == layout.commandFrameBytes());
-
-        std::array<uint8_t, link::kMailboxFrameBytes> mbx_buf{};
-        std::span<const uint8_t> mbx_span;
-        if (packed) {
-            const link::Fragment f = mailbox.outgoing();
-            const size_t n =
-                link::encodeMailbox(mbx_buf.data(), mbx_buf.size(), {link::Kind::MailboxRequest, node_id, ++mbx_seq}, f);
-            REQUIRE(n == link::kMailboxFrameBytes);
-            mbx_span = mbx_buf;
-        }
-
-        std::array<uint8_t, kMaxTransferBytes> tx_buf{};
-        const size_t tx_len =
-            packRequest(bus.transport(), layout, {cyc_buf.data(), cyc_len}, mbx_span, tx_buf.data(), tx_buf.size());
-        REQUIRE(tx_len > 0U);
-
-        const TransferGeometry geom = transferGeometry(bus.transport(), layout);
-        const size_t rx_len = geom.txBytes(packed);
-        const TransferResult tr = bus.transfer(node_id, {tx_buf.data(), tx_len}, rx_len);
+        const Transfer t = nextTransfer(cmd, announce_mbx);
+        const TransferResult tr = bus.transfer(node_id, t.tx(), t.reply_bytes);
         bus.advance(tick_us);
-
-        next_packed = announce_mbx;
 
         TickResult r;
         r.bus_status = tr.status;
-        r.exchange_start = tr.exchange_start;
-        if (tr.status != BusStatus::Ok) {
-            return r;
-        }
-        r.cyc_err =
-            link::decodeReply(layout, node_id, tr.rx.data(), tr.rx.size(), r.cyc_header, r.state, r.image);
-        if (packed) {
-            r.had_mbx = true;
-            if (tr.rx.size() >= geom.txBytes(true)) {
-                r.mbx_err = link::decodeMailbox(tr.rx.data() + geom.tx_mailbox_offset, link::kMailboxFrameBytes,
-                                                link::Kind::MailboxReply, node_id, r.mbx_header, r.mbx_frag);
-                if (r.mbx_err == link::FrameError::None) {
-                    mailbox.incoming(r.mbx_frag);
-                }
-            } else {
-                r.mbx_err = link::FrameError::Short;
-            }
-            if (r.mbx_err != link::FrameError::None) {
-                ++mbx_errors;
-            }
+        if (tr.status == BusStatus::Ok) {
+            decodeReply(tr.rx, t.packed, r);
         }
         return r;
     }
+
+    Reply run(const link::CyclicCommand &cmd, bool announce_mbx) override { return tick(cmd, announce_mbx); }
 
     /// The motor channels of `l` as a force mask (every motor forced).
     static uint16_t motorMask(const link::Layout &l)
@@ -154,6 +86,16 @@ struct ConformanceMaster {
         return tick(new_cmd, false);
     }
 
+    /// The aux's reply to `cmd` once it has run it: an exchange carries the
+    /// reply to the one before.
+    TickResult applied(const link::CyclicCommand &cmd)
+    {
+        (void)tick(cmd, false);
+        const TickResult r = tick(cmd, false);
+        REQUIRE(r.cyc_err == link::FrameError::None);
+        return r;
+    }
+
     /// Perform the new-session handshake: send kNewSession until a reply's SEQ
     /// echoes a command carrying it, then reset our own mailbox endpoint.
     bool handshakeNewSession(int max_ticks = 20)
@@ -177,32 +119,6 @@ struct ConformanceMaster {
         return false;
     }
 
-    /// Execute one mailbox request/response transaction, keeping cyclic
-    /// commands flowing (`base_cmd` carried on every tick).
-    bool request(uint8_t req_id, const uint8_t *body, size_t len, uint8_t &resp_id, std::vector<uint8_t> &resp_body,
-                 const link::CyclicCommand &base_cmd = link::CyclicCommand{}, int max_ticks = 250)
-    {
-        REQUIRE(mailbox.send(req_id, body, len));
-        bool got = false;
-        for (int i = 0; i < max_ticks; ++i) {
-            const bool want = mailbox.wantsExchange() || !got;
-            const auto r = tick(base_cmd, want);
-            if (r.bus_status == BusStatus::Ok && r.had_mbx && r.mbx_err == link::FrameError::None &&
-                mailbox.hasMessage()) {
-                resp_id = mailbox.messageId();
-                resp_body.assign(mailbox.message(), mailbox.message() + mailbox.messageBytes());
-                mailbox.release();
-                got = true;
-            }
-            if (got && !mailbox.wantsExchange() && !next_packed && r.bus_status == BusStatus::Ok &&
-                r.cyc_err == link::FrameError::None &&
-                (r.state.status & link::status_flag::kMailboxPending) == 0U) {
-                return true;
-            }
-        }
-        return got;
-    }
-
     /// Send CONFIGURE + START and switch this master to the new layout/epoch
     /// as soon as the START response arrives (switchLayout). `base_cmd` runs at
     /// the old layout; the switch transfer carries `new_cmd`, by default
@@ -212,35 +128,14 @@ struct ConformanceMaster {
                            const link::CyclicCommand &base_cmd = link::CyclicCommand{},
                            std::optional<link::CyclicCommand> new_cmd = std::nullopt)
     {
-        std::array<uint8_t, link::kMaxConfigureBytes> cbuf{};
-        const size_t clen = link::encodeConfigureRequest(cfg, cbuf.data(), cbuf.size());
-        REQUIRE(clen > 0U);
-        uint8_t rid = 0;
-        std::vector<uint8_t> rbody;
-        REQUIRE(request(link::msg::kConfigureRequest, cbuf.data(), clen, rid, rbody, base_cmd));
-        REQUIRE(rid == link::msg::kConfigureResponse);
-        link::ConfigureResponse cr;
-        REQUIRE(link::decodeConfigureResponse(rbody.data(), rbody.size(), cr));
-        REQUIRE(cr.accepted());
+        configureAccepted(cfg, base_cmd);
 
-        std::array<uint8_t, 8> sbuf{};
-        const size_t slen = link::encodeStartRequest({cfg.epoch}, sbuf.data(), sbuf.size());
-        REQUIRE(mailbox.send(link::msg::kStartRequest, sbuf.data(), slen));
-        bool got = false;
-        for (int i = 0; i < 250 && !got; ++i) {
-            const auto r = tick(base_cmd, true);
-            if (r.bus_status == BusStatus::Ok && r.had_mbx && r.mbx_err == link::FrameError::None &&
-                mailbox.hasMessage()) {
-                REQUIRE(mailbox.messageId() == link::msg::kStartResponse);
-                link::StartResponse sr;
-                REQUIRE(link::decodeStartResponse(mailbox.message(), mailbox.messageBytes(), sr));
-                REQUIRE(sr.result == link::StartResult::Ok);
-                REQUIRE(sr.epoch == cfg.epoch);
-                mailbox.release();
-                got = true;
-            }
-        }
-        REQUIRE(got);
+        const std::vector<uint8_t> start_req = encoded(link::StartRequest{cfg.epoch});
+        REQUIRE(mailbox.send(link::msg::kStartRequest, start_req.data(), start_req.size()));
+        REQUIRE(awaitMessage(base_cmd, 250));
+        const link::StartResponse sr = takeMessage(link::msg::kStartResponse, link::decodeStartResponse);
+        REQUIRE(sr.result == link::StartResult::Ok);
+        REQUIRE(sr.epoch == cfg.epoch);
 
         const link::Layout new_layout = link::layoutOf(cfg);
         link::CyclicCommand first = base_cmd;
@@ -249,30 +144,37 @@ struct ConformanceMaster {
     }
 };
 
+/// One slave with the large test board on its bus, and a master past the
+/// new-session handshake.
+struct ConformanceRig {
+    Board board;
+    FakeHal hal;
+    LinkSlave slave;
+    FakeBus bus;
+    ConformanceMaster m{bus, 0};
+
+    ConformanceRig(link::Transport transport, uint16_t session_id)
+        : board(largeBoard(transport)), slave(board, makeIdentity(link::McuKind::Esp32s3, session_id), hal),
+          bus(transport, 1000)
+    {
+        REQUIRE(slave.init(1000) == BoardError::None);
+        REQUIRE(bus.attach(slave));
+        m.node_id = slave.nodeId(); // known only after init()
+        REQUIRE(m.handshakeNewSession());
+    }
+};
+
 // ---- Parameterized conformance runners (SPI and I2C) -----------------------
 
 void runFullBringupAndIo(link::Transport transport)
 {
-    LargeBoardFixture fix(transport);
-    FakeHal hal;
-    LinkSlave slave(fix.board, makeIdentity(link::McuKind::Esp32s3, 0x7711), hal);
-    REQUIRE(slave.init(1000) == BoardError::None);
-
-    FakeBus bus(transport, 1000);
+    ConformanceRig rig(transport, 0x7711);
+    auto &[board, hal, slave, bus, m] = rig;
     bus.setProcDelayUs(65);
-    REQUIRE(bus.attach(slave));
-
-    ConformanceMaster m(bus, slave.nodeId());
-    REQUIRE(m.handshakeNewSession());
 
     // HELLO in multiple fragments: zero duplicates, zero drops without loss!
-    uint8_t rid = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.request(link::msg::kHelloRequest, nullptr, 0, rid, body));
-    REQUIRE(rid == link::msg::kHelloResponse);
-    link::Hello hello;
-    REQUIRE(link::decodeHello(body.data(), body.size(), hello));
-    CHECK(hello.board_id == static_cast<uint16_t>(fix.board.hardware->id));
+    const link::Hello hello = m.hello();
+    CHECK(hello.board_id == static_cast<uint16_t>(board.hardware->id));
     CHECK(hello.transport == transport);
     CHECK(slave.counters().mailbox_duplicates == 0);
     CHECK(slave.stats().mailbox_out_of_order == 0);
@@ -293,9 +195,7 @@ void runFullBringupAndIo(link::Transport transport)
     cmd.channels[2].output_us = 1500;
     cmd.channels[2].fallback_us = 1500;
 
-    (void)m.tick(cmd, false); // switches slave wire layout
-    const auto r1 = m.tick(cmd, false);
-    REQUIRE(r1.cyc_err == link::FrameError::None);
+    const auto r1 = m.applied(cmd);
     CHECK(r1.image == link::Image::Configured);
     CHECK(r1.state.epoch == 1);
     CHECK(r1.state.fault_mask == 0x0008); // ch3 open failed
@@ -333,22 +233,13 @@ void runFullBringupAndIo(link::Transport transport)
 
 void runReconfigGrowingShrinkingAndReboot(link::Transport transport)
 {
-    LargeBoardFixture fix(transport);
-    FakeHal hal;
-    LinkSlave slave(fix.board, makeIdentity(link::McuKind::Esp32s3, 0x3301), hal);
-    REQUIRE(slave.init(1000) == BoardError::None);
-
-    FakeBus bus(transport, 1000);
-    REQUIRE(bus.attach(slave));
-    ConformanceMaster m(bus, slave.nodeId());
-    REQUIRE(m.handshakeNewSession());
+    ConformanceRig rig(transport, 0x3301);
+    auto &[board, hal, slave, bus, m] = rig;
 
     // Epoch 1: 1 servo (small: cmd 17, state 13).
     auto cfg1 = request({servo(1, 50)}, 1, 30);
     m.configureAndStart(cfg1);
-    (void)m.tick(link::CyclicCommand{}, false);
-    auto r = m.tick(link::CyclicCommand{}, false);
-    REQUIRE(r.cyc_err == link::FrameError::None);
+    auto r = m.applied(link::CyclicCommand{});
     CHECK(r.state.epoch == 1);
 
     // Epoch 2: grow to motor + encoder + 2 servos (cmd 23, state 21) while disarmed.
@@ -356,32 +247,22 @@ void runReconfigGrowingShrinkingAndReboot(link::Transport transport)
     m.configureAndStart(cfg2);
     link::CyclicCommand disarmed;
     disarmed.force_mask = 0x0001;
-    (void)m.tick(disarmed, false);
-    r = m.tick(disarmed, false);
-    REQUIRE(r.cyc_err == link::FrameError::None);
+    r = m.applied(disarmed);
     CHECK(r.state.epoch == 2);
     CHECK(slave.counters().cyclic_epoch_mismatches == 0);
 
     // Epoch 3: shrink to 1 motor (cmd 15, state 13) while disarmed.
     auto cfg3 = request({motor(1, 2, 20000)}, 3, 30);
     m.configureAndStart(cfg3, disarmed);
-    (void)m.tick(disarmed, false);
-    r = m.tick(disarmed, false);
-    REQUIRE(r.cyc_err == link::FrameError::None);
+    r = m.applied(disarmed);
     CHECK(r.state.epoch == 3);
     CHECK(slave.counters().cyclic_epoch_mismatches == 0);
 
     // Mid-reconfig DriveLink reboot: start epoch 4 (slave stays in pending_switch
     // with wire_epoch == 3), then master reboots and sends Empty + kNewSession!
     auto cfg4 = request({motor(1, 2, 20000), servo(5, 50)}, 4, 30);
-    std::array<uint8_t, link::kMaxConfigureBytes> cbuf{};
-    size_t n = link::encodeConfigureRequest(cfg4, cbuf.data(), cbuf.size());
-    uint8_t rid = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.request(link::msg::kConfigureRequest, cbuf.data(), n, rid, body, disarmed));
-    std::array<uint8_t, 8> sbuf{};
-    n = link::encodeStartRequest({4}, sbuf.data(), sbuf.size());
-    REQUIRE(m.request(link::msg::kStartRequest, sbuf.data(), n, rid, body, disarmed));
+    m.configureAccepted(cfg4, disarmed);
+    REQUIRE(m.start(4, disarmed) == link::StartResult::Ok);
     REQUIRE(slave.pendingLayoutSwitch());
     REQUIRE(slave.wireEpoch() == 3);
 
@@ -397,15 +278,8 @@ void runReconfigGrowingShrinkingAndReboot(link::Transport transport)
 
 void runWatchdogLatchAndRequestCut(link::Transport transport)
 {
-    LargeBoardFixture fix(transport);
-    FakeHal hal;
-    LinkSlave slave(fix.board, makeIdentity(link::McuKind::Esp32s3, 0x9901), hal);
-    REQUIRE(slave.init(1000) == BoardError::None);
-
-    FakeBus bus(transport, 1000);
-    REQUIRE(bus.attach(slave));
-    ConformanceMaster m(bus, slave.nodeId());
-    REQUIRE(m.handshakeNewSession());
+    ConformanceRig rig(transport, 0x9901);
+    auto &[board, hal, slave, bus, m] = rig;
 
     auto cfg = request({motor(1, 2, 20000), servo(3, 50)}, 1, 10); // 10 ms timeout
     m.configureAndStart(cfg);
@@ -451,9 +325,7 @@ void runWatchdogLatchAndRequestCut(link::Transport transport)
     // immediately (1800 µs), motors stay forced and STATUS bit 0 stays set!
     bus.clearPersistentFault();
     hal.take();
-    (void)m.tick(cmd, false);
-    const auto r_same = m.tick(cmd, false);
-    REQUIRE(r_same.cyc_err == link::FrameError::None);
+    const auto r_same = m.applied(cmd);
     CHECK((r_same.state.status & link::status_flag::kWatchdogTripped) != 0U);
     CHECK_FALSE(slave.channels().anyMotorReleased());
     CHECK_FALSE(hal.enable);
@@ -471,17 +343,13 @@ void runWatchdogLatchAndRequestCut(link::Transport transport)
     link::CyclicCommand disarmed = cmd;
     disarmed.force_mask = 0x0001;
     m.configureAndStart(cfg2, disarmed);
-    (void)m.tick(cmd, false);
-    const auto r_after_start = m.tick(cmd, false);
-    REQUIRE(r_after_start.cyc_err == link::FrameError::None);
+    const auto r_after_start = m.applied(cmd);
     CHECK((r_after_start.state.status & link::status_flag::kWatchdogTripped) != 0U);
     CHECK_FALSE(slave.channels().anyMotorReleased());
 
     // Now bump arm_gen across u16 wrap (0xFFFF -> 0x0000): latch releases!
     cmd.arm_gen = 0x0000;
-    (void)m.tick(cmd, false);
-    const auto r_rel = m.tick(cmd, false);
-    REQUIRE(r_rel.cyc_err == link::FrameError::None);
+    const auto r_rel = m.applied(cmd);
     CHECK((r_rel.state.status & link::status_flag::kWatchdogTripped) == 0U);
     CHECK(slave.channels().anyMotorReleased());
     CHECK(hal.enable);
@@ -489,15 +357,12 @@ void runWatchdogLatchAndRequestCut(link::Transport transport)
 
 void runMailboxUnderLossAndUnexpectedPacked(link::Transport transport)
 {
-    LargeBoardFixture fix(transport);
-    FakeHal hal;
-    LinkSlave slave(fix.board, makeIdentity(link::McuKind::Esp32s3, 0x5151), hal);
-    REQUIRE(slave.init(1000) == BoardError::None);
+    ConformanceRig rig(transport, 0x5151);
+    auto &[board, hal, slave, bus, m] = rig;
 
-    FakeBus bus(transport, 1000);
-    REQUIRE(bus.attach(slave));
-    ConformanceMaster m(bus, slave.nodeId());
-    REQUIRE(m.handshakeNewSession());
+    const auto corruptLastByte = [&bus = bus](BusFault::Kind kind) {
+        bus.injectNext({kind, BusFault::kLastByte, 0xFF, BusFault::kAnyNode});
+    };
 
     // 1. Unexpected packed transfer (design §13):
     // Master announces kMailboxFollows on tick n, but request n is corrupted!
@@ -518,22 +383,10 @@ void runMailboxUnderLossAndUnexpectedPacked(link::Transport transport)
     CHECK(slave.counters().mailbox_good == 0);
 
     // Master keeps pumping; window-of-2 go-back resends COUNTERS and succeeds!
-    bool got_cnt = false;
-    for (int i = 0; i < 40 && !got_cnt; ++i) {
-        const auto r = m.tick(link::CyclicCommand{}, true);
-        if (r.had_mbx && r.mbx_err == link::FrameError::None && m.mailbox.hasMessage()) {
-            CHECK(m.mailbox.messageId() == link::msg::kCountersResponse);
-            link::Counters c;
-            REQUIRE(link::decodeCounters(m.mailbox.message(), m.mailbox.messageBytes(), c));
-            CHECK(c.cyclic_crc_errors == 1);
-            m.mailbox.release();
-            got_cnt = true;
-        }
-    }
-    CHECK(got_cnt);
-    for (int i = 0; i < 4; ++i) {
-        (void)m.tick(link::CyclicCommand{}, m.mailbox.wantsExchange());
-    }
+    REQUIRE(m.awaitMessage());
+    const link::Counters counters = m.takeMessage(link::msg::kCountersResponse, link::decodeCounters);
+    CHECK(counters.cyclic_crc_errors == 1);
+    m.flushMailbox(4);
 
     // 1b. The same after packed exchanges: past its cyclic frame the aux's
     // reply storage holds zeros, not the last (still valid) mailbox frame.
@@ -544,78 +397,45 @@ void runMailboxUnderLossAndUnexpectedPacked(link::Transport transport)
     CHECK(stale.had_mbx);
     CHECK(stale.mbx_err != link::FrameError::None);
     CHECK(slave.stats().unexpected_packed == 2);
-    for (int i = 0; i < 4; ++i) {
-        (void)m.tick(link::CyclicCommand{}, m.mailbox.wantsExchange());
-    }
+    m.flushMailbox(4);
 
     // 2. Multi-fragment HELLO under both request and reply corruption:
     const uint32_t aux_errors_before = slave.counters().mailbox_errors;
     const uint32_t master_errors_before = m.mbx_errors;
     REQUIRE(m.mailbox.send(link::msg::kHelloRequest, nullptr, 0));
-    bool got_hello = false;
-    for (int i = 0; i < 200 && !got_hello; ++i) {
-        if (i == 2) {
-            // Corrupt mailbox reply byte (last byte of packed transfer).
-            bus.injectNext({BusFault::Kind::CorruptReplyByte, BusFault::kLastByte, 0xFF, BusFault::kAnyNode});
-        } else if (i == 1) {
-            // Corrupt mailbox request byte (last byte of packed request).
-            bus.injectNext({BusFault::Kind::CorruptRequestByte, BusFault::kLastByte, 0xFF, BusFault::kAnyNode});
+    REQUIRE(m.awaitMessage({}, 200, [&](int i) {
+        if (i == 1 || i == 2) {
+            // The mailbox CRC: the last byte of the packed request, then of the reply.
+            corruptLastByte(i == 1 ? BusFault::Kind::CorruptRequestByte : BusFault::Kind::CorruptReplyByte);
         }
-        const auto r = m.tick(link::CyclicCommand{}, true);
-        if (r.had_mbx && r.mbx_err == link::FrameError::None && m.mailbox.hasMessage()) {
-            CHECK(m.mailbox.messageId() == link::msg::kHelloResponse);
-            link::Hello h;
-            REQUIRE(link::decodeHello(m.mailbox.message(), m.mailbox.messageBytes(), h));
-            CHECK(h.board_id == static_cast<uint16_t>(fix.board.hardware->id));
-            m.mailbox.release();
-            got_hello = true;
-        }
-    }
-    CHECK(got_hello);
+    }));
+    const link::Hello hello = m.takeMessage(link::msg::kHelloResponse, link::decodeHello);
+    CHECK(hello.board_id == static_cast<uint16_t>(board.hardware->id));
     CHECK(slave.counters().mailbox_errors - aux_errors_before == 1U);
     CHECK(m.mbx_errors - master_errors_before == 1U);
 
     // 3. Lost StartResponse recovers cleanly at L_old before layout switch!
-    for (int i = 0; i < 6; ++i) {
-        (void)m.tick(link::CyclicCommand{}, m.mailbox.wantsExchange());
-    }
+    m.flushMailbox(6);
     auto cfg = request({motor(1, 2, 20000), encoder(3, 4, 0)}, 1, 30);
-    std::array<uint8_t, link::kMaxConfigureBytes> cbuf{};
-    size_t n = link::encodeConfigureRequest(cfg, cbuf.data(), cbuf.size());
-    uint8_t rid = 0;
-    std::vector<uint8_t> body;
-    REQUIRE(m.request(link::msg::kConfigureRequest, cbuf.data(), n, rid, body));
-
-    std::array<uint8_t, 8> sbuf{};
-    n = link::encodeStartRequest({1}, sbuf.data(), sbuf.size());
-    REQUIRE(m.mailbox.send(link::msg::kStartRequest, sbuf.data(), n));
+    m.configureAccepted(cfg);
+    const std::vector<uint8_t> start_req = encoded(link::StartRequest{1});
+    REQUIRE(m.mailbox.send(link::msg::kStartRequest, start_req.data(), start_req.size()));
     // Corrupt the reply 2 ticks after START so the first StartResponse is lost;
     // slave stays at L_old and go-back resends StartResponse cleanly!
-    bool got_start = false;
-    for (int i = 0; i < 40 && !got_start; ++i) {
+    REQUIRE(m.awaitMessage({}, 40, [&](int i) {
         if (i == 2) {
-            bus.injectNext({BusFault::Kind::CorruptReplyByte, BusFault::kLastByte, 0xFF, BusFault::kAnyNode});
+            corruptLastByte(BusFault::Kind::CorruptReplyByte);
         }
-        const auto r = m.tick(link::CyclicCommand{}, true);
-        if (r.had_mbx && r.mbx_err == link::FrameError::None && m.mailbox.hasMessage()) {
-            CHECK(m.mailbox.messageId() == link::msg::kStartResponse);
-            link::StartResponse sr;
-            REQUIRE(link::decodeStartResponse(m.mailbox.message(), m.mailbox.messageBytes(), sr));
-            CHECK(sr.result == link::StartResult::Ok);
-            m.mailbox.release();
-            got_start = true;
-        }
-    }
-    CHECK(got_start);
+    }));
+    const link::StartResponse sr = m.takeMessage(link::msg::kStartResponse, link::decodeStartResponse);
+    CHECK(sr.result == link::StartResult::Ok);
     // Switch at once, as DriveLink does: no mailbox frame is lost on the way.
     const uint32_t aux_errors = slave.counters().mailbox_errors;
     const uint32_t master_errors = m.mbx_errors;
     link::CyclicCommand forced;
     forced.force_mask = 0x0001;
     (void)m.switchLayout(link::layoutOf(cfg), 1, link::CyclicCommand{}, forced);
-    for (int i = 0; i < 6; ++i) {
-        (void)m.tick(forced, m.mailbox.wantsExchange());
-    }
+    m.flushMailbox(6, forced);
     const auto run_r = m.tick(forced, false);
     REQUIRE(run_r.cyc_err == link::FrameError::None);
     CHECK(run_r.state.epoch == 1);
@@ -629,14 +449,8 @@ void runMailboxUnderLossAndUnexpectedPacked(link::Transport transport)
 /// mailbox frame is lost or repeated on either side.
 void runEagerSwitchGrowAndShrink(link::Transport transport)
 {
-    LargeBoardFixture fix(transport);
-    FakeHal hal;
-    LinkSlave slave(fix.board, makeIdentity(link::McuKind::Esp32s3, 0x6161), hal);
-    REQUIRE(slave.init(1000) == BoardError::None);
-    FakeBus bus(transport, 1000);
-    REQUIRE(bus.attach(slave));
-    ConformanceMaster m(bus, slave.nodeId());
-    REQUIRE(m.handshakeNewSession());
+    ConformanceRig rig(transport, 0x6161);
+    auto &[board, hal, slave, bus, m] = rig;
 
     // 8 servos, 2 motors, 4 encoders: command 49 bytes, state 45, SPI L = 52.
     const auto big = request({servo(1, 50), servo(2, 50, 1, 0), servo(3, 50, 2, 0), servo(4, 50, 3, 0), servo(5, 50, 4, 0), servo(6, 50, 5, 0),
@@ -655,9 +469,7 @@ void runEagerSwitchGrowAndShrink(link::Transport transport)
     link::CyclicCommand disarmed;
     disarmed.force_mask = 0x0300; // motors 8 and 9
     hal.counts[12] = 4242;
-    (void)m.tick(disarmed, false);
-    const auto r1 = m.tick(disarmed, false);
-    REQUIRE(r1.cyc_err == link::FrameError::None);
+    const auto r1 = m.applied(disarmed);
     CHECK(r1.image == link::Image::Configured);
     CHECK(r1.state.epoch == 1);
     CHECK(r1.state.channels[12].count == 4242);
@@ -668,9 +480,7 @@ void runEagerSwitchGrowAndShrink(link::Transport transport)
     CHECK(slave.wireEpoch() == 2);
     link::CyclicCommand one;
     one.force_mask = 0x0001;
-    (void)m.tick(one, false);
-    const auto r2 = m.tick(one, false);
-    REQUIRE(r2.cyc_err == link::FrameError::None);
+    const auto r2 = m.applied(one);
     CHECK(r2.state.epoch == 2);
 
     const link::Counters c = slave.counters();

@@ -32,8 +32,8 @@ namespace bus = defs::bus_i2c;
 namespace codes = defs::diag::codes::imu_i2c;
 
 // Manual scheduling with the BNO055 fake bus.
-struct ManualScheduling : imu_test::ManualScheduling {
-    ManualScheduling() : imu_test::ManualScheduling([] {
+struct ManualScheduling : module_test::Manual {
+    ManualScheduling() : module_test::Manual([] {
         fake_imu_bus::reset();
         fake_bus_master::i2c.calls.clear();
     }) {}

@@ -24,7 +24,7 @@
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
 #include "core_os/realtime.hpp"
-#include "diag_table.hpp"
+#include "diag_active.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/gen/type_actuator_aux_pwm_dir.hpp"
 #include "drivelink/protocol/gen/type_actuator_aux_servo_pwm.hpp"
@@ -48,12 +48,13 @@ namespace defs = drivelink::protocol::defs;
 namespace codes = defs::diag::codes;
 namespace la = defs::link_aux;
 namespace bs = defs::bus_sim;
-namespace lp = defs::loop;
 namespace pwm = defs::actuator_aux_pwm_dir;
 namespace quad = defs::feedback_aux_quadrature;
 namespace srv = defs::actuator_aux_servo_pwm;
 namespace aux_pid = defs::controller_aux_cascade_pid;
 namespace local_pid = defs::controller_cascade_pid;
+using diag_active::activeIs;
+using diag_active::safetyActive;
 using mod_aux_link::LinkState;
 using mod_bus::sim::SimChannelState;
 
@@ -64,14 +65,17 @@ constexpr float kTwoPi = 6.28318530717958647692F;
 constexpr uint8_t kMotorCh = 0, kEncoderCh = 1, kServoCh = 2;
 
 /// The stage of the first `code` (an InitFailed) reported, or -1.
-int64_t stage(defs::diag::Code code)
+int64_t stage(const defs::diag::Code &code)
 {
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.source == code.source && r.code.code == code.code) {
-            return static_cast<int64_t>(r.arg0);
-        }
-    }
-    return -1;
+    const auto fails = module_test::reports(code);
+    return fails.empty() ? -1 : static_cast<int64_t>(fails[0].arg0);
+}
+
+core::CoreConfig coreConfig()
+{
+    core::CoreConfig cfg;
+    cfg.max_instances = 32;
+    return cfg;
 }
 
 struct Options {
@@ -89,10 +93,8 @@ struct Options {
 /// pins 1/2, 3/4 and 5, and a cascade_pid on the motor and encoder. A
 /// command group carries the controller's duty, velocity and position and
 /// the servo's position.
-struct Fixture {
-    Manual manual;
-    core_os::KvStore store;
-    core::Core c{[] { core::CoreConfig cfg; cfg.max_instances = 32; return cfg; }()};
+struct Fixture : module_test::CoreRig {
+    AuxFirmwareVersion version;
     std::array<const core::ModuleType *, 7> types{&mod_bus::sim::kBusSimType, &mod_aux_link::kAuxLinkType,
                                                   mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
                                                   mod_aux_link::kAuxTypes[2], mod_motor::kTypes[0],
@@ -100,29 +102,25 @@ struct Fixture {
     uint8_t node_id = 0;
     bool closed_loop = false;
 
-    explicit Fixture(const Options &o = {})
+    explicit Fixture(const Options &o = {}) : CoreRig(nullptr, coreConfig())
     {
         closed_loop = o.closed_loop;
         node_id = o.transport == 2 ? 0x08 : 0;
         const uint32_t node = defs::wiringRef(kLink, 0);
-        std::vector<core::persist::StoredInstance> layout(7);
-        const uint8_t type_ids[]{defs::kLoopTypeId, kBus, kLink, kPwm, kQuad, kServo, kPid};
-        const char *labels[]{"loop0", "bus", "aux0", "motor", "enc", "servo", "pid"};
-        for (size_t i = 0; i < layout.size(); ++i) {
-            layout[i].type_id = type_ids[i];
-            layout[i].loop = i == 0 ? core::kNoLoop : 0;
-            std::snprintf(layout[i].label, sizeof(layout[i].label), "%s", labels[i]);
-        }
-        layout[0].pairs = {{lp::kRateHz, 100}, {lp::kRealtime, 1}};
-        layout[1].pairs = {{bs::kTransport, o.transport}};
-        layout[2].pairs = {{la::kBus, defs::wiringRef(kBus, 0)}, {la::kNodeId, node_id}, {la::kTimeoutMs, 200}};
-        layout[3].pairs = {{pwm::kNode, o.motor_node}, {pwm::kPwmPin, 1}, {pwm::kDirPin, 2}, {pwm::kUnit, 0}};
-        layout[4].pairs = {{quad::kNode, node}, {quad::kPinA, 3}, {quad::kPinB, 4}, {quad::kUnit, 0},
-                           {quad::kVelocityCutoff, defs::f32Bits(0.F)}};
-        layout[5].pairs = {{srv::kNode, node}, {srv::kPwmPin, o.servo_pin}, {srv::kUnit, 0}, {srv::kLedcTimer, 0}};
-        layout[6].pairs = {{1, defs::wiringRef(kPwm, 0)}, {2, defs::wiringRef(kQuad, 0)},
-                           {32, defs::f32Bits(.12F)}, {33, defs::f32Bits(.8F)},
-                           {48, defs::f32Bits(3.F)}, {49, defs::f32Bits(2.F)}};
+        std::vector<core::persist::StoredInstance> layout{
+            module_test::storedLoop(100, true),
+            {kBus, 0, 0, "bus", {{bs::kTransport, o.transport}}},
+            {kLink, 0, 0, "aux0",
+             {{la::kBus, defs::wiringRef(kBus, 0)}, {la::kNodeId, node_id}, {la::kTimeoutMs, 200}}},
+            {kPwm, 0, 0, "motor", {{pwm::kNode, o.motor_node}, {pwm::kPwmPin, 1}, {pwm::kDirPin, 2}, {pwm::kUnit, 0}}},
+            {kQuad, 0, 0, "enc",
+             {{quad::kNode, node}, {quad::kPinA, 3}, {quad::kPinB, 4}, {quad::kUnit, 0},
+              {quad::kVelocityCutoff, defs::f32Bits(0.F)}}},
+            {kServo, 0, 0, "servo",
+             {{srv::kNode, node}, {srv::kPwmPin, o.servo_pin}, {srv::kUnit, 0}, {srv::kLedcTimer, 0}}},
+            {kPid, 0, 0, "pid",
+             {{1, defs::wiringRef(kPwm, 0)}, {2, defs::wiringRef(kQuad, 0)}, {32, defs::f32Bits(.12F)},
+              {33, defs::f32Bits(.8F)}, {48, defs::f32Bits(3.F)}, {49, defs::f32Bits(2.F)}}}};
         layout[3].pairs.insert(layout[3].pairs.end(), o.pwm_extra.begin(), o.pwm_extra.end());
         layout[4].pairs.insert(layout[4].pairs.end(), o.quad_extra.begin(), o.quad_extra.end());
         layout[5].pairs.insert(layout[5].pairs.end(), o.servo_extra.begin(), o.servo_extra.end());
@@ -134,15 +132,13 @@ struct Fixture {
         }
         if (closed_loop) {
             layout.resize(4);
-            layout[0].pairs = {{lp::kRateHz, 100}, {lp::kRealtime, o.transport == 1 ? 1U : 0U}};
+            layout[0] = module_test::storedLoop(100, o.transport == 1);
             layout[3].type_id = aux_pid::kTypeId;
             layout[3].pairs = {{aux_pid::kNode, node}, {aux_pid::kPwmPin, 1}, {aux_pid::kDirPin, 2},
                                {aux_pid::kPinA, 3}, {aux_pid::kPinB, 4}, {aux_pid::kMotorUnit, 0},
                                {aux_pid::kEncoderUnit, 0}, {aux_pid::kVelKp, defs::f32Bits(.5F)}};
         }
-        REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
-        REQUIRE(c.init(types).ok());
-        REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+        module_test::boot(c, store, types, layout);
         if (o.expect_failed) {
             REQUIRE(c.start().ok());
             return;
@@ -150,18 +146,8 @@ struct Fixture {
         REQUIRE_FALSE(c.instancesFailed());
         const auto pid = closed_loop ? aux_pid::kTypeId : kPid;
         std::array<core::Ref, 4> inputs{{{pid, 0, 514}, {pid, 0, 512}, {pid, 0, 513}, {kServo, 0, srv::kPositionSp}}};
-        REQUIRE(c.groups().stageConfig(core::GroupKind::Command, 0, 0, 1,
-                                       std::span(inputs).first(closed_loop ? 3 : 4)).ok());
-        c.loop(0).runTick(1);
-        REQUIRE(c.groups().complete(core::GroupKind::Command, 0, 0).ok());
+        module_test::commandGroup(c, std::span(inputs).first(closed_loop ? 3 : 4));
         REQUIRE(c.start().ok());
-    }
-
-    void tick(unsigned n = 1)
-    {
-        for (unsigned i = 0; i < n; ++i) {
-            c.loop(0).runTick(1);
-        }
     }
 
     bool tickUntil(const std::function<bool()> &done, int max_ticks = 600)
@@ -222,15 +208,6 @@ struct Fixture {
         tick();
     }
 
-    uint32_t bits(uint8_t type, uint16_t id) const
-    {
-        const auto *r = c.findRecord(type, 0);
-        REQUIRE(r != nullptr);
-        REQUIRE(r->object != nullptr);
-        const auto i = r->itemIndex(id);
-        REQUIRE(i != core::detail::kNoItem);
-        return core::loadValue(r->desc->items[i].type, r->bindings[i].ptr);
-    }
     float f32(uint8_t type, uint16_t id) const { return defs::f32FromBits(bits(type, id)); }
     int32_t count() const { return static_cast<int32_t>(bits(kQuad, quad::kCount)); }
 
@@ -248,31 +225,12 @@ struct Fixture {
         return s.motor_reverse ? -magnitude : magnitude;
     }
 
-    core::Status set(uint8_t type, uint16_t id, uint32_t value)
-    {
-        const core::SetEntry entry{{type, 0, id}, value};
-        uint32_t applied = 0;
-        core::PendingSet pending;
-        const auto st = c.params().stage({&entry, 1}, {&applied, 1}, pending);
-        if (!st.ok()) {
-            return st;
-        }
-        tick();
-        return c.params().complete(pending, 0);
-    }
+    core::Status set(uint8_t type, uint16_t id, uint32_t value) { return trySet(type, id, value); }
 
     bool send(float duty, float velocity = 0, float position = 0, float servo = 0)
     {
-        std::array<uint8_t, 24> bytes{};
-        drivelink::protocol::wire::Writer w(bytes.data(), bytes.size());
-        w.appendU8(drivelink::protocol::core_wire::kVersion);
-        w.appendU8(1);
-        w.appendU16Le(0);
         const std::array inputs{duty, velocity, position, servo};
-        for (const float value : std::span(inputs).first(closed_loop ? 3 : 4)) {
-            w.appendU32Le(defs::f32Bits(value));
-        }
-        return c.groups().receiveCommand(0, {bytes.data(), w.size()}, core_os::nowUs() + 1);
+        return module_test::sendCommand(c, std::span(inputs).first(closed_loop ? 3 : 4));
     }
 
     /// Arm and drive the motor at `duty` until the aux applies it.
@@ -282,26 +240,7 @@ struct Fixture {
         return send(duty) && tickUntilFor([&] { return simDuty() > duty - .01F; });
     }
 
-    void arm()
-    {
-        const core::Status st = c.arm();
-        INFO("arm: result ", static_cast<int>(st.result), " detail ", static_cast<int>(st.detail));
-        REQUIRE(st.ok());
-        tick();
-    }
-
-    core::Instance &instance(uint8_t type) { return *c.findRecord(type, 0)->object; }
 };
-
-bool active(defs::diag::Code code, uint8_t instance = 0)
-{
-    auto &table = core_os::native::diagTable();
-    const auto slot = table.resolve(code.slot, instance);
-    if (slot >= diag::detail::kRuntimeSlots) {
-        return table.safetyOverflowActive(code, instance);
-    }
-    return (table.read(slot).state & diag::protocol::kStateActive) != 0;
-}
 
 } // namespace
 
@@ -313,10 +252,10 @@ TEST_CASE("aux types: their channels in layout order, cyclic on SPI and I2C, for
         CHECK(f.c.arm().detail == core::Detail::BlocksArm); // LinkDown
         REQUIRE(f.toCyclic());
         f.tick();
-        CHECK_FALSE(active(codes::link_aux::kLinkDown));
-        CHECK_FALSE(active(codes::actuator_aux_pwm_dir::kConfigRejected));
-        CHECK_FALSE(active(codes::feedback_aux_quadrature::kConfigRejected));
-        CHECK_FALSE(active(codes::actuator_aux_servo_pwm::kConfigRejected));
+        CHECK_FALSE(safetyActive(codes::link_aux::kLinkDown));
+        CHECK_FALSE(safetyActive(codes::actuator_aux_pwm_dir::kConfigRejected));
+        CHECK_FALSE(safetyActive(codes::feedback_aux_quadrature::kConfigRejected));
+        CHECK_FALSE(safetyActive(codes::actuator_aux_servo_pwm::kConfigRejected));
         const SimChannelState m = f.sim(kMotorCh), e = f.sim(kEncoderCh), s = f.sim(kServoCh);
         CHECK(m.open);
         CHECK(m.cls == 1U);
@@ -400,7 +339,7 @@ TEST_CASE("aux types: the monitor's stop forces the aux motor and holds until re
         CHECK(f.bits(kPwm, pwm::kForced) == 1U);
         f.c.monitor(core_os::nowUs());
         REQUIRE(f.c.acknowledgeFault().ok());
-        REQUIRE(f.tickUntil([&] { return f.linkState() == LinkState::Cyclic && !active(codes::link_aux::kLinkLost); }));
+        REQUIRE(f.tickUntil([&] { return f.linkState() == LinkState::Cyclic && !safetyActive(codes::link_aux::kLinkLost); }));
     }
 }
 
@@ -435,7 +374,7 @@ TEST_CASE("aux types: encoder counts with measured timing, lost cycles and an au
     REQUIRE(mod_bus::sim::setSimEncoder(f.node_id, kEncoderCh, 250));
     REQUIRE(f.tickUntil([&] { return f.count() == 250; }, 10));
     CHECK(f.f32(kQuad, quad::kPosition) == doctest::Approx(.25F * kTwoPi));
-    CHECK_FALSE(active(codes::feedback_aux_quadrature::kReadFailed));
+    CHECK_FALSE(safetyActive(codes::feedback_aux_quadrature::kReadFailed));
 
     // Lost cycles keep the count and raise nothing.
     REQUIRE(f.set(kBus, bs::kLossPermille, 200).ok());
@@ -445,7 +384,7 @@ TEST_CASE("aux types: encoder counts with measured timing, lost cycles and an au
     f.tick(20);
     CHECK(f.bits(kLink, la::kLostCycles) > lost);
     CHECK(std::isfinite(f.f32(kQuad, quad::kVelocity)));
-    CHECK_FALSE(active(codes::feedback_aux_quadrature::kReadFailed));
+    CHECK_FALSE(safetyActive(codes::feedback_aux_quadrature::kReadFailed));
     REQUIRE(f.set(kBus, bs::kLossPermille, 0).ok());
 
     // The aux vanishes and comes back freshly booted, its count at 0: the
@@ -468,14 +407,14 @@ TEST_CASE("aux types: a channel the aux refuses raises ConfigRejected and blocks
     Fixture f(Options{.servo_pin = 30}); // bus.sim's board has GPIO 1..18
     REQUIRE(f.tickUntil([&] { return f.bits(kLink, la::kLastRefusal) != 0U; }));
     f.tick();
-    CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
-    CHECK_FALSE(active(codes::actuator_aux_pwm_dir::kConfigRejected));
-    CHECK(active(codes::link_aux::kLinkDown));
+    CHECK(safetyActive(codes::actuator_aux_servo_pwm::kConfigRejected));
+    CHECK_FALSE(safetyActive(codes::actuator_aux_pwm_dir::kConfigRejected));
+    CHECK(safetyActive(codes::link_aux::kLinkDown));
     CHECK((f.bits(kLink, la::kLastRefusal) >> 8U) == mod_aux_link::refusal::kChannel);
     CHECK(f.c.arm().detail == core::Detail::BlocksArm);
     f.tick(200); // held down and refused again: never cyclic
     CHECK(f.linkState() != LinkState::Cyclic);
-    CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
+    CHECK(safetyActive(codes::actuator_aux_servo_pwm::kConfigRejected));
 }
 
 TEST_CASE("aux types: the drive settings reach the aux's pins, live and from a saved layout")
@@ -497,7 +436,7 @@ TEST_CASE("aux types: the drive settings reach the aux's pins, live and from a s
         REQUIRE(f.toCyclic());
         CHECK(f.sim(kMotorCh).drives == Drives{kMedium, kHigh});
         CHECK(f.sim(kServoCh).drives[0] == kHigh);
-        CHECK_FALSE(active(codes::link_aux::kDriveNotApplied));
+        CHECK(activeIs(codes::link_aux::kDriveNotApplied, false));
     }
     SUBCASE("a closed loop on the aux")
     {
@@ -517,14 +456,14 @@ TEST_CASE("aux types: a level the aux's pin lacks raises ConfigRejected until it
     Fixture f(Options{.servo_pin = mod_bus::sim::kWeakPin, .servo_extra = {{srv::kPwmPinDrive, kVeryHigh}}});
     REQUIRE(f.tickUntil([&] { return f.bits(kLink, la::kLastRefusal) != 0U; }));
     f.tick();
-    CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
-    CHECK_FALSE(active(codes::actuator_aux_pwm_dir::kConfigRejected));
-    CHECK_FALSE(active(codes::link_aux::kDriveNotApplied));
+    CHECK(safetyActive(codes::actuator_aux_servo_pwm::kConfigRejected));
+    CHECK_FALSE(safetyActive(codes::actuator_aux_pwm_dir::kConfigRejected));
+    CHECK(activeIs(codes::link_aux::kDriveNotApplied, false));
     CHECK(f.c.arm().detail == core::Detail::BlocksArm);
     REQUIRE(f.set(kServo, srv::kPwmPinDrive, kHigh).ok());
     REQUIRE(f.toCyclic());
     f.tick();
-    CHECK_FALSE(active(codes::actuator_aux_servo_pwm::kConfigRejected));
+    CHECK_FALSE(safetyActive(codes::actuator_aux_servo_pwm::kConfigRejected));
 }
 
 TEST_CASE("aux types: a channel past the node's 16 fails start with stage 3")

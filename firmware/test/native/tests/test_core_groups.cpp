@@ -14,13 +14,7 @@ namespace {
 using core::GroupKind;
 constexpr auto sub = GroupKind::Subscription;
 constexpr auto cmd = GroupKind::Command;
-struct Groups {
-    core_os::KvStore store;
-    core::Core c{testConfig()};
-    Groups() {
-        reset();
-        bootWith(c,store,{{fx::kTypeId,0,0,"a"},{fx::kTypeId,1,1,"b"}});
-    }
+struct Groups : TwoFullModules {
     core::GroupService &g() { return c.groups(); }
     // Starts the loops, loop 0 at 100 Hz: looser loop periods make desktop
     // scheduling independent of a 1 ms tick.

@@ -22,13 +22,7 @@ using core::CaptureEdge;
 const core::Ref kPos{fx::kTypeId, 0, fx::kPosition}, kRaw{fx::kTypeId, 0, fx::kRaw},
     kReady{fx::kTypeId, 0, fx::kReady}, kOther{fx::kTypeId, 1, fx::kPosition};
 
-struct Capture {
-    core_os::KvStore store;
-    core::Core c{testConfig()};
-    Capture() {
-        reset();
-        bootWith(c, store, {{fx::kTypeId, 0, 0, "a"}, {fx::kTypeId, 1, 1, "b"}});
-    }
+struct Capture : TwoFullModules {
     core::CaptureService &cap() { return c.capture(); }
     FullModule &m() { return *world().created[0]; }
     void tick(unsigned n = 1) { for (unsigned i = 0; i < n; ++i) { c.loop(0).runTick(1); } }
