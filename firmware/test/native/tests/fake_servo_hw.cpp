@@ -89,6 +89,21 @@ private:
     Channel &m_ch;
 };
 
+/// Output low and stopped, with no writes counted and no fault injected.
+void forceLow(Channel &ch)
+{
+    ch.stopped.store(true);
+    ch.duty_ticks.store(0);
+    ch.writes.store(0);
+    ch.stops.store(0);
+    ch.fail_write.store(false);
+    ch.fail_stop.store(false);
+    ch.fallback_ticks.store(0);
+    ch.fallbacks.store(0);
+    ch.during_write.store(nullptr);
+    ch.during_write_ctx.store(nullptr);
+}
+
 } // namespace
 
 void reset()
@@ -99,17 +114,8 @@ void reset()
         ch.pwm_freq_hz = 0;
         ch.timer_index = -1;
         ch.open.store(false);
-        ch.stopped.store(true);
-        ch.duty_ticks.store(0);
-        ch.writes.store(0);
-        ch.stops.store(0);
-        ch.fail_write.store(false);
-        ch.fail_stop.store(false);
-        ch.fallback_ticks.store(0);
-        ch.fallbacks.store(0);
+        forceLow(ch);
         ch.polls.store(0);
-        ch.during_write.store(nullptr);
-        ch.during_write_ctx.store(nullptr);
     }
     for (auto &tm : timers) {
         tm.in_use = false;
@@ -174,16 +180,7 @@ std::unique_ptr<ServoOutput> openServoPwm(uint8_t unit, uint8_t ledc_timer, uint
     ch.pwm_freq_hz = pwm_freq_hz;
     ch.timer_index = static_cast<int>(tm_idx);
     ch.open.store(true);
-    ch.stopped.store(true); // created forced low
-    ch.duty_ticks.store(0);
-    ch.writes.store(0);
-    ch.stops.store(0);
-    ch.fallback_ticks.store(0);
-    ch.fallbacks.store(0);
-    ch.fail_write.store(false);
-    ch.fail_stop.store(false);
-    ch.during_write = nullptr;
-    ch.during_write_ctx = nullptr;
+    forceLow(ch); // as created
     ++open_channel_count;
     ++total_opens;
 

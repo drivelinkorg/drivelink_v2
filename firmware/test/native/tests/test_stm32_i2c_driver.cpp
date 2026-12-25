@@ -18,10 +18,6 @@
 
 namespace i2c_shim {
 RCC_TypeDef rcc;
-uint32_t primask = 0;
-uint32_t nvic_priority[kIrqs];
-bool nvic_enabled[kIrqs];
-unsigned nvic_pending_clears[kIrqs];
 } // namespace i2c_shim
 
 namespace {
@@ -209,12 +205,7 @@ struct Fresh {
     {
         units_regs = {};
         i2c_shim::rcc = RCC_TypeDef{};
-        i2c_shim::primask = 0;
-        for (int i = 0; i < i2c_shim::kIrqs; ++i) {
-            i2c_shim::nvic_priority[i] = 0;
-            i2c_shim::nvic_enabled[i] = false;
-            i2c_shim::nvic_pending_clears[i] = 0;
-        }
+        irq_shim::state = {};
         bus = BusModel{};
         bus.i2c = &units_regs[0];
         bus.unit = 1;
@@ -379,11 +370,11 @@ TEST_CASE("stm32 i2c: open enables the unit, its interrupts at priority 6, and c
     CHECK((i2c_shim::rcc.APB1LRSTR & (1U << 21)) == 0U); // the reset pulse ended
     CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe));
     for (const int irq : {31, 32}) {
-        CHECK(i2c_shim::nvic_enabled[irq]);
-        CHECK(i2c_shim::nvic_priority[irq] == 6U);
-        CHECK(i2c_shim::nvic_pending_clears[irq] == 1U);
+        CHECK(irq_shim::state.enabled[irq]);
+        CHECK(irq_shim::state.priority[irq] == 6U);
+        CHECK(irq_shim::state.pending_clears[irq] == 1U);
     }
-    CHECK(i2c_shim::primask == 0U);
+    CHECK(irq_shim::state.primask == 0U);
 
     Master other;
     CHECK(other.open(1) == kErrBusy); // the unit is taken
@@ -394,8 +385,8 @@ TEST_CASE("stm32 i2c: open enables the unit, its interrupts at priority 6, and c
     CHECK_FALSE(master.isOpen());
     CHECK((i2c_shim::rcc.APB1LENR & (1U << 21)) == 0U);
     CHECK(units_regs[0].CR1.value == 0U);
-    CHECK_FALSE(i2c_shim::nvic_enabled[31]);
-    CHECK_FALSE(i2c_shim::nvic_enabled[32]);
+    CHECK_FALSE(irq_shim::state.enabled[31]);
+    CHECK_FALSE(irq_shim::state.enabled[32]);
     CHECK((i2c_shim::rcc.APB1LENR & (1U << 22)) != 0U); // I2C2 untouched
     master.close(); // idempotent
     CHECK(other.open(1) == kErrBusy); // still holding I2C2
@@ -414,7 +405,7 @@ TEST_CASE("stm32 i2c: I2C4 sits on APB4 with its own kernel clock")
     CHECK((i2c_shim::rcc.APB4ENR & (1U << 7)) != 0U);
     CHECK(i2c_shim::rcc.APB1LENR == 0U);
     CHECK(clockHz(*findUnit(4)) == 64'000'000U);
-    CHECK(i2c_shim::nvic_priority[95] == 6U);
+    CHECK(irq_shim::state.priority[95] == 6U);
 }
 
 TEST_CASE("stm32 i2c: unknown units and bad arguments are refused")

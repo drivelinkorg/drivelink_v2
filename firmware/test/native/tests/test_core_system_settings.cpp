@@ -22,17 +22,10 @@
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "mod_mock/modules.hpp"
 #include "drivelink/link.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
 
 using namespace testmod;
-using core::Detail;
-using core::Result;
 
 namespace {
-
-namespace sys = drivelink::protocol::defs::system;
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 
 /// `test.max_instances`, u16, 1..64, default 16: sizes CoreConfig::max_instances.
 constexpr uint16_t kSetting = 0x7F00;
@@ -538,6 +531,17 @@ std::unique_ptr<core::Core> limitsBoot(core_os::KvStore &store, size_t heap = SI
     return std::move(up.core);
 }
 
+/// limitsBoot() after repeated crashes: safe mode, on the default limits.
+std::unique_ptr<core::Core> limitsCrashBoot(core_os::KvStore &store)
+{
+    core_os::native::setResetWasCrash(true);
+    core_os::storeCrashCount(2);
+    auto c = limitsBoot(store);
+    REQUIRE(c->safeMode());
+    CHECK(getParam(*c, kSys, 0, sys::kLimitsInstances) == 16);
+    return c;
+}
+
 core::Status setOne(core::Core &c, const core::Ref &r, uint32_t value)
 {
     const core::SetEntry e{r, value};
@@ -801,11 +805,7 @@ TEST_CASE("Limits: safe mode runs the defaults and keeps a layout that needs the
         layout.push_back({defs::kLoopTypeId, id, core::kNoLoop, "loop" + std::to_string(id)});
     }
     writeLayout(store, layout, 1, kRaisedLimits);
-    core_os::native::setResetWasCrash(true);
-    core_os::storeCrashCount(2);
-    auto c = limitsBoot(store);
-    REQUIRE(c->safeMode());
-    CHECK(getParam(*c, kSys, 0, sys::kLimitsInstances) == 16);
+    auto c = limitsCrashBoot(store);
     CHECK(c->groups().capacity(core::GroupKind::Command) == 8);
     CHECK(c->loopCapacity() == 4);
     CHECK(pending(*c, sys::kLimitsInstances) == 24);
@@ -837,11 +837,7 @@ TEST_CASE("Limits: SAVE in safe mode drops none of 22 entries under a saved limi
     reset();
     core_os::KvStore store;
     writeLayout(store, modules(20), 1, {{sys::kLimitsInstances, 40}});
-    core_os::native::setResetWasCrash(true);
-    core_os::storeCrashCount(2);
-    auto c = limitsBoot(store);
-    REQUIRE(c->safeMode());
-    CHECK(getParam(*c, kSys, 0, sys::kLimitsInstances) == 16);
+    auto c = limitsCrashBoot(store);
     CHECK(c->configuredCount() == 22);
     REQUIRE(c->save().ok());
     const auto saved = core::persist::loadConfig(store);

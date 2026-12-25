@@ -37,8 +37,8 @@ namespace bus = defs::bus_i2c;
 namespace codes = defs::diag::codes::imu_i2c;
 constexpr uint8_t kMpuModel = static_cast<uint8_t>(mod_imu_i2c::ModelId::Mpu6050);
 
-struct Manual : imu_test::ManualScheduling {
-    Manual() : imu_test::ManualScheduling(fake_mpu6050::install) {}
+struct Manual : module_test::Manual {
+    Manual() : module_test::Manual(fake_mpu6050::install) {}
 };
 
 uint32_t f32(float v) { return std::bit_cast<uint32_t>(v); }

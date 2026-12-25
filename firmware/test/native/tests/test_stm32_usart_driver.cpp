@@ -19,11 +19,6 @@
 
 namespace usart_shim {
 RCC_TypeDef rcc;
-uint32_t primask = 0;
-unsigned primask_disables = 0;
-uint32_t nvic_priority[kIrqs];
-bool nvic_enabled[kIrqs];
-unsigned nvic_pending_clears[kIrqs];
 } // namespace usart_shim
 
 namespace {
@@ -83,7 +78,7 @@ uint32_t isrValue()
 /// What would interrupt now, with the driver's enables.
 bool pendingIrq()
 {
-    if (!usart_shim::nvic_enabled[39] && !usart_shim::nvic_enabled[37]) { return false; }
+    if (!irq_shim::state.enabled[39] && !irq_shim::state.enabled[37]) { return false; }
     const uint32_t isr = isrValue();
     const bool rx = cr3(kCr3Rxftie) && line.rx_fifo.size() >= kFifoDepth / 2U;
     const bool rto = enabled(kCr1Rtoie) && (isr & kIsrRtof) != 0U;
@@ -143,12 +138,7 @@ void resetModel(size_t index = 0)
     line = LineModel{};
     units_regs = {};
     usart_shim::rcc = RCC_TypeDef{};
-    usart_shim::primask = 0;
-    for (int i = 0; i < usart_shim::kIrqs; ++i) {
-        usart_shim::nvic_priority[i] = 0;
-        usart_shim::nvic_enabled[i] = false;
-        usart_shim::nvic_pending_clears[i] = 0;
-    }
+    irq_shim::state = {};
     line.usart = &units_regs[index];
     line.unit = testUnits()[index].unit;
     setClocks(120'000'000, 120'000'000);
@@ -251,8 +241,8 @@ TEST_CASE("USART: open checks the unit, the clock and the rate, and sets the uni
     CHECK(line.usart->CR3 == (kCr3Eie | kCr3Rxftie | (kFifoHalf << kCr3RxftcfgPos) | (kFifoEmpty << kCr3TxftcfgPos)));
     CHECK(usart_shim::rcc.APB1LENR == (1U << 18U));
     CHECK(usart_shim::rcc.APB1LRSTR == 0U); // pulsed
-    CHECK(usart_shim::nvic_enabled[39]);
-    CHECK(usart_shim::nvic_priority[39] == kIrqPriority);
+    CHECK(irq_shim::state.enabled[39]);
+    CHECK(irq_shim::state.priority[39] == kIrqPriority);
     CHECK(line.pins_calls == 1U);
     CHECK(line.cr1_ue_at_pins); // TX idles high before the pin is its AF
     REQUIRE(line.rqr_writes.size() == 1U);
@@ -305,9 +295,9 @@ TEST_CASE("USART: errors are cleared, counted and reported once, and the bytes s
     CHECK(port.counters().line_errors >= 1U);
 
     // An overrun: the handler did not run before the FIFO filled.
-    usart_shim::nvic_enabled[39] = false;
+    irq_shim::state.enabled[39] = false;
     receive(pattern(20), false);
-    usart_shim::nvic_enabled[39] = true;
+    irq_shim::state.enabled[39] = true;
     serviceIrqs();
     CHECK(drain(port) == pattern(16));
     CHECK(port.takeErrors() == kErrorOverflow);
@@ -380,14 +370,14 @@ TEST_CASE("USART: close stops the unit and the interrupt, and the unit opens aga
     REQUIRE(openLine(port) == kOk);
     port.close();
     CHECK_FALSE(port.isOpen());
-    CHECK_FALSE(usart_shim::nvic_enabled[39]);
+    CHECK_FALSE(irq_shim::state.enabled[39]);
     CHECK(line.usart->CR1 == 0U);
     CHECK(usart_shim::rcc.APB1LENR == 0U);
     CHECK_FALSE(port.write(pattern(2)));
     CHECK(port.read(std::span<uint8_t>{}) == 0U);
     stm32_usart::irq(3); // nobody holds it
     port.close();        // idempotent
-    CHECK(usart_shim::primask == 0U);
+    CHECK(irq_shim::state.primask == 0U);
 
     resetModel(1);
     REQUIRE(openLine(port, 3'000'000) == kOk);

@@ -8,6 +8,7 @@
 #include "mod_motor/modules.hpp"
 #include "mod_motor/interfaces.hpp"
 #include "mod_mock/modules.hpp"
+#include "module_test_support.hpp"
 #include "pid_kernel.hpp"
 #include "pid_binding_check.hpp"
 #include "drivelink/protocol/core_codec.hpp"
@@ -20,14 +21,7 @@
 
 namespace {
 namespace defs = drivelink::protocol::defs;
-struct Manual {
-    Manual() { core_os::native::setManualScheduling(true); core_os::native::resetRecordedDiag(); core_os::native::resetBootInfo(); }
-    ~Manual() { core_os::native::setManualScheduling(false); core_os::native::resetRecordedDiag(); }
-};
-struct Motor {
-    Manual manual;
-    core_os::KvStore store;
-    core::Core c{core::CoreConfig{}};
+struct Motor : module_test::CoreRig {
     const std::array<const core::ModuleType *,4> types{
         mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_motor::kTypes[0]};
     Motor(bool controller = true, bool duplicate = false, uint32_t actuator_ref = 112U<<8, uint32_t feedback_ref = 113U<<8,
@@ -46,40 +40,19 @@ struct Motor {
                 {33,defs::f32Bits(.8F)},{48,defs::f32Bits(3.F)},{49,defs::f32Bits(2.F)}};
             if (duplicate) { layout[4].pairs = layout[3].pairs; }
         }
-        REQUIRE(core::persist::saveConfig(store,1,layout,{}).ok());
-        REQUIRE(c.init(types).ok()); REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+        module_test::boot(c, store, types, layout);
         if (!c.instancesFailed()) {
             std::array<core::Ref,3> inputs{{{32,0,514},{32,0,512},{32,0,513}}};
             const core::Ref direct{112,0,512};
-            REQUIRE(c.groups().stageConfig(core::GroupKind::Command,0,0,1,
-                controller ? std::span<const core::Ref>(inputs) : std::span<const core::Ref>(&direct,1)).ok());
-            tick(); REQUIRE(c.groups().complete(core::GroupKind::Command,0,0).ok());
+            module_test::commandGroup(c, controller ? std::span<const core::Ref>(inputs) : std::span<const core::Ref>(&direct,1));
         }
         REQUIRE(c.start().ok());
     }
-    void tick(unsigned n=1) { for (unsigned i=0;i<n;++i) { c.loop(0).runTick(1); } }
-    float get(uint8_t type, uint16_t id) const {
-        const auto *r=c.findRecord(type,0); const auto i=r->itemIndex(id);
-        REQUIRE(i != core::detail::kNoItem);
-        const auto bits=core::loadValue(r->desc->items[i].type, r->bindings[i].ptr);
-        return r->desc->items[i].type==defs::ValueType::F32 ? defs::f32FromBits(bits) : static_cast<float>(bits);
-    }
-    void set(uint8_t type, uint16_t id, uint32_t bits) {
-        const core::SetEntry entry{{type,0,id},bits}; uint32_t applied;
-        core::PendingSet pending;
-        REQUIRE(c.params().stage({&entry,1},{&applied,1},pending).ok());
-        tick(); REQUIRE(c.params().complete(pending,0).ok());
-    }
     void setFloat(uint8_t type,uint16_t id,float value) { set(type,id,defs::f32Bits(value)); }
     bool send(float duty,float velocity=0,float position=0,int64_t at=0,bool keepalive=false) {
-        std::array<uint8_t,16> bytes{}; drivelink::protocol::wire::Writer w(bytes.data(),bytes.size());
-        w.appendU8(drivelink::protocol::core_wire::kVersion); w.appendU8(1); w.appendU16Le(0);
-        if (!keepalive) {
-            w.appendU32Le(defs::f32Bits(duty)); w.appendU32Le(defs::f32Bits(velocity)); w.appendU32Le(defs::f32Bits(position));
-        }
-        return c.groups().receiveCommand(0,{bytes.data(),w.size()},at ? at : core_os::nowUs()+1);
+        const std::array values{duty, velocity, position};
+        return module_test::sendCommand(c, std::span(values).first(keepalive ? 0 : 3), at);
     }
-    void arm() { REQUIRE(c.arm().ok()); tick(); }
 };
 Motor *injected_motor = nullptr;
 core::OnChange original_mode_hook = nullptr;
@@ -206,12 +179,9 @@ TEST_CASE("A value received during the transition tick is used only on the follo
 TEST_CASE("Commands for unrelated inputs do not satisfy new mode freshness") {
     Motor f;
     const core::Ref input{32,0,514};
-    REQUIRE(f.c.groups().stageConfig(core::GroupKind::Command,0,0,1,{&input,1}).ok());
-    f.tick(); REQUIRE(f.c.groups().complete(core::GroupKind::Command,0,0).ok());
+    module_test::commandGroup(f.c, {&input,1});
     f.arm(); f.set(32,16,1);
-    std::array<uint8_t,8> bytes{}; drivelink::protocol::wire::Writer w(bytes.data(),bytes.size());
-    w.appendU8(drivelink::protocol::core_wire::kVersion); w.appendU8(2); w.appendU16Le(0); w.appendU32Le(defs::f32Bits(.5F));
-    REQUIRE(f.c.groups().receiveCommand(0,bytes,core_os::nowUs()+1)); f.tick();
+    REQUIRE(module_test::sendCommand(f.c, std::array{.5F}, 0, 0, 2)); f.tick();
     CHECK(f.get(32,260)==1); CHECK(f.get(32,258)==0);
     const auto *r=f.c.findRecord(32,0);
     CHECK(*r->bindings[r->itemIndex(512)].receipt_us==0);
@@ -228,11 +198,8 @@ TEST_CASE("Actuator ownership rejects duplicate controllers unwired refs and dir
         CHECK(f.c.findRecord(112,0)->object->runAction(768,in,out).detail==core::Detail::AlreadyBound);
         const core::Ref direct{112,0,512};
         f.c.disarm(); f.tick();
-        REQUIRE(f.c.groups().stageConfig(core::GroupKind::Command,1,0,1,{&direct,1}).ok());
-        f.tick(); REQUIRE(f.c.groups().complete(core::GroupKind::Command,1,0).ok()); f.arm();
-        std::array<uint8_t,8> b{}; drivelink::protocol::wire::Writer w(b.data(),b.size());
-        w.appendU8(drivelink::protocol::core_wire::kVersion); w.appendU8(1); w.appendU16Le(0); w.appendU32Le(defs::f32Bits(1));
-        REQUIRE(f.c.groups().receiveCommand(1,b,core_os::nowUs()+1)); f.tick(20);
+        module_test::commandGroup(f.c, {&direct,1}, 1); f.arm();
+        REQUIRE(module_test::sendCommand(f.c, std::array{1.F}, 0, 1)); f.tick(20);
         CHECK(f.get(112,258)==0); // standalone input cannot bypass owner
     }
 }

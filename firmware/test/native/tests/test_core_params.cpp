@@ -10,19 +10,11 @@
 #include "core/core.hpp"
 #include "core_os/clock.hpp"
 #include "core_test_modules.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/type_loop.hpp"
 
 using namespace testmod;
-using core::Detail;
-using core::Result;
 
 namespace {
 
-namespace sys = drivelink::protocol::defs::system;
-namespace lp = drivelink::protocol::defs::loop;
-
-constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 
 /// Instances: full 0 in control, full 1 in sensor, sensor 0 in sensor.
 struct Rig {

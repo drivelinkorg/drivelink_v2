@@ -80,6 +80,19 @@ public:
 private:
     Counter &m_c;
 };
+
+/// Whether `unit` can open: no error so far, a unit of the pool that no open
+/// slot holds, and a slot left to record it. Sets `err` when it can't.
+template <class Slots>
+bool unitFree(const Slots &slots, size_t count, uint8_t unit, uint8_t units, core_os::Err &err)
+{
+    if (err == 0 && unit >= units) { err = kErrInvalidArg; }
+    for (size_t i = 0; err == 0 && i < count; ++i) {
+        if (slots[i].open.load() && slots[i].unit == unit) { err = kErrBusy; }
+    }
+    if (err == 0 && count == kMax) { err = -1; }
+    return err == 0;
+}
 } // namespace
 } // namespace fake_motor_hw
 
@@ -91,11 +104,7 @@ std::unique_ptr<PwmDirOutput> openPwmDir(uint8_t unit, uint8_t pwm_pin, uint8_t 
     using namespace fake_motor_hw;
     err = fail_next_pwm_open; fail_next_pwm_open = 0;
     if (err == kNoErrorCode) { err = 0; return nullptr; }
-    if (err == 0 && unit >= kPwmUnits) { err = kErrInvalidArg; }
-    for (size_t i = 0; err == 0 && i < output_count; ++i) {
-        if (outputs[i].open.load() && outputs[i].unit == unit) { err = kErrBusy; }
-    }
-    if (err != 0 || output_count == kMax) { if (err == 0) { err = -1; } return nullptr; }
+    if (!unitFree(outputs, output_count, unit, kPwmUnits, err)) { return nullptr; }
     fake_pin_drive::opened(pwm_pin);
     fake_pin_drive::opened(dir_pin);
     Output &o = outputs[output_count++];
@@ -108,11 +117,7 @@ std::unique_ptr<QuadratureCounter> openQuadrature(uint8_t unit, uint8_t pin_a, u
 {
     using namespace fake_motor_hw;
     err = fail_next_quadrature_open; fail_next_quadrature_open = 0;
-    if (err == 0 && unit >= kCounterUnits) { err = kErrInvalidArg; }
-    for (size_t i = 0; err == 0 && i < counter_count; ++i) {
-        if (counters[i].open.load() && counters[i].unit == unit) { err = kErrBusy; }
-    }
-    if (err != 0 || counter_count == kMax) { if (err == 0) { err = -1; } return nullptr; }
+    if (!unitFree(counters, counter_count, unit, kCounterUnits, err)) { return nullptr; }
     Counter &c = counters[counter_count++];
     c.unit = unit; c.pin_a = pin_a; c.pin_b = pin_b; c.pullup = pullup; c.glitch_ns = glitch_ns; c.open = true;
     c.measured = next_measured; next_measured = false;

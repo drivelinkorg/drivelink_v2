@@ -16,12 +16,13 @@ namespace {
 
 constexpr std::array kTransports{link::Transport::Spi, link::Transport::I2c};
 
-struct LargeBoard {
-    ac::Board board;
-
-    explicit LargeBoard(link::Transport transport)
-        : board(aux_test::largeBoard(transport)) {}
-};
+/// A closed-loop motor and encoder on the pins and units of the transport's board.
+link::ChannelConfig closedLoopFor(link::Transport transport, uint16_t rate_hz, link::Telemetry telemetry)
+{
+    return transport == link::Transport::Spi
+               ? aux_test::closedLoop(0x08, 0x10, 0x00, 0x01, rate_hz, telemetry, 1, 2)
+               : aux_test::closedLoop(1, 2, 3, 4, rate_hz, telemetry);
+}
 
 std::vector<link::ChannelConfig> espChannels()
 {
@@ -34,14 +35,11 @@ TEST_CASE("aux conformance (DriveLink): closed-loop gains, telemetry, force and 
 {
     for (const link::Transport transport : kTransports) {
         CAPTURE(static_cast<int>(transport));
-        const auto config = transport == link::Transport::Spi
-                                ? aux_test::closedLoop(0x08, 0x10, 0x00, 0x01, 1000, link::Telemetry::Full, 1, 2)
-                                : aux_test::closedLoop(1, 2, 3, 4, 500, link::Telemetry::Basic);
+        const bool spi = transport == link::Transport::Spi;
+        const auto config = closedLoopFor(transport, spi ? 1000 : 500, spi ? link::Telemetry::Full : link::Telemetry::Basic);
         Rig rig(boardFor(transport), {config});
         REQUIRE(rig.tickUntil([&] { return rig.engine.state() == LinkState::Configuring; }));
-        for (int i = 0; i < 20; ++i) {
-            rig.tick();
-        }
+        rig.tick(20);
         CHECK(rig.slave->activeEpoch() == 0U);
         CHECK(rig.hal.take().empty());
         auto params = aux_test::closedLoopParams();
@@ -76,9 +74,7 @@ TEST_CASE("aux conformance (DriveLink): closed-loop gains, telemetry, force and 
         rig.engine.setForced(0, true);
         REQUIRE(rig.tickUntil([&] { return !rig.hal.enable; }));
         rig.engine.setForced(0, false);
-        for (int i = 0; i < 8; ++i) {
-            rig.tick();
-        }
+        rig.tick(8);
         CHECK_FALSE(rig.hal.enable);
         rig.engine.setClosedLoopCommand(0, {link::ControlMode::Velocity, 1.0F, 2});
         REQUIRE(rig.tickUntil([&] { return rig.hal.enable; }));
@@ -108,12 +104,9 @@ TEST_CASE("aux conformance (DriveLink): change the closed-loop geometry while di
 {
     for (const link::Transport transport : kTransports) {
         CAPTURE(static_cast<int>(transport));
-        const auto config = transport == link::Transport::Spi
-            ? aux_test::closedLoop(0x08, 0x10, 0x00, 0x01, 500, link::Telemetry::Basic, 1, 2)
-            : aux_test::closedLoop(1, 2, 3, 4, 500, link::Telemetry::Basic);
+        const auto config = closedLoopFor(transport, 500, link::Telemetry::Basic);
         Rig rig(boardFor(transport), {config});
-        REQUIRE(rig.engine.setClosedLoopParams(0, aux_test::closedLoopParams()));
-        REQUIRE(rig.toCyclic());
+        rig.startClosedLoop();
         const auto first_epoch = rig.slave->activeEpoch();
         rig.engine.setArmed(true);
         CHECK_FALSE(rig.engine.setClosedLoopConfig(0, 1000, link::Telemetry::Full));
@@ -136,12 +129,9 @@ TEST_CASE("aux conformance (DriveLink): a lost setpoint cannot cross an arm or m
 {
     for (const link::Transport transport : kTransports) {
         CAPTURE(static_cast<int>(transport));
-        const auto config = transport == link::Transport::Spi
-                                ? aux_test::closedLoop(0x08, 0x10, 0x00, 0x01, 1000, link::Telemetry::Basic, 1, 2)
-                                : aux_test::closedLoop(1, 2, 3, 4);
+        const auto config = closedLoopFor(transport, 1000, link::Telemetry::Basic);
         Rig rig(boardFor(transport), {config});
-        REQUIRE(rig.engine.setClosedLoopParams(0, aux_test::closedLoopParams()));
-        REQUIRE(rig.toCyclic());
+        rig.startClosedLoop();
         rig.engine.setArmed(true);
         rig.engine.setForced(0, false);
         rig.engine.setClosedLoopCommand(0, {link::ControlMode::OpenLoop, 0.25F, 1});
@@ -153,9 +143,7 @@ TEST_CASE("aux conformance (DriveLink): a lost setpoint cannot cross an arm or m
         rig.engine.setArmed(false);
         rig.engine.setArmed(true);
         rig.bus.injectNext({aux_test::BusFault::Kind::DropRequest}); // Lose the first forced boundary too.
-        for (int i = 0; i < 12; ++i) {
-            rig.tick();
-        }
+        rig.tick(12);
         CHECK_FALSE(rig.hal.enable);
         CHECK(rig.engine.reading(0).closed_loop.waiting_for_command);
         rig.engine.setClosedLoopCommand(0, {link::ControlMode::OpenLoop, 0.5F, 3});
@@ -166,9 +154,7 @@ TEST_CASE("aux conformance (DriveLink): a lost setpoint cannot cross an arm or m
         rig.tick();
         rig.engine.setClosedLoopCommand(0, {link::ControlMode::Velocity, 1.5F, 4});
         rig.bus.injectNext({aux_test::BusFault::Kind::DropRequest});
-        for (int i = 0; i < 12; ++i) {
-            rig.tick();
-        }
+        rig.tick(12);
         CHECK(rig.engine.reading(0).closed_loop.waiting_for_command);
         CHECK(rig.engine.reading(0).closed_loop.duty == 0.5F);
         rig.engine.setClosedLoopCommand(0, {link::ControlMode::Velocity, 1.5F, 5});
@@ -183,15 +169,12 @@ TEST_CASE("aux conformance (DriveLink): a boundary waits for its valid reply")
         for (const auto fault : {aux_test::BusFault::Kind::DropReply, aux_test::BusFault::Kind::CorruptReplyByte}) {
             CAPTURE(static_cast<int>(transport));
             CAPTURE(static_cast<int>(fault));
-            const auto config = transport == link::Transport::Spi
-                                    ? aux_test::closedLoop(0x08, 0x10, 0x00, 0x01, 1000, link::Telemetry::Basic, 1, 2)
-                                    : aux_test::closedLoop(1, 2, 3, 4);
+            const auto config = closedLoopFor(transport, 1000, link::Telemetry::Basic);
             Rig rig(boardFor(transport), {config});
             link::Layout layout;
             REQUIRE(layout.add(config.cls, config.telemetry));
             link::CyclicCommand tx;
-            REQUIRE(rig.engine.setClosedLoopParams(0, aux_test::closedLoopParams()));
-            REQUIRE(rig.toCyclic());
+            rig.startClosedLoop();
             rig.engine.setArmed(true);
             rig.engine.setForced(0, false);
             rig.tick(); // Send the forced arm boundary.
@@ -208,8 +191,7 @@ TEST_CASE("aux conformance (DriveLink): a boundary waits for its valid reply")
             rig.tick();
             rig.engine.setClosedLoopCommand(0, {link::ControlMode::Velocity, 2.F, 2});
             rig.bus.injectNext({fault, 5});
-            rig.tick();
-            rig.tick();
+            rig.tick(2);
             REQUIRE(rig.adapter.lastCommand(tx, layout, rig.node));
             CHECK(tx.channels[0].closed_loop.mode == link::ControlMode::Velocity);
             CHECK(tx.channels[0].closed_loop.counter == 1U);
@@ -223,9 +205,7 @@ TEST_CASE("aux conformance (DriveLink): live control acknowledgements at 2 kHz /
 {
     for (const auto transport : kTransports) {
         CAPTURE(static_cast<int>(transport));
-        const auto config = transport == link::Transport::Spi
-                                ? aux_test::closedLoop(0x08, 0x10, 0x00, 0x01, 125, link::Telemetry::Basic, 1, 2)
-                                : aux_test::closedLoop(1, 2, 3, 4, 125);
+        const auto config = closedLoopFor(transport, 125, link::Telemetry::Basic);
         Rig rig(boardFor(transport), {config}, 0xFF, 500);
         auto params = aux_test::closedLoopParams();
         REQUIRE(rig.engine.setClosedLoopParams(0, params));
@@ -279,10 +259,10 @@ TEST_CASE("aux conformance (DriveLink): the largest HELLO in fragments")
 {
     for (const link::Transport transport : kTransports) {
         CAPTURE(static_cast<int>(transport));
-        LargeBoard large(transport);
-        Rig rig(large.board, espChannels());
+        const ac::Board large = aux_test::largeBoard(transport);
+        Rig rig(large, espChannels());
         REQUIRE(rig.toCyclic(800));
-        CHECK(rig.engine.hello().board_id == static_cast<uint16_t>(large.board.hardware->id));
+        CHECK(rig.engine.hello().board_id == static_cast<uint16_t>(large.hardware->id));
         CHECK(rig.engine.hello().transport == transport);
         CHECK(rig.engine.counters().request_retries == 0U);
         const link::Counters aux = rig.slave->counters();
@@ -299,9 +279,7 @@ TEST_CASE("aux conformance (DriveLink): SPI padding and packed mailbox frames")
         CAPTURE(static_cast<int>(transport));
         Rig rig(transport);
         REQUIRE(rig.toCyclic());
-        for (int i = 0; i < 10; ++i) {
-            rig.tick();
-        }
+        rig.tick(10);
         const link::TransferGeometry empty = link::transferGeometry(transport, link::Layout{});
         const link::TransferGeometry full = link::transferGeometry(transport, layoutFor(transport));
         size_t packed = 0;
@@ -358,19 +336,14 @@ TEST_CASE("aux conformance (DriveLink): lost and corrupt exchanges")
         REQUIRE(rig.toCyclic());
         const EngineCounters before = rig.engine.counters();
         rig.bus.injectNext({aux_test::BusFault::Kind::CorruptReplyByte, 5});
-        rig.tick();
-        rig.tick();
+        rig.tick(2);
         CHECK(rig.engine.counters().crc_errors == before.crc_errors + 1U);
         rig.bus.injectNext({aux_test::BusFault::Kind::CorruptRequestByte, 5});
-        for (int i = 0; i < 3; ++i) {
-            rig.tick();
-        }
+        rig.tick(3);
         CHECK(rig.engine.counters().seq_errors == before.seq_errors + 1U);
         CHECK(rig.slave->counters().cyclic_crc_errors == 1U);
         rig.bus.injectNext({aux_test::BusFault::Kind::DropBoth});
-        for (int i = 0; i < 5; ++i) {
-            rig.tick();
-        }
+        rig.tick(5);
         CHECK(rig.engine.state() == LinkState::Cyclic);
         CHECK(rig.engine.counters().lost_cycles >= before.lost_cycles + 3U);
         CHECK(rig.engine.counters().lost_cycles <= before.lost_cycles + 5U);
@@ -383,13 +356,10 @@ TEST_CASE("aux conformance (DriveLink): an I2C partial read is a lost cycle")
     REQUIRE(rig.toCyclic());
     const EngineCounters before = rig.engine.counters();
     rig.bus.injectNext({aux_test::BusFault::Kind::PartialRead, 6});
-    rig.tick();
-    rig.tick();
+    rig.tick(2);
     CHECK(rig.engine.counters().header_errors == before.header_errors + 1U);
     CHECK(rig.engine.counters().lost_cycles == before.lost_cycles + 1U);
-    for (int i = 0; i < 5; ++i) {
-        rig.tick();
-    }
+    rig.tick(5);
     CHECK(rig.engine.counters().lost_cycles == before.lost_cycles + 1U);
     CHECK(rig.engine.state() == LinkState::Cyclic);
 }
@@ -400,13 +370,11 @@ TEST_CASE("aux conformance (DriveLink): a packed transfer the aux did not expect
         CAPTURE(static_cast<int>(transport));
         Rig rig(transport);
         REQUIRE(rig.tickUntil([&] { return rig.engine.state() == LinkState::Hello; }, 10));
-        rig.tick();
-        rig.tick();
+        rig.tick(2);
         // The aux misses a command that announced a mailbox exchange: the next
         // transfer is packed, and the aux did not expect it.
         rig.bus.injectNext({aux_test::BusFault::Kind::DropRequest});
-        rig.tick();
-        rig.tick();
+        rig.tick(2);
         CHECK(rig.slave->stats().unexpected_packed >= 1U);
         REQUIRE(rig.toCyclic());
         CHECK(rig.slave->activeEpoch() == rig.engine.epoch());
@@ -419,8 +387,7 @@ TEST_CASE("aux conformance (DriveLink): an aux reset, disarmed and armed")
         CAPTURE(static_cast<int>(transport));
         Rig rig(transport);
         REQUIRE(rig.toCyclic());
-        rig.bootAux(identity(0x2222));
-        REQUIRE(rig.tickUntil([&] { return rig.engine.state() != LinkState::Cyclic; }, 5));
+        rig.resetAux(0x2222);
         uint16_t old_session = 0;
         uint16_t new_session = 0;
         CHECK(rig.engine.takeAuxReset(old_session, new_session));
@@ -430,8 +397,7 @@ TEST_CASE("aux conformance (DriveLink): an aux reset, disarmed and armed")
 
         rig.engine.setArmed(true);
         rig.tick();
-        rig.bootAux(identity(0x3333));
-        REQUIRE(rig.tickUntil([&] { return rig.engine.state() != LinkState::Cyclic; }, 5));
+        rig.resetAux(0x3333);
         CHECK(rig.engine.takeLinkLost());
         CHECK(rig.engine.resetCount() == 2U);
         rig.engine.setArmed(false);
@@ -446,9 +412,7 @@ TEST_CASE("aux conformance (DriveLink): a cut request direction while armed (the
         Rig rig(transport);
         REQUIRE(rig.toCyclic());
         rig.engine.setArmed(true);
-        for (int i = 0; i < 3; ++i) {
-            rig.tick();
-        }
+        rig.tick(3);
         CHECK_FALSE(rig.engine.takeLinkLost());
         // MOSI or SDA cut: the aux gets nothing, its replies still come but
         // echo no request, so none is good (the SEQ rule) and DriveLink's own
@@ -476,9 +440,7 @@ TEST_CASE("aux conformance (DriveLink): a stalled DriveLink loop while armed (th
         Rig rig(transport);
         REQUIRE(rig.toCyclic());
         rig.engine.setArmed(true);
-        for (int i = 0; i < 3; ++i) {
-            rig.tick();
-        }
+        rig.tick(3);
         CHECK_FALSE(rig.engine.takeLinkLost());
         // No exchange for longer than the timeout: the aux trips. Its
         // replies stay good, so DriveLink's own timeout never fires (that
@@ -496,8 +458,8 @@ TEST_CASE("aux conformance (DriveLink): mailbox retries under loss")
 {
     for (const link::Transport transport : kTransports) {
         CAPTURE(static_cast<int>(transport));
-        LargeBoard large(transport);
-        Rig rig(large.board, espChannels());
+        const ac::Board large = aux_test::largeBoard(transport);
+        Rig rig(large, espChannels());
         // Every third exchange lost while the session comes up.
         int i = 0;
         REQUIRE(rig.tickUntil(
@@ -514,7 +476,7 @@ TEST_CASE("aux conformance (DriveLink): mailbox retries under loss")
         // recovered them all.
         CHECK(aux.mailbox_duplicates + stats.mailbox_out_of_order > 0U);
         CHECK(stats.mailbox_dropped == 0U);
-        CHECK(rig.engine.hello().board_id == static_cast<uint16_t>(large.board.hardware->id));
+        CHECK(rig.engine.hello().board_id == static_cast<uint16_t>(large.hardware->id));
         CHECK(rig.slave->activeEpoch() == rig.engine.epoch());
     }
 }

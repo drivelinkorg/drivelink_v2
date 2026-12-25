@@ -12,6 +12,7 @@
 #include "diag_observer.hpp"
 #include "diag_table.hpp"
 #include "mod_mock/modules.hpp"
+#include "module_test_support.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/scanner.hpp"
@@ -38,10 +39,6 @@ namespace {
 namespace defs = drivelink::protocol::defs;
 namespace cw = drivelink::protocol::core_wire;
 namespace codes = defs::diag::codes;
-struct Manual {
-    Manual() { core_os::native::setManualScheduling(true); core_os::native::resetRecordedDiag(); core_os::native::resetBootInfo(); }
-    ~Manual() { core_os::native::setManualScheduling(false); core_os::native::resetRecordedDiag(); }
-};
 // The emergency list beyond actuators: fixture.estop sets `emergency_stop`,
 // fixture.sensor doesn't. Each counts its emergencyStop() calls.
 std::atomic<int> g_estop_stops{0}, g_sensor_stops{0};
@@ -66,46 +63,29 @@ const core::ModuleType kCountingSensorType{drivelink::protocol::defs::fixture_se
 const std::array<const core::ModuleType *, 5> kTypesWithEstop{mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2],
                                                               &kEstopType, &kCountingSensorType};
 
-struct Safety {
-    Manual manual;
-    core_os::KvStore store;
-    core::Core c;
+struct Safety : module_test::CoreRig {
     /// `estop`: also a fixture.estop on the control loop and a fixture.sensor
     /// on the background loop.
-    Safety(bool command = true, core::CoreConfig config = {}, bool estop = false) : c(config) {
-        std::array<core::persist::StoredInstance, 5> layout{};
-        layout[0].type_id = defs::kLoopTypeId; layout[0].instance = 0; layout[0].loop = 255;
-        std::strcpy(layout[0].label, "control"); layout[0].pairs = {{1,1000}, {2,1}};
-        layout[1].type_id = defs::kLoopTypeId; layout[1].instance = 19; layout[1].loop = 255;
-        std::strcpy(layout[1].label, "background"); layout[1].pairs = {{1,100}, {2,0}};
-        layout[2].type_id = 112; layout[2].instance = 0; layout[2].loop = 0; std::strcpy(layout[2].label, "motor");
-        layout[3].type_id = drivelink::protocol::defs::fixture_estop::kTypeId; layout[3].instance = 0; layout[3].loop = 0;
-        std::strcpy(layout[3].label, "estop");
-        layout[4].type_id = drivelink::protocol::defs::fixture_sensor::kTypeId; layout[4].instance = 0; layout[4].loop = 19;
-        std::strcpy(layout[4].label, "sensor");
-        REQUIRE(core::persist::saveConfig(store,1,std::span(layout.data(), estop ? 5U : 3U),{}).ok());
-        if (estop) { REQUIRE(c.init(kTypesWithEstop).ok()); } else { REQUIRE(c.init(mod_mock::kTypes).ok()); }
-        REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    Safety(bool command = true, core::CoreConfig config = {}, bool estop = false) : CoreRig(nullptr, config) {
+        const std::array<core::persist::StoredInstance, 5> layout{{
+            {defs::kLoopTypeId, 0, core::kNoLoop, "control", {{1,1000}, {2,1}}},
+            {defs::kLoopTypeId, 19, core::kNoLoop, "background", {{1,100}, {2,0}}},
+            {112, 0, 0, "motor", {}},
+            {defs::fixture_estop::kTypeId, 0, 0, "estop", {}},
+            {defs::fixture_sensor::kTypeId, 0, 19, "sensor", {}}}};
+        module_test::boot(c, store, estop ? std::span<const core::ModuleType *const>(kTypesWithEstop) : mod_mock::kTypes,
+                          std::span(layout).first(estop ? 5U : 3U));
         if (command) {
             const core::Ref input{112,0,512};
-            REQUIRE(c.groups().stageConfig(core::GroupKind::Command,0,0,1,{&input,1}).ok());
-            c.loop(0).runTick(1); REQUIRE(c.groups().complete(core::GroupKind::Command,0,0).ok());
+            module_test::commandGroup(c, {&input,1});
         }
         REQUIRE(c.start().ok());
     }
     void ticks() { c.loop(0).runTick(1); c.loop(19).runTick(1); }
     bool send(int64_t at, float value, bool keepalive = false, uint8_t epoch = 1) {
-        std::array<uint8_t,8> bytes{};
-        drivelink::protocol::wire::Writer w(bytes.data(),bytes.size());
-        w.appendU8(cw::kVersion); w.appendU8(epoch); w.appendU16Le(0);
-        if (!keepalive) { w.appendU32Le(defs::f32Bits(value)); }
-        return c.groups().receiveCommand(0,{bytes.data(),w.size()},at);
+        return module_test::sendCommand(c, std::span(&value, keepalive ? 0U : 1U), at, 0, epoch);
     }
-    float value(uint16_t item) {
-        const auto *record = c.findRecord(112,0);
-        const auto index = record->itemIndex(item);
-        return defs::f32FromBits(core::loadValue(defs::ValueType::F32, record->bindings[index].ptr));
-    }
+    float value(uint16_t item) { return get(112, item); }
 };
 }
 
@@ -509,7 +489,7 @@ TEST_CASE("Record and counter occurrences also drive the synchronous disarm inte
     CHECK(f.c.armStatus()==core::ArmStatus::Fault);
 }
 TEST_CASE("Active startup diagnostics seed the fault latch before loop gates open") {
-    Manual manual; core_os::KvStore store; core::Core c(core::CoreConfig{});
+    module_test::Manual manual; core_os::KvStore store; core::Core c(core::CoreConfig{});
     REQUIRE(c.init(mod_mock::kTypes).ok()); REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
     core_os::raiseDiag(codes::actuator_mock::kFaultInjected,0);
     REQUIRE(c.start().ok());
