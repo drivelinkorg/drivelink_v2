@@ -126,6 +126,14 @@ changes (D-18). The diag and aux link code goes to Q8's checklist rows.
 **Gate:** the affected checks, which build every firmware target. The image sizes before
 and after. The moved task and synchronisation code goes to Q8's checklist rows.
 
+**Notes from earlier phases:**
+- (Q2a) [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) compares the machine code of two builds.
+  A function that only moved to another file shows as `gone` in the old object file and
+  `new` in the other, with the same code. `--diff NAME` shows both. Every other
+  difference needs its reason in the PR.
+- (Q2a) A new component calls `drivelink_warnings()`, and its functions that return `Err` are
+  `[[nodiscard]]`. `tools/tests/test_cmake_warnings.py` fails without them.
+
 ---
 
 ## Q5a — clang-tidy for the firmware and shared libraries
@@ -142,6 +150,10 @@ and after. The moved task and synchronisation code goes to Q8's checklist rows.
 **Depends on:** Q2a and Q4, which change the same code first.
 
 **Gate:** the affected checks. The PR records the time of the check.
+
+**Notes from earlier phases:**
+- (Q2a) Check a fix that must not change behaviour with
+  [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy): a cast, a rename or a `const` gives the same code.
 
 ---
 
@@ -224,6 +236,10 @@ aux and shared libraries. No change to command order, validation order or reply 
 **Gate:** the affected checks. Frames and image sizes before and after. A bench run of
 start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18). The
 changed dispatch code goes to Q8's checklist rows.
+
+**Notes from earlier phases:**
+- (Q2a) A split changes the code of the function it splits.
+  [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
 
 ---
 

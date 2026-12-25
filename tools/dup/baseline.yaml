@@ -716,7 +716,7 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
       - {file: host/vdev/src/main.cpp, lines: [733, 738]}
     keys:
-      - {key: "57caf0422beef9c2", places: [0, 1]}
+      - {key: "537618283900a32e", places: [0, 1]}
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -725,7 +725,7 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [414, 421]}
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [415, 422]}
     keys:
-      - {key: "06735f5cab169138", places: [0, 1]}
+      - {key: "17438fceaaad8476", places: [0, 1]}
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
@@ -9069,8 +9069,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [614, 618]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [657, 661]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [622, 626]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [665, 669]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing

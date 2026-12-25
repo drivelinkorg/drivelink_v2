@@ -1069,6 +1069,48 @@ How each level matches, scores and finds its embedding model:
   stub. Where `python` is missing, add the server yourself with the interpreter
   that works there.
 
+## Compiler warnings (`cmake/DriveLinkWarnings.cmake`)
+
+One CMake function, `drivelink_warnings(<target> [extra flags...])`, holds the warning flags of
+all first-party C++, and every warning is an error (static_analysis/D-35).
+
+- **Every first-party target that compiles sources calls it**, tests included. Under
+  ESP-IDF call it with `${COMPONENT_LIB}` after `idf_component_register()`, never for a
+  whole project: ESP-IDF's own components don't pass the flags.
+- **No other CMake file sets a warning flag.** What one target needs beyond the shared set
+  is an extra flag of its call.
+- **The flags apply to C++.** Vendored C keeps its own.
+- **A header of others that warns inside our code** gets a wrapper with
+  `#pragma GCC system_header`, such as `i2c_ll_system.hpp` of the ESP32-S3 aux. Don't
+  suppress a warning in our own code: fix it.
+- **Dropping a result is an error too** (static_analysis/D-32). Mark a type that reports a
+  failure `[[nodiscard]]`, and each function that returns `core_os::Err` or `esp_err_t`. Write an
+  intended discard as `(void)`, after checking that the error can be ignored there.
+
+`tools/tests/test_cmake_warnings.py` (the `tools` check) names each target without the call,
+each flag elsewhere and each unmarked function. Its lists hold the exceptions with their
+reasons.
+
+## Comparing firmware code (`tools/compare_code.py`)
+
+It shows that a change which must not change behaviour gives the same machine code
+(static_analysis/D-34). It compares the object files of two builds, function by function, and
+their data sections. A moved address doesn't show.
+
+1. Build the old version, and copy its build folder elsewhere.
+2. Build the new version **in the same folder** as the old one: images embed source paths.
+3. Compare them:
+
+```bash
+python tools/compare_code.py <copy of the old build> <build>
+python tools/compare_code.py <copy of the old build> <build> --diff runBoot   # both versions
+```
+
+It works for the Arm and the ESP32-S3 builds and takes the `objdump` of their toolchain.
+`--skip 'GLOB'` leaves out object files, such as those of a PC tool in the fixture's build. The
+exit code is 0 for equal code, 1 for a difference and 2 when something can't be read. The
+files that read the version differ between two commits.
+
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
