@@ -2747,12 +2747,12 @@ groups:
     category: test-arrange
     reason: "The monitor with a stalled loop: its times and what must have been forced are the case."
   - kind: exact
-    tokens: 68
+    tokens: 70
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [406, 410]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [455, 459]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [407, 412]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [456, 461]}
     keys:
-      - {key: "4852293362056c91", places: [0, 1]}
+      - {key: "f88fec0e2bcbf20d", places: [0, 1]}
     category: test-arrange
     reason: "A refused pin, then which of the channels report it; each case refuses a different one."
   - kind: renamed
