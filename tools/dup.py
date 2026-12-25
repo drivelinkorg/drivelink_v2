@@ -77,7 +77,7 @@ CATEGORIES = ('existing', 'per-mcu-hot-path', 'test-arrange', 'coincidental', 'i
 # The fields each category needs besides `reason` (design §6).
 CATEGORY_FIELDS = {'per-mcu-hot-path': ('measurement',), 'temporary': ('issue', 'expires')}
 OPTIONAL_FIELDS = ('measurement', 'issue', 'expires')
-# Tracked files with these suffixes are checked against components.yaml: every
+# Files with these suffixes are checked against components.yaml: every
 # format jscpd.json scans, a superset of what jscpd reads.
 SCANNED_SUFFIXES = ('.c', '.h', '.cpp', '.cc', '.cxx', '.hpp', '.hh', '.hxx', '.py', '.ts', '.mts', '.cts',
                     '.js', '.mjs', '.cjs', '.qml', '.astro')
@@ -318,11 +318,13 @@ def glob_regex(pattern):
     return re.compile(out + r'\Z')
 
 
-def tracked_files(root):
-    """Repo-relative paths of the files git tracks, or of every file outside git."""
-    done = subprocess.run(['git', 'ls-files', '-z'], cwd=root, capture_output=True)
+def repo_files(root):
+    """Repo-relative paths of the files git tracks and the new ones it doesn't ignore (jscpd reads
+    those too), or of every file outside git."""
+    done = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+                          cwd=root, capture_output=True)
     if done.returncode == 0:
-        return sorted(path for path in done.stdout.decode('utf-8', 'replace').split('\0') if path)
+        return sorted({path for path in done.stdout.decode('utf-8', 'replace').split('\0') if path})
     return sorted(Path(folder, name).relative_to(root).as_posix()
                   for folder, _, names in os.walk(root) for name in names)
 
@@ -335,10 +337,10 @@ def ignored_folders(paths=None):
 
 
 def scanned_files(paths, config=None, files=None):
-    """The tracked files in a scanned format that jscpd.json doesn't ignore."""
+    """The files of the repository in a scanned format that jscpd.json doesn't ignore."""
     config = load_config(paths) if config is None else config
     ignores = [glob_regex(pattern) for pattern in config.get('ignore', [])]
-    files = tracked_files(paths.root) if files is None else files
+    files = repo_files(paths.root) if files is None else files
     return [path for path in files if path.endswith(SCANNED_SUFFIXES)
             and not any(pattern.match(path) for pattern in ignores)]
 

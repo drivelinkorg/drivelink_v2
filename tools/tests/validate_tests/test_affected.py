@@ -93,11 +93,13 @@ class AffectedTest(unittest.TestCase):
                 self.assertNotIn('tools', selected_checks)
                 self.assertFalse(jobs['tools-linux'] or jobs['tools-windows'])
 
-    def test_a_workflow_change_reruns_the_tool_tests_locally(self):
-        # Their pass is reused until an input changes, and .github is no input of the other checks.
-        reads = {check.name for check in checks.CHECKS
-                 if pathspecs.matches('.github/workflows/ci.yml', checks.check_pathspec(check))}
-        self.assertEqual(reads, {'tools'})
+    def test_a_workflow_change_reruns_what_reads_it_locally(self):
+        # A pass is reused until an input changes: the tool tests read the workflows, docs their
+        # decision IDs, and the dup tests their own workflow.
+        for name, readers in (('ci.yml', {'tools', 'docs'}), ('dup.yml', {'tools', 'docs', 'dup'})):
+            with self.subTest(name):
+                self.assertEqual({check.name for check in checks.CHECKS
+                                  if pathspecs.matches(f'.github/workflows/{name}', checks.check_pathspec(check))}, readers)
 
     def test_what_reads_the_plans_and_logs_selects_the_docs_check(self):
         for name in ('tools/decisions.py', 'tools/phases.py', 'tools/tests/repo/records/test_records.py'):

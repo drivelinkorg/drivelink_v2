@@ -1,5 +1,6 @@
 """tools/dup/components.yaml and the scanned files (tools/dup.py)."""
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ PATHS = dup.Paths()
 
 
 class RepositoryTest(unittest.TestCase):
-    def test_every_scanned_tracked_file_is_in_exactly_one_component(self):
+    def test_every_scanned_file_is_in_exactly_one_component(self):
         components = dup.load_components(PATHS)
         files = dup.scanned_files(PATHS)
         self.assertGreater(len(files), 500)
@@ -81,6 +82,18 @@ class ScannedFilesTest(unittest.TestCase):
         files = ['vendor/a.c', 'guide/node_modules/x/y.js', 'node_modules/z.js', 'hwcaps/boards/b.cpp',
                  'hwcaps/boards/sub/c.cpp', 'tools/x.py', 'docs/a.md']
         self.assertEqual(dup.scanned_files(PATHS, config, files), ['hwcaps/boards/sub/c.cpp', 'tools/x.py'])
+
+    def test_a_file_that_is_not_in_git_yet_is_scanned_unless_ignored(self):
+        # validate.py reuses the pass after the commit, so the file must count before it.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            subprocess.run(['git', 'init', '-q', folder], check=True, capture_output=True)
+            (root / '.gitignore').write_text('out/\n')
+            for name in ('tracked.py', 'new.py', 'out/ignored.py'):
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text('')
+            subprocess.run(['git', 'add', 'tracked.py'], cwd=root, check=True, capture_output=True)
+            self.assertEqual(dup.scanned_files(dup.Paths(root=root, dup_dir=root), {}), ['new.py', 'tracked.py'])
 
 
 if __name__ == '__main__':

@@ -514,7 +514,7 @@ local only: CI builds the images in `fw-s3-package`.
 (`tools/tests/repo/records`): the initiatives and decision logs parse, and each
 skill has its stub.
 
-- **Links:** in every agent doc (tracked Markdown outside `guide/`, vendored
+- **Links:** in every agent doc (Markdown outside `guide/`, vendored
   libraries and test data, and every `CLAUDE.md`) relative links and `#anchors`
   resolve, and `blob/main` / `tree/main` links to this repository exist. Frozen
   records (`handoffs.md`, `phase-*.md`, the logs in `docs/decisions/` but not
@@ -522,16 +522,21 @@ skill has its stub.
 - **Structure:** every `CLAUDE.md` has its `AGENTS.md` symlink; every component
   directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the
   index [docs/README.md](README.md) lists every agent doc.
-- **Windows device names:** every tracked file and directory is checked for
+- **Windows device names:** every file and directory, new ones included, is checked for
   reserved names such as `AUX` and `COM1`, regardless of case or extension.
   Run `python tools/agent_docs.py windows-paths` to check filenames alone.
-- **Decision IDs:** in every tracked text file outside `decision_scan_exclude`
+- **Decision IDs:** in every text file outside `decision_scan_exclude`
   (`plans/`, vendored libraries, the guide's human content and data, the
   decision logs), code and YAML comments included, every decision ID is cited as
   `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`) and names a row
   of a log. The [decision index](decisions/README.md) is current.
+- **New files** count before their `git add`, unless git ignores them, here and in
+  `tools/decisions.py`. What the docs need (a link's target, a README, an
+  `AGENTS.md`, an index) must be in git: `not in git yet` names the file to add. A file
+  deleted on disk is gone before the deletion is staged. The
+  index links every file that cites a decision, so add a new one before `quick`.
 - **Selected by** any agent doc (`plans/` included), any file of the skills
-  (`.claude/`, `.agents/`), the MCP files, and the tools it runs. A code-only
+  (`.claude/`, `.agents/`), `.github/`, the MCP files, and the tools it runs. A code-only
   change doesn't select it: `gen` checks the decision IDs and the index then, so a
   cached `docs` pass can stand beside a failing `gen`.
 
@@ -666,10 +671,14 @@ changes. `--force` runs it anyway.
 
 - **What a change reruns:** a change under `plans/`, `.claude/` or `.agents/`
   reruns nothing but `docs` (for the Markdown of `plans/` and any file of
-  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`. A change under `docs/` or to a `.md` file
+  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools` and
+  `docs`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup`. A change under `docs/` or to a `.md` file
   reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
   `gen`, which covers the whole checkout, and the checks whose input paths cover
   the edited subsystem.
+- **New files:** an untracked file that git doesn't ignore counts as an input, and
+  `git add` or a commit reruns nothing. After you unstage or leave out a file that a
+  pass needed, use `--force`.
 - **Shared across worktrees:** passes are in
   `$(git rev-parse --git-common-dir)/drivelink-validate/passes.json`, keyed by
   check name and input fingerprint, with atomic writes and a lock on
@@ -792,7 +801,7 @@ cells.
 
 **What CI selects.** `python tools/validate.py --affected origin/main` prints it for
 the commits of the branch. A change only in `plans/` or the skills selects just
-`docs`. Otherwise `gen` always runs, and `native` too, unless the change is only
+`docs` (and `dup`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
 `.github/` or another file its tests read, this page and [setup.md](setup.md)
 among them. `dup` runs for any change to code

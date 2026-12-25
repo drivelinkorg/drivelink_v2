@@ -5,7 +5,8 @@ import unittest
 from unittest import mock
 
 from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
-from validation import checks, ci_affected, config, plans, workspace
+import dup
+from validation import checks, ci_affected, config, pathspecs, plans, workspace
 
 
 class DupPlanTest(unittest.TestCase):
@@ -40,6 +41,17 @@ class DupCheckTest(unittest.TestCase):
             self.assertIn(spec, check.inputs)
         self.assertNotIn(':(exclude)tools/tests/dup/data', check.inputs)
         self.assertEqual(ci_affected.CI_JOBS['dup'], config.CiJob(('dup',)))
+
+    def test_every_file_its_tests_scan_is_an_input(self):
+        # Feedback 447: a new script under .github had no component, and quick reused an old pass.
+        check = {c.name: c for c in checks.CHECKS}['dup']
+        files = [f'{folder}/new/x{suffix}' for folder in (*config.NOT_CODE, 'docs', 'tools', 'new')
+                 for suffix in dup.SCANNED_SUFFIXES]
+        scanned = dup.scanned_files(dup.Paths(), files=files)
+        self.assertIn('.github/new/x.py', scanned)
+        self.assertEqual(pathspecs.select(scanned, checks.check_pathspec(check)), scanned)
+        for path in ('.github/workflows/ci.yml', 'plans/new/status.md', '.claude/skills/new/SKILL.md'):
+            self.assertFalse(pathspecs.matches(path, checks.check_pathspec(check)), path)
 
     def test_the_ci_job_runs_the_check_and_publishes_its_reports(self):
         text = (config.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
