@@ -6,11 +6,14 @@ time. Callers supply task settings and resource limits.
 
 The clock, `Mutex`, `Event`, `types.hpp` and the real-time guard have the same
 `core_os/` include path but belong to [os_base](../os_base/README.md), which an
-image without storage, OTA or PSRAM can link alone.
+image without storage, OTA or PSRAM can link alone. The
+[diagnostic sink](include/core_os/diag_sink.hpp) is an interface that
+[diag](../diag/README.md#the-core_os-sink) implements: core_os calls it and
+never depends on diag, so a program that links core_os links diag too.
 
 | Backend | Supplies | Selected by |
 |---|---|---|
-| [Shared FreeRTOS](backend/freertos/) | The shared parts of `PeriodicTask`, the task statistics and the diag sink | Both main controllers |
+| [Shared FreeRTOS](backend/freertos/) | The shared parts of `PeriodicTask` and the task statistics | Both main controllers |
 | [ESP-IDF](../../platforms/esp_idf/README.md#core_os) | Timers, watchdog, storage, memory, OTA | The [IDF component](CMakeLists.txt) |
 | [STM32](../../platforms/stm32/core_os/README.md) | The same on the H723 | The H723 application |
 | [Native](backend/native/) | All of it on desktop threads and files | The [native build](../../test/native/CMakeLists.txt) and vdev |
@@ -55,8 +58,6 @@ The owner serializes task and timer lifecycle calls.
   filled by the pure
   [fixed_task_rows.hpp](include/core_os/detail/fixed_task_rows.hpp)): the
   free stack is in bytes on both (`StackType_t` is one byte on ESP-IDF).
-- The diag sink's forwarding to the diag component
-  ([diag_sink_freertos.cpp](backend/freertos/src/diag_sink_freertos.cpp)).
 
 The task and timer owners derive from `NonCopyable`
 ([types.hpp](../os_base/include/core_os/types.hpp)). A module hardware seam hands out
@@ -88,7 +89,7 @@ Natively, [os_base's real-time guard](../os_base/README.md#real-time-guard)
 counts allocations and blocking calls in a tick, and KV operations.
 
 - Vdev installs
-  [bounded diagnostic sinks](backend/native/include/core_os/native_diag.hpp)
+  [bounded diagnostic sinks](../diag/backend/native/include/core_os/native_diag.hpp)
   before starting tasks and detaches them after joining.
 - Native counters use fixed atomic storage, and the recording sink the native
   tests use preallocates 4096 reports (kept across `resetRecordedDiag()`), so

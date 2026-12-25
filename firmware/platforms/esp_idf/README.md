@@ -98,6 +98,10 @@ ESP-IDF side adds.
 - **Identity** ([`device_identity.cpp`](core_os/src/device_identity.cpp)): the
   factory MAC, and the version, image name and build ID from the running
   image's app descriptor.
+- **Error categories**:
+  [`errorCategory()`](core_os/include/core_os/error_category.hpp) maps an
+  `esp_err_t` to the wire's error category, for OTA and for the diag
+  reporter; an error it doesn't name is `Fail`.
 
 ## diag
 
@@ -106,8 +110,7 @@ reporter its clock, reset reason and firmware version, and
 [`diag_platform_config.hpp`](diag/include/diag_platform_config.hpp) its queue
 depths, stack and priority from diag's
 [Kconfig](../../components/diag/Kconfig).
-[`errorCategory()`](diag/include/diag_error_category.hpp) maps an `esp_err_t`
-to the wire's error category; an error it doesn't name is `Fail`.
+Its error categories come from core_os's `errorCategory()`.
 
 ## os_base
 

@@ -4,7 +4,7 @@
 
 #include <cstring>
 
-#include "diag_error_category.hpp"
+#include "core_os/error_category.hpp"
 #include "esp_app_desc.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -21,6 +21,6 @@ std::string_view firmwareVersion()
     return {app->version, strnlen(app->version, sizeof(app->version))};
 }
 
-drivelink::protocol::defs::ErrorCategory errorCategory(int32_t raw) { return diag::errorCategory(raw); }
+drivelink::protocol::defs::ErrorCategory errorCategory(int32_t raw) { return core_os::errorCategory(raw); }
 
 } // namespace diag::platform

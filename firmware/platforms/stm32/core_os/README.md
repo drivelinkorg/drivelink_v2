@@ -163,7 +163,6 @@ Statistics:
   in STATUS.
 - The app's runtime statistics keep the stack high-water marks of main, the
   watchdog, the timer service, Link, USB and idle.
-- The diag sink forwards to the shared diag backend.
 
 ## Tests
 
