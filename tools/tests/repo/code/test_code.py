@@ -21,9 +21,9 @@ class AgentDocsTest(unittest.TestCase):
 
     def test_every_file_scanned_for_citations_selects_a_check_of_the_index(self):
         # A new or removed citation makes docs/decisions/README.md stale. docs checks the index, and
-        # so does gen, through the test above. A SELECTS_ALL change runs both.
+        # so does gen, through the test above. SELECTS_ALL doesn't count: it widens only CI's
+        # selection, and `quick` reuses a pass until an input changes (feedback 445).
         specs = [checks.check_pathspec(c) for c in checks.CHECKS if c.name in ('gen', 'docs')]
-        specs.append(ci_affected.SELECTS_ALL)
         repo, settings = agent_docs.Repo.load(config.ROOT), agent_docs.load_config(config.ROOT)
         scanned = [path for path, _ in decisions.scan_files(repo, settings)]
         self.assertTrue(scanned)

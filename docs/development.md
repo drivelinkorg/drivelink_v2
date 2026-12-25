@@ -532,10 +532,11 @@ skill has its stub.
   of a log. The [decision index](decisions/README.md) is current.
 - **New files** count before their `git add`, unless git ignores them, here and in
   `tools/decisions.py`. What the docs need (a link's target, a README, an
-  `AGENTS.md`, an index) must be in git: `not in git yet` names the file to add. The
+  `AGENTS.md`, an index) must be in git: `not in git yet` names the file to add. A file
+  deleted on disk is gone before the deletion is staged. The
   index links every file that cites a decision, so add a new one before `quick`.
 - **Selected by** any agent doc (`plans/` included), any file of the skills
-  (`.claude/`, `.agents/`), the MCP files, and the tools it runs. A code-only
+  (`.claude/`, `.agents/`), `.github/`, the MCP files, and the tools it runs. A code-only
   change doesn't select it: `gen` checks the decision IDs and the index then, so a
   cached `docs` pass can stand beside a failing `gen`.
 
@@ -670,13 +671,14 @@ changes. `--force` runs it anyway.
 
 - **What a change reruns:** a change under `plans/`, `.claude/` or `.agents/`
   reruns nothing but `docs` (for the Markdown of `plans/` and any file of
-  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`. Code in
-  any of these folders or `docs/` also reruns `dup`. A change under `docs/` or to a `.md` file
+  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools` and
+  `docs`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup`. A change under `docs/` or to a `.md` file
   reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
   `gen`, which covers the whole checkout, and the checks whose input paths cover
   the edited subsystem.
 - **New files:** an untracked file that git doesn't ignore counts as an input, and
-  `git add` or a commit reruns nothing.
+  `git add` or a commit reruns nothing. After you unstage or leave out a file that a
+  pass needed, use `--force`.
 - **Shared across worktrees:** passes are in
   `$(git rev-parse --git-common-dir)/drivelink-validate/passes.json`, keyed by
   check name and input fingerprint, with atomic writes and a lock on

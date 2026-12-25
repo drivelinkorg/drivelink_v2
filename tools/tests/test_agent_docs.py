@@ -45,6 +45,8 @@ class Tree:
         target.write_text(textwrap.dedent(text), encoding='utf-8')
 
     def symlink(self, path, to):
+        """A tracked symlink, checked out as a text file (Windows without symlinks)."""
+        self.write_new(path, to)
         sha = self.git('hash-object', '-w', '--stdin', stdin=to.encode())
         self.git('update-index', '--add', '--cacheinfo', f'120000,{sha},{path}')
 
@@ -219,6 +221,37 @@ class MainLinkTest(AgentDocsTest):
     def test_pinned_links_are_skipped(self):
         self.tree.write('docs/a.md', f'[old]({self.URL}blob/f0c5c8e3/plans/gone.md)\n')
         self.assertOnly([])
+
+
+class DeletedFileTest(AgentDocsTest):
+    """Files deleted on disk whose deletion isn't staged: gone, as they are after the commit."""
+
+    def test_a_deleted_target_does_not_exist(self):
+        self.tree.write('docs/a.md', '[b](b.md) [c](c.py) [d](d/)\n')
+        for path in ('docs/b.md', 'docs/c.py', 'docs/d/x.py'):
+            self.tree.write(path)
+            (self.tree.root / path).unlink()
+        self.assertOnly([f'docs/a.md:1: link target does not exist: {name}' for name in ('b.md', 'c.py', 'd/')])
+
+    def test_a_deleted_doc_is_not_read(self):
+        self.tree.write('docs/a.md', '[gone](gone.md)\n')
+        (self.tree.root / 'docs/a.md').unlink()
+        self.assertOnly([])
+
+    def test_a_reserved_name_that_is_not_on_disk_is_still_reported(self):
+        # Windows can't check such a file out, so git lists it as deleted there.
+        blob = self.tree.git('hash-object', '-w', '--stdin', stdin=b'')
+        self.tree.git('-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', f'100644,{blob},src/aux.c')
+        self.assertOnly(['src/aux.c: reserved Windows device name AUX; rename this path'])
+
+
+class EncodingTest(AgentDocsTest):
+    def test_a_doc_that_is_not_utf_8_is_reported_with_its_path(self):
+        self.tree.write('docs/a.md', '[n](notes.md#top)\n')
+        (self.tree.root / 'docs/notes.md').write_bytes('# Top\n'.encode('utf-16'))
+        self.tree.git('add', 'docs/notes.md')
+        self.assertOnly(['docs/notes.md: not UTF-8 text',
+                         'docs/a.md:1: no heading or anchor #top in docs/notes.md: notes.md#top'])
 
 
 class NewFileTest(AgentDocsTest):

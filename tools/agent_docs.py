@@ -4,7 +4,8 @@
 The agent docs are every Markdown file outside the human guide and the
 vendored libraries, plus every CLAUDE.md (tools/agent_docs.yaml says which).
 A new file that git doesn't track yet and doesn't ignore is checked like a
-tracked one, because CI sees it after the commit. What the docs need (a link's
+tracked one, because CI sees it after the commit, and a file deleted on disk is
+gone before its deletion is staged. What the docs need (a link's
 target, a README, an AGENTS.md, the indexes) must be in git: a new one is
 reported until it is added.
 The check reports, as `path:line: problem`:
@@ -110,6 +111,7 @@ class Repo:
     root: Path
     modes: dict
     new: set = field(default_factory=set)       # the files git doesn't track yet, and the directories of only such files
+    deleted: set = field(default_factory=set)   # the tracked files missing on disk; in no other field
     dirs: set = field(default_factory=set)
 
     @staticmethod
@@ -127,13 +129,18 @@ class Repo:
             if '\t' in entry:
                 meta, path = entry.split('\t', 1)
                 modes[path] = meta.split()[0]
-        new = set()
-        out = cls._git(root, 'ls-files', '--others', '--exclude-standard', '-z')
-        for path in out.decode('utf-8', 'surrogateescape').split('\0'):
-            if path and not path.endswith('/'):     # `<folder>/` is another repository or worktree
-                modes[path] = SYMLINK_MODE if (root / path).is_symlink() else '100644'
-                new.add(path)
-        return cls(root, modes, new)
+        def listed(*args):
+            out = cls._git(root, 'ls-files', *args, '-z').decode('utf-8', 'surrogateescape')
+            return {path for path in out.split('\0') if path}
+
+        deleted = listed('--deleted')
+        for path in deleted:
+            modes.pop(path, None)
+        # `<folder>/` is another repository or worktree
+        new = {path for path in listed('--others', '--exclude-standard') if not path.endswith('/')}
+        for path in new:
+            modes[path] = SYMLINK_MODE if (root / path).is_symlink() else '100644'
+        return cls(root, modes, new, deleted)
 
     def __post_init__(self):
         tracked = self._folders(path for path in self.modes if path not in self.new)
@@ -155,7 +162,10 @@ class Repo:
         return self.modes.get(path) == SYMLINK_MODE
 
     def text(self, path: str) -> str:
-        return (self.root / path).read_text(encoding='utf-8')
+        try:
+            return (self.root / path).read_text(encoding='utf-8')
+        except UnicodeDecodeError:
+            raise ValueError(f'{path}: not UTF-8 text') from None
 
     def symlink_target(self, path: str) -> str:
         """What a symlink points at, from git if it is tracked (the same with or without OS symlinks)."""
@@ -282,9 +292,10 @@ def links(text: str):
 # --- The checks ---------------------------------------------------------------
 
 def windows_path_problems(repo: Repo) -> list[Problem]:
-    """Check every file and its parent directories by name only, also those git tracks and Windows can't check out."""
+    """Check every file and its parent directories by name only. A file that Windows can't
+    check out counts too: git lists it as deleted there."""
     problems = []
-    for path in sorted(repo.modes.keys() | repo.dirs):
+    for path in sorted(repo.modes.keys() | repo.dirs | repo.deleted | repo._folders(repo.deleted)):
         name = path.rpartition('/')[2]
         stem = name.partition('.')[0].rstrip(' ').upper()
         if stem in WINDOWS_DEVICE_NAMES:
@@ -299,10 +310,21 @@ class Checker:
         self.docs = agent_docs(repo, config)
         self._anchors = {}
         self._not_added = set()
+        self._texts = {}
         self.problems = []
 
     def report(self, path, line, message):
         self.problems.append(Problem(path, line, message))
+
+    def text(self, path: str) -> str:
+        """A Markdown file's text; one that isn't UTF-8 is reported once and counts as empty."""
+        if path not in self._texts:
+            try:
+                self._texts[path] = self.repo.text(path)
+            except ValueError:
+                self._texts[path] = ''
+                self.report(path, 0, 'not UTF-8 text')
+        return self._texts[path]
 
     def needs(self, path: str, source: str):
         """Report, once, a path that `source` needs and git doesn't have yet."""
@@ -320,7 +342,7 @@ class Checker:
                 if real is None or real not in self.repo.modes:
                     self._anchors[path] = set()
                     return self._anchors[path]
-            self._anchors[path] = anchors(self.repo.text(real)) if not self.repo.is_symlink(real) else set()
+            self._anchors[path] = anchors(self.text(real)) if not self.repo.is_symlink(real) else set()
         return self._anchors[path]
 
     def resolve(self, source: str, target: str):
@@ -358,7 +380,7 @@ class Checker:
         for doc in self.docs:
             if matches(doc, self.config['frozen']) and not matches(doc, self.config.get('not_frozen', [])):
                 continue
-            for line, target in links(self.repo.text(doc)):
+            for line, target in links(self.text(doc)):
                 main = MAIN_LINK.match(target)
                 if main:
                     path = unquote(main.group(1)).rstrip('/')
@@ -429,7 +451,7 @@ class Checker:
             return
         self.needs(index, 'the `docs` check')
         listed = set()
-        for _, target in links(self.repo.text(index)):
+        for _, target in links(self.text(index)):
             if SCHEME.match(target):
                 continue
             resolved = self.resolve(index, target.partition('#')[0])

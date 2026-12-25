@@ -69,7 +69,8 @@ AUX_F411_INPUTS = (
 
 # What the duplication gate scans: every file in a format jscpd reads, less the
 # vendored and generated folders tools/dup/jscpd.json ignores, and its own files.
-DUP_OWN_INPUTS = ('tools/dup.py', 'tools/dup', 'tools/tests/dup', 'tools/requirements-dev.txt')
+DUP_OWN_INPUTS = ('tools/dup.py', 'tools/dup', 'tools/tests/dup', 'tools/requirements-dev.txt',
+                  '.github/workflows/dup.yml')      # its tests read the workflow
 DUP_INPUTS = (
     *(f':(glob)**/*{suffix}' for suffix in dup.SCANNED_SUFFIXES), *DUP_OWN_INPUTS,
     *(f':(exclude){folder}' for folder in dup.ignored_folders() if not folder.startswith(DUP_OWN_INPUTS)),
@@ -127,13 +128,13 @@ CHECKS = [
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
-    # the skills' files, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
+    # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
     # in code, an index that a citation in code made stale; handbook/D-34).
     config.Check('docs', 'agent docs: links and anchors, AGENTS.md symlinks, component READMEs, the index, '
                          'decision IDs and their index',
-                 plans.plan_docs, reads_docs=True, reads_also=config.AGENT_FILES,
-                 inputs=(':(glob)**/*.md', '.claude', '.agents', '.mcp.json', '.codex', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
+                 plans.plan_docs, reads_docs=True, reads_also=config.NOT_CODE,
+                 inputs=(':(glob)**/*.md', '.claude', '.agents', '.github', '.mcp.json', '.codex', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
                          'tools/agent_docs.py', 'tools/agent_docs.yaml', 'tools/decisions.py',
                          'tools/phases.py', 'tools/pr.py', 'tools/github_rest.py', 'tools/cloud_setup.sh',
                          'tools/tests/repo/records', *VALIDATE_INPUTS)),
