@@ -156,7 +156,7 @@ struct LocalConnection::Context {
     //   boot, of any kind (a stale unanswered intent included): none can match
     //   it any more.
     // `setup` and `owner` name the caller in the errors ("live", "Live").
-    std::shared_ptr<GroupBuffer> configureSub(Session &session,Client &client,const OwnedSub &intent,uint16_t divider,
+    std::shared_ptr<GroupBuffer> configureSub(Session &link,Client &client,const OwnedSub &intent,uint16_t divider,
                                               size_t depth,const std::string &setup,const std::string &owner) {
         {std::lock_guard lock(mutex);subs.push_back(intent);}
         GroupMutation configured;
@@ -171,7 +171,7 @@ struct LocalConnection::Context {
             releaseStray(client,stray);
             throw Error(ErrorKind::Cancelled,"Device rebooted during "+setup+" setup");
         }
-        auto buffer=session.subscribeBuffer(intent.id,configured.epoch,intent.refs.size(),depth,configured.generation);
+        auto buffer=link.subscribeBuffer(intent.id,configured.epoch,intent.refs.size(),depth,configured.generation);
         std::lock_guard lock(mutex);
         if(retired) {throw Error(ErrorKind::Cancelled,owner+" ownership was invalidated");}
         const auto record=std::find_if(subs.begin(),subs.end(),[&](const OwnedSub &s){return sameSub(s,intent);});

@@ -177,7 +177,7 @@ TEST_CASE("config apply splits SET at the payload cap and stops on an uncertain 
         info[13] = max_payload;
         info[18] = 6;
         answer(socket, request, info);
-        for (uint8_t count : {3, 2})
+        for (const uint8_t count : std::array<uint8_t, 2>{3, 2})
         {
             request = readFrame(socket);
             REQUIRE(request.size() == size_t{5} + 8 * count);

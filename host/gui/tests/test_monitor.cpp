@@ -494,8 +494,8 @@ private slots:
                          .arg(view.plotted()).arg(view.link()["note"].toString(),c.lastError()["text"].toString())));
             QCOMPARE(view.plotted(),2);
             QVERIFY(waitFor([&]{return view.ring("112:0:256") && view.ring("112:0:256")->size()>=3;}));
-            const auto g=group(c.monitorSubscriptions()[0]);
-            QVERIFY(g.configured);QCOMPARE(g.refs.size(),size_t(2));
+            const auto restored=group(c.monitorSubscriptions()[0]);
+            QVERIFY(restored.configured);QCOMPARE(restored.refs.size(),size_t(2));
         }
         // Another client takes every free slot: a new loop is refused locally.
         // (vdev serves one TCP client at a time: these go through this
@@ -772,7 +772,7 @@ private slots:
             c.runOnDevice([&](Client &client){list=client.groups();},[&](QString){done=true;});
             QVERIFY(waitFor([&]{return done;}));
             for(const auto &p:plans) {
-                const auto g=std::find_if(list.groups.begin(),list.groups.end(),[&](const Group &g){return g.kind==GroupKind::Command && g.id==p.id;});
+                const auto g=std::find_if(list.groups.begin(),list.groups.end(),[&](const Group &listed){return listed.kind==GroupKind::Command && listed.id==p.id;});
                 QVERIFY(g!=list.groups.end() && g->configured);QCOMPARE(g->refs,p.refs);
             }
         }
@@ -917,13 +917,13 @@ private slots:
         QCOMPARE(view.plotted(),16);
         const auto sinks=view.sinks(refs);
         for(int t=0;t<10000;++t) {
-            for(size_t k=0;k<sinks.size();++k) {view.push(sinks[k],int64_t(t)*1000,std::bit_cast<uint32_t>(float(std::sin(t*0.01+k))));}
+            for(size_t k=0;k<sinks.size();++k) {view.push(sinks[k],int64_t(t)*1000,std::bit_cast<uint32_t>(float(std::sin(t*0.01+double(k)))));}
         }
         view.endAppend();
         QElapsedTimer timer;timer.start();
         size_t points=0;
         for(const auto &key:keys) {points+=decimate(*view.ring(key),view.windowStart(),int64_t(view.nowUs()),1600).size();}
-        const auto decimateMs=timer.nsecsElapsed()/1e6;
+        const auto decimateMs=double(timer.nsecsElapsed())/1e6;
         QQmlEngine engine;QQmlComponent component(&engine);
         component.setData("import QtQuick\nimport DriveLink.Shell\nWindow {\n width: 1700; height: 400; visible: true\n"
                           " PlotItem { objectName: 'plot'; anchors.fill: parent }\n}\n",QUrl());
@@ -940,7 +940,7 @@ private slots:
             for(size_t k=0;k<sinks.size();++k) {view.push(sinks[k],int64_t(10000+i)*1000,0);}
             view.endAppend();window->grabWindow();
         }
-        const auto frameMs=timer.nsecsElapsed()/1e6/frames;
+        const auto frameMs=double(timer.nsecsElapsed())/1e6/frames;
         qInfo("plot performance: 16 series x 10000 samples: decimation %.1f ms (%zu points), frame %.1f ms, %d vertices",
               decimateMs,points,frameMs,plot->vertices());
         QVERIFY(plot->vertices()>0 && plot->vertices()<=16*(2*1700+4));

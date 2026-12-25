@@ -355,7 +355,7 @@ QVariantMap TuneView::capture() const {
         }
         const auto rate=uint32_t(loopRate());
         int index=-1;
-        for(const uint16_t d:{1,2,5,10,20,50,100}) {
+        for(const uint16_t d:std::array<uint16_t,7>{1,2,5,10,20,50,100}) {
             if(rate && double(rate)/d<1) {break;}
             if(d==m_capture.divider) {index=int(rates.size());}
             rates<<QVariantMap{{"divider",d},{"text",rateLabel(rate,d)}};
@@ -690,9 +690,9 @@ void TuneView::flush(bool force) {
         const Ref ref{m_controller->first,m_controller->second,g.item};
         const auto key=g.key;
         m_hooks.write({ref},{numberToBits(item->descriptor.value_type,value)},[this,key,value](QString error) {
-            const int i=gainIndex(key);
-            if(i<0) {return;}
-            auto &done=m_gains[size_t(i)];
+            const int index=gainIndex(key);
+            if(index<0) {return;}
+            auto &done=m_gains[size_t(index)];
             done.inflight=false;
             if(error.isEmpty()) {
                 done.applied=value;done.appliedAt=m_clock.elapsed();

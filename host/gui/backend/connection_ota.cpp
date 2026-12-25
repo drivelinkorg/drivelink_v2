@@ -167,18 +167,18 @@ void LocalConnection::startUpdate(bool confirm) {
             return upload;
         },[self,c,run,cancel](std::expected<Upload,Error> result) {
             if(!self || !self->current(c) || self->m_otaRun!=run || !self->m_ota) {return;}
-            auto &job=*self->m_ota;
+            auto &update=*self->m_ota;
             if(!result) {
                 // The library tried ABORT on any failure or cancellation and
                 // says in the message whether that cleanup is uncertain.
                 self->otaStop(cancel->load()?Phase::Aborted:Phase::Failed,errorText(result.error()));
                 self->readOtaStatus();return;
             }
-            job.offset=result->after.size;self->m_otaStatus=result->after;
-            self->m_candidates.insert(job.deviceId,job.candidate);
+            update.offset=result->after.size;self->m_otaStatus=result->after;
+            self->m_candidates.insert(update.deviceId,update.candidate);
             if(cancel->load()) {
                 // Cancelled after FINISH: nothing is booted; release the image.
-                job.cancelRequested=true;self->abortPreparedUpdate();return;
+                update.cancelRequested=true;self->abortPreparedUpdate();return;
             }
             self->otaReboot();
         });

@@ -66,8 +66,8 @@ struct TuneTestConnection {
         return waitFor([&]{
             const auto &params=connection.snapshot()->configured.at(instance).params;
             return valueBits(params.at(pid::kMode))==1 &&
-                std::abs(std::bit_cast<float>(valueBits(params.at(pid::kVelKp)))-0.05f)<1e-6 &&
-                std::abs(std::bit_cast<float>(valueBits(params.at(pid::kVelKi)))-0.5f)<1e-6;
+                double(std::abs(std::bit_cast<float>(valueBits(params.at(pid::kVelKp)))-0.05f))<1e-6 &&
+                double(std::abs(std::bit_cast<float>(valueBits(params.at(pid::kVelKi)))-0.5f))<1e-6;
         });
     }
 };
@@ -296,8 +296,8 @@ private slots:
         data.status.state=CaptureState::Done;data.status.divider=1;data.status.period_us=10000;
         data.status.trigger_index=10;data.status.refs=cap.refs;
         for(int i=0;i<160;++i) {
-            const double t=(i-10)*0.01;
-            const float sp=t>=0?2.0f:0.0f,v=t>=0?float(2*(1-std::exp(-t/0.1))):0.0f;
+            const double time=(i-10)*0.01;
+            const float sp=time>=0?2.0f:0.0f,v=time>=0?float(2*(1-std::exp(-time/0.1))):0.0f;
             data.data.push_back({std::bit_cast<uint32_t>(sp),std::bit_cast<uint32_t>(v)});
         }
         TestSignal step;step.target={32,0,0x200};step.amplitude=2;step.duration_s=1.5;
@@ -1383,7 +1383,7 @@ private slots:
         QVERIFY2(sug["canApply"].toBool(),qPrintable(sug["applyReason"].toString()));
         const auto kp=sug["gains"].toList()[0].toMap()["suggested"].toString().toDouble();
         iv.applySuggested();
-        QVERIFY(waitFor([&]{return std::abs(param(pid::kVelKp)-float(kp))<1e-6;},3000));
+        QVERIFY(waitFor([&]{return double(std::abs(param(pid::kVelKp)-float(kp)))<1e-6;},3000));
         QVERIFY(waitFor([&]{
             const auto &h=tv.historyList();
             return std::any_of(h.begin(),h.end(),[](const HistoryEntry &e){return e.note.startsWith("suggested");});},3000));

@@ -292,7 +292,7 @@ private slots:
         // vdev frees its one client slot a little later.
         AuxUpdateStatus status;status.state=State::Receiving;
         QVERIFY(waitFor([&] {
-            try {Session s(fixture.endpoint.toStdString());Client client(s);client.info();status=client.auxUpdateStatus();}
+            try {Session s(fixture.endpoint.toStdString());Client probe(s);probe.info();status=probe.auxUpdateStatus();}
             catch(const Error &) {return false;}
             return !au::isActive(status.state);
         }));

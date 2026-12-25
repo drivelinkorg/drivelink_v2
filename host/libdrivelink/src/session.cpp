@@ -507,18 +507,18 @@ struct Session::Impl
         Bytes frame(p::frameSize(request.size()));
         p::encodeFrame(frame.data(),frame.size(),disarm ? msg::kDisarm : msg::kCoreCommand,request.data(),request.size());
         std::optional<uint8_t> refused_by; // the core version that refused the request
-        bool found=false,expired=false;asio::error_code failed;
+        bool found=false,expired=false;asio::error_code io_error;
         auto cancel=[&] {asio::error_code ignored;serial.cancel(ignored);};
         asio::steady_timer timer(io,wait);
         timer.async_wait([&](auto ec) {if(!ec) {expired=true;cancel();}});
         disarm_probed=disarm;
-        asio::async_write(serial,asio::buffer(frame),[&](auto ec,size_t) {if(ec && !expired && !found) {failed=ec;}});
+        asio::async_write(serial,asio::buffer(frame),[&](auto ec,size_t) {if(ec && !expired && !found) {io_error=ec;}});
         std::function<void()> next=[&] {
             serial.async_read_some(asio::buffer(input),[&](auto ec,size_t n) {
-                if(ec) {if(!expired && !found) {failed=ec;}return;}
+                if(ec) {if(!expired && !found) {io_error=ec;}return;}
                 for(size_t offset=0;offset<n;) {
                     size_t space=0;auto *dst=scanner.writable(space);const auto count=std::min(space,n-offset);
-                    if(!count) {failed=asio::error::no_buffer_space;return;}
+                    if(!count) {io_error=asio::error::no_buffer_space;return;}
                     std::copy_n(input.data()+offset,count,dst);scanner.commit(count);offset+=count;
                     p::Scanner::Frame f;
                     while(!found && scanner.next(f)) {
@@ -528,15 +528,15 @@ struct Session::Impl
                         found=f.payload[2]==request[2] && f.payload[3]==request[3];
                     }
                 }
-                if(!found && !expired && !failed) {next();}
+                if(!found && !expired && !io_error) {next();}
             });
         };
         next();
         io.restart();
-        while(!found && !expired && !failed && io.run_one()) {}
+        while(!found && !expired && !io_error && io.run_one()) {}
         timer.cancel();cancel();
         io.run();io.restart();
-        if(failed) {throw detectError(ErrorKind::Connection,"serial port: "+failed.message());}
+        if(io_error) {throw detectError(ErrorKind::Connection,"serial port: "+io_error.message());}
         if(refused_by) {
             auto e=detectError(ErrorKind::Protocol,detail::incompatibleCore(*refused_by));
             e.outcome_unknown=false; // refused, so nothing was applied
@@ -642,9 +642,9 @@ struct Session::Impl
         if(closed) { complete(r,std::unexpected(error(r,ErrorKind::Connection,failure)));return; }
         if(r->cancellation->cancelled) { complete(r,std::unexpected(error(r,ErrorKind::Cancelled,"request cancelled")));return; }
         if(r->generation && r->generation!=boot_generation) {
-            auto failure=error(r,ErrorKind::Protocol,"device rebooted before the request could be submitted");
-            failure.boot_changed=true;
-            complete(r,std::unexpected(std::move(failure)));
+            auto rebooted=error(r,ErrorKind::Protocol,"device rebooted before the request could be submitted");
+            rebooted.boot_changed=true;
+            complete(r,std::unexpected(std::move(rebooted)));
             return;
         }
         unsigned tried=0;
@@ -939,12 +939,12 @@ struct Session::Impl
         std::vector<std::shared_ptr<Pending>> refused;
         for(auto &[seq,r]:pending) {(void)seq;if(r->sent && r->kind!=msg::kDiagQuery) {refused.push_back(r);}}
         for(auto &r:refused) {
-            auto failure=error(r,ErrorKind::Protocol,detail::incompatibleCore(version));
-            failure.peer_version=version;
+            auto refusal=error(r,ErrorKind::Protocol,detail::incompatibleCore(version));
+            refusal.peer_version=version;
             // The device applied nothing of the refused request. With several
             // out, one may have reached the version that ran before a reboot.
-            if(refused.size()==1) {failure.outcome_unknown=false;}
-            complete(r,std::unexpected(std::move(failure)),true);
+            if(refused.size()==1) {refusal.outcome_unknown=false;}
+            complete(r,std::unexpected(std::move(refusal)),true);
         }
     }
     void receive(const p::Scanner::Frame &f) {
@@ -989,13 +989,13 @@ struct Session::Impl
             const bool truncated=f.len<(core?6U:4U);
             const bool wrong_version=f.payload[0]!=expected;
             if(truncated || wrong_version) {
-                auto failure=error(r,ErrorKind::Protocol,core && !truncated
+                auto bad_header=error(r,ErrorKind::Protocol,core && !truncated
                     ? detail::incompatibleCore(f.payload[0])
                     : "incompatible protocol version or truncated response header");
-                if(wrong_version) {failure.peer_version=f.payload[0];}
+                if(wrong_version) {bad_header.peer_version=f.payload[0];}
                 // A device applies nothing of a core version it doesn't read.
-                if(core && !truncated) {failure.outcome_unknown=false;}
-                complete(r,std::unexpected(failure),true);return;
+                if(core && !truncated) {bad_header.outcome_unknown=false;}
+                complete(r,std::unexpected(bad_header),true);return;
             }
             if(core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}
             if(r->ambiguous) {

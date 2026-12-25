@@ -822,7 +822,7 @@ private slots:
         const auto set=[&](InstanceKey key,uint16_t id,uint32_t bits) {
             s.pending.at(key).params.at(id)=decodeValue(catalogue->types.at(key.first).config.items.at(id).descriptor.value_type,bits);
         };
-        for(const uint8_t node:{0,1}) {set({0x48,node},1,defs::wiringRef(bus.first,0));set({0x48,node},2,node);}
+        for(const uint8_t node:std::array<uint8_t,2>{0,1}) {set({0x48,node},1,defs::wiringRef(bus.first,0));set({0x48,node},2,node);}
         const AuxDeclarations boards{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi},{"other",hwcaps::BoardId::Esp32s3AuxDevkitSpi}};
         const auto fields=[&](bool reassign) {return fieldsToAssign(s,hardwareEditor(*catalogue,s,bus,boards),bus,reassign);};
         const auto blocked=[&](InstanceKey key) {return assignAllBlocked(*catalogue,s,hardwareEditor(*catalogue,s,key,boards),key,boards);};
@@ -1710,7 +1710,7 @@ private slots:
             QVERIFY2(ota["phase"]=="confirmed",qPrintable(otaText(c)));
             QVERIFY(waitFor([&]{return c.otaStatus().has_value();}));
             const auto after=*c.otaStatus();
-            qInfo("bench OTA: confirmed in %.1f s, slot %d -> %d, build %s, reset reason '%s'",timer.elapsed()/1000.0,before.running_slot,
+            qInfo("bench OTA: confirmed in %.1f s, slot %d -> %d, build %s, reset reason '%s'",double(timer.elapsed())/1000.0,before.running_slot,
                   after.running_slot,c.snapshot()->info.build_id.c_str(),qPrintable(c.rebootNotice()["reason"].toString()));
             QVERIFY(after.running_slot!=before.running_slot);QVERIFY(!after.pending_confirm);QCOMPARE(after.state,uint8_t(0));
             QCOMPARE(QString::fromStdString(c.snapshot()->info.build_id),info["buildId"].toString());
@@ -1953,8 +1953,8 @@ private slots:
         table.resetSystem(nullptr,false,{},{},false,false);QCOMPARE(table.rowCount(),0);QCOMPARE(table.columnBreak(),0);
 
         // The banner and Discard lists: system differences by the two flags.
-        const auto subjects=[&](bool safe,bool reboot) {
-            QStringList list;for(const auto &c:pendingChanges(*s,safe,reboot)) {list<<c.subject+"|"+c.from+"|"+c.to+"|"+c.note;}return list;
+        const auto subjects=[&](bool safe,bool rebootPending) {
+            QStringList list;for(const auto &c:pendingChanges(*s,safe,rebootPending)) {list<<c.subject+"|"+c.from+"|"+c.to+"|"+c.note;}return list;
         };
         QCOMPARE(subjects(false,false),(QStringList{"system.limits.loops|4|6|"}));
         QCOMPARE(subjects(false,true),(QStringList{"system.limits.loops|4|6|"}));
