@@ -768,7 +768,7 @@ class PairTest(PairInventory):
         report = self.run_pair()
         self.assertEqual(report['pair']['budget']['peer'], dict(effective_timeout_ms=36, packed_estimate_max_us=1000))
         self.assertEqual(len(self.prompts), 3)
-        for prompt, words in zip(self.prompts, ("F411's NRST", "S3 aux's EN", 'Tap SDA to GND')):
+        for prompt, words in zip(self.prompts, ("F411's NRST", "S3 aux's EN", 'Tap SDA to GND'), strict=True):
             self.assertIn(words, prompt)
         self.assertEqual(report['pair']['partial']['malformed_after'], dict(hil_node=3, hil_peer=1))
         self.assertEqual(report['pair']['partial']['partial_grown'], [2])

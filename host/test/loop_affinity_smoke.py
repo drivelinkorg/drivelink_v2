@@ -87,7 +87,7 @@ def run(cli_path, endpoint, check_stacks=False, stack_seconds=35, bench=False, r
         time.sleep(.15)
         after = sample()
         assert all(after[i] > before[i] for i in (0, 4)), (before, after)
-        evidence['loop_stats'] = dict(zip(map(str, loops), [after[:4], after[4:]]))
+        evidence['loop_stats'] = dict(zip(map(str, loops), [after[:4], after[4:]], strict=True))
         evidence['diagnostics'] = cli('diag-entries')
         # Discard rolls back reboot-required edits. REVERT retains them.
         ref = f'5:{loops[0]}:3'
@@ -104,7 +104,7 @@ def run(cli_path, endpoint, check_stacks=False, stack_seconds=35, bench=False, r
         assert cli('get', *(f'5:{loop}:3' for loop in loops))['typed_values'] == [2, 2]
         if check_stacks:
             expected = {f"core_loop_{loop['id']}": (-1 if value == 2 else value)
-                        for loop, value in zip(info['loops'], original_cores)}
+                        for loop, value in zip(info['loops'], original_cores, strict=True)}
             expected.update({f'core_loop_{loop}': -1 for loop in loops})
             evidence.update(observe_tasks(cli, stack_seconds, expected, bench))
         print('PASS loop placement enum discovery, new default, choices, invalid values, pending edits, ticking and persistence', flush=True)

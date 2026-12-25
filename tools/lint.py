@@ -221,7 +221,7 @@ def python_markers(text):
         for match in NOQA.finditer(comment):
             yield Marker(line, 'noqa', split_rules(match['rules']),
                          reason_after(comment[match.end():], NOQA, TYPE_IGNORE))
-        for match in FLAKE8.finditer(comment):
+        if FLAKE8.search(comment):
             yield Marker(line, 'flake8: noqa', whole_file=True)
         for match in RUFF.finditer(comment):
             kind = match['kind'].lower()

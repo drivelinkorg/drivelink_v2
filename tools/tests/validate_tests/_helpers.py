@@ -13,7 +13,7 @@ for _path in (str(TESTS_DIR), str(TOOLS_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from validation import checks, cli, config, runner, slots, state, workspace  # noqa: E402
+from validation import checks, cli, config, runner, slots, state, workspace
 
 # The fake build steps here never wait for this PC's real build slots
 # (test_slots.py tests them in temporary folders).

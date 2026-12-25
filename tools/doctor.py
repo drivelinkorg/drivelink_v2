@@ -51,24 +51,24 @@ if __name__ == '__main__' and too_old(sys.version_info):
     sys.stderr.write(too_old(sys.version_info))
     sys.exit(2)
 
-import argparse  # noqa: E402
-import dataclasses  # noqa: E402
-import importlib.util  # noqa: E402
-import json  # noqa: E402
-import os  # noqa: E402
-from pathlib import Path  # noqa: E402
-import platform  # noqa: E402
-import re  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-import types  # noqa: E402
+import argparse
+import dataclasses
+import importlib.util
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import types
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-import bench_port  # noqa: E402
-import github_rest  # noqa: E402
-import jtag  # noqa: E402
-from validation import config, containers, toolchains, workspace  # noqa: E402
+import bench_port
+import github_rest
+import jtag
+from validation import config, containers, toolchains, workspace
 
 GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'guide', 'cloud', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
@@ -297,7 +297,7 @@ def idf_tools_line(settings):
     lines = [f'[esp_idf] tools_path = "{(with_env or homes[0]).as_posix()}"']
     if pythons:
         lines.append(f'python = "{pythons[-1].as_posix()}"')
-    fix = (f'add to the machine config: ' + '; '.join(lines)
+    fix = ('add to the machine config: ' + '; '.join(lines)
            + ('' if with_env else ' (after running ESP-IDF\'s install.ps1 esp32s3)'))
     if os.environ.get('IDF_TOOLS_PATH'):  # the variable comes before the local file
         named = Path(os.environ['IDF_TOOLS_PATH']).as_posix()
@@ -678,7 +678,7 @@ def jtag_gdb_line(root=None):
         data = read_vscode_settings(path)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         return Line(what, 'wrong', f'{VSCODE_SETTINGS}: {error}',
-                    f'fix the JSON or run python tools/doctor.py --write-jtag')
+                    'fix the JSON or run python tools/doctor.py --write-jtag')
     value = data.get(JTAG_GDB_SETTING)
     if value is None or value == '':
         return Line(what, 'info', f'not set in {VSCODE_SETTINGS} (needed only for VS Code JTAG)',

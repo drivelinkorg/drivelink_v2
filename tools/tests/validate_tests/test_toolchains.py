@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ._helpers import QT_DIRS, UCRT_BIN, _path, windows_toolchains  # noqa: F401
+from ._helpers import QT_DIRS, UCRT_BIN, windows_toolchains
 from validation import checks, config, plans, runner, toolchains, workspace
 
 
@@ -61,7 +61,7 @@ class HostWindowsToolchainTest(unittest.TestCase):
     def plan(self, version, **found):
         result = subprocess.CompletedProcess([], 0, stdout=version + '\n', stderr='')
         with mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(**found), \
-                mock.patch.object(plans.subprocess, 'run', return_value=result) as run, \
+                mock.patch.object(toolchains.subprocess, 'run', return_value=result) as run, \
                 mock.patch.dict(os.environ, {'PATH': 'C:/Strawberry/c/bin', 'DRIVELINK_DEPS_CACHE': 'C:/deps'}):
             steps = plans.plan_host_win('2')
             self.assertEqual(run.call_args.args[0][0], str(QT_DIRS[0] / 'g++.exe'))
@@ -94,7 +94,7 @@ class HostWindowsToolchainTest(unittest.TestCase):
     def test_windows_ctest_uses_four_workers_with_parallel_build_jobs(self):
         result = subprocess.CompletedProcess([], 0, stdout='13.1.0\n', stderr='')
         with mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(), \
-                mock.patch.object(plans.subprocess, 'run', return_value=result):
+                mock.patch.object(toolchains.subprocess, 'run', return_value=result):
             steps = plans.plan_host_win('16')
         self.assertEqual(steps[1].argv[-2:], ['--parallel', '16'])
         self.assertEqual(steps[2].argv[steps[2].argv.index('--parallel') + 1], '4')
@@ -108,7 +108,7 @@ class HostWindowsToolchainTest(unittest.TestCase):
         for error in (FileNotFoundError('missing compiler'), subprocess.CalledProcessError(1, 'g++')):
             with self.subTest(error=error), \
                     mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(), \
-                    mock.patch.object(plans.subprocess, 'run', side_effect=error), \
+                    mock.patch.object(toolchains.subprocess, 'run', side_effect=error), \
                     self.assertRaises(config.Unavailable):
                 plans.plan_host_win('2')
 

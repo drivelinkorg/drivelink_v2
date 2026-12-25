@@ -9,8 +9,8 @@ from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import setup_windows  # noqa: E402
-from validation import config  # noqa: E402
+import setup_windows
+from validation import config
 
 
 def make_zip_bytes(entries, symlinks=()):

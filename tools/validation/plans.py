@@ -3,7 +3,6 @@ import dataclasses
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import s3_images

@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import stamp_app_descriptor as stamper  # noqa: E402
+import stamp_app_descriptor as stamper
 
 VERSION = b'0.6.0+gabc1234'
 ELF = bytes(range(1, 33))

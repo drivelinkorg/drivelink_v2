@@ -369,7 +369,7 @@ def run_starved(cli, command, answers, serial=False):
             except TimeoutError:
                 continue
             close.append(peer.close)
-            return (lambda: peer.recv(4096)), peer.sendall, peer
+            return (lambda peer=peer: peer.recv(4096)), peer.sendall, peer
         return None
 
     def serve():

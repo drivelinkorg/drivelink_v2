@@ -722,7 +722,8 @@ class Bench:
                       (event.get('source'), event.get('instance'), event.get('code')) == (LINK, instance, code)]
             if not chosen:
                 raise Pending('transition capture lacks the expected diagnostic record')
-            require(all(b['timestamp_us'] - a['timestamp_us'] >= 1_000_000 for a, b in zip(chosen, chosen[1:])),
+            require(all(b['timestamp_us'] - a['timestamp_us'] >= 1_000_000
+                        for a, b in zip(chosen, chosen[1:], strict=False)),
                     f'diagnostic rate cap exceeded: {chosen}')
             self.report['transition']['records'] = chosen
             dropped = self.count('hil_node', 8)

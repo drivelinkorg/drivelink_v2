@@ -210,8 +210,9 @@ class InventoryTest(unittest.TestCase):
                 '# peer_node = 0x28\n')
         harnessed = template.replace(commented, declared)
         self.assertIn(peer, harnessed)
+        declared_peer = peer.replace('# ', '')
 
-        def aux(table, keys=peer.replace('# ', '')):
+        def aux(table, keys=declared_peer):
             return self.write_toml(harnessed.replace(s3_console, table).replace(peer, keys))
 
         inv = load_inventory(aux('board = "f411"\n'), 'h723')

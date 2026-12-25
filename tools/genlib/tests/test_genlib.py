@@ -11,10 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import yaml  # noqa: E402
+import yaml
 
-from genlib import driver  # noqa: E402
-from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
+from genlib import driver
+from genlib.unique_yaml import UniqueKeyLoader
 
 OWNED = (("gen", "*.hpp"),)
 COMMAND = "python tools/x/gen.py"

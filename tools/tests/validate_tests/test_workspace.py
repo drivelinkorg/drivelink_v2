@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ._helpers import _path  # noqa: F401
+from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
 from validation import checks, config, plans, state, toolchains, workspace
 
 # shutil.which finds a program only by a PATHEXT extension on Windows.

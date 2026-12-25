@@ -628,7 +628,7 @@ class SecurityTest(FeedbackCase):
         self.assertIn('Never put it in a PR description', out)
         if not title:
             self.assertNotIn(SECRET, out)
-        for method, path, params, body in self.hub.calls:
+        for _method, path, params, body in self.hub.calls:
             if not path.startswith('security-advisories'):
                 self.assertNotIn('exploit-evidence-text', json.dumps([params, body]))
                 self.assertNotIn(SECRET, json.dumps([params, body]))
