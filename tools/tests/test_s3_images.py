@@ -78,8 +78,9 @@ class FragmentTest(unittest.TestCase):
         self.assertEqual({name: found for name, found in levels.items() if found},
                          {'sdkconfig.defaults': ['COMPILER_OPTIMIZATION_SIZE'],
                           'sdkconfig.debug': ['COMPILER_OPTIMIZATION_DEBUG']})
-        aux = settings(ROOT / 'aux_controller/targets/esp32s3/sdkconfig.defaults')
-        self.assertEqual(aux['COMPILER_OPTIMIZATION_SIZE'], 'y')
+        for project in ('aux_controller/targets/esp32s3', 'firmware/test/uart_comm'):
+            with self.subTest(project=project):
+                self.assertEqual(settings(ROOT / project / 'sdkconfig.defaults')['COMPILER_OPTIMIZATION_SIZE'], 'y')
 
     def test_the_hil_app_uses_the_same_flash_setting(self):
         found = settings(ROOT / 'firmware/test/uart_comm/sdkconfig.defaults')

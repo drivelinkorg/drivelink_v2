@@ -260,8 +260,13 @@ python smoke_protocol_firmware.py --port COM3                     # needs the ma
   `idf.py -C firmware/targets/esp32s3 size-components` with the output from
   before.
 - **A changed Kconfig default doesn't reach an existing `sdkconfig`.** After a
-  pull that changes one, delete `firmware/targets/esp32s3/sdkconfig` and
-  `firmware/test/uart_comm/sdkconfig` before building, or the old values stay.
+  pull that changes one, or a committed `sdkconfig.defaults` or fragment, delete
+  the generated files before building, or the old values stay:
+  `firmware/targets/esp32s3/sdkconfig` and its `build_*/sdkconfig`,
+  `firmware/test/uart_comm/sdkconfig` and its `build/sdkconfig`, and
+  `aux_controller/targets/esp32s3/build/*/sdkconfig`. `bench_fw.py`, `hil.py`,
+  the `fw-s3*` checks and the packaging refuse a main image whose settings are
+  old; a plain `idf.py build`, the aux and the test app don't check.
 - **Restoring an older sdkconfig.** A copied backup may retain its old
   timestamp, so Ninja can leave the bench settings in generated headers. Restore
   normal firmware with `python tools/bench_fw.py normal` (it reconfigures before

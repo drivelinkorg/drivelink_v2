@@ -7,7 +7,7 @@ CONFIG_IDF_TARGET="esp32s3"
 # The image name in the app descriptor and GET_INFO; each fragment sets its own.
 CONFIG_DRIVELINK_IMAGE_NAME="esp32s3"
 # -Os, chosen from bench measurements over ESP-IDF's default -Og and -O2 (issue
-# 427): the smallest image and the shortest ticks. sdkconfig.debug goes back to -Og.
+# 427): the smallest image and shortest average tick. sdkconfig.debug goes back to -Og.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # Every image uses the 4 MB table in partitions.csv; larger flash stays unused.

@@ -561,7 +561,7 @@ outputs unloaded.
 
 | Check | When | Pass evidence |
 |---|---|---|
-| Two-devkit steady, reset and watchdog cases, SPI and I2C | HIL Phase E, or the next session with the S3 aux connected | The [two-devkit HIL](#two-devkit-hil-phase-7) criteria: 10,000 clean exchanges with zero unexpected losses and overruns, a disarmed reset that recovers cyclic, the watchdog latch, and more than 1 KiB free on both aux tasks. The link task's longest service on the COM5 console is no longer than at `-Og`. |
+| Two-devkit steady, reset and watchdog cases, SPI and I2C | HIL Phase E, or the next session with the S3 aux connected | The [two-devkit HIL](#two-devkit-hil-phase-7) criteria: 10,000 clean exchanges with zero unexpected losses and overruns, a disarmed reset that recovers cyclic, the watchdog latch, and more than 1 KiB free on both aux tasks. Delete `aux_controller/targets/esp32s3/build/*/sdkconfig` before building, and confirm `CONFIG_COMPILER_OPTIMIZATION_SIZE` in each build's `config/sdkconfig.h`. Run the steady case on an `-Og` build of the same commit in the same session too: the link task's longest service on the COM5 console at `-Os` is no longer than there. |
 
 ### M4 review fixes bare-board checks
 

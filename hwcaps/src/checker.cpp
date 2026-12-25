@@ -19,7 +19,7 @@ using detail::UnitClaim;
 ///
 /// findClaim and forEachGroupMember are forced inline: at -Og (the ESP32-S3 debug build, and every
 /// S3 image when this was measured) calls to them make the firmware bigger than the loops they
-/// replaced (code duplication X7, code_duplication/D-43). At the images' -Os it makes no difference.
+/// replaced (code duplication X7, code_duplication/D-43). At the images' -Os it changes 8 bytes.
 template <typename Claim, size_t N>
 [[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count,
                                                      PeripheralKind p, uint8_t Claim::*key, uint8_t k) noexcept
