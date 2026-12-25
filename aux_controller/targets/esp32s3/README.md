@@ -27,8 +27,8 @@ The project adds:
 - the shared `cascade`, `pid` and `velocity_estimator` libraries;
 - the module hardware seams (`module_seams`, header-only) with their IDF backends
   (`module_adapters_idf`);
-- the firmware's `motor_hal`, `rotary_encoder_hal`, `servo_hal` and `rtos_util`
-  components.
+- the firmware's `motor_hal`, `rotary_encoder_hal`, `servo_hal`, `os_base` and
+  `rtos_util` components.
 
 The runtime's IDF adapters (`aux_controller/runtime/idf/`) supply the wake timers,
 the task watchdog, stdout for the stats lines, the spinlock and `IRAM_ATTR`.

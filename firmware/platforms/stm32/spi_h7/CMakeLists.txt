@@ -2,7 +2,7 @@
 # the driver needs CMSIS, the GPIO helper, the MCU line's unit table (the
 # target names it in DRIVELINK_STM32_SPI_UNITS, for the H723
 # src/spi_units_h72x.cpp) and, in DRIVELINK_STM32_SPI_RTOS, a library that
-# brings core_os::nowUs(), FreeRTOS and tick_util.hpp (drivelink_rtos_util).
+# brings core_os::nowUs(), FreeRTOS and tick_util.hpp (drivelink_os_base).
 add_library(drivelink_stm32_spi_math STATIC src/spi_math.cpp)
 target_include_directories(drivelink_stm32_spi_math PUBLIC include)
 target_compile_features(drivelink_stm32_spi_math PUBLIC cxx_std_20)

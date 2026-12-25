@@ -2,7 +2,6 @@
 
 #include <atomic>
 
-#include "core_os/detail/freertos_sync.hpp"
 #include "core_os/types.hpp"
 #include "stoppable_task.hpp"
 #include "task_timer.hpp"

@@ -1,6 +1,6 @@
 # bus_master on STM32 (M11, multi_controller/D-163 and multi_controller/D-164): I2cMaster on the I2C v2 driver,
 # SpiMaster on the H7 SPI DMA driver and Boot0 on a GPIO. The target links it
-# after the module sources that call it, with drivelink_core_os,
+# after the module sources that call it, with drivelink_os_base,
 # drivelink_rtos_util, the bus drivers and the module adapters (the pin table
 # set by setMcu) already defined.
 set(_stm32_bus_components "${CMAKE_CURRENT_LIST_DIR}/../../../components")
@@ -20,7 +20,7 @@ target_compile_options(drivelink_stm32_bus_master PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(drivelink_stm32_bus_master
     PUBLIC drivelink_bus_master
     PRIVATE
-        drivelink_core_os
+        drivelink_os_base
         drivelink_rtos_util
         drivelink_stm32_i2c
         drivelink_stm32_spi

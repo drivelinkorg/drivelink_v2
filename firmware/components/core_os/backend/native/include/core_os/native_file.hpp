@@ -1,5 +1,6 @@
 #pragma once
 #include "core_os/kv_store.hpp"
+#include "core_os/native_clock.hpp" // resetBootClock()
 #include <filesystem>
 #include <span>
 namespace core_os::native
@@ -19,5 +20,4 @@ Err eraseFile(const std::filesystem::path &path);
 Err openBootFile(const std::filesystem::path &path);
 Err cleanBootFile();
 bool bootFileHealthy();
-void resetBootClock();
 } // namespace core_os::native

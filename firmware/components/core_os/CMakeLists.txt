@@ -5,13 +5,11 @@ if(NOT ESP_PLATFORM)
         "backend/native/src/kv_store_native.cpp"
         "backend/native/src/native_file.cpp"
         "backend/native/src/ota_native.cpp"
-        "backend/native/src/periodic_timer_native.cpp"
-        "backend/native/src/realtime_native.cpp"
-        "backend/native/src/timed_wait.cpp")
+        "backend/native/src/periodic_timer_native.cpp")
     target_include_directories(drivelink_core_os PUBLIC "include" "backend/native/include"
         PRIVATE "../diag/priv_include")
     find_package(Threads REQUIRED)
-    target_link_libraries(drivelink_core_os PUBLIC drivelink::protocol Threads::Threads PRIVATE drivelink_diag)
+    target_link_libraries(drivelink_core_os PUBLIC drivelink_os_base drivelink::protocol Threads::Threads PRIVATE drivelink_diag)
     target_compile_features(drivelink_core_os PUBLIC cxx_std_23)
     return()
 endif()
@@ -25,11 +23,10 @@ idf_component_register(
          "${idf_backend}/src/periodic_task_idf.cpp"
          "${idf_backend}/src/periodic_timer_idf.cpp"
          "${idf_backend}/src/system_diagnostics_idf.cpp"
-         "backend/freertos/src/sync.cpp"
          "backend/freertos/src/periodic_task_freertos.cpp"
          "backend/freertos/src/diag_sink_freertos.cpp"
     INCLUDE_DIRS "include" "backend/freertos/include" "${idf_backend}/include"
-    REQUIRES freertos rtos_util protocol esp_timer
+    REQUIRES os_base rtos_util protocol freertos esp_timer
     # esp_psram: the capture ring (F7a). Required here so the minimal firmware
     # build (COMPONENTS main ...) builds it and loads its SPIRAM Kconfig.
     PRIV_REQUIRES diag nvs_flash esp_system esp_psram app_update esp_app_format esp_hw_support bootloader_support xtensa

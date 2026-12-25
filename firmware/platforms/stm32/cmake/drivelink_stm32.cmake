@@ -92,37 +92,59 @@ function(drivelink_stm32_freertos_library name)
     target_link_libraries(${name} PUBLIC ${ARG_CMSIS})
 endfunction()
 
-# drivelink_stm32_rtos_util_library(FAMILY <h7|f4> FREERTOS <kernel target>)
-# drivelink_rtos_util: the FreeRTOS sync primitives and the STM32 core_os
-# clock, timer service, TaskTimer and task platform, with the family's
-# core_os hooks. Needs drivelink_stm32_boot to exist.
+# drivelink_stm32_rtos_util_library(FREERTOS <kernel target>)
+# drivelink_rtos_util: the FreeRTOS queues, mutexes and tasks with the STM32
+# task platform. It also carries the freertos/*.h wrappers, which ESP-IDF has
+# of its own.
 function(drivelink_stm32_rtos_util_library)
-    cmake_parse_arguments(ARG "" "FAMILY;FREERTOS" "" ${ARGN})
-    if(NOT ARG_FAMILY OR NOT ARG_FREERTOS)
-        message(FATAL_ERROR "drivelink_stm32_rtos_util_library needs FAMILY and FREERTOS")
+    cmake_parse_arguments(ARG "" "FREERTOS" "" ${ARGN})
+    if(NOT ARG_FREERTOS)
+        message(FATAL_ERROR "drivelink_stm32_rtos_util_library needs FREERTOS")
     endif()
-    set(_components "${DRIVELINK_ROOT}/firmware/components")
+    set(_rtos_util "${DRIVELINK_ROOT}/firmware/components/rtos_util")
     set(_stm32_core_os "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os")
-    set(_freertos_os "${_components}/core_os/backend/freertos")
     add_library(drivelink_rtos_util STATIC
-        "${_freertos_os}/src/rtos_sync.cpp"
-        "${_freertos_os}/src/stoppable_task.cpp"
-        "${_freertos_os}/src/sync.cpp"
-        "${_stm32_core_os}/src/clock.cpp"
-        "${_stm32_core_os}/src/timer_service.cpp"
-        "${_stm32_core_os}/src/task_timer.cpp"
+        "${_rtos_util}/backend/freertos/src/rtos_sync.cpp"
+        "${_rtos_util}/backend/freertos/src/stoppable_task.cpp"
         "${_stm32_core_os}/src/task_platform.cpp"
     )
     target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
     target_compile_options(drivelink_rtos_util PRIVATE -Wall -Wextra -Werror)
     target_include_directories(drivelink_rtos_util PUBLIC
-        "${_components}/rtos_util/include"
-        "${_freertos_os}/include"
+        "${_rtos_util}/include"
+        "${_rtos_util}/backend/freertos/include"
         "${_stm32_core_os}/include"
-        "${_components}/core_os/include"
     )
-    target_include_directories(drivelink_rtos_util PRIVATE "${_stm32_core_os}/src/family/${ARG_FAMILY}")
-    target_link_libraries(drivelink_rtos_util PUBLIC ${ARG_FREERTOS} PRIVATE drivelink_stm32_boot)
+    target_link_libraries(drivelink_rtos_util PUBLIC ${ARG_FREERTOS})
+endfunction()
+
+# drivelink_stm32_os_base_library(FAMILY <h7|f4> FREERTOS <kernel target>)
+# drivelink_os_base: core_os's mutex, event and clock, the timer service and
+# TaskTimer on TIM5, with the family's hooks. Needs drivelink_rtos_util and
+# drivelink_stm32_boot to exist.
+function(drivelink_stm32_os_base_library)
+    cmake_parse_arguments(ARG "" "FAMILY;FREERTOS" "" ${ARGN})
+    if(NOT ARG_FAMILY OR NOT ARG_FREERTOS)
+        message(FATAL_ERROR "drivelink_stm32_os_base_library needs FAMILY and FREERTOS")
+    endif()
+    set(_os_base "${DRIVELINK_ROOT}/firmware/components/os_base")
+    set(_stm32_core_os "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os")
+    add_library(drivelink_os_base STATIC
+        "${_os_base}/backend/freertos/src/realtime_noop.cpp"
+        "${_os_base}/backend/freertos/src/sync.cpp"
+        "${_stm32_core_os}/src/clock.cpp"
+        "${_stm32_core_os}/src/timer_service.cpp"
+        "${_stm32_core_os}/src/task_timer.cpp"
+    )
+    target_compile_features(drivelink_os_base PUBLIC cxx_std_20)
+    target_compile_options(drivelink_os_base PRIVATE -Wall -Wextra -Werror)
+    target_include_directories(drivelink_os_base PUBLIC
+        "${_os_base}/include"
+        "${_os_base}/backend/freertos/include"
+        "${_stm32_core_os}/include"
+    )
+    target_include_directories(drivelink_os_base PRIVATE "${_stm32_core_os}/src/family/${ARG_FAMILY}")
+    target_link_libraries(drivelink_os_base PUBLIC drivelink_rtos_util ${ARG_FREERTOS} PRIVATE drivelink_stm32_boot)
 endfunction()
 
 # drivelink_stm32_tinyusb_library(<name> FREERTOS <kernel target>)

@@ -15,11 +15,12 @@ Shared by the main targets, and most of them by the
 | Component | Owns |
 |---|---|
 | [core](components/core/README.md) | Module lifecycle, loop execution, device configuration, safety and device services. |
-| [core_os](components/core_os/README.md) | Platform interfaces, shared FreeRTOS tasks and synchronization, and native backends. |
+| [core_os](components/core_os/README.md) | Platform interfaces: periodic work, storage, boot state, memory, OTA, and their native backends. |
+| [os_base](components/os_base/README.md) | The clock, mutex, event, `TaskTimer` and real-time guard that every image links. |
 | [link](components/link/README.md) | RX dispatch, command buffers and TX stream slots. Shared codecs and frame scanning live in [protocol](../protocol/README.md). |
 | [diag](components/diag/README.md) | Diagnostic records, counters and reporting to the host. |
 | [pin_drive](components/pin_drive/README.md) | The call that sets an output pin's drive, implemented per platform. |
-| [rtos_util](components/rtos_util/README.md) | FreeRTOS task, timer and delay helpers. |
+| [rtos_util](components/rtos_util/README.md) | FreeRTOS tasks, queues and delay helpers. |
 | [bus_master](components/bus_master/README.md) | Separate I2C and SPI master interfaces for shared firmware. |
 | [module_catalog](components/module_catalog/README.md) | The module types both main targets register. |
 | [mod_bus](components/mod_bus/README.md) | Auxiliary bus timing, node attachment and I2C recovery policy. |

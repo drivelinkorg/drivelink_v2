@@ -43,7 +43,7 @@ Build files, without a README of their own:
 | File | Purpose |
 |---|---|
 | [`cmake/arm-none-eabi.cmake`](cmake/arm-none-eabi.cmake) | Toolchain file: Arm GCC with `nano.specs` |
-| [`cmake/drivelink_stm32.cmake`](cmake/drivelink_stm32.cmake) | Shared build functions: CPU options per family, the CMSIS and LL library, the FreeRTOS kernel (ARM_CM4F port, heap_4), `drivelink_rtos_util`, the tinyusb CDC library (dwc2), and ELF finalize (`.bin`, `.hex`, `.map`, size) |
+| [`cmake/drivelink_stm32.cmake`](cmake/drivelink_stm32.cmake) | Shared build functions: CPU options per family, the CMSIS and LL library, the FreeRTOS kernel (ARM_CM4F port, heap_4), `drivelink_rtos_util`, `drivelink_os_base`, the tinyusb CDC library (dwc2), and ELF finalize (`.bin`, `.hex`, `.map`, size) |
 | [`cmake/stamp_bench_image.cmake`](cmake/stamp_bench_image.cmake) | Writes `<image>.mode` after the link: the bench startup mode and the image's SHA-256, for `tools/bench_fw.py` |
 | [`config/`](config/) | `drivelink_freertos_config.h` and `drivelink_tusb_config.h`, which a target's own `FreeRTOSConfig.h` and `tusb_config.h` include after setting their heap, MCU and buffer placement, and `stm32_assert.h`, the LL drivers' assert hook. The CMSIS library puts the folder on every target's include path |
 
@@ -71,8 +71,8 @@ header.
   `i2c_v2/`, `spi_h7/`, `usart/`) include `stm32h7xx.h` directly.
 
 A target includes `cmake/drivelink_stm32.cmake` after `project()`, sets
-`DRIVELINK_STM32_FAMILY`, builds its CMSIS, FreeRTOS, `drivelink_rtos_util` and
-tinyusb libraries with the module's functions, and finalizes its ELFs with
+`DRIVELINK_STM32_FAMILY`, builds its CMSIS, FreeRTOS, `drivelink_rtos_util`,
+`drivelink_os_base` and tinyusb libraries with the module's functions, and finalizes its ELFs with
 them. Its memory map, linker scripts, executables and bench modes stay its own.
 
 ## Constraints

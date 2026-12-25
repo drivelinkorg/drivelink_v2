@@ -1,5 +1,5 @@
-// core_os, native backend: the clock, Mutex, Event, PeriodicTask and a
-// recording diag sink. Built by firmware/test/native (and later the vdev).
+// core_os, native backend: PeriodicTask, capture memory and a recording diag
+// sink. Built by firmware/test/native (and later the vdev).
 
 #include <chrono>
 #include <cstdint>
@@ -12,16 +12,12 @@
 #include "core_os/native_task.hpp"
 
 #include "core_os/capture_memory.hpp"
-#include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
-#include "core_os/event.hpp"
 #include "core_os/memory.hpp"
-#include "core_os/mutex.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/periodic_task.hpp"
 #include "core_os/detail/periodic_checks.hpp"
 #include "core_os/system_diagnostics.hpp"
-#include "core_os/realtime.hpp"
 #include "diag_table.hpp"
 #include "native_thread.hpp"
 #include "diag_observer.hpp"
@@ -34,8 +30,6 @@ constexpr Err kNativeError = -1;
 
 using Clock = std::chrono::steady_clock;
 
-const Clock::time_point s_epoch = Clock::now();
-std::atomic<int64_t> s_boot_offset{0};
 std::atomic<int32_t> s_start_after{-1};
 std::atomic<int32_t> s_period_after{-1};
 std::atomic<bool> s_manual_scheduling{false};
@@ -78,10 +72,6 @@ void setFreeInternalBytes(size_t bytes) { s_free_internal.store(bytes); }
 void setPsramMode(PsramMode mode) { s_psram_mode.store(mode); }
 }
 
-int64_t nowUs()
-{
-    return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - s_epoch).count()-s_boot_offset.load();
-}
 namespace native {
 void setManualScheduling(bool manual) { s_manual_scheduling.store(manual); }
 PeriodicStartObserver setPeriodicStartObserver(PeriodicStartObserver observer)
@@ -90,12 +80,10 @@ PeriodicStartObserver setPeriodicStartObserver(PeriodicStartObserver observer)
     s_periodic_start_observer = observer;
     return previous;
 }
-void skipTime(int64_t us) { s_boot_offset.fetch_sub(us); }
 bool manualScheduling() { return s_manual_scheduling.load(); }
 void failPeriodicStartAfter(int32_t successes) { s_start_after.store(successes); }
 void failNextPeriodChange() { s_period_after.store(0); }
 void failPeriodChangeAfter(int32_t successes) { s_period_after.store(successes); }
-void resetBootClock() { s_boot_offset.store(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-s_epoch).count()); }
 bool runManualTask(const char *name, uint32_t elapsed)
 {
     TickFn fn = nullptr;
@@ -115,62 +103,6 @@ bool runManualTask(const char *name, uint32_t elapsed)
     fn(ctx, elapsed);
     return true;
 }
-}
-
-// -- Mutex ---------------------------------------------------------------------
-
-Mutex::Mutex() = default;
-Mutex::~Mutex() = default;
-
-void Mutex::lock()
-{
-    recordRealtimeViolation();
-    m_state.mutex.lock();
-}
-
-bool Mutex::tryLock()
-{
-    return m_state.mutex.try_lock();
-}
-
-void Mutex::unlock()
-{
-    m_state.mutex.unlock();
-}
-
-// -- Event ---------------------------------------------------------------------
-
-Event::Event() = default;
-Event::~Event() = default;
-
-void Event::signal()
-{
-    // Natively this takes a std::mutex for a few instructions. It is a test
-    // backend; the device's signal is a non-blocking semaphore give.
-    {
-        std::lock_guard<std::mutex> lock(m_state.mutex);
-        m_state.set = true;
-    }
-    m_state.wake.notify();
-}
-
-bool Event::wait(uint32_t timeout_us)
-{
-    recordRealtimeViolation();
-    std::unique_lock<std::mutex> lock(m_state.mutex);
-    if (!m_state.set && timeout_us > 0U) {
-        (void)m_state.wake.waitUntil(lock, Clock::now() + std::chrono::microseconds(timeout_us),
-                                     [this] { return m_state.set; });
-    }
-    const bool was_set = m_state.set;
-    m_state.set = false;
-    return was_set;
-}
-
-void Event::clear()
-{
-    std::lock_guard<std::mutex> lock(m_state.mutex);
-    m_state.set = false;
 }
 
 // -- PeriodicTask --------------------------------------------------------------

@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "core_os/memory.hpp"
+#include "core_os/native_clock.hpp" // skipTime()
 namespace core_os::native {
 using PeriodicStartObserver = void (*)(const char *name, int8_t core, uint8_t priority);
 /// Setup-only test observation; change only while all periodic tasks are stopped.
@@ -19,8 +20,6 @@ bool manualScheduling();
 // @return false if no such task is running. The caller keeps the task from
 // stopping until the call returns.
 bool runManualTask(const char *name, uint32_t elapsed = 1);
-// Move nowUs() ahead: a manually scheduled test spans seconds without waiting them out.
-void skipTime(int64_t us);
 // Capture memory: the capacity a later Core reports, and one failing allocation.
 void setCaptureCapacity(size_t bytes);
 void failNextCaptureAlloc();

@@ -34,5 +34,5 @@ if(DRIVELINK_STM32_USB_TINYUSB)
     target_compile_options(drivelink_stm32_usb_cdc PRIVATE -Wall -Wextra -Werror)
     target_link_libraries(drivelink_stm32_usb_cdc
         PUBLIC drivelink_stm32_usb drivelink_link
-        PRIVATE drivelink_stm32_cmsis drivelink_rtos_util ${DRIVELINK_STM32_USB_TINYUSB})
+        PRIVATE drivelink_stm32_cmsis drivelink_core_os drivelink_os_base drivelink_rtos_util ${DRIVELINK_STM32_USB_TINYUSB})
 endif()

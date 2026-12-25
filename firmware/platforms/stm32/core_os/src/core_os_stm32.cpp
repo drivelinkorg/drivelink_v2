@@ -1,5 +1,5 @@
-// The H723's core_os boot info, capture memory, realtime stubs and system
-// diagnostics (multi_controller/D-115, multi_controller/D-120). The diag sink is backend/freertos's.
+// The H723's core_os boot info, capture memory and system diagnostics
+// (multi_controller/D-115, multi_controller/D-120). The diag sink is backend/freertos's.
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,6 @@
 #include "core_os/boot_info.hpp"
 #include "core_os/capture_memory.hpp"
 #include "core_os/detail/fixed_tasks.hpp"
-#include "core_os/realtime.hpp"
 #include "core_os/system_diagnostics.hpp"
 #include "stm32_core_os/core_os_stm32.hpp"
 
@@ -117,15 +116,6 @@ void captureFree(void *ring)
         stm32_core_os::s_capture_taken.store(false);
     }
 }
-
-// -- Realtime guard ------------------------------------------------------------
-// The guarded real-time checks run natively only, as on the S3.
-
-bool enterRealtime(bool) noexcept { return false; }
-void leaveRealtime(bool) noexcept {}
-bool realtimeActive() noexcept { return false; }
-void recordRealtimeViolation() noexcept {}
-uint64_t realtimeViolations() noexcept { return 0; }
 
 // -- System diagnostics --------------------------------------------------------
 

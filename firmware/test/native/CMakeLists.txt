@@ -280,7 +280,7 @@ add_executable(stm32_timer_service_tests
 target_include_directories(stm32_timer_service_tests PRIVATE
     tests/stm32_timer_shim
     ${STM32_PLATFORM_DIR}/core_os/include
-    ${COMPONENTS_DIR}/core_os/include
+    ${COMPONENTS_DIR}/os_base/include
 )
 target_include_directories(stm32_timer_service_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_timer_service_tests PRIVATE Threads::Threads)
