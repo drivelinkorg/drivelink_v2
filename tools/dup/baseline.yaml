@@ -207,8 +207,8 @@ groups:
       - {file: aux_controller/test/native/tests/test_channel_bank.cpp, lines: [118, 124]}
     keys:
       - {key: "15a6f36b97b7613c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each closed-loop case configures the channel plan it needs and then keeps its own copy of the parameters to change."
   - kind: exact
     tokens: 55
     places:
@@ -216,8 +216,8 @@ groups:
       - {file: aux_controller/test/native/tests/test_channel_bank.cpp, lines: [254, 259]}
     keys:
       - {key: "10fe80a0a7c85352", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Commands with their times and the exact log each must give; the numbers are the case."
   - kind: exact
     tokens: 68
     places:
@@ -225,8 +225,8 @@ groups:
       - {file: aux_controller/test/native/tests/test_channel_bank.cpp, lines: [330, 336]}
     keys:
       - {key: "36326e33ba16957b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Commands with their times and the exact log each must give; the numbers are the case."
   - kind: renamed
     tokens: 62
     places:
@@ -234,8 +234,8 @@ groups:
       - {file: aux_controller/test/native/tests/test_configure_check.cpp, lines: [91, 95]}
     keys:
       - {key: "6c94976f3ab0e23b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Expected result per channel of a CONFIGURE, one line each; the request above decides which are refused."
   - kind: renamed
     tokens: 66
     places:
@@ -243,8 +243,8 @@ groups:
       - {file: aux_controller/test/native/tests/test_configure_check.cpp, lines: [79, 83]}
     keys:
       - {key: "bec3609cc9b3c68f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Expected result per channel of a CONFIGURE, one line each; the request above decides which are refused."
   - kind: renamed
     tokens: 53
     places:
@@ -252,236 +252,26 @@ groups:
       - {file: aux_controller/test/native/tests/test_configure_check.cpp, lines: [130, 135]}
     keys:
       - {key: "42d1c8d2cbce6bb7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 230
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [69, 94]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [64, 88]}
-    keys:
-      - {key: "79a567c92d11fb30", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [74, 79]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [120, 124]}
-    keys:
-      - {key: "55edd78457026fab", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [80, 85]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [124, 128]}
-    keys:
-      - {key: "5544527073c2a3f0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 76
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [115, 122]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [116, 123]}
-    keys:
-      - {key: "ee69874eecca3495", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [183, 190]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [131, 138]}
-    keys:
-      - {key: "99172676afbf02ca", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [190, 197]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [138, 144]}
-    keys:
-      - {key: "8409974864ab97c7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [191, 197]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [736, 742]}
-    keys:
-      - {key: "0a16609bbf1464de", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [213, 218]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [813, 818]}
-    keys:
-      - {key: "abe21bcd19781dee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [220, 226]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [174, 180]}
-    keys:
-      - {key: "765141d688512dd9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [254, 261]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [334, 341]}
-    keys:
-      - {key: "2d2208149af96d17", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [271, 275]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [837, 841]}
-    keys:
-      - {key: "739d43896821d10c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 77
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [294, 301]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [657, 663]}
-    keys:
-      - {key: "a573bbac4c551345", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 102
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [331, 344]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [487, 500]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [623, 639]}
-    keys:
-      - {key: "914caef0937da14c", places: [0, 2]}
-      - {key: "b2dcb6ef057d5f9a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 111
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [331, 347]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [395, 410]}
-    keys:
-      - {key: "19dd49d5777489c7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [376, 381]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [582, 587]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [550, 555]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [661, 666]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [749, 754]}
-    keys:
-      - {key: "1223a1ee293f5dc3", places: [0, 1]}
-      - {key: "36f356fb1ea3fc22", places: [0, 3]}
-      - {key: "3bece0b87e5cd039", places: [0, 4]}
-      - {key: "de04c67d2bf226d3", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [453, 457]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [481, 485]}
-    keys:
-      - {key: "5ddd88b84994df1d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 79
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [453, 458]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [473, 478]}
-    keys:
-      - {key: "e3c7b47fe338509e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [478, 485]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [669, 674]}
-    keys:
-      - {key: "1362e18074761ece", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Expected result per channel of a CONFIGURE, one line each; the request above decides which are refused."
   - kind: renamed
     tokens: 65
     places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [507, 513]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [540, 543]}
+      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [372, 378]}
+      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [393, 396]}
     keys:
       - {key: "5917976657b2ecd5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 108
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [523, 528]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [564, 569]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [527, 532]}
-    keys:
-      - {key: "78e3fe8839d256c7", places: [0, 1]}
-      - {key: "f84545ba09cc3506", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 139
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [560, 569]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [596, 604]}
-    keys:
-      - {key: "0ea5b6628be63218", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 93
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [584, 591]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [552, 558]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [663, 669]}
-    keys:
-      - {key: "ac14b5bf7c32b1b5", places: [0, 1]}
-      - {key: "ac14b5bf7c32b1b5", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [590, 595]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [484, 487]}
-    keys:
-      - {key: "09bffd87fd8e5b94", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A mailbox cycle damaged on purpose: which exchange packs a transfer is what the case checks."
   - kind: renamed
     tokens: 56
     places:
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [815, 819]}
-      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [828, 834]}
+      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [625, 629]}
+      - {file: aux_controller/test/native/tests/test_conformance.cpp, lines: [638, 644]}
     keys:
       - {key: "c20efc4e19177ea5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Replies of two slaves on one bus, checked in turn after each fault."
   - kind: renamed
     tokens: 73
     places:
@@ -494,209 +284,39 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [156, 160]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1153, 1157]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [111, 115]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1115, 1119]}
     keys:
       - {key: "86874a008033c9b1", places: [0, 1]}
     category: test-arrange
     reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
   - kind: renamed
-    tokens: 78
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [175, 181]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1560, 1565]}
-    keys:
-      - {key: "3a33b19579d51677", places: [0, 1]}
-    category: test-arrange
-    reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
-  - kind: exact
-    tokens: 55
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [196, 201]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1565, 1570]}
-    keys:
-      - {key: "e3fc90adf4f8382c", places: [0, 1]}
-    category: test-arrange
-    reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
-  - kind: exact
-    tokens: 73
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [283, 287]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [641, 645]}
-    keys:
-      - {key: "453e61a2707078df", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 66
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [308, 319]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [335, 343]}
-    keys:
-      - {key: "c1f3a55897d3df96", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [335, 341]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1092, 1097]}
-    keys:
-      - {key: "0572e57ae3abdd8d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [341, 345]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [357, 361]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [374, 378]}
-    keys:
-      - {key: "2bd3944582f810cf", places: [0, 1]}
-      - {key: "c1366893421bf576", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [373, 377]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [397, 401]}
-    keys:
-      - {key: "6c0db03ce30846b1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 93
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [383, 388]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [406, 411]}
-    keys:
-      - {key: "1fec4e6b7fdf2fb7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [418, 422]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [556, 558]}
-    keys:
-      - {key: "7c6aa0cdfd90021f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 91
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [485, 490]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [524, 529]}
-    keys:
-      - {key: "23bc65a6a6494b5a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 200
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [486, 503]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [506, 523]}
-    keys:
-      - {key: "819fc4f32873b6e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 148
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [550, 558]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [661, 669]}
-    keys:
-      - {key: "7882ac10d92f0b2f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [585, 590]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1172, 1177]}
-    keys:
-      - {key: "48f514bab7c7f642", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
     tokens: 50
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [865, 871]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [943, 949]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [773, 777]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [779, 783]}
     keys:
-      - {key: "a732e1b1a7cf20c5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [921, 927]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1043, 1049]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1117, 1123]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1151, 1157]}
-    keys:
-      - {key: "1bd1279ff845470a", places: [0, 2]}
-      - {key: "cbface95b35910f1", places: [0, 1]}
-      - {key: "e435b84a7f0f42fe", places: [0, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 74
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [921, 929]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1190, 1197]}
-    keys:
-      - {key: "5263b2ca882ee8e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 80
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [964, 968]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [969, 973]}
-    keys:
-      - {key: "3a9ed02343b919ee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [968, 972]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [974, 978]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [979, 983]}
-    keys:
-      - {key: "2ea13f705216c784", places: [0, 1]}
-      - {key: "c9e7a27a9df7369f", places: [0, 2]}
-    category: existing
-    reason: ""
+      - {key: "db6db36e742120e9", places: [0, 1]}
+    category: test-arrange
+    reason: "Refused and accepted requests in order; the sequence is the case."
   - kind: renamed
     tokens: 54
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1078, 1082]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1082, 1086]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [876, 880]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [880, 884]}
     keys:
       - {key: "5634b9c5ce8cd92f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1549, 1553]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1559, 1563]}
-    keys:
-      - {key: "8e5602e9fe5b41e1", places: [0, 1]}
     category: test-arrange
-    reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
+    reason: "One identity field over its limit per slave, with the error it must give."
   - kind: renamed
     tokens: 56
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1611, 1616]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1728, 1731]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1360, 1365]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1475, 1478]}
     keys:
-      - {key: "232eb912386d2f2f", places: [0, 1]}
+      - {key: "b7769e3cfa696798", places: [0, 1]}
     category: test-arrange
-    reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
+    reason: "A PIN_DRIVE list sent and the pin's level checked after it; each case sends its own list."
   - kind: renamed
     tokens: 60
     places:
@@ -704,8 +324,8 @@ groups:
       - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [220, 224]}
     keys:
       - {key: "76002999f9b8ff3b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Expected result per channel of a CONFIGURE on the S3 board, one line each."
   - kind: renamed
     tokens: 57
     places:
@@ -1435,7 +1055,7 @@ groups:
     tokens: 65
     places:
       - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [90, 102]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [55, 61]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [58, 64]}
     keys:
       - {key: "d17589c1c67e30f8", places: [0, 1]}
     category: independent-implementation
@@ -1480,7 +1100,7 @@ groups:
     tokens: 78
     places:
       - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [129, 138]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [62, 65]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [65, 68]}
     keys:
       - {key: "49d1eeed3496b594", places: [0, 1]}
     category: independent-implementation
@@ -2864,37 +2484,37 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [44, 48]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [45, 49]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [46, 50]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [47, 51]}
     keys:
       - {key: "b09cc9b5ee99ed61", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Namespace aliases of the fixture types, one line each."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [159, 163]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [162, 166]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [166, 170]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [169, 173]}
     keys:
       - {key: "b3f01f0ed98717ef", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A module's bind calls, one line per item of its own descriptor."
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [161, 165]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [309, 313]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [311, 315]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [168, 172]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [316, 320]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [318, 322]}
     keys:
       - {key: "75236044549ca147", places: [0, 2]}
       - {key: "f61a2e0c894a9815", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A module's bind calls, one line per item of its own descriptor."
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [262, 274]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [282, 294]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [269, 281]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [289, 301]}
     keys:
       - {key: "3d064537f5348455", places: [0, 1]}
     category: test-arrange
@@ -2902,8 +2522,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [268, 276]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [304, 312]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [275, 283]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [311, 319]}
     keys:
       - {key: "fa0786ec361f3cdc", places: [0, 1]}
     category: test-arrange
@@ -2911,30 +2531,12 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [281, 294]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [297, 310]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [288, 301]}
+      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [304, 317]}
     keys:
       - {key: "72f0eaf27c04592c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [356, 369]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [361, 374]}
-    keys:
-      - {key: "6896c1397bdba361", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [374, 378]}
-      - {file: firmware/test/native/tests/core_test_modules.hpp, lines: [375, 379]}
-    keys:
-      - {key: "f6f22c1b45619098", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two fixture modules on the shared WiringModule base; only the start() frame matches, each binds its own items."
   - kind: renamed
     tokens: 79
     places:
@@ -2945,68 +2547,14 @@ groups:
     category: independent-implementation
     reason: "Two implementations of the same bus_master I2C interface: the native tests' recording fake and vdev's simulated master (imu_i2c/D-39). The error mapping and the RAII close match because the interface does; each maps its own error codes."
   - kind: renamed
-    tokens: 105
+    tokens: 63
     places:
-      - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [94, 99]}
-      - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [111, 116]}
+      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [1, 17]}
+      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [1, 16]}
     keys:
-      - {key: "cd58686dc7c4cb68", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/test/native/tests/fake_servo_hw.cpp, lines: [102, 108]}
-      - {file: firmware/test/native/tests/fake_servo_hw.cpp, lines: [179, 185]}
-    keys:
-      - {key: "55c84b813b333df4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 122
-    places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [1, 26]}
-      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [1, 25]}
-    keys:
-      - {key: "33b0423b240fbd60", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [54, 70]}
-      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [39, 55]}
-    keys:
-      - {key: "6a7e29cc20814dc6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [69, 79]}
-      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [55, 67]}
-    keys:
-      - {key: "9a92dc8f32ae20a7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [75, 82]}
-      - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [94, 101]}
-    keys:
-      - {key: "8dff33e856b03a2c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 81
-    places:
-      - {file: firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h, lines: [79, 84]}
-      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [68, 74]}
-    keys:
-      - {key: "ac40d209e557d084", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "4999a6b92fc7e438", places: [0, 1]}
+    category: coincidental
+    reason: "The top of two register shims: the includes and the hook declarations of each shim's own registers. What they share is in stm32_irq_shim.hpp."
   - kind: renamed
     tokens: 108
     places:
@@ -3017,30 +2565,21 @@ groups:
     category: test-arrange
     reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
   - kind: renamed
-    tokens: 75
+    tokens: 60
     places:
-      - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [17, 32]}
-      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [19, 34]}
+      - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [15, 25]}
+      - {file: firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h, lines: [15, 25]}
     keys:
-      - {key: "487c71e02c9b0b85", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d6d1aeca839825d3", places: [0, 1]}
+    category: coincidental
+    reason: "A run of register words: GPIO_TypeDef in the SPI shim, USART_TypeDef in the USART shim."
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [32, 43]}
+      - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [25, 36]}
       - {file: firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h, lines: [14, 25]}
     keys:
       - {key: "fda981d31e83194d", places: [0, 1]}
-    category: test-arrange
-    reason: "Each shim declares the registers its own driver test reads."
-  - kind: renamed
-    tokens: 74
-    places:
-      - {file: firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h, lines: [92, 98]}
-      - {file: firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h, lines: [70, 77]}
-    keys:
-      - {key: "493bc59489df94ac", places: [0, 1]}
     category: test-arrange
     reason: "Each shim declares the registers its own driver test reads."
   - kind: renamed
@@ -3050,440 +2589,192 @@ groups:
       - {file: firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h, lines: [35, 50]}
     keys:
       - {key: "91a20e8d8e4da157", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "GPIO_TypeDef of the SPI and TIM shims. BSRR calls the SPI test's model and is a plain word in the TIM one, so a shared struct would need a type parameter for one of its words; register layouts stay with their shim (X9a)."
   - kind: exact
-    tokens: 57
+    tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [33, 38]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [107, 112]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [258, 263]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [457, 462]}
     keys:
-      - {key: "456c52f04a56e1c7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [33, 39]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [135, 141]}
-    keys:
-      - {key: "4eb17fcf021922cf", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 77
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [138, 142]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [185, 189]}
-    keys:
-      - {key: "42b1b062f6771f16", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 51
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [142, 147]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [192, 197]}
-    keys:
-      - {key: "c409ec84608bac9d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "6a88f1c9919e645d", places: [0, 1]}
+    category: test-arrange
+    reason: "The loop over the transports and the rig on its board; each case goes on differently."
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [154, 159]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [167, 172]}
-    keys:
-      - {key: "52adb56c48e20e24", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [332, 338]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [353, 359]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [310, 316]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [331, 337]}
     keys:
       - {key: "8f4bdb1a895938eb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [370, 375]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [506, 511]}
-    keys:
-      - {key: "2bf0130e5fb29870", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The loop over the transports and the rig on its board; each case goes on differently."
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [380, 385]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [424, 429]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [353, 358]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [417, 422]}
     keys:
       - {key: "5feefa16f7828b87", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A cyclic rig and the counters before the fault the case injects."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [420, 424]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [517, 523]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [396, 402]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [572, 579]}
     keys:
-      - {key: "47067f58b60588ae", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "7c5acaf81bc5158f", places: [0, 1]}
+    category: test-arrange
+    reason: "An armed aux that resets, checked against each case's own session and reset count."
   - kind: renamed
-    tokens: 64
+    tokens: 73
     places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [420, 425]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [581, 586]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [408, 421]}
+      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [436, 449]}
     keys:
-      - {key: "d4abcc7119272aee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [429, 436]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [592, 600]}
-    keys:
-      - {key: "847f65e0c7b83f21", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [442, 457]}
-      - {file: firmware/test/native/tests/test_aux_conformance.cpp, lines: [472, 487]}
-    keys:
-      - {key: "23450aa8bf009011", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [190, 195]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [705, 710]}
-    keys:
-      - {key: "dc9cd603a9cf3e15", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [210, 215]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [297, 302]}
-    keys:
-      - {key: "137fb2ae9365038d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1c838717467de6ae", places: [0, 1]}
+    category: test-arrange
+    reason: "An armed link that is then cut in its own way: a dropped request in one case, a stalled loop in the other."
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [307, 313]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [341, 347]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [301, 307]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [335, 341]}
     keys:
       - {key: "e9e567c3b307249f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A cyclic SPI rig and the outputs each case sets on it."
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [318, 322]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [312, 316]}
       - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [181, 185]}
     keys:
       - {key: "3ff4efc2923b56fd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Expected fields of a cyclic command after the engine's adapter here, after the codec in the protocol test; each names its own values."
   - kind: exact
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [348, 352]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [375, 379]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [342, 346]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [369, 373]}
     keys:
       - {key: "815db0cb2ec0bddf", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 74
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [515, 523]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [579, 585]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [603, 610]}
-    keys:
-      - {key: "6eb6d6ed699989df", places: [0, 1]}
-      - {key: "a45f4ca2b17402e3", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The fields of the last command after each change of the servo's output."
   - kind: exact
-    tokens: 66
+    tokens: 61
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [614, 622]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [644, 652]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [592, 599]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [619, 626]}
     keys:
-      - {key: "025217946705acac", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "76a3f730d60cc055", places: [0, 1]}
+    category: test-arrange
+    reason: "An armed rig with channel 0 forced; each case then breaks the replies in its own way."
   - kind: renamed
     tokens: 69
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [821, 828]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [834, 841]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [787, 794]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [800, 807]}
     keys:
       - {key: "281d3e4db77a2754", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One scripted HELLO per variant and the engine flags it must give."
   - kind: renamed
     tokens: 86
     places:
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1467, 1472]}
-      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1486, 1492]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1425, 1430]}
+      - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [1444, 1450]}
     keys:
       - {key: "5963d2ab5f30a5e9", places: [0, 1]}
     category: test-arrange
     reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
   - kind: exact
-    tokens: 74
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [80, 84]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [539, 543]}
-    keys:
-      - {key: "decdf01422509d57", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 103
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [144, 155]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [222, 233]}
-    keys:
-      - {key: "3a57c5010e839326", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [151, 157]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [164, 170]}
-    keys:
-      - {key: "5e6828357e7c3319", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [157, 161]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [285, 289]}
-    keys:
-      - {key: "68a33a610c7881a7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 112
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [165, 180]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [248, 264]}
-    keys:
-      - {key: "0908df988ebbb0ac", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [169, 178]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [172, 181]}
-    keys:
-      - {key: "1eb67f492f837b78", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [183, 192]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [293, 301]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [168, 178]}
-    keys:
-      - {key: "706dda0d681600d5", places: [0, 1]}
-      - {key: "99a5de2101ee838f", places: [1, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 209
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [183, 210]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [218, 245]}
-    keys:
-      - {key: "24ebd1e4ecb46aa3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 132
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [192, 210]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [178, 193]}
-    keys:
-      - {key: "d58397592c06938f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [462, 467]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [472, 477]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [490, 495]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [379, 384]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [389, 394]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [407, 412]}
     keys:
       - {key: "87ce237c36ccb19a", places: [0, 2]}
       - {key: "cb2e2f77f39fc3f6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 87
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [546, 550]}
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [56, 60]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 152]}
-    keys:
-      - {key: "541c7c77464b15cf", places: [0, 1]}
-      - {key: "b1c25c7a6f13f535", places: [1, 2]}
     category: test-arrange
-    reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [546, 551]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 153]}
-    keys:
-      - {key: "dd58a8d4ab53bf85", places: [0, 1]}
-    category: test-arrange
-    reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
-  - kind: exact
-    tokens: 80
-    places:
-      - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [28, 36]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [296, 304]}
-    keys:
-      - {key: "9b9568f4f28aa1ca", places: [0, 1]}
-    category: existing
-    reason: ""
+    reason: "One failing set-up per variant and the start stage it must report."
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [179, 187]}
-      - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [208, 216]}
+      - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [171, 179]}
+      - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [200, 208]}
     keys:
       - {key: "cb75b7fc0bfe17b5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [141, 145]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [121, 125]}
-    keys:
-      - {key: "102893f47306ff9e", places: [0, 1]}
     category: test-arrange
-    reason: "The rig of test_pin_drive.cpp boots any set of main types on any board; the other rigs are tied to their modules, and the shared lines are the boot, SET and report calls."
-  - kind: exact
-    tokens: 70
+    reason: "Ticks until the sample the case waits for, then its count."
+  - kind: renamed
+    tokens: 62
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [142, 146]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [48, 51]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [47, 53]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [38, 44]}
     keys:
-      - {key: "acc6640c4ec9b9fb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 60
+      - {key: "c0dad1e50565f8c2", places: [0, 1]}
+    category: coincidental
+    reason: "Namespace aliases of the module types, one line each."
+  - kind: renamed
+    tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [154, 158]}
-      - {file: firmware/test/native/tests/test_core_ota.cpp, lines: [196, 197]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [48, 54]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [49, 55]}
     keys:
-      - {key: "1c1550b45bbf5c7a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
+      - {key: "15449b7f32130f46", places: [0, 1]}
+    category: coincidental
+    reason: "Namespace aliases of the module types, one line each."
+  - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [157, 163]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [129, 134]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [50, 57]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 46]}
     keys:
-      - {key: "e04d2d5853c3ae72", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [157, 167]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [58, 61]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [132, 142]}
-    keys:
-      - {key: "961094073f736e9f", places: [0, 2]}
-      - {key: "96adadb474630375", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [248, 256]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [137, 144]}
-    keys:
-      - {key: "544bd838270a02c6", places: [0, 1]}
-    category: test-arrange
-    reason: "The rig of test_pin_drive.cpp boots any set of main types on any board; the other rigs are tied to their modules, and the shared lines are the boot, SET and report calls."
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [266, 270]}
-      - {file: firmware/test/native/tests/test_core_testgen.cpp, lines: [49, 50]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [162, 163]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [233, 234]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [188, 192]}
-    keys:
-      - {key: "15d19ca3d69c6689", places: [0, 3]}
-      - {key: "5c6e270d6de7389f", places: [0, 2]}
-      - {key: "702a6fb829243872", places: [0, 4]}
-      - {key: "79230f1ace227b1c", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "69478effc6d8eaae", places: [0, 1]}
+    category: coincidental
+    reason: "Namespace aliases of the module types, one line each."
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [385, 392]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [793, 801]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [323, 330]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [651, 659]}
     keys:
       - {key: "496b1399b82bd5ac", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The monitor with a stalled loop: its times and what must have been forced are the case."
   - kind: exact
     tokens: 68
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [468, 472]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [517, 521]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [406, 410]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [455, 459]}
     keys:
-      - {key: "a88fc67bb2542caf", places: [0, 1]}
+      - {key: "4852293362056c91", places: [0, 1]}
     category: test-arrange
-    reason: "Each test sets up and checks its own case; the shared lines are its steps, clearest in place."
+    reason: "A refused pin, then which of the channels report it; each case refuses a different one."
   - kind: renamed
     tokens: 81
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [600, 606]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [601, 607]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [538, 544]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [539, 545]}
       - {file: host/test/test_agent_wire.cpp, lines: [681, 687]}
     keys:
       - {key: "1d1b185a182e6c33", places: [0, 1]}
       - {key: "eb70967b9589c1b9", places: [1, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The aux and local descriptors compared field by field, one CHECK per field of the item; the host's wire test checks the same fields of a decoded catalog."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [601, 606]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [539, 544]}
       - {file: host/test/test_agent_wire.cpp, lines: [684, 689]}
     keys:
       - {key: "e95f60f7bbd0c7a8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One CHECK per descriptor field, here on a firmware module's descriptor and in the host on a decoded catalog."
   - kind: exact
     tokens: 51
     places:
@@ -3514,32 +2805,14 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_configurable_loops.cpp, lines: [16, 26]}
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [29, 39]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [22, 32]}
+      - {file: firmware/test/native/tests/test_configurable_loops.cpp, lines: [17, 27]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [30, 40]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [23, 33]}
     keys:
       - {key: "1cbe3ecace5a3e3e", places: [0, 1]}
       - {key: "7edd9602462fb3c8", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: firmware/test/native/tests/test_configurable_loops.cpp, lines: [43, 48]}
-      - {file: firmware/test/native/tests/test_configurable_loops.cpp, lines: [126, 130]}
-    keys:
-      - {key: "50e35122dcc5c6bf", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: firmware/test/native/tests/test_configurable_loops.cpp, lines: [349, 353]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [156, 159]}
-    keys:
-      - {key: "90121557fd3e812b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Standard includes and namespace aliases at the top of a test file."
   - kind: renamed
     tokens: 74
     places:
@@ -3554,245 +2827,146 @@ groups:
     places:
       - {file: firmware/test/native/tests/test_core_bind.cpp, lines: [150, 155]}
       - {file: firmware/test/native/tests/test_core_os.cpp, lines: [233, 238]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [251, 255]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [331, 335]}
+      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [238, 242]}
+      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [318, 322]}
     keys:
       - {key: "24d25334899c0626", places: [1, 2]}
       - {key: "501d352466dbbc67", places: [0, 3]}
       - {key: "9e68d413db30e685", places: [1, 3]}
       - {key: "a7b9c75b3e1baeac", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 76
-    places:
-      - {file: firmware/test/native/tests/test_core_boot.cpp, lines: [16, 25]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [21, 30]}
-    keys:
-      - {key: "cd47a1872830d53e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The single report a fallback to the defaults leaves, with its arguments."
   - kind: exact
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_core_boot.cpp, lines: [130, 136]}
-      - {file: firmware/test/native/tests/test_core_boot.cpp, lines: [229, 235]}
+      - {file: firmware/test/native/tests/test_core_boot.cpp, lines: [111, 117]}
+      - {file: firmware/test/native/tests/test_core_boot.cpp, lines: [210, 216]}
     keys:
       - {key: "9e756ad0d8a78cd9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [23, 32]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [16, 24]}
-    keys:
-      - {key: "5d7c7aa87604885f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A reboot on the saved store and the instance count expected after it."
   - kind: renamed
     tokens: 78
     places:
-      - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [81, 85]}
-      - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [83, 87]}
+      - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [75, 79]}
+      - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [77, 81]}
     keys:
       - {key: "59b1830e1b2dff47", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One refused trigger per line pair: the same call with one argument changed."
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [322, 326]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [351, 355]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [316, 320]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [345, 349]}
     keys:
       - {key: "7b158a56a671156c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 52
-    places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [24, 34]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [18, 28]}
-    keys:
-      - {key: "113835319d6e6b54", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 67
-    places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [24, 35]}
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [13, 25]}
-    keys:
-      - {key: "2abcf2c2925a93bb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [29, 35]}
-      - {file: firmware/test/native/tests/test_core_loop.cpp, lines: [16, 22]}
-    keys:
-      - {key: "6cfc522575d76017", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A layout that fills a group to its limit, built in the case whose limit it is."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [431, 436]}
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [436, 441]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [424, 429]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [429, 434]}
     keys:
       - {key: "5c9cdf2ee617b0db", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 101
-    places:
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [151, 161]}
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [164, 174]}
-    keys:
-      - {key: "228a26eb62a7b8ba", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One-line spec builders, one per module type, each with its own params."
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [253, 259]}
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [306, 314]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [233, 239]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [286, 294]}
     keys:
       - {key: "ddd182daa5f0ad2d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A link trial's transport and remaining time after a boot; the bounds are the case."
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [258, 262]}
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [348, 352]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [238, 242]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [328, 332]}
     keys:
       - {key: "89f8ca16a5ccaf96", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A link trial's transport and remaining time after a boot; the bounds are the case."
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [258, 263]}
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [512, 517]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [238, 243]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [492, 497]}
     keys:
       - {key: "0ad88bbc07a35460", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A link trial's transport and remaining time after a boot; the bounds are the case."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [488, 492]}
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [587, 590]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [468, 472]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [567, 570]}
     keys:
       - {key: "399b6d0c713e5468", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A staged link change saved and confirmed; each case checks the records at its own step."
   - kind: exact
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [597, 605]}
-      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [952, 960]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [577, 585]}
+      - {file: firmware/test/native/tests/test_core_link.cpp, lines: [932, 940]}
     keys:
       - {key: "326ba2612e67da2a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 65
-    places:
-      - {file: firmware/test/native/tests/test_core_loop.cpp, lines: [11, 22]}
-      - {file: firmware/test/native/tests/test_core_threaded.cpp, lines: [12, 22]}
-    keys:
-      - {key: "c68e6b4e7dc80df5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A staged link change saved and confirmed; each case checks the records at its own step."
   - kind: exact
     tokens: 70
     places:
-      - {file: firmware/test/native/tests/test_core_loop.cpp, lines: [169, 175]}
-      - {file: firmware/test/native/tests/test_core_loop.cpp, lines: [187, 194]}
+      - {file: firmware/test/native/tests/test_core_loop.cpp, lines: [163, 169]}
+      - {file: firmware/test/native/tests/test_core_loop.cpp, lines: [181, 188]}
     keys:
       - {key: "b46dc4fb07281972", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 101
-    places:
-      - {file: firmware/test/native/tests/test_core_ota.cpp, lines: [189, 193]}
-      - {file: host/test/test_ota.cpp, lines: [460, 464]}
-    keys:
-      - {key: "e3c36e00800ce320", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A layout with the tick costs of its modules; the order of the entries is what the case checks."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [118, 122]}
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [300, 305]}
+      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [110, 114]}
+      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [292, 297]}
     keys:
       - {key: "069c0efbd974afbf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A batch of params with one bad entry, a different one in each case."
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [130, 134]}
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [282, 287]}
+      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [122, 126]}
+      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [274, 279]}
     keys:
       - {key: "350e1713293f9d0c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The staging state and the values after a tick that applies nothing."
   - kind: renamed
     tokens: 68
     places:
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [148, 153]}
-      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [171, 175]}
+      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [140, 145]}
+      - {file: firmware/test/native/tests/test_core_params.cpp, lines: [163, 167]}
     keys:
       - {key: "72ecaf9382ce19ca", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [37, 46]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [144, 153]}
-    keys:
-      - {key: "5238de2d54dc3493", places: [0, 1]}
     category: test-arrange
-    reason: "The rig of test_pin_drive.cpp boots any set of main types on any board; the other rigs are tied to their modules, and the shared lines are the boot, SET and report calls."
-  - kind: renamed
-    tokens: 88
-    places:
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [153, 161]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [187, 195]}
-    keys:
-      - {key: "3b854a6134c19781", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [154, 162]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [222, 230]}
-    keys:
-      - {key: "9e69acee578975bc", places: [0, 1]}
-    category: existing
-    reason: ""
+    reason: "One refused or accepted write per line while armed."
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [327, 331]}
-      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [390, 394]}
+      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [314, 318]}
+      - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [377, 381]}
     keys:
       - {key: "414b025b5763d1db", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A SAVE with an injected write error and the status it must return."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [24, 34]}
       - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 35]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [26, 36]}
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [5, 16]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [7, 18]}
       - {file: host/gui/app/main.cpp, lines: [8, 18]}
@@ -3808,7 +2982,7 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [24, 35]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 36]}
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [3, 14]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [5, 16]}
       - {file: host/cli/src/main.cpp, lines: [10, 21]}
@@ -3853,7 +3027,7 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [24, 37]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 38]}
       - {file: host/gui/backend/connection.cpp, lines: [7, 20]}
       - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [15, 29]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [40, 54]}
@@ -3866,66 +3040,48 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 37]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [26, 38]}
       - {file: host/gui/backend/tune_view.cpp, lines: [6, 18]}
     keys:
       - {key: "a0b0b5954fffed7e", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 79
-    places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [40, 44]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [22, 26]}
-    keys:
-      - {key: "48b9afcfbaf9a0c1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [47, 51]}
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [54, 58]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [44, 48]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [51, 55]}
     keys:
       - {key: "5338c4494110e8d8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two counting modules: each counts its own emergencyStop() calls and binds its own signal."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [222, 226]}
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [360, 364]}
+      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [215, 219]}
+      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [353, 357]}
     keys:
       - {key: "700e2ca5c73b4de4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A store with the layout and settings the case needs."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [381, 386]}
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [648, 653]}
+      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [374, 379]}
+      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [652, 657]}
     keys:
       - {key: "10ba64a7442593e2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A SAVE and reboot, then the counts the new limits allow."
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [485, 492]}
+      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [478, 485]}
       - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [822, 829]}
     keys:
       - {key: "6e37962e44fbc8da", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    places:
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [803, 809]}
-      - {file: firmware/test/native/tests/test_core_system_settings.cpp, lines: [839, 845]}
-    keys:
-      - {key: "473769fa3a525c27", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A SAVE and reboot, then the counts the new limits allow."
   - kind: renamed
     tokens: 132
     places:
@@ -3933,8 +3089,8 @@ groups:
       - {file: firmware/test/native/tests/test_core_value.cpp, lines: [198, 203]}
     keys:
       - {key: "517dfefb1933e89a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One static_assert per value type."
   - kind: renamed
     tokens: 56
     places:
@@ -3942,8 +3098,8 @@ groups:
       - {file: firmware/test/native/tests/test_diag_table.cpp, lines: [181, 185]}
     keys:
       - {key: "b9ad9d14bea93184", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two calls in a row on one cursor, each with its own expected deltas."
   - kind: renamed
     tokens: 65
     places:
@@ -3951,8 +3107,8 @@ groups:
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [1, 15]}
     keys:
       - {key: "769b43cef9230a4c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Standard includes at the top of two threaded tests."
   - kind: renamed
     tokens: 51
     places:
@@ -3960,172 +3116,158 @@ groups:
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [455, 460]}
     keys:
       - {key: "aa3cfdabeead583d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A two-line wrapper of encodeFrame(), with its own payload type in each file."
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [98, 106]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [115, 123]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [79, 87]}
     keys:
       - {key: "b7496a4a364d1b01", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [109, 113]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [126, 130]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [90, 94]}
     keys:
       - {key: "c87b8a3ed21a006d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [115, 124]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [132, 141]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [98, 107]}
     keys:
       - {key: "b9d814360e431aab", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
     tokens: 65
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [153, 171]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [170, 188]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [175, 193]}
     keys:
       - {key: "487b3ebc64a22c81", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [346, 352]}
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [426, 432]}
-    keys:
-      - {key: "ec6509615d57c641", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [461, 465]}
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [570, 573]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [458, 462]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [558, 561]}
     keys:
       - {key: "baaa1ad9930f4b55", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two queued receipts once the transport takes writes again: both delivered in one case, both lost after a reconnect in the other."
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [711, 716]}
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [727, 731]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [699, 704]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [715, 719]}
     keys:
       - {key: "55a8c20f926190ac", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Writes that fail and succeed in turn; which receipt fails is the case."
   - kind: renamed
     tokens: 76
     places:
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [721, 727]}
-      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [732, 739]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [709, 715]}
+      - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [720, 727]}
     keys:
       - {key: "187693a89474afd6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Writes that fail and succeed in turn; which receipt fails is the case."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [324, 328]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [343, 347]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [341, 345]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [360, 364]}
     keys:
       - {key: "866cc5c09f445f9c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A journal appended to and loaded again, with the progress each append must leave."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [420, 424]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [465, 469]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [437, 441]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [482, 486]}
     keys:
       - {key: "4a45c65c6e4d6759", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The boot decision and state after a step, one CHECK per field."
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [460, 465]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [483, 488]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [477, 482]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [500, 505]}
     keys:
       - {key: "2dc5dc455fa861ef", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The boot decision and state after a step, one CHECK per field."
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [461, 466]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [571, 576]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [478, 483]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [583, 588]}
     keys:
       - {key: "9670665679709833", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The boot decision and state after a step, one CHECK per field."
   - kind: renamed
     tokens: 61
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [484, 489]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [603, 608]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [501, 506]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [610, 615]}
     keys:
       - {key: "4c4526061b262ef7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 78
-    places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [552, 561]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [586, 595]}
-    keys:
-      - {key: "dc5927a41b629e74", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The boot decision and state after a step, one CHECK per field."
   - kind: renamed
-    tokens: 84
+    tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [552, 562]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [677, 687]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [851, 863]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [569, 575]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [598, 604]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [675, 681]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [845, 853]}
     keys:
-      - {key: "8ba52e4ba2f3aa67", places: [0, 1]}
-      - {key: "c1bb00c10b756fde", places: [0, 2]}
-    category: existing
-    reason: ""
+      - {key: "2293623cafbe7898", places: [0, 1]}
+      - {key: "61b522c23acc4298", places: [0, 3]}
+      - {key: "8c0750c11369499b", places: [0, 2]}
+    category: test-arrange
+    reason: "The loop over every cut point and the checks after it; the cut boot itself is cutBoot()."
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [568, 575]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [600, 607]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [580, 587]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [607, 614]}
     keys:
       - {key: "4f044e3c516ab593", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The loop over every cut point and the checks after it; the cut boot itself is cutBoot()."
   - kind: renamed
-    tokens: 56
+    tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [591, 597]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [886, 893]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [599, 605]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [676, 682]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [848, 854]}
     keys:
-      - {key: "5920a08ad7f49af5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 67
+      - {key: "9fc8ea96ac512fd8", places: [0, 2]}
+      - {key: "f1b0fff1cb2285e5", places: [0, 1]}
+    category: test-arrange
+    reason: "The loop over every cut point and the checks after it; the cut boot itself is cutBoot()."
+  - kind: renamed
+    tokens: 61
     places:
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [681, 689]}
-      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [857, 865]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [677, 683]}
+      - {file: firmware/test/native/tests/test_fw_update.cpp, lines: [849, 855]}
     keys:
-      - {key: "1657d6d1262d7c4a", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "ea3b4cb97f818c67", places: [0, 1]}
+    category: test-arrange
+    reason: "The loop over every cut point and the checks after it; the cut boot itself is cutBoot()."
   - kind: renamed
     tokens: 55
     places:
@@ -4142,8 +3284,8 @@ groups:
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [432, 436]}
     keys:
       - {key: "e3019f6e4659afca", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One address or time per CHECK."
   - kind: renamed
     tokens: 85
     places:
@@ -4160,14 +3302,14 @@ groups:
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [781, 785]}
     keys:
       - {key: "c425dbba70f87fb6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Aux and sensor exchanges in the order the recovery rule is about."
   - kind: renamed
     tokens: 53
     places:
       - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [21, 30]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [20, 29]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [23, 32]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [21, 30]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [24, 33]}
     keys:
       - {key: "36eceb8c49dab7cf", places: [0, 1]}
       - {key: "7c1721b8e6f9681b", places: [0, 2]}
@@ -4175,169 +3317,77 @@ groups:
     category: test-arrange
     reason: "Manual scheduling set-up for the imu.i2c model tests; test_imu_modules.cpp keeps its Manual fixture unchanged through imu_i2c I2 (renames only), so they can't share it."
   - kind: exact
-    tokens: 100
+    tokens: 87
     places:
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [69, 73]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [80, 86]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [56, 60]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 152]}
     keys:
-      - {key: "e68ce3bb405a0428", places: [0, 1]}
+      - {key: "b1c25c7a6f13f535", places: [0, 1]}
     category: test-arrange
-    reason: "The BNO055 and MPU6050 module fixtures each boot a core from their own store and layout; both set the core up with the same init, boot and start calls."
+    reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
   - kind: renamed
     tokens: 152
     places:
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [196, 205]}
       - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [197, 206]}
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [198, 207]}
     keys:
       - {key: "296541aa803a5a05", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A table: one row per calibration scale, its signal, register and unit."
   - kind: renamed
     tokens: 89
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [41, 45]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [46, 51]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [44, 48]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [49, 54]}
     keys:
       - {key: "c51135c37085935c", places: [0, 1]}
     category: test-arrange
     reason: "Each second instantiation binds its type's params and opens its own backend, which is what the case checks."
-  - kind: renamed
-    tokens: 97
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [69, 80]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [67, 85]}
-    keys:
-      - {key: "0f211fec34de6f74", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 91
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [126, 134]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [55, 60]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [128, 138]}
-    keys:
-      - {key: "1beabaef357be481", places: [0, 2]}
-      - {key: "a781200301f4740a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 88
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [138, 144]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [60, 64]}
-    keys:
-      - {key: "adacd0a992f9298c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 75
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [153, 158]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [65, 70]}
-    keys:
-      - {key: "e80e5629e10b91c5", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [232, 236]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [257, 261]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [176, 180]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [201, 205]}
     keys:
       - {key: "2e9e3d565bcccdd6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "An armed output at duty 0.3, then a disturbance and what the output must do; every subcase re-arms and drives again to show it recovers."
   - kind: renamed
     tokens: 68
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [241, 246]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [296, 303]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [185, 190]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [240, 247]}
     keys:
       - {key: "bdfcb9d5cdd9ab71", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "An armed output at duty 0.3, then a disturbance and what the output must do; every subcase re-arms and drives again to show it recovers."
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [242, 246]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [278, 283]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [186, 190]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [222, 227]}
     keys:
       - {key: "a76bc98a8e3a68a6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "An armed output at duty 0.3, then a disturbance and what the output must do; every subcase re-arms and drives again to show it recovers."
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [284, 291]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [993, 1000]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [228, 235]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [851, 858]}
     keys:
       - {key: "030556d45898b700", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The hook that stops a module in the middle of a backend call: during the release here, during the write in the servo test."
   - kind: renamed
-    tokens: 99
+    tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [303, 312]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1048, 1063]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [267, 271]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [934, 941]}
     keys:
-      - {key: "fcccc692c592ed83", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [324, 328]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1097, 1104]}
-    keys:
-      - {key: "93133ed409a5445c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 83
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [327, 332]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [351, 357]}
-    keys:
-      - {key: "8c45b14af6de9e0f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 78
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [475, 479]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [38, 43]}
-    keys:
-      - {key: "3b96d978b9bf7607", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 172
-    places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [543, 553]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [569, 579]}
-    keys:
-      - {key: "b89837e98620ff85", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    places:
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [55, 61]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [128, 142]}
-    keys:
-      - {key: "de8f207c11474ed0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 101
-    places:
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [62, 66]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [145, 150]}
-    keys:
-      - {key: "3f1a3a4008412f10", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "f6f33c3889a6afea", places: [0, 1]}
+    category: test-arrange
+    reason: "A backend fault, its diagnostic and ARM refused until it clears; the steps are the case."
   - kind: renamed
     tokens: 80
     places:
@@ -4350,407 +3400,293 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [252, 256]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [306, 309]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [229, 233]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [283, 286]}
     keys:
-      - {key: "503bd6eda27de686", places: [0, 1]}
+      - {key: "00ddcbd842b21b6c", places: [0, 1]}
     category: test-arrange
-    reason: "The rig of test_pin_drive.cpp boots any set of main types on any board; the other rigs are tied to their modules, and the shared lines are the boot, SET and report calls."
-  - kind: exact
-    tokens: 74
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [108, 113]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [294, 299]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [386, 391]}
-    keys:
-      - {key: "62f907984f2a1981", places: [0, 1]}
-      - {key: "c33b095a9bd8d979", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 69
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [113, 119]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [391, 397]}
-    keys:
-      - {key: "d9b4701017a277af", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [140, 147]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [150, 157]}
-    keys:
-      - {key: "ffe6c19e277f2675", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 92
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [149, 158]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [158, 167]}
-    keys:
-      - {key: "432fa54be70e2f84", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [325, 329]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [361, 365]}
-    keys:
-      - {key: "e670ced449f1c9f7", places: [0, 1]}
-    category: existing
-    reason: ""
+    reason: "One SET per line on a board with a gap table and the detail each must give."
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [335, 339]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [370, 374]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [223, 227]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [256, 260]}
     keys:
-      - {key: "2251a88b20d8804b", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "4adc1b9b39caa737", places: [0, 1]}
+    category: test-arrange
+    reason: "The one LayoutInvalid report of an impossible pool, with its detail."
   - kind: exact
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [435, 439]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [934, 938]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [298, 302]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [792, 796]}
     keys:
       - {key: "ae5aa09f648e8871", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A command and the servo's target, pulse and ticks after it; the numbers are the case."
   - kind: exact
     tokens: 54
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [448, 454]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [461, 467]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [311, 317]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [324, 330]}
     keys:
       - {key: "03ea64a100ad84ab", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 50
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [559, 567]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1183, 1191]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1244, 1252]}
-    keys:
-      - {key: "9dd165f0e20e52e7", places: [0, 1]}
-      - {key: "d77b5d0996c80d0b", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A command and the servo's target, pulse and ticks after it; the numbers are the case."
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [593, 598]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [606, 611]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [451, 456]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [464, 469]}
     keys:
-      - {key: "6549f1bea05f22f1", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "4dd0219092539647", places: [0, 1]}
+    category: test-arrange
+    reason: "One config value made invalid and valid again, with the interlock checked at each step."
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [640, 646]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [652, 657]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [498, 504]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [510, 515]}
     keys:
-      - {key: "8624ba854fe8cb93", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "dcf32ed933af526f", places: [0, 1]}
+    category: test-arrange
+    reason: "One config value made invalid and valid again, with the interlock checked at each step."
   - kind: exact
     tokens: 73
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [699, 704]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [955, 960]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [557, 562]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [813, 818]}
     keys:
       - {key: "f9adbe06d325883a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The servo's outputs after an ARM or a command, one CHECK per signal."
   - kind: exact
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [713, 718]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [969, 974]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [571, 576]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [827, 832]}
     keys:
       - {key: "6a2fb60999363677", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The servo's outputs after an ARM or a command, one CHECK per signal."
   - kind: renamed
     tokens: 61
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [714, 718]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [749, 753]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [572, 576]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [607, 611]}
     keys:
       - {key: "2a1e473b134913a2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The servo's outputs after an ARM or a command, one CHECK per signal."
   - kind: exact
     tokens: 90
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [718, 729]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [771, 782]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [576, 587]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [629, 640]}
     keys:
       - {key: "365c5d208cee37b0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A watchdog trip through the monitor before any loop tick: the base, the one tick and the 250 ms are the case."
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [779, 784]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [798, 803]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [637, 642]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [656, 661]}
     keys:
       - {key: "a4517fef1a0905cf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A watchdog trip through the monitor before any loop tick: the base, the one tick and the 250 ms are the case."
   - kind: exact
     tokens: 57
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [863, 867]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [902, 906]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [721, 725]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [760, 764]}
     keys:
       - {key: "80d4086e40fa2fae", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A slew-limited move checked tick by tick."
   - kind: exact
     tokens: 57
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [867, 871]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [904, 908]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [725, 729]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [762, 766]}
     keys:
       - {key: "26dc7fc32fe4e51c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A slew-limited move checked tick by tick."
   - kind: renamed
     tokens: 74
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [978, 987]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1136, 1146]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [836, 845]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [968, 978]}
     keys:
-      - {key: "07f8c82e77696daf", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "f6d4be996408987c", places: [0, 1]}
+    category: test-arrange
+    reason: "A backend fault, its diagnostic and ARM refused until it clears; the steps are the case."
   - kind: exact
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [992, 1002]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1032, 1041]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [850, 860]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [885, 894]}
     keys:
       - {key: "5e5d7d4d20f99b9d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "emergencyStop() from inside a write, in the disable and the hold-park mode."
   - kind: exact
-    tokens: 50
+    tokens: 61
     places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1022, 1030]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1077, 1085]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1116, 1124]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [919, 929]}
+      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [953, 962]}
     keys:
-      - {key: "30de4f17f5e1c173", places: [0, 1]}
-      - {key: "aa28edffdce52b74", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 89
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1078, 1092]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1117, 1130]}
-    keys:
-      - {key: "0a2dc2ed12a93e82", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    places:
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1184, 1193]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [1245, 1254]}
-    keys:
-      - {key: "e42ae293e9563f3d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "0038a5fcce84240e", places: [0, 1]}
+    category: test-arrange
+    reason: "A backend fault, its diagnostic and ARM refused until it clears; the steps are the case."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [28, 37]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [394, 403]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [35, 44]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [401, 410]}
     keys:
       - {key: "79e52f515f2221ac", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "PLL settings of the test's clock plan; every field is written out so that a case can change one."
   - kind: renamed
     tokens: 61
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [110, 115]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [120, 125]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [117, 122]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [127, 132]}
     keys:
       - {key: "9b72ec1823031f39", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A handoff or crash record read back, one CHECK per field."
   - kind: renamed
     tokens: 65
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [157, 163]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [158, 164]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [164, 170]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [165, 171]}
     keys:
       - {key: "83b6ffa1e4ec04b9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A handoff or crash record read back, one CHECK per field."
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [232, 242]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [239, 249]}
       - {file: host/test/test_model.cpp, lines: [245, 247]}
     keys:
       - {key: "7a3719a64586b801", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A loop over a list of enum values: LED codes here, a fake device's refusal modes in the host test."
   - kind: renamed
     tokens: 84
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [260, 266]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [262, 267]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [267, 273]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [269, 274]}
     keys:
       - {key: "a3714115c7c699b9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One LED code per crash reason."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [295, 299]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [296, 300]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [382, 386]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [302, 306]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [303, 307]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [389, 393]}
     keys:
       - {key: "135b8ab8ecbf6860", places: [0, 1]}
       - {key: "b4b7a2e800365caa", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The derived clocks of a valid plan, one static_assert per bus."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [295, 300]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [381, 386]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [302, 307]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [388, 393]}
     keys:
       - {key: "c8fe9ea20e115c95", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The derived clocks of a valid plan, one static_assert per bus."
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [418, 423]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [421, 428]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [425, 430]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [428, 435]}
     keys:
       - {key: "93c4e258e34c48e9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One invalid kernel clock per case and the error it must give."
   - kind: renamed
     tokens: 65
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [424, 432]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [429, 435]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [431, 439]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [436, 442]}
     keys:
       - {key: "39e8d9ee90507342", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [501, 505]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [593, 597]}
-    keys:
-      - {key: "52e087cb61221dc7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 86
-    places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [501, 506]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [820, 825]}
-    keys:
-      - {key: "80c16a2fcffe6d17", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 106
-    places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [501, 509]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [768, 775]}
-    keys:
-      - {key: "190ae8f3617dc956", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One invalid kernel clock per case and the error it must give."
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [521, 525]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [557, 561]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [524, 528]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [560, 564]}
     keys:
       - {key: "f8527703590884fd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [545, 549]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [633, 637]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [548, 552]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [634, 638]}
     keys:
       - {key: "d095ca61e0349bd3", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [572, 576]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [583, 587]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [575, 579]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [586, 590]}
     keys:
       - {key: "c6b073052a3cd1e6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [574, 578]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [661, 665]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [577, 581]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [662, 666]}
     keys:
       - {key: "0ca582ee8eb99bd7", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
-    tokens: 51
+    tokens: 116
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [596, 600]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [743, 746]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [598, 608]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [623, 631]}
     keys:
-      - {key: "b7fd214204867f8d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 117
-    places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [597, 607]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [622, 630]}
-    keys:
-      - {key: "ddecd51f5405eab9", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "ec8f94ca2503f50b", places: [0, 1]}
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
     tokens: 59
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [635, 642]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [646, 653]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [636, 643]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [647, 654]}
     keys:
       - {key: "bb7522c6d6f888a4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [653, 658]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [661, 666]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [654, 659]}
+      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [662, 667]}
     keys:
       - {key: "6e0632f1545b3d44", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Resets fed to the boot policy one by one, with its decision after each; the order is the case."
   - kind: renamed
     tokens: 72
     places:
@@ -4788,41 +3724,23 @@ groups:
     category: test-arrange
     reason: "The per-test fixture helpers (pin codes, register fields, fresh state) for the F4 register model, matching the H7 test's"
   - kind: renamed
-    tokens: 72
-    places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [210, 218]}
-      - {file: firmware/test/native/tests/test_stm32_usart_driver.cpp, lines: [144, 152]}
-    keys:
-      - {key: "322b7fafc14b2b27", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [211, 215]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [130, 134]}
-    keys:
-      - {key: "59f6961f327371a0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 67
     places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [230, 235]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [221, 226]}
       - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [17, 24]}
     keys:
       - {key: "2f74a68ac5b17e51", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A three-line byte pattern. The STM32 driver test links no protocol test support, and a shared header would cost more than it saves."
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [535, 540]}
-      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [545, 550]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [526, 531]}
+      - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [536, 541]}
     keys:
       - {key: "8605bde2042777e2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A transfer with a given pattern and what the bus then saw; the lengths are the case."
   - kind: renamed
     tokens: 51
     places:
@@ -4830,30 +3748,8 @@ groups:
       - {file: firmware/test/native/tests/test_stm32_nor.cpp, lines: [221, 226]}
     keys:
       - {key: "9bd3c6c5d58924b2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 54
-    places:
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [374, 379]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [449, 454]}
-    keys:
-      - {key: "b0d672c491441f0f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 64
-    places:
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [374, 380]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [419, 425]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [476, 482]}
-      - {file: firmware/test/native/tests/test_stm32_spi_driver.cpp, lines: [514, 520]}
-    keys:
-      - {key: "0c72d6452e61729f", places: [0, 2]}
-      - {key: "87f901204a2ebacf", places: [0, 3]}
-      - {key: "d728dd4fd9dc7178", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A probed flash and the data each timeout case programs."
   - kind: renamed
     tokens: 50
     places:
@@ -4861,26 +3757,17 @@ groups:
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [234, 241]}
     keys:
       - {key: "53958144bd86f887", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The interrupt model's handling of one status bit after the other, as the USB core's handler does."
   - kind: renamed
     tokens: 58
     places:
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [549, 557]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [748, 753]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [742, 747]}
     keys:
       - {key: "34a07d87d1c2e1ca", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 130
-    places:
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [680, 697]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [715, 731]}
-    keys:
-      - {key: "fd2eabdcbe0df078", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "An enumerated controller made to lose its session, with the state it must reach."
   - kind: exact
     tokens: 52
     places:
@@ -4888,8 +3775,8 @@ groups:
       - {file: firmware/test/native/tests/test_velocity_estimator.cpp, lines: [134, 137]}
     keys:
       - {key: "e7795bdac3059baf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Counts and intervals fed to the estimator with the velocity each must give."
   - kind: renamed
     tokens: 114
     places:
@@ -4897,8 +3784,8 @@ groups:
       - {file: firmware/test/uart_comm/main/test_uart_comm_main.cpp, lines: [79, 100]}
     keys:
       - {key: "4ad1f707d0872d88", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A list of protocol constants."
   - kind: renamed
     tokens: 56
     places:
@@ -4908,8 +3795,8 @@ groups:
     keys:
       - {key: "1527be9a8812722d", places: [0, 1]}
       - {key: "79e76ea23674cce8", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Consecutive command constants of two unrelated test protocols: the UART HIL app's and the bench fixture's."
   - kind: renamed
     tokens: 60
     places:
@@ -4933,8 +3820,8 @@ groups:
       - {key: "cc8393a55bb6862d", places: [0, 9]}
       - {key: "f21ced49b1cf1550", places: [0, 3]}
       - {key: "f66ca5d9b944fd70", places: [0, 5]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Consecutive command constants of two unrelated test protocols: the UART HIL app's and the bench fixture's."
   - kind: exact
     tokens: 50
     places:
@@ -4942,8 +3829,8 @@ groups:
       - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [507, 513]}
     keys:
       - {key: "6ba7249e02b8d5f9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A burst of echo frames, with payloads and counters of its own in each test."
   - kind: exact
     tokens: 61
     places:
@@ -4951,8 +3838,8 @@ groups:
       - {file: firmware/test/uart_comm/smoke_sources_firmware.py, lines: [38, 44]}
     keys:
       - {key: "245b0d877b544e77", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Paging through the group list before a smoke run. The two scripts run only against a board and are read on their own; sharing four lines would need a bench run to check (X9a)."
   - kind: renamed
     tokens: 84
     places:
@@ -7063,9 +5950,9 @@ groups:
       - {file: host/gui/tests/test_panels.cpp, lines: [689, 703]}
       - {file: host/gui/tests/test_tune.cpp, lines: [1676, 1692]}
     keys:
-      - {key: "42e4b16b1b281ce9", places: [0, 2]}
       - {key: "498e8a81a10f1690", places: [0, 3]}
       - {key: "972f3ae850932d4a", places: [0, 1]}
+      - {key: "c0a92c053fb9be36", places: [0, 2]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed

@@ -12,8 +12,15 @@ Commands/toolchains, check selection, logs and CI behavior are in
   sources needing a new `CONFIG_*`, update the native shim defaults.
 - Keep native KV storage in-memory by default. Model reboot with a new Core
   on the same store. Use an isolated file store when testing file persistence.
-  Reuse generator fixture types
-  and the existing layout/boot helpers.
+  Reuse generator fixture types.
+- Use the shared set-up in `firmware/test/native/tests/` and extend it rather
+  than copy it: `module_test_support.hpp` (manual scheduling, layouts, boot,
+  command groups, SETs, reports, the `CoreRig` base of a module fixture),
+  `core_test_modules.hpp` (fixture modules and layouts for the core tests),
+  `aux_link_rig.hpp` and `aux_module_manual.hpp` (aux link), and
+  `stm32_irq_shim.hpp` (PRIMASK, NVIC and hooked registers for a driver shim).
+  The aux link's test master and fakes are in `aux_controller/test/support/`.
+  The steps and CHECKs of a case stay in the case.
 - Never assert a real-time latency or a fixed-time outcome: a loaded desktop
   wakes a 1 ms sleep 100 ms late or more. Wait for the condition (tick until
   it holds), bounding the wait only as a hang guard (about 10 s); wait for
