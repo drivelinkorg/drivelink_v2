@@ -223,7 +223,8 @@ Rectangle {
     Row {
         id: centre
         objectName: "centreZone"
-        x: Math.round(Math.max(bar.centreLeft, Math.min((bar.width - width) / 2, bar.centreRight - width)))
+        // Rounded up: rounded down, it could take a fraction of the lease chip.
+        x: Math.ceil(Math.max(bar.centreLeft, Math.min((bar.width - width) / 2, bar.centreRight - width)))
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space12
 

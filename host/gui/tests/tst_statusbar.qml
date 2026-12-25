@@ -313,12 +313,13 @@ TestCase {
         bar.leaseVisible = true
         bar.leaseVariant = DLLeaseChip.Ros
         const chip = findChild(bar, "deviceChip"), lease = findChild(bar, "leaseChip")
+        chip.leftPadding += 0.4 // text widths are fractions on Linux
         for (let mode = DLStatusBar.Loading; mode <= DLStatusBar.LinkLost; ++mode) {
             bar.mode = mode
             waitForPolish(centre)
             waitForRendering(bar, 50)
             verify(chip.compact, "mode " + mode)
-            verify(lease.mapToItem(left, lease.width, 0).x <= left.width, "mode " + mode)
+            verify(lease.mapToItem(left, lease.width, 0).x < left.width + 0.01, "mode " + mode)
             verify(centre.x + centre.width < disarm.x, "mode " + mode)
         }
         // With room for it, everything shows in full.
