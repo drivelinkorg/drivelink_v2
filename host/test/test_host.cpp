@@ -237,18 +237,23 @@ TEST_CASE("config apply splits SET at the payload cap and stops on an uncertain 
     CHECK_FALSE(result.pending_reboot.has_value());
 }
 
-TEST_CASE("an incompatible peer reports its wire version") {
-    FakeDevice device([](Socket &socket) {
-        const auto request=readFrame(socket);
-        sendFrame(socket,0x41,{uint8_t(protocol::core_wire::kVersion-1),request[1],request[2],request[3],0,0});
-    });
-    SessionOptions options=testOptions();options.read_retries=0;
-    Session session(device.endpoint(),options);Client client(session);
-    try { client.info();FAIL("accepted an incompatible reply"); }
-    catch(const Error &e) {
-        CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==protocol::core_wire::kVersion-1);
-        CHECK(std::string(e.what())==
-              "incompatible core protocol; expected v"+std::to_string(protocol::core_wire::kVersion));
+TEST_CASE("an incompatible peer reports its wire version, and its refusal of a mutation is certain") {
+    for(const bool disarm:{false,true}) {
+        CAPTURE(disarm);
+        // A device can't echo the ID, family or op of a header it doesn't read.
+        FakeDevice device([](Socket &socket) {
+            readFrame(socket);
+            sendFrame(socket,0x41,{uint8_t(protocol::core_wire::kVersion-1),0,0xFF,0xFF,1,1});
+        });
+        SessionOptions options=testOptions();options.read_retries=0;
+        Session session(device.endpoint(),options);Client client(session);
+        try { if(disarm) {client.disarm();} else {client.info();}FAIL("accepted an incompatible reply"); }
+        catch(const Error &e) {
+            CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==protocol::core_wire::kVersion-1);
+            CHECK(std::string(e.what())==
+                  "incompatible core protocol; expected v"+std::to_string(protocol::core_wire::kVersion));
+            CHECK(e.op==(disarm?3:1));CHECK_FALSE(e.outcome_unknown);
+        }
     }
 }
 TEST_CASE("submitted mutation failures report uncertainty while reads and preflight do not") {

@@ -17981,15 +17981,7 @@
             }
           },
           {
-            "name": "CONFIG_ESPTOOLPY_FLASHMODE_QIO",
-            "value": true,
-            "source": {
-              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 9
-            }
-          },
-          {
-            "name": "CONFIG_ESPTOOLPY_FLASHSIZE_4MB",
+            "name": "CONFIG_COMPILER_OPTIMIZATION_SIZE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -17997,7 +17989,7 @@
             }
           },
           {
-            "name": "CONFIG_PARTITION_TABLE_CUSTOM",
+            "name": "CONFIG_ESPTOOLPY_FLASHMODE_QIO",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18005,15 +17997,7 @@
             }
           },
           {
-            "name": "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME",
-            "value": "partitions.csv",
-            "source": {
-              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 13
-            }
-          },
-          {
-            "name": "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE",
+            "name": "CONFIG_ESPTOOLPY_FLASHSIZE_4MB",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18021,7 +18005,7 @@
             }
           },
           {
-            "name": "CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240",
+            "name": "CONFIG_PARTITION_TABLE_CUSTOM",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18029,15 +18013,15 @@
             }
           },
           {
-            "name": "CONFIG_ESP_CONSOLE_NONE",
-            "value": true,
+            "name": "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME",
+            "value": "partitions.csv",
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
               "line": 16
             }
           },
           {
-            "name": "CONFIG_ESP_CONSOLE_SECONDARY_NONE",
+            "name": "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18045,7 +18029,7 @@
             }
           },
           {
-            "name": "CONFIG_USJ_ENABLE_USB_SERIAL_JTAG",
+            "name": "CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18053,7 +18037,7 @@
             }
           },
           {
-            "name": "CONFIG_LOG_DEFAULT_LEVEL_NONE",
+            "name": "CONFIG_ESP_CONSOLE_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18061,7 +18045,7 @@
             }
           },
           {
-            "name": "CONFIG_BOOTLOADER_LOG_LEVEL_NONE",
+            "name": "CONFIG_ESP_CONSOLE_SECONDARY_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18069,15 +18053,15 @@
             }
           },
           {
-            "name": "CONFIG_FREERTOS_HZ",
-            "value": 100,
+            "name": "CONFIG_USJ_ENABLE_USB_SERIAL_JTAG",
+            "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
               "line": 21
             }
           },
           {
-            "name": "CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK",
+            "name": "CONFIG_LOG_DEFAULT_LEVEL_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18085,7 +18069,7 @@
             }
           },
           {
-            "name": "CONFIG_ESP_TASK_WDT_PANIC",
+            "name": "CONFIG_BOOTLOADER_LOG_LEVEL_NONE",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
@@ -18093,11 +18077,35 @@
             }
           },
           {
+            "name": "CONFIG_FREERTOS_HZ",
+            "value": 100,
+            "source": {
+              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+              "line": 24
+            }
+          },
+          {
+            "name": "CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK",
+            "value": true,
+            "source": {
+              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+              "line": 25
+            }
+          },
+          {
+            "name": "CONFIG_ESP_TASK_WDT_PANIC",
+            "value": true,
+            "source": {
+              "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+              "line": 26
+            }
+          },
+          {
             "name": "CONFIG_UART_ISR_IN_IRAM",
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 24
+              "line": 27
             }
           },
           {
@@ -18105,7 +18113,7 @@
             "value": 5632,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 25
+              "line": 28
             }
           },
           {
@@ -18113,7 +18121,7 @@
             "value": 0,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 26
+              "line": 29
             }
           },
           {
@@ -18121,7 +18129,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 29
+              "line": 32
             }
           },
           {
@@ -18129,7 +18137,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 30
+              "line": 33
             }
           },
           {
@@ -18137,7 +18145,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 31
+              "line": 34
             }
           },
           {
@@ -18145,7 +18153,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 32
+              "line": 35
             }
           },
           {
@@ -18153,7 +18161,7 @@
             "value": true,
             "source": {
               "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-              "line": 33
+              "line": 36
             }
           }
         ],
@@ -18319,14 +18327,14 @@
               "value": 240000000,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 15
+                "line": 18
               }
             },
             "flashMiB": {
               "value": 4,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 11
+                "line": 14
               }
             },
             "uartPayloadBytes": {
@@ -18348,14 +18356,14 @@
               "value": 240000000,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 15
+                "line": 18
               }
             },
             "flashMiB": {
               "value": 4,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 11
+                "line": 14
               }
             },
             "uartPayloadBytes": {
@@ -18377,14 +18385,14 @@
               "value": 240000000,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 15
+                "line": 18
               }
             },
             "flashMiB": {
               "value": 4,
               "source": {
                 "path": "firmware/targets/esp32s3/sdkconfig.defaults",
-                "line": 11
+                "line": 14
               }
             },
             "uartPayloadBytes": {
@@ -18854,7 +18862,9 @@
           "text": "Agents have a standing approval to file feedback without asking, only through the feedback command. It marks the text as agent-written and refuses secrets, local paths and device IDs.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/agent-workflow.md"
+          ]
         },
         {
           "id": "agent_feedback/D-4",
@@ -18872,7 +18882,9 @@
           "text": "An exploitable security problem goes into a draft GitHub security advisory. A safety bug is a public issue marked critical, as today. The agent tells the user about both at once.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-6",
@@ -18926,7 +18938,10 @@
           "text": "A scheduled workflow keeps one summary issue up to date, like the duplication reports.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".github/workflows/feedback.yml",
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-12",
@@ -18994,7 +19009,9 @@
               "partial": true
             }
           ],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-19",
@@ -19026,7 +19043,9 @@
           "text": "GitHub's hybrid issue search finds candidates, with its keyword search as the fallback. It replaces the \"plain text search\" of D-7's discussion: it matches by meaning with no model or cache of ours.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-22",
@@ -19062,13 +19081,128 @@
           "text": "`search`, `add`, `show` and `seen` also accept an unlabelled issue whose author has write access, so known bugs and issues the user opens by hand are found. Issues by anyone else stay hidden unless labelled. Chosen over labelling the open issues once, which misses closed and later ones.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "tools/feedback.py"
+          ]
         },
         {
           "id": "agent_feedback/D-26",
           "date": "2026-12-24",
           "area": "Security reports",
           "text": "A security report never goes into a PR description, a public issue or a comment, also when GitHub is unavailable. D-19 applies instead.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-27",
+          "date": "2026-12-24",
+          "area": "Write access",
+          "text": "An author's write access (D-20, D-25) is read from GitHub's collaborator permission endpoint. The association `MEMBER` only means membership of the organisation, whose base permission is `read`. When the endpoint gives no answer, the text stays hidden.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-28",
+          "date": "2026-12-24",
+          "area": "Advisory sightings",
+          "text": "When a security report matches a draft advisory, `seen GHSA-...` appends the evidence to that draft's description, since REST has no comments on advisories. The command reads the draft back to notice a lost addition. Chosen over only telling the user and over always filing a new draft.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-29",
+          "date": "2026-12-24",
+          "area": "Cloud trial",
+          "text": "Whether a cloud session can create issues and advisories is tried in the CI gate's G4, which starts with a trial in a real cloud session. Until then a refusal is handled as in D-18, D-19 and D-26.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-30",
+          "date": "2026-12-24",
+          "area": "Search fallback",
+          "text": "The keyword search of D-21 joins the words with `OR` and keeps only results whose title is close to the report's. Without `OR` it finds no reworded problem; without the filter it returns a third of all issues.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-31",
+          "date": "2026-12-24",
+          "area": "PR line",
+          "text": "The line says `none`, or lists the issues filed or seen, the reports still in the queue (`1 queued`) and those a cloud session couldn't send (`1 not sent`, with their text below the line), as in `Feedback: #397, 1 queued`. So the PR hides no report. Security reports are never counted there; the user is told. Chosen over writing `none` and over waiting until the queue is sent.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-32",
+          "date": "2026-12-24",
+          "area": "Reviewer",
+          "text": "`/review-pr` stays read-only for the PR it reviews. In its own session it files problems outside that PR with the feedback command; as a subagent it returns them, and the author session files them once.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-33",
+          "date": "2026-12-24",
+          "area": "Triage reminder",
+          "text": "The summary workflow adds one comment when 10 or more reports wait for triage (new ones, and closed ones seen again), and no other until fewer than 10 wait. Editing an issue notifies nobody. The comment mentions no account: the user subscribes to the issue once. Chosen over a weekly comment and over none.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-34",
+          "date": "2026-12-24",
+          "area": "PR share",
+          "text": "The summary's share of merged PRs with the `Feedback:` line covers the last 30 days, and none from before AF2 merged. Chosen over every PR since AF2, which moves less and costs more requests each month.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-35",
+          "date": "2026-12-24",
+          "area": "Report command",
+          "text": "`report` prints the summary, and only `report --post`, which the workflow runs, writes to GitHub. An accepted report has a PR only when an open or merged PR closes it (`Fixes #n`), and after a reopening only a later merge counts. A mention doesn't count, since every PR that files a report names it in its `Feedback:` line.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/feedback.py"
+          ]
+        },
+        {
+          "id": "agent_feedback/D-36",
+          "date": "2026-12-24",
+          "area": "Harvest",
+          "text": "The harvest of D-12 also covers the PRs since the measurement and the frozen handoff files of the aux controller and HIL automation. It files critical and normal findings, and minor ones only when several PRs name them; a repeated finding is one issue that lists its PRs. The approval of the list and the first triage are one round: each finding is checked against `main` first and shown with a proposed verdict. Chosen over two rounds over the same items.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "agent_feedback/D-37",
+          "date": "2026-12-24",
+          "area": "Triage of advisories",
+          "text": "`/triage` reads draft advisories with `list --security` and `show GHSA-...`, which quote them as data; a plain `list` never mentions them. The user's verdict is appended to the draft with `seen GHSA-...`. Closing or publishing an advisory stays with the user, on GitHub. Chosen over raw `gh api` calls in the skill and over a `triage` command for advisories, which are rare.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -19881,7 +20015,12 @@
           "text": "A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md",
+            "tools/tests/validate_tests/test_affected.py",
+            "tools/validation/ci_affected.py"
+          ]
         },
         {
           "id": "ci_gate/D-7",
@@ -19928,7 +20067,11 @@
           "text": "CI opens or updates one tracking issue with the failed jobs and the commit, and closes it when `main` passes. The user chooses who fixes it.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md",
+            "tools/ci_result.py"
+          ]
         },
         {
           "id": "ci_gate/D-12",
@@ -19984,7 +20127,9 @@
           "text": "ESP-IDF builds are left to CI: the image is 4.3 GB compressed.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/cloud.md"
+          ]
         },
         {
           "id": "ci_gate/D-18",
@@ -19996,6 +20141,145 @@
           "cited_by": [
             "tools/tests/repo/README.md",
             "tools/validation/checks.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-19",
+          "date": "2026-12-24",
+          "area": "Native timed waits",
+          "text": "On Windows the native backend of `core_os` waits on high-resolution waitable timers, so vdev's loops run at their set rate. Chosen over lower loop rates in the tests, which leave vdev wrong for the next test.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/core_os/README.md",
+            "firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp",
+            "host/test/test_native_wait.cpp"
+          ]
+        },
+        {
+          "id": "ci_gate/D-20",
+          "date": "2026-12-24",
+          "area": "Refused ARM in tests",
+          "text": "Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/test/CLAUDE.md",
+            "host/agent/test/agent_integration.py",
+            "host/test/arm_retry.hpp",
+            "host/test/config_cli_integration.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-21",
+          "date": "2026-12-24",
+          "area": "Loop priority on Windows",
+          "text": "The native backend of `core_os` runs its periodic task and timer threads at time-critical priority on Windows, always and not only in tests. At normal load of the CI runner vdev's loops missed over 90 % of their ticks and refused about half of the configuration changes; with it none of 489,199. A loop that hangs occupies one CPU core.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/core_os/README.md",
+            "firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp",
+            "host/test/test_native_wait.cpp",
+            "host/vdev/README.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-22",
+          "date": "2026-12-24",
+          "area": "Host test stage",
+          "text": "`host-integration` runs beside the other host tests, and `host-hil-vdev` splits into four CTests. The split alone, as first planned, saves about 35 s on Windows and nothing on Linux; both together save 85 to 120 s.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-23",
+          "date": "2026-12-24",
+          "area": "Merge rule",
+          "text": "`main` requires the job `CI passed`, which is green only when every selected job passed. Repository admins can bypass it, because `tools/release.py` pushes the version commit straight to `main`. The user makes the setting, in a ruleset of its own, because a bypass covers its whole ruleset. On a draft's quick run, and on a PR into another branch, the job has another name, so its result never counts for a merge into `main`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-24",
+          "date": "2026-12-24",
+          "area": "Guide screenshots",
+          "text": "The Linux host job renders them in every stage but a draft. Chosen over rendering only for `guide-preview`, which would show a broken GUI scenario first on `main`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-25",
+          "date": "2026-12-24",
+          "area": "Issue trial",
+          "text": "The `main-broken` issue is tried before the merge with one real test issue, made from a past failed run and closed from a past green one.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-26",
+          "date": "2026-12-24",
+          "area": "Agent tests",
+          "text": "The Linux host job skips the tests labelled `agent`, which the `agent` job runs, as the docs already said. CI ran them twice, about 87 s of one worker.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/tests/test_dev.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-27",
+          "date": "2026-12-24",
+          "area": "CI images",
+          "text": "On Linux without the toolchain and with Docker, `dev.py` and `validate.py` run themselves again in the check's CI image. Chosen over a separate launcher that sessions must know about. Native tests keep the session's own compiler.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/cloud.md",
+            "tools/validation/containers.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-28",
+          "date": "2026-12-24",
+          "area": "PR commands",
+          "text": "`tools/pr.py` replaces `gh pr` in the skills, over REST, on the PC and in the cloud. Marking a PR ready uses the cloud proxy's own route there and `gh pr ready` on the PC. Chosen over raw `gh api` calls in the skills and over a note for cloud sessions.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/cloud.md",
+            "tools/pr.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-29",
+          "date": "2026-12-24",
+          "area": "Guide in the cloud",
+          "text": "No change to the guide's build: Playwright's download works with full network access, and the docs name the host for limited access. Chosen over a fallback to the installed Chrome, a different version than CI's.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "ci_gate/D-30",
+          "date": "2026-12-24",
+          "area": "Cloud setup",
+          "text": "A SessionStart hook in the repo's `.claude/settings.json` runs `tools/cloud_setup.sh` in a cloud session and does nothing elsewhere. Chosen over a script in the environment's settings, which reruns only when its text changes or after about two days, and over a step each session runs itself.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/cloud.md",
+            "tools/tests/repo/records/test_agent_files.py"
           ]
         }
       ]
@@ -21532,8 +21816,7 @@
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/publisher.hpp",
             "firmware/test/native/tests/test_imu_i2c_model.cpp",
-            "host/test/imu_smoke.py",
-            "tools/dup/baseline.yaml"
+            "host/test/imu_smoke.py"
           ]
         },
         {
@@ -21922,7 +22205,8 @@
           "superseded_by": [],
           "cited_by": [
             "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
-            "firmware/test/native/tests/test_imu_mpu6050_driver.cpp"
+            "firmware/test/native/tests/test_imu_mpu6050_driver.cpp",
+            "host/test/hil/_conformance.py"
           ]
         },
         {
@@ -23395,7 +23679,9 @@
             "firmware/targets/stm32h723/README.md",
             "firmware/targets/stm32h723/config/core_link_platform_config.hpp",
             "firmware/targets/stm32h723/config/diag_platform_config.hpp",
-            "firmware/targets/stm32h723/src/platform_hooks.cpp"
+            "firmware/targets/stm32h723/src/platform_hooks.cpp",
+            "firmware/test/native/CMakeLists.txt",
+            "firmware/test/native/core_link_platform/core_link_platform_config.hpp"
           ]
         },
         {
@@ -24580,7 +24866,7 @@
           "depends": [],
           "difficulty": "2",
           "importance": "7",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/398"
           ]
@@ -24593,8 +24879,10 @@
           ],
           "difficulty": "5",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/400"
+          ]
         },
         {
           "id": "AF2",
@@ -24604,8 +24892,10 @@
           ],
           "difficulty": "3",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/406"
+          ]
         },
         {
           "id": "AF3",
@@ -24615,8 +24905,10 @@
           ],
           "difficulty": "4",
           "importance": "6",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/414"
+          ]
         },
         {
           "id": "AF4",
@@ -24626,7 +24918,7 @@
           ],
           "difficulty": "3",
           "importance": "4",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {
@@ -24965,7 +25257,7 @@
           "depends": [],
           "difficulty": "2",
           "importance": "7",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/393"
           ]
@@ -24978,8 +25270,10 @@
           ],
           "difficulty": "5",
           "importance": "9",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/394"
+          ]
         },
         {
           "id": "G2",
@@ -24989,8 +25283,10 @@
           ],
           "difficulty": "7",
           "importance": "9",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/395"
+          ]
         },
         {
           "id": "G3",
@@ -25001,8 +25297,10 @@
           ],
           "difficulty": "5",
           "importance": "7",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/408"
+          ]
         },
         {
           "id": "G4",
@@ -25012,7 +25310,7 @@
           ],
           "difficulty": "5",
           "importance": "6",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         }
       ]

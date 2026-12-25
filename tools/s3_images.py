@@ -4,8 +4,8 @@
 Each image is `sdkconfig.defaults` plus at most one fragment in
 `firmware/targets/esp32s3/`. `check` reads a build's generated
 `config/sdkconfig.h` and fails unless the image's settings came through: the
-4 MB flash setting, XiP (with instruction fetch and rodata in PSRAM) exactly
-for the XiP images, the PSRAM mode, PSRAM optional only for generic, and the
+4 MB flash setting, the -Os optimisation level, XiP (with instruction fetch and
+rodata in PSRAM) exactly for the XiP images, the PSRAM mode, PSRAM optional only for generic, and the
 image name that the app descriptor and GET_INFO carry.
 
     python tools/s3_images.py check <image> <build>/config/sdkconfig.h
@@ -84,10 +84,14 @@ def build_dir(image, target=TARGET):
     return Path(target) / ('build' if IMAGES[image] is None else f'build_{image}')
 
 
-def expected(image):
-    """{CONFIG_ option without the prefix: on} that the image's header must show."""
+def expected(image, debug=False):
+    """{CONFIG_ option without the prefix: on} that the image's header must show.
+
+    `debug` is bench_fw.py's debug build of the image, the only one at -Og.
+    """
     xip = image != 'generic'
     want = {'SPIRAM': True, 'ESPTOOLPY_FLASHSIZE_4MB': True, 'ESPTOOLPY_FLASHSIZE_16MB': False,
+            'COMPILER_OPTIMIZATION_SIZE': not debug, 'COMPILER_OPTIMIZATION_DEBUG': debug,
             'SPIRAM_IGNORE_NOTFOUND': not xip,
             'SPIRAM_MODE_OCT': image != 'r2-xip', 'SPIRAM_MODE_QUAD': image == 'r2-xip',
             # Off so the app keeps the flash size the bootloader set, which lets
@@ -109,10 +113,10 @@ def image_name(content):
     return found.group(1) if found else None
 
 
-def problems(image, content):
+def problems(image, content, debug=False):
     """The settings in a generated sdkconfig.h that differ from the image's."""
     found = [f'CONFIG_{option} must be {"on" if on else "off"} for {image}'
-             for option, on in expected(image).items() if enabled(content, option) != on]
+             for option, on in expected(image, debug).items() if enabled(content, option) != on]
     if image_name(content) != NAMES[image]:
         found.append(f'CONFIG_DRIVELINK_IMAGE_NAME must be "{NAMES[image]}" for {image}')
     return found

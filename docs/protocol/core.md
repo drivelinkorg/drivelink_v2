@@ -176,7 +176,8 @@ kinds; only the H723 reports USB service and watchdog.
 - A `free_stack_bytes` of zero means unavailable, on the native backend.
 - Placement uses -2 for unavailable and -1 for unrestricted affinity. The S3
   guarded build also reports the initial and first effective pinned placement
-  for the affinity smoke.
+  for the affinity smoke. The tasks other than loops report only `effective`,
+  the core each is pinned to now.
 - The heap block (multi_controller/D-123) holds the RTOS task heap's free
   bytes, the least free since boot and the largest free block. The H723 reports
   its FreeRTOS heap; the S3 and the native build report zeros (unavailable).
@@ -507,7 +508,9 @@ tried yet is dropped at the recovery boot, so GET_PENDING shows the confirmed
 link.
 
 **Finding the rate.** A host that does not know the rate sends GET_INFO at one
-rate after another; the device answers at its own only.
+rate after another; the device answers at its own only. One that opens the link to
+disarm sends fast DISARM instead, which a device with a starved config task still
+answers.
 
 **Stored records.** The link records have format 2, which carries the
 transport. A format-1 record reads as missing, so the device comes up once on

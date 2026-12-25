@@ -37,7 +37,7 @@ The owner serializes task and timer lifecycle calls.
   pinned after using the FPU. In instrumented (`CONFIG_CORE_BENCH_CRASH`)
   builds, `PeriodicTask::placement()` exposes initial and post-callback
   placement through `GetTaskStats`. Read observations outside the real-time
-  path.
+  path. The fixed tasks' rows give the core each is pinned to in every build.
 
 ### Shared by the backends (code_duplication/D-47)
 
@@ -162,6 +162,6 @@ on the targets the guard is a no-op.
 
 ## Native test controls
 
-- [Scheduling and allocation](backend/native/include/core_os/native_task.hpp) supports manual loop and monitor advancement, requested-affinity observation, and injected task-start, timer-restart and capture-allocation failures. Change scheduling mode or the start observer only while owners are stopped.
+- [Scheduling and allocation](backend/native/include/core_os/native_task.hpp) supports manual loop and monitor advancement, running a manually scheduled `PeriodicTask` by its name (`runManualTask`, for a task a component owns privately, such as CoreLink's `core_cfg`), requested-affinity observation, and injected task-start, timer-restart and capture-allocation failures. Change scheduling mode or the start observer only while owners are stopped.
 - [KV faults](backend/native/include/core_os/native_kv.hpp) distinguish permanent write failure, a single failed write, and a truncated or corrupted blob whose write reports success. A read observer sees the state at each `get`. [Boot controls](backend/native/include/core_os/native_boot.hpp) provide reset and reboot observations.
 - [OTA faults](backend/native/include/core_os/native_ota.hpp) can fail before an operation or after durable boot selection. Use the latter to exercise recovery when the caller receives an error after the commit.

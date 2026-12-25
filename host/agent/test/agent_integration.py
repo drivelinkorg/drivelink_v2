@@ -1249,8 +1249,15 @@ def scenario_E_exclusive_ops_cli(ctx):
             via('base', 'set', f'0:0:4={original}')
         expect(a.lease_release()[:2] == (R_OK, 0), 'LeaseRelease')
         a.pump(0.5)     # let the release's DISARM/clear handoff finish (a Take now would wait for it)
+        a.take_events(EV_LEASE)
         saved = via('base', 'save', lease=True)
         expect(saved['ok'], '--lease save', envelope=saved)
+        leases(a, 2)    # that process took the lease, and lost it when it exited
+        # disarm reads no INFO first; it still takes the lease.
+        via('base', 'disarm', lease=True)
+        events = leases(a, 2)
+        expect([event[3] for event in events] == [L_TAKEN, L_DISCONNECTED], '--lease disarm takes the lease',
+               events=events)
         run = subprocess.run([CLI, '--endpoint', AGENT_URL, '--token', TOKEN, '--lease', 'info'],
                              capture_output=True, text=True, timeout=20)
         expect(run.returncode == 2, '--lease without --device is a usage error', rc=run.returncode, stderr=run.stderr)
@@ -1258,7 +1265,7 @@ def scenario_E_exclusive_ops_cli(ctx):
     finally:
         a.close()
     settle(ctx)
-    return 'save, reboot and config apply require the held lease; live set remains open; --lease save works'
+    return 'save, reboot and config apply require the held lease; live set remains open; --lease save and disarm work'
 
 
 def scenario_F_client_list(ctx):

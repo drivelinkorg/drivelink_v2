@@ -7,6 +7,8 @@ cmake_minimum_required(VERSION 3.20)
 #     loops, the param service, the layout, NVS persistence, safe mode and the
 #     boot), with the generator's fixture types as test module types
 #   - time v1, diag and its slot table, the PID and the velocity estimator
+#   - the production CoreLink on the native Link, with test platform hooks
+#     (core_link_platform/)
 #   - the aux link node (mod_aux_link) and bus.sim (mod_bus), against the aux
 #     firmware's common code (aux_controller/common) and its test support
 # Non-core sources may include the sdkconfig shim (shim/sdkconfig.h). The core
@@ -211,8 +213,13 @@ add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_common)
 
+# The production CoreLink (shared FreeRTOS code) on the native Link and
+# core_os, with test platform hooks, so tests drive its RX callbacks and
+# command queue (multi_controller/D-118).
 add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
-    ${COMPONENTS_DIR}/mod_aux_link/src/native/reset_line_native.cpp)
+    ${COMPONENTS_DIR}/mod_aux_link/src/native/reset_line_native.cpp
+    ${COMPONENTS_DIR}/core/backend/freertos/src/core_link.cpp
+    core_link_platform/core_link_platform_native.cpp)
 target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
@@ -223,6 +230,8 @@ target_link_libraries(native_tests PRIVATE
 target_include_directories(native_tests PRIVATE
     shim
     ${COMPONENTS_DIR}/core/priv_include
+    ${COMPONENTS_DIR}/core/backend/freertos/include
+    core_link_platform
     ${COMPONENTS_DIR}/mod_bus/priv_include
     ${COMPONENTS_DIR}/mod_aux_link/src/native
     ${COMPONENTS_DIR}/diag/include

@@ -15,6 +15,8 @@ Build/test commands, ESP-IDF setup, build traps and hardware commands are in
 - Real-time paths include realtime loop ticks, staging swaps/OnChange hooks,
   timer/driver callbacks, ISRs, critical sections and UART RX callbacks. No heap,
   blocking or host-dependent loop bounds; only zero-timeout try-locks/queues.
+- UART RX callbacks use no floating point: ESP-IDF pins a task to its core at
+  its first FPU use, and a loop stalling that core would then block DISARM.
 - Work under `m_mutex` stays short and fixed-size. No logging in ISRs, critical
   sections, spinlocks or under `m_mutex`; rate-limit other real-time logs and
   prefer diagnostic counters.

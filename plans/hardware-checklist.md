@@ -29,7 +29,6 @@ settings after each run and log the script's PASS output.
 
 | Deferred check | Equipment and pass criteria |
 |---|---|
-| `python tools/hil.py run --suite bare-bench --only test_motor_mock_stall` | ESP32-S3 with a loops-only layout. The stall check passes on its first attempt with the fixed-rate status reader of #396; before it, about 1 in 15 failed. |
 | `loop_affinity_smoke --stacks` | Working DriveLink connection. Every required task, including the two temporary loops, has more than 1 KiB free. |
 | `imu_smoke --modules real --missing-sensor --sda 8 --scl 9` | User approval and GPIO 8/9 disconnected. InitFailed appears and ARM is refused. |
 | `aux_bus_bench --confirm-bare-board` and `aux_hil_bench --case bare --confirm-bare-board --out <new-directory>` | User approval and GPIO 4–5 and 10–15 disconnected. Both buses detect and clear overload, LinkDown alone blocks ARM, and `cli task-stats` confirms required stack headroom. Use the [aux bare-board procedure](../docs/bench.md#auxiliary-controller-phase-7). |
@@ -563,6 +562,17 @@ main and aux images, with the driver supply off and the outputs unloaded.
 |---|---|---|
 | Two-devkit steady, reset and servo cases, disarmed | HIL Phase E, when the aux devkit and qualified [Phase 7 setup](../docs/bench.md#auxiliary-controller-phase-7) are available | SPI and I2C each report the matching board ID and table CRC-32 and start the requested explicit units. Verify 10,000 clean exchanges (SPI 10 MHz at 1 kHz and matched jumper I2C 100 kHz at 50 Hz), a disarmed reset that recovers cyclic, expected servo pulses on the unloaded pads and more than 1 KiB free on both aux task stacks. |
 
+### S3 aux at `-Os` (issue 427)
+
+**Status.** Deferred to [HIL Phase E](hil_automation/roadmap.md#phase-e--aux-bus-tap-and-fault-injection-f8): the S3 aux
+(COM5) was not connected on 2026-12-25, when its images moved from `-Og` to
+`-Os`. Use matching main and aux images, with the driver supply off and the
+outputs unloaded.
+
+| Check | When | Pass evidence |
+|---|---|---|
+| Two-devkit steady, reset and watchdog cases, SPI and I2C | HIL Phase E, or the next session with the S3 aux connected | The [two-devkit HIL](#two-devkit-hil-phase-7) criteria: 10,000 clean exchanges with zero unexpected losses and overruns, a disarmed reset that recovers cyclic, the watchdog latch, and more than 1 KiB free on both aux tasks. Delete `aux_controller/targets/esp32s3/build/*/sdkconfig` before building, and confirm `CONFIG_COMPILER_OPTIMIZATION_SIZE` in each build's `config/sdkconfig.h`. Run the steady case on an `-Og` build of the same commit in the same session too: the link task's longest service on the COM5 console at `-Os` is no longer than there. |
+
 ### M4 review fixes bare-board checks
 
 **Status.** Deferred by user approval for the M4 review-fix follow-up PR (`fix_m4_review_findings` into `multi_controller-v13`). Run on an unloaded bare ESP32-S3 with matching v13 firmware and host CLI, verify restoration of the saved layout and disarmed state, and record evidence in [hardware-log.md](hardware-log.md).
@@ -667,6 +677,22 @@ On 2026-12-25, `imu_i2c` Phase I7 Part 2 (PR #404, `imu_i2c-phase-i7`,
   lines (`PB8`, `PB9`, `PB12–PB15`, `PD10`) are disconnected.
 - F411 and S3 aux: absent; Pico 2 (`COM11`): idle. See the
   [hardware log](hardware-log.md).
+
+On 2026-12-25, issue 427 (PR #449, `c2f92f03`) left the main ESP32-S3
+(`1cdbd446ff38`, `COM3`) as follows; no other board was used:
+- Confirmed normal `esp32s3-r8-xip` (`0.3.2+gc2f92f0`, build
+  `5d7c25f89be56b21`, slot `0`, protocol `v15`), built at `-Os`, its
+  earlier `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused.
+
+On 2026-12-24, the PR #411 stall check put the main ESP32-S3 (`COM3`) back to the
+issue 397 state below: the same image file (build `14caf3a21e4dbcf8`), layout and
+settings, disarmed, `bench-stall` refused. No other board was used.
+
+On 2026-12-24, issue 397 (PR #405, `e7c3cc39`) left the main ESP32-S3
+(`1cdbd446ff38`, `COM3`) as follows; no other board was used:
+- Confirmed normal `esp32s3-r8-xip` (`0.3.2+ge7c3cc3`, build
+  `14caf3a21e4dbcf8`, slot `0`, protocol `v15`, `descriptor_hash 2654651543`),
+  its earlier `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused.
 
 On 2026-12-24, `imu_i2c` Phase I5 Part 2 (PR #389, `imu_i2c-phase-i5`,
 `f6dbd8f0`) left the bench as follows (`bench.local.toml` not edited):

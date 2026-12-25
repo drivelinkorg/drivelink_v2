@@ -24,4 +24,6 @@ uint32_t stackFreeBytes(TaskHandle_t handle)
     return uxTaskGetStackHighWaterMark(handle) * sizeof(StackType_t);
 }
 
+int8_t pinnedCore(TaskHandle_t) { return 0; } // one core
+
 } // namespace rtos_util::task_platform

@@ -317,6 +317,7 @@ class CiImagesTest(unittest.TestCase):
             nxt = {job for job, deps in needs_map.items() if set(deps) & frontier and job not in descendants}
             descendants |= nxt
             frontier = nxt
+        descendants -= {'ci-passed', 'main-issue'}  # they report the result, so they run after a failure too
         self.assertEqual(
             descendants,
             self.PROFILED_JOBS | {'linux-install', 'apt-install', 'guide-preview',

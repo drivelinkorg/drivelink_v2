@@ -34,7 +34,7 @@ runs them as the gate does.
 |---|---|---|
 | `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp` and `test_thread_exit.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. `-DDRIVELINK_TSAN=ON` instruments it (GNU on Linux only; [library checks](../../docs/development.md#library-checks)) |
-| `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer |
+| `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, and `disarm` against one that never answers GET_INFO (on Linux also a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
 | `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py` | The bench scripts of those names, against fakes |
@@ -44,7 +44,7 @@ runs them as the gate does.
 | CTest | Script and probe | Covers |
 |---|---|---|
 | `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor, IMU and time smoke scripts |
-| `host-hil-vdev` | [hil/](hil/README.md) with `--target vdev` | The HIL suite. It also runs most smoke scripts, and is the only CTest for the identity, servo and aux ones |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, servo and aux ones |
 | `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
 | `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |
 | `host-link` | `link_integration.py`, `link_probe` | Link trials and baud detection, over TCP and on Linux also a PTY |

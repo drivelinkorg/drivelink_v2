@@ -244,6 +244,22 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
           'zero duty after it, ACK_FAULT and re-arm')
 
 
+def check_receive_unpinned(cli, info):
+    """After float setpoints and a DISARM, the receive task may still run on any core.
+
+    ESP-IDF pins a task to its current core at its first FPU use. A loop that then
+    stalls that core blocks every command, DISARM included, until the stall ends
+    (issue 397). Which core it is changes from boot to boot, so a stall rarely
+    shows it; the pinning itself shows on every boot. Only code that ran since the
+    boot counts: this covers setpoints, keepalives, commands and DISARM.
+    """
+    if is_vdev(info) or info['core_count'] < 2:
+        return
+    core = next(row['effective'] for row in cli('task-stats') if row['name'] == 'link_rx')
+    assert core == -1, ('the receive task is pinned to a core (-2: the firmware does not report it): '
+                        'something on it uses the FPU', core)
+
+
 def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
@@ -307,6 +323,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
         assert rearmed[2] == 0 and rearmed[5] == 0 and rearmed[4] is True, (
             're-arm at rest with only a keepalive', rearmed)
         cli('disarm')
+        check_receive_unpinned(cli, info)
         if stack_wait:
             time.sleep(stack_wait)
         print('PASS cascade velocity/position, mode freshness, persistence, watchdog and re-arm')

@@ -21,7 +21,8 @@ assume. No code is written in this skill.
 2. Read what the goal touches: the code, READMEs and `CLAUDE.md` files of
    those areas, `docs/architecture.md`, the existing initiatives
    (`python tools/phases.py list`) and their roadmaps where they overlap.
-   Note facts the design will rely on that need a primary source.
+   Note facts the design will rely on that need a primary source. List the
+   open feedback there: `python tools/feedback.py list --path <path>`.
 3. Agree a folder name (snake case; it is the branch prefix) and a phase id
    prefix. Branch `<name>-plans` from `origin/main` (or the session's own
    branch).
@@ -66,8 +67,9 @@ and change what the user asks before opening the PR.
    tools/validate.py quick` (the docs links). Commit, push, open the PR
    into `main` with the PR description template: Steps are the folder
    files, Validation names the checks, Handoff names the first phases ready
-   to start.
+   to start. File the problems you noticed that the initiative won't cover, and
+   write the `Feedback:` line (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`. Tell the user the PR link and the first phase to run
+3. `python tools/pr.py ready <n>`. Tell the user the PR link and the first phase to run
    with `/phase <name>` once it merges. Then stop.

@@ -1039,8 +1039,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/components/core/src/value.cpp, lines: [49, 53]}
-      - {file: firmware/components/core/src/value.cpp, lines: [51, 55]}
+      - {file: firmware/components/core/src/value.cpp, lines: [77, 81]}
+      - {file: firmware/components/core/src/value.cpp, lines: [79, 83]}
     keys:
       - {key: "9c5c332282ad2349", places: [0, 1]}
     category: coincidental
@@ -1048,8 +1048,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/components/core/src/value.cpp, lines: [123, 129]}
-      - {file: firmware/components/core/src/value.cpp, lines: [135, 141]}
+      - {file: firmware/components/core/src/value.cpp, lines: [140, 146]}
+      - {file: firmware/components/core/src/value.cpp, lines: [152, 158]}
     keys:
       - {key: "8bf3a6c45b36304b", places: [0, 1]}
     category: coincidental
@@ -3843,8 +3843,8 @@ groups:
   - kind: renamed
     tokens: 132
     places:
-      - {file: firmware/test/native/tests/test_core_value.cpp, lines: [165, 170]}
-      - {file: firmware/test/native/tests/test_core_value.cpp, lines: [166, 171]}
+      - {file: firmware/test/native/tests/test_core_value.cpp, lines: [197, 202]}
+      - {file: firmware/test/native/tests/test_core_value.cpp, lines: [198, 203]}
     keys:
       - {key: "517dfefb1933e89a", places: [0, 1]}
     category: existing
@@ -7959,7 +7959,7 @@ groups:
     tokens: 53
     places:
       - {file: host/test/aux_smoke.py, lines: [151, 155]}
-      - {file: host/test/motor_smoke.py, lines: [252, 256]}
+      - {file: host/test/motor_smoke.py, lines: [268, 272]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
     category: existing
@@ -8434,7 +8434,7 @@ groups:
   - kind: exact
     tokens: 63
     places:
-      - {file: host/test/motor_smoke.py, lines: [253, 259]}
+      - {file: host/test/motor_smoke.py, lines: [269, 275]}
       - {file: host/test/testgen_smoke.py, lines: [32, 38]}
     keys:
       - {key: "2dba326a7868230b", places: [0, 1]}
@@ -9339,7 +9339,7 @@ groups:
     keys:
       - {key: "be7909843162df09", places: [0, 1]}
     category: disproportionate-cost
-    reason: "decodeRequest and decodeReplyIntoScratch each try the configured image, then the empty one, with their own decoder; decodeState and decodeReply each copy their scratch state out on success. Shared templates for both pairs, measured on their own, add 60 bytes of text to the ESP32-S3 main image and 64 to each S3 aux image, and none to the H723 (ESP-IDF v5.5.2, -Og, and Arm GCC 14.3.1, -Os; 2026-12-19): more flash in every S3 image to save a few short wrappers."
+    reason: "decodeRequest and decodeReplyIntoScratch each try the configured image, then the empty one, with their own decoder; decodeState and decodeReply each copy their scratch state out on success. Shared templates for both pairs, measured on their own, add 60 bytes of text to the ESP32-S3 main image and 64 to each S3 aux image, and none to the H723 (ESP-IDF v5.5.2, -Og, and Arm GCC 14.3.1, -Os; 2026-12-19): more flash in every S3 image to save a few short wrappers. The S3 figures predate the S3 images' move to -Os (issue 427) and were not measured again."
   - kind: renamed
     tokens: 58
     places:
@@ -9842,8 +9842,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: tools/doctor.py, lines: [149, 156]}
-      - {file: tools/doctor.py, lines: [246, 253]}
+      - {file: tools/doctor.py, lines: [152, 159]}
+      - {file: tools/doctor.py, lines: [249, 256]}
     keys:
       - {key: "454d9f54f638de7a", places: [0, 1]}
     category: coincidental
@@ -10044,7 +10044,7 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: tools/tests/test_doctor.py, lines: [476, 486]}
+      - {file: tools/tests/test_doctor.py, lines: [511, 521]}
       - {file: tools/tests/validate_tests/test_slots.py, lines: [32, 42]}
     keys:
       - {key: "1be01bd317b26852", places: [0, 1]}
@@ -10090,11 +10090,11 @@ groups:
     tokens: 62
     places:
       - {file: tools/tests/validate_tests/_helpers.py, lines: [148, 152]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [121, 126]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [164, 168]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [128, 133]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [228, 233]}
     keys:
-      - {key: "18ee5f41775d3c9c", places: [0, 1]}
-      - {key: "75d857986c4a21c4", places: [0, 2]}
+      - {key: "18ee5f41775d3c9c", places: [0, 2]}
+      - {key: "6ffb5c93e41d035c", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
@@ -10110,7 +10110,7 @@ groups:
     tokens: 80
     places:
       - {file: tools/tests/validate_tests/_helpers.py, lines: [152, 157]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [263, 268]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [270, 275]}
     keys:
       - {key: "ac0b9a141d3d694b", places: [0, 1]}
     category: existing
@@ -10120,8 +10120,8 @@ groups:
     places:
       - {file: tools/tests/validate_tests/_helpers.py, lines: [153, 158]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [96, 101]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [127, 132]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [169, 174]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [134, 139]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [234, 239]}
     keys:
       - {key: "fb84d539886536b9", places: [0, 1]}
       - {key: "fb84d539886536b9", places: [0, 2]}
@@ -10131,7 +10131,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [253, 262]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [254, 263]}
       - {file: tools/validation/checks.py, lines: [40, 50]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
@@ -10140,8 +10140,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [593, 597]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [619, 623]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [608, 612]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [651, 655]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
@@ -10159,7 +10159,7 @@ groups:
     tokens: 63
     places:
       - {file: tools/tests/validate_tests/test_ccache.py, lines: [101, 106]}
-      - {file: tools/tests/validate_tests/test_ccache.py, lines: [171, 176]}
+      - {file: tools/tests/validate_tests/test_ccache.py, lines: [172, 177]}
     keys:
       - {key: "fe3a291534a043ca", places: [0, 1]}
     category: existing
@@ -10192,37 +10192,30 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 187
-    places:
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [92, 103]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [165, 176]}
-    keys:
-      - {key: "0f1c18c7d69984ad", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 206
     places:
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [92, 104]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [123, 135]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [130, 142]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [230, 242]}
     keys:
       - {key: "28d4b553d04c02e1", places: [0, 1]}
+      - {key: "d5fc329f79ac7e1b", places: [0, 2]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 226
+    tokens: 190
     places:
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [120, 135]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [220, 235]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [128, 141]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [171, 183]}
     keys:
-      - {key: "90ef527abab17367", places: [0, 1]}
+      - {key: "9bde83e0da903856", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
     tokens: 54
     places:
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [135, 140]}
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [235, 240]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [142, 147]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [242, 247]}
     keys:
       - {key: "e3ce3668eb19ba42", places: [0, 1]}
     category: existing
@@ -10230,7 +10223,7 @@ groups:
   - kind: renamed
     tokens: 67
     places:
-      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [173, 177]}
+      - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [180, 184]}
       - {file: tools/tests/validate_tests/test_scheduler_modes.py, lines: [168, 172]}
     keys:
       - {key: "4f7cbfc22c8b8928", places: [0, 1]}

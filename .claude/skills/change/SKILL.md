@@ -6,7 +6,7 @@ description: Make a one-off DriveLink change outside any initiative - a bug fix,
 # Make a one-off change
 
 The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
-(Hard rules, Branches, Checks, Bench, Review, PR description). Where the root `CLAUDE.md`
+(Hard rules, Branches, Checks, Feedback, Bench, Review, PR description). Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
 
 If the work is a phase of an initiative, use `/phase`. If it will take
@@ -24,7 +24,8 @@ content (`guide/src/content/`, `guide/src/components/diagrams/`,
    touches, and the rows of
    [checks before a PR](../../../docs/development.md#checks-before-a-pr) for
    them. Changes to tool discovery, launch profiles or setup also follow the
-   `drivelink-tooling` skill.
+   `drivelink-tooling` skill. List the open feedback there:
+   `python tools/feedback.py list --path <path>`.
 3. If an initiative's roadmap plans this work, tell the user and ask
    whether to run it as that phase instead.
 
@@ -51,8 +52,11 @@ will change.
 1. Push and open the PR into `main` with the PR description template: a
    short plan summary in place of the plan link, Steps, Validation, and a
    Handoff only if later work depends on it. Open it as a draft.
-2. Ask the user which review to run (docs/agent-workflow.md, Review) and
+2. File the problems you noticed outside the change and write the `Feedback:`
+   line (docs/agent-workflow.md, Feedback).
+3. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`, without waiting for CI, with Auto-fix on where the
-   app has it. Tell the user the PR link, what to review and what is open.
-   Then stop.
+4. `python tools/pr.py ready <n>`, without waiting for CI, with Auto-fix on where the
+   app has it. It starts the jobs a draft leaves out. If the PR has to stay a
+   draft, add the label `ci:affected` instead. Tell the user the PR link, what
+   to review and what is open. Then stop.

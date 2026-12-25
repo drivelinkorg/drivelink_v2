@@ -273,7 +273,7 @@ TEST_CASE("DISARM prefers an ID no DISARM was lost on, and reports an ambiguous 
     CHECK(uncertain.error().kind==ErrorKind::Protocol);CHECK(uncertain.error().outcome_unknown);
     CHECK(uncertain.error().family==1);CHECK(uncertain.error().op==3);
 }
-TEST_CASE("an agent command that times out in the TX queue is never sent") {
+TEST_CASE("an agent command that times out in the TX queue is never sent, and a read is never uncertain") {
     using Op=p::defs::AgentOp;
     Gate blocked,drain;std::vector<uint8_t> seen;
     Peer peer([&](Socket &s) {
@@ -283,26 +283,28 @@ TEST_CASE("an agent command that times out in the TX queue is never sent") {
             for(;;) {
                 const auto packet=read(s);if(packet.type!=p::defs::msg::kAgentCommand) {continue;}
                 const auto command=agent::decodeCommand(packet.payload);REQUIRE(command);seen.push_back(command->op);
-                if(command->op==static_cast<uint8_t>(Op::ClientList)) {answerAgent(s,*command,{0});}
+                if(seen.size()==1) {answerAgent(s,*command,{0});}
             }
         } catch(const asio::system_error &) {}
     });
     {
         auto options=testOptions();options.timeout=std::chrono::seconds(20);options.agent=AgentHello{"token","dut","test",0};
         Session session(peer.endpoint(),options);
-        auto take=[&] {
-            try {(void)session.agentRequest(static_cast<uint8_t>(Op::LeaseTake),{},std::chrono::milliseconds(100));FAIL("answered");}
+        auto uncertain=[&](Op op) {
+            try {(void)session.agentRequest(static_cast<uint8_t>(op),{},std::chrono::milliseconds(100));FAIL("answered");}
             catch(const Error &e) {CHECK(e.kind==ErrorKind::Timeout);return e.outcome_unknown;}
             return false;
         };
         blockWriter(session);
-        CHECK_FALSE(take()); // still queued: the agent cannot have seen it
+        CHECK_FALSE(uncertain(Op::LeaseTake)); // still queued: the agent cannot have seen it
         drain.set_value();
         CHECK(agentClients(session).empty());
-        CHECK(take()); // sent, and left unanswered
+        CHECK(uncertain(Op::LeaseTake)); // sent, and left unanswered
+        CHECK_FALSE(uncertain(Op::ClientList)); // sent too, but it changes nothing
     }
     peer.worker.join();peer.worker=std::thread([]{});
-    CHECK(seen==std::vector<uint8_t>{static_cast<uint8_t>(Op::ClientList),static_cast<uint8_t>(Op::LeaseTake)});
+    CHECK(seen==std::vector<uint8_t>{static_cast<uint8_t>(Op::ClientList),static_cast<uint8_t>(Op::LeaseTake),
+                                     static_cast<uint8_t>(Op::ClientList)});
 }
 TEST_CASE("test-generator STATUS is a read that is never sent again, OTA WRITE a batched mutation") {
     std::atomic<unsigned> requests=0;

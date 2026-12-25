@@ -120,8 +120,27 @@ bound to `127.0.0.1`, as above, never does.
   sees device events late. Judge timing from device data (timestamps, overrun
   counts), as `motor_smoke.py --stall` does. Never time anything with host
   clocks over the CH343.
+- **A CLI command that prints late.** Each command except `disarm` first waits for the board's
+  GET_INFO reply and prints nothing before it, so a late first line can mean a
+  late reply while the status frames arrived on time. Firmware without the fix
+  for [issue 397](https://github.com/drivelinkorg/drivelink_v2/issues/397)
+  could leave that request unread for a whole loop stall. With the fix, a
+  stall on core 0 (the factory `sensor` loop) still delays the reply and the
+  status frames: `core_cfg`, which sends them, is pinned there.
+- **A silent board can be an old one.** A board that enumerates but times out on
+  `info` may run firmware with another protocol version, older or newer than the
+  checkout. There is no wire backward compatibility, and the host can't match the
+  board's refusal to its request
+  ([issue 444](https://github.com/drivelinkorg/drivelink_v2/issues/444)), so the
+  CLI reports a timeout or "no device answered at any baud rate". Only `disarm`
+  recognizes the refusal and names the version (exit 6). Before calling
+  the board unresponsive, compare the protocol version in its last
+  [board state](../plans/hardware-checklist.md#board-state), which can be out of
+  date, with `kVersion` in
+  `protocol/include/drivelink/protocol/core_codec.hpp`. Flashing the checkout's
+  firmware fixes it (`python tools/bench_fw.py normal` on the S3); ask first.
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
-  each CLI process first sends GET_INFO at 921600. If no answer comes within
+  each CLI process first sends GET_INFO (`disarm` sends DISARM) at 921600. If no answer comes within
   200 ms, it tries the seven other rates for 200 ms each and hears nothing
   meanwhile; the board counts the probes as `uart_comm.DiscardedBytes`. A check
   that must receive frames from a short window reads them at a fixed rate:

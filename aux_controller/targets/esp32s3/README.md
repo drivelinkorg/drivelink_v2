@@ -18,7 +18,7 @@ build-time board files.
 | [`include/aux_s3/`](include/aux_s3) | Pure headers, built natively too: `S3Board` (a board file's type). The identity helpers, the control timer, the exchange-start estimates and the HAL value conversions are shared in `aux_common` |
 | [`boards/`](boards) | Board files (pure): `devkit.hpp` with `devkitSpi()` and `devkitI2c()` |
 | [`main/`](main) | The IDF side: `app_main.cpp` (wires the runtime), `s3_board_io` (the driver enable, straps, pin release and refused-open log), `spi_slave` and `i2c_slave` (the runtime `Transport`s) |
-| `sdkconfig.defaults`, `sdkconfig.board_i2c`, `sdkconfig.i2c_100khz` | The configuration; the I2C fragment picks the I2C board, and the 100 kHz fragment sets the assumed master clock for a 100 kHz bus |
+| `sdkconfig.defaults`, `sdkconfig.board_i2c`, `sdkconfig.i2c_100khz` | The configuration; the I2C fragment picks the I2C board, and the 100 kHz fragment sets the assumed master clock for a 100 kHz bus. Every build is `-Os`, as the [main S3 images](../../../firmware/targets/esp32s3/README.md#constraints) |
 
 The project adds:
 

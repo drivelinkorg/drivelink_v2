@@ -107,7 +107,7 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       [`validate.py quick`](development.md#checks-before-a-pr) before the push.
       CI builds the firmware and runs the rest.
 - [ ] Verify descriptor-driven conformance (`host/test/hil/test_conformance.py`)
-      covers the new module on `vdev` (`host-hil-vdev` in `host-win`/`host-linux`)
+      covers the new module on `vdev` (`host-hil-vdev-core` in `host-win`/`host-linux`)
       and on the bench (`python tools/hil.py run --suite bare --only test_conformance`).
       In `host/test/hil/_conformance.py`:
       - Register the type in the vdev, or list it in `EXPECTED_UNREGISTERED` for

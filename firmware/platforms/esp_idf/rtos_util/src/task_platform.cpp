@@ -25,4 +25,10 @@ uint32_t stackFreeBytes(TaskHandle_t handle)
     return static_cast<uint32_t>(uxTaskGetStackHighWaterMark(handle));
 }
 
+int8_t pinnedCore(TaskHandle_t handle)
+{
+    const auto core = xTaskGetCoreID(handle);
+    return core == tskNO_AFFINITY ? int8_t{-1} : static_cast<int8_t>(core);
+}
+
 } // namespace rtos_util::task_platform

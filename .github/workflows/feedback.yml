@@ -1,0 +1,56 @@
+name: Feedback summary
+
+# The issue that shows the state of all agent feedback (plans/agent_feedback/design.md
+# §8, agent_feedback/D-11). On main each run rewrites the issue labelled
+# feedback-summary, and comments when many reports wait for triage; on a pull
+# request it prints what it would post. The report's logic is in tools/feedback.py.
+
+on:
+  schedule:
+    - cron: '11 4 * * *'   # every day
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/feedback.yml'
+      - 'tools/feedback.py'
+      - 'tools/github_rest.py'
+      - 'tools/dup.py'                 # the areas
+      - 'tools/dup/components.yaml'
+
+permissions:
+  contents: read
+
+# One run at a time per ref, so two runs on main never edit the issue at once;
+# a newer push to a pull request cancels the older run.
+concurrency:
+  group: feedback-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  POST_ISSUE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  summary:
+    name: Feedback summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write          # the summary issue (main only)
+      pull-requests: read    # the Feedback line of merged PRs
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-dev.txt
+      - name: Rewrite the issue
+        if: env.POST_ISSUE == 'true'
+        shell: bash   # with pipefail, so a failed report fails the step
+        run: python tools/feedback.py report --post | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Dry run (posted only from main)
+        if: env.POST_ISSUE != 'true'
+        shell: bash
+        run: python tools/feedback.py report | tee -a "$GITHUB_STEP_SUMMARY"

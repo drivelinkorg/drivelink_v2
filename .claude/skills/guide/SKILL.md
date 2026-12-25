@@ -6,7 +6,7 @@ description: Bring the DriveLink user guide and Engineering Handbook (the Pages 
 # Update the user guide
 
 The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
-(Hard rules, Guide, Checks, Review, PR description), and the writing rules in
+(Hard rules, Guide, Checks, Feedback, Review, PR description), and the writing rules in
 [guide/CLAUDE.md](../../../guide/CLAUDE.md). Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
 
@@ -15,7 +15,7 @@ site holds the Guide and the Engineering Handbook
 (`guide/src/content/docs/handbook/`), and this session keeps both current
 from one marker (handbook/D-9). It edits `guide/` and nothing else, apart
 from a guide phase's own plan files and status row. A product bug or a
-missing feature found while writing goes to the user as a finding, not a fix.
+missing feature found while writing is reported as feedback, not fixed.
 
 ## 1. Orient
 
@@ -34,14 +34,15 @@ missing feature found while writing goes to the user as a finding, not a fix.
    that changed them. If it says up to date and no topic was given, tell
    the user and stop.
 5. For each user-facing area, read what changed: the commit messages and PR
-   descriptions in the range (`gh pr view <n>`), the diff of the area
+   descriptions in the range (`python tools/pr.py view <n>`), the diff of the area
    (`git diff <marker>..<head> -- <paths>`), and the current code where the
    diff alone doesn't say what a user sees (CLI help, GUI labels, settings,
    messages). Copy labels and messages from the product, not from the diff's
    intent. For each handbook page to review, read the page, the diff of its
    sources (`git diff <marker>..<head> -- <sources>`) and the code and agent
    docs at the head: handbook facts come from those, never from the Guide or
-   from memory.
+   from memory. List the open feedback for the pages:
+   `python tools/feedback.py list --path <path>`.
 6. **Guide phase:** when a roadmap phase is a guide phase, read its roadmap
    section and the PRs it documents too. It follows `/phase`'s plan record
    (`phase-<id>.md`, the status row, `python tools/phases.py sync
@@ -88,9 +89,11 @@ missing feature found while writing goes to the user as a finding, not a fix.
 1. Push and open the PR into `main` with the PR description template: Steps
    are the pages changed; Validation names the guide check and the preview;
    the summary names the range (`<marker>..<commit>`) and the PRs covered,
-   and lists the changes judged to need no guide change.
+   and lists the changes judged to need no guide change. File the product bugs
+   and other problems you noticed and write the `Feedback:` line
+   (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`, without waiting for CI, with Auto-fix on where the
+3. `python tools/pr.py ready <n>`, without waiting for CI, with Auto-fix on where the
    app has it. Tell the user the PR link and
    the pages to look at. Then stop.

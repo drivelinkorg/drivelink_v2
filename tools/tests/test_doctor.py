@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doctor
 from test_bench_port import fake_ports
-from validation import config, toolchains, workspace
+from validation import config, containers, toolchains, workspace
 
 
 def found(key, path, source='detected'):
@@ -148,9 +148,9 @@ class JscpdLineTest(unittest.TestCase):
     def test_the_goals_that_run_validation_check_it(self):
         with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')) as line, \
                 mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
-                mock.patch.object(config, 'WINDOWS', False), \
+                mock.patch.object(config, 'WINDOWS', False), mock.patch.object(doctor, 'cloud_lines', return_value=[]), \
                 mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
-            for goal in ('setup', 'quick'):
+            for goal in ('setup', 'quick', 'cloud'):
                 self.assertIn('jscpd', [item.name for item in doctor.goal_lines(goal, {})], goal)
             self.assertNotIn('jscpd', [item.name for item in doctor.goal_lines('bench', {})])
         self.assertTrue(line.called)
@@ -161,6 +161,41 @@ class JscpdLineTest(unittest.TestCase):
         setup = (root / 'tools/setup_linux.sh').read_text(encoding='utf-8')
         self.assertIn(f'jscpd=={workspace.JSCPD_VERSION}\n', requirements)
         self.assertIn(f'jscpd_version="{workspace.JSCPD_VERSION}"', setup)
+
+
+
+class CloudTest(unittest.TestCase):
+    """--for cloud: Docker, CI's images and GitHub, without starting or pulling anything."""
+
+    def lines(self, tools=('docker', 'dockerd'), running=True, cloud=True, images=()):
+        def docker(*args):
+            return mock.Mock(returncode=0 if args[-1] in images else 1)
+        with mock.patch.object(doctor.shutil, 'which', side_effect=lambda name: name if name in tools else None), \
+                mock.patch.object(toolchains, 'docker_running', return_value=running), \
+                mock.patch.object(toolchains, 'start_docker', side_effect=AssertionError), \
+                mock.patch.object(config, 'CLOUD', cloud), \
+                mock.patch.object(containers, 'docker', side_effect=docker):
+            return doctor.docker_lines()
+
+    def test_a_stopped_daemon_is_fine_only_in_a_cloud_session(self):
+        self.assertEqual([line.state for line in self.lines(running=False)], ['ok'])
+        self.assertEqual([line.state for line in self.lines(running=False, cloud=False)], ['missing'])
+
+    def test_no_docker_names_the_checks_left_to_ci(self):
+        line, = self.lines(tools=())
+        self.assertEqual(line.state, 'missing')
+        self.assertIn('fw-h723', line.fix)
+
+    def test_the_images_on_this_machine_are_named(self):
+        self.assertIn('none on this machine', self.lines()[1].detail)
+        self.assertIn('image-arm on this machine', self.lines(images=(containers.refs('image-arm')[1],))[1].detail)
+
+    def test_github(self):
+        with mock.patch.object(doctor.github_rest.GitHub, 'get'):
+            self.assertEqual(doctor.github_line().state, 'ok')
+        with mock.patch.object(doctor.github_rest.GitHub, 'get',
+                               side_effect=doctor.github_rest.Unavailable('no login')):
+            self.assertEqual((doctor.github_line().state, doctor.github_line().detail), ('missing', 'no login'))
 
 
 class WindowsLinesTest(unittest.TestCase):

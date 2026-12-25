@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from . import checks, config, report, runner, state
+from . import checks, config, containers, report, runner, state
 
 
 class _CheckStepGate:
@@ -81,7 +81,7 @@ def resolve_work_plan(chosen, jobs, force, worktree_state, shared_passes, curren
                 work.append((check, None, covered, 'reused', previous, False))
                 continue
         try:
-            work.append((check, check.plan(str(jobs)), covered, None, None, False))
+            work.append((check, containers.plan(check, str(jobs)), covered, None, None, False))
         except config.Unavailable as missing:
             work.append((check, None, covered, f'UNAVAILABLE: {missing}', None, False))
 
@@ -111,7 +111,7 @@ def resolve_work_plan(chosen, jobs, force, worktree_state, shared_passes, curren
                 if same_worktree and artifacts_ok:
                     continue
                 try:
-                    work[dep_idx] = (dep_check, dep_check.plan(str(jobs)), dep_covered, None, None, False)
+                    work[dep_idx] = (dep_check, containers.plan(dep_check, str(jobs)), dep_covered, None, None, False)
                 except config.Unavailable as missing:
                     work[dep_idx] = (dep_check, None, dep_covered, f'UNAVAILABLE: {missing}', None, False)
                 changed = True
