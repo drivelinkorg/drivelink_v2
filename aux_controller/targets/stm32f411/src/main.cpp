@@ -60,6 +60,7 @@
 #include "stm32_tim/timer.hpp"
 #include "stm32_usb/usb_cdc.hpp"
 #include "stoppable_task.hpp"
+#include "tick_util.hpp"
 #include "tusb.h"
 
 extern "C" {
@@ -452,7 +453,7 @@ void consoleTask()
     uint32_t heartbeats = 0;
     TickType_t wake = xTaskGetTickCount();
     for (uint32_t tick = 0;; ++tick) {
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(kTickMs));
+        vTaskDelayUntil(&wake, rtos_util::msToTicksCeil(kTickMs));
 #if defined(DRIVELINK_F411_BENCH_HANG)
         if (heartbeats < kHangAfterHeartbeats) {
             stm32_iwdg::feed();
