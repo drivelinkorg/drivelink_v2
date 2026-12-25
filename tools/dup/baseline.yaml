@@ -1240,9 +1240,9 @@ groups:
     tokens: 54
     places:
       - {file: firmware/components/i2c_sim/include/i2c_sim/bno055.hpp, lines: [18, 35]}
-      - {file: firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp, lines: [11, 28]}
+      - {file: firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp, lines: [14, 31]}
     keys:
-      - {key: "45aab24e3679939f", places: [0, 1]}
+      - {key: "4e871d208e135689", places: [0, 1]}
     category: coincidental
     reason: "Each register model's header opens the same way: the device and motion includes, the class on i2c_sim::Device and its own transfer-trace record (ms for the BNO055, µs for the MPU6050, as the native tests read them)."
   - kind: renamed
@@ -1653,8 +1653,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [368, 372]}
-      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [371, 375]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [375, 379]}
+      - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [378, 382]}
     keys:
       - {key: "920fea22972560ea", places: [0, 1]}
     category: coincidental
@@ -1668,15 +1668,6 @@ groups:
       - {key: "d5f2a1b14f5eb5c6", places: [0, 1]}
     category: test-arrange
     reason: "The test builds its image on its own, so it doesn't check the simulator with the simulator's code."
-  - kind: renamed
-    tokens: 88
-    places:
-      - {file: firmware/components/mod_imu_i2c/include/mod_imu_i2c/bno055/model.hpp, lines: [12, 17]}
-      - {file: firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp, lines: [44, 49]}
-    keys:
-      - {key: "1db72100c9d86ddd", places: [0, 1]}
-    category: independent-implementation
-    reason: "Each sensor model overrides the same Model interface (imu_i2c/D-27); the bodies differ"
   - kind: renamed
     tokens: 55
     places:
@@ -3346,21 +3337,12 @@ groups:
       - {key: "cb2e2f77f39fc3f6", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [521, 529]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [513, 521]}
-    keys:
-      - {key: "8515737c37199a3a", places: [0, 1]}
-    category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
   - kind: exact
     tokens: 87
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [546, 550]}
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [55, 59]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [119, 123]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [56, 60]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 152]}
     keys:
       - {key: "541c7c77464b15cf", places: [0, 1]}
       - {key: "b1c25c7a6f13f535", places: [1, 2]}
@@ -3370,7 +3352,7 @@ groups:
     tokens: 82
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [546, 551]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [119, 124]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 153]}
     keys:
       - {key: "dd58a8d4ab53bf85", places: [0, 1]}
     category: test-arrange
@@ -4148,14 +4130,14 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 75
+    tokens: 85
     places:
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [691, 696]}
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [755, 760]}
     keys:
-      - {key: "b042486413af660d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1fbd784b87cd6153", places: [0, 1]}
+    category: test-arrange
+    reason: "Both cases attach an aux and a register client to one bus before they test different things: shared claims, and recovery after stuck lines."
   - kind: exact
     tokens: 60
     places:
@@ -4168,7 +4150,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [20, 29]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [21, 30]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [20, 29]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [23, 32]}
     keys:
@@ -4177,42 +4159,24 @@ groups:
       - {key: "c79fea615f22059f", places: [1, 2]}
     category: test-arrange
     reason: "Manual scheduling set-up for the imu.i2c model tests; test_imu_modules.cpp keeps its Manual fixture unchanged through imu_i2c I2 (renames only), so they can't share it."
-  - kind: renamed
-    tokens: 51
+  - kind: exact
+    tokens: 100
     places:
-      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [100, 104]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [196, 200]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [69, 73]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [80, 86]}
     keys:
-      - {key: "2227a1ac394e737b", places: [0, 1]}
+      - {key: "e68ce3bb405a0428", places: [0, 1]}
     category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
-  - kind: renamed
-    tokens: 107
-    places:
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [69, 74]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [71, 79]}
-    keys:
-      - {key: "87cc59bb1811b420", places: [0, 1]}
-    category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
+    reason: "The BNO055 and MPU6050 module fixtures each boot a core from their own store and layout; both set the core up with the same init, boot and start calls."
   - kind: renamed
     tokens: 152
     places:
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [200, 209]}
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [201, 210]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [197, 206]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [198, 207]}
     keys:
       - {key: "296541aa803a5a05", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [223, 229]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [236, 241]}
-    keys:
-      - {key: "512a84a8b125ad27", places: [0, 1]}
-    category: test-arrange
-    reason: "Test arrangement: a core booted from a saved layout, a paused action run from a config thread, or a start failure checked by its stage"
   - kind: renamed
     tokens: 89
     places:
@@ -6573,8 +6537,8 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [178, 183]}
-      - {file: host/gui/backend/device_models.cpp, lines: [227, 232]}
+      - {file: host/gui/backend/device_models.cpp, lines: [179, 184]}
+      - {file: host/gui/backend/device_models.cpp, lines: [228, 233]}
     keys:
       - {key: "7a52baf3a7171d18", places: [0, 1]}
     category: coincidental
@@ -6582,7 +6546,7 @@ groups:
   - kind: renamed
     tokens: 112
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [180, 185]}
+      - {file: host/gui/backend/device_models.cpp, lines: [181, 186]}
       - {file: host/gui/backend/layout_model.cpp, lines: [474, 479]}
     keys:
       - {key: "913ba5dc1adee641", places: [0, 1]}
@@ -6940,8 +6904,8 @@ groups:
   - kind: exact
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [278, 282]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [425, 429]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [279, 283]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [426, 430]}
     keys:
       - {key: "488442ff70cd379f", places: [0, 1]}
     category: test-arrange
@@ -6949,7 +6913,7 @@ groups:
   - kind: renamed
     tokens: 171
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [571, 581]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [572, 582]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [438, 448]}
     keys:
       - {key: "8cab44e2c35fe1dc", places: [0, 1]}
@@ -6958,7 +6922,7 @@ groups:
   - kind: renamed
     tokens: 78
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [683, 687]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [684, 688]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [525, 529]}
     keys:
       - {key: "6b03aa264767eb47", places: [0, 1]}
@@ -6967,8 +6931,8 @@ groups:
   - kind: exact
     tokens: 82
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [977, 983]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [992, 998]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [978, 984]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [993, 999]}
     keys:
       - {key: "b6140d5da4669c2a", places: [0, 1]}
     category: test-arrange
@@ -6976,8 +6940,8 @@ groups:
   - kind: renamed
     tokens: 103
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1007, 1016]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1946, 1957]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1008, 1017]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1947, 1958]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -6985,8 +6949,8 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1129, 1133]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1266, 1270]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1130, 1134]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1267, 1271]}
     keys:
       - {key: "c3fa8c4e363e1a69", places: [0, 1]}
     category: test-arrange
@@ -6994,8 +6958,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1215, 1219]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1415, 1417]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1216, 1220]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1416, 1418]}
     keys:
       - {key: "ea9dd39046d4c603", places: [0, 1]}
     category: test-arrange
@@ -7003,8 +6967,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1339, 1344]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1396, 1401]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1340, 1345]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1397, 1402]}
     keys:
       - {key: "c4a02297415d3436", places: [0, 1]}
     category: test-arrange
@@ -7012,8 +6976,8 @@ groups:
   - kind: renamed
     tokens: 97
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1339, 1345]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1360, 1365]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1340, 1346]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1361, 1366]}
     keys:
       - {key: "008053141767e571", places: [0, 1]}
     category: test-arrange
@@ -7021,8 +6985,8 @@ groups:
   - kind: renamed
     tokens: 71
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1340, 1345]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1442, 1447]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1341, 1346]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1443, 1448]}
     keys:
       - {key: "f07d9fc9dc2444ae", places: [0, 1]}
     category: test-arrange
@@ -7030,8 +6994,8 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1527, 1533]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1579, 1585]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1528, 1534]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1580, 1586]}
     keys:
       - {key: "ca1d9cdc768a6826", places: [0, 1]}
     category: test-arrange
@@ -7039,8 +7003,8 @@ groups:
   - kind: renamed
     tokens: 105
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1579, 1586]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1611, 1619]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1580, 1587]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1612, 1620]}
     keys:
       - {key: "4c733e01a60a731e", places: [0, 1]}
     category: test-arrange
@@ -7048,7 +7012,7 @@ groups:
   - kind: renamed
     tokens: 89
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1650, 1664]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1651, 1665]}
       - {file: host/gui/tests/test_tune.cpp, lines: [1520, 1548]}
     keys:
       - {key: "9e2b9a4258d51034", places: [0, 1]}
@@ -7057,9 +7021,9 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1651, 1663]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1704, 1715]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2085, 2095]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1652, 1664]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1705, 1716]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2086, 2096]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [948, 964]}
       - {file: host/gui/tests/test_panels.cpp, lines: [558, 572]}
     keys:
@@ -7072,7 +7036,7 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1651, 1664]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1652, 1665]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1069, 1087]}
       - {file: host/gui/tests/test_tune.cpp, lines: [1676, 1692]}
     keys:
@@ -7092,7 +7056,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1659, 1664]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1660, 1665]}
       - {file: host/gui/tests/test_panels.cpp, lines: [568, 573]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
@@ -7101,8 +7065,8 @@ groups:
   - kind: exact
     tokens: 56
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1711, 1716]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2621, 2626]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1712, 1717]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2622, 2627]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -7110,8 +7074,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1711, 1717]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2091, 2097]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1712, 1718]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2092, 2098]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [960, 966]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -7121,7 +7085,7 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1824, 1828]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1825, 1829]}
       - {file: host/gui/tests/test_remote.cpp, lines: [372, 376]}
     keys:
       - {key: "230b31077317eee6", places: [0, 1]}
@@ -7130,8 +7094,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2054, 2058]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2062, 2065]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2055, 2059]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2063, 2066]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -7139,8 +7103,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2636, 2641]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2645, 2650]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2637, 2642]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2646, 2651]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -8095,8 +8059,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/test/hil/_conformance.py, lines: [645, 651]}
-      - {file: host/test/hil/_conformance.py, lines: [662, 668]}
+      - {file: host/test/hil/_conformance.py, lines: [651, 657]}
+      - {file: host/test/hil/_conformance.py, lines: [668, 674]}
     keys:
       - {key: "242f1a874f1471c4", places: [0, 1]}
     category: existing

@@ -47,6 +47,7 @@ protected:
         ctx.wantEndTick();
     }
 
+    void setBudgetUs(uint8_t node, uint32_t estimate_us) { m_budget.set(node, estimate_us); }
     void releaseBudget(uint8_t node) { m_budget.set(node, 0U); }
     void beginBudgetTick() { m_budget.beginTick(); }
     void accountInTick(uint8_t node, uint32_t measured_us) { m_budget.accountInTick(node, measured_us); }

@@ -81,13 +81,30 @@ answers again 650 ms later, the driver's reset-to-CONFIG figure.
 The registers the [MPU6050 driver](../mod_imu_i2c/src/mpu6050/driver.cpp)
 uses, a DEVICE_RESET back to sleep (PWR_MGMT_1 0x40), auto-increment, and
 DATA_RDY at the configured output rate, which reading INT_STATUS clears
-(RM rev 4.0 §4.17, imu_i2c/D-38). Its fault hooks: `failNext`, a wrong `who_am_i`,
-`spontaneousReset`, `stall_data_ready`, `corrupt`, `stick`, `unplug` and
-`replug`; and observation: the transfer trace, `samples()`, `early()`
-(transfers within 100 ms of a DEVICE_RESET) and `resets()`.
+(RM rev 4.0 §4.17).
+
+**The FIFO** (1024 bytes, RM rev 4.0 §4.7, §4.29, §4.32, §4.33) takes every
+sample's enabled sensors in register order while USER_CTRL.FIFO_EN is set:
+
+- reading FIFO_COUNT_H latches both count bytes; an empty FIFO reads its last
+  byte again;
+- a full FIFO loses its oldest bytes, so the frame boundaries move; no
+  overflow interrupt is modelled;
+- FIFO_RESET works only when FIFO_EN was already 0, and only a power cycle
+  empties the FIFO otherwise, not a DEVICE_RESET: the strict reading of the
+  map;
+- a burst at FIFO_R_W stays on that register, which the map doesn't state
+  (checked with a real sensor in imu_i2c I9).
+
+Its fault hooks: `failNext`, a wrong `who_am_i`, `spontaneousReset`,
+`stall_data_ready`, `corrupt`, `stick`, `failFifoRead` (part of the bytes
+leave the FIFO, then the read fails), `strayFifoBytes`, `period_error_us` (the
+sensor's clock runs slow or fast), `unplug` and `replug`; and observation: the
+transfer trace, `samples()`, `fifoCount()`, `early()` (transfers within 100 ms
+of a DEVICE_RESET) and `resets()`.
 
 Its samples carry the raw `accel`, `gyro` and `temperature` fields the
-native tests set, or, with a `Motion` set, the motion at the configured
+native tests set (`before_sample` can change them for each sample), or, with a `Motion` set, the motion at the configured
 FS_SEL and AFS_SEL ranges at 25 °C.
 
 ## Users

@@ -382,10 +382,10 @@ items:
   type: u8
   min: 0
   max: 255
-  default: 0
+  default: 4
   flags:
   - reboot_required
-  description: Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.
+  description: Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV), at most 1 kHz. The default gives 200 Hz. MPU6050 only.
 - id: 107
   kind: param
   name: mpu6050.gyro_bias_x
@@ -643,3 +643,8 @@ items:
   args:
   - name: mode
     type: u8
+- id: 774
+  kind: action
+  name: calibrate_gyro_bias
+  runs_in: paused
+  description: Averages the gyro for 0.8 s with the sensor at rest and sets mpu6050.gyro_bias_x/y/z; SAVE keeps them. Refused while the sensor moves. MPU6050 only.

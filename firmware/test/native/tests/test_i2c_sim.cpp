@@ -6,6 +6,7 @@
 #include "i2c_sim/bus.hpp"
 #include "i2c_sim/motion.hpp"
 #include "i2c_sim/mpu6050.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -341,4 +342,126 @@ TEST_CASE("i2c_sim MPU6050: samples follow the motion at the configured ranges")
         CHECK(be16(&burst[13]) == 3);
         CHECK(be16(&burst[7]) == -521);
     }
+}
+
+namespace {
+// An awake MPU6050 at 1 kHz with accel, temperature and gyro in its FIFO.
+// Every sample carries its own number in accel X.
+struct FifoRig : Rig {
+    int16_t number = 0;
+    FifoRig()
+    {
+        mpu.motion = nullptr;
+        mpu.before_sample = [this](int64_t) { mpu.accel[0] = ++number; };
+        set(0x6B, 0x01);
+        set(0x1A, 0x03);
+        set(0x23, 0xF8);
+        set(0x6A, 0x04);
+        set(0x6A, 0x40);
+    }
+    void set(uint8_t reg, uint8_t value) { REQUIRE(writeReg(bus, 0x68, reg, value) == core_os::kOk); }
+    unsigned count()
+    {
+        std::array<uint8_t, 2> out{};
+        REQUIRE(readRegs(bus, 0x68, 0x72, out) == core_os::kOk);
+        return static_cast<unsigned>(out[0]) << 8U | out[1];
+    }
+    std::array<uint8_t, 14> frame()
+    {
+        std::array<uint8_t, 14> out{};
+        REQUIRE(readRegs(bus, 0x68, 0x74, out) == core_os::kOk);
+        return out;
+    }
+};
+} // namespace
+
+TEST_CASE("i2c_sim MPU6050 FIFO: every sample enters as a 14-byte frame in register order")
+{
+    FifoRig r;
+    r.mpu.gyro = {11, 12, 13};
+    r.mpu.advance(3'000);
+    CHECK(r.mpu.samples() == 3U);
+    CHECK(r.count() == 42U);
+    for (int16_t n = 1; n <= 3; ++n) {
+        const auto f = r.frame();
+        CHECK(be16(&f[0]) == n);
+        CHECK(be16(&f[4]) == 8192);
+        CHECK(be16(&f[6]) == -521);
+        CHECK(be16(&f[8]) == 11);
+        CHECK(be16(&f[12]) == 13);
+    }
+    CHECK(r.count() == 0U);
+    const auto empty = r.frame(); // the last byte again
+    CHECK(std::ranges::all_of(empty, [](uint8_t b) { return b == 13; }));
+
+    r.set(0x23, 0x08); // accel alone
+    r.mpu.advance(1'000);
+    CHECK(r.count() == 6U);
+    r.set(0x6A, 0x00); // off: the content stays, and nothing enters
+    r.mpu.advance(5'000);
+    CHECK(r.count() == 6U);
+}
+
+TEST_CASE("i2c_sim MPU6050 FIFO: a full FIFO loses its oldest bytes and its frame boundaries")
+{
+    FifoRig r;
+    r.mpu.advance(73'000);
+    CHECK(r.count() == 1022U);
+    r.mpu.advance(1'000);
+    CHECK(r.count() == 1024U);
+    std::array<uint8_t, 2> split{};
+    REQUIRE(readRegs(r.bus, 0x68, 0x74, split) == core_os::kOk);
+    CHECK(be16(split.data()) != 1); // frame 1 and part of frame 2 are gone
+
+    // A long gap gives the same bytes as stepping through it.
+    FifoRig stepped, jumped;
+    stepped.mpu.before_sample = jumped.mpu.before_sample = nullptr;
+    for (unsigned i = 0; i < 5'000; ++i) { stepped.mpu.advance(1'000); }
+    jumped.mpu.advance(5'000'000);
+    CHECK(stepped.mpu.samples() == jumped.mpu.samples());
+    CHECK(stepped.count() == jumped.count());
+    CHECK(stepped.frame() == jumped.frame());
+}
+
+TEST_CASE("i2c_sim MPU6050 FIFO: the reset needs the FIFO off, and a DEVICE_RESET stops it")
+{
+    FifoRig r;
+    r.mpu.advance(2'000);
+    r.set(0x6A, 0x44); // FIFO_EN stays 1
+    CHECK(r.count() == 28U);
+    r.set(0x6A, 0x04); // FIFO_EN was still 1
+    CHECK(r.count() == 28U);
+    r.set(0x6A, 0x04);
+    CHECK(r.count() == 0U);
+    CHECK(r.mpu.reg(0x6A) == 0U); // clears itself
+    r.set(0x6A, 0x40);
+    r.mpu.advance(2'000);
+    r.set(0x6B, 0x80);
+    r.mpu.advance(200'000);
+    CHECK(r.mpu.reg(0x23) == 0U);
+    CHECK(r.count() == 28U); // only a power cycle empties it
+    r.mpu.spontaneousReset();
+    CHECK(r.count() == 0U);
+}
+
+TEST_CASE("i2c_sim MPU6050 FIFO: a read that fails part way, stray bytes, a stall and a clock error")
+{
+    FifoRig r;
+    r.mpu.advance(3'000);
+    r.mpu.failFifoRead(5, i2c_sim::kTimeout);
+    std::array<uint8_t, 14> out{};
+    CHECK(readRegs(r.bus, 0x68, 0x74, out) != core_os::kOk);
+    CHECK(r.count() == 37U);
+    CHECK(readRegs(r.bus, 0x68, 0x74, out) == core_os::kOk); // one failure only
+    r.mpu.strayFifoBytes(3);
+    CHECK(r.count() == 26U);
+    r.mpu.stall_data_ready = true;
+    r.mpu.advance(50'000);
+    CHECK(r.count() == 26U);
+    r.mpu.stall_data_ready = false;
+    r.mpu.period_error_us = 20; // 2 % slow
+    r.set(0x19, 0);             // restarts the sampling
+    const unsigned before = r.count();
+    r.mpu.advance(51'000);
+    CHECK(r.count() == before + 50U * 14U);
 }
