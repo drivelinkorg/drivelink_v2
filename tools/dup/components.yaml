@@ -40,6 +40,7 @@ critical:
   - firmware/components/fw_update/
   - firmware/platforms/stm32/boot/
   - firmware/targets/stm32h723/bootloader/
+  - aux_controller/bootloader/
   - host/libdrivelink/src/ota
   # Control loops
   - firmware/components/core/

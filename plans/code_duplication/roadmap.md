@@ -217,18 +217,36 @@ until #331 merges (D-45).
 
 ## X5 — STM32 platform and the H723 target
 
-**Area:** `firmware/platforms/stm32/`, `firmware/targets/stm32h723/`.
+**Area:** `firmware/platforms/stm32/`, `firmware/targets/stm32h723/`. 86
+`existing` groups on `74691afc`. The F411 aux app and its two bootloader
+images build many of the platform's parts too (`boot`, `flash`, `cortex_m`,
+`gpio`, `iwdg`, `tim`, `usb`, `module_adapters`), so a change there reaches
+the H723 and the F411 (D-51).
 
 **Scope:** the transfer and interrupt scaffolding shared by the I2C, SPI
 and USART drivers, and the target's own repeats. Hardware-mandated
-register sequences get that category (design §6).
+register sequences get that category (design §6). Two items from areas whose
+phase has merged (D-52):
+- the I2C master groups across `platforms/esp_idf/bus_master_idf`,
+  `platforms/stm32/bus_master`, vdev's `i2c_master_sim.cpp` and the native
+  `fake_bus_master.cpp`, which score 12 and 10 in the deep run on `74691afc`.
+  The native fake and the simulator may stay independent implementations, with
+  the reason;
+- the decoder pairs in `protocol/src/aux_link/cyclic.cpp`, kept for a flash
+  cost measured at `-Og`. Measure the shared templates again at `-Os`
+  ([#450](https://github.com/drivelinkorg/drivelink_v2/issues/450)), and share
+  them if no image grows.
 
-**Part 1 (cloud):** the reductions, native tests, H723 sizes.
+**Part 1 (cloud):** the reductions, native tests, and the sizes before and
+after of the H723 app and loader and the F411 app and both bootloaders; the
+S3 and S3 aux images too when the I2C master or decoder code changes.
 
-**Part 2 (PC):** the H723 bare-board checks of the drivers it touches.
+**Part 2 (PC):** the H723 bare-board checks of the drivers it touches; the
+F411 aux checks on the H723 (`bare`, `steady`, and `boot`, `hold` and `update`
+when `boot`, `flash` or `cortex_m` changes) when a part the F411 builds
+changes; the ESP32-S3 bare-board I2C checks when its I2C master changes.
 
-**Depends on:** aux 9a (#312) merged (it adds the F4 platform beside the
-H7 one); X4 for groups X4 owns.
+**Depends on:** X4 (merged).
 
 **Gate:** the affected checks; bench in Part 2.
 
@@ -315,8 +333,9 @@ hand.
 
 **Part 2 (PC):** the fixture's HIL checks on the bench.
 
-**Depends on:** HIL D and E merged (they add the emulators and the bus
-tap to the fixture).
+**Depends on:** X1b. It doesn't wait for HIL D and E (D-50): they add the
+emulators and the bus tap on top of the reduced fixture code. If one of them
+has an open PR when X8 starts, the open-PR rule above applies.
 
 **Gate:** the affected checks; bench in Part 2.
 
@@ -324,7 +343,8 @@ tap to the fixture).
 
 ## X9a — Firmware and aux tests
 
-**Area:** `firmware/test/`, `aux_controller/test/`. About 240 groups.
+**Area:** `firmware/test/`, `aux_controller/test/`. 228 `existing` groups on
+`74691afc`.
 
 **Scope:** shared test support for the repeated arrange blocks, and test
 arrange categories (design §6) for what reads better inline.
@@ -334,15 +354,16 @@ arrange categories (design §6) for what reads better inline.
 **Part 2 (PC):** the one-time Windows native and aux native runs if test
 support moves.
 
-**Depends on:** X3 and X4; aux 9a and 9b merged.
+**Depends on:** X3 and X4 (merged). Best run after X5: the STM32 driver tests
+it cleans up are what checks X5's reductions, and both phases change
+`tools/dup/baseline.yaml`.
 
 **Gate:** the affected checks.
 
 **Notes from earlier phases:**
-- From imu_i2c I0: imu_i2c I1 removes the `mod_imu_bno055` groups, and I1,
-  I3 and I4 rewrite `firmware/test/native/tests/test_imu_modules.cpp` and
-  `fake_imu_bus.cpp` (the register models move into the vdev simulation library in I4). Check
-  the IMU test groups against `main` before planning.
+- From imu_i2c, whose I1 to I7 have merged: `mod_imu_bno055` is now
+  `mod_imu_i2c`, the register models are in `firmware/components/i2c_sim/`, and
+  the IMU tests are split over `test_imu_*.cpp` and `test_i2c_*.cpp`.
 - From X4 Part 1 (#332): the module adapters now open through
   `core_os::openOrNull()`, and what remains of the motor, servo and aux seam
   groups is the native fakes (`fake_motor_hw.cpp`, `fake_servo_hw.cpp`, the aux test
@@ -355,7 +376,10 @@ support moves.
 ## X9b — Host and tool tests; the gate refuses `existing`
 
 **Area:** `host/test/`, `tools/tests/`, the other test folders no earlier
-phase owns. About 170 groups. `host/gui/tests/` went to X6 (D-39); a
+phase owns. 212 `existing` groups on `74691afc`: 170 of its own and the 42
+test-only groups X7 left out of its count (D-53), in
+`host/ros/drivelink_hardware/test/`, `hwcaps/test/`, `tools/gen/tests/`,
+`tools/hwcaps/tests/` and `guide/tests/`. `host/gui/tests/` went to X6 (D-39); a
 group of test copies spanning `host/gui/tests/` and other test folders
 stays here.
 
@@ -368,6 +392,7 @@ stays here.
 
 **Part 2 (PC):** the one-time Windows run of the changed `dup` check.
 
-**Depends on:** every other reduction phase; HIL D and E merged.
+**Depends on:** every other reduction phase. It doesn't wait for HIL D and E
+(D-50).
 
 **Gate:** the affected checks; the Windows run in Part 2.

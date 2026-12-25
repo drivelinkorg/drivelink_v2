@@ -332,6 +332,11 @@ lifecycle (D-45 to D-49). Known baseline groups can be classified through
 their category metadata. `dup.py` manages their keys, locations and
 membership (D-38).
 
+X5 covers the F411 images as well as the H723, since both build the STM32
+platform, and takes the I2C master and aux link decoder groups that appeared
+after their areas' phases merged (D-51, D-52). X9b takes the test-only groups
+X7 missed (D-53). X8 and X9b don't wait for HIL D and E (D-50).
+
 X6 owns `host/gui/` with its tests (D-33, D-39). It shares the GUI's
 list-model plumbing and subscription-slot lifecycle with every GUI rule
 unchanged, and a pixel diff of the scenario screenshots shows the GUI
