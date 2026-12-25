@@ -371,19 +371,16 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
             break;
         case UsbClockSource::Pll1Q:
             out.usb_hz = pll1.q_hz;
-            if (out.usb_hz != 48'000'000u) {
-                return detail::rejected(out, ClockError::InvalidUsbClock);
-            }
             break;
         case UsbClockSource::Pll3Q:
             out.usb_hz = pll3.q_hz;
-            if (out.usb_hz != 48'000'000u) {
-                return detail::rejected(out, ClockError::InvalidUsbClock);
-            }
             break;
         case UsbClockSource::Hsi48:
             out.usb_hz = 48'000'000u;
             break;
+    }
+    if (plan.usb_source != UsbClockSource::Disabled && out.usb_hz != 48'000'000u) {
+        return detail::rejected(out, ClockError::InvalidUsbClock);
     }
 
     // Kernel clocks. A selector must name a clock this plan runs: an enabled
