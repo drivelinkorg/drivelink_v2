@@ -56,6 +56,10 @@ class WorkspaceError(config.Unavailable):
     """A toolchain is missing, or a setting names a folder that does not exist."""
 
 
+class SettingError(WorkspaceError):
+    """A setting is wrong. Nothing takes the place of what it names, also no CI image (containers.py)."""
+
+
 @dataclasses.dataclass(frozen=True)
 class Item:
     key: str        # the local file key, `table.name`
@@ -163,34 +167,36 @@ def machine_settings(env=None):
     if path is None:
         return {}
     if env.get(CONFIG_ENV) and not path.is_file():
-        raise WorkspaceError(f'{CONFIG_ENV} names {path}, which is not a file')
+        raise SettingError(f'{CONFIG_ENV} names {path}, which is not a file')
     return local_settings(path)
 
 
 def local_settings(path=None):
     """The local file's entries as {'table.name': 'value'}; {} when there is no file."""
+    if path is None and os.environ.get(config.CI_IMAGE_VARIABLE):
+        return {}  # the checkout's file names the host's folders, which a container doesn't have
     path = local_file() if path is None else Path(path)
     try:
         text = path.read_text(encoding='utf-8')
     except FileNotFoundError:
         return {}
     except (OSError, UnicodeDecodeError) as error:
-        raise WorkspaceError(f'{path}: {error}') from None
+        raise SettingError(f'{path}: {error}') from None
     import tomllib  # Python 3.11+, checked first by tools/doctor.py
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        raise WorkspaceError(f'{path}: {error}; fix it (template {TEMPLATE})') from None
+        raise SettingError(f'{path}: {error}; fix it (template {TEMPLATE})') from None
     settings = {}
     for table, entries in data.items():
         if not isinstance(entries, dict):
-            raise WorkspaceError(f'{path}: {table} is not a table; see {TEMPLATE}')
+            raise SettingError(f'{path}: {table} is not a table; see {TEMPLATE}')
         for name, value in entries.items():
             key = f'{table}.{name}'
             if key not in ITEMS:
-                raise WorkspaceError(f'{path}: unknown key {key} (known: {", ".join(ITEMS)})')
+                raise SettingError(f'{path}: unknown key {key} (known: {", ".join(ITEMS)})')
             if not isinstance(value, str) or not value.strip():
-                raise WorkspaceError(f'{path}: {key} must be a nonempty string in quotes')
+                raise SettingError(f'{path}: {key} must be a nonempty string in quotes')
             settings[key] = value.strip()
     return settings
 
@@ -386,18 +392,23 @@ def fix(found):
             f'or set {item.key} in the machine config (template {TEMPLATE}) or {item.variable}')
 
 
+def failure(found):
+    """The error of an item that is not found or is set wrong."""
+    return (SettingError if found.problem else WorkspaceError)(fix(found))
+
+
 def require(key, env=None, settings=None, *, override=None):
     """The item's folder, or WorkspaceError with the fix line."""
     found = resolve(key, env, settings) if override is None else resolve(key, env, settings, override=override)
     if not found.ok:
-        raise WorkspaceError(fix(found))
+        raise failure(found)
     return found.path
 
 
 def configured_value(key, env=None):
     found = resolve(key, env)
     if found.problem:
-        raise WorkspaceError(fix(found))
+        raise SettingError(fix(found))
     return found.value or None
 
 
@@ -406,7 +417,7 @@ def inventory_path(override=None):
         return Path(override)
     found = resolve('bench.inventory')
     if found.problem:
-        raise WorkspaceError(fix(found))
+        raise SettingError(fix(found))
     return found.path if found.ok else config.ROOT / 'bench.local.toml'
 
 
@@ -445,7 +456,7 @@ def host_runtime_env(env=None):
     if config.WINDOWS:
         found = resolve('qt.tools', env)
         if found.problem:
-            raise WorkspaceError(fix(found))
+            raise SettingError(fix(found))
         if found.ok:
             prepend_path(env, *(found.path / name for name in QT_TOOL_DIRS))
     return env
@@ -485,7 +496,7 @@ def ucrt_bin(env=None):
 def ucrt_bin_or_none(env=None):
     found = resolve('msys2.ucrt_bin', env)
     if found.problem:
-        raise WorkspaceError(fix(found))
+        raise SettingError(fix(found))
     return found.path if found.ok else None
 
 

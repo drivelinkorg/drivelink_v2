@@ -32,8 +32,8 @@ the guide's human content: the code and the
    If the phase depends on one that is `draft` or `ready`, stop and tell the
    user it waits for that merge. Dependencies the tool can't resolve, check
    by hand.
-4. **Resuming:** find the draft PR (`gh pr list --head
-   <branch_prefix>-phase-<id> --state open`), read its description and the
+4. **Resuming:** find the draft PR (`python tools/pr.py find
+   <branch_prefix>-phase-<id>`), read its description and the
    branch's commits, tell the user where it stands, and continue from the
    first unticked step.
 5. **Branch:** switch to `<branch_prefix>-phase-<id>` (id lowercase) if it
@@ -111,7 +111,7 @@ the guide's human content: the code and the
    it, and fill in the Review section. Push the fixes.
 3. If a Part 2 is planned, leave the PR a draft, add the label `ci:affected`
    (docs/agent-workflow.md, Checks) and tell the user to run
-   `/bench-run <pr>` on the bench PC. Otherwise `gh pr ready <n>`, which
+   `/bench-run <pr>` on the bench PC. Otherwise `python tools/pr.py ready <n>`, which
    starts the jobs a draft leaves out.
 4. Tell the user what was built, the PR link, what to review and what is
    open. Then stop.

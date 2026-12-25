@@ -3,7 +3,8 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-13 were taken in the planning
 discussion on 2026-12-24; D-14 to D-17 were proposed in the plan,
-D-18 was taken when G1 was planned, and D-22 to D-26 when G3 was. The evidence
+D-18 was taken when G1 was planned, D-22 to D-26 when G3 was, and D-27 to D-30
+when G4 was. The evidence
 is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -34,3 +35,7 @@ is in [design.md](design.md).
 | D-24 | 2026-12-24 | Guide screenshots | The Linux host job renders them in every stage but a draft. Chosen over rendering only for `guide-preview`, which would show a broken GUI scenario first on `main`. |
 | D-25 | 2026-12-24 | Issue trial | The `main-broken` issue is tried before the merge with one real test issue, made from a past failed run and closed from a past green one. |
 | D-26 | 2026-12-24 | Agent tests | The Linux host job skips the tests labelled `agent`, which the `agent` job runs, as the docs already said. CI ran them twice, about 87 s of one worker. |
+| D-27 | 2026-12-24 | CI images | On Linux without the toolchain and with Docker, `dev.py` and `validate.py` run themselves again in the check's CI image. Chosen over a separate launcher that sessions must know about. Native tests keep the session's own compiler. |
+| D-28 | 2026-12-24 | PR commands | `tools/pr.py` replaces `gh pr` in the skills, over REST, on the PC and in the cloud. Marking a PR ready uses the cloud proxy's own route there and `gh pr ready` on the PC. Chosen over raw `gh api` calls in the skills and over a note for cloud sessions. |
+| D-29 | 2026-12-24 | Guide in the cloud | No change to the guide's build: Playwright's download works with full network access, and the docs name the host for limited access. Chosen over a fallback to the installed Chrome, a different version than CI's. |
+| D-30 | 2026-12-24 | Cloud setup | A SessionStart hook in the repo's `.claude/settings.json` runs `tools/cloud_setup.sh` in a cloud session and does nothing elsewhere. Chosen over a script in the environment's settings, which reruns only when its text changes or after about two days, and over a step each session runs itself. |

@@ -51,6 +51,12 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(json.loads(text), {'title': 'Ünit "x"'})
         self.assertEqual(gh.calls[1][0][3], 'PATCH')
 
+    def test_another_format_is_text(self):
+        gh = Gh((0, 'HTTP/2.0 200 OK\r\n\r\ndiff --git a/x b/x\n\n+1\n', ''))
+        self.assertEqual(GitHub('o/r', gh).get('pulls/1', accept='application/vnd.github.diff').data,
+                         'diff --git a/x b/x\n\n+1\n')
+        self.assertEqual(gh.calls[0][0][-2:], ['--header', 'Accept: application/vnd.github.diff'])
+
     def test_no_answer_is_unavailable(self):
         self.assertIn('refused it', str(self.fails(Unavailable, (1, '', 'connection refused it'))))
         self.assertIn('gh auth login', str(self.fails(Unavailable, (4, '', 'to get started'))))

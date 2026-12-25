@@ -82,6 +82,8 @@ over all of them.
 - [development.md](development.md): build, validation, CI and bench
   commands; toolchain locations.
 - [setup.md](setup.md): setting up a new development PC.
+- [cloud.md](cloud.md): Claude cloud sessions: what works there, CI's images,
+  GitHub over REST.
 - [agent-workflow.md](agent-workflow.md): skills, initiatives, phases, the
   PR record, review.
 - [adding-a-module.md](adding-a-module.md): adding a module type.

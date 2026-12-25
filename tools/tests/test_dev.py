@@ -95,8 +95,10 @@ class CommandTest(unittest.TestCase):
 
     def test_errors_are_messages(self):
         for error, code in ((config.Unavailable('x'), 2), (dev.ToolError('x'), 1)):
-            with mock.patch.object(dev, 'Host', side_effect=error):
+            with mock.patch.object(dev, 'Host', side_effect=error), \
+                    mock.patch.object(dev.containers, 'usable', return_value=False):  # else it starts a real Docker
                 self.assertEqual(quiet(dev.main, ['host', 'build']), code)
+        self.run_mock.assert_not_called()
 
 
 class HostPlanTest(unittest.TestCase):

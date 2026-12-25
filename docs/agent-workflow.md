@@ -238,10 +238,10 @@ CI is the only gate. The rules are in the root `CLAUDE.md` and
   push. When the same job still fails after two attempts, stop and tell the user
   what was tried.
 - **Draft and ready:** a draft's CI leaves out the Windows host, package and ROS
-  jobs. `gh pr ready` runs everything the change affects, so do it after the last
+  jobs. `python tools/pr.py ready <n>` runs everything the change affects, so do it after the last
   push, not before. A draft whose code is done but which waits for something else,
   such as a Part 2, gets the label `ci:affected`, which runs those jobs on it:
-  `gh pr edit <n> --add-label ci:affected`.
+  `python tools/pr.py edit <n> --add-label ci:affected`.
 - Every CI job that runs must pass before the user merges; the job `CI passed` of a
   ready PR into `main` says so (the guide's `docs.yml` apart). `ci:full` only when
   that section or the initiative's `workflow.md` says so.
@@ -400,8 +400,10 @@ on the bench", and the user decides whether to rerun them.
 
 ## PR description
 
-The PR is the record. Edit it with `gh pr edit <n> --body-file <file>`
-(editing the description runs no CI).
+The PR is the record. Open it with `python tools/pr.py create --draft` and edit it
+with `python tools/pr.py edit <n> --body-file <file>` (editing the description runs
+no CI). Use `tools/pr.py` in place of `gh pr`, which
+[cloud sessions](cloud.md#github) refuse.
 
 ```markdown
 <summary>. Plan: plans/<initiative>/phase-<id>.md.

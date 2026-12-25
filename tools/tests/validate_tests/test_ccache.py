@@ -111,7 +111,8 @@ class CcacheEnvTest(unittest.TestCase):
         with mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(toolchains, 'linux_probe', return_value=None), \
                 mock.patch.object(toolchains, 'find_ccache', return_value=None), \
-                mock.patch.dict(os.environ, {}, clear=True):
+                mock.patch.object(Path, 'home', side_effect=RuntimeError), \
+                mock.patch.dict(os.environ, {}, clear=True):  # no home folder, so no shared cache
             agent_plain = plans.plan_agent('4')
         self.assertFalse(any(arg.startswith('-DFETCHCONTENT_BASE_DIR=') for arg in agent_plain[0].argv))
         self.assertEqual(runner.check_ccache_status('agent', agent_plain), 'off')

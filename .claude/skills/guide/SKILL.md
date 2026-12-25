@@ -34,7 +34,7 @@ missing feature found while writing is reported as feedback, not fixed.
    that changed them. If it says up to date and no topic was given, tell
    the user and stop.
 5. For each user-facing area, read what changed: the commit messages and PR
-   descriptions in the range (`gh pr view <n>`), the diff of the area
+   descriptions in the range (`python tools/pr.py view <n>`), the diff of the area
    (`git diff <marker>..<head> -- <paths>`), and the current code where the
    diff alone doesn't say what a user sees (CLI help, GUI labels, settings,
    messages). Copy labels and messages from the product, not from the diff's
@@ -94,6 +94,6 @@ missing feature found while writing is reported as feedback, not fixed.
    (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>`, without waiting for CI, with Auto-fix on where the
+3. `python tools/pr.py ready <n>`, without waiting for CI, with Auto-fix on where the
    app has it. Tell the user the PR link and
    the pages to look at. Then stop.

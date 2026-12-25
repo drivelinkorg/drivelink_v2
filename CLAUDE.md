@@ -22,7 +22,8 @@ when changing tool discovery, launch profiles, setup, or their CI callers.
 Run `python tools/doctor.py --for all` in a new worktree. For a one-off
 command use `python tools/devenv.py <profile> -- <command>` from the repo
 root. The profiles and environment variable names are in
-[Toolchain locations](docs/development.md#toolchain-locations). The shared
+[Toolchain locations](docs/development.md#toolchain-locations). In a Claude cloud
+session, read [cloud sessions](docs/cloud.md) first. The shared
 bench uses `DRIVELINK_BENCH_INVENTORY`, `DRIVELINK_BENCH_LOCK`, and
 `DRIVELINK_STM32_PROGRAMMER_CLI` or their machine config settings.
 
