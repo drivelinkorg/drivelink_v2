@@ -71,7 +71,8 @@ python tools/feedback.py list --path firmware/components/core   # open feedback 
 python tools/feedback.py search "SAVE fails on the H723"
 python tools/feedback.py add --file report.yaml [--new]
 python tools/feedback.py seen 397 --evidence "..."             # or GHSA-..., a draft advisory
-python tools/feedback.py show 397
+python tools/feedback.py show 397                               # or GHSA-..., a draft advisory
+python tools/feedback.py list --security                        # the draft advisories (D-37)
 python tools/feedback.py flush                                  # send the queue
 python tools/feedback.py report [--post]                        # the summary issue (§8)
 ```
@@ -210,7 +211,9 @@ python tools/feedback.py report [--post]                        # the summary is
 The user runs `/triage`. The skill:
 
 1. Reads new, critical and seen-again issues, deferred ones whose condition may
-   be met, and the draft advisories, whose verdicts stay in the advisory.
+   be met, and the draft advisories (`list --security`). An advisory's verdict is
+   appended to its draft with `seen GHSA-...`; closing or publishing one stays with
+   the user (D-37).
 2. Checks each against `main`: still there, already fixed, or not reproducible.
    It reads code and may run a single test. It changes no code.
 3. Merges duplicates and groups related reports.
@@ -220,7 +223,8 @@ The user runs `/triage`. The skill:
    `feedback.py triage`.
 6. Names the next step for accepted items: one `/change`, or an `/initiative` for
    a group. It starts neither. For a lasting lesson, the step is a change to the
-   agent docs (D-17).
+   agent docs (D-17). An accepted advisory gets none of these, since they are public:
+   the user decides how it is fixed in private (D-26).
 
 ## 8. Summary issue (AF4)
 

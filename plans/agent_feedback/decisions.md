@@ -5,7 +5,8 @@ the old one "superseded by D-n". D-1 to D-12 were taken in the planning
 interview on 2026-12-24; D-13 to D-24 were proposed after it and approved with
 the plan. D-25 and D-26 came from the review of the plan, D-27 to D-30 from the
 planning of AF1, D-31 and D-32 from the planning of AF2, D-33 to D-35 from the
-planning of AF4. The evidence is in [design.md](design.md).
+planning of AF4, D-36 and D-37 from the planning of AF3. The evidence is in
+[design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -44,3 +45,5 @@ planning of AF4. The evidence is in [design.md](design.md).
 | D-33 | 2026-12-24 | Triage reminder | The summary workflow adds one comment when 10 or more reports wait for triage (new ones, and closed ones seen again), and no other until fewer than 10 wait. Editing an issue notifies nobody. The comment mentions no account: the user subscribes to the issue once. Chosen over a weekly comment and over none. |
 | D-34 | 2026-12-24 | PR share | The summary's share of merged PRs with the `Feedback:` line covers the last 30 days, and none from before AF2 merged. Chosen over every PR since AF2, which moves less and costs more requests each month. |
 | D-35 | 2026-12-24 | Report command | `report` prints the summary, and only `report --post`, which the workflow runs, writes to GitHub. An accepted report has a PR only when an open or merged PR closes it (`Fixes #n`), and after a reopening only a later merge counts. A mention doesn't count, since every PR that files a report names it in its `Feedback:` line. |
+| D-36 | 2026-12-24 | Harvest | The harvest of D-12 also covers the PRs since the measurement and the frozen handoff files of the aux controller and HIL automation. It files critical and normal findings, and minor ones only when several PRs name them; a repeated finding is one issue that lists its PRs. The approval of the list and the first triage are one round: each finding is checked against `main` first and shown with a proposed verdict. Chosen over two rounds over the same items. |
+| D-37 | 2026-12-24 | Triage of advisories | `/triage` reads draft advisories with `list --security` and `show GHSA-...`, which quote them as data; a plain `list` never mentions them. The user's verdict is appended to the draft with `seen GHSA-...`. Closing or publishing an advisory stays with the user, on GitHub. Chosen over raw `gh api` calls in the skill and over a `triage` command for advisories, which are rare. |

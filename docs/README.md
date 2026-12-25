@@ -313,7 +313,7 @@ over all of them.
 ## Skills
 
 - [.claude/skills/](../.claude/skills/): the workflow skills (`/phase`,
-  `/change`, `/initiative`, `/review-pr`, `/bench-run`, `/promote`,
+  `/change`, `/initiative`, `/review-pr`, `/triage`, `/bench-run`, `/promote`,
   `/guide`, `drivelink-tooling`) and the code-health skills.
 - [.agents/skills/](../.agents/skills/): stubs that send Codex and
   Antigravity to the `.claude/` copies.

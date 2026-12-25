@@ -13,6 +13,12 @@ void failPeriodChangeAfter(int32_t successes);
 // Deterministic tests only. Change only while all tasks/timers are stopped.
 void setManualScheduling(bool manual);
 bool manualScheduling();
+// Call the body of the running PeriodicTask started as `name` while manual
+// scheduling was on, once, on the calling thread, with `elapsed` periods.
+// Drives a task that a component owns privately (CoreLink's core_cfg).
+// @return false if no such task is running. The caller keeps the task from
+// stopping until the call returns.
+bool runManualTask(const char *name, uint32_t elapsed = 1);
 // Move nowUs() ahead: a manually scheduled test spans seconds without waiting them out.
 void skipTime(int64_t us);
 // Capture memory: the capacity a later Core reports, and one failing allocation.

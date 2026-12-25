@@ -37,6 +37,7 @@ struct PeriodicTaskState {
     std::atomic<uint32_t> period_us{0};
     TickFn fn = nullptr;
     void *ctx = nullptr;
+    const char *name = nullptr; ///< for native::runManualTask
 };
 
 /// The in-memory KvStore with its fault injection (core_os/native_kv.hpp).
