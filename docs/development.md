@@ -1298,7 +1298,7 @@ list.
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
-| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt`. Appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails |
+| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
