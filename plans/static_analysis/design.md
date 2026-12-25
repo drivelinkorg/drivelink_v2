@@ -142,7 +142,9 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
    headers it covers and a reason. An entry allows one direction and those headers only.
    An entry without a reason fails, and so does one that no include uses.
 4. **No cycles** (D-13). The check builds the graph from every real dependency, exceptions
-   included, and refuses any cycle.
+   included, and refuses any cycle. A backend in a platform folder ranks as layer 6, because
+   it uses that platform's drivers, but counts with its component when the check looks for
+   cycles (D-33).
 5. **Platforms are separate** (D-14). Code in one platform folder never includes or links
    another's. The rule compares folder names, so a third platform is covered from its
    first file. The table refuses an exception for it. The same holds between targets
@@ -175,6 +177,8 @@ files. The interfaces that device code uses keep their names and include paths.
 
 A new component, `os_base`, sits in layer 2 between `rtos_util` and `core_os` (D-26). It
 holds the clock, mutex, event and `TaskTimer`, which on STM32 need `rtos_util`'s tasks.
+It also holds what those need: `core_os/types.hpp`, the state of the mutex and event in a
+header of their own, and the real-time guard that the native ones report to (D-32).
 Every image can link it. The aux S3 image gets its clock only through `rtos_util` today
 and can't link `core_os`, which brings OTA, NVS and PSRAM.
 
@@ -212,11 +216,10 @@ where it applies, the replacement and the document.
 | No `ESP_ERROR_CHECK` | All firmware |
 | No `ESP_LOG*` or `LINK_LOG*` | Main firmware |
 | `core_os::lockFreeAtomic<T>()`, not `is_always_lock_free` | Main firmware |
-| `msToTicksCeil`, not `pdMS_TO_TICKS`, for small or configurable delays | All firmware |
+| `msToTicksCeil`, not `pdMS_TO_TICKS` (D-34) | All firmware |
 
 Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
-`is_always_lock_free`, and those `pdMS_TO_TICKS` uses that round a short or
-configurable delay down.
+`is_always_lock_free`, and every `pdMS_TO_TICKS`.
 
 ## 6. clang-tidy (Q5a, Q5b, Q7)
 

@@ -3,7 +3,8 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-18 were taken with the user in the audit
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
-plan; D-26 and D-27 were taken with the user after the plan's review. The evidence is in [design.md](design.md).
+plan; D-26 and D-27 were taken with the user after the plan's review, and D-32 to D-35 while
+planning Q4 (Q1 takes D-28 to D-31). The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -34,3 +35,7 @@ plan; D-26 and D-27 were taken with the user after the plan's review. The eviden
 | D-25 | 2026-12-25 | HIL fixture | `fixture/` gets the shared warnings and the frame limit. It isn't in the layer table, because it shares no component with the firmware. |
 | D-26 | 2026-12-25 | Layers | A new small component, `os_base`, holds the clock, mutex, event and `TaskTimer`, in layer 2 between `rtos_util` and `core_os`. Include paths stay. Chosen over moving them into `rtos_util`. The aux S3 image needs the clock and can't link `core_os`. |
 | D-27 | 2026-12-25 | Bench rule | The root `CLAUDE.md` lets an initiative's `workflow.md` postpone bare-board checks where a recorded user decision says so, never for boot, update or safety changes. Without it, the root rule would override D-18. |
+| D-32 | 2026-12-25 | Layers | `os_base` also holds `core_os/types.hpp`, the state of the mutex and event in a header of its own (`core_os/detail/sync_types.hpp`), and the real-time guard (`core_os/realtime.hpp`). Without them `os_base` would depend on `core_os`. Include paths stay. |
+| D-33 | 2026-12-25 | Layers | A component's backend in a platform folder ranks as layer 6 but counts with its component when the check looks for cycles. Ranked with its component it couldn't use the platform's drivers; counted alone it would hide the cycles that ran through backends. |
+| D-34 | 2026-12-25 | Banned calls | `pdMS_TO_TICKS` is banned in all firmware, not only for small or configurable delays. A text search can't decide those, and `msToTicksCeil` gives the same value for a multiple of 10 ms. Chosen over allowing literals of whole ticks. |
+| D-35 | 2026-12-25 | Bench | Q4 gets a Part 2 on the bench PC: the S3's `bare-bench` suite with OTA, the H723's `bare` suite with the bus bench, and the F411 on USB alone. It moves safety and update code (D-18) and the timing code under every loop. The wired aux, generic-image and fixture runs stay in Q8. Chosen over the safety and update cases alone and over adding the wired aux runs. |
