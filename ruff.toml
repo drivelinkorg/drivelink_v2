@@ -1,0 +1,10 @@
+# ruff's settings for the `lint` check (tools/lint.py, docs/development.md).
+# No rule is switched off for a file or folder: a finding is fixed, or suppressed
+# on its line with the rule and a reason (static_analysis/D-3).
+target-version = "py311"
+extend-exclude = ["vendor", "firmware/test/native/third_party"]
+
+[lint]
+# F: pyflakes. E9: syntax errors. B: likely bugs. RUF100: a noqa marker that
+# suppresses nothing (static_analysis/D-28).
+select = ["F", "E9", "B", "RUF100"]

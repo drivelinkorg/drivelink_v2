@@ -433,6 +433,7 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | Inno Setup and WSL | `windows.iscc`, `wsl.distro`, `wsl.usbipd` | `DRIVELINK_ISCC`, `DRIVELINK_WSL_DISTRO`, `DRIVELINK_USBIPD` |
 | Cache overrides | `cache.ccache`, `cache.deps` | `DRIVELINK_CCACHE_BIN`, `DRIVELINK_DEPS_CACHE` |
 | jscpd for the duplication gate | `dup.jscpd` | `DRIVELINK_JSCPD` |
+| The lint tools | `lint.ruff`, `lint.shellcheck`, `lint.actionlint`, `lint.zizmor` | `DRIVELINK_RUFF`, `DRIVELINK_SHELLCHECK`, `DRIVELINK_ACTIONLINT`, `DRIVELINK_ZIZMOR` |
 
 | Launcher profile | Environment |
 |---|---|

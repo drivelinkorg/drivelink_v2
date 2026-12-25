@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -382,6 +383,25 @@ class MainTest(unittest.TestCase):
         code, _, err = self.main([], [], str(lint.ROOT / 'docs'))
         self.assertEqual((code, self.names), (2, None))
         self.assertIn('no file that lint reads', err)
+
+
+class SettingsTest(unittest.TestCase):
+    """Nothing is suppressed for a file or folder (static_analysis/D-3)."""
+
+    def test_ruff_switches_off_no_rule_for_a_file(self):
+        settings = tomllib.loads((lint.ROOT / lint.RUFF_CONFIG).read_text(encoding='utf-8'))
+        self.assertEqual(settings['lint'], {'select': ['F', 'E9', 'B', 'RUF100']})   # static_analysis/D-28
+        self.assertEqual({folder + '/' for folder in settings['extend-exclude']}, set(lint.VENDORED))
+
+    def test_zizmor_switches_off_one_rule(self):
+        text = (lint.ROOT / lint.ZIZMOR_CONFIG).read_text(encoding='utf-8')
+        lines = [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith('#')]
+        self.assertEqual(lines, ['rules:', 'self-repository:', 'disable: true'])      # static_analysis/D-29
+
+    def test_no_tool_has_other_settings_in_the_repo(self):
+        names = [Path(name).name for name in lint.listed_files(lint.ROOT) if not name.startswith(lint.VENDORED)]
+        for name in ('.ruff.toml', '.shellcheckrc', 'shellcheckrc', 'actionlint.yaml', 'actionlint.yml'):
+            self.assertNotIn(name, names)
 
 
 if __name__ == '__main__':

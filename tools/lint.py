@@ -28,11 +28,12 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
 import subprocess
 import sys
 import time
 import tokenize
+
+from validation import workspace
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDORED = ('vendor/', 'firmware/test/native/third_party/')
@@ -252,7 +253,8 @@ def yaml_markers(lines):
     yield from shellcheck_markers(lines, whole_files=False)
     for number, line in enumerate(lines, 1):
         for match in ZIZMOR.finditer(line):
-            yield Marker(number, 'zizmor: ignore', split_rules(match['rules']), reason_after(line[match.end():], ZIZMOR))
+            yield Marker(number, 'zizmor: ignore', split_rules(match['rules']),
+                         reason_after(line[match.end():], ZIZMOR))
 
 
 def c_markers(lines):
@@ -335,10 +337,11 @@ def run_suppressions(root, files):
 # --- The tools ---------------------------------------------------------------
 
 def program(name):
-    found = shutil.which(name)
-    if not found:
-        raise LintError(f'{name} not found; install it: python -m pip install -r tools/requirements-lint.txt')
-    return found
+    """The tool at its pinned version (tools/validation/workspace.py)."""
+    try:
+        return str(workspace.lint_program(f'lint.{name}'))
+    except workspace.WorkspaceError as error:
+        raise LintError(str(error)) from None
 
 
 def tool_environment(environ=None):

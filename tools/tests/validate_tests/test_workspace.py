@@ -12,6 +12,7 @@ from validation import checks, config, plans, state, toolchains, workspace
 
 # shutil.which finds a program only by a PATHEXT extension on Windows.
 EXE = '.exe' if os.name == 'nt' else ''
+REPO = Path(__file__).resolve().parents[3]   # Folder's tests replace config.ROOT
 
 
 class Folder(unittest.TestCase):
@@ -144,6 +145,85 @@ class JscpdOrderTest(Folder):
         self.assertEqual(run.call_args.args[0], ['jscpd', '--version'])
         with mock.patch.object(workspace.subprocess, 'run', side_effect=FileNotFoundError):
             self.assertIsNone(workspace.jscpd_version('jscpd'))
+
+
+class LintToolsTest(Folder):
+    """lint.*: found as dup.jscpd is, but in Python's scripts folders first; the pins from one file."""
+
+    def setUp(self):
+        super().setUp()
+        self.pins = self.make('tools') / 'requirements-lint.txt'
+        self.pins.write_text((REPO / workspace.LINT_REQUIREMENTS).read_text(encoding='utf-8'), encoding='utf-8')
+
+    def program(self, folder, name='shellcheck'):
+        path = self.make(folder) / f'{name}{EXE}'
+        path.write_text('', encoding='utf-8')
+        path.chmod(0o755)
+        return path
+
+    def test_scripts_then_path_and_a_variable_over_both(self):
+        on_path, scripts, variable = (self.program(name) for name in ('on-path', 'scripts', 'variable'))
+        env = {'PATH': str(on_path.parent)}
+        with mock.patch.object(workspace, 'python_scripts', return_value=[scripts.parent]):
+            self.assertEqual(workspace.resolve('lint.shellcheck', env=env).path, scripts)
+            env['DRIVELINK_SHELLCHECK'] = str(variable)
+            self.assertEqual(workspace.resolve('lint.shellcheck', env=env).path, variable)
+        with mock.patch.object(workspace, 'python_scripts', return_value=[self.root / 'empty']):
+            self.assertEqual(workspace.resolve('lint.shellcheck', env={'PATH': str(on_path.parent)}).path,
+                             on_path.absolute())
+
+    def test_each_tool_has_its_item_and_pin(self):
+        self.assertEqual({key for key in workspace.ITEMS if key.startswith('lint.')}, set(workspace.LINT_PACKAGES))
+        versions = workspace.lint_versions()
+        self.assertEqual(set(versions), set(workspace.LINT_PACKAGES))
+        for key, version in versions.items():
+            self.assertRegex(version, r'^\d+\.\d+\.\d+$', key)
+
+    def test_the_pins_are_read_from_the_file(self):
+        pins = 'actionlint-py==9.8.7.24\nruff==1.2.3\nshellcheck-py==4.5.6.1  # a note\nzizmor==7.8.9\n'
+        self.pins.write_text(pins, encoding='utf-8')
+        self.assertEqual(workspace.lint_versions(self.root),
+                         {'lint.ruff': '1.2.3', 'lint.shellcheck': '4.5.6', 'lint.actionlint': '9.8.7',
+                          'lint.zizmor': '7.8.9'})
+        self.pins.write_text('ruff==1.2.3\n', encoding='utf-8')
+        with self.assertRaisesRegex(workspace.WorkspaceError, 'has no pin for shellcheck-py'):
+            workspace.lint_versions(self.root)
+
+    def test_no_other_file_pins_them(self):
+        packages = '|'.join(workspace.LINT_PACKAGES.values())
+        pin = re.compile(rf'\b(?:{packages})(?:==|@)\d')
+        for name in ('tools/requirements-dev.txt', 'tools/setup_linux.sh', 'tools/cloud_setup.sh',
+                     '.github/workflows/ci.yml'):
+            text = (REPO / name).read_text(encoding='utf-8')
+            self.assertIsNone(pin.search(text), name)
+        requirements = (REPO / 'tools/requirements-dev.txt').read_text(encoding='utf-8')
+        self.assertIn('\n-r requirements-lint.txt\n', requirements)
+
+    def test_another_version_is_refused_with_the_install_command(self):
+        path = self.program('scripts')
+        with mock.patch.object(workspace, 'python_scripts', return_value=[path.parent]), \
+                mock.patch.object(workspace, 'program_version', return_value='0.9.0'):
+            with self.assertRaises(workspace.WorkspaceError) as caught:
+                workspace.lint_program('lint.shellcheck', env={'PATH': ''})
+        pin = workspace.lint_versions()['lint.shellcheck']
+        self.assertIn(f'reports 0.9.0, not shellcheck {pin}', str(caught.exception))
+        self.assertIn('pip install -r tools/requirements-lint.txt', str(caught.exception))
+        with mock.patch.object(workspace, 'python_scripts', return_value=[path.parent]), \
+                mock.patch.object(workspace, 'program_version', return_value=pin):
+            self.assertEqual(workspace.lint_program('lint.shellcheck', env={'PATH': ''}), path)
+
+    def test_a_missing_tool_names_the_install_command(self):
+        with mock.patch.object(workspace, 'python_scripts', return_value=[self.root / 'scripts']), \
+                self.assertRaisesRegex(workspace.WorkspaceError, 'zizmor .* not found.*requirements-lint.txt'):
+            workspace.lint_program('lint.zizmor', env={'PATH': ''})
+
+    def test_the_version_each_tool_prints(self):
+        for printed, version in (('ruff 0.17.8\n', '0.17.8'), ('zizmor 1.33.1\n', '1.33.1'),
+                                 ('1.7.12\ninstalled by downloading from release page\nbuilt with go1.26.1\n', '1.7.12'),
+                                 ('ShellCheck - shell script analysis tool\nversion: 0.12.0\n', '0.12.0')):
+            done = subprocess.CompletedProcess([], 0, stdout=printed, stderr='')
+            with mock.patch.object(workspace.subprocess, 'run', return_value=done):
+                self.assertEqual(workspace.program_version('x'), version)
 
 
 class IdfToolsEnvTest(Folder):
