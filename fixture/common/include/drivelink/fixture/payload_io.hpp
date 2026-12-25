@@ -21,9 +21,6 @@ template <bool Writing>
 class PayloadIo {
 public:
     using Byte = std::conditional_t<Writing, uint8_t, const uint8_t>;
-    /// How a message is passed: read from when writing the payload, filled in when reading it.
-    template <class Msg>
-    using Ref = std::conditional_t<Writing, const Msg &, Msg &>;
 
     PayloadIo(Byte *buf, size_t size) : buf_(buf), size_(buf ? size : 0U) {}
 

@@ -34,7 +34,4 @@ bool decodeFrame(const uint8_t *encoded,
                  size_t scratch_cap,
                  DecodedFrame &out);
 
-/// Encode a 1-byte status-only response (or error response for any opcode).
-size_t encodeStatusResponse(uint8_t rsp_type, uint16_t seq, Status status, uint8_t *out, size_t out_cap);
-
 } // namespace drivelink::fixture

@@ -91,10 +91,4 @@ bool decodeFrame(const uint8_t *encoded,
     return true;
 }
 
-size_t encodeStatusResponse(uint8_t rsp_type, uint16_t seq, Status status, uint8_t *out, size_t out_cap)
-{
-    const uint8_t s = static_cast<uint8_t>(status);
-    return encodeFrame(rsp_type, seq, 0, &s, 1, out, out_cap);
-}
-
 } // namespace drivelink::fixture
