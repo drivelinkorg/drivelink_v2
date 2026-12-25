@@ -277,7 +277,7 @@ void Reporter::Impl::drainLatched() {
         auto dirty = table.takeDirty(slot);
         if (!dirty) { continue; }
         const auto &code = kCodeTable[table.codeSlot(slot)];
-        const auto now = detail::wallClockUs();
+        const auto now_us = detail::wallClockUs();
         const bool active = table.read(slot).state & protocol::kStateActive;
         // Coalesce repeated occurrences, retaining both transitions when a
         // raise and recovery happen before the reporter wakes (watchdog).
@@ -285,12 +285,12 @@ void Reporter::Impl::drainLatched() {
             if (!(dirty & bit)) { continue; }
             size_t len;
             if (bit == 1) {
-                protocol::RecordEvent ev{}; ev.timestamp_us = now;
+                protocol::RecordEvent ev{}; ev.timestamp_us = now_us;
                 ev.severity = static_cast<uint8_t>(code.severity); ev.source = static_cast<uint8_t>(code.source);
                 ev.instance = table.instance(slot); ev.code = code.code;
                 len = protocol::encodeRecordEvent(seq, 0, ev, tx_buf.data(), tx_buf.size());
             } else {
-                protocol::ClearedEvent ev{}; ev.timestamp_us = now;
+                protocol::ClearedEvent ev{}; ev.timestamp_us = now_us;
                 ev.source = static_cast<uint8_t>(code.source); ev.instance = table.instance(slot); ev.code = code.code;
                 len = protocol::encodeClearedEvent(seq, 0, ev, tx_buf.data(), tx_buf.size());
             }
@@ -406,20 +406,20 @@ void Reporter::Impl::foldUartCounters()
     // getErrorCounters() is cumulative since the link started; fold in the
     // change since the last read. uart_last starts at zero, so link errors
     // from before the reporter started are counted too.
-    const link::ErrorCounters now = uart.getErrorCounters();
+    const link::ErrorCounters counters = uart.getErrorCounters();
     detail::SlotTable &table = detail::table();
     auto fold = [&table](const Code &code, uint32_t value, uint32_t &last) {
         table.add(code.slot, value - last);
         last = value;
     };
-    fold(codes::uart_comm::kStreamSkipped, now.stream_skipped, uart_last.stream_skipped);
-    fold(codes::uart_comm::kCrcError, now.crc_errors, uart_last.crc_errors);
-    fold(codes::uart_comm::kPartialFrame, now.timeouts, uart_last.timeouts);
-    fold(codes::uart_comm::kFrameOrParityError, now.uart_errors, uart_last.uart_errors);
-    fold(codes::uart_comm::kRxOverflow, now.overflows, uart_last.overflows);
-    fold(codes::uart_comm::kLengthError, now.length_errors, uart_last.length_errors);
-    fold(codes::uart_comm::kDiscardedBytes, now.discarded_bytes, uart_last.discarded_bytes);
-    fold(codes::uart_comm::kHeaderCrcError, now.header_crc_errors, uart_last.header_crc_errors);
+    fold(codes::uart_comm::kStreamSkipped, counters.stream_skipped, uart_last.stream_skipped);
+    fold(codes::uart_comm::kCrcError, counters.crc_errors, uart_last.crc_errors);
+    fold(codes::uart_comm::kPartialFrame, counters.timeouts, uart_last.timeouts);
+    fold(codes::uart_comm::kFrameOrParityError, counters.uart_errors, uart_last.uart_errors);
+    fold(codes::uart_comm::kRxOverflow, counters.overflows, uart_last.overflows);
+    fold(codes::uart_comm::kLengthError, counters.length_errors, uart_last.length_errors);
+    fold(codes::uart_comm::kDiscardedBytes, counters.discarded_bytes, uart_last.discarded_bytes);
+    fold(codes::uart_comm::kHeaderCrcError, counters.header_crc_errors, uart_last.header_crc_errors);
 }
 
 void Reporter::Impl::sendCounterDeltas()

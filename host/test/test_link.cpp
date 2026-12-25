@@ -335,11 +335,11 @@ TEST_CASE("link: following a trial ends with its outcome")
     }
     SUBCASE("cancelled")
     {
-        CHECK_THROWS_AS(followLinkTrial(device.endpoint(), quick(), e, follow, [] { return true; }), Error);
+        CHECK_THROWS_AS((void)followLinkTrial(device.endpoint(), quick(), e, follow, [] { return true; }), Error);
     }
     SUBCASE("nothing to follow")
     {
-        CHECK_THROWS_AS(followLinkTrial(device.endpoint(), quick(), {kId, kOld, kOld}, follow), Error);
+        CHECK_THROWS_AS((void)followLinkTrial(device.endpoint(), quick(), {kId, kOld, kOld}, follow), Error);
     }
 }
 

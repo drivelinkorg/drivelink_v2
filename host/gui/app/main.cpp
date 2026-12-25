@@ -329,7 +329,7 @@ int main(int argc,char **argv) {
             QStringList fieldKeys;
             const auto fields=connection.layout().value("hardware").toMap().value("fields").toList();
             for(const auto &field:fields) {fieldKeys<<field.toMap().value("key").toString();}
-            connection.previewHardwareAllocation(keys);
+            connection.previewHardwareAllocation(fieldKeys);
         }});
         if(screen!="layout-assign-all") {
             stages.push_back({[&] {return connection.layout().contains("hardwareProposal");},[&] {
