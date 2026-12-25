@@ -75,7 +75,7 @@ PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
 UBUNTU_PACKAGES = {'pytest': 'python3-pytest', 'pyserial': 'python3-serial', 'PyYAML': 'python3-yaml'}
 RUN_TIMEOUT = 300  # seconds; a tool that hangs (a stuck wsl.exe) reads as not there
 WSL_DISTRO = 'Ubuntu-26.04'
-GUIDE_NODE_MAJOR = 22  # guide/package.json engines, guide/.nvmrc
+GUIDE_NODE = (22, 23, 4)  # the oldest one Astro runs on: guide/package.json engines; the major: guide/.nvmrc
 USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
 VSCODE_SETTINGS = '.vscode/settings.json'
 JTAG_GDB_SETTING = 'drivelink.jtagGdb'
@@ -490,15 +490,18 @@ def probe_line(serial):
 # --- Goals -------------------------------------------------------------------
 
 def node_line():
-    """Node.js at the guide's major version, with npm and npx."""
-    what = f'Node.js {GUIDE_NODE_MAJOR} (node, npm, npx)'
-    fix = f'install Node.js {GUIDE_NODE_MAJOR} LTS (https://nodejs.org/)'
+    """Node.js at the guide's major version and new enough, with npm and npx."""
+    major = GUIDE_NODE[0]
+    what = f'Node.js {major} (node, npm, npx)'
+    fix = f'install Node.js {".".join(map(str, GUIDE_NODE))} or a later {major}.x (https://nodejs.org/)'
     missing = [name for name in ('node', 'npm', 'npx') if not shutil.which(name)]
     if missing:
         return Line(what, 'missing', 'not on PATH: ' + ', '.join(missing), fix)
     done = run([shutil.which('node'), '--version'])
     version = done.stdout.strip() if done is not None and done.returncode == 0 else ''
-    if not re.fullmatch(rf'v{GUIDE_NODE_MAJOR}\.\d+\.\d+', version):
+    match = re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)', version)
+    found = tuple(map(int, match.groups())) if match else (0,)
+    if found[0] != major or found < GUIDE_NODE:
         return Line(what, 'wrong', f'node reports {version or "no version"}', fix)
     return Line(what, 'ok', f'{version} at {Path(shutil.which("node")).as_posix()}')
 

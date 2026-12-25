@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
 import rehypeEmptyHeaders from './src/markdown/empty-headers.mjs';
 import rehypeThemedMermaid from './src/markdown/mermaid.mjs';
@@ -9,11 +10,15 @@ export default defineConfig({
   site: 'https://drivelinkorg.github.io',
   base: '/drivelink_v2',
   trailingSlash: 'always',
+  // The defaults before Astro 7 and Starlight 0.43, which the components are written for:
+  // a line break between inline elements is a space, and scoped styles add no specificity.
+  compressHTML: true,
+  scopedStyleStrategy: 'where',
   markdown: {
     // Mermaid fences render at build time to inline SVG in Playwright's Chromium
     // (handbook/D-37). Runs before Starlight's Expressive Code, which would
     // otherwise take the fence as a code block.
-    rehypePlugins: [rehypeThemedMermaid, rehypeEmptyHeaders],
+    processor: unified({ rehypePlugins: [rehypeThemedMermaid, rehypeEmptyHeaders] }),
   },
   vite: {
     resolve: {

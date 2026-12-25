@@ -16,7 +16,7 @@ To install a release and operate a device, start with the [user guide](https://d
 | [Hardware capabilities](hwcaps/README.md) | MCU and board pin tables. |
 | [Host](host/README.md) | C++23 library, CLI, virtual device, desktop GUI, Linux agent, and ROS 2 integration. |
 | [HIL fixture](fixture/README.md) | RP2350 firmware that tests boards on the bench. |
-| [User guide](guide/CLAUDE.md) | Astro 5 and Starlight documentation site. |
+| [User guide](guide/CLAUDE.md) | Astro 7 and Starlight documentation site. |
 | [Docs](docs/README.md) | The index of the developer docs: [architecture](docs/architecture.md), [wire specifications](docs/protocol/), [adding a module type](docs/adding-a-module.md) and more. |
 | [Tools](tools/) | Generators, validation, guide build, packaging, and bench builds. |
 | [Plans](plans/) | Pending hardware checks, the bench log and the plans for work in progress. |
