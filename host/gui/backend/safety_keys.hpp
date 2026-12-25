@@ -1,7 +1,8 @@
 #pragma once
 #include <QObject>
 #include <QPointer>
-#include <QHash>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QVariant>
 
 namespace drivelink::gui {
@@ -16,13 +17,20 @@ public:
     Q_INVOKABLE void cancelEdit();
     // A committed edit (Enter) becomes the text Esc and DISARM restore.
     Q_INVOKABLE void editCommitted();
+    Q_INVOKABLE void setPickerScope(QQuickItem *scope);
+    Q_INVOKABLE void windowDragEscape(QQuickWindow *window);
 signals:
     void escapeRequested();
+    void pickerEscapeRequested();
     void pageRequested(int page);
 private:
     QPointer<QObject> m_editor;
+    QPointer<QQuickItem> m_pickerScope;
     QVariant m_before;
     bool m_escapeDown=false;
+    bool m_pickerEscapeDown=false;
     void remember(QObject *);
+    bool pickerHasFocus(const QQuickWindow *) const;
+    void routeEscape(const QQuickWindow *);
 };
 }

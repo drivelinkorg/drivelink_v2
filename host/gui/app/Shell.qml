@@ -25,7 +25,19 @@ Basic.ApplicationWindow {
     // DISARM in the status bar stays live above every one of them.
     readonly property bool overlayOpen: linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || updateDialogOpen
     readonly property bool updateDialogOpen: otaDialog.visible || auxUpdateDialog.visible
-    readonly property bool modalOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen || overlayOpen
+    readonly property bool otherDialogOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen || overlayOpen
+    readonly property bool modalOpen: otherDialogOpen || filePicker.active
+    readonly property bool pickerInterrupted: connection.linkLost || connection.reconnecting || connection.closing
+                                              || (connection.linked && !connection.ready)
+                                              || connection.rebootNotice.visible === true
+    onPickerInterruptedChanged: if (pickerInterrupted) filePicker.cancel()
+    onOtherDialogOpenChanged: if (otherDialogOpen) filePicker.cancel()
+    readonly property FilePicker fileSelection: filePicker
+
+    function openFilePicker(options: filePickerOptions, owner: QtObject, launcher: Item): int {
+        if (otherDialogOpen || pickerInterrupted || imagePickerOpen) return 0
+        return filePicker.begin(options, owner, launcher)
+    }
     // Remote mode (H3b-1): the lease as the status bar and banners show it.
     readonly property var lease: connection.lease || ({})
     readonly property bool remote: connection.remote
@@ -65,8 +77,14 @@ Basic.ApplicationWindow {
         if (page === settingsPage) page = previousPage
         else { previousPage = page; page = settingsPage }
     }
-    onPageChanged: connection.setPage(pageNames[page])
-    Component.onCompleted: connection.setPage(pageNames[page])
+    onPageChanged: {
+        filePicker.cancel()
+        connection.setPage(pageNames[page])
+    }
+    Component.onCompleted: {
+        safetyKeys.setPickerScope(pickerSurface)
+        connection.setPage(pageNames[page])
+    }
     property alias toastCount: toasts.count
     property alias otaDialog: otaDialog
     property alias auxUpdateDialog: auxUpdateDialog
@@ -93,6 +111,7 @@ Basic.ApplicationWindow {
         else connection.reboot()
     }
     function cancelOverlay() {
+        filePicker.cancel()
         drawerOpen = false; armPopoverOpen = false; reviewOpen = false
         dialog.reject(); renameDialog.reject(); resetDialog.reject(); linkRebootDialog.reject(); disconnectDialog.reject(); layoutDialogs.cancel(); leaseDialogs.closeAll()
         // Esc closes the image choice; a running update is never aborted by Esc.
@@ -104,6 +123,7 @@ Basic.ApplicationWindow {
         toasts.append({"message": message, "modelTone": tone})
     }
     function requestDisconnect(quitting, confirmed) {
+        filePicker.cancel()
         if (connection.tune.identifying) {
             if (quitting) shell.notify(qsTr("Wait for Tune to restore the previous mode, then close DriveLink again."), DLToast.Info)
             return
@@ -131,6 +151,7 @@ Basic.ApplicationWindow {
         target: connection
         function onNotification(text, tone) { shell.notify(text, tone) }
         function onDisconnected() {
+            filePicker.cancel()
             if (disconnectDialog.visible) disconnectDialog.reject()
             if (shell.quitWhenDisconnected) Qt.quit()
             else if (shell.returnToConnect) {
@@ -145,6 +166,7 @@ Basic.ApplicationWindow {
     Connections {
         target: safetyKeys
         function onEscapeRequested() { shell.cancelOverlay() }
+        function onPickerEscapeRequested() { pickerSurface.requestEscape() }
         function onPageRequested(page) { if (connection.ready && !shell.modalOpen && page < shell.settingsPage) shell.page = page }
     }
     readonly property bool maximized: visibility === Window.Maximized
@@ -154,8 +176,7 @@ Basic.ApplicationWindow {
         window: shell
         maximizeButton: status.maximizeButton
         onMaximizeRequested: shell.toggleMaximized()
-        // Esc is DISARM, also while the window is dragged.
-        onEscapePressed: { safetyKeys.cancelEdit(); safetyKeys.escapeRequested() }
+        onEscapePressed: safetyKeys.windowDragEscape(shell)
     }
     WindowEdges {
         objectName: "windowEdges"
@@ -175,6 +196,7 @@ Basic.ApplicationWindow {
         onMaximizeRequested: shell.toggleMaximized()
         onCloseRequested: shell.close()
         objectName: "statusBar"
+        disarmEscapeHint: !pickerSurface.activeFocus
         anchors.top: parent.top; width: parent.width
         z: 20
         mode: !shell.backend.linked ? (shell.backend.linkLost ? DLStatusBar.LinkLost
@@ -234,9 +256,12 @@ Basic.ApplicationWindow {
     Item {
         id: body
         anchors.top: status.bottom; anchors.bottom: parent.bottom; width: parent.width
+        // A destroyed/disabled launcher must not restore a stale page editor.
+        Item { id: pickerFallbackFocus; objectName: "pickerFallbackFocus" }
         DLNavRail {
             id: nav
             height: parent.height
+            enabled: !filePicker.active
             pagesEnabled: connection.ready && !connection.closing && !shell.modalOpen
             footerEnabled: !connection.closing && !shell.modalOpen
             currentIndex: shell.page
@@ -471,6 +496,22 @@ Basic.ApplicationWindow {
             color: Theme.bgScrim
             visible: shell.modalOpen
             MouseArea {anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: function(wheel) {wheel.accepted = true}}
+        }
+        FilePicker {
+            id: filePicker
+            settings: typeof appSettings === "undefined" ? null : appSettings
+            onFinished: function(requestId, url, launcher) {
+                if (shell.otherDialogOpen || shell.pickerInterrupted) return
+                if (launcher && launcher.enabled && launcher.visible && launcher !== pickerSurface)
+                    launcher.forceActiveFocus(Qt.OtherFocusReason)
+                else
+                    pickerFallbackFocus.forceActiveFocus(Qt.OtherFocusReason)
+            }
+        }
+        FilePickerSurface {
+            id: pickerSurface
+            anchors.centerIn: parent
+            picker: filePicker
         }
         // Flow 11: link lost over the last known state, with Retry/Disconnect
         // (or the Not reachable recovery overlay after a link-change trial).

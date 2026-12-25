@@ -1,6 +1,7 @@
 // drivelink-style-gallery: shows every DriveLink.Style control. With --out DIR
 // it renders the gallery offscreen in Dark and Light to DIR/gallery-<theme>.png
 // and exits; H2a-2 grows this into the screens screenshot tool.
+#include "picker_demo.hpp"
 #include "style.hpp"
 
 #include <QCommandLineParser>
@@ -11,6 +12,7 @@
 #include <QQuickWindow>
 
 #include <cstdio>
+#include <optional>
 
 namespace {
 
@@ -38,29 +40,44 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"out", "Render Dark and Light PNGs into <dir> and exit.", "dir"});
+    parser.addOption({"picker", "Show the in-window file picker gallery."});
+    parser.addOption({"size", "Override the picker window size (WIDTHxHEIGHT).", "size"});
     parser.process(app);
 
+    const bool picker = parser.isSet("picker");
+    std::optional<drivelink::gui::PickerDemo> demo;
     QQmlApplicationEngine engine;
     if (!drivelink::gui::installStyle(engine))
         return 2;
-    engine.loadFromModule("DriveLink.Gallery", "Gallery");
+    if (picker) {
+        if (!demo.emplace().prepare(engine))
+            return 2;
+    }
+    engine.loadFromModule("DriveLink.Gallery", picker ? "PickerGallery" : "Gallery");
     if (engine.rootObjects().isEmpty())
+        return 2;
+
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    if (picker && window && parser.isSet("size") &&
+        !drivelink::gui::PickerDemo::resize(*window, parser.value("size")))
         return 2;
     if (!parser.isSet("out"))
         return QGuiApplication::exec();
 
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     auto *theme = engine.singletonInstance<QObject *>("DriveLink.Style", "Theme");
     const QDir dir(parser.value("out"));
     if (!window || !theme || !dir.mkpath(".")) {
         std::fprintf(stderr, "gallery: cannot set up rendering into %s\n", qPrintable(dir.path()));
         return 2;
     }
+    if (picker && !drivelink::gui::PickerDemo::waitUntilReady(*window))
+        return 2;
     for (const bool dark : {true, false}) {
         theme->setProperty("dark", dark);
         QCoreApplication::processEvents();
         const QImage image = window->grabWindow();
-        const QString path = dir.filePath(dark ? "gallery-dark.png" : "gallery-light.png");
+        const QString prefix = picker ? "picker-" : "gallery-";
+        const QString path = dir.filePath(prefix + (dark ? "dark.png" : "light.png"));
         if (image.isNull() || !image.save(path)) {
             std::fprintf(stderr, "gallery: cannot write %s\n", qPrintable(path));
             return 1;
