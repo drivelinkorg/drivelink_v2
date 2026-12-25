@@ -23,7 +23,7 @@ class Sources(unittest.TestCase):
         self.assertEqual((age['id'], age['name'], age['type'], age['unit']), (257, 'left.age_us', 'u32', 'us'))
         self.assertEqual(param['description'], 'Source of the left angle.')
         self.assertIn('Last value sampled', value['description'])
-        self.assertIn('0xFFFFFFFF means no valid sample', age['description'])
+        self.assertIn('0xFFFFFFFF means no valid source sample', age['description'])
         text = emit_cpp.gen_type(dict(type='fusion.fixture', ns='fusion_fixture', type_id=120,
                                      description='', loops=['realtime'], items=items))
         self.assertIn('ItemFlag::Source', text)

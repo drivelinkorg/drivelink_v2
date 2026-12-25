@@ -25,7 +25,7 @@ SPI master for aux links. Each node claims one configured CS slot.
 | 0x0011 | `cs3.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0008 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | 0x0012 | `boot0.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0009 | `spi_mode` | u8 |  | 0 .. 3 | 0 | reboot_required, persist | SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0. |
+| 0x0009 | `spi_mode` | u8 |  | 0 .. 3 | 0 | reboot_required, persist | SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0. |
 | 0x000A | `clock_hz` | u32 | Hz | 1000000 .. 60000000 | 10000000 | reboot_required, persist | Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide. |
 | 0x000B | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it. |
 

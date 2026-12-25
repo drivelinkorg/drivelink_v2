@@ -57,7 +57,7 @@ static_assert(typeIdsUnique(kTypeTable), "two module types share a type id");
 constexpr uint32_t descriptorTypeHash(uint8_t type_id)
 {
     switch (type_id) {
-    case 0x00: return 0x90894C30U;
+    case 0x00: return 0x5BAC9EC3U;
     case 0x05: return 0x45188EE7U;
     case 0x20: return 0x0DA5ECC2U;
     case 0x21: return 0x6D045073U;
@@ -66,15 +66,15 @@ constexpr uint32_t descriptorTypeHash(uint8_t type_id)
     case 0x24: return 0x8BA1ADD7U;
     case 0x25: return 0xCF226F4CU;
     case 0x26: return 0x8CCC24C1U;
-    case 0x27: return 0x93C7C50DU;
+    case 0x27: return 0xDB59DC40U;
     case 0x30: return 0x3E308B8FU;
-    case 0x40: return 0xE82898FDU;
+    case 0x40: return 0x40176F4FU;
     case 0x41: return 0x754EE26FU;
     case 0x42: return 0x2F64BFA4U;
     case 0x48: return 0x1001EEEAU;
     case 0x70: return 0x17A5BE6CU;
     case 0x71: return 0x860A308AU;
-    case 0x73: return 0x8F232AF2U;
+    case 0x73: return 0x248E6924U;
     default: return 0;
     }
 }

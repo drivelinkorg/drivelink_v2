@@ -785,7 +785,7 @@ def load_items(f: str, name: str, raw_items: Any, allowed_kinds: tuple[str, ...]
             value["values"] = raw["values"]
         age = {"id": raw["age_id"], "kind": "signal", "name": str(raw["name"]) + ".age_us",
                "type": "u32", "unit": "us",
-               "description": "Age of the sampled source value. 0xFFFFFFFF means no valid sample."}
+               "description": "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample."}
         items.extend((param, load_item(f, name, value), load_item(f, name, age)))
 
     seen_ids: dict[int, str] = {}

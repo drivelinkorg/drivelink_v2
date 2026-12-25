@@ -34,7 +34,7 @@ inline constexpr uint16_t kPinB = 0x0005;
 inline constexpr uint16_t kPwmFreqHz = 0x0006;
 /// param pullup: Enable the aux's internal pull-ups on encoder channels A and B.
 inline constexpr uint16_t kPullup = 0x0007;
-/// param glitch_ns: Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it.
+/// param glitch_ns: Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit.
 inline constexpr uint16_t kGlitchNs = 0x0008;
 /// param control_hz: Control rate on the aux. The board validates the requested rate at CONFIGURE.
 inline constexpr uint16_t kControlHz = 0x0009;
@@ -346,7 +346,7 @@ inline constexpr std::array<ItemDesc, 53> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "glitch_ns",
         .unit = "ns",
-        .description = "Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it.",
+        .description = "Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit.",
         .min_bits = 0x00000000,
         .max_bits = 0x00002710,
         .default_bits = 0x000003E8,

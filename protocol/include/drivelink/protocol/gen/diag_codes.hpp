@@ -106,7 +106,7 @@ inline constexpr Code kTimerRestartFailed{12, Source::Core, 0x0003, Severity::Er
 /// arg0: the crash counter (consecutive boots after a panic or a watchdog reset). arg1: unused.
 inline constexpr Code kSafeModeEntered{13, Source::Core, 0x0004, Severity::Error, CodeKind::Record, false, "SafeModeEntered", false, false};
 /// A layout entry loaded from NVS failed validation at boot and was left out. layout_invalid is set. Instances wired to it are left out too (core.DependencyMissing).
-/// arg0: type id << 8 | instance id. arg1: the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware checks use details 64..73, including UnitRequired and UnitBusy).
+/// arg0: type id << 8 | instance id. arg1: the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware-specific details 64..73 include UnitRequired and UnitBusy).
 inline constexpr Code kLayoutInvalid{14, Source::Core, 0x0005, Severity::Error, CodeKind::Record, false, "LayoutInvalid", false, false};
 /// An instance was left out at boot because an instance it is wired to (a ref param) is invalid, failed to start or is itself missing a dependency. Its configuration is kept.
 /// arg0: type id << 8 | instance id of the instance left out. arg1: type id << 8 | instance id of the instance it is wired to, which is not running.

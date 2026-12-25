@@ -46,7 +46,7 @@ inline constexpr uint16_t kCs3Drive = 0x0011;
 inline constexpr uint16_t kBoot0 = 0x0008;
 /// param boot0.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kBoot0Drive = 0x0012;
-/// param spi_mode: SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0.
+/// param spi_mode: SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0.
 inline constexpr uint16_t kSpiMode = 0x0009;
 /// param clock_hz: Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide.
 inline constexpr uint16_t kClockHz = 0x000A;
@@ -425,7 +425,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "spi_mode",
         .unit = "",
-        .description = "SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0.",
+        .description = "SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000003,
         .default_bits = 0x00000000,

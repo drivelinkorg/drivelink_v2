@@ -19,7 +19,7 @@ A cascade controller that runs its motor and encoder loop on a link.aux node.
 | 0x0005 | `pin_b` | u8 |  |  | 255 | reboot_required, persist | Encoder channel B pin in the aux's pin numbering. |
 | 0x0006 | `pwm_freq_hz` | u32 | Hz | 5000 .. 100000 | 25000 | reboot_required, persist | Motor PWM frequency on the aux. Its timer may round it. |
 | 0x0007 | `pullup` | bool |  |  | true | reboot_required, persist | Enable the aux's internal pull-ups on encoder channels A and B. |
-| 0x0008 | `glitch_ns` | u16 | ns | 0 .. 10000 | 1000 | reboot_required, persist | Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it. |
+| 0x0008 | `glitch_ns` | u16 | ns | 0 .. 10000 | 1000 | reboot_required, persist | Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit. |
 | 0x0009 | `control_hz` | u16 | Hz | 1 .. 1000 | 1000 | persist, locked_while_armed | Control rate on the aux. The board validates the requested rate at CONFIGURE. |
 | 0x000A | `telemetry` | enum (basic=0, full=1) |  |  | basic | persist, locked_while_armed | Full telemetry includes both PID term sets. Basic telemetry omits these terms from the cyclic exchange. |
 | 0x0010 | `mode` | enum (open_loop=0, velocity=1, position=2) |  |  | open_loop | persist, tune | Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs. |

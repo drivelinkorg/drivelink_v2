@@ -14,7 +14,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `status.rate_hz` | 0x0003 | u16 | runtime | Hz | 1 to 100 | 10 | Saved layout | persist | [Definition](../protocol/defs/system.yaml) | Target broadcast rate of the CORE_STATUS stream. |
+| `status.rate_hz` | 0x0003 | u16 | runtime | Hz | 1 to 100 | 10 | Saved layout | persist | [Definition](../protocol/defs/system.yaml) | Target broadcast rate of status_stream (0x80). |
 | `watchdog_ms` | 0x0004 | u16 | runtime | ms | 20 to 1000 | 200 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/system.yaml) | Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device. |
 | `limits.loops` | 0x0010 | u16 | boot | — | 1 to 8 | 4 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/system.yaml) | Loop instances |
 | `limits.instances` | 0x0011 | u16 | boot | — | 1 to 64 | 16 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/system.yaml) | Module instances, across all loops |
@@ -189,7 +189,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `pin_b` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Encoder channel B pin in the aux's pin numbering. |
 | `pwm_freq_hz` | 0x0006 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Motor PWM frequency on the aux. Its timer may round it. |
 | `pullup` | 0x0007 | bool | boot | — | — | true | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Enable the aux's internal pull-ups on encoder channels A and B. |
-| `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it. |
+| `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit. |
 | `control_hz` | 0x0009 | u16 | runtime | Hz | 1 to 1000 | 1000 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Control rate on the aux. The board validates the requested rate at CONFIGURE. |
 | `telemetry` | 0x000A | enum | runtime | — | `basic` (0), `full` (1) | basic | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Full telemetry includes both PID term sets. Basic telemetry omits these terms from the cyclic exchange. |
 | `mode` | 0x0010 | enum | runtime | — | `open_loop` (0), `velocity` (1), `position` (2) | open_loop | Saved layout | persist, tune | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs. |
@@ -294,7 +294,7 @@ Targets — ESP32-S3, STM32H723.
 | `cs3.drive` | 0x0011 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `boot0` | 0x0008 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | `boot0.drive` | 0x0012 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.spi.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
-| `spi_mode` | 0x0009 | u8 | boot | — | 0 to 3 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) | SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0. |
+| `spi_mode` | 0x0009 | u8 | boot | — | 0 to 3 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) | SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0. |
 | `clock_hz` | 0x000A | u32 | boot | Hz | 1000000 to 60000000 | 10000000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) | Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide. |
 | `unit` | 0x000B | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/bus.spi.yaml) | The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it. |
 

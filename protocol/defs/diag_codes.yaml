@@ -175,7 +175,7 @@ codes:
     kind: record
     clears: false
     arg0: type id << 8 | instance id
-    arg1: the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware checks use details 64..73, including UnitRequired and UnitBusy)
+    arg1: the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware-specific details 64..73 include UnitRequired and UnitBusy)
     description: A layout entry loaded from NVS failed validation at boot and was left out. layout_invalid is set. Instances wired to it are left out too (core.DependencyMissing).
 
   - source: core

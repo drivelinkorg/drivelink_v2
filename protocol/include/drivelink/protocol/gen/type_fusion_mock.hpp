@@ -20,13 +20,13 @@ inline constexpr uint8_t kTypeId = 0x73;
 inline constexpr uint16_t kFeedback = 0x0001;
 /// signal feedback.value: Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF.
 inline constexpr uint16_t kFeedbackValue = 0x0100;
-/// signal feedback.age_us: Age of the sampled source value. 0xFFFFFFFF means no valid sample.
+/// signal feedback.age_us: Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample.
 inline constexpr uint16_t kFeedbackAgeUs = 0x0101;
 /// param imu: IMU angle source to sample and add to combined.
 inline constexpr uint16_t kImu = 0x0002;
 /// signal imu.value: Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF.
 inline constexpr uint16_t kImuValue = 0x0102;
-/// signal imu.age_us: Age of the sampled source value. 0xFFFFFFFF means no valid sample.
+/// signal imu.age_us: Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample.
 inline constexpr uint16_t kImuAgeUs = 0x0103;
 /// signal combined: Sum of the sampled feedback and IMU values, with zero for any unavailable source.
 inline constexpr uint16_t kCombined = 0x0104;
@@ -82,7 +82,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "feedback.age_us",
         .unit = "us",
-        .description = "Age of the sampled source value. 0xFFFFFFFF means no valid sample.",
+        .description = "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -142,7 +142,7 @@ inline constexpr std::array<ItemDesc, 7> kItems{{
         .flags = flagBits(),
         .name = "imu.age_us",
         .unit = "us",
-        .description = "Age of the sampled source value. 0xFFFFFFFF means no valid sample.",
+        .description = "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0xB47F2DE2",
+    "descriptorHash": "0x1C004CB5",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -992,7 +992,7 @@
         "disarms": false,
         "retired": false,
         "arg0": "type id << 8 | instance id",
-        "arg1": "the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware checks use details 64..73, including UnitRequired and UnitBusy)",
+        "arg1": "the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware-specific details 64..73 include UnitRequired and UnitBusy)",
         "description": "A layout entry loaded from NVS failed validation at boot and was left out. layout_invalid is set. Instances wired to it are left out too (core.DependencyMissing)."
       },
       {
@@ -2889,7 +2889,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "Target broadcast rate of the CORE_STATUS stream."
+            "description": "Target broadcast rate of status_stream (0x80)."
           },
           {
             "id": 4,
@@ -5916,7 +5916,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it."
+            "description": "Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit."
           },
           {
             "id": 9,
@@ -8546,7 +8546,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0."
+            "description": "SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0."
           },
           {
             "id": 10,
@@ -9937,7 +9937,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "Age of the sampled source value. 0xFFFFFFFF means no valid sample."
+            "description": "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample."
           },
           {
             "id": 258,
@@ -9965,7 +9965,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": "Age of the sampled source value. 0xFFFFFFFF means no valid sample."
+            "description": "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample."
           },
           {
             "id": 260,
@@ -10002,7 +10002,7 @@
         "flags": [
           "persist"
         ],
-        "description": "Target broadcast rate of the CORE_STATUS stream.",
+        "description": "Target broadcast rate of status_stream (0x80).",
         "itemId": 3,
         "typeId": 0,
         "moduleType": "system",
@@ -13324,7 +13324,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "Encoder input glitch filter on the aux. Shorter pulses are ignored; 0 disables it.",
+        "description": "Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit.",
         "itemId": 8,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -15968,7 +15968,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "SPI clock polarity and phase (mode 0 through 3). STM32 ROM recovery requires mode 0.",
+        "description": "SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0.",
         "itemId": 9,
         "typeId": 64,
         "moduleType": "bus.spi",
