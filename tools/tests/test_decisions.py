@@ -121,6 +121,12 @@ class CitationTest(unittest.TestCase):
         self.tree.write('a/x.yaml', f'# {cite("alpha", 1)}\n')
         self.assertEqual(self.cited(), {cite('alpha', 1): ['a/x.yaml', 'b.cpp'], cite('beta', 2): ['b.cpp']})
 
+    def test_a_file_that_is_not_in_git_yet_counts_unless_ignored(self):
+        self.tree.write('.gitignore', '*.log\n')
+        self.tree.write_new('new.cpp', f'// {cite("alpha", 1)}\n')
+        self.tree.write_new('run.log', f'{cite("alpha", 1)}\n')
+        self.assertEqual(self.cited(), {cite('alpha', 1): ['new.cpp']})
+
     def test_bare_ids_paths_and_capitals_are_not_citations(self):
         self.tree.write('a.md', f'{ident(1)}, plans/alpha/{ident(2)}, Alpha/{ident(3)}, x-alpha/{ident(4)}\n')
         self.assertEqual(self.cited(), {})

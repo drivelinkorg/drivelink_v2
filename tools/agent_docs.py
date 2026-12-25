@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Check DriveLink's agent docs (handbook/D-19).
 
-The agent docs are every tracked Markdown file outside the human guide and the
+The agent docs are every Markdown file outside the human guide and the
 vendored libraries, plus every CLAUDE.md (tools/agent_docs.yaml says which).
+A new file that git doesn't track yet and doesn't ignore is checked like a
+tracked one, because CI sees it after the commit. What the docs need (a link's
+target, a README, an AGENTS.md, the indexes) must be in git: a new one is
+reported until it is added.
 The check reports, as `path:line: problem`:
 
-- a relative link or image whose target is not a tracked file or directory;
+- a relative link or image whose target is not a file or directory in git;
 - an `#anchor` into a Markdown file that matches no heading (GitHub's rules)
   and no HTML `id` or `name`; `#L<n>` into any other file is accepted;
 - a `blob/main` or `tree/main` link to this repository whose path does not
@@ -17,7 +21,7 @@ The check reports, as `path:line: problem`:
 - an agent doc that the index (docs/README.md) neither links nor covers with a
   linked folder;
 - a decision ID (`D-<n>`) not cited as `<initiative>/D-<n>` (bare, or after
-  another `/`) in any tracked text file outside the scan
+  another `/`) in any text file outside the scan
   exclusions (`decision_scan_exclude`: plans/, vendored libraries, the guide's
   human content and the decision logs), a qualified ID
   (`<initiative>/D-<n>`) whose log or row does not exist, and a stale decision
@@ -95,9 +99,10 @@ class Problem:
 
 @dataclass
 class Repo:
-    """The tracked files of a checkout: {path: mode}, and the directories that hold them."""
+    """The files of a checkout, tracked or new but not ignored: {path: mode}, and the directories that hold them."""
     root: Path
     modes: dict
+    new: set = field(default_factory=set)       # the files git doesn't track yet, and the directories of only such files
     dirs: set = field(default_factory=set)
 
     @staticmethod
@@ -115,13 +120,26 @@ class Repo:
             if '\t' in entry:
                 meta, path = entry.split('\t', 1)
                 modes[path] = meta.split()[0]
-        return cls(root, modes)
+        new = set()
+        out = cls._git(root, 'ls-files', '--others', '--exclude-standard', '-z')
+        for path in out.decode('utf-8', 'surrogateescape').split('\0'):
+            if path and not path.endswith('/'):     # `<folder>/` is another repository or worktree
+                modes[path] = SYMLINK_MODE if (root / path).is_symlink() else '100644'
+                new.add(path)
+        return cls(root, modes, new)
 
     def __post_init__(self):
-        for path in self.modes:
+        tracked = self._folders(path for path in self.modes if path not in self.new)
+        self.dirs |= self._folders(self.modes)
+        self.new = self.new | (self.dirs - tracked)
+
+    @staticmethod
+    def _folders(paths) -> set:
+        found = set()
+        for path in paths:
             parts = path.split('/')
-            for i in range(1, len(parts)):
-                self.dirs.add('/'.join(parts[:i]))
+            found.update('/'.join(parts[:i]) for i in range(1, len(parts)))
+        return found
 
     def exists(self, path: str) -> bool:
         return path in self.modes or path in self.dirs or path == ''
@@ -133,7 +151,9 @@ class Repo:
         return (self.root / path).read_text(encoding='utf-8')
 
     def symlink_target(self, path: str) -> str:
-        """What a tracked symlink points at, from git (the same with or without OS symlinks)."""
+        """What a symlink points at, from git if it is tracked (the same with or without OS symlinks)."""
+        if path in self.new:
+            return (self.root / path).readlink().as_posix()
         out = self._git(self.root, 'cat-file', '-p', f':{path}')
         return out.decode('utf-8').strip()
 
@@ -157,7 +177,7 @@ def load_config(root: Path) -> dict:
 
 
 def agent_docs(repo: Repo, config: dict) -> list:
-    """The agent docs: tracked Markdown outside not_agent_docs, plus every CLAUDE.md; symlinks excluded."""
+    """The agent docs: Markdown outside not_agent_docs, plus every CLAUDE.md; symlinks excluded."""
     docs = []
     for path in sorted(repo.modes):
         if not path.endswith('.md') or repo.is_symlink(path):
@@ -260,10 +280,17 @@ class Checker:
         self.config = config
         self.docs = agent_docs(repo, config)
         self._anchors = {}
+        self._not_added = set()
         self.problems = []
 
     def report(self, path, line, message):
         self.problems.append(Problem(path, line, message))
+
+    def needs(self, path: str, source: str):
+        """Report, once, a path that `source` needs and git doesn't have yet."""
+        if path in self.repo.new and path not in self._not_added:
+            self._not_added.add(path)
+            self.report(path, 0, f'not in git yet, and {source} needs it: run `git add`')
 
     def anchors_of(self, path: str) -> set:
         if path not in self._anchors:
@@ -300,6 +327,7 @@ class Checker:
         if not self.repo.exists(path):
             self.report(source, line, f'link target does not exist: {shown}')
             return
+        self.needs(path, source)
         if not anchor:
             return
         if path.endswith('.md') and path in self.repo.modes:
@@ -341,9 +369,11 @@ class Checker:
             if agents not in self.repo.modes:
                 self.report(agents, 0, f'missing: add AGENTS.md as a symlink to CLAUDE.md beside {path}')
             elif not self.repo.is_symlink(agents):
-                self.report(agents, 0, 'tracked as a plain file: it must be a symlink to CLAUDE.md')
+                self.report(agents, 0, 'a plain file: git must track it as a symlink to CLAUDE.md')
             elif self.repo.symlink_target(agents) != 'CLAUDE.md':
                 self.report(agents, 0, f'points at {self.repo.symlink_target(agents)}, not CLAUDE.md')
+            else:
+                self.needs(agents, path)
 
     def components(self) -> list:
         found = []
@@ -356,7 +386,10 @@ class Checker:
         exempt, pending = self.config['exempt'], self.config['pending']
         components = self.components()
         for directory in components:
-            has_readme = f'{directory}/README.md' in self.repo.modes
+            readme = f'{directory}/README.md'
+            has_readme = readme in self.repo.modes
+            if directory not in exempt:
+                self.needs(readme, directory)
             if directory in pending:
                 if has_readme:
                     self.report(CONFIG, 0, f'{directory} has a README now: remove it from pending')
@@ -376,6 +409,7 @@ class Checker:
         if index not in self.repo.modes:
             self.report(index, 0, 'the agent-doc index is missing')
             return
+        self.needs(index, 'the `docs` check')
         listed = set()
         for _, target in links(self.repo.text(index)):
             if SCHEME.match(target):
@@ -422,6 +456,8 @@ class Checker:
         if decisions.INDEX not in self.repo.modes or not current.is_file() or \
                 current.read_text(encoding='utf-8').replace('\r\n', '\n') != expected:
             self.report(decisions.INDEX, 0, f'stale or missing: run `{decisions.COMMAND}` and commit the result')
+        else:
+            self.needs(decisions.INDEX, 'the `docs` check')
 
     def run(self) -> list:
         self.check_links()

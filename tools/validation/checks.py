@@ -123,8 +123,9 @@ CHECKS = [
                          # H723 pin test the WeAct board, its MCU and the vendor pin data
                          'hwcaps/defs/boards', 'hwcaps/defs/mcus', 'tools/hwcaps/stm32_xml.py',
                          'vendor/stm32_open_pin_data')),
+    # Its component test reads the scanned files of every folder, docs and .github included.
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
-                 inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
+                 reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID

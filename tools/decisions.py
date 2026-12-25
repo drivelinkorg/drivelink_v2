@@ -13,7 +13,8 @@ D-<m>*").
 
 Outside `plans/`, a decision is cited by its qualified ID
 `<initiative>/D-<n>` (`multi_controller/D-169`). The citations are read from
-every tracked text file outside the scan exclusions in tools/agent_docs.yaml.
+every text file outside the scan exclusions in tools/agent_docs.yaml, new files
+that git doesn't track yet included (not the ignored ones).
 The generated index docs/decisions/README.md lists every row of every log
 with the files that cite it (handbook/D-20, handbook/D-35 and handbook/D-36).
 
@@ -180,7 +181,7 @@ def load_logs(root: Path = ROOT) -> dict:
 # --- Citations ----------------------------------------------------------------
 
 def scan_files(repo: agent_docs.Repo, config: dict) -> list:
-    """Tracked text files outside the scan exclusions: (path, text), sorted by path. Binary files are skipped."""
+    """Text files outside the scan exclusions: (path, text), sorted by path. Binary files are skipped."""
     found = []
     for path in sorted(repo.modes):
         if repo.modes[path] in (agent_docs.SYMLINK_MODE, '160000'):

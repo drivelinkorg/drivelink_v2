@@ -35,10 +35,14 @@ class Tree:
                               check=True).stdout.decode().strip()
 
     def write(self, path, text=''):
+        self.write_new(path, text)
+        self.git('add', path)
+
+    def write_new(self, path, text=''):
+        """A file that nobody has added to git yet."""
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(textwrap.dedent(text), encoding='utf-8')
-        self.git('add', path)
 
     def symlink(self, path, to):
         sha = self.git('hash-object', '-w', '--stdin', stdin=to.encode())
@@ -77,10 +81,18 @@ class LinkTest(AgentDocsTest):
         self.tree.write('docs/a.md', 'intro\n\nsee [gone](gone.md)\n')
         self.assertOnly(['docs/a.md:3: link target does not exist: gone.md'])
 
-    def test_untracked_files_do_not_count(self):
-        self.tree.write('docs/a.md', '[x](x.md)\n')
-        (self.tree.root / 'docs/x.md').write_text('untracked')
-        self.assertOnly(['docs/a.md:1: link target does not exist: x.md'])
+    def test_a_target_that_is_not_in_git_yet_is_reported_once(self):
+        self.tree.write('docs/a.md', '[x](x.md) [again](x.md) [folder](new/)\n')
+        self.tree.write_new('docs/x.md', 'new\n')
+        self.tree.write_new('docs/new/y.txt', 'new\n')
+        self.assertOnly(['docs/x.md: not in git yet, and docs/a.md needs it: run `git add`',
+                         'docs/new: not in git yet, and docs/a.md needs it: run `git add`'])
+
+    def test_an_ignored_target_does_not_exist(self):
+        self.tree.write('.gitignore', '*.log\n')
+        self.tree.write('docs/a.md', '[x](x.log)\n')
+        self.tree.write_new('docs/x.log')
+        self.assertOnly(['docs/a.md:1: link target does not exist: x.log'])
 
     def test_case_must_match_the_tracked_name(self):
         self.tree.write('docs/a.md', '[b](B.md)\n')
@@ -186,6 +198,36 @@ class MainLinkTest(AgentDocsTest):
         self.assertOnly([])
 
 
+class NewFileTest(AgentDocsTest):
+    """Files that git doesn't have yet: CI sees them after the commit, so the check does before it."""
+
+    def test_a_new_doc_is_checked_like_a_tracked_one(self):
+        self.tree.write_new('docs/a.md', '[gone](gone.md)\n')
+        self.tree.write_new('other/b.md')
+        self.assertOnly(['docs/a.md:1: link target does not exist: gone.md',
+                         'docs/README.md: does not list other/b.md (add a line, or link a folder that holds it)'])
+
+    def test_a_new_component_needs_a_readme(self):
+        self.tree.write_new('comp/a/main.cpp')
+        self.assertOnly(['comp/a: component without a README.md '
+                         '(or list it in tools/agent_docs.yaml as exempt with a reason)'])
+
+    def test_what_the_docs_need_must_be_in_git(self):
+        self.index('../comp/')
+        self.tree.write('comp/a/main.cpp')
+        self.tree.write_new('comp/a/README.md')
+        self.assertOnly(['comp/a/README.md: not in git yet, and comp/a needs it: run `git add`'])
+
+    def test_ignored_files_and_nested_repositories_are_left_out(self):
+        self.tree.write('.gitignore', 'build/\n')
+        self.tree.write_new('build/a.md', '[gone](gone.md)\n')
+        nested = self.tree.root / 'nested'
+        nested.mkdir()
+        self.tree.git('init', '-q', str(nested))
+        (nested / 'a.md').write_text('[gone](gone.md)\n')
+        self.assertOnly([])
+
+
 class FrozenAndScopeTest(AgentDocsTest):
     def test_frozen_records_keep_their_links(self):
         self.index('../plans/')
@@ -220,7 +262,7 @@ class SymlinkTest(AgentDocsTest):
 
     def test_a_plain_file_is_reported(self):
         self.tree.write('AGENTS.md', '# Rules\n')
-        self.assertOnly(['AGENTS.md: tracked as a plain file: it must be a symlink to CLAUDE.md',
+        self.assertOnly(['AGENTS.md: a plain file: git must track it as a symlink to CLAUDE.md',
                          'docs/README.md: does not list AGENTS.md (add a line, or link a folder that holds it)'])
 
     def test_a_symlink_elsewhere_is_reported(self):
@@ -275,7 +317,7 @@ class IndexTest(AgentDocsTest):
         self.assertOnly([])
 
     def test_a_missing_index_is_reported(self):
-        self.tree.git('rm', '-q', '--cached', 'docs/README.md')
+        self.tree.git('rm', '-qf', 'docs/README.md')
         self.assertOnly(['docs/README.md: the agent-doc index is missing'])
 
 
@@ -348,7 +390,7 @@ class DecisionTest(AgentDocsTest):
     def test_the_index_is_link_checked_though_its_folder_is_frozen(self):
         self.tree.write('src/a.cpp', f'// alpha/{ident(2)}\n')
         self.write_index()
-        self.tree.git('rm', '-q', '--cached', 'src/a.cpp')
+        self.tree.git('rm', '-qf', 'src/a.cpp')
         self.assertEqual(self.tree.problems(decision_scan_exclude=self.EXCLUDE, frozen=['docs/decisions/*.md'],
                                             not_frozen=[decisions.INDEX]), [
             f'{decisions.INDEX}:{self.index_line("src/a.cpp")}: link target does not exist: ../../src/a.cpp',
@@ -364,6 +406,25 @@ class DecisionTest(AgentDocsTest):
         self.write_index()
         self.tree.write('src/a.cpp', f'// alpha/{ident(1)}\n')
         self.assertEqual(self.problems(), [stale])
+
+    def test_a_citation_in_a_new_file_makes_the_index_stale(self):
+        # Feedback 445: this passed before the `git add`, and CI failed after the commit.
+        stale = f'{decisions.INDEX}: stale or missing: run `python tools/decisions.py` and commit the result'
+        self.write_index()
+        self.tree.write_new('src/a.cpp', f'// alpha/{ident(1)}\n')
+        self.assertEqual(self.problems(), [stale])
+        self.write_index()
+        linked = dict(decision_scan_exclude=self.EXCLUDE, frozen=['docs/decisions/*.md'], not_frozen=[decisions.INDEX])
+        self.assertEqual(self.tree.problems(**linked),
+                         [f'src/a.cpp: not in git yet, and {decisions.INDEX} needs it: run `git add`'])
+        self.tree.git('add', 'src/a.cpp')
+        self.assertEqual(self.tree.problems(**linked), [])
+
+    def test_a_new_index_must_be_added(self):
+        self.write_index()
+        self.tree.git('rm', '-q', '--cached', decisions.INDEX)
+        self.assertEqual(self.problems(),
+                         [f'{decisions.INDEX}: not in git yet, and the `docs` check needs it: run `git add`'])
 
     def test_without_its_exclusions_the_rule_is_off(self):
         self.tree.write('src/a.cpp', f'// {ident(1)}\n')
