@@ -1177,21 +1177,6 @@ QVariantMap LocalConnection::info() const {
     }
     return map;
 }
-QVariantList LocalConnection::limits() const {
-    QVariantList rows;
-    if(!m_snapshot) {return rows;}
-    const auto type=m_snapshot->types.find(defs::kSystemTypeId);
-    if(type==m_snapshot->types.end()) {return rows;}
-    for(const auto &[id,item]:type->second.items) {
-        const auto &d=item.descriptor;
-        if(d.kind!=ItemKind::Param || !d.name.starts_with("limits.")) {continue;}
-        const auto value=m_snapshot->system_params.find(id);
-        if(value==m_snapshot->system_params.end()) {continue;}
-        rows.push_back(QVariantMap{{"name",QString::fromStdString(d.name.substr(7))},{"value",valueBits(value->second)},
-            {"unit",QString::fromStdString(d.unit)},{"description",QString::fromStdString(d.description)}});
-    }
-    return rows;
-}
 QVariantList LocalConnection::cpuLoad() const {
     QVariantList cores;
     if(!m_snapshot || !m_snapshot->status) {return cores;}

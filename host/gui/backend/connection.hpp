@@ -53,7 +53,6 @@ class Connection : public QObject {
     Q_PROPERTY(QVariantMap lastError READ lastError NOTIFY changed)
     Q_PROPERTY(QVariantMap mismatch READ mismatch NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
-    Q_PROPERTY(QVariantList limits READ limits NOTIFY changed)
     Q_PROPERTY(QVariantList cpuLoad READ cpuLoad NOTIFY changed)
     Q_PROPERTY(int activeFaults READ activeFaults NOTIFY changed)
     Q_PROPERTY(int faultHistory READ faultHistory NOTIFY changed)
@@ -170,7 +169,6 @@ public:
     virtual QVariantMap lastError() const=0;
     virtual QVariantMap mismatch() const=0;
     virtual QVariantMap info() const=0;
-    virtual QVariantList limits() const=0;
     virtual QVariantList cpuLoad() const=0;
     virtual int activeFaults() const=0;
     virtual int faultHistory() const=0;
@@ -388,7 +386,6 @@ public:
     QVariantMap lastError() const override {return m_error;}
     QVariantMap mismatch() const override {return m_mismatch;}
     QVariantMap info() const override;
-    QVariantList limits() const override;
     QVariantList cpuLoad() const override;
     int activeFaults() const override;
     int faultHistory() const override;

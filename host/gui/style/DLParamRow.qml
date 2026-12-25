@@ -48,6 +48,8 @@ Item {
     property string neutralNote
     property string infoNote
     property string warningNote
+    // Puts a note that does not fit beside the boxes underneath instead of cutting it.
+    property bool wrapNote: false
     // The setting beside the value: {key, name, valueText, pendingText, isPending,
     // valueBits, enums, locked, readOnly, unsaved, editState, editNote}. Empty: none.
     property var drive: ({})
@@ -73,7 +75,9 @@ Item {
     readonly property bool hasDrive: drive.key !== undefined
     readonly property bool driveUsable: hasDrive && !drive.readOnly && !drive.locked && driveBlockedReason.length === 0
     readonly property bool anyPending: isPending || drive.isPending === true
-    readonly property bool noteBelow: trailer.width - (rebootRequired ? 80 : 0) < 420 && (infoNote.length > 0 || warningNote.length > 0)
+    readonly property real noteRoom: trailer.width - (rebootRequired ? 80 : 0)
+    readonly property bool noteBelow: noteRoom < 420 && (infoNote.length > 0 || warningNote.length > 0)
+                                      || wrapNote && noteMetrics.advanceWidth > noteRoom
     property string lastSent
     // The user has typed since the last commit or reset: their text stays.
     property bool typing: false
@@ -119,6 +123,7 @@ Item {
     implicitWidth: 760
     implicitHeight: Theme.sizeControl + (noteBelow ? note.implicitHeight + Theme.space4 : 0)
 
+    TextMetrics { id: noteMetrics; font: Theme.fontCaption; text: note.text }
     Rectangle {
         width: 2; height: parent.height - Theme.space4
         anchors.verticalCenter: parent.verticalCenter

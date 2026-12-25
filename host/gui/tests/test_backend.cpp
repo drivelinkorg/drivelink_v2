@@ -1153,7 +1153,7 @@ private slots:
         Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled();}));
         QCOMPARE(c.info()["hostProtocol"].toInt(),int(protocol::core_wire::kVersion));
-        QVERIFY(!c.info()["firmware"].toString().isEmpty());QVERIFY(!c.limits().isEmpty());
+        QVERIFY(!c.info()["firmware"].toString().isEmpty());
         // vdev boots with octal PSRAM: both pin groups closed.
         QCOMPARE(c.info()["image"].toString(),QString("esp32s3"));
         QVERIFY(c.info()["closedPins"].toString().startsWith("GPIO26, GPIO33"));
@@ -1899,6 +1899,8 @@ private slots:
         QVERIFY(!table.data(table.index(3),ParamTable::GroupStart).toBool());
         QVERIFY(table.data(table.index(4),ParamTable::GroupStart).toBool());
         QCOMPARE(table.data(find("limits.loops"),ParamTable::Key).toString(),QString("0:0:16"));
+        // Two columns of whole groups: watchdog and status, then limits and diag.
+        QCOMPARE(table.columnBreak(),2);QCOMPARE(table.refusedCount(),0);
         // A staged limit: current value and pending value, never a live look.
         auto loops=find("limits.loops");
         QVERIFY(table.data(loops,ParamTable::IsPending).toBool());QVERIFY(table.data(loops,ParamTable::RebootRequired).toBool());
@@ -1920,7 +1922,7 @@ private slots:
         table.resetSystem(s,false,edits,{"0:0:3"},false,false);
         QVERIFY(table.data(find("status.rate_hz"),ParamTable::Unsaved).toBool());
         QCOMPARE(table.data(find("status.rate_hz"),ParamTable::EditState).toString(),QString("rejected"));
-        QCOMPARE(table.unsavedCount(),1);QCOMPARE(table.changedCount(),2);
+        QCOMPARE(table.unsavedCount(),1);QCOMPARE(table.changedCount(),2);QCOMPARE(table.refusedCount(),1);
         // Armed: the reboot rows and watchdog_ms lock; the live ones do not.
         table.resetSystem(s,true,{},{},false,false);
         for(const char *name:{"watchdog_ms","limits.loops","limits.instances"}) {QVERIFY(table.data(find(name),ParamTable::Locked).toBool());}
@@ -1939,7 +1941,7 @@ private slots:
         QCOMPARE(table.data(find("limits.loops"),ParamTable::PendingText).toString(),QString("6"));
         QCOMPARE(table.data(find("limits.loops"),ParamTable::SafeNote).toString(),QString("Safe mode runs 4 · 6 after a normal boot"));
         // No snapshot, no rows.
-        table.resetSystem(nullptr,false,{},{},false,false);QCOMPARE(table.rowCount(),0);
+        table.resetSystem(nullptr,false,{},{},false,false);QCOMPARE(table.rowCount(),0);QCOMPARE(table.columnBreak(),0);
 
         // The banner and Discard lists: system differences by the two flags.
         const auto subjects=[&](bool safe,bool reboot) {
@@ -2018,11 +2020,8 @@ private slots:
         QVERIFY(!role("0:0:3",ParamTable::Unsaved).toBool());QVERIFY(!c.deviceSettings()["unsaved"].toBool());
         QCOMPARE(c.deviceSettings()["unsavedCount"].toInt(),0);
         // Staging a limit: pending (not live, not Unsaved), the banner list, ARM blocked,
-        // and the Layout counts follow the pending limit while the Limits card keeps the running one.
-        const auto runningLoops=[&] {
-            for(const auto &v:c.limits()) {if(v.toMap()["name"]=="loops") {return v.toMap()["value"].toInt();}}
-            return -1;
-        };
+        // and the Layout counts follow the pending limit while the device runs the old one.
+        const auto runningLoops=[&] {return int(valueBits(c.snapshot()->system_params.at(defs::system::kLimitsLoops)));};
         QCOMPARE(runningLoops(),4);QCOMPARE(c.layout()["counts"].toMap()["loopLimit"].toInt(),4);
         c.setParamText("0:0:16","6");
         QVERIFY(waitFor([&]{return role("0:0:16",ParamTable::IsPending).toBool();}));
@@ -2127,6 +2126,8 @@ private slots:
         QVERIFY2(changed>=loops && loops>1,"needs a free limits.loops step and two loops");
         // Looked up each time: the rows go with the snapshot at a reboot, and
         // new ones are made when the device is back.
+        auto *settings=window->findChild<QObject *>("settingsCard");QVERIFY(settings);
+        settings->setProperty("expanded",true);
         const auto rowItem=[&](const char *name)->QQuickItem * {
             auto *row=visualChild(window->contentItem(),"setting_limits.loops");
             return row && row->isVisible()?visualChild(row,name):nullptr;
@@ -2176,7 +2177,8 @@ private slots:
         QCOMPARE(c.deviceSettings()["pending"].toInt(),0);QVERIFY(!c.deviceSettings()["savedThenDiscarded"].toBool());
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
-    // The Device settings card in the real shell: placement at both widths,
+    // The Device settings card in the real shell: placement at three widths,
+    // closed until its title is clicked, with a refusal shown while closed,
     // badges, every row note, Esc, the armed locks, the saved-then-discarded
     // notes (card, banner, Discard dialog) and the safe-mode note.
     void deviceSettingsInShell() {
@@ -2191,22 +2193,42 @@ private slots:
             auto *item=shown(name);auto *n=item?visualChild(item,"paramNote"):nullptr;return n?n->property("text").toString():QString("<none>");
         };
         auto at=[&](QQuickItem *item) {return item->mapToItem(shown("devicePage")->property("contentItem").value<QQuickItem *>(),QPointF(0,0));};
-        // Placement. Wide: two columns and two rows with Firmware and Limits to
-        // its right, below Loops; narrow: the full width.
-        QVERIFY(waitFor([&]{return shown("settingsCard") && shown("firmwareCard") && shown("limitsCard");}));
-        QTest::qWait(150);
+        QVERIFY(waitFor([&]{return shown("settingsCard") && shown("firmwareCard");}));
         auto *card=shown("settingsCard");auto *page=shown("devicePage");
-        QVERIFY(page->width()>=1800);
-        QVERIFY(at(card).y()>=at(shown("loopsCard")).y()+shown("loopsCard")->height());
-        QVERIFY(at(shown("firmwareCard")).x()>=at(card).x()+card->width());
-        QVERIFY(at(shown("firmwareCard")).y()<at(card).y()+card->height());
-        QVERIFY(at(shown("limitsCard")).y()>=at(shown("firmwareCard")).y()+shown("firmwareCard")->height());
-        QVERIFY(at(shown("limitsCard")).x()>=at(card).x()+card->width());
-        QVERIFY(card->width()>page->width()/2);
-        window->resize(1500,1000);
-        QVERIFY(waitFor([&]{return !(page->width()>=1800);}));QTest::qWait(150);
-        QVERIFY(std::abs(card->width()-(page->width()-48))<1.5);
-        QVERIFY(at(shown("firmwareCard")).y()>=at(card).y()+card->height());
+        const auto expanded=[&]{return card->property("expanded").toBool();};
+        const auto clickTitle=[&] {
+            auto *toggle=visualChild(card,"cardToggle");
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,toggle->mapToScene({60,toggle->height()/2}).toPoint());
+        };
+        // Closed: the title row with a summary and no setting. A click opens it.
+        QVERIFY(!expanded());QVERIFY(!shown("setting_watchdog_ms"));QVERIFY(!shown("settingsCaption"));
+        QCOMPARE(visualChild(card,"cardSummary")->property("text").toString(),QString("16 settings"));
+        QTest::qWait(150);
+        const auto closedHeight=card->height();QVERIFY(closedHeight<100);
+        clickTitle();QVERIFY(waitFor([&]{return expanded() && shown("setting_watchdog_ms");}));
+        QVERIFY(waitFor([&]{return card->height()>closedHeight+200;}));
+        // Placement: each column's cards follow each other with one gap, whatever
+        // the other column holds, down to the smallest window.
+        const auto below=[&](const char *upper,const char *lower) {
+            auto *a=shown(upper),*b=shown(lower);
+            return a && b && std::abs(at(a).x()-at(b).x())<1 && std::abs(at(b).y()-at(a).y()-a->height()-24)<1.5;
+        };
+        for(const int width:{2300,1920,1280}) {
+            window->resize(width,1000);
+            QVERIFY(waitFor([&]{return page->width()==width-72;}));
+            QVERIFY2(waitFor([&]{return below("loopsCard","identityCard") && below("identityCard","settingsCard") && below("settingsCard","diagnosticsCard");}),qPrintable(QString::number(width)));
+            QVERIFY2(waitFor([&]{return below("armCard","configCard") && below("configCard","firmwareCard");}),qPrintable(QString::number(width)));
+            QVERIFY(at(shown("armCard")).x()>=at(card).x()+card->width());
+            QVERIFY(at(shown("armCard")).x()+shown("armCard")->width()<=page->width());
+            // The faults row keeps its text clear of its button.
+            auto *faults=visualChild(shown("faultsRow"),"value");auto *open=shown("openFaultsButton");
+            QVERIFY(faults->mapToScene({faults->width(),0}).x()<=open->mapToScene({0,0}).x());
+            QVERIFY2(!faults->property("truncated").toBool(),qPrintable(QString::number(width)));
+            // The settings take two columns only where they fit.
+            const bool two=at(shown("setting_link.baud")).x()>at(shown("setting_watchdog_ms")).x()+1;
+            QCOMPARE(two,width>=1920);
+        }
+        window->resize(1500,1000);QVERIFY(waitFor([&]{return page->width()==1500-72;}));QTest::qWait(150);
         // The title, caption and the plain state.
         QCOMPARE(text("settingsCaption"),QString("Rows marked reboot take effect after Save and a reboot; the others apply at once."));
         QVERIFY(!shown("settingsPendingBadge"));QVERIFY(!shown("settingsUnsavedBadge"));
@@ -2243,6 +2265,16 @@ private slots:
         // A refused value is kept on its row with the device's words.
         rate->setProperty("text","abc");QTest::keyClick(window,Qt::Key_Return);
         QVERIFY(waitFor([&]{return note("setting_status.rate_hz")=="Enter a whole number from 0 to 65535";}));
+        // Closing the card hides that row, so the title row says it; so does an
+        // edit that closing the card sends. The keyboard opens it again.
+        QVERIFY(!shown("settingsRefusedBadge"));
+        clickTitle();QVERIFY(waitFor([&]{return !expanded() && shown("settingsRefusedBadge");}));
+        QCOMPARE(text("settingsRefusedBadge"),QString("1 not applied"));
+        QTest::keyClick(window,Qt::Key_Return);QVERIFY(waitFor([&]{return expanded() && !shown("settingsRefusedBadge");}));
+        connection.clearParamEdit("0:0:3");
+        rate->forceActiveFocus();rate->setProperty("text","xyz");
+        clickTitle();QVERIFY(waitFor([&]{return !expanded() && shown("settingsRefusedBadge");}));
+        clickTitle();QVERIFY(waitFor([&]{return expanded() && note("setting_status.rate_hz")=="Enter a whole number from 0 to 65535";}));
         connection.clearParamEdit("0:0:3");
         // Tab leaves the field and goes on to a later row's field.
         rate->forceActiveFocus();QTest::keyClick(window,Qt::Key_Tab);
@@ -2290,6 +2322,7 @@ private slots:
         // Safe mode: the info note.
         Fixture safe(true);
         connection.connectTo(safe.endpoint);QVERIFY(waitFor([&]{return connection.ready() && connection.safeMode();},15000));
+        clickTitle();QVERIFY(waitFor([&]{return !expanded();})); // a closed card keeps its notes
         QVERIFY(waitFor([&]{return shown("settingsSafeNote");}));
         QCOMPARE(text("settingsSafeNote"),QString("Safe mode: rows marked reboot run at their defaults. The saved values are kept and used after a normal boot."));
         QVERIFY(!shown("settingsSavedNote"));

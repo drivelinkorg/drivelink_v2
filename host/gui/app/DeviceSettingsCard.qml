@@ -6,7 +6,8 @@ import DriveLink.Style
 // (violet) that Save and a reboot apply; the others apply at once and stay
 // Unsaved until saved. The card has no Save or Discard: the status bar, the
 // banner and the Configuration card own them. Esc and DISARM cancel an open
-// edit unsent, as in Layout.
+// edit unsent, as in Layout. The card starts closed, with its badges, notes and
+// link trial still shown; its title row opens the settings.
 Card {
     id: card
     objectName: "settingsCard"
@@ -37,8 +38,18 @@ Card {
 
     visible: (info.total || 0) > 0
     title: qsTr("Device settings")
+    collapsible: true
+    expanded: false
+    summary: qsTr("%1 settings").arg(info.total || 0)
     contentSpacing: Theme.space8
     actions: [
+        // A refusal shows on its row, which a closed card hides.
+        DLBadge {
+            objectName: "settingsRefusedBadge"
+            visible: !card.expanded && (card.info.refused || 0) > 0
+            text: qsTr("%1 not applied").arg(card.info.refused || 0)
+            tone: DLBadge.Fault
+        },
         DLBadge {
             objectName: "settingsPendingBadge"
             visible: (card.info.pending || 0) > 0
@@ -55,6 +66,7 @@ Card {
 
     Text {
         objectName: "settingsCaption"
+        visible: card.expanded
         width: parent.width
         wrapMode: Text.Wrap
         text: qsTr("Rows marked reboot take effect after Save and a reboot; the others apply at once.")
@@ -166,67 +178,86 @@ Card {
             onClicked: card.backend.dismissLinkOutcome()
         }
     }
-    Repeater {
-        model: card.backend.systemParams
-        delegate: Column {
-            id: entry
-            required property string key
-            required property string group
-            required property bool groupStart
-            required property string safeNote
-            required property string name
-            required property string unit
-            required property string description
-            required property string editor
-            required property string valueText
-            required property string pinName
-            required property string pendingText
-            required property bool isPending
-            required property bool unsaved
-            required property bool locked
-            required property bool readOnly
-            required property bool rebootRequired
-            required property string rangeText
-            required property var enums
-            required property var valueBits
-            required property string editState
-            required property string editNote
-            required property string editText
-            width: parent.width
-            spacing: Theme.space8
-            Text {
-                visible: entry.groupStart
-                topPadding: Theme.space8
-                text: entry.group.toUpperCase()
-                font: Theme.fontLabelCaps
-                color: Theme.textSecondary
-            }
-            DLParamRow {
-                id: paramRow
-                objectName: "setting_" + entry.name
-                width: parent.width
-                name: entry.name; unit: entry.unit; description: entry.description; editor: entry.editor
-                valueText: entry.valueText; pinName: entry.pinName; pendingText: entry.pendingText; isPending: entry.isPending
-                unsaved: entry.unsaved; locked: entry.locked; readOnly: entry.readOnly
-                rebootRequired: entry.rebootRequired; rangeText: entry.rangeText; enums: entry.enums
-                valueBits: entry.valueBits; editState: entry.editState; editNote: entry.editNote; editText: entry.editText
-                nameWidth: Math.min(260, width * 0.3)
-                editorWidth: Math.min(240, width * 0.3)
-                neutralNote: entry.safeNote
-                // The Layout rule: reboot rows follow the layout block (armed,
-                // another client's lease), the others the common blocks. Link
-                // rows are also locked while a serial link trial is active.
-                readonly property bool linkTrialLocked: entry.group === "link" && card.info.linkTrialActive === true
-                blockedReason: linkTrialLocked ? qsTr("Confirm or wait for the active link trial to finish")
-                             : entry.rebootRequired ? (card.info.blocked || "") : (card.info.paramBlocked || "")
-                blockedNote: entry.rebootRequired ? (card.info.rebootNote || "") : ""
-                onCommitText: function(text) { card.backend.setParamText(entry.key, text) }
-                onCommitValue: function(bits) { card.backend.setParamValue(entry.key, bits) }
-                onClearEdit: card.backend.clearParamEdit(entry.key)
-                onCommittedByEnter: safetyKeys.editCommitted()
-                Connections {
-                    target: safetyKeys
-                    function onEscapeRequested() { if (paramRow.editing) paramRow.cancel() }
+    // Two columns where they fit, each of whole groups.
+    Item {
+        id: rows
+        objectName: "settingsRows"
+        readonly property bool twoColumns: width >= 960
+        readonly property int split: twoColumns ? card.info.columnBreak || 0 : entries.count
+        readonly property real columnWidth: twoColumns ? (width - Theme.space32) / 2 : width
+        width: parent.width
+        height: childrenRect.height
+        visible: card.expanded
+        Repeater {
+            id: entries
+            model: card.backend.systemParams
+            delegate: Column {
+                id: entry
+                required property int index
+                required property string key
+                required property string group
+                required property bool groupStart
+                required property string safeNote
+                required property string name
+                required property string unit
+                required property string description
+                required property string editor
+                required property string valueText
+                required property string pinName
+                required property string pendingText
+                required property bool isPending
+                required property bool unsaved
+                required property bool locked
+                required property bool readOnly
+                required property bool rebootRequired
+                required property string rangeText
+                required property var enums
+                required property var valueBits
+                required property string editState
+                required property string editNote
+                required property string editText
+                // Below the row before it, or at the top of its column.
+                readonly property bool second: index >= rows.split
+                readonly property Item above: index === 0 || index === rows.split ? null : entries.itemAt(index - 1)
+                x: second ? rows.columnWidth + Theme.space32 : 0
+                y: above ? above.y + above.height + Theme.space8 : 0
+                width: rows.columnWidth
+                spacing: Theme.space8
+                Text {
+                    visible: entry.groupStart
+                    topPadding: Theme.space8
+                    text: entry.group.toUpperCase()
+                    font: Theme.fontLabelCaps
+                    color: Theme.textSecondary
+                }
+                DLParamRow {
+                    id: paramRow
+                    objectName: "setting_" + entry.name
+                    width: parent.width
+                    name: entry.name; unit: entry.unit; description: entry.description; editor: entry.editor
+                    valueText: entry.valueText; pinName: entry.pinName; pendingText: entry.pendingText; isPending: entry.isPending
+                    unsaved: entry.unsaved; locked: entry.locked; readOnly: entry.readOnly
+                    rebootRequired: entry.rebootRequired; rangeText: entry.rangeText; enums: entry.enums
+                    valueBits: entry.valueBits; editState: entry.editState; editNote: entry.editNote; editText: entry.editText
+                    nameWidth: Math.max(184, Math.min(260, width * 0.3))
+                    editorWidth: Math.min(240, width * 0.28)
+                    wrapNote: true
+                    neutralNote: entry.safeNote
+                    // The Layout rule: reboot rows follow the layout block (armed,
+                    // another client's lease), the others the common blocks. Link
+                    // rows are also locked while a serial link trial is active.
+                    readonly property bool linkTrialLocked: entry.group === "link" && card.info.linkTrialActive === true
+                    blockedReason: linkTrialLocked ? qsTr("Confirm or wait for the active link trial to finish")
+                                 : entry.rebootRequired ? (card.info.blocked || "") : (card.info.paramBlocked || "")
+                    blockedNote: entry.rebootRequired ? (card.info.rebootNote || "") : ""
+                    onCommitText: function(text) { card.backend.setParamText(entry.key, text) }
+                    onCommitValue: function(bits) { card.backend.setParamValue(entry.key, bits) }
+                    onClearEdit: card.backend.clearParamEdit(entry.key)
+                    onCommittedByEnter: safetyKeys.editCommitted()
+                    Connections {
+                        target: safetyKeys
+                        function onEscapeRequested() { if (paramRow.editing) paramRow.cancel() }
+                    }
                 }
             }
         }

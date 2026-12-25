@@ -122,6 +122,19 @@ TestCase {
         compare(sent.signalArguments[0][0], 2)
     }
 
+    // A long note goes under the box where the row asks for it, instead of being cut.
+    function test_long_note_wraps_only_where_asked() {
+        const values = { width: 560, valueText: "4", pendingText: "6", isPending: true, rebootRequired: true }
+        const cut = createTemporaryObject(rowComponent, testCase, values)
+        verify(findChild(cut, "paramNote").truncated)
+        const row = createTemporaryObject(rowComponent, testCase, Object.assign({ wrapNote: true }, values))
+        verify(!findChild(row, "paramNote").truncated)
+        verify(row.implicitHeight > cut.implicitHeight)
+        row.isPending = false
+        row.rangeText = "1 … 8"
+        compare(row.implicitHeight, cut.implicitHeight, "a short note stays beside the box")
+    }
+
     // A pin's drive setting in its row: its own box, one note for both.
     function test_drive_beside_a_pin() {
         const drive = { key: "d", name: "sclk.drive", valueText: "low", valueBits: 1, enums: [{ value: 0, name: "auto" }, { value: 1, name: "low" }] }
