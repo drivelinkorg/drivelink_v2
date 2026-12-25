@@ -153,6 +153,14 @@ def plan_dup(_jobs):
     ]
 
 
+def plan_lint(_jobs):
+    """ruff, shellcheck, actionlint and zizmor at their pins, and the rule on suppressions (tools/lint.py)."""
+    env = dict(os.environ)
+    for key in workspace.LINT_PACKAGES:
+        env[workspace.ITEMS[key].variable] = str(workspace.lint_program(key))
+    return [config.Step('lint', [config.python(), 'tools/lint.py'], env=env)]
+
+
 def plan_gen(jobs):
     toolchains.need_yaml()
     py = config.python()

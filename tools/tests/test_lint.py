@@ -2,11 +2,11 @@
 
 The suppression samples are strings, which the scan of this file doesn't read.
 """
-import contextlib
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
-import subprocess
+from subprocess import CompletedProcess, TimeoutExpired, run as run_process
 import sys
 import tempfile
 import tomllib
@@ -107,7 +107,7 @@ class RunTest(unittest.TestCase):
             if isinstance(result, Exception):
                 raise result
             code, out, err = result
-            return subprocess.CompletedProcess(argv, code, out.encode(), err.encode())
+            return CompletedProcess(argv, code, out.encode(), err.encode())
         with mock.patch.object(lint, 'program', side_effect=lambda name: f'/bin/{name}'), \
                 mock.patch.object(lint.subprocess, 'run', side_effect=run):
             return lint.lint(ROOT, self.FILES, names)
@@ -133,7 +133,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(errors, ['ruff failed with exit code 101:\nthread main panicked'])
 
     def test_a_tool_that_cannot_start_or_hangs_is_an_error(self):
-        for problem in (OSError('no such file'), subprocess.TimeoutExpired('shellcheck', 120)):
+        for problem in (OSError('no such file'), TimeoutExpired('shellcheck', 120)):
             with self.subTest(problem=problem):
                 findings, errors = self.run_with({'shellcheck': problem}, ['shellcheck'])
                 self.assertEqual(findings, [])
@@ -210,7 +210,7 @@ class SelectionTest(unittest.TestCase):
 
     def test_git_lists_tracked_and_untracked_files_but_not_ignored_ones(self):
         def git(*args):
-            subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
+            run_process(['git', *args], cwd=self.root, check=True, capture_output=True)
         git('init')
         self.write('.gitignore', 'build/\n')
         self.write('tracked.py')
@@ -357,7 +357,7 @@ class MainTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(lint, 'lint', return_value=(findings, errors)) as run, \
                 mock.patch.object(lint, 'listed_files', return_value=['tools/lint.py']), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                redirect_stdout(out), redirect_stderr(err):
             code = lint.main(argv)
         self.names = run.call_args.args[2] if run.called else None
         return code, out.getvalue(), err.getvalue()

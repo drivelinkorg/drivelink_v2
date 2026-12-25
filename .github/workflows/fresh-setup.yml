@@ -15,6 +15,7 @@ on:
       - docs/setup.md
       - tools/setup_steps.py
       - tools/requirements-dev.txt
+      - tools/requirements-lint.txt
       - tools/setup_linux.sh
       - .github/workflows/fresh-setup.yml
 

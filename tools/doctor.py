@@ -9,7 +9,8 @@ each with the exact fix. Toolchain locations come from
 tools/validation/workspace.py, as tools/validate.py finds them; the template
 for the local file is docs/workspace.example.toml.
 
-  --for quick   Python packages and jscpd (what `validate.py quick` needs; it compiles nothing)
+  --for quick   Python packages, jscpd and the lint tools (what `validate.py quick` needs; it
+                compiles nothing)
   --for fw      ESP-IDF v5.5.2 and its tools folder (the fw-s3 checks)
   --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
                 Windows, the Linux packages elsewhere
@@ -158,6 +159,21 @@ def jscpd_line(settings):
         return Line(item.what, 'ok', where(found))
     return Line(item.what, 'wrong', f'{found.path.as_posix()} reports {version or "no version"}',
                 f'{item.install}, or point dup.jscpd or {item.variable} at jscpd {workspace.JSCPD_VERSION}')
+
+
+def lint_lines(settings):
+    """The lint tools at the versions of tools/requirements-lint.txt, for the lint check."""
+    lines = []
+    for key, pin in workspace.lint_versions().items():
+        found, problem = resolved(key, settings)
+        if problem:
+            lines.append(problem)
+            continue
+        item, version = found.item, workspace.program_version(found.path)
+        lines.append(Line(item.what, 'ok', f'{pin}, {where(found)}') if version == pin else
+                     Line(item.what, 'wrong', f'{found.path.as_posix()} reports {version or "no version"}, not {pin}',
+                          f'{item.install}, or point {key} or {item.variable} at version {pin}'))
+    return lines
 
 
 def path_tools_lines(names, what, fix):
@@ -566,7 +582,7 @@ def goal_lines(goal, settings):
     windows = config.WINDOWS
     lines = []
     if goal in ('setup', 'quick', 'cloud', 'all'):
-        lines += [packages_line(), jscpd_line(settings)]
+        lines += [packages_line(), jscpd_line(settings), *lint_lines(settings)]
     if goal in ('setup', 'all'):
         if windows:
             lines += qt_tools_lines(settings)

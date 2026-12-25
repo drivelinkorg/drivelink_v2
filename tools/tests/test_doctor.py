@@ -32,6 +32,16 @@ def resolver(**paths):
     return resolve
 
 
+def validation_tools_by_goal():
+    """{goal: the names of its lines} on a Linux PC, with fake lines for jscpd and the lint tools."""
+    with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')), \
+            mock.patch.object(doctor, 'lint_lines', return_value=[doctor.Line('ruff', 'ok')]), \
+            mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
+            mock.patch.object(config, 'WINDOWS', False), mock.patch.object(doctor, 'cloud_lines', return_value=[]), \
+            mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
+        return {goal: [item.name for item in doctor.goal_lines(goal, {})] for goal in ('setup', 'quick', 'cloud', 'bench')}
+
+
 class PythonVersionTest(unittest.TestCase):
     def test_old_python_is_named_with_the_fix(self):
         message = doctor.too_old((3, 9, 7, 'final', 0))
@@ -59,8 +69,9 @@ class LinuxGoalsTest(OnLinux):
             return [line.name for line in doctor.goal_lines(goal, {})]
 
     def test_quick_needs_no_compiler(self):
-        with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')):
-            self.assertEqual(self.names('quick')[:2], ['Python packages', 'jscpd'])
+        with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')), \
+                mock.patch.object(doctor, 'lint_lines', return_value=[doctor.Line('ruff', 'ok')]):
+            self.assertEqual(self.names('quick')[:3], ['Python packages', 'jscpd', 'ruff'])
             for name in ('CMake and Ninja', 'Native compilers (GCC)', 'Linux host packages (tools/setup_linux.sh)'):
                 self.assertNotIn(name, self.names('quick'))
                 with mock.patch.object(workspace, 'resolve', side_effect=resolver()):
@@ -158,14 +169,10 @@ class JscpdLineTest(unittest.TestCase):
         self.assertEqual((line.state, line.detail), ('ok', '/usr/local/bin/jscpd (detected)'))
 
     def test_the_goals_that_run_validation_check_it(self):
-        with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')) as line, \
-                mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
-                mock.patch.object(config, 'WINDOWS', False), mock.patch.object(doctor, 'cloud_lines', return_value=[]), \
-                mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
-            for goal in ('setup', 'quick', 'cloud'):
-                self.assertIn('jscpd', [item.name for item in doctor.goal_lines(goal, {})], goal)
-            self.assertNotIn('jscpd', [item.name for item in doctor.goal_lines('bench', {})])
-        self.assertTrue(line.called)
+        goals = validation_tools_by_goal()
+        for goal in ('setup', 'quick', 'cloud'):
+            self.assertIn('jscpd', goals[goal])
+        self.assertNotIn('jscpd', goals['bench'])
 
     def test_the_pin_matches_requirements_and_setup_linux(self):
         root = Path(__file__).resolve().parents[2]
@@ -173,6 +180,37 @@ class JscpdLineTest(unittest.TestCase):
         setup = (root / 'tools/setup_linux.sh').read_text(encoding='utf-8')
         self.assertIn(f'jscpd=={workspace.JSCPD_VERSION}\n', requirements)
         self.assertIn(f'jscpd_version="{workspace.JSCPD_VERSION}"', setup)
+
+
+
+class LintLinesTest(unittest.TestCase):
+    """lint_lines: each lint tool at its pin in tools/requirements-lint.txt."""
+
+    def lines(self, version, **paths):
+        paths = paths or {f'lint__{name}': f'/usr/local/bin/{name}' for name in ('ruff', 'shellcheck', 'actionlint',
+                                                                                  'zizmor')}
+        with mock.patch.object(workspace, 'resolve', side_effect=resolver(**paths)), \
+                mock.patch.object(workspace, 'program_version', side_effect=version):
+            return {line.name.split()[0]: line for line in doctor.lint_lines({})}
+
+    def test_the_pinned_versions_are_ok(self):
+        pins = {key.partition('.')[2]: pin for key, pin in workspace.lint_versions().items()}
+        lines = self.lines(lambda path: pins[Path(path).name])
+        self.assertEqual({name: line.state for name, line in lines.items()}, dict.fromkeys(pins, 'ok'))
+        self.assertIn(pins['ruff'], lines['ruff'].detail)
+
+    def test_missing_or_another_version_gives_the_install_command(self):
+        lines = self.lines(lambda path: '0.0.1', lint__ruff='/usr/bin/ruff')
+        self.assertEqual({name: line.state for name, line in lines.items()},
+                         {'ruff': 'wrong', 'shellcheck': 'missing', 'actionlint': 'missing', 'zizmor': 'missing'})
+        self.assertIn('/usr/bin/ruff reports 0.0.1, not ', lines['ruff'].detail)
+        for line in lines.values():
+            self.assertIn('pip install -r tools/requirements-lint.txt', line.fix)
+            self.assertIn('tools/setup_linux.sh lint', line.fix)
+
+    def test_the_goals_that_run_validation_check_them(self):
+        goals = validation_tools_by_goal()
+        self.assertEqual([goal for goal, names in goals.items() if 'ruff' in names], ['setup', 'quick', 'cloud'])
 
 
 

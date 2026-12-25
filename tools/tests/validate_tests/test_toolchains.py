@@ -15,9 +15,10 @@ class SelectTest(unittest.TestCase):
         by_name = {check.name: check for check in checks.CHECKS}
         for windows in (True, False):
             chosen = checks.select('quick', None, None, windows=windows)[0]
-            self.assertEqual(chosen, ['gen', 'dup', 'docs'])
+            self.assertEqual(chosen, ['gen', 'dup', 'lint', 'docs'])
         with mock.patch.object(workspace, 'require', return_value='jscpd'), \
                 mock.patch.object(workspace, 'jscpd_version', return_value=workspace.JSCPD_VERSION), \
+                mock.patch.object(workspace, 'lint_program', return_value='lint'), \
                 mock.patch.object(toolchains, 'need_yaml'):
             steps = [step for name in chosen for step in by_name[name].plan('4')]
         self.assertEqual({step.kind for step in steps}, {'test'})
