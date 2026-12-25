@@ -40,7 +40,8 @@ Layout. It has one panel per sensor model (imu_i2c/D-65):
   MPU6050's Euler convention: right-handed Z-Y-X, and a yaw that is relative and
   drifts.
 - **Gyro bias.** In °/s: the live rate (the bias in use already taken off), the
-  bias in use, and the bias before the last capture that ran.
+  bias in use, and the bias before the last capture that ran
+  or may have run.
 - **Capture** runs
   [`calibrate_gyro_bias`](../../../../docs/protocol/imu.md#model-mpu6050), which
   pauses the sensor loop for about 1 s.

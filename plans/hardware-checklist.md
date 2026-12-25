@@ -287,7 +287,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ## MPU6050
 
-### MPU6050 breakout (imu_i2c I3, I6 and I7)
+### MPU6050 breakout (imu_i2c I3 and I6 to I8)
 
 - **Status.** Deferred (2026-12-21, I3 Part 2 B3 attempt): tested on a GY-521
   (`WHO_AM_I = 0x68` on `SDA 41`, `SCL 42`, `AD0 = GND`). Without external
@@ -316,7 +316,8 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   `sample_age_us` and `sample_count` for 60 s at rest at the default 200 Hz,
   and again with `mpu6050.sample_rate_div` 0 (1 kHz). For the bias action, run
   `calibrate_gyro_bias` at rest, SAVE, reboot and read the params back; then
-  run it once while the breakout is rocked by hand.
+  run it once while the breakout is rocked by hand. Then run both captures
+  again from the GUI: the instance's Calibration tab, Capture gyro bias, Start.
 - **Pass.** The instance starts. Samples are valid and fresh with
   `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
   is under 0.1 rad/s once the bias is set, with temperature between 0 and 60 °C, and the axes
@@ -334,7 +335,9 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   what shows that a burst read stays on the FIFO's data register, which the
   register map doesn't state. The bias action answers OK at rest, |gyro| then
   averages under 0.01 rad/s, and the bias survives the reboot; while rocked it
-  answers `Busy/SensorMoving` and leaves the params alone. With `--recovery`, the unplug raises
+  answers `Busy/SensorMoving` and leaves the params alone. In the GUI the capture
+  at rest ends in "Captured" with live rates near 0; the rocked one is refused
+  with "The sensor is moving", and the bias in use stays the same. With `--recovery`, the unplug raises
   `ReadFailed` or `Stalled`, `Reinit` is counted, and valid samples return
   after the replug.
 - **Deferred** to imu_i2c I9 (imu_i2c/D-63): this check on the S3, and the same

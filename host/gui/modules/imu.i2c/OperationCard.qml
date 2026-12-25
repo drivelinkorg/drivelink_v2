@@ -3,8 +3,8 @@ import DriveLink.Style
 import DriveLink.Shell
 
 // Last operation: the outcome of the last Import, Read, Export, Apply or bias
-// capture. A
-// device result is never inferred from a timeout; "uncertain" says so.
+// capture. A device result is never inferred from a timeout; "uncertain" says
+// so.
 Card {
     id: card
     objectName: "operationCard"

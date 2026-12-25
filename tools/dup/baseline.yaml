@@ -3803,8 +3803,8 @@ groups:
       - {key: "73434b2d08667a81", places: [0, 5]}
       - {key: "e941e10d10a07cad", places: [0, 2]}
       - {key: "fbb0f5837605b52d", places: [0, 3]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 60
     places:
@@ -3848,8 +3848,8 @@ groups:
       - {key: "da99853371bc85ef", places: [0, 1]}
       - {key: "f138f12aacb24159", places: [0, 5]}
       - {key: "f2bc0ee9da9798e1", places: [0, 7]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 63
     places:
@@ -3861,8 +3861,8 @@ groups:
       - {key: "27ca2ae8e24eab14", places: [0, 3]}
       - {key: "80abf7dc77801a6d", places: [0, 1]}
       - {key: "9302fbf343f9f5fe", places: [1, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 53
     places:
@@ -3870,8 +3870,8 @@ groups:
       - {file: host/gui/backend/tune_view.cpp, lines: [6, 18]}
     keys:
       - {key: "a0b0b5954fffed7e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 79
     places:

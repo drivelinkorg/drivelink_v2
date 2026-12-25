@@ -686,7 +686,7 @@ private slots:
         QVERIFY(waitFor([&]{shell.panel=shell.window->findChild<QObject *>("mpu6050Panel");return shell.panel!=nullptr;}));
         QCOMPARE(state(shell.panel),QString("uncertain"));QVERIFY(text().startsWith("Interrupted"));
         QVERIFY(!shell.panel->property("capturing").toBool());QVERIFY(c.actionRunning().isEmpty());
-        QVERIFY(ratesNear(prop(shell.panel,"previousBias"),0,0,0.1,0.005));
+        QVERIFY(ratesNear(prop(shell.panel,"previousBias"),0,0,0,0.001)); // the bias when it was sent
     }
 
     // The deferred real-sensor check (and its vdev dry run). Needs

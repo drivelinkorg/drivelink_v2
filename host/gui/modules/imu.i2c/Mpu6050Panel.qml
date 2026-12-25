@@ -42,7 +42,10 @@ Item {
         onLoaded: function(saved) { panel.previousBias = saved.previousBias || null }
     }
     function interrupt() {
-        if (capturing) device.recordInterrupted()
+        if (capturing) {
+            keepPreviousBias()
+            device.recordInterrupted()
+        }
         capture = null
         asking = false
     }
@@ -62,14 +65,17 @@ Item {
         var next = ImuCalibration.advanceCapture(capture, device.view())
         if (JSON.stringify(next) !== JSON.stringify(capture)) show(next)
     }
+    // Once per capture that ran or may have run.
+    function keepPreviousBias() {
+        if (biasAtStart === null) return
+        previousBias = biasAtStart
+        biasAtStart = null
+        device.keep("previousBias", previousBias)
+    }
     function show(next) {
         capture = next
-        // Replaced only by a capture that ran: a refused one leaves the bias.
-        if (next.phase === "confirming" && biasAtStart !== null) {
-            previousBias = biasAtStart
-            biasAtStart = null
-            device.keep("previousBias", previousBias)
-        }
+        // Not for a refused capture: it leaves the bias.
+        if (["confirming", "uncertain", "ended"].indexOf(next.phase) >= 0) keepPreviousBias()
         var op = {title: qsTr("Gyro bias"), state: ImuCalibration.captureState(next), text: next.note, steps: []}
         // The memory keeps only finished captures: nothing is ever re-sent.
         if (capturing) device.operation = op; else device.setOperation(op)

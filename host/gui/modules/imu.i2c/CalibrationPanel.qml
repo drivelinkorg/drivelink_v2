@@ -42,6 +42,9 @@ Item {
     // until then nothing is sent.
     readonly property var content: ImuCalibration.panelContent(target.type, ImuCalibration.runningModel(nodeInfo))
 
+    // Why nothing is sent then. Never empty: an empty reason enables a button.
+    readonly property string contentReason: content.calibration ? "" : content.note || qsTr("Not a BNO055")
+
     readonly property string loopText: device.loopText
     readonly property var operation: device.operation
     PanelDevice {
@@ -62,11 +65,11 @@ Item {
     property var sequence: null      // the Apply in flight or last finished
     property var readStep: null      // {key, read (provenance)} while Read runs
     readonly property bool applying: ImuCalibration.busy(sequence) || readStep !== null
-    readonly property string readReason: !content.calibration ? content.note
+    readonly property string readReason: contentReason ? contentReason
                                        : applying ? qsTr("Wait for the current operation")
                                                   : ImuCalibration.readBlock(sensor, device.blockOf(ImuCalibration.actionRead))
     readonly property string applyReason: {
-        if (!content.calibration) return content.note
+        if (contentReason) return contentReason
         if (applying) return qsTr("Wait for the current operation")
         if (!imported) return qsTr("Import a file first")
         var write = device.blockOf(ImuCalibration.actionWrite, ImuCalibration.encodeBlob(imported.cal))
