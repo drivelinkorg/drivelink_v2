@@ -4,7 +4,6 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Qml Quick QuickTemplates2 Svg
 qt_standard_project_setup(REQUIRES 6.10)
 
 add_subdirectory(style)
-add_subdirectory(gallery)
 qt_add_library(drivelink_gui_backend STATIC
   backend/connection.cpp backend/connection.hpp backend/device_models.cpp backend/device_models.hpp
   backend/connection_internal.hpp backend/connection_ota.cpp backend/connection_layout.cpp backend/connection_live.cpp
@@ -40,6 +39,7 @@ qt_add_resources(drivelink_gui_backend drivelink_notices PREFIX /drivelink/about
   ${CMAKE_CURRENT_SOURCE_DIR}/notices/THIRD_PARTY_NOTICES.txt)
 add_subdirectory(app)
 add_subdirectory(modules)
+add_subdirectory(gallery)
 if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()
