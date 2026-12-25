@@ -66,6 +66,29 @@ class AgentDocsTest(unittest.TestCase):
         self.assertEqual(self.tree.problems(**overrides), expected)
 
 
+class WindowsPathsTest(unittest.TestCase):
+    def problems(self, *paths):
+        # Use Git index names without creating names Windows won't allow.
+        repo = agent_docs.Repo(Path('.'), dict.fromkeys(paths, '100644'))
+        return [str(problem) for problem in agent_docs.windows_path_problems(repo)]
+
+    def test_reserved_files_and_directories(self):
+        self.assertEqual(self.problems('CON', 'docs/cOm9.txt', 'docs/PRN /index.md',
+                                       'docs/PRN /other.md', 'guide/src/content/aux.mdx',
+                                       'tools/LPT².py', 'vendor/lib/nul.tar.gz'), [
+            'CON: reserved Windows device name CON; rename this path',
+            'docs/PRN : reserved Windows device name PRN; rename this path',
+            'docs/cOm9.txt: reserved Windows device name COM9; rename this path',
+            'guide/src/content/aux.mdx: reserved Windows device name AUX; rename this path',
+            'tools/LPT².py: reserved Windows device name LPT²; rename this path',
+            'vendor/lib/nul.tar.gz: reserved Windows device name NUL; rename this path',
+        ])
+
+    def test_similar_names_are_allowed(self):
+        self.assertEqual(self.problems('aux_controller/README.md', 'docs/concepts.md',
+                                       'docs/.aux', 'tools/com10.py', 'tools/output.aux'), [])
+
+
 class LinkTest(AgentDocsTest):
     def test_relative_links_to_files_and_folders_resolve(self):
         self.tree.write('docs/a.md', '[b](b.md) [up](../docs/) ![img](pic.png) [self](#top)\n# Top\n')
