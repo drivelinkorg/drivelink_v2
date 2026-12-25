@@ -48,6 +48,7 @@ struct LinkMaster {
     link::MailboxEndpoint mailbox;
     bool next_packed = false; ///< the last command announced a mailbox exchange
     uint32_t mbx_errors = 0;  ///< packed mailbox replies that failed to decode
+    int request_limit = 250;  ///< transfers `request` runs before it gives up
 
     struct Reply {
         link::FrameHeader cyc_header;
@@ -66,11 +67,11 @@ struct LinkMaster {
     /// Send one mailbox request and run transfers, `base` on each, until the
     /// response arrived and its acknowledgement went out.
     bool request(uint8_t req_id, const uint8_t *body, size_t len, uint8_t &resp_id, std::vector<uint8_t> &resp_body,
-                 const link::CyclicCommand &base = {}, int max_ticks = 250)
+                 const link::CyclicCommand &base = {})
     {
         REQUIRE(mailbox.send(req_id, body, len));
         bool got = false;
-        for (int i = 0; i < max_ticks; ++i) {
+        for (int i = 0; i < request_limit; ++i) {
             const Reply r = run(base, mailbox.wantsExchange() || !got);
             if (messageArrived(r)) {
                 resp_id = mailbox.messageId();

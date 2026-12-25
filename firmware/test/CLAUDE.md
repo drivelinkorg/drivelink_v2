@@ -34,8 +34,10 @@ Commands/toolchains, check selection, logs and CI behavior are in
   ARM refused with Busy/`DisarmRaced` (ci_gate/D-20), which guarantee no
   effect. Never extend this to timeout, opaque action Busy or expected-refusal
   cases; production mutation retry policy stays unchanged.
-- Sparse diagnostic slots can run out across the test binary; module-code
-  checks fall back to the safety overflow query.
+- Sparse diagnostic slots can run out across the test binary. Check a latched
+  code through `diag_active.hpp`: `safetyActive()` for one that blocks ARM or
+  disarms (without a slot it reads the safety overflow), `activeIs()` for any
+  other (without a slot it skips the check).
 
 ## Hardware tests
 

@@ -2734,7 +2734,7 @@ groups:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [50, 57]}
       - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 46]}
     keys:
-      - {key: "aed98df0542fe44b", places: [0, 1]}
+      - {key: "64f1500449ea7058", places: [0, 1]}
     category: coincidental
     reason: "Namespace aliases of the module types, one line each."
   - kind: renamed
@@ -3387,7 +3387,7 @@ groups:
     keys:
       - {key: "f6f33c3889a6afea", places: [0, 1]}
     category: test-arrange
-    reason: "A backend fault, its diagnostic and ARM refused until it clears; the steps are the case."
+    reason: "A backend fault, the Fault state and its acknowledgement once it clears; the steps are the case."
   - kind: renamed
     tokens: 80
     places:
@@ -3522,7 +3522,7 @@ groups:
     keys:
       - {key: "f6d4be996408987c", places: [0, 1]}
     category: test-arrange
-    reason: "A backend fault, its diagnostic and ARM refused until it clears; the steps are the case."
+    reason: "A backend fault, the Fault state and its acknowledgement once it clears; the steps are the case."
   - kind: exact
     tokens: 64
     places:
@@ -3540,7 +3540,7 @@ groups:
     keys:
       - {key: "0038a5fcce84240e", places: [0, 1]}
     category: test-arrange
-    reason: "A backend fault, its diagnostic and ARM refused until it clears; the steps are the case."
+    reason: "An armed hold-park servo that moves before its fault is injected; the steps are the case."
   - kind: renamed
     tokens: 50
     places:

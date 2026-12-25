@@ -79,14 +79,14 @@ struct ServoOptions {
     bool test_traits = false; ///< kTestServoType, the second instantiation
 };
 
-/// One loop + one actuator.servo_pwm instance (instance 0), with a command
-/// group targeting position_sp.
 /// disarm_mode hold_park, parking at `position`.
 ServoOptions holdPark(float position)
 {
     return {.extra = {{srv::kDisarmMode, 1}, {srv::kParkPosition, defs::f32Bits(position)}}};
 }
 
+/// One loop + one actuator.servo_pwm instance (instance 0), with a command
+/// group targeting position_sp.
 struct ServoFixture : module_test::CoreRig {
     std::array<const core::ModuleType *, 1> types{&mod_servo::kServoPwmType};
     int64_t next_cmd_us = 0;

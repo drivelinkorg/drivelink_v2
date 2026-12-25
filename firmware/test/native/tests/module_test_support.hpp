@@ -76,7 +76,8 @@ inline void boot(core::Core &c, core_os::KvStore &store, std::span<const core::M
     boot(c, store, types);
 }
 
-/// Configure command group `group`, epoch 1, on `loop`: it takes `inputs`.
+/// Configure command group `group` on `loop` with divider 1: it takes `inputs`.
+/// Each call raises the group's epoch by one; the first gives epoch 1.
 inline void commandGroup(core::Core &c, std::span<const core::Ref> inputs, uint8_t group = 0, uint8_t loop = 0)
 {
     REQUIRE(c.groups().stageConfig(core::GroupKind::Command, group, loop, 1, inputs).ok());

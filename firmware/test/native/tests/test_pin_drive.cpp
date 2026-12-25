@@ -43,7 +43,7 @@ namespace spi = defs::bus_spi;
 namespace i2c = defs::bus_i2c;
 namespace la = defs::link_aux;
 using core::Detail;
-using diag_active::activeIs;
+using diag_active::safetyActive;
 using core::Result;
 using fake_pin_drive::level;
 using hw::DriveLevel;
@@ -431,20 +431,20 @@ TEST_CASE("Pin drive: a level the driver refuses fails the start, and shows live
         Rig rig(hw::kBoardEsp32s3Devkit, {motor(6, 7), servo_entry, i2cBus()});
         fake_pin_drive::error = kDriveError;
         CHECK(rig.set(pwm::kTypeId, pwm::kPwmPinDrive, kLow).ok());
-        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, true));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
         CHECK(rig.set(servo::kTypeId, servo::kPwmPinDrive, kLow).ok());
-        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, true));
+        CHECK(safetyActive(codes::actuator_servo_pwm::kDriverFault));
         CHECK(rig.set(i2c::kTypeId, i2c::kSdaDrive, kLow).ok());
         CHECK(core_os::native::counterTotal(codes::bus_i2c::kDriverErrors, 0) == 1);
 
         // The faults last until a change succeeds.
         rig.c.loop(0).runTick(1);
-        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, true));
-        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, true));
+        CHECK(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        CHECK(safetyActive(codes::actuator_servo_pwm::kDriverFault));
         fake_pin_drive::error = core_os::kOk;
         CHECK(rig.set(pwm::kTypeId, pwm::kPwmPinDrive, kMedium).ok());
         CHECK(rig.set(servo::kTypeId, servo::kPwmPinDrive, kMedium).ok());
-        CHECK(activeIs(codes::actuator_pwm_dir::kDriverFault, false));
-        CHECK(activeIs(codes::actuator_servo_pwm::kDriverFault, false));
+        CHECK_FALSE(safetyActive(codes::actuator_pwm_dir::kDriverFault));
+        CHECK_FALSE(safetyActive(codes::actuator_servo_pwm::kDriverFault));
     }
 }

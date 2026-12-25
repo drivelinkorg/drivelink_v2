@@ -38,7 +38,7 @@ struct DirectMaster : LinkMaster {
     bool run_control_timer = false;
     TimeUs clock = 1000;
 
-    explicit DirectMaster(LinkSlave &s) : LinkMaster(s.board().transport, s.nodeId()), slave(s) {}
+    explicit DirectMaster(LinkSlave &s) : LinkMaster(s.board().transport, s.nodeId()), slave(s) { request_limit = 120; }
 
     Reply exchange(const link::CyclicCommand &cmd, bool announce_mbx, uint32_t step_us = 1000,
                    uint32_t proc_delay_us = 50, bool have_start = true)
