@@ -389,6 +389,9 @@ note under I4).
   shows it. It takes a tick that is already 71 samples late; the simulated time
   stands still within a tick, so no test covers it. If the bench ever shows it,
   lower `kMaxFrames`.
+- (I8) The GUI's MPU6050 panel is tested only on vdev, whose gyro has no noise.
+  Run one capture from it on the real sensor, and one with the sensor in the
+  hand, which must be refused.
 - (I7) The limits of `calibrate_gyro_bias` for a sensor at rest come from the
   datasheet's noise figures. Compare them with the real noise at `hz_44` and at
   the widest filter.

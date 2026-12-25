@@ -376,12 +376,15 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
 ## 9. Host (D-20)
 
 - **The calibration panel** moves with the type name (`imu.i2c`). It shows
-  its BNO055 content for model `bno055` (or no `model` param), and a short
-  note otherwise.
+  its BNO055 content for model `bno055` (or no `model` param), the MPU6050
+  panel for `mpu6050` (I8), and a short note otherwise.
 - **The calibration file (D-29)** stays version 1: export writes `"type":
   "imu.i2c"` and `"model": "bno055"`, and import also accepts a legacy
   `"type": "imu.bno055"` file as model `bno055`.
-- **An MPU6050 panel** (bias capture, orientation view) is optional (I8).
+- **The MPU6050 panel** (I8, D-64 to D-67) shows the orientation and runs
+  `calibrate_gyro_bias` after an inline step that asks whether the robot
+  stands still. It reads the bias from the node map's `numberParams`, and
+  shares its orientation and last-operation cards with the BNO055 panel.
 - **libdrivelink, the CLI and the agent need no type-specific code.**
   `WrongModel` joins the generated detail names.
 - **ROS (D-31, I3).** `imu_sensor_broadcaster` takes its orientation
