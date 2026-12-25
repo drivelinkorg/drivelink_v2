@@ -122,6 +122,19 @@ TestCase {
         compare(sent.signalArguments[0][0], 2)
     }
 
+    // A long note goes under the box where the row asks for it, instead of being cut.
+    function test_long_note_wraps_only_where_asked() {
+        const values = { width: 560, valueText: "4", pendingText: "6", isPending: true, rebootRequired: true }
+        const cut = createTemporaryObject(rowComponent, testCase, values)
+        verify(findChild(cut, "paramNote").truncated)
+        const row = createTemporaryObject(rowComponent, testCase, Object.assign({ wrapNote: true }, values))
+        verify(!findChild(row, "paramNote").truncated)
+        verify(row.implicitHeight > cut.implicitHeight)
+        row.isPending = false
+        row.rangeText = "1 … 8"
+        compare(row.implicitHeight, cut.implicitHeight, "a short note stays beside the box")
+    }
+
     // A pin's drive setting in its row: its own box, one note for both.
     function test_drive_beside_a_pin() {
         const drive = { key: "d", name: "sclk.drive", valueText: "low", valueBits: 1, enums: [{ value: 0, name: "auto" }, { value: 1, name: "low" }] }
@@ -261,6 +274,11 @@ TestCase {
             { rebootRequired: true, blockedReason: reason, blockedNote: "Needs the control lease" })
         compare(note(blocked), "Needs the control lease")
         verify(!field(blocked).parent.enabled)
+        // The value the device runs stays readable without the lease.
+        blocked.valueText = "4"; blocked.pendingText = "6"; blocked.isPending = true
+        compare(note(blocked), "Needs the control lease · Current 4 → Pending 6 · after reboot")
+        blocked.neutralNote = "Safe mode runs 4 · 6 after a normal boot"
+        compare(note(blocked), "Needs the control lease · Safe mode runs 4 · 6 after a normal boot")
         const safe = createTemporaryObject(rowComponent, testCase,
             { rebootRequired: true, valueText: "6", neutralNote: "Safe mode runs 4 · 6 after a normal boot" })
         compare(note(safe), "Safe mode runs 4 · 6 after a normal boot")

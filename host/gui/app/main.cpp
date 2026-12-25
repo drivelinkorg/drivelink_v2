@@ -183,7 +183,9 @@ int main(int argc,char **argv) {
         for(const QSize size:{QSize(2560,1440),QSize(1920,1080)}) {
             window->resize(size);
             if(screen=="device-settings") {
-                (void)window->grabWindow(); // lays the page out at this size
+                if(auto *card=window->findChild<QObject *>("settingsCard")) {card->setProperty("expanded",true);}
+                // Lays the page out at this size; the opened card reaches the page a pass later.
+                for(int pass=0;pass<2;++pass) {QCoreApplication::processEvents();(void)window->grabWindow();}
                 if(auto *page=window->findChild<QObject *>("devicePage")) {QMetaObject::invokeMethod(page,"showSettings");}
             }
             for(const bool dark:{true,false}) {

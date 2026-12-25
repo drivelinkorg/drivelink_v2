@@ -71,9 +71,12 @@ captured crash over the DriveLink connection.
 - They are every `Param` item of the system type that is not ReadOnly and has a
   value, from the descriptors in the snapshot (`ParamTable::resetSystem`;
   nothing is hard-coded): ungrouped names first, then a heading per name prefix.
-- The read-only Limits card keeps showing the effective running values. The card
-  has no Save or Discard: the status bar, the banner, the Configuration card and
-  the Discard dialog own them.
+- The card starts closed and keeps its state while the app runs. Closing it takes
+  the focus, so an open edit is sent as on any focus loss; `deviceSettings`
+  counts the refused ones (`refused`) for the closed card's badge.
+- `ParamTable::columnBreak` splits the open card into two columns of whole groups.
+- The card has no Save or Discard: the status bar, the banner, the Configuration
+  card and the Discard dialog own them.
 - Rows reuse Layout's field, parser, range and note code (`DLParamRow`,
   `setParamText`, `sendParam`): each SET is sent once, then read back; Esc and
   DISARM cancel an open edit unsent.
@@ -401,7 +404,7 @@ inject faults or provision a supplied device.
 |---|---|
 | `connect`, `settings` | No endpoint needed |
 | `device`, `drawer`, `dialog`, `rename`, `reset` | |
-| `device-settings` | Device scrolled to the Device settings card. It changes `status.rate_hz` live |
+| `device-settings` | Device with the Device settings card open and scrolled to it. It changes `status.rate_hz` live |
 | `layout`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign`, `layout-assign-all`, `layout-assign-all-review` | `--select TYPE:INSTANCE`, `--action KEY`, `--panel` |
 | `monitor`, `monitor-paused`, `monitor-budget` | `--plot KEY,...`, `--rate LOOP:DIVIDER,...`, `--window S`, `--command` |
 | `tune`, `tune-running`, `tune-disarm`, `tune-ab`, `tune-identify` | `--tune`, `--tune-set`, `--signal`, `--tune-runs`, `--identify`, `--identify-response`. The screens `tune-running`, `tune-disarm` and `tune-identify` and the options `--tune-runs` and `--identify` arm the device: only a `tcp://` vdev endpoint |

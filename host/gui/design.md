@@ -76,6 +76,11 @@ design system and the screens, and
 
 ## Device
 
+- **Layout** (user decision 2026-12-25). Two columns at every window size, each
+  stacking its own cards, so a short card leaves no hole. Left: Loops, the
+  device's identity, Device settings, System diagnostics. Right, narrower: Arming
+  with the fault counts, Configuration, Firmware update. A remote connection's
+  cards sit full width above both.
 - **Loops and CPU load.** The loop table has one row per running loop (rate, run
   time, overruns), and there is one ProgressBar per core with its %. A rising
   overrun count is shown in the fault tone. The table is read-only; each row
@@ -89,12 +94,17 @@ design system and the screens, and
 - **Limits.** The device reports its limits as system params. The GUI shows
   counts against them and disables Add at the limit.
 
-**Device settings card** (user decisions 2026-11-24)
+**Device settings card** (user decisions 2026-11-24 and 2026-12-25)
 
-- It is the editable counterpart of the read-only Limits card, which stays and
-  shows running values. Title "Device settings": two columns wide below Loops,
-  with Firmware and Limits stacked beside it (wide); full width on two columns
-  (narrow).
+- **Closed by default.** Only the title row shows, with the number of settings; a
+  click opens the rest. The badges, the notes and the link trial stay visible
+  while it is closed, and an edit that was refused, unanswered or clamped shows as
+  "1 edit to check".
+- **Open,** the settings take two columns of whole groups where they fit. A note
+  too long for its row goes underneath.
+- There is no Limits card: a row shows the running value when it differs from the
+  saved or staged one, also while another client's lease blocks the row. The two
+  limits that are no setting (max payload, capture memory) are identity rows.
 - Rows come from the writable system params: ungrouped first, then a heading per
   name prefix. The card has no Save or Discard; the status bar and the pending
   banner do that.

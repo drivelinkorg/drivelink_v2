@@ -8,6 +8,7 @@ Item {
     property string value
     property bool mono: false
     property real labelWidth: 180
+    property color valueColor: Theme.textPrimary
     // A value that can be a sentence.
     property bool wrap: false
 
@@ -29,7 +30,7 @@ Item {
         anchors.right: parent.right
         text: row.value
         font: row.mono ? Theme.fontMonoDefault : Theme.fontBodyNumeric
-        color: Theme.textPrimary
+        color: row.valueColor
         elide: row.wrap ? Text.ElideNone : Text.ElideRight
         wrapMode: row.wrap ? Text.Wrap : Text.NoWrap
     }

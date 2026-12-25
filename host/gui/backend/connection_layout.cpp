@@ -262,6 +262,8 @@ QVariantMap LocalConnection::deviceSettings() const {
     result["total"]=m_systemParams.total();
     result["pending"]=m_systemParams.pendingCount();
     result["unsavedCount"]=m_systemParams.unsavedCount();
+    result["attention"]=m_systemParams.attentionCount();
+    result["columnBreak"]=m_systemParams.columnBreak();
     result["unsaved"]=m_systemParams.unsavedCount()>0 && unsaved();
     result["blocked"]=rebootBlocked();
     result["paramBlocked"]=liveParamBlocked();

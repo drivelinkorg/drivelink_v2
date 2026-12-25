@@ -615,6 +615,27 @@ void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapsh
     }
     publish(std::move(next));
 }
+int ParamTable::attentionCount() const {
+    return int(std::count_if(m_rows.begin(),m_rows.end(),[](const Row &r) {
+        return r.editState=="rejected" || r.editState=="uncertain" || r.editState=="clamped";
+    }));
+}
+int ParamTable::columnBreak() const {
+    // A row takes 40 px and a group heading about 30.
+    constexpr int kRow=4,kHeading=3;
+    std::vector<std::pair<int,int>> starts; // each later group's first row, and the height above it
+    int height=0;
+    for(size_t i=0;i<m_rows.size();++i) {
+        if(i && m_rows[i].group!=m_rows[i-1].group) {starts.emplace_back(int(i),height);}
+        if(!m_rows[i].group.isEmpty() && (!i || m_rows[i].group!=m_rows[i-1].group)) {height+=kHeading;}
+        height+=kRow;
+    }
+    int best=int(m_rows.size()),tallest=height;
+    for(const auto &[row,above]:starts) {
+        if(const auto taller=std::max(above,height-above);taller<tallest) {best=row;tallest=taller;}
+    }
+    return best;
+}
 void ParamTable::publish(std::vector<Row> next) {
     // The same rows update in place, so an editor keeps its focus and text
     // while a value is sent and read back; other changes reset the model.
