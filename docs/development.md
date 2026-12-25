@@ -323,8 +323,8 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 
 ## Build and preview the user guide
 
-The user guide under `guide/` is built with Astro 5 and Starlight. It needs
-Python 3 with PyYAML, Node.js 22 (`node`, `npm`, `npx`) and Playwright's
+The user guide under `guide/` is built with Astro 7 and Starlight. It needs
+Python 3 with PyYAML, Node.js 22.23.4 or a later 22.x (`node`, `npm`, `npx`) and Playwright's
 Chromium, which renders Mermaid diagrams to inline SVG at build time
 (`rehype-mermaid`, handbook/D-37).
 
@@ -361,6 +361,9 @@ Use `python3` on Linux. On Windows, Python 3 with PyYAML and Node 22 must be on
 | `combine --apt DIR --out NEW_DIR [--site DIR]` | Copies the signed apt tree and overlays the built guide (default `build/guide/`). It checks every path and SHA-256 digest under `dists/` and `pool/` and `drivelink-archive-keyring.asc` against the original tree, then runs `check`. CI runs apt verification on the result. `serve --site NEW_DIR` previews a downloaded combined site |
 | `zip --site DIR --out FILE` | Packs a built guide (default `build/guide/`) for reading offline (handbook/D-39): `drivelink-docs-<VERSION>/` with the site under `drivelink_v2/`, a root `index.html` that redirects there and a `README.txt`. It runs `check` first, refuses the apt repository's paths, and writes sorted entries stamped with `SOURCE_DATE_EPOCH` (or 1980-01-01), so the same site gives the same bytes. To read it, unzip it, run `python -m http.server 8000` in that folder and open `http://localhost:8000/drivelink_v2/` |
 
+- **`overrides` in `guide/package.json`** lift packages that Mermaid 11 (`katex`)
+  and svgo 4 (`css-select`, `css-what`, `domutils`) pin to versions with known
+  vulnerabilities. Drop each one once its parent asks for a fixed version itself.
 - **Where things live:** sidebar entries in `guide/astro.config.mjs`, pages in
   `guide/src/content/docs/`, synced GUI colour tokens in
   `guide/src/styles/gui-tokens.css` (run `python host/gui/theme/gen_theme.py`
