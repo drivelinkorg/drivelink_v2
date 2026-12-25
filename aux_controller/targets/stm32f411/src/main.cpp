@@ -59,6 +59,7 @@
 #include "stm32_module_adapters/adapters.hpp"
 #include "stm32_tim/timer.hpp"
 #include "stm32_usb/usb_cdc.hpp"
+#include "stoppable_task.hpp"
 #include "tusb.h"
 
 extern "C" {
@@ -427,7 +428,10 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
     return true;
 }
 
-void consoleTask(void*)
+rtos_util::StoppableTask s_console;
+
+/// The console task's body. It never returns.
+void consoleTask()
 {
     const auto transport = stm32_usb::startUsbCdc();
     if (!transport) {
@@ -526,8 +530,7 @@ int main()
     if (!stm32_iwdg::start(*kIwdgSetting) ||
         !stm32_core_os::startClock(aux_f411::kClocks.apb1_tim_hz) ||
         !stm32_core_os::startTimerService() ||
-        xTaskCreate(consoleTask, "console", kConsoleStackBytes / sizeof(StackType_t), nullptr,
-                    stm32_core_os::priority::kMain, nullptr) != pdPASS) {
+        s_console.start("console", kConsoleStackBytes, stm32_core_os::priority::kMain, consoleTask) != 0) {
         auxF411Fault();
     }
     vTaskStartScheduler();
