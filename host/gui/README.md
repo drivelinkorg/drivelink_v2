@@ -27,7 +27,7 @@ workflows.
 | Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
 | Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
-| Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU calibration panel](modules/imu.i2c/README.md) | `gui-panels` |
+| Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU panels](modules/imu.i2c/README.md) | `gui-panels` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test, [simulated aux](tests/aux_fixture.hpp) for the aux ones |
 

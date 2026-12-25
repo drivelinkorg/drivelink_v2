@@ -84,12 +84,21 @@ SensorState sensorFrom(const QVariantMap &m) {
     return s;
 }
 
+namespace {
+QVariantMap toVariant(const NewSamples &n) {return {{"count",n.count},{"seen",n.seen},{"since",n.since}};}
+// The `confirm` field of a sequence or capture map.
+NewSamples samplesFrom(const QVariantMap &owner) {
+    const auto m=owner.value(QStringLiteral("confirm")).toMap();
+    return {m.value(QStringLiteral("count"),-1).toDouble(),m.value(QStringLiteral("seen")).toInt(),m.value(QStringLiteral("since")).toLongLong()};
+}
+}
+
 QVariantMap toVariant(const Sequence &s) {
     QVariantList steps;
     for(const auto &t:s.steps) {steps<<QVariantMap{{"title",t.title},{"state",stateName(t.state)},{"text",t.text}};}
     return {{"nodeKey",s.node_key},{"writeKey",s.write_key},{"applyKey",s.apply_key},{"blobHex",s.blob_hex},
             {"label",s.label},{"phase",phaseName(s.phase)},{"note",s.note},{"steps",steps},
-            {"confirmCount",s.confirm_count},{"confirmSeen",s.confirm_seen},{"confirmSince",s.confirm_since}};
+            {"confirm",toVariant(s.confirm)}};
 }
 Sequence sequenceFrom(const QVariantMap &m) {
     Sequence s;
@@ -103,9 +112,7 @@ Sequence sequenceFrom(const QVariantMap &m) {
         s.steps[i]={t.value(QStringLiteral("title")).toString(),stepStateFrom(t.value(QStringLiteral("state")).toString()),
                     t.value(QStringLiteral("text")).toString()};
     }
-    s.confirm_count=m.value(QStringLiteral("confirmCount"),-1).toDouble();
-    s.confirm_seen=m.value(QStringLiteral("confirmSeen")).toInt();
-    s.confirm_since=m.value(QStringLiteral("confirmSince")).toLongLong();
+    s.confirm=samplesFrom(m);
     return s;
 }
 
@@ -113,6 +120,26 @@ QVariantMap toVariant(const Outcome &o) {return {{"state",stateName(o.state)},{"
 Outcome outcomeFrom(const QVariantMap &m) {
     return {stepStateFrom(m.value(QStringLiteral("state")).toString()),m.value(QStringLiteral("text")).toString(),
             m.value(QStringLiteral("blobHex")).toString()};
+}
+
+QVariantMap toVariant(const Capture &c) {
+    return {{"key",c.key},{"phase",capturePhaseName(c.phase)},{"note",c.note},{"confirm",toVariant(c.confirm)}};
+}
+Capture captureFrom(const QVariantMap &m) {
+    return {m.value(QStringLiteral("key")).toString(),capturePhaseFrom(m.value(QStringLiteral("phase")).toString()),
+            m.value(QStringLiteral("note")).toString(),samplesFrom(m)};
+}
+namespace {
+QVariant toVariant(const std::optional<Rates> &r) {
+    return r?QVariant(QVariantMap{{"x",r->x},{"y",r->y},{"z",r->z}}):QVariant::fromValue(nullptr);
+}
+View viewFrom(const QVariantMap &m) {
+    View v;
+    v.results=m.value(QStringLiteral("results")).toMap();v.running=m.value(QStringLiteral("running")).toString();
+    v.linked=m.value(QStringLiteral("linked"),true).toBool();v.node_key=m.value(QStringLiteral("nodeKey")).toString();
+    v.sensor=sensorFrom(m.value(QStringLiteral("sensor")).toMap());v.now=m.value(QStringLiteral("now")).toLongLong();
+    return v;
+}
 }
 
 QStringList ImuCalibration::levels() const {
@@ -128,7 +155,7 @@ QVariantMap ImuCalibration::levelTitles() const {
 
 QVariantMap ImuCalibration::panelContent(const QString &typeName,const QString &model) const {
     const auto c=imu_calibration::panelContent(typeName,model);
-    return {{"calibration",c.calibration},{"note",c.note}};
+    return {{"calibration",c.calibration},{"gyroBias",c.gyro_bias},{"note",c.note}};
 }
 QString ImuCalibration::runningModel(const QVariant &node) const {return imu_calibration::runningModel(node.toMap());}
 QString ImuCalibration::encodeBlob(const QVariantMap &cal) const {return imu_calibration::encodeBlob(calibrationFrom(cal));}
@@ -198,13 +225,29 @@ QVariantMap ImuCalibration::markSent(const QVariantMap &sequence,const QVariantM
     return toVariant(imu_calibration::markSent(sequenceFrom(sequence),outcomeFrom(outcome)));
 }
 QVariantMap ImuCalibration::advance(const QVariantMap &sequence,const QVariantMap &view) const {
-    View v;
-    v.results=view.value(QStringLiteral("results")).toMap();v.running=view.value(QStringLiteral("running")).toString();
-    v.linked=view.value(QStringLiteral("linked"),true).toBool();v.node_key=view.value(QStringLiteral("nodeKey")).toString();
-    v.sensor=sensorFrom(view.value(QStringLiteral("sensor")).toMap());v.now=view.value(QStringLiteral("now")).toLongLong();
-    const auto a=imu_calibration::advance(sequenceFrom(sequence),v);
+    const auto a=imu_calibration::advance(sequenceFrom(sequence),viewFrom(view));
     return {{"seq",toVariant(a.seq)},{"send",a.send_apply?QStringLiteral("apply"):QString()}};
 }
+
+QVariant ImuCalibration::gyroRates(const QVariant &live) const {return toVariant(imu_calibration::gyroRates(plain(live).toMap()));}
+QVariant ImuCalibration::gyroBias(const QVariant &node) const {return toVariant(imu_calibration::gyroBias(plain(node).toMap()));}
+QString ImuCalibration::rateText(const QVariant &v) const {return imu_calibration::rateText(number(v));}
+QString ImuCalibration::captureBlock(const QVariant &sensor,bool capturing,const QString &blocked) const {
+    return imu_calibration::captureBlock(sensorFrom(plain(sensor).toMap()),capturing,blocked);
+}
+QVariantMap ImuCalibration::startCapture(const QString &key,const QVariantMap &sent) const {
+    return imu_calibration::toVariant(imu_calibration::startCapture(key,outcomeFrom(sent)));
+}
+bool ImuCalibration::captureBusy(const QVariant &capture) const {
+    return !absent(capture) && imu_calibration::busy(captureFrom(plain(capture).toMap()));
+}
+bool ImuCalibration::captureWatching(const QVariant &capture) const {
+    return !absent(capture) && watching(captureFrom(plain(capture).toMap()));
+}
+QVariantMap ImuCalibration::advanceCapture(const QVariantMap &capture,const QVariantMap &view) const {
+    return imu_calibration::toVariant(imu_calibration::advance(captureFrom(capture),viewFrom(view)));
+}
+QString ImuCalibration::captureState(const QVariantMap &capture) const {return operationState(captureFrom(capture).phase);}
 
 void ImuCalibration::remember(const QString &key,const QString &field,const QVariant &value) {
     auto &entry=m_store[key];

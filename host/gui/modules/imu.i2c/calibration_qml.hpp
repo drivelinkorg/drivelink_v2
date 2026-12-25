@@ -1,11 +1,12 @@
 #pragma once
 // The QML singleton `ImuCalibration` (import DriveLink.Modules.ImuI2c): the
-// panel's view of calibration.hpp. Values cross as plain maps with the field
+// panels' view of calibration.hpp and gyro_bias.hpp. Values cross as plain maps with the field
 // names the panel's QML reads; every rule is in calibration.cpp. One instance
 // per engine, which also keeps the panel's per-instance memory (imported file,
 // last read, last operation) while the GUI runs, across panel reloads and
 // reconnects.
 #include "calibration.hpp"
+#include "gyro_bias.hpp"
 #include <QHash>
 #include <QObject>
 #include <QVariantList>
@@ -19,8 +20,9 @@ namespace drivelink::gui::imu_calibration {
 // gyro, accel, mag}, actualMode, note}; sensor {state, note, levels, euler
 // {roll, pitch, yaw} | null, quat {w, x, y, z} | null, valid, sampleCount,
 // ageUs, mode, available}; sequence {nodeKey, writeKey, applyKey, blobHex,
-// label, phase, note, steps [{title, state, text}], confirmCount,
-// confirmSeen, confirmSince}.
+// label, phase, note, steps [{title, state, text}], confirm {count, seen,
+// since}}; rates {x, y, z} | null, in rad/s; capture {key, phase, note,
+// confirm}.
 QVariantMap toVariant(const Calibration &);
 Calibration calibrationFrom(const QVariantMap &);
 QVariantMap toVariant(const Provenance &);
@@ -31,12 +33,15 @@ QVariantMap toVariant(const Sequence &);
 Sequence sequenceFrom(const QVariantMap &);
 QVariantMap toVariant(const Outcome &);
 Outcome outcomeFrom(const QVariantMap &);
+QVariantMap toVariant(const Capture &);
+Capture captureFrom(const QVariantMap &);
 
 class ImuCalibration final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString actionRead READ actionRead CONSTANT)
     Q_PROPERTY(QString actionWrite READ actionWrite CONSTANT)
     Q_PROPERTY(QString actionApply READ actionApply CONSTANT)
+    Q_PROPERTY(QString actionBias READ actionBias CONSTANT)
     Q_PROPERTY(QString fileSuffix READ fileSuffix CONSTANT)
     Q_PROPERTY(QString modelParam READ modelParam CONSTANT)
     // ["sys", "gyro", "accel", "mag"] and their titles.
@@ -47,12 +52,13 @@ public:
     QString actionRead() const {return QString::fromLatin1(kActionRead);}
     QString actionWrite() const {return QString::fromLatin1(kActionWrite);}
     QString actionApply() const {return QString::fromLatin1(kActionApply);}
+    QString actionBias() const {return QString::fromLatin1(kActionBias);}
     QString fileSuffix() const {return QString::fromLatin1(kFileSuffix);}
     QString modelParam() const {return QString::fromLatin1(kModelParam);}
     QStringList levels() const;
     QVariantMap levelTitles() const;
 
-    // {calibration, note}: what the panel shows for the type and its running
+    // {calibration, gyroBias, note}: what the panel shows for the type and its running
     // model value ("" when the instance has no model row).
     Q_INVOKABLE QVariantMap panelContent(const QString &typeName,const QString &model) const;
     // The running model from Layout's node map (`backend.layout.node`); "" for
@@ -92,6 +98,20 @@ public:
     Q_INVOKABLE QVariantMap markSent(const QVariantMap &sequence,const QVariantMap &outcome) const;
     // view {results, running, linked, nodeKey, sensor, now}: {seq, send: "" | "apply"}.
     Q_INVOKABLE QVariantMap advance(const QVariantMap &sequence,const QVariantMap &view) const;
+
+    // The MPU6050's gyro bias (gyro_bias.hpp). `live` and `node` are the
+    // backend's maps; null reads as empty.
+    Q_INVOKABLE QVariant gyroRates(const QVariant &live) const;
+    Q_INVOKABLE QVariant gyroBias(const QVariant &node) const;
+    Q_INVOKABLE QString rateText(const QVariant &radPerSecond) const;
+    Q_INVOKABLE QString captureBlock(const QVariant &sensor,bool capturing,const QString &blocked) const;
+    Q_INVOKABLE QVariantMap startCapture(const QString &key,const QVariantMap &sent) const;
+    // false for null.
+    Q_INVOKABLE bool captureBusy(const QVariant &capture) const;
+    Q_INVOKABLE bool captureWatching(const QVariant &capture) const;
+    // The view of advance().
+    Q_INVOKABLE QVariantMap advanceCapture(const QVariantMap &capture,const QVariantMap &view) const;
+    Q_INVOKABLE QString captureState(const QVariantMap &capture) const;
 
     // The per-instance memory: copies in and out.
     Q_INVOKABLE QString storeKey(const QString &deviceId,const QString &nodeKey) const {return deviceId+QLatin1Char('|')+nodeKey;}

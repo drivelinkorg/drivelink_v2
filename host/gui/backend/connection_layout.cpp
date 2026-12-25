@@ -4,6 +4,7 @@
 // an unanswered request. Nothing here is retried, touches command groups or
 // arms.
 #include "connection_internal.hpp"
+#include "monitor_model.hpp"
 #include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
@@ -202,20 +203,23 @@ QVariantMap LocalConnection::layout() const {
         n["rateHz"]=rate!=entry->params.end()?valueBits(rate->second):0;
     } else {
         n["loopId"]=entry->instance.loop;n["loopName"]=loopName(s,entry->instance.loop);
-        // Every enum param's running value (the configured entry, else the
-        // pending one) by name, whatever the Params filter shows: custom panels
-        // read settings such as imu.i2c's `model` here (imu_i2c I3).
-        QVariantMap enums;
+        // Every enum param's text and every numeric param's value by name,
+        // whatever the Params filter shows: the running one (the configured
+        // entry, else the pending one). Custom panels read settings such as
+        // imu.i2c's `model` and gyro bias here (imu_i2c/D-64). Refs and sources
+        // are no numbers.
+        QVariantMap enums,numbers;
         if(const auto t=s.types.find(node->first);t!=s.types.end()) {
             const auto *values=configured?configured:entry;
             for(const auto &[id,item]:t->second.items) {
-                if(item.descriptor.kind!=ItemKind::Param || item.descriptor.value_type!=ValueType::Enum) {continue;}
-                if(const auto it=values->params.find(id);it!=values->params.end()) {
-                    enums[QString::fromStdString(item.descriptor.name)]=formatValue(item,valueBits(it->second));
-                }
+                const auto &d=item.descriptor;const auto it=values->params.find(id);
+                if(d.kind!=ItemKind::Param || it==values->params.end()) {continue;}
+                const auto name=QString::fromStdString(d.name);const auto bits=valueBits(it->second);
+                if(d.value_type==ValueType::Enum) {enums[name]=formatValue(item,bits);}
+                else if(d.value_type!=ValueType::Bool && !d.isSource() && !isWiring(d)) {numbers[name]=sampleValue(d.value_type,bits);}
             }
         }
-        n["enumParams"]=enums;
+        n["enumParams"]=enums;n["numberParams"]=numbers;
     }
     n["removeBlocked"]=!blocked.isEmpty()?blocked:pending=="remove"?tr("Already removed; Discard all restores it"):blocker;
     n["renameBlocked"]=!blocked.isEmpty()?blocked:pending=="remove"?tr("Removed instances keep their label"):QString();

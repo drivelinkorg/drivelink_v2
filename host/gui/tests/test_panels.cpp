@@ -2,7 +2,8 @@
 // values, action outcomes, small text files) and the imu.i2c calibration
 // panel in the shell on vdev's imu.i2c, a simulated BNO055 on bus.i2c
 // (imu_i2c I4; the same F6 contract): import, review, write → apply, a new
-// valid sample, read, export. benchCalibration
+// valid sample, read, export. gyroBiasPanel runs the MPU6050's panel on vdev's
+// simulated MPU6050 (imu_i2c I8). benchCalibration
 // runs the same path on a device (a real BNO055: the deferred HW check).
 #include "connection.hpp"
 #include "imu.i2c/calibration.hpp"
@@ -58,6 +59,7 @@ struct PanelShell {
     QQmlApplicationEngine engine;
     QQuickWindow *window=nullptr;
     QObject *panel=nullptr;
+    const char *name="calibrationPanel"; // the panel's objectName
     bool open(const QString &endpoint,const QString &node,const QString &settings,int timeout=15000) {
         registerShellTypes();
         connection.setSettingsPath(settings);
@@ -72,7 +74,7 @@ struct PanelShell {
         auto *page=window->findChild<QObject *>("layoutPage");
         if(!page) {return false;}
         page->setProperty("tab",1);
-        return waitFor([&]{panel=window->findChild<QObject *>("calibrationPanel");return panel!=nullptr;});
+        return waitFor([&]{panel=window->findChild<QObject *>(name);return panel!=nullptr;});
     }
     QVariant call(const char *method,const QVariant &arg=QVariant()) {
         QVariant result;
@@ -114,6 +116,11 @@ QVariantMap fullSample(std::array<int,4> levels) {
             {"quaternion.y",0.0},{"quaternion.z",0.0},{"valid",1},{"sample_count",42},{"sample_age_us",8000},
             {"actual_mode",12},{"available",0x1FF},{"calibration_status.sys",levels[0]},{"calibration_status.gyro",levels[1]},
             {"calibration_status.accel",levels[2]},{"calibration_status.mag",levels[3]}};
+}
+
+// Rates of {x, y, z} in rad/s, each within this of the expected.
+bool ratesNear(const QVariantMap &r,double x,double y,double z,double within) {
+    return r.size()==3 && std::abs(r["x"].toDouble()-x)<within && std::abs(r["y"].toDouble()-y)<within && std::abs(r["z"].toDouble()-z)<within;
 }
 
 // The device's staged calibration.* params of an instance (from the snapshot).
@@ -229,18 +236,21 @@ private slots:
         using namespace imu_calibration;
         QCOMPARE(panelContent("imu.i2c","bno055"),(PanelContent{true,{}}));
         QCOMPARE(panelContent("imu.i2c",""),(PanelContent{true,{}})); // no model row: bno055
-        const auto other=panelContent("imu.i2c","mpu6050");
-        QVERIFY(!other.calibration);
+        QCOMPARE(panelContent("imu.i2c","mpu6050"),(PanelContent{false,{},true}));
+        QCOMPARE(panelContent("",""),PanelContent{}); // no instance: nothing
+        const auto other=panelContent("imu.i2c","other");
+        QVERIFY(!other.calibration && !other.gyro_bias);
         QCOMPARE(other.note,QString("Calibration for this model is not in this panel yet; use Params and Actions."));
         ImuCalibration q;
         QCOMPARE(q.panelContent("imu.i2c","mpu6050")["calibration"].toBool(),false);
+        QCOMPARE(q.panelContent("imu.i2c","mpu6050")["gyroBias"].toBool(),true);
         QCOMPARE(q.panelContent("imu.i2c","bno055")["calibration"].toBool(),true);
         QCOMPARE(q.modelParam(),QString("model"));
         // The running model comes from Layout's node map, which the Params
-        // filter doesn't touch (imu_i2c I3): an mpu6050 instance shows the note.
+        // filter doesn't touch (imu_i2c I3): an mpu6050 instance shows its own panel.
         const QVariantMap mpu{{"typeName","imu.i2c"},{"enumParams",QVariantMap{{"model","mpu6050"},{"mpu6050.dlpf","hz_44"}}}};
         QCOMPARE(runningModel(mpu),QString("mpu6050"));
-        QVERIFY(!panelContent("imu.i2c",runningModel(mpu)).calibration);
+        QVERIFY(panelContent("imu.i2c",runningModel(mpu)).gyro_bias);
         QCOMPARE(q.runningModel(QVariant(mpu)),QString("mpu6050"));
         QCOMPARE(q.runningModel(QVariant()),QString()); // before the backend is set
         QCOMPARE(runningModel(QVariantMap{{"typeName","imu.i2c"},{"enumParams",QVariantMap{}}}),QString());
@@ -345,7 +355,7 @@ private slots:
         QCOMPARE(seq.steps[1].state,StepState::Running);
         const QVariantMap both{{write,ok},{apply,ok}};
         step=advance(seq,view(both,{},10,SensorKind::Live,100));
-        QCOMPARE(step.seq.phase,Phase::Confirming);QCOMPARE(step.seq.confirm_count,10.0);
+        QCOMPARE(step.seq.phase,Phase::Confirming);QCOMPARE(step.seq.confirm.count,10.0);
         seq=advance(step.seq,view(both,{},20,SensorKind::Live,200)).seq;
         QCOMPARE(seq.phase,Phase::Confirming); // one new count could predate the pause
         seq=advance(seq,view(both,{},30,SensorKind::Stale,300)).seq;
@@ -388,6 +398,49 @@ private slots:
         // Another instance selected mid-sequence: abandoned, nothing sent.
         step=advance(started(),view({{write,ok}},{},10,SensorKind::Live,0,true,"48:1"));
         QVERIFY(!step.send_apply);QCOMPARE(step.seq.phase,Phase::Abandoned);
+    }
+
+    // The MPU6050's capture (imu.i2c/gyro_bias.hpp).
+    void gyroBiasLogic() {
+        using namespace imu_calibration;
+        const QVariantMap node{{"numberParams",QVariantMap{{"mpu6050.gyro_bias_x",0.01},{"mpu6050.gyro_bias_y",-0.02},{"mpu6050.gyro_bias_z",0.0}}}};
+        QCOMPARE(gyroBias(node),(Rates{0.01,-0.02,0}));QVERIFY(!gyroBias({}));
+        QCOMPARE(gyroRates(live({{"gyro.x",0.1},{"gyro.y",0.2},{"gyro.z",0.3}},true)),(Rates{0.1,0.2,0.3}));
+        QVERIFY(!gyroRates(live({{"gyro.x",0.1},{"gyro.y",0.2},{"gyro.z",QVariant()}},true))); // no sample
+        QCOMPARE(rateText(0.01),QString("0.57"));QCOMPARE(rateText(-0.00001),QString("0.00"));
+        QCOMPARE(rateText(std::nullopt),QString::fromUtf8("—"));
+        SensorState s;s.state=SensorKind::Live;s.sample_count=10;
+        QCOMPARE(captureBlock(s,false,{}),QString());QCOMPARE(captureBlock(s,true,{}),QString("Wait for the current operation"));
+        QCOMPARE(captureBlock(s,false,"Not allowed"),QString("Not allowed"));
+        s.state=SensorKind::Stale;QCOMPARE(captureBlock(s,false,{}),QString("Capture needs live IMU data"));
+
+        const QString key="48:0:774";
+        const auto view=[&](QVariantMap results,double count=10,qint64 now=0,bool linked=true,const QString &running={}) {
+            View v;v.results=std::move(results);v.running=running;v.linked=linked;v.now=now;
+            v.sensor.state=SensorKind::Live;v.sensor.sample_count=count;return v;
+        };
+        const auto result=[&](const char *state,const char *text="") {return QVariantMap{{key,QVariantMap{{"state",state},{"text",text}}}};};
+        const auto started=startCapture(key,sentOutcome(key,{},key));
+        QVERIFY(busy(started));QCOMPARE(operationState(started.phase),QString("running"));
+        QVERIFY(!busy(startCapture(key,sentOutcome(key,result("refused","Not allowed"),{}))));
+        QCOMPARE(advance(started,view(result("running"),10,0,true,key)).phase,CapturePhase::Running);
+        // Done needs the reply and then two new sample counts.
+        auto c=advance(started,view(result("ok")));
+        QCOMPARE(c.phase,CapturePhase::Confirming);
+        c=advance(c,view(result("ok"),11));QCOMPARE(c.phase,CapturePhase::Confirming);
+        QCOMPARE(captureFrom(toVariant(c)),c);
+        QCOMPARE(advance(c,view(result("ok"),12)).phase,CapturePhase::Done);
+        const auto none=advance(c,view(result("ok"),11,kConfirmMs+1));
+        QCOMPARE(none.phase,CapturePhase::NoSample);QVERIFY(watching(none) && !busy(none));
+        QCOMPARE(advance(none,view(result("ok"),12)).phase,CapturePhase::Done); // it keeps watching
+        QCOMPARE(advance(c,view(result("ok"),11,0,false)).phase,CapturePhase::NoSample);
+        // The other ends.
+        const auto refused=advance(started,view(result("refused","The sensor is moving")));
+        QCOMPARE(refused.phase,CapturePhase::Refused);QCOMPARE(refused.note,QString("The sensor is moving. The bias is unchanged."));
+        QCOMPARE(advance(started,view(result("uncertain"))).phase,CapturePhase::Uncertain);
+        QCOMPARE(advance(started,view({},10,0,false)).phase,CapturePhase::Uncertain);
+        QCOMPARE(advance(started,view({{key,QVariantMap{{"state","ok"},{"rebooted",true}}}})).phase,CapturePhase::Ended);
+        QCOMPARE(advance(refused,view(result("ok"),12)),refused); // an end stays
     }
 
     // The QML singleton: maps round-trip through the typed core, and the memory copies.
@@ -557,6 +610,83 @@ private slots:
         QVERIFY(waitFor([&]{return !c.ready();},10000));
         QVERIFY(waitFor([&]{return shell.window->findChild<QObject *>("calibrationPanel")==nullptr;}));
         QVERIFY(c.actionRunning().isEmpty());
+    }
+
+    // imu.i2c (model mpu6050) on vdev's simulated sensor at 0x68: the bias
+    // capture at 0.1 rad/s, at rest and in a turn, and its inline step.
+    void gyroBiasPanel() {
+        Fixture fixture;
+        fixture.configure([&](Client &cl) {addImu(cl,1,true);});
+        QTemporaryDir dir;PanelShell shell;shell.name="mpu6050Panel";
+        QVERIFY(shell.open(fixture.endpoint,"48:0",dir.filePath("gui.ini")));
+        auto &c=shell.connection;const QString key="48:0:774";
+        const auto rates=[&]{return prop(shell.panel,"rates");};
+        const auto bias=[&]{return prop(shell.panel,"bias");};
+        const auto text=[&]{return prop(shell.panel,"operation")["text"].toString();};
+        const auto click=[&](const char *name) {
+            auto *button=shownItem(shell.window,name);
+            return button && button->isEnabled() && QMetaObject::invokeMethod(button,"click");
+        };
+        const auto capture=[&] {
+            return waitFor([&]{return shell.panel->property("captureReason").toString().isEmpty();}) &&
+                   click("captureButton") && click("captureStart");
+        };
+        // Its own panel, also while the Params filter hides `model`.
+        c.setParamFilter(0,QStringLiteral("no such param"));
+        QCOMPARE(c.layout()["node"].toMap()["enumParams"].toMap()["model"].toString(),QString("mpu6050"));
+        QVERIFY(shell.window->findChild<QObject *>("calibrationPanel")==nullptr);
+        QCOMPARE(shell.window->findChild<QObject *>("mpu6050Panel"),shell.panel);
+
+        // Live, turning at vdev's 0.1 rad/s, with no bias yet.
+        QVERIFY2(waitFor([&]{return shell.sensor()["state"]=="live" && ratesNear(rates(),0,0,0.1,0.005);}),qPrintable(shell.sensor()["note"].toString()));
+        QVERIFY(ratesNear(bias(),0,0,0,1e-9));
+        QVERIFY(!shell.sensor()["quat"].toMap().isEmpty());QVERIFY(shownItem(shell.window,"orientationCard"));
+        QVERIFY(shownItem(shell.window,"rate_z"));
+
+        // The step asks first; Cancel, and a start without it, send nothing.
+        QVERIFY(!shownItem(shell.window,"captureStep"));
+        shell.call("confirmCapture");QVERIFY(!c.actionResults().contains(key));
+        QVERIFY(click("captureButton"));QVERIFY(shownItem(shell.window,"captureStep"));
+        QVERIFY(click("captureCancel"));QVERIFY(!shownItem(shell.window,"captureStep"));
+        QVERIFY(!c.actionResults().contains(key));QVERIFY(c.actionRunning().isEmpty());
+
+        // A slow, steady turn passes as bias (docs/protocol/imu.md).
+        QVERIFY(capture());QCOMPARE(c.actionRunning(),key);
+        QVERIFY(shell.panel->property("capturing").toBool());
+        QVERIFY2(waitFor([&]{return state(shell.panel)=="ok";},15000),qPrintable(text()));
+        QVERIFY(waitFor([&]{return ratesNear(bias(),0,0,0.1,0.005) && c.unsaved();}));
+        QVERIFY(waitFor([&]{return ratesNear(rates(),0,0,0,0.005);}));
+        QVERIFY(ratesNear(prop(shell.panel,"previousBias"),0,0,0,1e-9));
+
+        // At rest the bias is 0 again.
+        fixture.command("imu-motion 0");
+        QVERIFY(waitFor([&]{return ratesNear(rates(),0,0,-0.1,0.005);}));
+        QVERIFY(capture());
+        QVERIFY2(waitFor([&]{return state(shell.panel)=="ok";},15000),qPrintable(text()));
+        QVERIFY(waitFor([&]{return ratesNear(bias(),0,0,0,0.001);}));
+        QVERIFY(ratesNear(prop(shell.panel,"previousBias"),0,0,0.1,0.005));
+
+        // A fast turn is refused and changes nothing.
+        const auto before=bias();
+        fixture.command("imu-motion 1");
+        QVERIFY(waitFor([&]{return ratesNear(rates(),0,0,1,0.02);}));
+        QVERIFY(capture());
+        QVERIFY(waitFor([&]{return state(shell.panel)=="refused";},15000));
+        QVERIFY2(text().contains("sensor is moving") && text().endsWith("The bias is unchanged."),qPrintable(text()));
+        QTest::qWait(300);QCOMPARE(bias(),before);
+        QVERIFY(ratesNear(prop(shell.panel,"previousBias"),0,0,0.1,0.005));
+
+        // Another node selected mid-capture: recorded as interrupted, sent once.
+        fixture.command("imu-motion 0");
+        QVERIFY(waitFor([&]{return ratesNear(rates(),0,0,0,0.005);}));
+        QVERIFY(capture());QCOMPARE(c.actionRunning(),key);
+        c.selectNode("5:1");
+        QVERIFY(waitFor([&]{return shell.window->findChild<QObject *>("mpu6050Panel")==nullptr && c.actionRunning().isEmpty();},15000));
+        c.selectNode("48:0");shell.window->findChild<QObject *>("layoutPage")->setProperty("tab",1);
+        QVERIFY(waitFor([&]{shell.panel=shell.window->findChild<QObject *>("mpu6050Panel");return shell.panel!=nullptr;}));
+        QCOMPARE(state(shell.panel),QString("uncertain"));QVERIFY(text().startsWith("Interrupted"));
+        QVERIFY(!shell.panel->property("capturing").toBool());QVERIFY(c.actionRunning().isEmpty());
+        QVERIFY(ratesNear(prop(shell.panel,"previousBias"),0,0,0,0.001)); // the bias when it was sent
     }
 
     // The deferred real-sensor check (and its vdev dry run). Needs

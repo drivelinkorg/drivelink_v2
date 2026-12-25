@@ -154,9 +154,10 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
   through `registerModulePanels()`. The one exception (user decision 2026-12-22)
   is `backend/aux_status_model.*`, which reads `link.aux`'s signals by their
   generated IDs for the Aux page.
-- A panel uses the generic backend surface (live rows, actions by key sent
-  once, action results, bounded text files) and adds no backend, wire or
-  safety rule.
+- A panel uses the generic backend surface (live rows, the node map's enum and
+  numeric params by name, actions by key sent once, action results, bounded text
+  files) and adds no backend, wire or safety rule.
 - The IMU calibration panel sends `calibration_apply` only after
   `calibration_write` replied ok, never re-sends, and records an operation
-  interrupted by unloading as "may have run".
+  interrupted by unloading as "may have run". The MPU6050's gyro-bias capture
+  follows the same rules and asks first whether the robot stands still.

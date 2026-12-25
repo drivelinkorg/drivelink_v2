@@ -5,6 +5,7 @@
 qt_add_library(drivelink_gui_modules STATIC
   register.cpp register.hpp
   imu.i2c/calibration.cpp imu.i2c/calibration.hpp
+  imu.i2c/gyro_bias.cpp imu.i2c/gyro_bias.hpp
   imu.i2c/calibration_qml.cpp imu.i2c/calibration_qml.hpp)
 target_include_directories(drivelink_gui_modules PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(drivelink_gui_modules PUBLIC Qt6::Core Qt6::Qml)
@@ -13,6 +14,10 @@ qt_add_resources(drivelink_gui_modules drivelink_modules
   FILES
     imu.i2c/Panel.qml
     imu.i2c/CalibrationPanel.qml
+    imu.i2c/Mpu6050Panel.qml
+    imu.i2c/PanelDevice.qml
+    imu.i2c/CardColumns.qml
+    imu.i2c/GyroBiasCard.qml
     imu.i2c/StatusBanner.qml
     imu.i2c/LevelsRow.qml
     imu.i2c/OrientationCard.qml

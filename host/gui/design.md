@@ -222,6 +222,9 @@ reference (user decisions 2026-11-13).
 - **Files.** Import locally, review device/file details, then explicitly Apply to
   IMU. Read from IMU and Export are separate actions. Import alone sends nothing.
 - **Orientation.** Numeric values plus a simple orientation graphic.
+- **MPU6050 model.** Its own panel in the same tab: the orientation, a gyro-bias
+  card with an inline "is the robot standing still?" step, and the last
+  operation. It has no Figma frames and adds no control or icon (imu_i2c/D-67).
 - **Lease and arming.** A calibration level of 3 is not an ARM permission. Remote
   calibration actions need the lease (decided 2026-11-14), not inferred from
   live-param permission.

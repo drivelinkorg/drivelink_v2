@@ -1067,6 +1067,11 @@ private slots:
         c.removeNode("112:0");QVERIFY(last("remove"));QVERIFY(!results.last().at(1).toBool());
         QVERIFY(results.last().at(2).toString().contains("left_drive"));
         c.selectNode("5:2");QVERIFY(c.layout()["node"].toMap()["removeBlocked"].toString().contains("odom"));
+        // The node map's numeric params by name (custom panels), whatever the filter shows; a ref is no number.
+        c.selectNode("113:0");c.setParamFilter(0,"no such param");
+        const auto numbers=c.layout()["node"].toMap()["numberParams"].toMap();
+        QCOMPARE(numbers["counts_per_rev"].toDouble(),1440.0);QCOMPARE(numbers["noise_seed"].toDouble(),1.0);
+        QVERIFY(!numbers.contains("actuator"));c.setParamFilter(0,QString());
         // Labels.
         c.setNodeLabel("113:0","left_pwm");QVERIFY(last("label"));QVERIFY(!results.last().at(1).toBool());
         c.setNodeLabel("113:0","left_enc2");QVERIFY(last("label"));QVERIFY(results.last().at(1).toBool());

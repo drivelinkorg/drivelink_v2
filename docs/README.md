@@ -272,7 +272,7 @@ over all of them.
 - [host/gui/design-figma.md](../host/gui/design-figma.md): the Figma guide
   for agents.
 - [host/gui/modules/imu.i2c/README.md](../host/gui/modules/imu.i2c/README.md):
-  the `imu.i2c` calibration panel.
+  the `imu.i2c` panels, one per sensor model.
 - [host/gui/resources/SOURCES.md](../host/gui/resources/SOURCES.md):
   bundled fonts and icons.
 - [host/ros/drivelink_bringup/README.md](../host/ros/drivelink_bringup/README.md):

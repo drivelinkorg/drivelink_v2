@@ -263,6 +263,9 @@ rate.
 - **Either way** samples are invalid until the next one arrives, the tilt is
   taken from the accel again, and a turn during the action is missing from the
   yaw.
+- **In the GUI** the instance's Calibration tab runs it, after asking whether the
+  robot stands still, and shows the bias before and after
+  ([panel README](../../host/gui/modules/imu.i2c/README.md#the-mpu6050-panel)).
 - **During a reinit** it answers `Busy/WrongState`. A failed transfer, or a
   sensor that stops sampling, answers `Fault/BadValue`, reports `ActionFailed`
   and starts a reinit.
