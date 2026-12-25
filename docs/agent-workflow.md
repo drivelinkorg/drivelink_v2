@@ -437,6 +437,10 @@ A `/change` PR uses the same sections, with a short plan summary in place of
 the plan link and no Handoff unless later work depends on it. The `Feedback:` line
 ([Feedback](#feedback)) is in every PR.
 
+GitHub closes an issue on merge when fix, close or resolve, in any form, stands
+directly before its number, also after a "not". For an issue that stays open, write
+"Part of #n" or "See #n", and keep those words away from its number.
+
 ## Continuity
 
 - **Inside a phase.** The draft PR's step list says what is done; a session
