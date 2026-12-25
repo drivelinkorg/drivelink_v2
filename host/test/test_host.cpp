@@ -268,8 +268,7 @@ TEST_CASE("one refusal of another core version fails every request that was sent
         answer(socket,readFrame(socket)); // the refusal's ID 0 is no pending request's
         readFrame(socket);readFrame(socket);
         sendFrame(socket,0x41,{uint8_t(protocol::core_wire::kVersion-1),0,0xFF,0xFF,1,1});
-        std::array<uint8_t,1> byte{};asio::error_code error;
-        socket.read_some(asio::buffer(byte),error); // until the session closes
+        readFrame(socket); // until the session closes
     });
     SessionOptions options=testOptions();options.read_retries=0;
     Session session(device.endpoint(),options);

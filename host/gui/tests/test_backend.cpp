@@ -73,6 +73,16 @@ bool connectReady(LocalConnection &c,const QTemporaryDir &dir,const Fixture &fix
     c.connectTo(fixture.endpoint);
     return waitFor([&]{return c.ready() && c.snapshot()->status.has_value();});
 }
+// Connects, reboots the device from the GUI and kills it while the GUI
+// reconnects, which it does for `window` ms.
+bool rebootAndLose(LocalConnection &c,const QTemporaryDir &dir,Fixture &fixture,int window) {
+    c.setReconnectWindow(window);
+    if(!connectReady(c,dir,fixture)) {return false;}
+    c.reboot();
+    if(!waitFor([&]{return c.reconnecting();},5000)) {return false;}
+    fixture.process.kill();fixture.process.waitForFinished(5000);
+    return true;
+}
 QString otaText(LocalConnection &c) {
     const auto ota=c.ota();
     return QString("phase %1: %2 / %3").arg(ota["phase"].toString(),ota["note"].toString(),c.lastError()["message"].toString());
@@ -1119,6 +1129,16 @@ private slots:
         QCOMPARE(rows[1].toMap()["deviceName"].toString(),"dev9");QCOMPARE(rows[1].toMap()["usbId"].toString(),"1a86:55d3");
         QVERIFY(rows[1].toMap()["inUse"].toBool());
     }
+    // A device that comes back from a reboot with another core version: the
+    // reconnect ends at the first refusal, not with its window.
+    void rebootIntoOtherVersion() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;QVERIFY(rebootAndLose(c,dir,fixture,60000));
+        OldDevice device(quint16(fixture.endpoint.section(':',-1).toUInt()));QVERIFY(device.server.isListening());
+        QVERIFY(waitFor([&]{return !c.reconnecting() && !c.mismatch().isEmpty();},30000));
+        QCOMPARE(c.mismatch()["device"].toInt(),int(protocol::core_wire::kVersion)-1);
+        QVERIFY(c.actionBlocked()["reboot"].toString()!="The device is rebooting");
+        QVERIFY(!c.linkLost());QVERIFY(!c.linked());QVERIFY(!c.loading());
+    }
     void protocolMismatch() {
         OldDevice device;LocalConnection c;
         QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
@@ -1127,20 +1147,6 @@ private slots:
         QCOMPARE(c.mismatch()["device"].toInt(),int(protocol::core_wire::kVersion)-1);
         QCOMPARE(c.mismatch()["host"].toInt(),int(protocol::core_wire::kVersion));
         QVERIFY(!c.linked());QVERIFY(c.recentDevices().isEmpty());
-    }
-    // A device that comes back from a reboot with another core version: the
-    // reconnect ends at the first refusal, not with its window.
-    void rebootIntoOtherVersion() {
-        Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.setReconnectWindow(60000);
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready();}));
-        c.reboot();QVERIFY(waitFor([&]{return c.reconnecting();},5000));
-        fixture.process.kill();fixture.process.waitForFinished(5000);
-        OldDevice device(quint16(fixture.endpoint.section(':',-1).toUInt()));QVERIFY(device.server.isListening());
-        QVERIFY(waitFor([&]{return !c.reconnecting() && !c.mismatch().isEmpty();},30000));
-        QCOMPARE(c.mismatch()["device"].toInt(),int(protocol::core_wire::kVersion)-1);
-        QVERIFY(!c.linkLost());QVERIFY(!c.linked());QVERIFY(!c.loading());
-        QVERIFY(c.actionBlocked()["reboot"].toString()!="The device is rebooting");
     }
     void deviceActionsAndRebootNotice() {
         Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
@@ -1269,11 +1275,7 @@ private slots:
             QTest::qWait(1500);QVERIFY(!c.linked());QVERIFY(!c.loading());QVERIFY(!c.linkLost());
         }
         // A device that never returns: the window ends in the link-lost state.
-        Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.setReconnectWindow(2000);
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready();}));
-        c.reboot();QVERIFY(waitFor([&]{return c.reconnecting();},5000));
-        fixture.process.kill();fixture.process.waitForFinished(5000);
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;QVERIFY(rebootAndLose(c,dir,fixture,2000));
         QVERIFY(waitFor([&]{return !c.reconnecting() && c.linkLost();},10000));
         QVERIFY(c.lastError()["message"].toString().contains("did not reconnect"));
         QVERIFY(c.rebootNotice().isEmpty());QVERIFY(c.actionBlocked()["reboot"].toString()!="The device is rebooting");
