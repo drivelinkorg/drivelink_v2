@@ -53,6 +53,7 @@ namespace quad = defs::feedback_aux_quadrature;
 namespace srv = defs::actuator_aux_servo_pwm;
 namespace aux_pid = defs::controller_aux_cascade_pid;
 namespace local_pid = defs::controller_cascade_pid;
+using diag_active::activeIs;
 using diag_active::safetyActive;
 using mod_aux_link::LinkState;
 using mod_bus::sim::SimChannelState;
@@ -435,7 +436,7 @@ TEST_CASE("aux types: the drive settings reach the aux's pins, live and from a s
         REQUIRE(f.toCyclic());
         CHECK(f.sim(kMotorCh).drives == Drives{kMedium, kHigh});
         CHECK(f.sim(kServoCh).drives[0] == kHigh);
-        CHECK_FALSE(safetyActive(codes::link_aux::kDriveNotApplied));
+        CHECK(activeIs(codes::link_aux::kDriveNotApplied, false));
     }
     SUBCASE("a closed loop on the aux")
     {
@@ -457,7 +458,7 @@ TEST_CASE("aux types: a level the aux's pin lacks raises ConfigRejected until it
     f.tick();
     CHECK(safetyActive(codes::actuator_aux_servo_pwm::kConfigRejected));
     CHECK_FALSE(safetyActive(codes::actuator_aux_pwm_dir::kConfigRejected));
-    CHECK_FALSE(safetyActive(codes::link_aux::kDriveNotApplied));
+    CHECK(activeIs(codes::link_aux::kDriveNotApplied, false));
     CHECK(f.c.arm().detail == core::Detail::BlocksArm);
     REQUIRE(f.set(kServo, srv::kPwmPinDrive, kHigh).ok());
     REQUIRE(f.toCyclic());

@@ -43,6 +43,7 @@ namespace spi = defs::bus_spi;
 namespace i2c = defs::bus_i2c;
 namespace la = defs::link_aux;
 using core::Detail;
+using diag_active::activeIs;
 using core::Result;
 using fake_pin_drive::level;
 using hw::DriveLevel;
@@ -147,12 +148,6 @@ void checkInitFailed(const defs::diag::Code &code, uint32_t stage)
     CHECK(std::ranges::any_of(core_os::native::recordedReports(), [&](const auto &r) {
         return r.code.slot == code.slot && r.arg0 == stage && r.err == kDriveError;
     }));
-}
-
-/// Whether `code` is active or not, as `expected`; true if it got no slot (diag_active.hpp).
-bool activeIs(const defs::diag::Code &code, bool expected)
-{
-    return diag_active::active(code).value_or(expected) == expected;
 }
 
 Entry motor(uint32_t pwm_pin, uint32_t dir_pin, std::vector<core::ParamPair> extra = {})

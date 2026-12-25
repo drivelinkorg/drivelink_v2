@@ -2693,9 +2693,9 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [379, 384]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [389, 394]}
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [407, 412]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [380, 385]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [390, 395]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [408, 413]}
     keys:
       - {key: "87ce237c36ccb19a", places: [0, 2]}
       - {key: "cb2e2f77f39fc3f6", places: [0, 1]}
@@ -2734,13 +2734,13 @@ groups:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [50, 57]}
       - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 46]}
     keys:
-      - {key: "69478effc6d8eaae", places: [0, 1]}
+      - {key: "aed98df0542fe44b", places: [0, 1]}
     category: coincidental
     reason: "Namespace aliases of the module types, one line each."
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [323, 330]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [324, 331]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [651, 659]}
     keys:
       - {key: "496b1399b82bd5ac", places: [0, 1]}
@@ -2758,8 +2758,8 @@ groups:
   - kind: renamed
     tokens: 81
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [538, 544]}
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [539, 545]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [540, 546]}
       - {file: host/test/test_agent_wire.cpp, lines: [681, 687]}
     keys:
       - {key: "1d1b185a182e6c33", places: [0, 1]}
@@ -2769,7 +2769,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [539, 544]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [540, 545]}
       - {file: host/test/test_agent_wire.cpp, lines: [684, 689]}
     keys:
       - {key: "e95f60f7bbd0c7a8", places: [0, 1]}
@@ -3391,7 +3391,7 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [58, 63]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [59, 64]}
       - {file: hwcaps/test/test_drive.cpp, lines: [81, 86]}
     keys:
       - {key: "49e928c3097ca3c1", places: [0, 1]}
@@ -3400,8 +3400,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [229, 233]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [283, 286]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [224, 228]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [278, 281]}
     keys:
       - {key: "00ddcbd842b21b6c", places: [0, 1]}
     category: test-arrange

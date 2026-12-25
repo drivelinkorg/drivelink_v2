@@ -43,6 +43,7 @@ namespace la = defs::link_aux;
 namespace bs = defs::bus_sim;
 namespace codes = defs::diag::codes::link_aux;
 namespace fx = defs::fixture_full;
+using diag_active::activeIs;
 using diag_active::safetyActive;
 using mod_aux_link::LinkState;
 using module_test::reports;
@@ -193,13 +194,13 @@ TEST_CASE("link.aux: the link pins' settings, and DriveNotApplied while the aux 
             f.tick();
         };
         change(DriveLevel::VeryHigh);
-        CHECK(safetyActive(codes::kDriveNotApplied));
+        CHECK(activeIs(codes::kDriveNotApplied, true));
         CHECK(level() == DriveLevel::Medium);
         REQUIRE(f.tryArm().ok()); // a warning
         f.c.disarm();
         f.tick();
         change(DriveLevel::High);
-        CHECK_FALSE(safetyActive(codes::kDriveNotApplied));
+        CHECK(activeIs(codes::kDriveNotApplied, false));
         CHECK(level() == DriveLevel::High);
     }
 }
