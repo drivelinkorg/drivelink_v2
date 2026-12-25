@@ -1153,7 +1153,7 @@ private slots:
         Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled();}));
         QCOMPARE(c.info()["hostProtocol"].toInt(),int(protocol::core_wire::kVersion));
-        QVERIFY(!c.info()["firmware"].toString().isEmpty());
+        QVERIFY(!c.info()["firmware"].toString().isEmpty());QVERIFY(!c.limits().isEmpty());
         // vdev boots with octal PSRAM: both pin groups closed.
         QCOMPARE(c.info()["image"].toString(),QString("esp32s3"));
         QVERIFY(c.info()["closedPins"].toString().startsWith("GPIO26, GPIO33"));
@@ -2021,7 +2021,10 @@ private slots:
         QCOMPARE(c.deviceSettings()["unsavedCount"].toInt(),0);
         // Staging a limit: pending (not live, not Unsaved), the banner list, ARM blocked,
         // and the Layout counts follow the pending limit while the device runs the old one.
-        const auto runningLoops=[&] {return int(valueBits(c.snapshot()->system_params.at(defs::system::kLimitsLoops)));};
+        const auto runningLoops=[&] {
+            for(const auto &v:c.limits()) {if(v.toMap()["name"]=="loops") {return v.toMap()["value"].toInt();}}
+            return -1;
+        };
         QCOMPARE(runningLoops(),4);QCOMPARE(c.layout()["counts"].toMap()["loopLimit"].toInt(),4);
         c.setParamText("0:0:16","6");
         QVERIFY(waitFor([&]{return role("0:0:16",ParamTable::IsPending).toBool();}));
