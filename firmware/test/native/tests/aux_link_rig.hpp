@@ -93,11 +93,13 @@ struct Rig {
 
     int64_t now() const { return static_cast<int64_t>(bus.now()); }
 
-    void tick()
+    void tick(int n = 1)
     {
-        engine.poll(now());
-        engine.startExchange(now());
-        bus.advanceAndPoll(period_us, period_us);
+        for (int i = 0; i < n; ++i) {
+            engine.poll(now());
+            engine.startExchange(now());
+            bus.advanceAndPoll(period_us, period_us);
+        }
     }
 
     /// Tick until `done` holds; false if it never does within `max_ticks`.
@@ -115,6 +117,20 @@ struct Rig {
     bool toCyclic(int max_ticks = 600)
     {
         return tickUntil([&] { return engine.state() == LinkState::Cyclic; }, max_ticks);
+    }
+
+    /// The aux restarts as session `session_id`; tick until the engine sees it.
+    void resetAux(uint16_t session_id)
+    {
+        bootAux(identity(session_id));
+        REQUIRE(tickUntil([&] { return engine.state() != LinkState::Cyclic; }, 5));
+    }
+
+    /// Give the closed-loop channel 0 its first parameters and reach cyclic.
+    void startClosedLoop()
+    {
+        REQUIRE(engine.setClosedLoopParams(0, aux_test::closedLoopParams()));
+        REQUIRE(toCyclic());
     }
 
     aux_test::FakeHal hal;
