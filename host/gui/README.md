@@ -18,6 +18,7 @@ workflows.
 | Area | QML entry | C++ owner | CTest |
 |---|---|---|---|
 | Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [device settings card](app/DeviceSettingsCard.qml), [faults drawer](app/FaultsDrawer.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
+| Window frame and title bar | [Status bar](style/DLStatusBar.qml), [window buttons](style/DLWindowControls.qml), [edges without a system frame](app/WindowEdges.qml) | [Window frame](app/window_frame.cpp) | `gui-quick`, `gui-settings` |
 | Agent connection and lease | [Agent tab](app/AgentTab.qml), [remote cards](app/RemoteCards.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
 | Firmware update | [OTA dialog](app/OtaDialog.qml), on the [shared update dialog](app/UpdateDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
 | Aux controllers | [Aux page](app/AuxControllersPage.qml) | [Aux page connection](backend/connection_aux_page.cpp), [aux status model](backend/aux_status_model.cpp) | `gui-aux-page` |
@@ -30,6 +31,27 @@ workflows.
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU panels](modules/imu.i2c/README.md) | `gui-panels` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test, [simulated aux](tests/aux_fixture.hpp) for the aux ones |
+
+## Window frame
+
+The status bar is the title bar ([design](design.md#shell-and-safety)).
+
+- **Windows.** `WindowFrame` keeps the normal window style and only gives the
+  caption's area to the page, so Snap, the resize borders, the shadow and the
+  animations stay the system's. It reports the maximize button as part of the
+  frame, which Windows 11 needs for the Snap layouts menu; the button's hover
+  and press then come from `WindowFrame`.
+- **Linux, and the offscreen platform.** The window is frameless, and
+  `WindowEdges` draws its border and resize edges. The system still does the
+  moving and resizing.
+- On a screen without 1920 × 1080 free beside the taskbar, after scaling, the
+  window starts maximized, so its buttons and DISARM are on the screen. On one
+  too small for the minimum size, that size shrinks to the screen.
+- On Linux the window manager takes Esc during a drag, so it cancels the drag and
+  sends no DISARM. Windows takes it too, but there `WindowFrame` sends the DISARM.
+- The tests run offscreen, so they don't cover the Windows part. After a change
+  to `window_frame.cpp`, try Snap, the resize edges, dragging and the three
+  buttons in the real window, at 100 % and at another display scale.
 
 ## Monitor link budget
 

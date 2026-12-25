@@ -1,0 +1,3 @@
+// The program's icon in Explorer, the taskbar and the installed shortcuts;
+// Qt also uses IDI_ICON1 for the window.
+IDI_ICON1 ICON "../resources/brand/drivelink.ico"

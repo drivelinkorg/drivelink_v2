@@ -44,6 +44,7 @@ qt_add_qml_module(drivelink_gui_style
     DLLeaseChip.qml
     DLNavItem.qml
     DLNavRail.qml
+    DLWindowControls.qml
     DLStatusBar.qml
     DLBanner.qml
     DLDialog.qml
@@ -77,4 +78,6 @@ qt_add_qml_module(drivelink_gui_style
 qt_add_resources(drivelink_gui_style drivelink_gui_assets
   PREFIX /DriveLink
   BASE ${resources}
-  FILES ${icon_files} ${font_files})
+  FILES ${icon_files} ${font_files}
+    ${resources}/brand/drivelink-logo-dark.png ${resources}/brand/drivelink-logo-light.png
+    ${resources}/brand/drivelink-icon.png)

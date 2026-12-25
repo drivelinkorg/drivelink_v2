@@ -215,4 +215,125 @@ TestCase {
         verify(pos.x + lease.width <= left.width, "device and lease chips fit the left zone at 1920")
         fuzzyCompare(centreOffset(bar), 0, 1)
     }
+
+    // As the app shows it: the window's title bar.
+    function titleBar(properties) {
+        return createTemporaryObject(barComponent, testCase, Object.assign({ windowControls: true, mode: DLStatusBar.Disarmed }, properties))
+    }
+    function drag(bar, x, y) {
+        mousePress(bar, x, y)
+        for (let step = 1; step <= 4; ++step) mouseMove(bar, x + 10 * step, y + 5 * step)
+        mouseRelease(bar, x + 40, y + 20)
+        wait(1)
+    }
+
+    function test_empty_area_moves_and_maximizes_the_window() {
+        const bar = titleBar()
+        const moves = spy(bar, "moveRequested"), toggles = spy(bar, "maximizeRequested")
+        const centre = findChild(bar, "centreZone"), disarm = findChild(bar, "disarmButton")
+        const free = [20, centre.x - 60, (centre.x + centre.width + disarm.x) / 2]
+        for (const x of free) {
+            const before = moves.count
+            drag(bar, x, bar.height / 2)
+            compare(moves.count, before + 1, "drag at " + x)
+        }
+        compare(toggles.count, 0)
+        // Maximizing moves the bar under the still pressed button: no drag.
+        const before = moves.count
+        bar.maximizeRequested.connect(() => {
+            bar.x = -200
+            mouseMove(bar, free[2] + 200, bar.height / 2, 0, Qt.LeftButton)
+        })
+        mouseDoubleClickSequence(bar, free[2], bar.height / 2)
+        compare(toggles.count, 1)
+        compare(moves.count, before)
+    }
+
+    function test_controls_never_move_the_window() {
+        // Also disabled ones, badges and the gaps between them.
+        for (const armEnabled of [true, false]) {
+            const bar = titleBar({ armEnabled: armEnabled, unsaved: true, saveEnabled: armEnabled, revertEnabled: armEnabled,
+                                   pendingReboot: true, faultsVisible: true, faultsText: "2 faults", reason: "last: watchdog",
+                                   leaseVisible: true })
+            const moves = spy(bar, "moveRequested"), toggles = spy(bar, "maximizeRequested")
+            const centreZone = findChild(bar, "centreZone")
+            for (const linked of [true, false]) {
+                bar.mode = linked ? DLStatusBar.Disarmed : DLStatusBar.LinkLost
+                waitForPolish(centreZone) // the row moves when the ARM button goes
+                for (const name of ["deviceChip", "leaseChip", "stateChip", "reasonText", "armButton", "faultsBadge", "saveButton",
+                                    "revertButton", "pendingBadge", "disarmButton", "windowMinimize", "windowClose"]) {
+                    const item = findChild(bar, name)
+                    verify(item, name)
+                    if (!item.visible) continue
+                    const at = item.mapToItem(bar, item.width / 2, item.height / 2)
+                    drag(bar, at.x, at.y)
+                    mouseDoubleClickSequence(bar, at.x, at.y)
+                    compare(moves.count, 0, name)
+                    compare(toggles.count, 0, name)
+                }
+            }
+            const disarm = findChild(bar, "disarmButton")
+            drag(bar, disarm.x - 6, 4)
+            compare(moves.count, 0, "beside DISARM")
+        }
+    }
+
+    function test_controls_still_work_in_the_title_bar() {
+        const bar = titleBar({ faultsVisible: true, faultsText: "2 faults" })
+        const expected = { deviceChip: "deviceRequested", armButton: "armRequested", faultsBadge: "faultsRequested",
+                           disarmButton: "disarmRequested", windowMinimize: "minimizeRequested",
+                           windowMaximize: "maximizeRequested", windowClose: "closeRequested" }
+        for (const name in expected) {
+            const requests = spy(bar, expected[name])
+            mouseClick(findChild(bar, name))
+            compare(requests.count, 1, name)
+        }
+    }
+
+    function test_window_buttons_leave_disarm_clear() {
+        const bar = titleBar({ reason: "last: watchdog timeout · 18:20:11", unsaved: true, pendingReboot: true,
+                               faultsVisible: true, faultsText: "2 active faults" })
+        const centre = findChild(bar, "centreZone"), disarm = findChild(bar, "disarmButton")
+        const left = findChild(bar, "leftZone"), controls = findChild(bar, "windowControls")
+        for (const width of [1280, 1440, 1920, 2560]) {
+            bar.width = width
+            for (let mode = DLStatusBar.NoDevice; mode <= DLStatusBar.LinkLost; ++mode) {
+                bar.mode = mode
+                waitForRendering(bar, 50)
+                const where = width + " px, mode " + mode
+                verify(centre.x + centre.width < disarm.x, where)
+                verify(disarm.x + disarm.width < controls.x, where)
+                compare(controls.x + controls.width, width, where)
+                verify(left.x + left.width <= centre.x, where)
+                if (width >= 1920) fuzzyCompare(centreOffset(bar), 0, 1, where)
+            }
+        }
+        // The device's name and the lease stay readable, whatever else goes.
+        bar.width = 1280
+        bar.leaseVisible = true
+        bar.leaseVariant = DLLeaseChip.Ros
+        const chip = findChild(bar, "deviceChip"), lease = findChild(bar, "leaseChip")
+        chip.leftPadding += 0.4 // text widths are fractions on Linux
+        for (let mode = DLStatusBar.Loading; mode <= DLStatusBar.LinkLost; ++mode) {
+            bar.mode = mode
+            waitForPolish(centre)
+            waitForRendering(bar, 50)
+            verify(chip.compact, "mode " + mode)
+            verify(lease.mapToItem(left, lease.width, 0).x < left.width + 0.01, "mode " + mode)
+            verify(centre.x + centre.width < disarm.x, "mode " + mode)
+        }
+        // With room for it, everything shows in full.
+        bar.width = 2560
+        waitForPolish(centre)
+        waitForRendering(bar, 50)
+        verify(!chip.compact && !bar.compactBadges)
+        verify(!findChild(bar, "reasonText").truncated)
+        bar.leaseVisible = false
+        // The corner itself closes the window.
+        const closes = spy(bar, "closeRequested")
+        mouseClick(bar, bar.width - 1, 0)
+        compare(closes.count, 1)
+        bar.windowMaximized = true
+        compare(findChild(bar, "windowMaximize").text, "Restore")
+    }
 }

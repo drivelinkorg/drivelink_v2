@@ -13,6 +13,10 @@ T.Control {
     property int size: DLBadge.Md
     property string text
     property string iconName
+    // Shows only the icon; the name stays for screen readers.
+    property bool compact: false
+    readonly property real fullWidth: leftPadding + rightPadding + label.implicitWidth
+                                      + (iconName.length > 0 ? icon.width + spacing : 0)
 
     readonly property var fills: [Theme.bgSecondary, Theme.bgSelected, Theme.stateArmedSubtle,
                                   Theme.stateFaultSubtle, Theme.stateOkSubtle, Theme.statePendingSubtle,
@@ -36,6 +40,7 @@ T.Control {
         spacing: control.spacing
 
         DLIcon {
+            id: icon
             anchors.verticalCenter: parent.verticalCenter
             name: control.iconName
             visible: name.length > 0
@@ -43,7 +48,9 @@ T.Control {
             color: control.foreground
         }
         Text {
+            id: label
             anchors.verticalCenter: parent.verticalCenter
+            visible: !control.compact || control.iconName.length === 0
             text: control.text
             font: control.font
             color: control.foreground

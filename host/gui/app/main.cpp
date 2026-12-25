@@ -6,10 +6,12 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QScreen>
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -48,6 +50,8 @@ int main(int argc,char **argv) {
         if(qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND")) {qputenv("QT_QUICK_BACKEND","software");}
     }
     QGuiApplication app(argc,argv);app.setApplicationName("DriveLink");
+    // Wayland takes the icon from the desktop file of this name.
+    QGuiApplication::setDesktopFileName("drivelink");
     QCommandLineParser parser;parser.addHelpOption();
     parser.addOption({"endpoint","Connect to a serial or TCP endpoint.","url"});
     parser.addOption({"baud","Serial baud rate: auto (default) or a fixed rate.","rate","auto"});
@@ -138,6 +142,10 @@ int main(int argc,char **argv) {
     engine.rootContext()->setContextProperty("safetyKeys",&keys);
     engine.rootContext()->setContextProperty("appSettings",&appSettings);
     if(!drivelink::gui::installStyle(engine)) {return 2;}
+#ifndef _WIN32
+    // Windows takes it from the program (drivelink-gui.rc).
+    QGuiApplication::setWindowIcon(QIcon(":/DriveLink/brand/drivelink-icon.png"));
+#endif
     engine.loadFromModule("DriveLink.Shell","Shell");
     if(engine.rootObjects().isEmpty()) {return 2;}
     // Theme.dark follows the Settings page's choice (dark, light or the OS).
@@ -148,6 +156,12 @@ int main(int argc,char **argv) {
     QObject::connect(&appSettings,&drivelink::gui::AppSettings::themeChanged,theme,applyTheme);
     auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());
     if(!window) {return 2;}
+    // The window buttons and DISARM are at its right end: on a screen without room for the start size, start maximized.
+    const QSize room=window->screen()->availableSize();
+    if(!render && (window->width()>room.width() || window->height()>room.height())) {
+        window->setMinimumSize(window->minimumSize().boundedTo(room*0.9));
+        window->resize(window->size().boundedTo(room*0.9));window->showMaximized();
+    }
     const bool agentLink=parser.isSet("agent");
     const QString agentAddress=parser.value("agent");
     QString agentToken;

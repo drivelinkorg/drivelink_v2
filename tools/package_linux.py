@@ -62,6 +62,7 @@ Name=DriveLink
 GenericName=Motion controller setup
 Comment=Configure, tune and monitor a DriveLink device
 Exec=drivelink-gui
+Icon=drivelink
 Terminal=false
 Categories=Development;Electronics;
 """
@@ -124,7 +125,9 @@ PACKAGES = [
         notices=ROOT / 'host/gui/notices/THIRD_PARTY_NOTICES.txt',
         depends=QML_PACKAGES,
         recommends=['qt6-wayland'],  # the GUI on a Wayland session; xcb is in libqt6gui6
-        files={'usr/share/applications/drivelink.desktop': (DESKTOP, 0o644)},
+        files={'usr/share/applications/drivelink.desktop': (DESKTOP, 0o644),
+               'usr/share/icons/hicolor/256x256/apps/drivelink.png':
+                   (ROOT / 'host/gui/resources/brand/drivelink-icon.png', 0o644)},
         gui=True,
         same_version=['drivelink-cli']),
 ]
@@ -247,7 +250,10 @@ def build(preset, build_dir, out, jobs):
 
 def write(path, content, mode):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding='utf-8')
+    if isinstance(content, Path):  # a binary file
+        shutil.copyfile(content, path)
+    else:
+        path.write_text(content, encoding='utf-8')
     path.chmod(mode)
 
 
@@ -277,6 +283,9 @@ def stage(package, build_dir, pkg_version):
           f'/usr/share/{package.name}/THIRD_PARTY_NOTICES.txt. Qt and the C++ runtime are '
           'not bundled; they come from the Ubuntu packages this package depends on.\n', 0o644)
     for target, (source, mode) in package.files.items():
+        if target.endswith('.png'):
+            write(root / target, source, mode)
+            continue
         text = source if isinstance(source, str) else source.read_text(encoding='utf-8')
         write(root / target, lf(text), mode)
     meta = root / 'DEBIAN'

@@ -8,6 +8,8 @@ Basic.ApplicationWindow {
     width: 1920; height: 1080
     minimumWidth: 1280; minimumHeight: 720
     visible: true
+    // The status bar is the title bar (WindowFrame).
+    flags: frame.native ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
     title: qsTr("DriveLink")
     color: Theme.bgApp
     property int page: 0
@@ -145,8 +147,33 @@ Basic.ApplicationWindow {
         function onEscapeRequested() { shell.cancelOverlay() }
         function onPageRequested(page) { if (connection.ready && !shell.modalOpen && page < shell.settingsPage) shell.page = page }
     }
+    readonly property bool maximized: visibility === Window.Maximized
+    function toggleMaximized() { if (maximized) showNormal(); else showMaximized() }
+    WindowFrame {
+        id: frame
+        window: shell
+        maximizeButton: status.maximizeButton
+        onMaximizeRequested: shell.toggleMaximized()
+        // Esc is DISARM, also while the window is dragged.
+        onEscapePressed: { safetyKeys.cancelEdit(); safetyKeys.escapeRequested() }
+    }
+    WindowEdges {
+        objectName: "windowEdges"
+        anchors.fill: parent
+        z: 100
+        window: shell
+        visible: !frame.native && shell.visibility === Window.Windowed
+    }
     DLStatusBar {
         id: status
+        windowControls: true
+        windowMaximized: shell.maximized
+        maximizeHovered: frame.maximizeHovered
+        maximizePressed: frame.maximizePressed
+        onMoveRequested: shell.startSystemMove()
+        onMinimizeRequested: shell.showMinimized()
+        onMaximizeRequested: shell.toggleMaximized()
+        onCloseRequested: shell.close()
         objectName: "statusBar"
         anchors.top: parent.top; width: parent.width
         z: 20
