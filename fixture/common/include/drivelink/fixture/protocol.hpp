@@ -168,6 +168,9 @@ enum BulkEdgeFlag : uint8_t {
     BulkEdgeFinalFlush = 1U << 0,
 };
 
+// Payload structs. The members are in wire order, and payload.hpp sends them in that order:
+// moving one changes the protocol (test_codec.cpp pins the bytes).
+
 /// The payload of a request that carries none.
 struct EmptyRequest {};
 

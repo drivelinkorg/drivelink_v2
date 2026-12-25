@@ -16,6 +16,20 @@ Rules: [CLAUDE.md](CLAUDE.md). Wire protocol: [protocol.md](docs/protocol.md). D
 | `src/` | Pico 2 hardware implementation (TinyUSB CDC, open-drain reset lines, capture engine, GPIO guard, quadrature/glitch generator, self-qual hardware) |
 | `notices/` | Third-party license notices manifest checked by `gen` |
 
+## Adding a message
+
+1. Specify it in [`docs/protocol.md`](docs/protocol.md) and add its ID and payload structs to
+   `common/include/drivelink/fixture/protocol.hpp`. The members of a struct are its wire
+   order: `encodePayload()` and `decodePayload()` (`payload.hpp`) follow them, so a plain
+   struct of integers and enums needs nothing more.
+2. A payload with a counted array or a value to refuse also gets its own `fields()` in
+   `payload.hpp`.
+3. Add its bytes, written from the document, to `test/native/test_codec.cpp`
+   (`checkWire()`). A round trip alone can't see a wrong field order.
+4. Answer it in `dispatchEncodedFrame()` (`src/main.cpp`) with `answer<Request>()`, which
+   decodes, runs the function, and sends its response or the error.
+5. Update the host's `host/test/bench/fixture.py` and its tests in the same change.
+
 ## Capabilities
 
 - **Cycle-locked edge capture** (`pio0`/`pio2`, 30.0 MHz / 33.33 ns): `capture.pio`

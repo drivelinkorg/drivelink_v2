@@ -56,30 +56,34 @@ constexpr ChannelEntry channel(ChannelRole role, ChannelKind kind, uint8_t pin_a
     return {static_cast<uint8_t>(role), static_cast<uint8_t>(kind), pin_a, pin_b};
 }
 
-inline constexpr std::array<ChannelEntry, 23> kChannelMap = {{
-    channel(ChannelRole::LoopTx0, ChannelKind::SelfQualTx, kLoopTx0),
-    channel(ChannelRole::LoopTx1, ChannelKind::SelfQualTx, kLoopTx1),
-    channel(ChannelRole::LoopRx0, ChannelKind::SelfQualRx, kLoopRx0),
-    channel(ChannelRole::LoopRx1, ChannelKind::SelfQualRx, kLoopRx1),
-    channel(ChannelRole::MainEn, ChannelKind::ResetOd, kMainEn),
-    channel(ChannelRole::MainBoot, ChannelKind::ResetOd, kMainBoot),
-    channel(ChannelRole::AuxEn, ChannelKind::ResetOd, kAuxEn),
-    channel(ChannelRole::AuxBoot, ChannelKind::ResetOd, kAuxBoot),
-    channel(ChannelRole::PwmCap, ChannelKind::CaptureIn, kPwmCap),
-    channel(ChannelRole::DirCap, ChannelKind::CaptureIn, kDirCap),
-    channel(ChannelRole::ServoCap, ChannelKind::CaptureIn, kServoCap),
-    channel(ChannelRole::QuadA, ChannelKind::QuadOut, kQuadA, kQuadB),
-    channel(ChannelRole::ImuSda, ChannelKind::I2cTarget, kI2cSda, kI2cScl),
-    channel(ChannelRole::UartTx, ChannelKind::Uart, kUartTx, kUartRx),
-    channel(ChannelRole::UartRx, ChannelKind::Uart, kUartRx, kUartTx),
-    channel(ChannelRole::H723Nrst, ChannelKind::ResetOd, kH723Nrst),
-    channel(ChannelRole::H723Led, ChannelKind::SenseIn, kH723Led),
-    channel(ChannelRole::H723PwmCap, ChannelKind::CaptureIn, kH723PwmCap),
-    channel(ChannelRole::H723DirCap, ChannelKind::CaptureIn, kH723DirCap),
-    channel(ChannelRole::H723ServoCap, ChannelKind::CaptureIn, kH723ServoCap),
-    channel(ChannelRole::H723PwmBCap, ChannelKind::CaptureIn, kH723PwmBCap),
-    channel(ChannelRole::H723QuadA, ChannelKind::QuadOut, kH723QuadA, kH723QuadB),
-    channel(ChannelRole::H723QuadB, ChannelKind::QuadOut, kH723QuadB, kH723QuadA),
-}};
+inline constexpr auto kChannelMap = [] {
+    using enum ChannelRole;
+    using enum ChannelKind;
+    return std::array<ChannelEntry, 23>{{
+        channel(LoopTx0, SelfQualTx, kLoopTx0),
+        channel(LoopTx1, SelfQualTx, kLoopTx1),
+        channel(LoopRx0, SelfQualRx, kLoopRx0),
+        channel(LoopRx1, SelfQualRx, kLoopRx1),
+        channel(MainEn, ResetOd, kMainEn),
+        channel(MainBoot, ResetOd, kMainBoot),
+        channel(AuxEn, ResetOd, kAuxEn),
+        channel(AuxBoot, ResetOd, kAuxBoot),
+        channel(PwmCap, CaptureIn, kPwmCap),
+        channel(DirCap, CaptureIn, kDirCap),
+        channel(ServoCap, CaptureIn, kServoCap),
+        channel(QuadA, QuadOut, kQuadA, kQuadB),
+        channel(ImuSda, I2cTarget, kI2cSda, kI2cScl),
+        channel(UartTx, Uart, kUartTx, kUartRx),
+        channel(UartRx, Uart, kUartRx, kUartTx),
+        channel(H723Nrst, ResetOd, kH723Nrst),
+        channel(H723Led, SenseIn, kH723Led),
+        channel(H723PwmCap, CaptureIn, kH723PwmCap),
+        channel(H723DirCap, CaptureIn, kH723DirCap),
+        channel(H723ServoCap, CaptureIn, kH723ServoCap),
+        channel(H723PwmBCap, CaptureIn, kH723PwmBCap),
+        channel(H723QuadA, QuadOut, kH723QuadA, kH723QuadB),
+        channel(H723QuadB, QuadOut, kH723QuadB, kH723QuadA),
+    }};
+}();
 
 } // namespace drivelink::fixture::pins
