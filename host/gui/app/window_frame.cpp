@@ -45,6 +45,20 @@ static LONG frameThickness(HWND window) {
     const UINT dpi=GetDpiForWindow(window);
     return GetSystemMetricsForDpi(SM_CYSIZEFRAME,dpi)+GetSystemMetricsForDpi(SM_CXPADDEDBORDER,dpi);
 }
+// A window that covers the whole screen would keep a hidden taskbar from
+// appearing: leaves a pixel at the taskbar's edge.
+static void leaveHiddenTaskbar(RECT &client) {
+    MONITORINFO monitor{};monitor.cbSize=sizeof(monitor);
+    if(!GetMonitorInfoW(MonitorFromRect(&client,MONITOR_DEFAULTTONEAREST),&monitor)) {return;}
+    const auto hiddenAt=[&](UINT edge) {
+        APPBARDATA bar{};bar.cbSize=sizeof(bar);bar.uEdge=edge;bar.rc=monitor.rcMonitor;
+        return SHAppBarMessage(ABM_GETAUTOHIDEBAREX,&bar)!=0;
+    };
+    if(hiddenAt(ABE_BOTTOM)) {--client.bottom;}
+    else if(hiddenAt(ABE_TOP)) {++client.top;}
+    else if(hiddenAt(ABE_LEFT)) {++client.left;}
+    else if(hiddenAt(ABE_RIGHT)) {--client.right;}
+}
 void WindowFrame::attach() {
     m_handle=quintptr(m_window->winId());
     // Asks for WM_NCCALCSIZE again, now that it is handled here, and takes the
@@ -70,9 +84,7 @@ bool WindowFrame::nativeEventFilter(const QByteArray &,void *message,qintptr *re
         client.top=top;
         if(IsZoomed(window)) {
             client.top+=frameThickness(window);
-            // A window that covers the whole screen would keep a hidden taskbar from appearing.
-            APPBARDATA bar{};bar.cbSize=sizeof(bar);
-            if(SHAppBarMessage(ABM_GETSTATE,&bar)&ABS_AUTOHIDE) {--client.bottom;}
+            leaveHiddenTaskbar(client);
         }
         *result=0;return true;
     }
@@ -113,7 +125,9 @@ bool WindowFrame::nativeEventFilter(const QByteArray &,void *message,qintptr *re
         return true;
     }
     case WM_EXITSIZEMOVE:
-        if(GetAsyncKeyState(VK_ESCAPE)&0x8000) {emit escapePressed();}
+        // The state as of the messages read so far: the move has read Esc's press
+        // and its release is still queued, however late this runs.
+        if(GetKeyState(VK_ESCAPE)&0x8000) {emit escapePressed();}
         return false;
     default:
         return false;

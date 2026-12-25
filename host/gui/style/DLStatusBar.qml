@@ -68,6 +68,21 @@ Rectangle {
     // What the centre may use: after the logo, before DISARM.
     readonly property real centreLeft: (windowControls ? logo.width : 0) + Theme.space16
     readonly property real centreRight: disarm.x - Theme.space16
+    // In a narrow window things give way in this order: the device's id and
+    // port, the reason, then the text of the badges with an icon and the unsaved
+    // badge beside Save. The device's name and the lease keep this much:
+    readonly property real leftMinimum: hasDevice ? deviceChip.compactWidth + (leaseVisible ? deviceRow.spacing + leaseChip.implicitWidth : 0)
+                                                  : notConnected.implicitWidth
+    readonly property real centreRoom: centreRight - centreLeft - leftMinimum - Theme.space16
+    // The centre's width without the reason, as shown or with every text.
+    function centreWidth(withTexts) {
+        let sum = 0
+        for (const item of centre.children)
+            if (item !== reasonText && item.visible)
+                sum += (withTexts && item.fullWidth !== undefined ? item.fullWidth : item.width) + centre.spacing
+        return sum
+    }
+    readonly property bool compactBadges: windowControls && centreWidth(true) > centreRoom
 
     signal armRequested()
     signal disarmRequested()
@@ -108,7 +123,12 @@ Rectangle {
             moving = true
             bar.moveRequested()
         }
-        onDoubleClicked: function(mouse) { if (!moving) bar.maximizeRequested() }
+        onDoubleClicked: {
+            if (moving) return
+            // The window moves under the still pressed button, which is no drag.
+            moving = true
+            bar.maximizeRequested()
+        }
     }
 
     // Takes the presses its control leaves over (a disabled button passes them on).
@@ -146,6 +166,7 @@ Rectangle {
         clip: true
 
         Row {
+            id: notConnected
             anchors.verticalCenter: parent.verticalCenter
             visible: !bar.hasDevice
             spacing: Theme.space8
@@ -174,7 +195,9 @@ Rectangle {
             spacing: Theme.space8
 
             DLDeviceChip {
+                id: deviceChip
                 objectName: "deviceChip"
+                compact: bar.windowControls && left.width < bar.leftMinimum + fullWidth - compactWidth
                 anchors.verticalCenter: parent.verticalCenter
                 link: bar.link
                 name: bar.deviceName
@@ -183,6 +206,7 @@ Rectangle {
                 onClicked: bar.deviceRequested()
             }
             DLLeaseChip {
+                id: leaseChip
                 objectName: "leaseChip"
                 anchors.verticalCenter: parent.verticalCenter
                 visible: bar.leaseVisible
@@ -212,16 +236,11 @@ Rectangle {
         Text {
             id: reasonText
             objectName: "reasonText"
-            // The rest of the row keeps its width; the reason is cut short.
-            readonly property real others: {
-                let sum = 0
-                for (const item of centre.children)
-                    if (item !== reasonText && item.visible) sum += item.width + centre.spacing
-                return sum
-            }
+            // Cut short to what the rest leaves, and gone when that is too little to read.
+            readonly property real room: bar.windowControls ? bar.centreRoom - bar.centreWidth(false) : implicitWidth
             anchors.verticalCenter: parent.verticalCenter
-            visible: text.length > 0
-            width: Math.min(implicitWidth, Math.max(0, bar.centreRight - bar.centreLeft - others))
+            visible: text.length > 0 && room >= Math.min(implicitWidth, Theme.space64)
+            width: Math.min(implicitWidth, Math.max(0, room))
             elide: Text.ElideRight
             text: bar.reason
             font: Theme.fontCaption
@@ -249,23 +268,32 @@ Rectangle {
             visible: bar.faultsVisible && bar.hasDevice && bar.mode !== DLStatusBar.Loading
             tone: bar.faultsActive ? DLBadge.Fault : DLBadge.Neutral
             iconName: "triangle-alert"
+            compact: bar.compactBadges
             text: bar.faultsText
             TapHandler {
                 onTapped: bar.faultsRequested()
             }
         }
         Row {
+            id: unsavedGroup
             objectName: "unsavedGroup"
+            readonly property real fullWidth: unsavedBadge.implicitWidth
+                + (bar.configActionsVisible ? saveHover.width + revertHover.width + 2 * spacing : 0)
             anchors.verticalCenter: parent.verticalCenter
             visible: bar.unsaved && bar.hasDevice
             spacing: Theme.space4
 
             DLBadge {
+                id: unsavedBadge
+                objectName: "unsavedBadge"
+                // Save and Revert say it too: they only show while there is something unsaved.
+                visible: !(bar.compactBadges && bar.configActionsVisible)
                 anchors.verticalCenter: parent.verticalCenter
                 tone: DLBadge.Unsaved
                 text: qsTr("unsaved")
             }
             DLReasonHover {
+                id: saveHover
                 visible: bar.configActionsVisible
                 anchors.verticalCenter: parent.verticalCenter
                 reason: bar.saveBlockedReason
@@ -280,6 +308,7 @@ Rectangle {
                 }
             }
             DLReasonHover {
+                id: revertHover
                 visible: bar.configActionsVisible
                 anchors.verticalCenter: parent.verticalCenter
                 reason: bar.revertBlockedReason
@@ -299,6 +328,7 @@ Rectangle {
             visible: bar.pendingReboot && bar.hasDevice
             tone: DLBadge.Pending
             iconName: "rotate-ccw"
+            compact: bar.compactBadges
             text: qsTr("Reboot pending")
         }
     }

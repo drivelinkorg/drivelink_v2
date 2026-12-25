@@ -13,6 +13,11 @@ T.AbstractButton {
     property string name
     property string deviceId
     property string connection
+    // Shows only the name (or the id of a device without one).
+    property bool compact: false
+    readonly property real compactWidth: leftPadding + rightPadding + linkIcon.width + spacing + nameText.implicitWidth
+    readonly property real fullWidth: compactWidth + (idText.text.length > 0 && name.length > 0 ? spacing + idText.implicitWidth : 0)
+                                      + (connection.length > 0 ? 2 * spacing + separator.width + connectionText.implicitWidth : 0)
 
     readonly property string formattedId: /^[0-9a-fA-F]{12}$/.test(deviceId)
                                           ? deviceId.toLowerCase().match(/../g).join(":") : deviceId
@@ -33,10 +38,12 @@ T.AbstractButton {
         clip: true
 
         DLIcon {
+            id: linkIcon
             anchors.verticalCenter: parent.verticalCenter
             name: control.link === DLDeviceChip.Agent ? "radio" : "usb"
         }
         Text {
+            id: nameText
             objectName: "name"
             anchors.verticalCenter: parent.verticalCenter
             text: control.text
@@ -44,23 +51,26 @@ T.AbstractButton {
             color: Theme.textPrimary
         }
         Text {
+            id: idText
             objectName: "deviceId"
             anchors.verticalCenter: parent.verticalCenter
-            visible: control.name.length > 0 && control.formattedId.length > 0
+            visible: !control.compact && control.name.length > 0 && control.formattedId.length > 0
             text: control.formattedId
             font: Theme.fontMonoSmall
             color: Theme.textTertiary
         }
         Rectangle {
+            id: separator
             anchors.verticalCenter: parent.verticalCenter
-            visible: control.connection.length > 0
+            visible: !control.compact && control.connection.length > 0
             width: 1
             height: 16
             color: Theme.borderDefault
         }
         Text {
+            id: connectionText
             anchors.verticalCenter: parent.verticalCenter
-            visible: control.connection.length > 0
+            visible: !control.compact && control.connection.length > 0
             text: control.connection
             font: Theme.fontCaption
             color: Theme.textSecondary

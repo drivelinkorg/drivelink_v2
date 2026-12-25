@@ -238,8 +238,15 @@ TestCase {
             compare(moves.count, before + 1, "drag at " + x)
         }
         compare(toggles.count, 0)
+        // Maximizing moves the bar under the still pressed button: no drag.
+        const before = moves.count
+        bar.maximizeRequested.connect(() => {
+            bar.x = -200
+            mouseMove(bar, free[2] + 200, bar.height / 2, 0, Qt.LeftButton)
+        })
         mouseDoubleClickSequence(bar, free[2], bar.height / 2)
         compare(toggles.count, 1)
+        compare(moves.count, before)
     }
 
     function test_controls_never_move_the_window() {
@@ -249,8 +256,10 @@ TestCase {
                                    pendingReboot: true, faultsVisible: true, faultsText: "2 faults", reason: "last: watchdog",
                                    leaseVisible: true })
             const moves = spy(bar, "moveRequested"), toggles = spy(bar, "maximizeRequested")
+            const centreZone = findChild(bar, "centreZone")
             for (const linked of [true, false]) {
                 bar.mode = linked ? DLStatusBar.Disarmed : DLStatusBar.LinkLost
+                waitForPolish(centreZone) // the row moves when the ARM button goes
                 for (const name of ["deviceChip", "leaseChip", "stateChip", "reasonText", "armButton", "faultsBadge", "saveButton",
                                     "revertButton", "pendingBadge", "disarmButton", "windowMinimize", "windowClose"]) {
                     const item = findChild(bar, name)
@@ -299,6 +308,26 @@ TestCase {
                 if (width >= 1920) fuzzyCompare(centreOffset(bar), 0, 1, where)
             }
         }
+        // The device's name and the lease stay readable, whatever else goes.
+        bar.width = 1280
+        bar.leaseVisible = true
+        bar.leaseVariant = DLLeaseChip.Ros
+        const chip = findChild(bar, "deviceChip"), lease = findChild(bar, "leaseChip")
+        for (let mode = DLStatusBar.Loading; mode <= DLStatusBar.LinkLost; ++mode) {
+            bar.mode = mode
+            waitForPolish(centre)
+            waitForRendering(bar, 50)
+            verify(chip.compact, "mode " + mode)
+            verify(lease.mapToItem(left, lease.width, 0).x <= left.width, "mode " + mode)
+            verify(centre.x + centre.width < disarm.x, "mode " + mode)
+        }
+        // With room for it, everything shows in full.
+        bar.width = 2560
+        waitForPolish(centre)
+        waitForRendering(bar, 50)
+        verify(!chip.compact && !bar.compactBadges)
+        verify(!findChild(bar, "reasonText").truncated)
+        bar.leaseVisible = false
         // The corner itself closes the window.
         const closes = spy(bar, "closeRequested")
         mouseClick(bar, bar.width - 1, 0)

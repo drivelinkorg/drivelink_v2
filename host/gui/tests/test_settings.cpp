@@ -136,8 +136,6 @@ private slots:
         QVERIFY(!s.notices().contains(QLatin1Char('\r')));
         QVERIFY(!s.licence().contains(QLatin1Char('\r')));
     }
-    // Disconnected: Settings opens from the rail's footer (the page items stay
-    // disabled), replaces the Connect page, and Close or the item leads back.
     // The window buttons in the status bar, which is the title bar.
     void windowButtons() {
         ShellHarness h;QVERIFY(h.open());
@@ -151,6 +149,8 @@ private slots:
         QSignalSpy closing(h.window,SIGNAL(closing(QQuickCloseEvent*)));QVERIFY(closing.isValid());
         QVERIFY(h.click("windowClose"));QCOMPARE(closing.count(),1);QVERIFY(!h.window->isVisible());
     }
+    // Disconnected: Settings opens from the rail's footer (the page items stay
+    // disabled), replaces the Connect page, and Close or the item leads back.
     void settingsPageBeforeConnecting() {
         ShellHarness h;QVERIFY(h.open());
         QVERIFY(h.item("navSettings") && h.item("navSettings")->isEnabled());

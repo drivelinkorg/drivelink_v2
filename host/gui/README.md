@@ -44,8 +44,11 @@ The status bar is the title bar ([design](design.md#shell-and-safety)).
 - **Linux, and the offscreen platform.** The window is frameless, and
   `WindowEdges` draws its border and resize edges. The system still does the
   moving and resizing.
-- On a screen smaller than 1920 × 1080 (after scaling) the window starts
-  maximized, so its buttons and DISARM are on the screen.
+- On a screen without 1920 × 1080 free beside the taskbar, after scaling, the
+  window starts maximized, so its buttons and DISARM are on the screen. On one
+  too small for the minimum size, that size shrinks to the screen.
+- On Linux the window manager takes Esc during a drag, so it cancels the drag and
+  sends no DISARM. Windows takes it too, but there `WindowFrame` sends the DISARM.
 - The tests run offscreen, so they don't cover the Windows part. After a change
   to `window_frame.cpp`, try Snap, the resize edges, dragging and the three
   buttons in the real window, at 100 % and at another display scale.

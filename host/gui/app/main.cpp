@@ -156,9 +156,10 @@ int main(int argc,char **argv) {
     QObject::connect(&appSettings,&drivelink::gui::AppSettings::themeChanged,theme,applyTheme);
     auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());
     if(!window) {return 2;}
-    // The window buttons and DISARM are at its right end: on a screen too small for the start size, start maximized.
+    // The window buttons and DISARM are at its right end: on a screen without room for the start size, start maximized.
     const QSize room=window->screen()->availableSize();
     if(!render && (window->width()>room.width() || window->height()>room.height())) {
+        window->setMinimumSize(window->minimumSize().boundedTo(room*0.9));
         window->resize(window->size().boundedTo(room*0.9));window->showMaximized();
     }
     const bool agentLink=parser.isSet("agent");
