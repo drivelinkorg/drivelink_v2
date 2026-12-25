@@ -224,7 +224,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "lld missing at $lld" }
           "DRIVELINK_LLD=$lld" >> $env:GITHUB_ENV
       - name: Install pytest for the host-hil-vdev tests
-        run: python -m pip install --disable-pip-version-check pytest==9.0.2
+        run: python -m pip install --disable-pip-version-check pytest==9.0.3
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -1479,7 +1479,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pytest==9.0.2
+      - run: python -m pip install pytest==9.0.3
       - run: python tools/validate.py --only hil-unit
 
   # The tests of the scripts and generators, on both systems they run on.
