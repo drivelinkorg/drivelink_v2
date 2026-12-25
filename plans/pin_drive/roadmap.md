@@ -178,6 +178,8 @@ and their tests.
 
 ## P5 — Bench
 
+**Plan:** [phase-p5.md](phase-p5.md).
+
 **Scope:** every hardware check of this initiative, run with `/bench-run`,
 and the fixes it needs. Its plan settles the pins and asks for the approvals
 that [bench.md](../../docs/bench.md) requires.
