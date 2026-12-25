@@ -208,6 +208,16 @@ class LintLinesTest(unittest.TestCase):
             self.assertIn('pip install -r tools/requirements-lint.txt', line.fix)
             self.assertIn('tools/setup_linux.sh lint', line.fix)
 
+    def test_setup_linux_installs_the_pins_of_the_one_file(self):
+        root = Path(__file__).resolve().parents[2]
+        setup = (root / 'tools/setup_linux.sh').read_text(encoding='utf-8')
+        self.assertIn('lint_file=$(dirname "$0")/requirements-lint.txt', setup)
+        # It takes a package's name less `-py` as the program, and the file's `name==version` lines as they stand.
+        for key, package in workspace.LINT_PACKAGES.items():
+            self.assertEqual(package.removesuffix('-py'), key.partition('.')[2])
+            self.assertRegex((root / workspace.LINT_REQUIREMENTS).read_text(encoding='utf-8'),
+                             rf'(?m)^{package}==[0-9.]+$')
+
     def test_the_goals_that_run_validation_check_them(self):
         goals = validation_tools_by_goal()
         self.assertEqual([goal for goal, names in goals.items() if 'ruff' in names], ['setup', 'quick', 'cloud'])
