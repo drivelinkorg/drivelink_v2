@@ -114,11 +114,18 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
             config.Check('c', '', lambda _j: [self.py_step('s', 'pass', kind='build')]),
         ]
         started_ab = threading.Barrier(2, timeout=5)
+        a_ended = threading.Event()
 
         def sync_run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
             if name in ('a', 'b'):
                 started_ab.wait()
-            return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
+            if name == 'b':  # still running when a fails, however slowly a's process starts
+                self.assertTrue(a_ended.wait(30))
+            try:
+                return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
+            finally:
+                if name == 'a':
+                    a_ended.set()
 
         with mock.patch.object(config, 'ROOT', self.root), \
                 mock.patch.object(config, 'OUT', self.out), \

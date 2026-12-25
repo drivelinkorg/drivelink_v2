@@ -209,7 +209,7 @@ class DevTest(LinuxWithDocker):
 
 class DaemonTest(unittest.TestCase):
     def test_a_cloud_session_leaves_the_ros_checks_to_ci(self):
-        with mock.patch.object(config, 'CLOUD', True), \
+        with mock.patch.object(config, 'CLOUD', True), mock.patch.object(config, 'CI', False), \
                 mock.patch.object(toolchains, 'need_running_docker', side_effect=AssertionError):
             for plan in (plans.plan_ros_jazzy, plans.plan_ros_deb, plans.plan_ros_deb_install):
                 with self.assertRaisesRegex(config.Unavailable, 'to CI'):
