@@ -219,6 +219,17 @@ Log: [plans/code_duplication/decisions.md](../../plans/code_duplication/decision
 | code_duplication/D-56 | 2026-12-25 | Aux test masters | `DirectMaster` and `ConformanceMaster` share one link endpoint in `aux_controller/test/support/`: frame build and decode, mailbox pumping, CONFIGURE and START. Each keeps its own delivery (a direct call, a bus transfer). Both already used the same protocol codecs, so no independent check is lost. Chosen over keeping them apart as `independent-implementation`. | active |  |
 | code_duplication/D-57 | 2026-12-25 | X9a and X5, bench | X9a shares the interrupt model of the STM32 driver tests now, before X5 uses those tests to check its reductions; the register layouts and test cases stay as they are. It categorizes the copies in `firmware/test/uart_comm/`, which only a bench run could check, so X9a has no bench run. Chosen over leaving the STM32 tests to X5 and over sharing the UART scripts with a bench run. | active |  |
 
+## gui_file_picker
+
+Log: [plans/gui_file_picker/decisions.md](../../plans/gui_file_picker/decisions.md) (live).
+
+| Id | Date | Area | Decision | Status | Cited by |
+|---|---|---|---|---|---|
+| gui_file_picker/D-1 | 2026-12-25 | Name | Use `plans/gui_file_picker/`, phase prefix `FP`, and the `main` branch model. The plans branch is `gui_file_picker-plans`. | active |  |
+| gui_file_picker/D-2 | 2026-12-25 | Escape and DISARM | Preserve the documented Escape exception while focus is in the picker: Escape cancels the picker or its overwrite confirmation without sending DISARM. Outside the picker, the existing DISARM route still applies. The red DISARM button stays live whenever linked. Firmware and aux image requests retain the existing disarmed-only entry gates and ARM inhibit. Preserve existing update, lease, Tune and IMU protections. | active |  |
+| gui_file_picker/D-3 | 2026-12-25 | Release scope | The first release covers single-file Open, Save and Select Directory and supports drop-to-select. Drops select a candidate; they never accept it or invoke the caller by themselves. Migrate all seven current dialogs. No existing workflow needs Select Directory. | active |  |
+| gui_file_picker/D-4 | 2026-12-25 | Execution | Develop on this PC, using Windows and WSL, Windows/Linux CI and vdev regression tests for device workflows. Desktop checks cover behavior the offscreen tests do not. The initiative is host GUI work and plans no physical-board step. | active |  |
+
 ## handbook
 
 Log: [docs/decisions/handbook.md](handbook.md) (frozen).
