@@ -96,8 +96,8 @@ the guide's human content: the code and the
 ## 4. Check
 
 1. Single tests, `quick` and CI as in docs/agent-workflow.md, Checks, with
-   the rows and `ci:full` triggers in workflow.md's Gate. Turn on Auto-fix
-   for the PR where the app has it; don't wait for CI.
+   the rows and `ci:full` triggers in workflow.md's Gate. After a
+   push, watch CI and fix failures as that section says.
 2. Bench runs as in docs/agent-workflow.md, Bench, and workflow.md's Bench
    and Extra rules. A required check that is blocked gets reported; a
    deferred one goes into the hardware checklist with a named later phase.

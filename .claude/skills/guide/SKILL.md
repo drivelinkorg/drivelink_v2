@@ -94,6 +94,6 @@ missing feature found while writing is reported as feedback, not fixed.
    (docs/agent-workflow.md, Feedback).
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `python tools/pr.py ready <n>`, without waiting for CI, with Auto-fix on where the
-   app has it. Tell the user the PR link and
-   the pages to look at. Then stop.
+3. `python tools/pr.py ready <n>`, then watch CI and fix failures as in
+   docs/agent-workflow.md, Checks. Tell the user the PR link and
+   the pages to look at. Then stop, apart from fixing CI failures.
