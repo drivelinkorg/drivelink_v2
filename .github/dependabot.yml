@@ -1,0 +1,18 @@
+# Updates for the action pins in the workflows and composite actions
+# (docs/development.md, Actions are pinned). Each pull request touches .github/,
+# so it runs every CI job: one a month for minor and patch updates, one for majors.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        update-types: [minor, patch]
+      actions-major:
+        update-types: [major]
