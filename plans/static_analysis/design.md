@@ -65,14 +65,16 @@ libraries, host, fixture and tests. It replaces the copies in the CMake files. V
 code keeps its own flags.
 
 - **Warnings:** `-Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
-  -Wsign-compare`. `-Wno-sign-compare` goes. `-Wno-unused-parameter` goes too if the
-  number of findings allows it; Q2a measures that.
-- **Measured** with the extra flags: 32 findings in the native firmware build (149
-  files) and 46 in the Windows host build (188 files, one not compiled by the trial).
-  Tests, the agent, ROS and the Arm and Xtensa compilers are not measured.
-- **`[[nodiscard]]`** on `core::Status`, `link::Result`, `fw_update::Result`,
-  `stm32_nor::Result` and other first-party result types. A trial on 105 files found
-  one dropped result (`core/backend/freertos/src/core_link.cpp`). An intended discard is
+  -Wsign-compare`. `-Wno-sign-compare` and `-Wno-unused-parameter` go: our code has no
+  unused parameter.
+- **Per target** (D-35). Under ESP-IDF the helper is called for each of our components, since
+  ESP-IDF's own don't pass these flags. A test keeps every target on the helper.
+- **Measured** for [Q2a](phase-q2a.md#what-was-measured) on every compiler, tests included:
+  147 findings in 67 files, `[[nodiscard]]` included.
+- **`[[nodiscard]]`** (D-32) on `core::Status`, `link::Result`, `fw_update::UpdateStatus`,
+  `stm32_nor::Result` and other first-party result types, and on every function that returns
+  `core_os::Err` or `esp_err_t`. Not on what a host `Client` call returns (D-33). An intended
+  discard is
   `(void)`. It is no suppression in the sense of D-3 and needs a comment only where the
   reason isn't plain.
 - **Frames:** `-Wstack-usage=1024` (D-8) on the S3, S3 aux, H723 app and loader, F411 app

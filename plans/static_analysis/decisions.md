@@ -3,7 +3,8 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-18 were taken with the user in the audit
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
-plan; D-26 and D-27 were taken with the user after the plan's review. The evidence is in [design.md](design.md).
+plan; D-26 and D-27 were taken with the user after the plan's review; D-32 to D-35 while
+planning Q2a. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -34,3 +35,7 @@ plan; D-26 and D-27 were taken with the user after the plan's review. The eviden
 | D-25 | 2026-12-25 | HIL fixture | `fixture/` gets the shared warnings and the frame limit. It isn't in the layer table, because it shares no component with the firmware. |
 | D-26 | 2026-12-25 | Layers | A new small component, `os_base`, holds the clock, mutex, event and `TaskTimer`, in layer 2 between `rtos_util` and `core_os`. Include paths stay. Chosen over moving them into `rtos_util`. The aux S3 image needs the clock and can't link `core_os`. |
 | D-27 | 2026-12-25 | Bench rule | The root `CLAUDE.md` lets an initiative's `workflow.md` postpone bare-board checks where a recorded user decision says so, never for boot, update or safety changes. Without it, the root rule would override D-18. |
+| D-32 | 2026-12-25 | Dropped results | `[[nodiscard]]` goes on the firmware's result types and on every function that returns `core_os::Err` or `esp_err_t`. `Err` is an `int32_t`, so a mark on a type can't cover it: 144 functions, with four dropped results today. Chosen over the types alone and over making `Err` a type of its own. |
+| D-33 | 2026-12-25 | Dropped results | What a host `Client` call returns isn't marked: `Client` throws when the device refuses, so about 110 `(void)` casts would say nothing. Host results that report a failure by value are marked. |
+| D-34 | 2026-12-25 | Proof of unchanged firmware | A fix that must not change behaviour is checked by comparing the machine code per function before and after, with `tools/compare_code.py`. A difference in boot, update or safety code gets its bench run in the phase; any other gets a checklist row for Q8. Chosen over an extra bench run in every case and over comparing image sizes only. |
+| D-35 | 2026-12-25 | Compiler policy | The flags are applied per target by one CMake function, never to a whole ESP-IDF project, whose own components don't pass them. A test fails for a target without it, for a warning flag elsewhere and for an unmarked `Err` function. |

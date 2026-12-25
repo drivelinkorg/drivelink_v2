@@ -14,9 +14,9 @@ and importance ratings (1–10) of the agent workflow.
 
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
-| Q0 | Design, decisions, roadmap and status |  | 3 | 7 | in progress | |
+| Q0 | Design, decisions, roadmap and status |  | 3 | 7 | merged | [#471](https://github.com/drivelinkorg/drivelink_v2/pull/471) |
 | Q1 | Lint of Python, shell and workflows; no duplication upload | Q0 | 4 | 6 | planned | |
-| Q2a | One warning policy for all C++; `[[nodiscard]]` | Q0 | 5 | 8 | planned | |
+| Q2a | One warning policy for all C++; `[[nodiscard]]` | Q0 | 5 | 8 | in progress | |
 | Q2b | The stack-frame limit on every microcontroller build | Q2a | 6 | 8 | planned | |
 | Q3 | Nightly sanitizers | Q0 | 5 | 7 | planned | |
 | Q4 | Firmware layers and banned calls | Q0 | 7 | 9 | planned | |

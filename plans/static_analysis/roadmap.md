@@ -43,18 +43,21 @@ CMake files, so expect a small conflict in whichever merges second.
 ## Q2a — One warning policy
 
 **Scope:** design §3, without the frames.
-- The shared helper, used by every first-party C++ target, tests included (D-16).
-- The warnings measured on the Arm and Xtensa compilers, the agent, ROS and the tests
-  first. If the total is far above the 78 measured, the phase splits by area.
-- Every finding fixed, and the `-Wno-` flags removed.
-- `[[nodiscard]]` on the result types.
+- The shared helper, used by every first-party C++ target, tests included (D-16, D-35), and
+  the test that keeps it so.
+- Every finding fixed (147 on all compilers), and the `-Wno-` flags removed.
+- `[[nodiscard]]` on the firmware's result types and `Err` functions (D-32, D-33).
+- `tools/compare_code.py`, which compares the machine code of two builds (D-34).
 
-**Size:** about 800 to 2000 lines, uncertain until the other compilers are measured.
+**Plan:** [phase-q2a.md](phase-q2a.md)
+
+**Size:** about 1000 to 1400 lines.
 
 **Depends on:** Q0.
 
-**Gate:** `ci:full`. The image sizes before and after; what changed on the device goes to
-Q8's checklist rows.
+**Gate:** `ci:full`. The machine code of every image before and after, the ESP32-S3's in
+Part 2 on the bench PC. A difference in boot, update or safety code gets a bench run there;
+any other goes to Q8's checklist rows.
 
 ---
 
