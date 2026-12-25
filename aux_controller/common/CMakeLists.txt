@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
 
 # Aux firmware common code: pure C++20, target-independent (see README.md).
 #
@@ -22,7 +23,7 @@ if(ESP_PLATFORM)
         INCLUDE_DIRS "include"
         REQUIRES protocol hwcaps cascade velocity_estimator
     )
-    target_compile_options(${COMPONENT_LIB} PRIVATE -Wconversion -Wshadow)
+    drivelink_warnings(${COMPONENT_LIB} -Wconversion -Wshadow)
     return()
 endif()
 
@@ -37,6 +38,7 @@ target_include_directories(drivelink_motor_control PUBLIC
     ${COMPONENTS_DIR}/velocity_estimator/include
 )
 target_compile_features(drivelink_motor_control PUBLIC cxx_std_20)
+drivelink_warnings(drivelink_motor_control)
 
 add_library(drivelink_aux_common STATIC ${DRIVELINK_AUX_COMMON_SOURCES})
 add_library(drivelink::aux_common ALIAS drivelink_aux_common)
@@ -44,6 +46,4 @@ target_include_directories(drivelink_aux_common PUBLIC ${CMAKE_CURRENT_LIST_DIR}
 target_link_libraries(drivelink_aux_common PUBLIC drivelink_protocol drivelink::hwcaps drivelink_motor_control)
 target_compile_features(drivelink_aux_common PUBLIC cxx_std_20)
 set_target_properties(drivelink_aux_common PROPERTIES CXX_EXTENSIONS OFF)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(drivelink_aux_common PRIVATE -Wall -Wextra -Wconversion -Wshadow)
-endif()
+drivelink_warnings(drivelink_aux_common -Wconversion -Wshadow)

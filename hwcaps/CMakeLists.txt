@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/DriveLinkWarnings.cmake)
 
 # Pure C++20 hardware capabilities library: registry, generated MCU and board
 # tables, and bounded allocation-free resource checker.
@@ -24,6 +25,7 @@ if(ESP_PLATFORM)
         SRCS ${DRIVELINK_HWCAPS_SOURCES}
         INCLUDE_DIRS "include"
     )
+    drivelink_warnings(${COMPONENT_LIB})
     return()
 endif()
 
@@ -37,9 +39,7 @@ target_include_directories(drivelink_hwcaps PUBLIC
     $<INSTALL_INTERFACE:include>)
 set_target_properties(drivelink_hwcaps PROPERTIES EXPORT_NAME hwcaps POSITION_INDEPENDENT_CODE ON)
 target_compile_features(drivelink_hwcaps PUBLIC cxx_std_20)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(drivelink_hwcaps PRIVATE -Wall -Wextra)
-endif()
+drivelink_warnings(drivelink_hwcaps)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)

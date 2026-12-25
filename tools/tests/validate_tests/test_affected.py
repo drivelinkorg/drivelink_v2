@@ -377,6 +377,10 @@ class AffectedTest(unittest.TestCase):
                 for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
                     self.assertNotIn(check, selected)
 
+    def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
+        selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
+        self.assertEqual([name for name in EVERYTHING if name not in selected], ['tools', 'hil-unit', 'dup', 'docs', 'guide'])
+
     def test_fixture_and_vendor_tinyusb_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('fixture/src/main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'fixture'])

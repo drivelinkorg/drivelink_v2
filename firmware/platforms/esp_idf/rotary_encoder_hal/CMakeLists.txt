@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
+
 idf_component_register(
     SRCS "src/encoder.cpp"
          "src/pcnt_pool.cpp"
@@ -6,3 +8,4 @@ idf_component_register(
     REQUIRES esp_driver_pcnt esp_driver_gpio
     PRIV_REQUIRES rtos_util
 )
+drivelink_warnings(${COMPONENT_LIB})

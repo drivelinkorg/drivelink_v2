@@ -1,5 +1,7 @@
 # drivelink-gui (H2a-1: the DriveLink style, its gallery and tests).
 # Qt 6.10 is the API floor (Ubuntu 26.04); Windows builds use Qt 6.12.0.
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
+
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Qml Quick QuickTemplates2 Svg)
 qt_standard_project_setup(REQUIRES 6.10)
 
@@ -19,6 +21,7 @@ qt_add_library(drivelink_gui_backend STATIC
   backend/safety_keys.cpp backend/safety_keys.hpp backend/app_settings.cpp backend/app_settings.hpp
   backend/connection_remote.cpp backend/remote_model.cpp backend/remote_model.hpp)
 target_include_directories(drivelink_gui_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/backend)
+drivelink_warnings(drivelink_gui_backend)
 target_link_libraries(drivelink_gui_backend PUBLIC drivelink Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_link_libraries(drivelink_gui_backend PRIVATE drivelink_config_yaml)
 qt_add_resources(drivelink_gui_backend drivelink_planning PREFIX /drivelink

@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
+
 set(Python3_FIND_STRATEGY LOCATION)
 set(Python3_FIND_REGISTRY LAST)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -7,6 +9,7 @@ target_sources(host_tests PRIVATE test_native_wait.cpp)
 target_sources(host_tests PRIVATE test_config_plan_report.cpp ../cli/src/config_plan_report.cpp)
 target_sources(host_tests PRIVATE ../vdev/src/pin_drive_sim.cpp) # the core's one platform call
 target_include_directories(host_tests PRIVATE ../libdrivelink/src)
+drivelink_warnings(host_tests)
 target_include_directories(host_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
 target_link_libraries(host_tests PRIVATE drivelink drivelink_asio drivelink_native_core
   drivelink_config_yaml nlohmann_json::nlohmann_json)
@@ -34,10 +37,12 @@ add_test(NAME host-cli-replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 set_tests_properties(host-cli-replay PROPERTIES TIMEOUT 90)
 
 add_executable(model_probe model_probe.cpp)
+drivelink_warnings(model_probe)
 target_link_libraries(model_probe PRIVATE drivelink)
 add_test(NAME host-model COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/model_integration.py --probe $<TARGET_FILE:model_probe> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-model PROPERTIES TIMEOUT 120)
 add_executable(config_apply_probe config_apply_probe.cpp)
+drivelink_warnings(config_apply_probe)
 target_link_libraries(config_apply_probe PRIVATE drivelink)
 add_test(NAME host-config-apply COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/config_apply_integration.py
   --probe $<TARGET_FILE:config_apply_probe> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
@@ -49,15 +54,18 @@ add_test(NAME host-config-plan COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOU
   --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-config-plan PROPERTIES TIMEOUT 120)
 add_executable(planning_probe planning_probe.cpp)
+drivelink_warnings(planning_probe)
 target_link_libraries(planning_probe PRIVATE drivelink_config_yaml)
 add_test(NAME host-planning COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/planning_integration.py
   --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev> --probe $<TARGET_FILE:planning_probe>)
 set_tests_properties(host-planning PROPERTIES TIMEOUT 90)
 add_executable(link_probe link_probe.cpp)
+drivelink_warnings(link_probe)
 target_link_libraries(link_probe PRIVATE drivelink)
 add_test(NAME host-link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/link_integration.py --probe $<TARGET_FILE:link_probe> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-link PROPERTIES TIMEOUT 300 COST 100) # 23 s on Windows, which has no PTY part
 add_executable(async_probe async_probe.cpp)
+drivelink_warnings(async_probe)
 target_link_libraries(async_probe PRIVATE drivelink)
 add_test(NAME host-async COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/async_integration.py --probe $<TARGET_FILE:async_probe> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-async PROPERTIES TIMEOUT 45)
@@ -87,6 +95,7 @@ foreach(part aux motor signals core)
     TIMEOUT 420 COST 50)
 endforeach()
 add_executable(host_concurrency_tests test_async.cpp)
+drivelink_warnings(host_concurrency_tests)
 set_source_files_properties(test_async.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 target_include_directories(host_concurrency_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
 target_link_libraries(host_concurrency_tests PRIVATE drivelink drivelink_asio)

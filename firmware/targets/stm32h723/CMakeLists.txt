@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 get_filename_component(DRIVELINK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 include(${DRIVELINK_ROOT}/cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 
 project(drivelink_stm32h723
     VERSION ${DRIVELINK_VERSION}
@@ -187,7 +188,7 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/iwdg" "${CMAKE_CURR
 set(DRIVELINK_STM32_TIM_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/tim/src/tim_units_h72x.cpp")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
 
-# Vendored ST LL source (no -Werror; headers included as SYSTEM).
+# Vendored ST LL source (no shared warnings; headers included as SYSTEM).
 add_library(stm32h723_ll STATIC
     "${DRIVELINK_ROOT}/vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c"
 )
@@ -256,7 +257,6 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7" "${CMAKE_CU
 set(DRIVELINK_STM32_USART_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/usart/src/usart_units_h72x.cpp")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usart" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usart")
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
-target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 
 # Core, diag and the pinless module types (multi_controller/D-117, multi_controller/D-118). The STM32 core_os
 # backend builds into the app, so drivelink_core_os carries its headers only.
@@ -335,7 +335,7 @@ target_link_libraries(drivelink_h723_modules PUBLIC drivelink_stm32_bus_master)
 # The shared component sources build with the native tests' warning set.
 foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)
-    target_compile_options(${_lib} PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare)
+    drivelink_warnings(${_lib} -Wno-unused-parameter -Wno-sign-compare)
 endforeach()
 
 drivelink_stm32_tinyusb_library(stm32h723_tinyusb FREERTOS stm32h723_freertos)

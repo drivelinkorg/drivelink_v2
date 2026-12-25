@@ -1,6 +1,7 @@
 """Checks of Bloom's packaging metadata postprocessing and caching helpers."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,18 @@ class PackageRosTest(unittest.TestCase):
     def test_mismatched_rosdep_rule_is_a_build_failure(self):
         with self.assertRaisesRegex(Failure, 'ros-jazzy-drivelink'):
             pin_dependencies('Depends: ros-lyrical-drivelink\n', ['ros-jazzy-drivelink'], '0.1.0')
+
+    def test_a_staged_package_has_every_file_its_cmake_includes(self):
+        for relative in ('protocol', 'hwcaps', 'host/libdrivelink', 'host/ros/drivelink_hardware',
+                         'host/ros/drivelink_bringup'):
+            with self.subTest(relative), tempfile.TemporaryDirectory() as tmp:
+                package = package_ros.stage(Path(tmp), relative)
+                text = (package / 'CMakeLists.txt').read_text(encoding='utf-8')
+                included = [name.replace('${CMAKE_CURRENT_LIST_DIR}/', '')
+                            for name in re.findall(r'^\s*include\((\S+\.cmake)\)', text, re.MULTILINE)]
+                self.assertTrue([name for name in included if name.endswith('/DriveLinkWarnings.cmake')])
+                for name in included:
+                    self.assertTrue((package / name).is_file(), name)
 
     def test_deps_cache_subdir_rotates_with_dependencies_cmake(self):
         with tempfile.TemporaryDirectory() as tmp:
