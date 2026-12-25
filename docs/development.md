@@ -260,8 +260,13 @@ python smoke_protocol_firmware.py --port COM3                     # needs the ma
   `idf.py -C firmware/targets/esp32s3 size-components` with the output from
   before.
 - **A changed Kconfig default doesn't reach an existing `sdkconfig`.** After a
-  pull that changes one, delete `firmware/targets/esp32s3/sdkconfig` and
-  `firmware/test/uart_comm/sdkconfig` before building, or the old values stay.
+  pull that changes one, or a committed `sdkconfig.defaults` or fragment, delete
+  the generated files before building, or the old values stay:
+  `firmware/targets/esp32s3/sdkconfig` and its `build_*/sdkconfig`,
+  `firmware/test/uart_comm/sdkconfig` and its `build/sdkconfig`, and
+  `aux_controller/targets/esp32s3/build/*/sdkconfig`. `bench_fw.py`, `hil.py`,
+  the `fw-s3*` checks and the packaging refuse a main image whose settings are
+  old; a plain `idf.py build`, the aux and the test app don't check.
 - **Restoring an older sdkconfig.** A copied backup may retain its old
   timestamp, so Ninja can leave the bench settings in generated headers. Restore
   normal firmware with `python tools/bench_fw.py normal` (it reconfigures before
@@ -491,7 +496,7 @@ board or opens a serial port. How the code is laid out:
 | `ros-deb` | [The ROS Debian packages](#the-ros-checks) for Jazzy and Lyrical | Docker with both images and the `ros-deb` profile |
 | `ros-deb-install` | Installs them from a signed repository and runs the bringup launch in both distros | Docker with clean ROS images; the `deb` and `ros-deb` output |
 | `fw-s3` | `idf.py build` of the generic image, then `tools/s3_images.py check` of its settings | ESP-IDF: the caller's export or an automatic one |
-| `fw-s3-r8-xip`, `fw-s3-r2-xip` | The same for each XiP image in `build_r8-xip/` or `build_r2-xip/` (`sdkconfig.defaults` plus its fragment), checking the 4 MB flash setting, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required | As `fw-s3` |
+| `fw-s3-r8-xip`, `fw-s3-r2-xip` | The same for each XiP image in `build_r8-xip/` or `build_r2-xip/` (`sdkconfig.defaults` plus its fragment), checking the 4 MB flash setting, the `-Os` level, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required | As `fw-s3` |
 | `fw-s3-hil-app` | `idf.py build` of the HIL test app | As `fw-s3` |
 | `fw-s3-package` | [The three S3 release packages](#firmware-packages) | As `fw-s3` (esptool comes with ESP-IDF) |
 | `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target) | As `fw-s3` |
@@ -1477,7 +1482,8 @@ Read the [bench ports and traps](bench.md) and check the
   the mode's directory below, an XiP image adds its name (`build_r8-xip/` for
   normal, `build_bench_r8-xip/`, `build_debug_r8-xip/`, `build_ota_r8-xip/`).
 - Before flashing, each checks the image's settings with `tools/s3_images.py`:
-  the 4 MB flash setting, XiP with instruction fetch and rodata relocation on
+  the 4 MB flash setting, the optimisation level (`-Os`, `-Og` for `debug`), XiP
+  with instruction fetch and rodata relocation on
   exactly for the XiP images, and the PSRAM mode. All also verify rollback and
   the custom dual-slot partition layout.
 - NVS stays at 0x9000/0x6000. Never erase flash as an update step.
@@ -1568,9 +1574,11 @@ python tools/jtag.py break core::Loop::applyStaged --count 3 --dump xTickCount
   `drivelink-cli --json crash-record` response or the SHA prefix in a panic log;
   for an H723 record it searches `firmware/targets/stm32h723/build*`. A released
   image has no local ELF: build and flash it.
-- **Normal or debug build.** Debug the normal firmware by default. It is `-Og`
-  with symbols. Its stack watchpoint uses one of the two hardware watchpoints.
-  `bench_fw.py debug` frees it and adds heap and stack checks.
+- **Normal or debug build.** Debug the normal firmware by default: it is the code
+  that ships. It is `-Os` with symbols, so stepping can jump between lines and
+  some locals read as optimized out, and its stack watchpoint uses one of the two
+  hardware watchpoints. `bench_fw.py debug` builds at `-Og`, frees that watchpoint
+  and adds heap and stack checks.
 - **Hardware breakpoints only**, two per core: a session never writes flash.
 - **Every session ends with the board running**, also after an error, a timeout,
   Ctrl+C or a killed OpenOCD. The log is `build/jtag/openocd.log`.

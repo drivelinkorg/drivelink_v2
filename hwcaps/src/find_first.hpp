@@ -6,8 +6,8 @@
 
 namespace drivelink::hwcaps {
 
-/// The first of `items` whose `key` member equals `value`, or nullptr. Forced inline: the
-/// ESP32-S3 images build at -Og, where a call would cost more than the loop it replaced.
+/// The first of `items` whose `key` member equals `value`, or nullptr. Forced inline: at -Og (the
+/// ESP32-S3 debug build) a call costs more than the loop it replaced; at -Os it hardly matters.
 template <typename T, typename Key>
 [[gnu::always_inline]] inline const T *findFirst(std::span<const T> items, Key T::*key, Key value) noexcept
 {

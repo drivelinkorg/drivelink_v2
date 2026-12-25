@@ -93,9 +93,10 @@ def check_config(mode, image=DEFAULT_IMAGE):
             raise config.Failed(f'{header}: CONFIG_{option} must be enabled')
     if not re.search(r'^\s*#\s*define\s+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME\s+"partitions.csv"\s*$', content, re.MULTILINE):
         raise config.Failed(f'{header}: expected partitions.csv')
-    # The image's own settings: the 4 MB flash setting, XiP with instruction
-    # fetch and rodata in PSRAM exactly for the XiP images, the PSRAM mode.
-    found = s3_images.problems(image, content)
+    # The image's own settings: the 4 MB flash setting, the optimisation level
+    # (-Og only for debug), XiP with instruction fetch and rodata in PSRAM
+    # exactly for the XiP images, the PSRAM mode.
+    found = s3_images.problems(image, content, debug=mode == 'debug')
     if found:
         folder = build_dir(mode, image)
         sdkconfig = FIRMWARE / ('sdkconfig' if folder == 'build' else f'{folder}/sdkconfig')
