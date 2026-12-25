@@ -40,7 +40,7 @@ codes:
     severity: error
     kind: record
     clears: false
-    arg0: manager id (1 motor_manager, retired in F5b; 2 time_sync, 3 imu retired in F6)
+    arg0: legacy manager ID (1 motor_manager, 2 time_sync, 3 imu)
     arg1: unused
     description: A manager failed to start. It is left out, and the rest of the firmware keeps running.
 
@@ -175,7 +175,7 @@ codes:
     kind: record
     clears: false
     arg0: type id << 8 | instance id
-    arg1: the core Detail of the check that failed (UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, the hardware checker's details 64..73 such as UnitRequired or UnitBusy, BadRef, WiringCycle, Capacity, ...; numbered in registry.yaml from F3b)
+    arg1: the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware-specific details 64..73 include UnitRequired and UnitBusy)
     description: A layout entry loaded from NVS failed validation at boot and was left out. layout_invalid is set. Instances wired to it are left out too (core.DependencyMissing).
 
   - source: core

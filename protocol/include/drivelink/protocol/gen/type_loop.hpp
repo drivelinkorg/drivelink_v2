@@ -16,23 +16,23 @@ namespace drivelink::protocol::defs::loop {
 /// Module type id of loop.
 inline constexpr uint8_t kTypeId = 0x05;
 
-/// param rate_hz
+/// param rate_hz: Target tick rate. A change while disarmed restarts the loop timer.
 inline constexpr uint16_t kRateHz = 0x0001;
-/// param realtime
+/// param realtime: Select a real-time loop. Only modules compatible with the chosen loop class can run here.
 inline constexpr uint16_t kRealtime = 0x0002;
 /// param core: Configured placement: Any core lets the scheduler choose initially; floating-point use can pin the task.
 inline constexpr uint16_t kCore = 0x0003;
-/// param priority
+/// param priority: Scheduler priority of the loop task; higher numbers mean higher priority.
 inline constexpr uint16_t kPriority = 0x0004;
-/// param stack_bytes
+/// param stack_bytes: Stack size allocated to the loop task.
 inline constexpr uint16_t kStackBytes = 0x0005;
-/// signal ticks
+/// signal ticks: Number of completed loop ticks.
 inline constexpr uint16_t kTicks = 0x0100;
-/// signal overruns
+/// signal overruns: Number of extra timer periods that elapsed without a separate loop tick.
 inline constexpr uint16_t kOverruns = 0x0101;
-/// signal last_run_us
+/// signal last_run_us: Execution time of the last completed tick, including end-of-tick work.
 inline constexpr uint16_t kLastRunUs = 0x0102;
-/// signal max_run_us
+/// signal max_run_us: Longest recorded execution time of a completed tick.
 inline constexpr uint16_t kMaxRunUs = 0x0103;
 
 namespace detail {
@@ -51,7 +51,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
         .name = "rate_hz",
         .unit = "Hz",
-        .description = "",
+        .description = "Target tick rate. A change while disarmed restarts the loop timer.",
         .min_bits = 0x00000001,
         .max_bits = 0x000007D0,
         .default_bits = 0x00000064,
@@ -71,7 +71,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "realtime",
         .unit = "",
-        .description = "",
+        .description = "Select a real-time loop. Only modules compatible with the chosen loop class can run here.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -111,7 +111,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "priority",
         .unit = "",
-        .description = "",
+        .description = "Scheduler priority of the loop task; higher numbers mean higher priority.",
         .min_bits = 0x00000001,
         .max_bits = 0x00000014,
         .default_bits = 0x0000000A,
@@ -131,7 +131,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "stack_bytes",
         .unit = "bytes",
-        .description = "",
+        .description = "Stack size allocated to the loop task.",
         .min_bits = 0x00000C00,
         .max_bits = 0x00004000,
         .default_bits = 0x00001000,
@@ -151,7 +151,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(),
         .name = "ticks",
         .unit = "",
-        .description = "",
+        .description = "Number of completed loop ticks.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -171,7 +171,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(),
         .name = "overruns",
         .unit = "",
-        .description = "",
+        .description = "Number of extra timer periods that elapsed without a separate loop tick.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -191,7 +191,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(),
         .name = "last_run_us",
         .unit = "us",
-        .description = "",
+        .description = "Execution time of the last completed tick, including end-of-tick work.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -211,7 +211,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(),
         .name = "max_run_us",
         .unit = "us",
-        .description = "",
+        .description = "Longest recorded execution time of a completed tick.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

@@ -12,72 +12,73 @@
 
 namespace drivelink::protocol::defs::controller_cascade_pid {
 
+/// Motor controller with open-loop duty, velocity PID, and cascaded position and velocity PID modes.
 /// Module type id of controller.cascade_pid.
 inline constexpr uint8_t kTypeId = 0x20;
 
-/// param actuator
+/// param actuator: Required actuator on the same loop. This controller claims its duty port.
 inline constexpr uint16_t kActuator = 0x0001;
-/// param feedback
+/// param feedback: Required position and velocity feedback on the same loop.
 inline constexpr uint16_t kFeedback = 0x0002;
-/// param mode
+/// param mode: Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs.
 inline constexpr uint16_t kMode = 0x0010;
-/// param duty_limit
+/// param duty_limit: Maximum magnitude of the controller's duty command in any mode.
 inline constexpr uint16_t kDutyLimit = 0x0011;
-/// param velocity_limit
+/// param velocity_limit: Maximum magnitude of the target velocity in velocity and position modes.
 inline constexpr uint16_t kVelocityLimit = 0x0012;
-/// param vel.kp
+/// param vel.kp: Proportional gain of the velocity PID.
 inline constexpr uint16_t kVelKp = 0x0020;
-/// param vel.ki
+/// param vel.ki: Integral gain of the velocity PID.
 inline constexpr uint16_t kVelKi = 0x0021;
-/// param vel.kd
+/// param vel.kd: Derivative gain of the velocity PID, applied to measured velocity changes.
 inline constexpr uint16_t kVelKd = 0x0022;
-/// param vel.d_cutoff
+/// param vel.d_cutoff: Velocity PID derivative filter cutoff in Hz. 0 disables filtering.
 inline constexpr uint16_t kVelDCutoff = 0x0023;
-/// param pos.kp
+/// param pos.kp: Proportional gain of the position PID.
 inline constexpr uint16_t kPosKp = 0x0030;
-/// param pos.ki
+/// param pos.ki: Integral gain of the position PID.
 inline constexpr uint16_t kPosKi = 0x0031;
-/// param pos.kd
+/// param pos.kd: Derivative gain of the position PID, applied to measured position changes.
 inline constexpr uint16_t kPosKd = 0x0032;
-/// param pos.d_cutoff
+/// param pos.d_cutoff: Position PID derivative filter cutoff in Hz. 0 disables filtering.
 inline constexpr uint16_t kPosDCutoff = 0x0033;
-/// signal position
+/// signal position: Measured position used by the controller.
 inline constexpr uint16_t kPosition = 0x0100;
-/// signal velocity
+/// signal velocity: Measured velocity used by the controller.
 inline constexpr uint16_t kVelocity = 0x0101;
-/// signal duty
+/// signal duty: Signed duty commanded by the controller before actuator limits and gating.
 inline constexpr uint16_t kDuty = 0x0102;
-/// signal velocity_target
+/// signal velocity_target: Limited setpoint passed to the velocity PID in velocity or position mode.
 inline constexpr uint16_t kVelocityTarget = 0x0103;
-/// signal waiting_for_command
+/// signal waiting_for_command: True until a fresh command for the active mode is used after an arm transition or mode change.
 inline constexpr uint16_t kWaitingForCommand = 0x0104;
-/// signal vel.error
+/// signal vel.error: Target velocity minus measured velocity, in rad/s.
 inline constexpr uint16_t kVelError = 0x0110;
-/// signal vel.p_term
+/// signal vel.p_term: Proportional contribution to duty.
 inline constexpr uint16_t kVelPTerm = 0x0111;
-/// signal vel.i_term
+/// signal vel.i_term: Integral contribution to duty.
 inline constexpr uint16_t kVelITerm = 0x0112;
-/// signal vel.d_term
+/// signal vel.d_term: Derivative contribution to duty.
 inline constexpr uint16_t kVelDTerm = 0x0113;
-/// signal vel.integrator
+/// signal vel.integrator: Velocity PID integral state in duty units; also reported as vel.i_term.
 inline constexpr uint16_t kVelIntegrator = 0x0114;
-/// signal pos.error
+/// signal pos.error: Target position minus measured position, in rad.
 inline constexpr uint16_t kPosError = 0x0120;
-/// signal pos.p_term
+/// signal pos.p_term: Proportional contribution to the velocity target.
 inline constexpr uint16_t kPosPTerm = 0x0121;
-/// signal pos.i_term
+/// signal pos.i_term: Integral contribution to the velocity target.
 inline constexpr uint16_t kPosITerm = 0x0122;
-/// signal pos.d_term
+/// signal pos.d_term: Derivative contribution to the velocity target.
 inline constexpr uint16_t kPosDTerm = 0x0123;
-/// signal pos.integrator
+/// signal pos.integrator: Position PID integral state in rad/s; also reported as pos.i_term.
 inline constexpr uint16_t kPosIntegrator = 0x0124;
-/// input velocity_sp
+/// input velocity_sp: Requested output-shaft velocity in velocity mode.
 inline constexpr uint16_t kVelocitySp = 0x0200;
-/// input position_sp
+/// input position_sp: Requested output-shaft position in position mode.
 inline constexpr uint16_t kPositionSp = 0x0201;
-/// input duty_sp
+/// input duty_sp: Requested signed duty in open-loop mode.
 inline constexpr uint16_t kDutySp = 0x0202;
-/// action reset_integrators
+/// action reset_integrators: Clear the integral and derivative histories of both PIDs.
 inline constexpr uint16_t kResetIntegrators = 0x0300;
 
 namespace detail {
@@ -96,7 +97,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::RefTicksAfter),
         .name = "actuator",
         .unit = "",
-        .description = "",
+        .description = "Required actuator on the same loop. This controller claims its duty port.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -116,7 +117,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "feedback",
         .unit = "",
-        .description = "",
+        .description = "Required position and velocity feedback on the same loop.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -136,7 +137,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "mode",
         .unit = "",
-        .description = "",
+        .description = "Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -156,7 +157,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "duty_limit",
         .unit = "",
-        .description = "",
+        .description = "Maximum magnitude of the controller's duty command in any mode.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x3F800000 /* 1 */,
         .default_bits = 0x3F800000 /* 1 */,
@@ -176,7 +177,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "velocity_limit",
         .unit = "rad/s",
-        .description = "",
+        .description = "Maximum magnitude of the target velocity in velocity and position modes.",
         .min_bits = 0x3A83126F /* 0.00100000005 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x42C80000 /* 100 */,
@@ -196,7 +197,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "vel.kp",
         .unit = "",
-        .description = "",
+        .description = "Proportional gain of the velocity PID.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -216,7 +217,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "vel.ki",
         .unit = "",
-        .description = "",
+        .description = "Integral gain of the velocity PID.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -236,7 +237,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "vel.kd",
         .unit = "",
-        .description = "",
+        .description = "Derivative gain of the velocity PID, applied to measured velocity changes.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -256,7 +257,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "vel.d_cutoff",
         .unit = "",
-        .description = "",
+        .description = "Velocity PID derivative filter cutoff in Hz. 0 disables filtering.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x459C4000 /* 5000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -276,7 +277,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "pos.kp",
         .unit = "",
-        .description = "",
+        .description = "Proportional gain of the position PID.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -296,7 +297,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "pos.ki",
         .unit = "",
-        .description = "",
+        .description = "Integral gain of the position PID.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -316,7 +317,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "pos.kd",
         .unit = "",
-        .description = "",
+        .description = "Derivative gain of the position PID, applied to measured position changes.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -336,7 +337,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::Tune),
         .name = "pos.d_cutoff",
         .unit = "",
-        .description = "",
+        .description = "Position PID derivative filter cutoff in Hz. 0 disables filtering.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x459C4000 /* 5000 */,
         .default_bits = 0x00000000 /* 0 */,
@@ -356,7 +357,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "position",
         .unit = "rad",
-        .description = "",
+        .description = "Measured position used by the controller.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -376,7 +377,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "velocity",
         .unit = "rad/s",
-        .description = "",
+        .description = "Measured velocity used by the controller.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -396,7 +397,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "duty",
         .unit = "",
-        .description = "",
+        .description = "Signed duty commanded by the controller before actuator limits and gating.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -416,7 +417,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "velocity_target",
         .unit = "rad/s",
-        .description = "",
+        .description = "Limited setpoint passed to the velocity PID in velocity or position mode.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -436,7 +437,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "waiting_for_command",
         .unit = "",
-        .description = "",
+        .description = "True until a fresh command for the active mode is used after an arm transition or mode change.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -456,7 +457,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "vel.error",
         .unit = "",
-        .description = "",
+        .description = "Target velocity minus measured velocity, in rad/s.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -476,7 +477,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "vel.p_term",
         .unit = "",
-        .description = "",
+        .description = "Proportional contribution to duty.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -496,7 +497,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "vel.i_term",
         .unit = "",
-        .description = "",
+        .description = "Integral contribution to duty.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -516,7 +517,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "vel.d_term",
         .unit = "",
-        .description = "",
+        .description = "Derivative contribution to duty.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -536,7 +537,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "vel.integrator",
         .unit = "",
-        .description = "",
+        .description = "Velocity PID integral state in duty units; also reported as vel.i_term.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -556,7 +557,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "pos.error",
         .unit = "",
-        .description = "",
+        .description = "Target position minus measured position, in rad.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -576,7 +577,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "pos.p_term",
         .unit = "",
-        .description = "",
+        .description = "Proportional contribution to the velocity target.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -596,7 +597,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "pos.i_term",
         .unit = "",
-        .description = "",
+        .description = "Integral contribution to the velocity target.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -616,7 +617,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "pos.d_term",
         .unit = "",
-        .description = "",
+        .description = "Derivative contribution to the velocity target.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -636,7 +637,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "pos.integrator",
         .unit = "",
-        .description = "",
+        .description = "Position PID integral state in rad/s; also reported as pos.i_term.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -656,7 +657,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Testgen),
         .name = "velocity_sp",
         .unit = "rad/s",
-        .description = "",
+        .description = "Requested output-shaft velocity in velocity mode.",
         .min_bits = 0xC47A0000 /* -1000 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x00000000,
@@ -676,7 +677,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Testgen),
         .name = "position_sp",
         .unit = "rad",
-        .description = "",
+        .description = "Requested output-shaft position in position mode.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -696,7 +697,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(ItemFlag::Testgen),
         .name = "duty_sp",
         .unit = "",
-        .description = "",
+        .description = "Requested signed duty in open-loop mode.",
         .min_bits = 0xBF800000 /* -1 */,
         .max_bits = 0x3F800000 /* 1 */,
         .default_bits = 0x00000000,
@@ -716,7 +717,7 @@ inline constexpr std::array<ItemDesc, 32> kItems{{
         .flags = flagBits(),
         .name = "reset_integrators",
         .unit = "",
-        .description = "",
+        .description = "Clear the integral and derivative histories of both PIDs.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

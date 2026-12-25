@@ -10,17 +10,17 @@ A built-in periodic loop, configured through the layout.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `rate_hz` | u16 | Hz | 1 .. 2000 | 100 | persist, locked_while_armed |  |
-| 0x0002 | `realtime` | bool |  |  | false | reboot_required, persist |  |
+| 0x0001 | `rate_hz` | u16 | Hz | 1 .. 2000 | 100 | persist, locked_while_armed | Target tick rate. A change while disarmed restarts the loop timer. |
+| 0x0002 | `realtime` | bool |  |  | false | reboot_required, persist | Select a real-time loop. Only modules compatible with the chosen loop class can run here. |
 | 0x0003 | `core` | enum (core_0=0, core_1=1, any=2) |  |  | any | reboot_required, persist | Configured placement: Any core lets the scheduler choose initially; floating-point use can pin the task. |
-| 0x0004 | `priority` | u8 |  | 1 .. 20 | 10 | reboot_required, persist |  |
-| 0x0005 | `stack_bytes` | u16 | bytes | 3072 .. 16384 | 4096 | reboot_required, persist |  |
+| 0x0004 | `priority` | u8 |  | 1 .. 20 | 10 | reboot_required, persist | Scheduler priority of the loop task; higher numbers mean higher priority. |
+| 0x0005 | `stack_bytes` | u16 | bytes | 3072 .. 16384 | 4096 | reboot_required, persist | Stack size allocated to the loop task. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0100 | `ticks` | u32 |  |  |  |  |  |
-| 0x0101 | `overruns` | u32 |  |  |  |  |  |
-| 0x0102 | `last_run_us` | u32 | us |  |  |  |  |
-| 0x0103 | `max_run_us` | u32 | us |  |  |  |  |
+| 0x0100 | `ticks` | u32 |  |  |  |  | Number of completed loop ticks. |
+| 0x0101 | `overruns` | u32 |  |  |  |  | Number of extra timer periods that elapsed without a separate loop tick. |
+| 0x0102 | `last_run_us` | u32 | us |  |  |  | Execution time of the last completed tick, including end-of-tick work. |
+| 0x0103 | `max_run_us` | u32 | us |  |  |  | Longest recorded execution time of a completed tick. |

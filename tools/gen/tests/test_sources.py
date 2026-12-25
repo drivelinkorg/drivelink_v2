@@ -15,12 +15,15 @@ class Sources(unittest.TestCase):
         return model.load_items('fusion.fixture.yaml', name, items)
 
     def test_expansion_and_metadata(self):
-        items = self.load([self.source(unit='rad')])
+        items = self.load([self.source(unit='rad', description='Source of the left angle.')])
         param, value, age = items
         self.assertEqual((param['kind'], param['type'], param['flags'], param['default_bits']),
                          ('param', 'u32', ['reboot_required', 'persist', 'source'], 0))
         self.assertEqual((value['id'], value['name'], value['type'], value['unit']), (256, 'left.value', 'f32', 'rad'))
         self.assertEqual((age['id'], age['name'], age['type'], age['unit']), (257, 'left.age_us', 'u32', 'us'))
+        self.assertEqual(param['description'], 'Source of the left angle.')
+        self.assertIn('Last value sampled', value['description'])
+        self.assertIn('0xFFFFFFFF means no valid source sample', age['description'])
         text = emit_cpp.gen_type(dict(type='fusion.fixture', ns='fusion_fixture', type_id=120,
                                      description='', loops=['realtime'], items=items))
         self.assertIn('ItemFlag::Source', text)

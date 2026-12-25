@@ -12,6 +12,7 @@
 
 namespace drivelink::protocol::defs::imu_i2c {
 
+/// BNO055 or MPU6050 inertial sensor on a shared bus.i2c, publishing motion and orientation.
 /// Module type id of imu.i2c.
 inline constexpr uint8_t kTypeId = 0x30;
 
@@ -131,35 +132,35 @@ inline constexpr uint16_t kRoll = 0x0101;
 inline constexpr uint16_t kPitch = 0x0102;
 /// signal quaternion.w: Sensor to Earth, Z up.
 inline constexpr uint16_t kQuaternionW = 0x0103;
-/// signal quaternion.x
+/// signal quaternion.x: X component of the sensor-to-Earth orientation quaternion (Z up).
 inline constexpr uint16_t kQuaternionX = 0x0104;
-/// signal quaternion.y
+/// signal quaternion.y: Y component of the sensor-to-Earth orientation quaternion (Z up).
 inline constexpr uint16_t kQuaternionY = 0x0105;
-/// signal quaternion.z
+/// signal quaternion.z: Z component of the sensor-to-Earth orientation quaternion (Z up).
 inline constexpr uint16_t kQuaternionZ = 0x0106;
-/// signal linear_accel.x
+/// signal linear_accel.x: Acceleration along the sensor's X axis with gravity removed.
 inline constexpr uint16_t kLinearAccelX = 0x0107;
-/// signal linear_accel.y
+/// signal linear_accel.y: Acceleration along the sensor's Y axis with gravity removed.
 inline constexpr uint16_t kLinearAccelY = 0x0108;
-/// signal linear_accel.z
+/// signal linear_accel.z: Acceleration along the sensor's Z axis with gravity removed.
 inline constexpr uint16_t kLinearAccelZ = 0x0109;
-/// signal gravity.x
+/// signal gravity.x: Gravity component along the sensor's X axis.
 inline constexpr uint16_t kGravityX = 0x010A;
-/// signal gravity.y
+/// signal gravity.y: Gravity component along the sensor's Y axis.
 inline constexpr uint16_t kGravityY = 0x010B;
-/// signal gravity.z
+/// signal gravity.z: Gravity component along the sensor's Z axis.
 inline constexpr uint16_t kGravityZ = 0x010C;
-/// signal accel.x
+/// signal accel.x: Accelerometer reading along the sensor's X axis, including gravity.
 inline constexpr uint16_t kAccelX = 0x010D;
-/// signal accel.y
+/// signal accel.y: Accelerometer reading along the sensor's Y axis, including gravity.
 inline constexpr uint16_t kAccelY = 0x010E;
-/// signal accel.z
+/// signal accel.z: Accelerometer reading along the sensor's Z axis, including gravity.
 inline constexpr uint16_t kAccelZ = 0x010F;
-/// signal gyro.x
+/// signal gyro.x: Angular velocity around the sensor's X axis.
 inline constexpr uint16_t kGyroX = 0x0110;
-/// signal gyro.y
+/// signal gyro.y: Angular velocity around the sensor's Y axis.
 inline constexpr uint16_t kGyroY = 0x0111;
-/// signal gyro.z
+/// signal gyro.z: Angular velocity around the sensor's Z axis.
 inline constexpr uint16_t kGyroZ = 0x0112;
 /// signal mag.x: BNO055 only.
 inline constexpr uint16_t kMagX = 0x0113;
@@ -167,7 +168,7 @@ inline constexpr uint16_t kMagX = 0x0113;
 inline constexpr uint16_t kMagY = 0x0114;
 /// signal mag.z: BNO055 only.
 inline constexpr uint16_t kMagZ = 0x0115;
-/// signal temperature
+/// signal temperature: Sensor temperature rounded to the nearest whole degree Celsius.
 inline constexpr uint16_t kTemperature = 0x0116;
 /// signal calibration_status.sys: BNO055 only.
 inline constexpr uint16_t kCalibrationStatusSys = 0x0117;
@@ -177,11 +178,11 @@ inline constexpr uint16_t kCalibrationStatusGyro = 0x0118;
 inline constexpr uint16_t kCalibrationStatusAccel = 0x0119;
 /// signal calibration_status.mag: BNO055 only.
 inline constexpr uint16_t kCalibrationStatusMag = 0x011A;
-/// signal valid
+/// signal valid: True when the published sample is valid. Check available for which measurements it contains.
 inline constexpr uint16_t kValid = 0x011B;
-/// signal sample_age_us
+/// signal sample_age_us: Time since the last successful sample. Saturates at 0xFFFFFFFF, which also means no sample yet.
 inline constexpr uint16_t kSampleAgeUs = 0x011C;
-/// signal sample_count
+/// signal sample_count: Number of successfully published samples.
 inline constexpr uint16_t kSampleCount = 0x011D;
 /// signal available: Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative: measured from the start and drifting (MPU6050).
 inline constexpr uint16_t kAvailable = 0x011E;
@@ -1399,7 +1400,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "quaternion.x",
         .unit = "",
-        .description = "",
+        .description = "X component of the sensor-to-Earth orientation quaternion (Z up).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1419,7 +1420,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "quaternion.y",
         .unit = "",
-        .description = "",
+        .description = "Y component of the sensor-to-Earth orientation quaternion (Z up).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1439,7 +1440,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "quaternion.z",
         .unit = "",
-        .description = "",
+        .description = "Z component of the sensor-to-Earth orientation quaternion (Z up).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1459,7 +1460,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "linear_accel.x",
         .unit = "m/s2",
-        .description = "",
+        .description = "Acceleration along the sensor's X axis with gravity removed.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1479,7 +1480,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "linear_accel.y",
         .unit = "m/s2",
-        .description = "",
+        .description = "Acceleration along the sensor's Y axis with gravity removed.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1499,7 +1500,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "linear_accel.z",
         .unit = "m/s2",
-        .description = "",
+        .description = "Acceleration along the sensor's Z axis with gravity removed.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1519,7 +1520,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "gravity.x",
         .unit = "m/s2",
-        .description = "",
+        .description = "Gravity component along the sensor's X axis.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1539,7 +1540,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "gravity.y",
         .unit = "m/s2",
-        .description = "",
+        .description = "Gravity component along the sensor's Y axis.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1559,7 +1560,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "gravity.z",
         .unit = "m/s2",
-        .description = "",
+        .description = "Gravity component along the sensor's Z axis.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1579,7 +1580,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "accel.x",
         .unit = "m/s2",
-        .description = "",
+        .description = "Accelerometer reading along the sensor's X axis, including gravity.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1599,7 +1600,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "accel.y",
         .unit = "m/s2",
-        .description = "",
+        .description = "Accelerometer reading along the sensor's Y axis, including gravity.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1619,7 +1620,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "accel.z",
         .unit = "m/s2",
-        .description = "",
+        .description = "Accelerometer reading along the sensor's Z axis, including gravity.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1639,7 +1640,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "gyro.x",
         .unit = "rad/s",
-        .description = "",
+        .description = "Angular velocity around the sensor's X axis.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1659,7 +1660,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "gyro.y",
         .unit = "rad/s",
-        .description = "",
+        .description = "Angular velocity around the sensor's Y axis.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1679,7 +1680,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "gyro.z",
         .unit = "rad/s",
-        .description = "",
+        .description = "Angular velocity around the sensor's Z axis.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1759,7 +1760,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "temperature",
         .unit = "degC",
-        .description = "",
+        .description = "Sensor temperature rounded to the nearest whole degree Celsius.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1859,7 +1860,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "valid",
         .unit = "",
-        .description = "",
+        .description = "True when the published sample is valid. Check available for which measurements it contains.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1879,7 +1880,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "sample_age_us",
         .unit = "us",
-        .description = "",
+        .description = "Time since the last successful sample. Saturates at 0xFFFFFFFF, which also means no sample yet.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -1899,7 +1900,7 @@ inline constexpr std::array<ItemDesc, 91> kItems{{
         .flags = flagBits(),
         .name = "sample_count",
         .unit = "",
-        .description = "",
+        .description = "Number of successfully published samples.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

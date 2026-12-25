@@ -10,23 +10,23 @@ SPI master for aux links. Each node claims one configured CS slot.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `sclk` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0001 | `sclk` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Shared SPI clock output pin. |
 | 0x000C | `sclk.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0002 | `mosi` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0002 | `mosi` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | SPI data output from the main controller to the aux. |
 | 0x000D | `mosi.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0003 | `miso` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
-| 0x0004 | `cs0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0003 | `miso` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | SPI data input from the selected aux to the main controller. |
+| 0x0004 | `cs0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Chip-select output for an aux with node_id 0. Leave unset if unused. |
 | 0x000E | `cs0.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0005 | `cs1` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0005 | `cs1` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Chip-select output for an aux with node_id 1. Leave unset if unused. |
 | 0x000F | `cs1.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0006 | `cs2` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0006 | `cs2` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Chip-select output for an aux with node_id 2. Leave unset if unused. |
 | 0x0010 | `cs2.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0007 | `cs3` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
+| 0x0007 | `cs3` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Chip-select output for an aux with node_id 3. Leave unset if unused. |
 | 0x0011 | `cs3.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0008 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | 0x0012 | `boot0.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
-| 0x0009 | `spi_mode` | u8 |  | 0 .. 3 | 0 | reboot_required, persist |  |
-| 0x000A | `clock_hz` | u32 | Hz | 1000000 .. 60000000 | 10000000 | reboot_required, persist |  |
+| 0x0009 | `spi_mode` | u8 |  | 0 .. 3 | 0 | reboot_required, persist | SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0. |
+| 0x000A | `clock_hz` | u32 | Hz | 1000000 .. 60000000 | 10000000 | reboot_required, persist | Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide. |
 | 0x000B | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it. |
 
 ## Signals

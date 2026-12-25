@@ -16,9 +16,9 @@ namespace drivelink::protocol::defs::system {
 /// Module type id of system.
 inline constexpr uint8_t kTypeId = 0x00;
 
-/// param status.rate_hz
+/// param status.rate_hz: Target broadcast rate of status_stream (0x80).
 inline constexpr uint16_t kStatusRateHz = 0x0003;
-/// param watchdog_ms
+/// param watchdog_ms: Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device.
 inline constexpr uint16_t kWatchdogMs = 0x0004;
 /// param limits.loops: Loop instances
 inline constexpr uint16_t kLimitsLoops = 0x0010;
@@ -76,7 +76,7 @@ inline constexpr std::array<ItemDesc, 16> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "status.rate_hz",
         .unit = "Hz",
-        .description = "",
+        .description = "Target broadcast rate of status_stream (0x80).",
         .min_bits = 0x00000001,
         .max_bits = 0x00000064,
         .default_bits = 0x0000000A,
@@ -96,7 +96,7 @@ inline constexpr std::array<ItemDesc, 16> kItems{{
         .flags = flagBits(ItemFlag::Persist, ItemFlag::LockedWhileArmed),
         .name = "watchdog_ms",
         .unit = "ms",
-        .description = "",
+        .description = "Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device.",
         .min_bits = 0x00000014,
         .max_bits = 0x000003E8,
         .default_bits = 0x000000C8,

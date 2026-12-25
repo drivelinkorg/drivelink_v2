@@ -200,7 +200,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x8A4B084A",
+    "descriptorHash": "0x28873C28",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -723,7 +723,7 @@
         "blocksArm": false,
         "disarms": false,
         "retired": true,
-        "arg0": "manager id (1 motor_manager, retired in F5b; 2 time_sync, 3 imu retired in F6)",
+        "arg0": "legacy manager ID (1 motor_manager, 2 time_sync, 3 imu)",
         "arg1": "unused",
         "description": "A manager failed to start. It is left out, and the rest of the firmware keeps running."
       },
@@ -996,7 +996,7 @@
         "disarms": false,
         "retired": false,
         "arg0": "type id << 8 | instance id",
-        "arg1": "the core Detail of the check that failed (UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, the hardware checker's details 64..73 such as UnitRequired or UnitBusy, BadRef, WiringCycle, Capacity, ...; numbered in registry.yaml from F3b)",
+        "arg1": "the core Detail value from registry.yaml for the failed layout check (for example UnknownType, LoopMismatch, BadLabel, LabelInUse, GpioNotAllowed, GpioConflict, BadRef, WiringCycle, or Capacity; hardware-specific details 64..73 include UnitRequired and UnitBusy)",
         "description": "A layout entry loaded from NVS failed validation at boot and was left out. layout_invalid is set. Instances wired to it are left out too (core.DependencyMissing)."
       },
       {
@@ -2910,7 +2910,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Target broadcast rate of status_stream (0x80)."
           },
           {
             "id": 4,
@@ -2927,7 +2927,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device."
           },
           {
             "id": 16,
@@ -3252,7 +3252,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Target tick rate. A change while disarmed restarts the loop timer."
           },
           {
             "id": 2,
@@ -3269,7 +3269,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Select a real-time loop. Only modules compatible with the chosen loop class can run here."
           },
           {
             "id": 3,
@@ -3316,7 +3316,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Scheduler priority of the loop task; higher numbers mean higher priority."
           },
           {
             "id": 5,
@@ -3333,7 +3333,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Stack size allocated to the loop task."
           }
         ],
         "signals": [
@@ -3349,7 +3349,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Number of completed loop ticks."
           },
           {
             "id": 257,
@@ -3363,7 +3363,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Number of extra timer periods that elapsed without a separate loop tick."
           },
           {
             "id": 258,
@@ -3377,7 +3377,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Execution time of the last completed tick, including end-of-tick work."
           },
           {
             "id": 259,
@@ -3391,7 +3391,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Longest recorded execution time of a completed tick."
           }
         ],
         "inputs": [],
@@ -3406,7 +3406,7 @@
         "loops": [
           "realtime"
         ],
-        "description": "",
+        "description": "Motor controller with open-loop duty, velocity PID, and cascaded position and velocity PID modes.",
         "params": [
           {
             "id": 1,
@@ -3425,7 +3425,7 @@
             ],
             "ref": "actuator",
             "values": [],
-            "description": ""
+            "description": "Required actuator on the same loop. This controller claims its duty port."
           },
           {
             "id": 2,
@@ -3443,7 +3443,7 @@
             ],
             "ref": "feedback",
             "values": [],
-            "description": ""
+            "description": "Required position and velocity feedback on the same loop."
           },
           {
             "id": 16,
@@ -3473,7 +3473,7 @@
                 "value": 2
               }
             ],
-            "description": ""
+            "description": "Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs."
           },
           {
             "id": 17,
@@ -3489,7 +3489,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Maximum magnitude of the controller's duty command in any mode."
           },
           {
             "id": 18,
@@ -3505,7 +3505,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Maximum magnitude of the target velocity in velocity and position modes."
           },
           {
             "id": 32,
@@ -3522,7 +3522,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional gain of the velocity PID."
           },
           {
             "id": 33,
@@ -3539,7 +3539,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral gain of the velocity PID."
           },
           {
             "id": 34,
@@ -3556,7 +3556,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative gain of the velocity PID, applied to measured velocity changes."
           },
           {
             "id": 35,
@@ -3573,7 +3573,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Velocity PID derivative filter cutoff in Hz. 0 disables filtering."
           },
           {
             "id": 48,
@@ -3590,7 +3590,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional gain of the position PID."
           },
           {
             "id": 49,
@@ -3607,7 +3607,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral gain of the position PID."
           },
           {
             "id": 50,
@@ -3624,7 +3624,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative gain of the position PID, applied to measured position changes."
           },
           {
             "id": 51,
@@ -3641,7 +3641,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Position PID derivative filter cutoff in Hz. 0 disables filtering."
           }
         ],
         "signals": [
@@ -3657,7 +3657,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Measured position used by the controller."
           },
           {
             "id": 257,
@@ -3671,7 +3671,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Measured velocity used by the controller."
           },
           {
             "id": 258,
@@ -3685,7 +3685,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Signed duty commanded by the controller before actuator limits and gating."
           },
           {
             "id": 259,
@@ -3699,7 +3699,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Limited setpoint passed to the velocity PID in velocity or position mode."
           },
           {
             "id": 260,
@@ -3713,7 +3713,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "True until a fresh command for the active mode is used after an arm transition or mode change."
           },
           {
             "id": 272,
@@ -3727,7 +3727,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Target velocity minus measured velocity, in rad/s."
           },
           {
             "id": 273,
@@ -3741,7 +3741,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional contribution to duty."
           },
           {
             "id": 274,
@@ -3755,7 +3755,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral contribution to duty."
           },
           {
             "id": 275,
@@ -3769,7 +3769,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative contribution to duty."
           },
           {
             "id": 276,
@@ -3783,7 +3783,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Velocity PID integral state in duty units; also reported as vel.i_term."
           },
           {
             "id": 288,
@@ -3797,7 +3797,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Target position minus measured position, in rad."
           },
           {
             "id": 289,
@@ -3811,7 +3811,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional contribution to the velocity target."
           },
           {
             "id": 290,
@@ -3825,7 +3825,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral contribution to the velocity target."
           },
           {
             "id": 291,
@@ -3839,7 +3839,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative contribution to the velocity target."
           },
           {
             "id": 292,
@@ -3853,7 +3853,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Position PID integral state in rad/s; also reported as pos.i_term."
           }
         ],
         "inputs": [
@@ -3871,7 +3871,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested output-shaft velocity in velocity mode."
           },
           {
             "id": 513,
@@ -3887,7 +3887,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested output-shaft position in position mode."
           },
           {
             "id": 514,
@@ -3903,7 +3903,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested signed duty in open-loop mode."
           }
         ],
         "actions": [
@@ -3917,7 +3917,7 @@
             "results": [],
             "resultsDisplay": "none",
             "blob": "none",
-            "description": ""
+            "description": "Clear the integral and derivative histories of both PIDs."
           }
         ],
         "retired": []
@@ -3930,7 +3930,7 @@
         "loops": [
           "realtime"
         ],
-        "description": "",
+        "description": "Motor output with separate PWM and direction pins, driven by a controller on the same loop.",
         "params": [
           {
             "id": 1,
@@ -4155,7 +4155,7 @@
         "loops": [
           "realtime"
         ],
-        "description": "",
+        "description": "Reads a local quadrature encoder and estimates output-shaft position and velocity.",
         "params": [
           {
             "id": 1,
@@ -4258,7 +4258,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering."
           },
           {
             "id": 7,
@@ -4326,7 +4326,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Signed encoder count after inversion, before conversion through the gear ratio."
           },
           {
             "id": 256,
@@ -4340,7 +4340,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Estimated output-shaft velocity from changes in the encoder count."
           },
           {
             "id": 257,
@@ -4354,7 +4354,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Output-shaft angle calculated from the encoder count and gearing."
           }
         ],
         "inputs": [],
@@ -4998,7 +4998,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "The motor PWM unit for pwm_pin, numbered by the aux board's MCU table."
           }
         ],
         "signals": [
@@ -5144,7 +5144,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering."
           },
           {
             "id": 7,
@@ -5214,7 +5214,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "The counter unit for encoder pins A and B, numbered by the aux board's MCU table."
           }
         ],
         "signals": [
@@ -5244,7 +5244,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Estimated output-shaft velocity from changes in the encoder count."
           },
           {
             "id": 257,
@@ -5258,7 +5258,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Output-shaft angle calculated from the encoder count and gearing."
           }
         ],
         "inputs": [],
@@ -5576,7 +5576,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer."
           },
           {
             "id": 16,
@@ -5594,7 +5594,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC."
           }
         ],
         "signals": [
@@ -5742,7 +5742,7 @@
             ],
             "ref": "link",
             "values": [],
-            "description": ""
+            "description": "Required link.aux node on the same loop. Its aux runs the motor and encoder channel."
           },
           {
             "id": 2,
@@ -5759,7 +5759,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Motor PWM output pin in the aux's pin numbering."
           },
           {
             "id": 13,
@@ -5814,7 +5814,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Motor direction output pin in the aux's pin numbering."
           },
           {
             "id": 14,
@@ -5869,7 +5869,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Encoder channel A pin in the aux's pin numbering."
           },
           {
             "id": 5,
@@ -5886,7 +5886,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Encoder channel B pin in the aux's pin numbering."
           },
           {
             "id": 6,
@@ -5903,7 +5903,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Motor PWM frequency on the aux. Its timer may round it."
           },
           {
             "id": 7,
@@ -5920,7 +5920,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Enable the aux's internal pull-ups on encoder channels A and B."
           },
           {
             "id": 8,
@@ -5937,7 +5937,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit."
           },
           {
             "id": 9,
@@ -6010,7 +6010,7 @@
                 "value": 2
               }
             ],
-            "description": ""
+            "description": "Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs."
           },
           {
             "id": 17,
@@ -6026,7 +6026,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Maximum magnitude of the controller's duty command in any mode."
           },
           {
             "id": 18,
@@ -6042,7 +6042,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Maximum magnitude of the target velocity in velocity and position modes."
           },
           {
             "id": 32,
@@ -6059,7 +6059,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional gain of the velocity PID."
           },
           {
             "id": 33,
@@ -6076,7 +6076,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral gain of the velocity PID."
           },
           {
             "id": 34,
@@ -6093,7 +6093,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative gain of the velocity PID, applied to measured velocity changes."
           },
           {
             "id": 35,
@@ -6110,7 +6110,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Velocity PID derivative filter cutoff in Hz. 0 disables filtering."
           },
           {
             "id": 48,
@@ -6127,7 +6127,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional gain of the position PID."
           },
           {
             "id": 49,
@@ -6144,7 +6144,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral gain of the position PID."
           },
           {
             "id": 50,
@@ -6161,7 +6161,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative gain of the position PID, applied to measured position changes."
           },
           {
             "id": 51,
@@ -6178,7 +6178,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Position PID derivative filter cutoff in Hz. 0 disables filtering."
           },
           {
             "id": 64,
@@ -6195,7 +6195,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Reverse the motor's direction for a given duty command."
           },
           {
             "id": 65,
@@ -6211,7 +6211,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Hard cap on the duty magnitude, applied after the controller."
           },
           {
             "id": 66,
@@ -6228,7 +6228,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Counts per motor revolution after 4x decoding."
           },
           {
             "id": 67,
@@ -6245,7 +6245,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Motor revolutions per output revolution."
           },
           {
             "id": 68,
@@ -6261,7 +6261,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering."
           },
           {
             "id": 69,
@@ -6278,7 +6278,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Reverse the sign of the encoder count used by the controller."
           },
           {
             "id": 11,
@@ -6296,7 +6296,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "The motor PWM unit for pwm_pin, numbered by the aux board's MCU table."
           },
           {
             "id": 12,
@@ -6314,7 +6314,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "The counter unit for encoder pins A and B, numbered by the aux board's MCU table."
           }
         ],
         "signals": [
@@ -6330,7 +6330,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Measured position used by the controller."
           },
           {
             "id": 257,
@@ -6344,7 +6344,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Measured velocity used by the controller."
           },
           {
             "id": 258,
@@ -6358,7 +6358,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Signed duty commanded by the controller before the motor duty cap and inversion."
           },
           {
             "id": 259,
@@ -6372,7 +6372,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Limited setpoint passed to the velocity PID in velocity or position mode."
           },
           {
             "id": 260,
@@ -6386,7 +6386,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "True until a fresh command for the active mode is used after an arm transition or mode change."
           },
           {
             "id": 261,
@@ -6428,7 +6428,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Target velocity minus measured velocity, in rad/s. Full telemetry only."
           },
           {
             "id": 273,
@@ -6442,7 +6442,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional contribution to duty. Full telemetry only."
           },
           {
             "id": 274,
@@ -6456,7 +6456,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral contribution to duty. Full telemetry only."
           },
           {
             "id": 275,
@@ -6470,7 +6470,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative contribution to duty. Full telemetry only."
           },
           {
             "id": 276,
@@ -6484,7 +6484,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Velocity PID integral state in duty units; also reported as vel.i_term. Full telemetry only."
           },
           {
             "id": 288,
@@ -6498,7 +6498,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Target position minus measured position, in rad. Full telemetry only."
           },
           {
             "id": 289,
@@ -6512,7 +6512,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Proportional contribution to the velocity target. Full telemetry only."
           },
           {
             "id": 290,
@@ -6526,7 +6526,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Integral contribution to the velocity target. Full telemetry only."
           },
           {
             "id": 291,
@@ -6540,7 +6540,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Derivative contribution to the velocity target. Full telemetry only."
           },
           {
             "id": 292,
@@ -6554,7 +6554,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Position PID integral state in rad/s; also reported as pos.i_term. Full telemetry only."
           }
         ],
         "inputs": [
@@ -6572,7 +6572,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested output-shaft velocity in velocity mode."
           },
           {
             "id": 513,
@@ -6588,7 +6588,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested output-shaft position in position mode."
           },
           {
             "id": 514,
@@ -6604,7 +6604,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested signed duty in open-loop mode."
           }
         ],
         "actions": [
@@ -6618,7 +6618,7 @@
             "results": [],
             "resultsDisplay": "none",
             "blob": "none",
-            "description": ""
+            "description": "Queue a reset of both PID histories on the aux. Returns Busy if the link is down or a reset is pending."
           },
           {
             "id": 769,
@@ -6649,7 +6649,7 @@
         "loops": [
           "non_realtime"
         ],
-        "description": "",
+        "description": "BNO055 or MPU6050 inertial sensor on a shared bus.i2c, publishing motion and orientation.",
         "params": [
           {
             "id": 3,
@@ -7666,7 +7666,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "X component of the sensor-to-Earth orientation quaternion (Z up)."
           },
           {
             "id": 261,
@@ -7680,7 +7680,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Y component of the sensor-to-Earth orientation quaternion (Z up)."
           },
           {
             "id": 262,
@@ -7694,7 +7694,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Z component of the sensor-to-Earth orientation quaternion (Z up)."
           },
           {
             "id": 263,
@@ -7708,7 +7708,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Acceleration along the sensor's X axis with gravity removed."
           },
           {
             "id": 264,
@@ -7722,7 +7722,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Acceleration along the sensor's Y axis with gravity removed."
           },
           {
             "id": 265,
@@ -7736,7 +7736,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Acceleration along the sensor's Z axis with gravity removed."
           },
           {
             "id": 266,
@@ -7750,7 +7750,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Gravity component along the sensor's X axis."
           },
           {
             "id": 267,
@@ -7764,7 +7764,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Gravity component along the sensor's Y axis."
           },
           {
             "id": 268,
@@ -7778,7 +7778,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Gravity component along the sensor's Z axis."
           },
           {
             "id": 269,
@@ -7792,7 +7792,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Accelerometer reading along the sensor's X axis, including gravity."
           },
           {
             "id": 270,
@@ -7806,7 +7806,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Accelerometer reading along the sensor's Y axis, including gravity."
           },
           {
             "id": 271,
@@ -7820,7 +7820,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Accelerometer reading along the sensor's Z axis, including gravity."
           },
           {
             "id": 272,
@@ -7834,7 +7834,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Angular velocity around the sensor's X axis."
           },
           {
             "id": 273,
@@ -7848,7 +7848,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Angular velocity around the sensor's Y axis."
           },
           {
             "id": 274,
@@ -7862,7 +7862,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Angular velocity around the sensor's Z axis."
           },
           {
             "id": 275,
@@ -7918,7 +7918,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Sensor temperature rounded to the nearest whole degree Celsius."
           },
           {
             "id": 279,
@@ -7988,7 +7988,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "True when the published sample is valid. Check available for which measurements it contains."
           },
           {
             "id": 284,
@@ -8002,7 +8002,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Time since the last successful sample. Saturates at 0xFFFFFFFF, which also means no sample yet."
           },
           {
             "id": 285,
@@ -8016,7 +8016,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Number of successfully published samples."
           },
           {
             "id": 286,
@@ -8170,7 +8170,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Shared SPI clock output pin."
           },
           {
             "id": 12,
@@ -8226,7 +8226,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "SPI data output from the main controller to the aux."
           },
           {
             "id": 13,
@@ -8282,7 +8282,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "SPI data input from the selected aux to the main controller."
           },
           {
             "id": 4,
@@ -8300,7 +8300,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Chip-select output for an aux with node_id 0. Leave unset if unused."
           },
           {
             "id": 14,
@@ -8356,7 +8356,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Chip-select output for an aux with node_id 1. Leave unset if unused."
           },
           {
             "id": 15,
@@ -8412,7 +8412,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Chip-select output for an aux with node_id 2. Leave unset if unused."
           },
           {
             "id": 16,
@@ -8468,7 +8468,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Chip-select output for an aux with node_id 3. Leave unset if unused."
           },
           {
             "id": 17,
@@ -8579,7 +8579,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0."
           },
           {
             "id": 10,
@@ -8596,7 +8596,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide."
           },
           {
             "id": 11,
@@ -8681,7 +8681,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Shared I2C data pin (SDA)."
           },
           {
             "id": 7,
@@ -8737,7 +8737,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Shared I2C clock pin (SCL)."
           },
           {
             "id": 8,
@@ -8848,7 +8848,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Configured I2C clock rate for all attached devices."
           },
           {
             "id": 6,
@@ -9498,7 +9498,7 @@
         "loops": [
           "realtime"
         ],
-        "description": "",
+        "description": "Simulated motor with a first-order velocity response to duty, for tests and vdev.",
         "params": [
           {
             "id": 1,
@@ -9514,7 +9514,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Time constant of the simulated velocity response."
           },
           {
             "id": 2,
@@ -9530,7 +9530,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Steady-state velocity in rad/s at full duty; the model multiplies applied duty by this gain."
           },
           {
             "id": 3,
@@ -9546,7 +9546,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Duty magnitudes below this threshold are treated as zero."
           },
           {
             "id": 4,
@@ -9562,7 +9562,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Maximum duty magnitude the simulated motor can apply."
           },
           {
             "id": 5,
@@ -9578,7 +9578,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Apply the previous tick's duty request instead of the current one."
           }
         ],
         "signals": [
@@ -9594,7 +9594,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Signed duty used by the model after limits, deadband, gating, and any tick delay."
           },
           {
             "id": 256,
@@ -9608,7 +9608,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Current simulated shaft velocity."
           },
           {
             "id": 257,
@@ -9622,7 +9622,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Current simulated shaft position."
           }
         ],
         "inputs": [
@@ -9640,7 +9640,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Direct signed duty request, used when no controller owns the actuator."
           }
         ],
         "actions": [
@@ -9671,7 +9671,7 @@
             ],
             "resultsDisplay": "velocity: f32, position: f32",
             "blob": "none",
-            "description": ""
+            "description": "Set direct duty and return the current velocity and position. Returns Busy if a controller owns the actuator."
           },
           {
             "id": 769,
@@ -9683,7 +9683,7 @@
             "results": [],
             "resultsDisplay": "none",
             "blob": "both",
-            "description": ""
+            "description": "Zero the simulated position, velocity, and duty and echo the input blob."
           },
           {
             "id": 770,
@@ -9719,7 +9719,7 @@
         "loops": [
           "realtime"
         ],
-        "description": "",
+        "description": "Simulated quadrature encoder that quantizes a mock actuator's position and can add repeatable count noise.",
         "params": [
           {
             "id": 1,
@@ -9738,7 +9738,7 @@
             ],
             "ref": "actuator",
             "values": [],
-            "description": ""
+            "description": "Simulated actuator to sample on the same loop. If unwired, use zero position before adding noise."
           },
           {
             "id": 2,
@@ -9755,7 +9755,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Simulated encoder counts per motor revolution."
           },
           {
             "id": 3,
@@ -9772,7 +9772,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Motor revolutions per output revolution."
           },
           {
             "id": 4,
@@ -9788,7 +9788,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering."
           },
           {
             "id": 5,
@@ -9804,7 +9804,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Maximum magnitude of the random offset added before rounding to counts. 0 disables noise."
           },
           {
             "id": 6,
@@ -9820,7 +9820,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Seed for repeatable count noise. Changing it or resetting the actuator restarts the sequence."
           }
         ],
         "signals": [
@@ -9836,7 +9836,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Signed simulated encoder count after noise and rounding; wraps at the 32-bit limits."
           },
           {
             "id": 256,
@@ -9850,7 +9850,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Estimated output-shaft velocity from changes in the encoder count."
           },
           {
             "id": 257,
@@ -9864,7 +9864,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Output-shaft angle calculated from the encoder count and gearing."
           }
         ],
         "inputs": [],
@@ -9890,7 +9890,7 @@
             ],
             "resultsDisplay": "velocity: f32, position: f32",
             "blob": "none",
-            "description": ""
+            "description": "Return the latest velocity and position estimates without taking a new sample."
           }
         ],
         "retired": []
@@ -9922,7 +9922,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Feedback source to sample and add to combined."
           },
           {
             "id": 2,
@@ -9940,7 +9940,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "IMU angle source to sample and add to combined."
           }
         ],
         "signals": [
@@ -9956,7 +9956,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF."
           },
           {
             "id": 257,
@@ -9970,7 +9970,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample."
           },
           {
             "id": 258,
@@ -9984,7 +9984,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF."
           },
           {
             "id": 259,
@@ -9998,7 +9998,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample."
           },
           {
             "id": 260,
@@ -10012,7 +10012,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Sum of the sampled feedback and IMU values, with zero for any unavailable source."
           }
         ],
         "inputs": [],
@@ -10035,7 +10035,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Target broadcast rate of status_stream (0x80).",
         "itemId": 3,
         "typeId": 0,
         "moduleType": "system",
@@ -10062,7 +10062,7 @@
           "persist",
           "locked_while_armed"
         ],
-        "description": "",
+        "description": "Time allowed after arming or the last valid command-group frame before the command watchdog disarms the device.",
         "itemId": 4,
         "typeId": 0,
         "moduleType": "system",
@@ -10549,7 +10549,7 @@
           "persist",
           "locked_while_armed"
         ],
-        "description": "",
+        "description": "Target tick rate. A change while disarmed restarts the loop timer.",
         "itemId": 1,
         "typeId": 5,
         "moduleType": "loop",
@@ -10576,7 +10576,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Select a real-time loop. Only modules compatible with the chosen loop class can run here.",
         "itemId": 2,
         "typeId": 5,
         "moduleType": "loop",
@@ -10654,7 +10654,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Scheduler priority of the loop task; higher numbers mean higher priority.",
         "itemId": 4,
         "typeId": 5,
         "moduleType": "loop",
@@ -10681,7 +10681,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Stack size allocated to the loop task.",
         "itemId": 5,
         "typeId": 5,
         "moduleType": "loop",
@@ -10709,7 +10709,7 @@
           "persist",
           "ref_ticks_after"
         ],
-        "description": "",
+        "description": "Required actuator on the same loop. This controller claims its duty port.",
         "ref": "actuator",
         "itemId": 1,
         "typeId": 32,
@@ -10737,7 +10737,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Required position and velocity feedback on the same loop.",
         "ref": "feedback",
         "itemId": 2,
         "typeId": 32,
@@ -10778,7 +10778,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs.",
         "itemId": 16,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10804,7 +10804,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Maximum magnitude of the controller's duty command in any mode.",
         "itemId": 17,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10830,7 +10830,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Maximum magnitude of the target velocity in velocity and position modes.",
         "itemId": 18,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10857,7 +10857,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Proportional gain of the velocity PID.",
         "itemId": 32,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10884,7 +10884,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Integral gain of the velocity PID.",
         "itemId": 33,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10911,7 +10911,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Derivative gain of the velocity PID, applied to measured velocity changes.",
         "itemId": 34,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10938,7 +10938,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Velocity PID derivative filter cutoff in Hz. 0 disables filtering.",
         "itemId": 35,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10965,7 +10965,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Proportional gain of the position PID.",
         "itemId": 48,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10992,7 +10992,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Integral gain of the position PID.",
         "itemId": 49,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -11019,7 +11019,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Derivative gain of the position PID, applied to measured position changes.",
         "itemId": 50,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -11046,7 +11046,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Position PID derivative filter cutoff in Hz. 0 disables filtering.",
         "itemId": 51,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -11456,7 +11456,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         "itemId": 6,
         "typeId": 34,
         "moduleType": "feedback.quadrature",
@@ -12283,7 +12283,7 @@
           "persist",
           "hw_unit"
         ],
-        "description": "",
+        "description": "The motor PWM unit for pwm_pin, numbered by the aux board's MCU table.",
         "itemId": 7,
         "typeId": 36,
         "moduleType": "actuator.aux_pwm_dir",
@@ -12444,7 +12444,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         "itemId": 6,
         "typeId": 37,
         "moduleType": "feedback.aux_quadrature",
@@ -12554,7 +12554,7 @@
           "persist",
           "hw_unit"
         ],
-        "description": "",
+        "description": "The counter unit for encoder pins A and B, numbered by the aux board's MCU table.",
         "itemId": 10,
         "typeId": 37,
         "moduleType": "feedback.aux_quadrature",
@@ -13016,7 +13016,7 @@
           "persist",
           "hw_unit"
         ],
-        "description": "",
+        "description": "The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer.",
         "itemId": 15,
         "typeId": 38,
         "moduleType": "actuator.aux_servo_pwm",
@@ -13044,7 +13044,7 @@
           "persist",
           "hw_unit"
         ],
-        "description": "",
+        "description": "The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC.",
         "itemId": 16,
         "typeId": 38,
         "moduleType": "actuator.aux_servo_pwm",
@@ -13071,7 +13071,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Required link.aux node on the same loop. Its aux runs the motor and encoder channel.",
         "ref": "link",
         "itemId": 1,
         "typeId": 39,
@@ -13099,7 +13099,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Motor PWM output pin in the aux's pin numbering.",
         "itemId": 2,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13174,7 +13174,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Motor direction output pin in the aux's pin numbering.",
         "itemId": 3,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13249,7 +13249,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Encoder channel A pin in the aux's pin numbering.",
         "itemId": 4,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13276,7 +13276,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Encoder channel B pin in the aux's pin numbering.",
         "itemId": 5,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13303,7 +13303,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Motor PWM frequency on the aux. Its timer may round it.",
         "itemId": 6,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13330,7 +13330,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Enable the aux's internal pull-ups on encoder channels A and B.",
         "itemId": 7,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13357,7 +13357,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Requested encoder glitch filter threshold. Shorter pulses are ignored; 0 disables it. The aux rejects values above its board limit.",
         "itemId": 8,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13460,7 +13460,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs.",
         "itemId": 16,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13486,7 +13486,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Maximum magnitude of the controller's duty command in any mode.",
         "itemId": 17,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13512,7 +13512,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Maximum magnitude of the target velocity in velocity and position modes.",
         "itemId": 18,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13539,7 +13539,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Proportional gain of the velocity PID.",
         "itemId": 32,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13566,7 +13566,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Integral gain of the velocity PID.",
         "itemId": 33,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13593,7 +13593,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Derivative gain of the velocity PID, applied to measured velocity changes.",
         "itemId": 34,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13620,7 +13620,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Velocity PID derivative filter cutoff in Hz. 0 disables filtering.",
         "itemId": 35,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13647,7 +13647,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Proportional gain of the position PID.",
         "itemId": 48,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13674,7 +13674,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Integral gain of the position PID.",
         "itemId": 49,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13701,7 +13701,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Derivative gain of the position PID, applied to measured position changes.",
         "itemId": 50,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13728,7 +13728,7 @@
           "persist",
           "tune"
         ],
-        "description": "",
+        "description": "Position PID derivative filter cutoff in Hz. 0 disables filtering.",
         "itemId": 51,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13755,7 +13755,7 @@
           "persist",
           "locked_while_armed"
         ],
-        "description": "",
+        "description": "Reverse the motor's direction for a given duty command.",
         "itemId": 64,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13781,7 +13781,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Hard cap on the duty magnitude, applied after the controller.",
         "itemId": 65,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13808,7 +13808,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Counts per motor revolution after 4x decoding.",
         "itemId": 66,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13835,7 +13835,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Motor revolutions per output revolution.",
         "itemId": 67,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13861,7 +13861,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         "itemId": 68,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13888,7 +13888,7 @@
           "persist",
           "locked_while_armed"
         ],
-        "description": "",
+        "description": "Reverse the sign of the encoder count used by the controller.",
         "itemId": 69,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13916,7 +13916,7 @@
           "persist",
           "hw_unit"
         ],
-        "description": "",
+        "description": "The motor PWM unit for pwm_pin, numbered by the aux board's MCU table.",
         "itemId": 11,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13944,7 +13944,7 @@
           "persist",
           "hw_unit"
         ],
-        "description": "",
+        "description": "The counter unit for encoder pins A and B, numbered by the aux board's MCU table.",
         "itemId": 12,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -15457,7 +15457,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Shared SPI clock output pin.",
         "itemId": 1,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15531,7 +15531,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "SPI data output from the main controller to the aux.",
         "itemId": 2,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15605,7 +15605,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "SPI data input from the selected aux to the main controller.",
         "itemId": 3,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15632,7 +15632,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Chip-select output for an aux with node_id 0. Leave unset if unused.",
         "itemId": 4,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15706,7 +15706,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Chip-select output for an aux with node_id 1. Leave unset if unused.",
         "itemId": 5,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15780,7 +15780,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Chip-select output for an aux with node_id 2. Leave unset if unused.",
         "itemId": 6,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15854,7 +15854,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Chip-select output for an aux with node_id 3. Leave unset if unused.",
         "itemId": 7,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -16001,7 +16001,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "SPI clock polarity and phase (mode 0 through 3). Match the aux's configured mode. STM32 ROM recovery requires mode 0.",
         "itemId": 9,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -16027,7 +16027,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Requested SPI clock rate. See actual_clock_hz for the rate the driver can provide.",
         "itemId": 10,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -16109,7 +16109,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Shared I2C data pin (SDA).",
         "itemId": 2,
         "typeId": 65,
         "moduleType": "bus.i2c",
@@ -16185,7 +16185,7 @@
           "persist",
           "gpio"
         ],
-        "description": "",
+        "description": "Shared I2C clock pin (SCL).",
         "itemId": 3,
         "typeId": 65,
         "moduleType": "bus.i2c",
@@ -16336,7 +16336,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Configured I2C clock rate for all attached devices.",
         "itemId": 5,
         "typeId": 65,
         "moduleType": "bus.i2c",
@@ -16772,7 +16772,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Time constant of the simulated velocity response.",
         "itemId": 1,
         "typeId": 112,
         "moduleType": "actuator.mock",
@@ -16798,7 +16798,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Steady-state velocity in rad/s at full duty; the model multiplies applied duty by this gain.",
         "itemId": 2,
         "typeId": 112,
         "moduleType": "actuator.mock",
@@ -16824,7 +16824,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Duty magnitudes below this threshold are treated as zero.",
         "itemId": 3,
         "typeId": 112,
         "moduleType": "actuator.mock",
@@ -16850,7 +16850,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Maximum duty magnitude the simulated motor can apply.",
         "itemId": 4,
         "typeId": 112,
         "moduleType": "actuator.mock",
@@ -16876,7 +16876,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Apply the previous tick's duty request instead of the current one.",
         "itemId": 5,
         "typeId": 112,
         "moduleType": "actuator.mock",
@@ -16904,7 +16904,7 @@
           "persist",
           "ref_ticks_after"
         ],
-        "description": "",
+        "description": "Simulated actuator to sample on the same loop. If unwired, use zero position before adding noise.",
         "ref": "actuator",
         "itemId": 1,
         "typeId": 113,
@@ -16932,7 +16932,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Simulated encoder counts per motor revolution.",
         "itemId": 2,
         "typeId": 113,
         "moduleType": "feedback.mock",
@@ -16959,7 +16959,7 @@
           "reboot_required",
           "persist"
         ],
-        "description": "",
+        "description": "Motor revolutions per output revolution.",
         "itemId": 3,
         "typeId": 113,
         "moduleType": "feedback.mock",
@@ -16985,7 +16985,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering.",
         "itemId": 4,
         "typeId": 113,
         "moduleType": "feedback.mock",
@@ -17011,7 +17011,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Maximum magnitude of the random offset added before rounding to counts. 0 disables noise.",
         "itemId": 5,
         "typeId": 113,
         "moduleType": "feedback.mock",
@@ -17037,7 +17037,7 @@
         "flags": [
           "persist"
         ],
-        "description": "",
+        "description": "Seed for repeatable count noise. Changing it or resetting the actuator restarts the sequence.",
         "itemId": 6,
         "typeId": 113,
         "moduleType": "feedback.mock",
@@ -17065,7 +17065,7 @@
           "persist",
           "source"
         ],
-        "description": "",
+        "description": "Feedback source to sample and add to combined.",
         "itemId": 1,
         "typeId": 115,
         "moduleType": "fusion.mock",
@@ -17093,7 +17093,7 @@
           "persist",
           "source"
         ],
-        "description": "",
+        "description": "IMU angle source to sample and add to combined.",
         "itemId": 2,
         "typeId": 115,
         "moduleType": "fusion.mock",

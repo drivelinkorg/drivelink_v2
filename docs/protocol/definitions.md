@@ -102,7 +102,8 @@ or input of the declared value type. See [core.md](core.md#sources).
 - Source params always persist: their targets take effect only after
   SAVE/reboot. A `persist` override is rejected.
 - Source flags and signal names are generated and cannot be overridden. The
-  suffixes are always `.value` and `.age_us`.
+  suffixes are always `.value` and `.age_us`. The optional description names
+  the source param; the generator describes both signals.
 - Every expanded id, name and C++ constant participates in the normal collision
   checks, including retired ids.
 - Sources are not allowed on system, loop, actuator or controller types. Adding

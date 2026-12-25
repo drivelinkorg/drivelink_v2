@@ -12,30 +12,31 @@
 
 namespace drivelink::protocol::defs::actuator_mock {
 
+/// Simulated motor with a first-order velocity response to duty, for tests and vdev.
 /// Module type id of actuator.mock.
 inline constexpr uint8_t kTypeId = 0x70;
 
-/// param tau_s
+/// param tau_s: Time constant of the simulated velocity response.
 inline constexpr uint16_t kTauS = 0x0001;
-/// param gain
+/// param gain: Steady-state velocity in rad/s at full duty; the model multiplies applied duty by this gain.
 inline constexpr uint16_t kGain = 0x0002;
-/// param deadband
+/// param deadband: Duty magnitudes below this threshold are treated as zero.
 inline constexpr uint16_t kDeadband = 0x0003;
-/// param duty_limit
+/// param duty_limit: Maximum duty magnitude the simulated motor can apply.
 inline constexpr uint16_t kDutyLimit = 0x0004;
-/// param one_tick_delay
+/// param one_tick_delay: Apply the previous tick's duty request instead of the current one.
 inline constexpr uint16_t kOneTickDelay = 0x0005;
-/// signal applied_duty
+/// signal applied_duty: Signed duty used by the model after limits, deadband, gating, and any tick delay.
 inline constexpr uint16_t kAppliedDuty = 0x0102;
-/// signal velocity
+/// signal velocity: Current simulated shaft velocity.
 inline constexpr uint16_t kVelocity = 0x0100;
-/// signal position
+/// signal position: Current simulated shaft position.
 inline constexpr uint16_t kPosition = 0x0101;
-/// input duty
+/// input duty: Direct signed duty request, used when no controller owns the actuator.
 inline constexpr uint16_t kDuty = 0x0200;
-/// action drive
+/// action drive: Set direct duty and return the current velocity and position. Returns Busy if a controller owns the actuator.
 inline constexpr uint16_t kDrive = 0x0300;
-/// action reset
+/// action reset: Zero the simulated position, velocity, and duty and echo the input blob.
 inline constexpr uint16_t kReset = 0x0301;
 /// action diagnostic: Raise or clear a mock arm blocker (false) or disarming fault (true).
 inline constexpr uint16_t kDiagnostic = 0x0302;
@@ -62,7 +63,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "tau_s",
         .unit = "s",
-        .description = "",
+        .description = "Time constant of the simulated velocity response.",
         .min_bits = 0x3A83126F /* 0.00100000005 */,
         .max_bits = 0x41200000 /* 10 */,
         .default_bits = 0x3DCCCCCD /* 0.100000001 */,
@@ -82,7 +83,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "gain",
         .unit = "",
-        .description = "",
+        .description = "Steady-state velocity in rad/s at full duty; the model multiplies applied duty by this gain.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x447A0000 /* 1000 */,
         .default_bits = 0x41200000 /* 10 */,
@@ -102,7 +103,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "deadband",
         .unit = "",
-        .description = "",
+        .description = "Duty magnitudes below this threshold are treated as zero.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x3F800000 /* 1 */,
         .default_bits = 0x3CA3D70A /* 0.0199999996 */,
@@ -122,7 +123,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "duty_limit",
         .unit = "",
-        .description = "",
+        .description = "Maximum duty magnitude the simulated motor can apply.",
         .min_bits = 0x00000000 /* 0 */,
         .max_bits = 0x3F800000 /* 1 */,
         .default_bits = 0x3F800000 /* 1 */,
@@ -142,7 +143,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "one_tick_delay",
         .unit = "",
-        .description = "",
+        .description = "Apply the previous tick's duty request instead of the current one.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000001,
@@ -162,7 +163,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "applied_duty",
         .unit = "",
-        .description = "",
+        .description = "Signed duty used by the model after limits, deadband, gating, and any tick delay.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -182,7 +183,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "velocity",
         .unit = "rad/s",
-        .description = "",
+        .description = "Current simulated shaft velocity.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -202,7 +203,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "position",
         .unit = "rad",
-        .description = "",
+        .description = "Current simulated shaft position.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -222,7 +223,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(ItemFlag::Testgen),
         .name = "duty",
         .unit = "",
-        .description = "",
+        .description = "Direct signed duty request, used when no controller owns the actuator.",
         .min_bits = 0xBF800000 /* -1 */,
         .max_bits = 0x3F800000 /* 1 */,
         .default_bits = 0x00000000,
@@ -242,7 +243,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "drive",
         .unit = "",
-        .description = "",
+        .description = "Set direct duty and return the current velocity and position. Returns Busy if a controller owns the actuator.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,
@@ -262,7 +263,7 @@ inline constexpr std::array<ItemDesc, 12> kItems{{
         .flags = flagBits(),
         .name = "reset",
         .unit = "",
-        .description = "",
+        .description = "Zero the simulated position, velocity, and duty and echo the input blob.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

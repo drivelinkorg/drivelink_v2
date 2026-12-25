@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0x8A4B084A;
-inline constexpr uint32_t kDescriptorCommonHash = 0xDBD46D0A;
+inline constexpr uint32_t kDescriptorHash = 0x28873C28;
+inline constexpr uint32_t kDescriptorCommonHash = 0x7C704FE6;
 
 enum class Result : uint8_t {
     Ok = 0,

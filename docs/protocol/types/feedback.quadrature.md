@@ -4,6 +4,8 @@
 
 Type id `0x22`. Loops: realtime.
 
+Reads a local quadrature encoder and estimates output-shaft position and velocity.
+
 ## Params
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
@@ -13,7 +15,7 @@ Type id `0x22`. Loops: realtime.
 | 0x0003 | `pullup` | bool |  |  | true | reboot_required, persist | Internal pull-ups on A and B. |
 | 0x0004 | `counts_per_rev` | f32 |  | 1 .. 1000000 | 1440 | reboot_required, persist | Counts per motor revolution after 4x decoding. |
 | 0x0005 | `gear_ratio` | f32 |  | 0.00100000005 .. 10000 | 1 | reboot_required, persist | Motor revolutions per output revolution. |
-| 0x0006 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist |  |
+| 0x0006 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
 | 0x0007 | `invert` | bool |  |  | false | persist, locked_while_armed | Reverse the count direction. A change flips the count's sign. |
 | 0x0008 | `glitch_ns` | u16 | ns | 0 .. 10000 | 1000 | reboot_required, persist | Glitch filter on A and B: shorter pulses are ignored. 0 turns it off. |
 | 0x0009 | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The counter unit serving pin_a and pin_b, numbered as the board's MCU table names it (a PCNT unit, or an encoder timer). |
@@ -22,9 +24,9 @@ Type id `0x22`. Loops: realtime.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0102 | `count` | i32 |  |  |  |  |  |
-| 0x0100 | `velocity` | f32 | rad/s |  |  |  |  |
-| 0x0101 | `position` | f32 | rad |  |  |  |  |
+| 0x0102 | `count` | i32 |  |  |  |  | Signed encoder count after inversion, before conversion through the gear ratio. |
+| 0x0100 | `velocity` | f32 | rad/s |  |  |  | Estimated output-shaft velocity from changes in the encoder count. |
+| 0x0101 | `position` | f32 | rad |  |  |  | Output-shaft angle calculated from the encoder count and gearing. |
 
 ## Pin needs
 

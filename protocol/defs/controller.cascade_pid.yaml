@@ -1,36 +1,37 @@
 type: controller.cascade_pid
 type_id: 0x20
 realtime: required
+description: "Motor controller with open-loop duty, velocity PID, and cascaded position and velocity PID modes."
 items:
-  - {id: 1, kind: param, name: actuator, type: u32, flags: [reboot_required], ref: actuator, ref_order: after}
-  - {id: 2, kind: param, name: feedback, type: u32, flags: [reboot_required], ref: feedback}
-  - {id: 16, kind: param, name: mode, type: enum, values: {open_loop: 0, velocity: 1, position: 2}, default: open_loop, tune: true}
-  - {id: 17, kind: param, name: duty_limit, type: f32, min: 0, max: 1, default: 1}
-  - {id: 18, kind: param, name: velocity_limit, type: f32, unit: rad/s, min: 0.001, max: 1000, default: 100}
-  - {id: 32, kind: param, name: vel.kp, type: f32, min: 0, max: 1000, default: 0, tune: true}
-  - {id: 33, kind: param, name: vel.ki, type: f32, min: 0, max: 1000, default: 0, tune: true}
-  - {id: 34, kind: param, name: vel.kd, type: f32, min: 0, max: 1000, default: 0, tune: true}
-  - {id: 35, kind: param, name: vel.d_cutoff, type: f32, min: 0, max: 5000, default: 0, tune: true}
-  - {id: 48, kind: param, name: pos.kp, type: f32, min: 0, max: 1000, default: 0, tune: true}
-  - {id: 49, kind: param, name: pos.ki, type: f32, min: 0, max: 1000, default: 0, tune: true}
-  - {id: 50, kind: param, name: pos.kd, type: f32, min: 0, max: 1000, default: 0, tune: true}
-  - {id: 51, kind: param, name: pos.d_cutoff, type: f32, min: 0, max: 5000, default: 0, tune: true}
-  - {id: 256, kind: signal, name: position, type: f32, unit: "rad"}
-  - {id: 257, kind: signal, name: velocity, type: f32, unit: "rad/s"}
-  - {id: 258, kind: signal, name: duty, type: f32, unit: ""}
-  - {id: 259, kind: signal, name: velocity_target, type: f32, unit: "rad/s"}
-  - {id: 260, kind: signal, name: waiting_for_command, type: bool, unit: ""}
-  - {id: 272, kind: signal, name: vel.error, type: f32}
-  - {id: 273, kind: signal, name: vel.p_term, type: f32}
-  - {id: 274, kind: signal, name: vel.i_term, type: f32}
-  - {id: 275, kind: signal, name: vel.d_term, type: f32}
-  - {id: 276, kind: signal, name: vel.integrator, type: f32}
-  - {id: 288, kind: signal, name: pos.error, type: f32}
-  - {id: 289, kind: signal, name: pos.p_term, type: f32}
-  - {id: 290, kind: signal, name: pos.i_term, type: f32}
-  - {id: 291, kind: signal, name: pos.d_term, type: f32}
-  - {id: 292, kind: signal, name: pos.integrator, type: f32}
-  - {id: 512, kind: input, name: velocity_sp, type: f32, unit: rad/s, min: -1000, max: 1000, testgen: true}
-  - {id: 513, kind: input, name: position_sp, type: f32, unit: rad, testgen: true}
-  - {id: 514, kind: input, name: duty_sp, type: f32, min: -1, max: 1, testgen: true}
-  - {id: 768, kind: action, name: reset_integrators, runs_in: loop}
+  - {id: 1, kind: param, name: actuator, type: u32, flags: [reboot_required], ref: actuator, ref_order: after, description: "Required actuator on the same loop. This controller claims its duty port."}
+  - {id: 2, kind: param, name: feedback, type: u32, flags: [reboot_required], ref: feedback, description: "Required position and velocity feedback on the same loop."}
+  - {id: 16, kind: param, name: mode, type: enum, values: {open_loop: 0, velocity: 1, position: 2}, default: open_loop, tune: true, description: "Use duty_sp directly, drive toward velocity_sp, or drive toward position_sp through both PIDs."}
+  - {id: 17, kind: param, name: duty_limit, type: f32, min: 0, max: 1, default: 1, description: "Maximum magnitude of the controller's duty command in any mode."}
+  - {id: 18, kind: param, name: velocity_limit, type: f32, unit: rad/s, min: 0.001, max: 1000, default: 100, description: "Maximum magnitude of the target velocity in velocity and position modes."}
+  - {id: 32, kind: param, name: vel.kp, type: f32, min: 0, max: 1000, default: 0, tune: true, description: "Proportional gain of the velocity PID."}
+  - {id: 33, kind: param, name: vel.ki, type: f32, min: 0, max: 1000, default: 0, tune: true, description: "Integral gain of the velocity PID."}
+  - {id: 34, kind: param, name: vel.kd, type: f32, min: 0, max: 1000, default: 0, tune: true, description: "Derivative gain of the velocity PID, applied to measured velocity changes."}
+  - {id: 35, kind: param, name: vel.d_cutoff, type: f32, min: 0, max: 5000, default: 0, tune: true, description: "Velocity PID derivative filter cutoff in Hz. 0 disables filtering."}
+  - {id: 48, kind: param, name: pos.kp, type: f32, min: 0, max: 1000, default: 0, tune: true, description: "Proportional gain of the position PID."}
+  - {id: 49, kind: param, name: pos.ki, type: f32, min: 0, max: 1000, default: 0, tune: true, description: "Integral gain of the position PID."}
+  - {id: 50, kind: param, name: pos.kd, type: f32, min: 0, max: 1000, default: 0, tune: true, description: "Derivative gain of the position PID, applied to measured position changes."}
+  - {id: 51, kind: param, name: pos.d_cutoff, type: f32, min: 0, max: 5000, default: 0, tune: true, description: "Position PID derivative filter cutoff in Hz. 0 disables filtering."}
+  - {id: 256, kind: signal, name: position, type: f32, unit: "rad", description: "Measured position used by the controller."}
+  - {id: 257, kind: signal, name: velocity, type: f32, unit: "rad/s", description: "Measured velocity used by the controller."}
+  - {id: 258, kind: signal, name: duty, type: f32, unit: "", description: "Signed duty commanded by the controller before actuator limits and gating."}
+  - {id: 259, kind: signal, name: velocity_target, type: f32, unit: "rad/s", description: "Limited setpoint passed to the velocity PID in velocity or position mode."}
+  - {id: 260, kind: signal, name: waiting_for_command, type: bool, unit: "", description: "True until a fresh command for the active mode is used after an arm transition or mode change."}
+  - {id: 272, kind: signal, name: vel.error, type: f32, description: "Target velocity minus measured velocity, in rad/s."}
+  - {id: 273, kind: signal, name: vel.p_term, type: f32, description: "Proportional contribution to duty."}
+  - {id: 274, kind: signal, name: vel.i_term, type: f32, description: "Integral contribution to duty."}
+  - {id: 275, kind: signal, name: vel.d_term, type: f32, description: "Derivative contribution to duty."}
+  - {id: 276, kind: signal, name: vel.integrator, type: f32, description: "Velocity PID integral state in duty units; also reported as vel.i_term."}
+  - {id: 288, kind: signal, name: pos.error, type: f32, description: "Target position minus measured position, in rad."}
+  - {id: 289, kind: signal, name: pos.p_term, type: f32, description: "Proportional contribution to the velocity target."}
+  - {id: 290, kind: signal, name: pos.i_term, type: f32, description: "Integral contribution to the velocity target."}
+  - {id: 291, kind: signal, name: pos.d_term, type: f32, description: "Derivative contribution to the velocity target."}
+  - {id: 292, kind: signal, name: pos.integrator, type: f32, description: "Position PID integral state in rad/s; also reported as pos.i_term."}
+  - {id: 512, kind: input, name: velocity_sp, type: f32, unit: rad/s, min: -1000, max: 1000, testgen: true, description: "Requested output-shaft velocity in velocity mode."}
+  - {id: 513, kind: input, name: position_sp, type: f32, unit: rad, testgen: true, description: "Requested output-shaft position in position mode."}
+  - {id: 514, kind: input, name: duty_sp, type: f32, min: -1, max: 1, testgen: true, description: "Requested signed duty in open-loop mode."}
+  - {id: 768, kind: action, name: reset_integrators, runs_in: loop, description: "Clear the integral and derivative histories of both PIDs."}

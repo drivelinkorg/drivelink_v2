@@ -15,19 +15,19 @@ A quadrature encoder counted on an aux controller: the logic of feedback.quadrat
 | 0x0003 | `pullup` | bool |  |  | true | reboot_required, persist | Pull-ups on A and B on the aux. |
 | 0x0004 | `counts_per_rev` | f32 |  | 1 .. 1000000 | 1440 | reboot_required, persist | Counts per motor revolution after 4x decoding. |
 | 0x0005 | `gear_ratio` | f32 |  | 0.00100000005 .. 10000 | 1 | reboot_required, persist | Motor revolutions per output revolution. |
-| 0x0006 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist |  |
+| 0x0006 | `velocity_cutoff` | f32 | Hz | 0 .. 5000 | 30 | persist | Low-pass filter cutoff for the encoder velocity estimate. 0 disables filtering. |
 | 0x0007 | `invert` | bool |  |  | false | persist, locked_while_armed | Reverse the count direction. A change flips the count's sign. |
 | 0x0008 | `glitch_ns` | u16 | ns | 0 .. 10000 | 1000 | reboot_required, persist | Glitch filter on A and B on the aux: shorter pulses are ignored. 0 turns it off. |
 | 0x0009 | `node` | u32 |  |  |  | reboot_required, persist, ref:link | The link.aux node of the aux that counts the encoder. Required. |
-| 0x000A | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit |  |
+| 0x000A | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The counter unit for encoder pins A and B, numbered by the aux board's MCU table. |
 
 ## Signals
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
 | 0x0102 | `count` | i32 |  |  |  |  | The count, continued across an aux reset (motion during the reset is lost). |
-| 0x0100 | `velocity` | f32 | rad/s |  |  |  |  |
-| 0x0101 | `position` | f32 | rad |  |  |  |  |
+| 0x0100 | `velocity` | f32 | rad/s |  |  |  | Estimated output-shaft velocity from changes in the encoder count. |
+| 0x0101 | `position` | f32 | rad |  |  |  | Output-shaft angle calculated from the encoder count and gearing. |
 
 ## Pin needs
 

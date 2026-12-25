@@ -25,8 +25,8 @@ A positional RC PWM servo on an aux controller: the logic of actuator.servo_pwm,
 | 0x000C | `trim` | f32 | rad | -0.5 .. 0.5 | 0 | persist | Mechanical horn offset applied before mapping; pulse stays within [min_pulse_us, max_pulse_us]. |
 | 0x000D | `max_speed` | f32 | rad/s | 0 .. 100 | 0 | persist | Optional slew-rate limit (0 = unlimited). |
 | 0x000E | `node` | u32 |  |  |  | reboot_required, persist, ref:link | The link.aux node of the aux that drives the servo. Required. |
-| 0x000F | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit |  |
-| 0x0010 | `ledc_timer` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit |  |
+| 0x000F | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The aux's servo PWM unit for pwm_pin, such as an LEDC channel or STM32 timer. |
+| 0x0010 | `ledc_timer` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The aux's LEDC frequency timer. Channels on one timer share its frequency. Leave unset if the aux has no LEDC. |
 
 ## Signals
 

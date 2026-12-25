@@ -779,11 +779,13 @@ def load_items(f: str, name: str, raw_items: Any, allowed_kinds: tuple[str, ...]
                                   "description": raw.get("description", "")})
         param["flags"].append("source")
         value = {"id": raw["value_id"], "kind": "signal", "name": str(raw["name"]) + ".value",
-                 "type": raw["type"], "unit": raw.get("unit", "")}
+                 "type": raw["type"], "unit": raw.get("unit", ""),
+                 "description": "Last value sampled from the source. Ignore it when the sample age is 0xFFFFFFFF."}
         if "values" in raw:
             value["values"] = raw["values"]
         age = {"id": raw["age_id"], "kind": "signal", "name": str(raw["name"]) + ".age_us",
-               "type": "u32", "unit": "us"}
+               "type": "u32", "unit": "us",
+               "description": "Age of the core's source sample, which may differ from sensor measurement age. 0xFFFFFFFF means no valid source sample."}
         items.extend((param, load_item(f, name, value), load_item(f, name, age)))
 
     seen_ids: dict[int, str] = {}

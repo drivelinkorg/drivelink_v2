@@ -1,6 +1,7 @@
 type: actuator.pwm_dir
 type_id: 0x21
 realtime: required
+description: "Motor output with separate PWM and direction pins, driven by a controller on the same loop."
 items:
   - {id: 1, kind: param, name: pwm_pin, type: u8, flags: [reboot_required], gpio: true, function: motor_pwm, drive: 7, description: "PWM output pin (speed)."}
   - {id: 2, kind: param, name: dir_pin, type: u8, flags: [reboot_required], gpio: true, function: gpio_out, drive: 8, description: "Direction output pin; high for negative duty (before invert)."}

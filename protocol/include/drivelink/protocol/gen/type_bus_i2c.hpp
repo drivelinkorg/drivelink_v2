@@ -18,11 +18,11 @@ inline constexpr uint8_t kTypeId = 0x41;
 
 /// param unit: The I2C unit serving sda and scl, numbered as the board's MCU table names it.
 inline constexpr uint16_t kUnit = 0x0001;
-/// param sda
+/// param sda: Shared I2C data pin (SDA).
 inline constexpr uint16_t kSda = 0x0002;
 /// param sda.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kSdaDrive = 0x0007;
-/// param scl
+/// param scl: Shared I2C clock pin (SCL).
 inline constexpr uint16_t kScl = 0x0003;
 /// param scl.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kSclDrive = 0x0008;
@@ -30,7 +30,7 @@ inline constexpr uint16_t kSclDrive = 0x0008;
 inline constexpr uint16_t kBoot0 = 0x0004;
 /// param boot0.drive: Output drive level of the pin. auto: from its function and SPI clock.
 inline constexpr uint16_t kBoot0Drive = 0x0009;
-/// param clock_hz
+/// param clock_hz: Configured I2C clock rate for all attached devices.
 inline constexpr uint16_t kClockHz = 0x0005;
 /// param timeout_ms: Requested driver wait, rounded up to RTOS ticks with one added tick.
 inline constexpr uint16_t kTimeoutMs = 0x0006;
@@ -92,7 +92,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "sda",
         .unit = "",
-        .description = "",
+        .description = "Shared I2C data pin (SDA).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -132,7 +132,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
         .name = "scl",
         .unit = "",
-        .description = "",
+        .description = "Shared I2C clock pin (SCL).",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x000000FF,
@@ -212,7 +212,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "clock_hz",
         .unit = "Hz",
-        .description = "",
+        .description = "Configured I2C clock rate for all attached devices.",
         .min_bits = 0x000186A0,
         .max_bits = 0x00061A80,
         .default_bits = 0x00061A80,

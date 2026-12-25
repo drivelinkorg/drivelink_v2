@@ -12,6 +12,7 @@
 
 namespace drivelink::protocol::defs::actuator_pwm_dir {
 
+/// Motor output with separate PWM and direction pins, driven by a controller on the same loop.
 /// Module type id of actuator.pwm_dir.
 inline constexpr uint8_t kTypeId = 0x21;
 
