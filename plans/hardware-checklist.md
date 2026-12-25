@@ -654,6 +654,20 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-25, `imu_i2c` Phase I7 Part 2 (PR #404, `imu_i2c-phase-i7`,
+`7f0d8b6d`) left the bench as follows (`bench.local.toml` not edited):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
+  (`0.3.2+g7f0d8b6`, build `1c92e853468021f9`, slot `0`, protocol `v15`,
+  `descriptor_hash 2353216282`), saved `1000/100 Hz` loops-only layout
+  (`control`, `sensor`), disarmed, `bench-crash` refused.
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g7f0d8b6`, build `732d198415282361`, slot `1`, OTA,
+  protocol `v15`, `descriptor_hash 2353216282`), saved `1000/100 Hz` loops-only
+  layout (`control`, `sensor`), disarmed, `bench-crash` refused. Aux harness
+  lines (`PB8`, `PB9`, `PB12–PB15`, `PD10`) are disconnected.
+- F411 and S3 aux: absent; Pico 2 (`COM11`): idle. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-24, `imu_i2c` Phase I5 Part 2 (PR #389, `imu_i2c-phase-i5`,
 `f6dbd8f0`) left the bench as follows (`bench.local.toml` not edited):
 - Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
