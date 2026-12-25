@@ -42,7 +42,8 @@ class AffectedTest(unittest.TestCase):
                        'firmware/components/pid/include/pid_kernel.hpp',
                        'firmware/components/velocity_estimator/src/velocity_estimator.cpp')
     AUX_SEAM_FILES = ('firmware/components/mod_motor/include/mod_motor/hardware.hpp',
-                      'firmware/components/core_os/include/core_os/types.hpp')
+                      'firmware/components/os_base/include/core_os/types.hpp',
+                      'firmware/components/core_os/include/core_os/hardware_open.hpp')
 
     def setUp(self):
         self.changed = ()
@@ -283,7 +284,7 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
              'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, 'firmware/components/module_catalog',
-             'firmware/components/pin_drive',
+             'firmware/components/pin_drive', 'firmware/components/os_base',
              f':(exclude){config.FW_H723}/notices'),
         )
         # The package reads the same sources plus the notices and the packaging tools.
@@ -359,10 +360,22 @@ class AffectedTest(unittest.TestCase):
         self.assertNotIn('aux-native', selected_checks)
 
     def test_clock_header_selects_the_aux_s3_build(self):
-        selected_checks, jobs, _ = self.change('firmware/components/core_os/include/core_os/clock.hpp')
+        selected_checks, jobs, _ = self.change('firmware/components/os_base/include/core_os/clock.hpp')
         self.assertIn('aux-s3', selected_checks)
         self.assertNotIn('aux-native', selected_checks)
         self.assertTrue(jobs['aux-s3'])
+
+    def test_os_base_selects_every_image_that_links_it(self):
+        # Its clock, mutex and event are in the UART HIL app and both aux images too.
+        shared = ('fw-s3', 'fw-s3-hil-app', 'aux-s3', 'fw-s3-package')
+        cases = {'firmware/components/os_base/backend/freertos/src/sync.cpp':
+                 (*shared, 'native', 'fw-h723', 'aux-f411'),
+                 'firmware/platforms/esp_idf/os_base/src/clock.cpp': shared,
+                 'firmware/platforms/stm32/core_os/src/clock.cpp': ('native', 'fw-h723', 'aux-f411')}
+        for path, names in cases.items():
+            with self.subTest(path):
+                selected_checks, _, _ = self.change(path)
+                self.assertEqual(set(names) - set(selected_checks), set())
 
     def test_other_firmware_components_skip_the_aux_s3_build(self):
         selected_checks, _, _ = self.change('firmware/components/core/src/core.cpp')

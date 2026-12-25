@@ -16,7 +16,9 @@ AUX_MOTOR_INPUTS = (
 AUX_SEAM_INPUTS = (
     'firmware/components/mod_motor/include/mod_motor/hardware.hpp',
     'firmware/components/mod_servo/include/mod_servo/hardware.hpp',
-    'firmware/components/core_os/include/core_os/types.hpp', 'firmware/components/pin_drive',
+    # what those headers include
+    'firmware/components/os_base/include/core_os/types.hpp',
+    'firmware/components/core_os/include/core_os/hardware_open.hpp', 'firmware/components/pin_drive',
 )
 # The vendored fusion library that firmware/components/imu_fusion builds (imu_i2c I6).
 IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
@@ -48,10 +50,10 @@ H723_INPUTS = (
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
-    'firmware/components/module_catalog', 'firmware/components/pin_drive',
+    'firmware/components/module_catalog', 'firmware/components/pin_drive', 'firmware/components/os_base',
 )
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
-# core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.
+# os_base, core_os's interface) and the module headers module_adapters compiles.
 AUX_F411_INPUTS = (
     config.AUX_F411, f':(exclude){config.AUX_F411}/notices', 'firmware/platforms/stm32',
     # the aux link (9c): aux_common with its motor control and the runtime
@@ -59,8 +61,8 @@ AUX_F411_INPUTS = (
     # the bootloader images (10a): its pure part, fw_update's flash interface,
     # CRC-32 and descriptor check, and the descriptor stamper
     'aux_controller/bootloader', 'firmware/components/fw_update', 'tools/stamp_h723_descriptor.py',
-    'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util',
-    'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
+    'firmware/components/core_os', 'firmware/components/os_base', 'firmware/components/link',
+    'firmware/components/rtos_util', 'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
     'firmware/components/mod_aux_link/include', 'firmware/components/pin_drive', 'protocol', 'hwcaps', 'cmake',
     'vendor/cmsis_core', 'vendor/cmsis_device_f4', 'vendor/stm32f4xx_hal_driver', 'vendor/freertos_kernel',
     'vendor/tinyusb',
@@ -255,7 +257,7 @@ CHECKS = [
                  build_dir=config.ROOT / 'firmware/test/uart_comm/build',
                  inputs=('firmware/test/uart_comm', 'firmware/components', 'protocol',
                          'firmware/platforms/esp_idf/uart_comm', 'firmware/platforms/esp_idf/rtos_util',
-                         'firmware/platforms/esp_idf/core_os/src/clock.cpp',
+                         'firmware/platforms/esp_idf/os_base',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
@@ -266,9 +268,8 @@ CHECKS = [
                          'firmware/platforms/esp_idf/module_seams', 'firmware/platforms/esp_idf/module_adapters_idf',
                          'firmware/platforms/esp_idf/motor_hal', 'firmware/platforms/esp_idf/rotary_encoder_hal',
                          'firmware/platforms/esp_idf/servo_hal', 'firmware/components/rtos_util',
-                         'firmware/components/core_os/backend/freertos', 'firmware/platforms/esp_idf/rtos_util',
-                         'firmware/components/core_os/include/core_os/clock.hpp',
-                         'firmware/platforms/esp_idf/core_os/src/clock.cpp',
+                         'firmware/components/os_base', 'firmware/platforms/esp_idf/rtos_util',
+                         'firmware/platforms/esp_idf/os_base',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
