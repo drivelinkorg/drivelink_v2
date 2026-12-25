@@ -23,6 +23,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <random>
 #include <thread>
@@ -222,7 +223,7 @@ struct SimFixture {
 
 TEST_CASE("mpu6050: start at 0x68 and 0x69: reset, identity, config, FIFO sources and readback")
 {
-    for (const uint8_t address : {0x68, 0x69}) {
+    for (const uint8_t address : std::initializer_list<uint8_t>{0x68, 0x69}) {
         CAPTURE(address);
         CoreFixture f(address);
         CHECK(f.c->instancesFailed() == 0);
@@ -497,7 +498,7 @@ TEST_CASE("mpu6050: every sample reaches the orientation, and the newest one is 
     CHECK(f.device.samples() - samples > 3'900U);
     CHECK(worst < 500.0); // µs, of a 5 ms period
     CHECK(reinits() == resets);
-    CHECK(std::fabs(std::remainder(f.sample.yaw * kDeg - yaw, 360.0)) < 1.0);
+    CHECK(std::fabs(std::remainder(static_cast<double>(f.sample.yaw * kDeg) - yaw, 360.0)) < 1.0);
 }
 
 TEST_CASE("mpu6050: the offsets and divisors of the published gyro and accel reach the orientation")

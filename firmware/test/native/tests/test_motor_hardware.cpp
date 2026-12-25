@@ -120,10 +120,10 @@ struct Hw : module_test::CoreRig {
     /// One loop tick, then the plant integrates the duty the pins drive.
     void step() override {
         runLoops();
-        const double dt = .001, target = 10.0 * (outputs[0].open ? outputs[0].effective() : 0.F);
+        const double dt = .001, target = 10.0 * static_cast<double>(outputs[0].open ? outputs[0].effective() : 0.F);
         plant_velocity += (target - plant_velocity) * dt / .1;
         plant_position += plant_velocity * dt;
-        counters[0].count = static_cast<int32_t>(std::lround(plant_position * 1440.0 / kTwoPi));
+        counters[0].count = static_cast<int32_t>(std::lround(plant_position * 1440.0 / static_cast<double>(kTwoPi)));
     }
     int32_t count() const { return static_cast<int32_t>(bits(kQuad, quad::kCount)); }
     bool send(float duty, float velocity = 0, float position = 0, int64_t at = 0) {

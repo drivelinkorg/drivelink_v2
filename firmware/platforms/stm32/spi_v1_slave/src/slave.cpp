@@ -64,7 +64,7 @@ void program(DMA_Stream_TypeDef *s, volatile uint32_t &dr, const uint8_t *buffer
 
 void streamOff(DMA_Stream_TypeDef *s)
 {
-    s->CR = s->CR & ~DMA_SxCR_EN;
+    s->CR = s->CR & ~static_cast<uint32_t>(DMA_SxCR_EN);
     for (unsigned i = 0; i < kStreamOffSpins && (s->CR & DMA_SxCR_EN) != 0U; ++i) {
     }
 }
@@ -324,7 +324,7 @@ uint16_t Slave::stop()
     SPI_TypeDef *spi = spiOf(u);
     DMA_Stream_TypeDef *rx = streamOf(u, u.rx_stream);
     DMA_Stream_TypeDef *tx = streamOf(u, u.tx_stream);
-    spi->CR1 = spi->CR1 & ~SPI_CR1_SPE;
+    spi->CR1 = spi->CR1 & ~static_cast<uint32_t>(SPI_CR1_SPE);
     streamOff(rx);
     streamOff(tx);
     const uint32_t left = rx->NDTR & 0xFFFFU;
@@ -411,7 +411,7 @@ void Slave::onSpiInterrupt()
         count(Counter::SpiErr);
         m_frame_valid = false;
         // One count per exchange: the next rise resets the SPI.
-        spi->CR2 = spi->CR2 & ~SPI_CR2_ERRIE;
+        spi->CR2 = spi->CR2 & ~static_cast<uint32_t>(SPI_CR2_ERRIE);
     }
 }
 

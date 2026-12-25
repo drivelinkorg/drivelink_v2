@@ -35,7 +35,7 @@ public:
         queued = requested;
         const float target = applied * gain;
         const float decay = std::exp(-t.dt_s/tau);
-        true_position += target*t.dt_s + (velocity-target)*tau*(1.F-decay);
+        true_position += static_cast<double>(target*t.dt_s + (velocity-target)*tau*(1.F-decay));
         velocity = target+(velocity-target)*decay;
         position = static_cast<float>(true_position);
     }
@@ -93,10 +93,10 @@ public:
             estimator.reset(); rng = seed; last_seed = seed; generation = observation.reset_generation;
         }
         rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
-        const double offset = noise * (static_cast<double>(rng)/4294967295.0*2.0 - 1.0);
+        const double offset = static_cast<double>(noise) * (static_cast<double>(rng)/4294967295.0*2.0 - 1.0);
         // Modulo in floating point before the integer cast avoids undefined
         // out-of-range conversion and preserves int32 encoder wrap.
-        double counts = std::fmod(std::round(observation.position * static_cast<double>(cpr) * ratio /
+        double counts = std::fmod(std::round(observation.position * static_cast<double>(cpr) * static_cast<double>(ratio) /
             6.28318530717958647692 + offset), 4294967296.0);
         if (counts < 0) { counts += 4294967296.0; }
         m_measurement.count = std::bit_cast<int32_t>(static_cast<uint32_t>(counts));

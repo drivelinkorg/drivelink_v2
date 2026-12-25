@@ -144,8 +144,8 @@ LfsKv::LfsKv(BlockDevice device) : m_device(device)
     m_config.block_size = kBlockSize;
     m_config.block_count = kBlockCount;
     m_config.block_cycles = 500;
-    m_config.cache_size = m_file.size();
-    m_config.lookahead_size = m_lookahead.size();
+    m_config.cache_size = static_cast<lfs_size_t>(m_file.size());
+    m_config.lookahead_size = static_cast<lfs_size_t>(m_lookahead.size());
     m_config.read_buffer = m_read.data();
     m_config.prog_buffer = m_program.data();
     m_config.lookahead_buffer = m_lookahead.data();
@@ -165,7 +165,7 @@ int LfsKv::read(const lfs_config* c, lfs_block_t block, lfs_off_t off, void* dat
     if (self.m_io_failed) {
         return LFS_ERR_IO;
     }
-    const int result = self.m_device.read(self.m_device.context, block * kBlockSize + off,
+    const int result = self.m_device.read(self.m_device.context, static_cast<uint32_t>(block * kBlockSize + off),
                                           {static_cast<uint8_t*>(data), len}, false);
     self.m_io_failed |= result < 0;
     return result;
@@ -178,7 +178,8 @@ int LfsKv::program(const lfs_config* c, lfs_block_t block, lfs_off_t off, const 
         return LFS_ERR_IO;
     }
     auto& dev = self.m_device;
-    const auto result = dev.program(dev.context, block * kBlockSize + off, {static_cast<const uint8_t*>(data), len});
+    const auto result = dev.program(dev.context, static_cast<uint32_t>(block * kBlockSize + off),
+                                    {static_cast<const uint8_t*>(data), len});
     self.m_io_failed |= result < 0;
     return result;
 }
@@ -189,14 +190,14 @@ int LfsKv::erase(const lfs_config* c, lfs_block_t block)
     if (self.m_io_failed) {
         return LFS_ERR_IO;
     }
-    const auto result = self.m_device.erase(self.m_device.context, block * kBlockSize);
+    const auto result = self.m_device.erase(self.m_device.context, static_cast<uint32_t>(block * kBlockSize));
     self.m_io_failed |= result < 0;
     return result;
 }
 
 int LfsKv::checkBlank()
 {
-    for (uint32_t offset = 0; offset < kBlockCount * kBlockSize; offset += m_read.size()) {
+    for (uint32_t offset = 0; offset < kBlockCount * kBlockSize; offset += static_cast<uint32_t>(m_read.size())) {
         if (m_device.read(m_device.context, offset, m_read, true) < 0 ||
             m_device.read(m_device.context, offset, m_program, false) < 0 ||
             m_read != m_program) {

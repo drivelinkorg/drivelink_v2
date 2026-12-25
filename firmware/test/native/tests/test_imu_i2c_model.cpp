@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <initializer_list>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -84,7 +85,7 @@ TEST_CASE("imu.i2c: model defaults to bno055 and the BNO055 starts at 0x28 and 0
     CHECK(model->type == defs::ValueType::Enum);
     CHECK(defs::hasFlag(*model, defs::ItemFlag::RebootRequired));
 
-    for (const uint8_t address : {0x28, 0x29}) {
+    for (const uint8_t address : std::initializer_list<uint8_t>{0x28, 0x29}) {
         CAPTURE(address);
         ModelFixture f(address);
         CHECK(f.c.instancesFailed() == 0);
@@ -126,7 +127,7 @@ TEST_CASE("imu.i2c: the BNO055 model accepts only its two addresses")
 
 TEST_CASE("imu.i2c: the retired param ids stay out of the descriptor")
 {
-    for (const uint16_t id : {1, 2, 4, 5, 7}) {
+    for (const uint16_t id : std::initializer_list<uint16_t>{1, 2, 4, 5, 7}) {
         CAPTURE(id);
         CHECK(std::ranges::find(imu::kDesc.items, id, &defs::ItemDesc::id) == imu::kDesc.items.end());
     }

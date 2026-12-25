@@ -373,8 +373,8 @@ void Master::startSlot(size_t index) noexcept
     spi.CR2 = static_cast<uint32_t>(slot.len);
 
     clearStreamFlags(dma, info.rx.index);
-    rx.PAR = reinterpret_cast<uintptr_t>(&spi.RXDR);
-    rx.M0AR = reinterpret_cast<uintptr_t>(slot.rx);
+    rx.PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi.RXDR));
+    rx.M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(slot.rx));
     rx.NDTR = static_cast<uint32_t>(slot.len);
     rx.FCR = 0; // direct mode
     rx.CR = kDmaMinc | kDmaPlHigh | kDmaTeie;
@@ -382,8 +382,8 @@ void Master::startSlot(size_t index) noexcept
     spi.CFG1 = spi.CFG1 | kCfg1Rxdmaen;
 
     clearStreamFlags(dma, info.tx.index);
-    tx.PAR = reinterpret_cast<uintptr_t>(&spi.TXDR);
-    tx.M0AR = reinterpret_cast<uintptr_t>(slot.tx);
+    tx.PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi.TXDR));
+    tx.M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(slot.tx));
     tx.NDTR = static_cast<uint32_t>(slot.len);
     tx.FCR = 0;
     tx.CR = kDmaDirMemToPeriph | kDmaMinc | kDmaPlHigh | kDmaTeie;

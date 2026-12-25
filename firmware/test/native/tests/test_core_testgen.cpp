@@ -5,6 +5,7 @@
 #include "core_os/realtime.hpp"
 #include "core_test_modules.hpp"
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <thread>
 
@@ -188,7 +189,7 @@ TEST_CASE("Testgen snapshots stay coherent with independent concurrent loop writ
     std::thread a(writer,0), b(writer,1);
     bool coherent=true;
     for (unsigned i=0; i<2000; ++i) {
-        for (uint8_t loop : {0,1}) {
+        for (uint8_t loop : std::initializer_list<uint8_t>{0,1}) {
             core::TestgenSnapshot s;
             if (f.g().snapshot(loop,s).ok()) {
                 coherent &= s.state==State::Running && s.reason==Reason::None &&

@@ -98,15 +98,15 @@ struct CoreLink::Impl {
             for(unsigned i=0;err==LinkResult::NoMemory && i<100;++i) { rtos_util::delayTicks(1);err=uart.sendEvent(msg::kCoreEvent,event.data(),size); }
             if(err!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
         };
-        if (const auto n=captureDoneEvent(core,event); n) { send_event(n); }
+        if (const auto bytes=captureDoneEvent(core,event); bytes) { send_event(bytes); }
         for (size_t i=0; i<core.loopCapacity(); ++i) {
-            const auto n=testgenDoneEvent(core,event); if (!n) { break; }
-            send_event(n);
+            const auto bytes=testgenDoneEvent(core,event); if (!bytes) { break; }
+            send_event(bytes);
         }
         for (size_t i=0;i<core.groups().capacity(GroupKind::Subscription);++i) {
-            const auto n=core.groups().takeStream(static_cast<uint8_t>(i),group_stream);
-            if (n) {
-                const auto err=uart.sendData(static_cast<uint8_t>(defs::kSubGroupChannelFirst+i),group_stream.data(),n);
+            const auto bytes=core.groups().takeStream(static_cast<uint8_t>(i),group_stream);
+            if (bytes) {
+                const auto err=uart.sendData(static_cast<uint8_t>(defs::kSubGroupChannelFirst+i),group_stream.data(),bytes);
                 if(err!=LinkResult::Ok && err!=LinkResult::Timeout) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
             }
         }

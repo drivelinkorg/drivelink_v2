@@ -225,9 +225,9 @@ private:
         }
         active = condition;
         if (active) {
-            core_os::raiseDiag(code, m_instance);
+            core_os::raiseDiag(code, static_cast<uint8_t>(m_instance));
         } else {
-            core_os::clearDiag(code, m_instance);
+            core_os::clearDiag(code, static_cast<uint8_t>(m_instance));
         }
     }
 
