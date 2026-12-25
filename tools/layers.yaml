@@ -1,0 +1,581 @@
+# The firmware's layers, which tools/layers.py checks (the `layers` check).
+# The rules and how to change this table: firmware/README.md, "Layers".
+
+# 1 is the lowest. A component includes and links lower layers only (static_analysis/D-9).
+layers:
+  1: Contracts and pure code
+  2: Operating system
+  3: Services
+  4: The core
+  5: Module types
+  6: Platforms
+  7: The aux runtime and all targets
+
+# Every folder has a row (static_analysis/D-11). A row is one of
+#   layer            a component; `kind` marks a target or an adapter of the aux runtime
+#   backend_of       the backend of a component in a platform folder: layer 6, but the same as its
+#                    component in the search for cycles (static_analysis/D-33)
+#   parts            a platform folder with files of several backends
+#   not_a_component  the reason
+# `include` names its include folders beside include/ and priv_include/.
+folders:
+  protocol: {layer: 1}
+  hwcaps: {layer: 1}
+
+  firmware/components/pid: {layer: 1}
+  firmware/components/cascade: {layer: 1}
+  firmware/components/velocity_estimator: {layer: 1}
+  firmware/components/imu_fusion: {layer: 1}
+  firmware/components/fw_update: {layer: 1}
+  firmware/components/rtos_util: {layer: 2}
+  firmware/components/os_base: {layer: 2}
+  firmware/components/core_os: {layer: 2}
+  firmware/components/link: {layer: 3}
+  firmware/components/diag: {layer: 3}
+  firmware/components/pin_drive: {layer: 3}
+  firmware/components/bus_master: {layer: 3}
+  firmware/components/i2c_sim: {layer: 3}
+  firmware/components/core: {layer: 4}
+  firmware/components/mod_bus: {layer: 5, include: [src/sim]}
+  firmware/components/mod_motor: {layer: 5}
+  firmware/components/mod_servo: {layer: 5}
+  firmware/components/mod_imu_i2c: {layer: 5}
+  firmware/components/mod_aux_link: {layer: 5}
+  firmware/components/mod_mock: {layer: 5}
+  firmware/components/module_catalog: {layer: 5}
+
+  firmware/platforms/esp_idf/core: {backend_of: core}
+  firmware/platforms/esp_idf/core_os: {backend_of: core_os}
+  firmware/platforms/esp_idf/diag: {backend_of: diag}
+  firmware/platforms/esp_idf/os_base: {backend_of: os_base}
+  firmware/platforms/esp_idf/rtos_util: {backend_of: rtos_util}
+  firmware/platforms/esp_idf/bus_master_idf: {layer: 6}
+  firmware/platforms/esp_idf/module_adapters_idf: {layer: 6}
+  firmware/platforms/esp_idf/module_seams: {layer: 6}
+  firmware/platforms/esp_idf/motor_hal: {layer: 6}
+  firmware/platforms/esp_idf/rotary_encoder_hal: {layer: 6}
+  firmware/platforms/esp_idf/servo_hal: {layer: 6}
+  firmware/platforms/esp_idf/uart_comm: {layer: 6}
+
+  firmware/platforms/stm32/core_os:
+    parts:
+      - backend_of: rtos_util
+        files: [src/task_platform.cpp]
+      - backend_of: os_base
+        files:
+          - include/stm32_core_os/clock.hpp
+          - include/stm32_core_os/priorities.hpp
+          - include/stm32_core_os/timer_queue.hpp
+          - include/stm32_core_os/timer_service.hpp
+          - include/task_timer.hpp
+          - src/clock.cpp
+          - src/family/*
+          - src/task_timer.cpp
+          - src/timer_service.cpp
+      - backend_of: core_os
+        files:
+          - include/core_os/detail/backend_types.hpp
+          - include/stm32_core_os/core_os_stm32.hpp
+          - include/stm32_core_os/crash_report.hpp
+          - include/stm32_core_os/device_identity.hpp
+          - include/stm32_core_os/storage.hpp
+          - include/stm32_core_os/watchdog.hpp
+          - include/stm32_core_os/watchdog_supervisor.hpp
+          - src/callback_timers.cpp
+          - src/core_os_stm32.cpp
+          - src/crash_report_check.cpp
+          - src/kv_store_stm32.cpp
+          - src/memory.cpp
+          - src/ota_stm32.cpp
+          - src/periodic_task_stm32.cpp
+          - src/syscalls.cpp
+          - src/watchdog.cpp
+    include: [src/family/*]
+    # The names that ESP-IDF gives the kernel's headers.
+    sdk_headers: [include/freertos/*]
+  firmware/platforms/stm32/boot: {layer: 6}
+  firmware/platforms/stm32/bus_master: {layer: 6}
+  firmware/platforms/stm32/cortex_m: {layer: 6}
+  firmware/platforms/stm32/cortex_m7: {layer: 6}
+  firmware/platforms/stm32/flash: {layer: 6}
+  firmware/platforms/stm32/gpio: {layer: 6, include: [src/family/*]}
+  firmware/platforms/stm32/i2c_v1_slave: {layer: 6, include: [regs]}
+  firmware/platforms/stm32/i2c_v2: {layer: 6}
+  firmware/platforms/stm32/iwdg: {layer: 6, include: [src/family/*]}
+  firmware/platforms/stm32/module_adapters: {layer: 6}
+  firmware/platforms/stm32/nor: {layer: 6}
+  firmware/platforms/stm32/octospi: {layer: 6}
+  firmware/platforms/stm32/slave_buffers: {layer: 6}
+  firmware/platforms/stm32/spi_h7: {layer: 6}
+  firmware/platforms/stm32/spi_v1_slave: {layer: 6}
+  firmware/platforms/stm32/tim: {layer: 6}
+  firmware/platforms/stm32/usart: {layer: 6}
+  firmware/platforms/stm32/usb: {layer: 6, include: [src/family/*]}
+  firmware/platforms/stm32/cmake: {not_a_component: CMake functions for the STM32 targets}
+  firmware/platforms/stm32/config:
+    not_a_component: Settings of the vendored FreeRTOS, tinyusb and LL that the targets' own headers include
+    include: [.]
+
+  firmware/targets/esp32s3: {layer: 7, kind: target, include: [main]}
+  firmware/targets/stm32h723: {layer: 7, kind: target, include: [app, bootloader, config, src]}
+
+  aux_controller/common: {layer: 1}
+  aux_controller/bootloader: {layer: 1}
+  aux_controller/runtime: {layer: 7}
+  aux_controller/runtime/idf: {layer: 7, kind: adapter}
+  aux_controller/runtime/stm32: {layer: 7, kind: adapter}
+  aux_controller/targets/esp32s3: {layer: 7, kind: target, include: [., main]}
+  aux_controller/targets/stm32f411: {layer: 7, kind: target, include: [., config, src]}
+  aux_controller/test: {not_a_component: The aux firmware's native tests and their fakes}
+
+# Headers that belong to one place and are written by others: a backend, a platform or a
+# target. Including one is a dependency on its owner. An owner that is a platform's name
+# gives none, but only that platform and its targets may include it.
+supplied_headers:
+  core_os/detail/backend_types.hpp:
+    owner: core_os
+    providers: [core_os, esp_idf/core_os, stm32/core_os]
+  task_timer.hpp:
+    owner: os_base
+    providers: [esp_idf/os_base, stm32/os_base]
+  rtos_backend.hpp:
+    owner: rtos_util
+    providers: [rtos_util]
+  core_link_platform_config.hpp:
+    owner: core
+    providers: [esp_idf/core, targets/stm32h723]
+  diag_platform_config.hpp:
+    owner: diag
+    providers: [esp_idf/diag, targets/stm32h723]
+  drivelink/aux_runtime/port_impl.hpp:
+    owner: aux_controller/runtime
+    providers: [aux_controller/runtime/idf, aux_controller/runtime/stm32]
+  stm32_device.h:
+    owner: stm32
+    providers: [targets/stm32h723, aux_controller/targets/stm32f411]
+  usb_identity.h:
+    owner: stm32/usb
+    providers: [targets/stm32h723, aux_controller/targets/stm32f411]
+  nor_bus.hpp:
+    owner: stm32/core_os
+    providers: [targets/stm32h723]
+  target/memory_map.hpp:
+    owner: stm32/core_os
+    providers: [targets/stm32h723]
+    generated: true
+
+# Headers from outside the firmware, by group. A pattern matches the name as it is
+# included. A group with `allowed_in` is refused in the shared code (layers 1 to 5 and the
+# shared part of the aux runtime) outside the files listed there.
+outside_headers:
+  ESP-IDF:
+    headers: [sdkconfig.h, esp_*.h, esp_private/*.h, driver/*.h, hal/*.h, soc/*.h, nvs*.h, xtensa_context.h,
+              freertos/idf_additions.h]
+    allowed_in: []
+  ST HAL and CMSIS:
+    headers: [stm32h7xx*.h, stm32f4xx*.h, core_cm*.h]
+    allowed_in: []
+  FreeRTOS:
+    headers: [FreeRTOS.h, task.h, queue.h, semphr.h, timers.h, freertos/*.h]
+    allowed_in: [firmware/components/*/backend/freertos/*, aux_controller/runtime/*]
+  tinyusb:
+    headers: [tusb.h, device/*.h]
+    allowed_in: []
+  vendored libraries:
+    headers: [lfs.h, FusionAhrs.h]
+  C library and operating system:
+    headers: [errno.h, fcntl.h, io.h, malloc.h, math.h, stddef.h, stdint.h, sys/stat.h, unistd.h, windows.h]
+
+# The dependencies inside one layer (static_analysis/D-12): one entry for each pair, for one
+# direction and the headers it lists. `build_only` marks a pair that only the CMake files
+# join. No entry can join two platforms, two targets or two adapters, or go up a layer.
+exceptions:
+  # Layer 1
+  - from: aux_controller/bootloader
+    to: aux_controller/common
+    headers: [drivelink/aux_common/program_handler.hpp]
+    reason: The updater implements the ProgramHandler of the aux link slave
+  - from: aux_controller/bootloader
+    to: fw_update
+    headers:
+      - fw_update/crc32.hpp
+      - fw_update/descriptor_check.hpp
+      - fw_update/flash.hpp
+    reason: The bootloader shares the update engine's flash interface, CRC-32 and image checks
+  - from: aux_controller/bootloader
+    to: protocol
+    headers:
+      - drivelink/protocol/aux_link/update.hpp
+      - drivelink/protocol/sha256.hpp
+      - drivelink/protocol/wire_codec.hpp
+    reason: It speaks the aux link's update messages
+  - from: aux_controller/common
+    to: cascade
+    headers: [cascade.hpp]
+    reason: A closed-loop channel runs the cascade controller
+  - from: aux_controller/common
+    to: hwcaps
+    headers:
+      - drivelink/hwcaps/board.hpp
+      - drivelink/hwcaps/checker.hpp
+      - drivelink/hwcaps/drive.hpp
+      - drivelink/hwcaps/pin_set.hpp
+    reason: Boards and pins are checked against the capability tables
+  - from: aux_controller/common
+    to: pid
+    build_only: true
+    reason: cascade.hpp includes the PID kernel, so whoever builds it needs the include folder
+  - from: aux_controller/common
+    to: protocol
+    headers:
+      - drivelink/protocol/aux_link/channels.hpp
+      - drivelink/protocol/aux_link/cyclic.hpp
+      - drivelink/protocol/aux_link/frame.hpp
+      - drivelink/protocol/aux_link/mailbox.hpp
+      - drivelink/protocol/aux_link/session.hpp
+      - drivelink/protocol/aux_link/transfer.hpp
+      - drivelink/protocol/aux_link/update.hpp
+    reason: The slave side of the aux link uses its codecs
+  - from: aux_controller/common
+    to: velocity_estimator
+    headers: [velocity_estimator.hpp]
+    reason: A closed-loop channel estimates its velocity from the encoder
+  - from: cascade
+    to: pid
+    headers: [pid_kernel.hpp]
+    reason: The cascade is made of PID kernels
+  - from: fw_update
+    to: protocol
+    headers:
+      - drivelink/protocol/app_descriptor.hpp
+      - drivelink/protocol/sha256.hpp
+    reason: An image is checked against its app descriptor and SHA-256
+  # Layer 2
+  - from: core_os
+    to: os_base
+    headers:
+      - core_os/detail/timed_wait.hpp
+      - core_os/native_clock.hpp
+      - core_os/realtime.hpp
+      - core_os/types.hpp
+    reason: core_os builds on the clock, mutex, event and TaskTimer below it
+  - from: core_os
+    to: rtos_util
+    headers: [task_platform.hpp]
+    reason: The task statistics read the core that a task is pinned to
+  - from: os_base
+    to: rtos_util
+    headers: [tick_util.hpp]
+    reason: TaskTimer wakes a StoppableTask, and Event rounds its timeout to ticks
+  # Layer 3
+  - from: diag
+    to: link
+    headers: [drivelink/link.hpp]
+    reason: The reporter sends its events and answers queries over the link
+  # Layer 5
+  - from: mod_aux_link
+    to: mod_bus
+    headers:
+      - mod_bus/bus.hpp
+      - mod_bus/rom_access.hpp
+    reason: The aux link is a node on a bus
+  - from: mod_aux_link
+    to: mod_motor
+    headers:
+      - mod_motor/hardware.hpp
+      - mod_motor/pid_binding.hpp
+      - mod_motor/shared_logic.hpp
+    reason: The aux motor types share the logic and hardware interface of the local ones
+  - from: mod_aux_link
+    to: mod_servo
+    headers:
+      - mod_servo/hardware.hpp
+      - mod_servo/shared_logic.hpp
+    reason: The aux servo type shares the logic and hardware interface of the local one
+  - from: mod_imu_i2c
+    to: mod_bus
+    headers:
+      - mod_bus/i2c_register_client.hpp
+      - mod_bus/i2c_registers.hpp
+    reason: The IMU is a node on an I2C bus
+  - from: mod_mock
+    to: mod_motor
+    headers: [mod_motor/interfaces.hpp]
+    reason: The mock actuator and feedback implement the motor interfaces
+  - from: module_catalog
+    to: mod_aux_link
+    headers:
+      - mod_aux_link/module.hpp
+      - mod_aux_link/types.hpp
+    reason: The catalog lists every module type that the main targets register
+  - from: module_catalog
+    to: mod_bus
+    headers: [mod_bus/modules.hpp]
+    reason: The catalog lists every module type that the main targets register
+  - from: module_catalog
+    to: mod_imu_i2c
+    headers: [mod_imu_i2c/modules.hpp]
+    reason: The catalog lists every module type that the main targets register
+  - from: module_catalog
+    to: mod_mock
+    headers: [mod_mock/modules.hpp]
+    reason: The catalog lists every module type that the main targets register
+  - from: module_catalog
+    to: mod_motor
+    headers: [mod_motor/modules.hpp]
+    reason: The catalog lists every module type that the main targets register
+  - from: module_catalog
+    to: mod_servo
+    headers: [mod_servo/modules.hpp]
+    reason: The catalog lists every module type that the main targets register
+  # Layer 6
+  - from: esp_idf/diag
+    to: esp_idf/core_os
+    headers: [core_os/error_category.hpp]
+    reason: The reporter gives an esp_err_t the same wire category as OTA does
+  - from: esp_idf/module_adapters_idf
+    to: esp_idf/module_seams
+    build_only: true
+    reason: The seams' headers come through this component, which has none of its own
+  - from: esp_idf/module_adapters_idf
+    to: esp_idf/motor_hal
+    headers: [esp_motor.hpp]
+    reason: The motor adapter drives the MCPWM HAL
+  - from: esp_idf/module_adapters_idf
+    to: esp_idf/rotary_encoder_hal
+    headers: [encoder.hpp]
+    reason: The encoder adapter reads the PCNT HAL
+  - from: esp_idf/module_adapters_idf
+    to: esp_idf/servo_hal
+    headers: [esp_servo.hpp]
+    reason: The servo adapter drives the LEDC HAL
+  - from: esp_idf/motor_hal
+    to: esp_idf/rtos_util
+    headers: [pool_mutex.hpp]
+    reason: The MCPWM units are shared under a pool mutex
+  - from: esp_idf/rotary_encoder_hal
+    to: esp_idf/rtos_util
+    headers: [pool_mutex.hpp]
+    reason: The PCNT units are shared under a pool mutex
+  - from: esp_idf/servo_hal
+    to: esp_idf/rtos_util
+    headers: [pool_mutex.hpp]
+    reason: The LEDC units are shared under a pool mutex
+  - from: stm32/bus_master
+    to: stm32/cortex_m7
+    headers: [stm32_cm7/sram_retention.hpp]
+    reason: The SPI buffers lie in the DMA memory section that it names
+  - from: stm32/bus_master
+    to: stm32/gpio
+    headers: [stm32_gpio/gpio.hpp]
+    reason: Boot0 and the bus pins are set through the GPIO helper
+  - from: stm32/bus_master
+    to: stm32/i2c_v2
+    headers:
+      - stm32_i2c/master.hpp
+      - stm32_i2c/timing.hpp
+    reason: I2cMaster runs on the I2C driver
+  - from: stm32/bus_master
+    to: stm32/module_adapters
+    headers: [stm32_module_adapters/adapters.hpp]
+    reason: Both take a pin's alternate function from one table
+  - from: stm32/bus_master
+    to: stm32/spi_h7
+    headers: [stm32_spi/master.hpp]
+    reason: SpiMaster runs on the SPI driver
+  - from: stm32/core_os
+    to: stm32/boot
+    headers:
+      - stm32_boot/boot_policy.hpp
+      - stm32_boot/handoff.hpp
+    reason: The watchdog and the crash report use the loader's handoff record
+  - from: stm32/core_os
+    to: stm32/cortex_m7
+    headers: [stm32_cm7/sram_retention.hpp]
+    reason: The watchdog writes the handoff record to retained SRAM
+  - from: stm32/core_os
+    to: stm32/iwdg
+    headers: [stm32_iwdg/iwdg.hpp]
+    reason: The watchdog supervisor feeds the IWDG
+  - from: stm32/core_os
+    to: stm32/nor
+    headers:
+      - stm32_nor/error_code.hpp
+      - stm32_nor/partition.hpp
+      - stm32_nor/w25q64.hpp
+    reason: The KV store and the update store are on the external NOR
+  - from: stm32/core_os
+    to: stm32/os_base
+    headers:
+      - stm32_core_os/priorities.hpp
+      - stm32_core_os/timer_service.hpp
+    reason: Periodic tasks and callback timers run on the TIM5 timer service
+  - from: stm32/cortex_m7
+    to: stm32/boot
+    headers:
+      - stm32_boot/boot_policy.hpp
+      - stm32_boot/handoff.hpp
+    reason: The fault record and its retained copy are the loader's handoff block
+  - from: stm32/cortex_m7
+    to: stm32/cortex_m
+    headers:
+      - stm32_cm/fault_trampolines.hpp
+      - stm32_cm/vector_jump.hpp
+    reason: It extends the Cortex-M fault trampolines and vector jump
+  - from: stm32/flash
+    to: stm32/gpio
+    headers: [stm32_gpio/irq_mask.hpp]
+    reason: Erase and program use the drivers' shared interrupt mask
+  - from: stm32/i2c_v1_slave
+    to: stm32/gpio
+    headers:
+      - stm32_gpio/gpio.hpp
+      - stm32_gpio/irq_enable.hpp
+      - stm32_gpio/irq_mask.hpp
+      - stm32_gpio/unit_clock.hpp
+    reason: The slave sets up its pins, clock and interrupt through the GPIO helpers
+  - from: stm32/i2c_v1_slave
+    to: stm32/slave_buffers
+    headers: [stm32_slave_buffers/slave_buffers.hpp]
+    reason: Both slaves share the ownership of their buffers
+  - from: stm32/module_adapters
+    to: stm32/gpio
+    headers:
+      - stm32_gpio/compensation.hpp
+      - stm32_gpio/gpio.hpp
+    reason: Direction, reset and drive settings go through the GPIO helper
+  - from: stm32/module_adapters
+    to: stm32/tim
+    headers:
+      - stm32_tim/tim_math.hpp
+      - stm32_tim/timer.hpp
+    reason: The PWM and encoder adapters run on the TIM driver
+  - from: stm32/octospi
+    to: stm32/nor
+    headers: [stm32_nor/w25q64.hpp]
+    reason: It implements the NOR driver's transport
+  - from: stm32/os_base
+    to: stm32/boot
+    headers: [stm32_boot/timer_sample.hpp]
+    reason: The clock extends TIM5's counter as the loader does
+  - from: stm32/spi_h7
+    to: stm32/gpio
+    headers: [stm32_gpio/gpio.hpp]
+    reason: The master sets up its pins and chip select through the GPIO helper
+  - from: stm32/spi_v1_slave
+    to: stm32/gpio
+    headers:
+      - stm32_gpio/gpio.hpp
+      - stm32_gpio/irq_enable.hpp
+      - stm32_gpio/irq_mask.hpp
+      - stm32_gpio/unit_clock.hpp
+    reason: The slave sets up its pins, clock and interrupt through the GPIO helpers
+  - from: stm32/spi_v1_slave
+    to: stm32/slave_buffers
+    headers: [stm32_slave_buffers/slave_buffers.hpp]
+    reason: Both slaves share the ownership of their buffers
+  - from: stm32/tim
+    to: stm32/gpio
+    headers: [stm32_gpio/gpio.hpp]
+    reason: The PWM and encoder pins are set up through the GPIO helper
+  - from: stm32/usb
+    to: stm32/os_base
+    headers: [stm32_core_os/priorities.hpp]
+    reason: The USB task takes its priority from the platform's list
+  # Layer 7
+  - from: aux_controller/runtime/idf
+    to: aux_controller/runtime
+    headers: [drivelink/aux_runtime/adapters.hpp]
+    reason: The adapter implements the runtime's platform interface
+  - from: aux_controller/runtime/stm32
+    to: aux_controller/runtime
+    headers:
+      - drivelink/aux_runtime/adapters.hpp
+      - drivelink/aux_runtime/watchdog_handover.hpp
+    reason: The adapter implements the runtime's platform interface
+  - from: aux_controller/targets/esp32s3
+    to: aux_controller/runtime
+    headers:
+      - drivelink/aux_runtime/link_runner.hpp
+      - drivelink/aux_runtime/port.hpp
+      - drivelink/aux_runtime/schedule.hpp
+      - drivelink/aux_runtime/seam_hal.hpp
+      - drivelink/aux_runtime/stats_task.hpp
+      - drivelink/aux_runtime/transport.hpp
+    reason: The target runs the shared aux runtime
+  - from: aux_controller/targets/esp32s3
+    to: aux_controller/runtime/idf
+    headers: [drivelink/aux_runtime/idf_adapters.hpp]
+    reason: The target gives the runtime its ESP-IDF adapter
+  - from: aux_controller/targets/stm32f411
+    to: aux_controller/runtime
+    headers:
+      - drivelink/aux_runtime/link_runner.hpp
+      - drivelink/aux_runtime/schedule.hpp
+      - drivelink/aux_runtime/seam_hal.hpp
+      - drivelink/aux_runtime/snapshot.hpp
+      - drivelink/aux_runtime/stats_task.hpp
+      - drivelink/aux_runtime/transport.hpp
+    reason: The target runs the shared aux runtime
+  - from: aux_controller/targets/stm32f411
+    to: aux_controller/runtime/stm32
+    headers: [drivelink/aux_runtime/stm32_adapters.hpp]
+    reason: The target gives the runtime its STM32 adapter
+# What the CMake files name that is no component here. A CMake construct that the tool can't
+# read is a finding, never skipped.
+cmake:
+  # Folders that are no component and whose CMake files are read.
+  read: [firmware/platforms/stm32/cmake]
+  # The functions that build a component: they may compile only its files.
+  functions:
+    drivelink_stm32_rtos_util_library: stm32/rtos_util
+    drivelink_stm32_os_base_library: stm32/os_base
+  # The arguments of those functions, and what the build system sets.
+  variables:
+    ARG_CMSIS: drivelink_stm32_cmsis
+    ARG_FREERTOS: stm32_freertos
+    ARG_INCLUDE_DIRS: <the caller's>
+    _device: vendor/cmsis_device
+    _ll: vendor/stm32_ll
+  # Libraries of the SDKs, the vendored ones that a target builds, and the threads library.
+  outside:
+    - Threads::Threads
+    - drivelink_stm32_cmsis
+    - stm32*_freertos
+    - stm32*_tinyusb
+    - app_update
+    - bootloader_support
+    - esp_*
+    - freertos
+    - log
+    - nvs_flash
+    - xtensa
+
+# Calls that a text search can decide (static_analysis/D-34). Comments and strings don't count.
+banned_calls:
+  - pattern: '\b(xTaskCreate\w*|vTaskDelete)\s*\('
+    where: [firmware, aux_controller]
+    instead: use rtos_util::StoppableTask
+    document: firmware/CLAUDE.md
+    allowed:
+      firmware/components/rtos_util/backend/freertos/src/stoppable_task.cpp: StoppableTask itself joins its task
+      firmware/platforms/esp_idf/rtos_util/src/task_platform.cpp: creates StoppableTask's task
+      firmware/platforms/stm32/core_os/src/task_platform.cpp: creates StoppableTask's task
+  - pattern: '\bESP_ERROR_CHECK\w*'
+    where: [firmware, aux_controller]
+    instead: return the error, or report it with esp_err_to_name
+    document: firmware/CLAUDE.md
+  - pattern: '\b(ESP_(EARLY_|DRAM_)?LOG[A-Z_]*|LINK_LOG\w*)\s*\('
+    where: [firmware]
+    instead: report a diagnostic code; the console is off
+    document: firmware/CLAUDE.md
+  - pattern: '\bis_always_lock_free\b'
+    where: [firmware]
+    instead: use core_os::lockFreeAtomic<T>()
+    document: firmware/CLAUDE.md
+    allowed:
+      firmware/components/core_os/include/core_os/atomics.hpp: lockFreeAtomic() itself
+  - pattern: '\bpdMS_TO_TICKS\b'
+    where: [firmware, aux_controller]
+    instead: use rtos_util::msToTicksCeil
+    document: firmware/components/rtos_util/README.md
