@@ -962,7 +962,7 @@ double meanOver(Rm &r, const std::string &key, std::chrono::milliseconds window)
         if (v) { samples.push_back(*v); }
         std::this_thread::sleep_for(10ms);
     }
-    return samples.empty() ? NAN : std::accumulate(samples.begin(), samples.end(), 0.0) / double(samples.size());
+    return samples.empty() ? static_cast<double>(NAN) : std::accumulate(samples.begin(), samples.end(), 0.0) / double(samples.size());
 }
 
 // The mock arm blocker's action arguments, placed by the descriptor's names.
@@ -1179,8 +1179,8 @@ TEST_P(IntegrationAux, ClaimArmsAndVelocityMovesTheAuxPlant)
 
 INSTANTIATE_TEST_SUITE_P(AuxWheelLayouts, IntegrationAux,
     testing::Values(WheelLayout::RawAux, WheelLayout::ClosedLoopAux),
-    [](const testing::TestParamInfo<WheelLayout> &info) {
-        return info.param == WheelLayout::RawAux ? "RawIO" : "ClosedLoop";
+    [](const testing::TestParamInfo<WheelLayout> &layout) {
+        return layout.param == WheelLayout::RawAux ? "RawIO" : "ClosedLoop";
     });
 
 TEST_F(Integration, NaNIsSentAsHold)

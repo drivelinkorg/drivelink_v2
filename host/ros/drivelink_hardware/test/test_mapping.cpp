@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <string>
@@ -1256,7 +1257,7 @@ drivelink::DeviceSnapshot makeCommandDevice()
                 {24, "gain", ItemKind::Param, ValueType::F32},
             });
     const std::vector<drivelink::EnumEntry> cascade_modes = {{0, "open_loop"}, {1, "velocity"}, {2, "position"}};
-    for (const uint16_t id : {0, 21, 22, 23})
+    for (const uint16_t id : std::initializer_list<uint16_t>{0, 21, 22, 23})
         setEnums(snap, kCascade, id, cascade_modes);
     setEnums(snap, kCascade, 20, {{0, "idle"}, {1, "run"}});
     modelItem(snap, kCascade, 21).descriptor.flags = kFlagReadOnly;
