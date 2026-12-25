@@ -219,6 +219,10 @@ def read_object(objdump, path):
     if any(name.startswith('.gnu.lto_') for name in re.findall(r'^\s*\d+ (\S+)', text, re.MULTILINE)):
         raise CompareError(f'{path}: built for link-time optimization, so it holds no machine code')
     read_code(text, parts)
+    # Nothing found in an output of another form would compare as equal.
+    lines = text.splitlines()
+    if not any(map(SECTION.match, lines)) or (any(map(DISASSEMBLY.match, lines)) and not any(map(INSTRUCTION.match, lines))):
+        raise CompareError(f'{path}: {objdump} does not print what GNU objdump does')
     for group in chunks(filled):
         read_data(run([objdump, '-s', '-r', *(arg for name in group for arg in ('-j', name)), path]), parts)
     for section, sizes in empty.items():

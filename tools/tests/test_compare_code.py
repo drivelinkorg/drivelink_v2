@@ -173,6 +173,17 @@ class CompareCodeTest(unittest.TestCase):
         self.assertEqual((result, out.getvalue()), (2, ''))
         self.assertIn('file truncated', err.getvalue())
 
+    def test_output_of_another_objdump_is_an_error(self):
+        # llvm-objdump has no load address in its section table and pads its addresses.
+        table_of_llvm = HEADERS.replace('00000000  00000000  00000000  00000034  2**1', '00000000 00000000 TEXT')
+        for headers, text in ((table_of_llvm, code()), (HEADERS, code().replace(':\t', ':      \t'))):
+            with self.subTest(headers=headers), mock.patch(f'{__name__}.HEADERS', headers):
+                self.add('before', text)
+                self.add('after', text)
+                result, out, err = self.run_tool()
+                self.assertEqual((result, out), (2, ''))
+                self.assertIn('does not print what GNU objdump does', err)
+
     def test_folder_without_object_files_is_an_error(self):
         self.add('before', code())
         result, out, err = self.run_tool()
