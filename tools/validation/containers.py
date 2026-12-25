@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 
-from . import ci_images, config, slots, state, toolchains
+from . import ci_images, config, slots, state, toolchains, workspace
 
 # The image of each check that may run in one: that of the check's CI job.
 # Native tests are not here: any distribution's compiler runs them.
@@ -25,7 +25,7 @@ IMAGES = {
     'fw-h723': 'image-arm', 'fw-h723-package': 'image-arm', 'aux-f411': 'image-arm', 'fixture': 'image-arm',
 }
 OWNER = 'drivelinkorg'
-INSIDE = 'DRIVELINK_CI_IMAGE'  # set in the container, which never starts another
+INSIDE = config.CI_IMAGE_VARIABLE  # set in the container, which never starts another
 CA_BUNDLE = '/etc/ssl/certs/ca-certificates.crt'  # Ubuntu's, read by curl, CMake, Git and Python
 
 
@@ -52,7 +52,7 @@ def docker(*args):
 @functools.cache
 def image(key):
     """The reference of an image that is on this machine, pulled when it isn't."""
-    toolchains.need_docker()
+    toolchains.need_running_docker()
     problems = []
     for ref in refs(key):
         if docker('image', 'inspect', ref).returncode == 0:
@@ -84,7 +84,11 @@ def command(key, argv, env=()):
     bundle = os.environ.get('SSL_CERT_FILE')
     if bundle and Path(bundle).is_file():
         out += ['--volume', f'{bundle}:{CA_BUNDLE}:ro']
-    for name, value in {'HOME': home, INSIDE: ref, **dict(env)}.items():
+    # Ctrl+C has to reach the build's whole process group, not only its first process.
+    variables = {'HOME': home, INSIDE: ref, 'TINI_KILL_PROCESS_GROUP': '1'}
+    if os.environ.get('CCACHE_DISABLE'):
+        variables['CCACHE_DISABLE'] = os.environ['CCACHE_DISABLE']
+    for name, value in {**variables, **dict(env)}.items():
         out += ['--env', f'{name}={value}']
     return [*out, ref, *argv]
 
@@ -93,15 +97,19 @@ def plan(check, jobs):
     """The check's steps, or the one step that runs it in its CI image. Raises Unavailable."""
     try:
         return check.plan(jobs)
+    except workspace.SettingError:
+        raise
     except config.Unavailable as missing:
         key = IMAGES.get(check.name)
         if not key or not usable():
             raise
+        out = f'build/validate/ci-image/{check.name}'
         try:
             argv = command(key, ['python3', 'tools/validate.py', '--only', check.name, '--force', '--verbose',
                                  '--jobs', jobs],
                            # Its report must not replace this run's, and this run holds the build slot.
-                           {config.OUT_VARIABLE: f'build/validate/ci-image/{check.name}', slots.VARIABLE: '0'})
+                           {config.OUT_VARIABLE: out, slots.VARIABLE: '0'})
         except config.Unavailable as error:
             raise config.Unavailable(f'{missing}; its CI image: {error}') from None
-        return [config.Step('in the CI image', argv, kind='build')]
+        return [config.Step('in the CI image', argv, kind='build',
+                            inner_report=config.ROOT / out / 'summary.json')]

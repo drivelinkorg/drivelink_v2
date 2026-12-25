@@ -74,6 +74,13 @@ def start_docker(wait=30):
 
 
 def need_docker():
+    """For the checks with a Docker run of their own (ROS), which a cloud session leaves to CI."""
+    if config.CLOUD:
+        raise config.Unavailable('a cloud session leaves this check to CI (docs/cloud.md)')
+    need_running_docker()
+
+
+def need_running_docker():
     need('docker')
     if docker_running():
         return
@@ -99,12 +106,12 @@ def idf_tools_env(env):
     settings = workspace.local_settings()
     tools = workspace.resolve('esp_idf.tools_path', env, settings)
     if tools.problem:
-        raise workspace.WorkspaceError(workspace.fix(tools))  # never falls through
+        raise workspace.SettingError(workspace.fix(tools))  # never falls through
     if tools.ok:
         env['IDF_TOOLS_PATH'] = str(tools.path)
     python = workspace.resolve('esp_idf.python', env, settings)
     if python.problem:
-        raise workspace.WorkspaceError(workspace.fix(python))
+        raise workspace.SettingError(workspace.fix(python))
     if python.ok:
         env['PATH'] = os.pathsep.join((str(python.path), env.get('PATH', '')))
     return env
@@ -286,7 +293,7 @@ def find_ccache(env=None, *, windows=None):
         return None
     found = workspace.resolve('cache.ccache', src, windows=is_win)
     if found.problem:
-        raise workspace.WorkspaceError(workspace.fix(found))
+        raise workspace.SettingError(workspace.fix(found))
     return found.path.as_posix() if found.ok else None
 
 
@@ -316,7 +323,7 @@ def shared_deps_dir(env=None, *, windows=None):
     src = os.environ if env is None else env
     deps = workspace.resolve('cache.deps', src)
     if deps.problem:
-        raise workspace.WorkspaceError(workspace.fix(deps))
+        raise workspace.SettingError(workspace.fix(deps))
     if deps.ok:
         return deps.path.as_posix()
     if config.CI:
@@ -372,7 +379,7 @@ def host_env(*, windows=None):
                DRIVELINK_QT_NINJA=(ninja / 'ninja.exe').as_posix())
     lld = workspace.resolve('qt.lld', env)
     if lld.problem:
-        raise workspace.WorkspaceError(workspace.fix(lld))
+        raise workspace.SettingError(workspace.fix(lld))
     if lld.ok:
         # GCC's -fuse-ld=lld finds ld.lld on PATH. Last on PATH, so the tests
         # still load Qt's MinGW runtime, never the UCRT64 one beside lld.
@@ -417,7 +424,7 @@ def bench_env():
     for key in ('stm32.programmer', 'pico.picotool', 'wsl.usbipd'):
         found = workspace.resolve(key, env)
         if found.problem:
-            raise workspace.WorkspaceError(workspace.fix(found))
+            raise workspace.SettingError(workspace.fix(found))
         if found.ok:
             workspace.prepend_path(env, found.path.parent)
             env[found.item.variable] = str(found.path)
@@ -430,7 +437,7 @@ def debug_env():
     for key in ('debug.arm_gdb', 'debug.openocd', 'debug.openocd_config', 'debug.probe_serial'):
         found = workspace.resolve(key, env)
         if found.problem or (key == 'debug.arm_gdb' and not found.ok):
-            raise workspace.WorkspaceError(workspace.fix(found))
+            raise workspace.failure(found)
         if found.ok:
             env[found.item.variable] = str(found.path or found.value)
             if key in ('debug.arm_gdb', 'debug.openocd'):

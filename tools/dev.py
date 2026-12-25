@@ -358,6 +358,8 @@ def with_ci_image(args, argv):
     """Run the command; a host command without its Linux packages runs in CI's image."""
     try:
         return args.handler(args)
+    except workspace.SettingError:
+        raise
     except config.Unavailable as missing:
         if args.handler is not host or not containers.usable():
             raise

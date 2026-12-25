@@ -40,9 +40,9 @@ Each module imports only modules above it, `config` aside (all use it).
 | `pathspecs.py` | Git pathspec matching in Python, so `--affected` runs one git process |
 | `ci_affected.py` | `CI_JOBS`, `CI_MATRICES` and the selection of checks and jobs from a diff |
 | `ci_images.py` | The tags of the prebuilt GHCR images and the lookup of missing ones |
-| `containers.py` | Runs a check in its CI image on a Linux machine without the toolchain ([cloud sessions](../../docs/cloud.md#cis-images)) |
 | `report.py` | Console lines, the text and JSON reports, the GitHub job summary |
 | `slots.py` | The build slots shared by every run on the PC |
+| `containers.py` | Runs a check in its CI image on a Linux machine without the toolchain ([cloud sessions](../../docs/cloud.md#cis-images)) |
 | `runner.py` | Runs a check's steps: output to a file, the warning scan, the one retry of a compiler crash |
 | `scheduler.py` | Resolves reuse or run per check, then the serial and the concurrent scheduler |
 | `cli.py` | The arguments and the run as a whole |

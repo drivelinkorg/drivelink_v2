@@ -67,6 +67,11 @@ class FakeGitHub:
         return self.gh_answer
 
 
+def run(number, status, conclusion, name=None):
+    return {'id': number, 'name': name or f'job {number}', 'status': status, 'conclusion': conclusion,
+            'html_url': f'https://x/{number}'}
+
+
 class PrTest(unittest.TestCase):
     def setUp(self):
         for patch in (mock.patch.object(pr, 'current_branch', return_value='topic'), mock.patch.dict(os.environ)):
@@ -124,9 +129,6 @@ class PrTest(unittest.TestCase):
         self.assertEqual(self.main(FakeGitHub(pull(), diff=None), 'diff', '7'), (0, ''))
 
     def test_checks_read_every_page_and_name_what_failed(self):
-        def run(number, status, conclusion):
-            return {'id': number, 'name': f'job {number}', 'status': status, 'conclusion': conclusion,
-                    'html_url': f'https://x/{number}'}
         github = FakeGitHub(pull(), runs=[run(1, 'completed', 'success'), run(2, 'completed', 'skipped'),
                                           run(3, 'in_progress', None), run(4, 'completed', 'success'),
                                           run(5, 'completed', 'failure')])
@@ -136,6 +138,25 @@ class PrTest(unittest.TestCase):
         self.assertIn('pr.py log 5', out)
         self.assertIn('in_progress job 3', out)
         self.assertNotIn('job 1', out)
+
+    def test_checks_count_the_newest_run_of_a_job(self):
+        github = FakeGitHub(pull(), runs=[
+            run(12, 'completed', 'skipped', 'tests'), run(11, 'completed', 'success', 'tests'),
+            run(1, 'completed', 'failure', 'tests'), run(2, 'completed', 'failure', 'Draft checks'),
+            run(3, 'completed', 'skipped', 'ros'), run(13, 'in_progress', None, 'CI passed'),
+            run(14, 'completed', 'success', 'No CI for this label')])
+        _, out = self.main(github, 'checks', '7')
+        self.assertIn('0 failed, 1 running or queued, 1 passed, 1 skipped', out)
+        self.assertNotIn('Draft checks', out)
+        self.assertIn('  CI passed: in_progress', out)
+
+    def test_a_body_that_is_not_utf8_is_refused(self):
+        path = self.body_file('')
+        Path(path).write_bytes('Größe'.encode('cp1252'))
+        github = FakeGitHub(pull())
+        code, out = self.main(github, 'edit', '7', '--body-file', path)
+        self.assertEqual((code, github.writes), (1, []))
+        self.assertIn('is not UTF-8', out)
 
     def test_log_prints_the_end_as_plain_text(self):
         text = '\ufeff2026-12-24T16:00:00.1234567Z one\r\n2026-12-24T16:00:01.1Z \x1b[31mtwo\x1b[0m\r\n2026-12-24T16:00:02.1Z three\r\n'

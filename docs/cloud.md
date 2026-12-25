@@ -17,7 +17,8 @@ happens underneath.
 | ESP-IDF builds, `ros`, `deb` and the package checks | Leave them to CI (ci_gate/D-17) |
 | Windows builds, the GUI on a screen, the bench | On the PC |
 
-`python3 tools/doctor.py --for cloud` checks all of it.
+`python3 tools/doctor.py --for cloud` checks what these need, `--for guide` the
+guide's tools.
 
 ## Setup
 
@@ -41,6 +42,8 @@ works on a Linux PC. `tools/validation/containers.py` holds the code.
   ([prebuilt images](development.md#prebuilt-images-images-build-images)), or last
   month's until CI has built the new month's. A branch that changes
   `tools/setup_linux.sh` has none before it merges: leave those checks to CI.
+- **A wrong setting,** such as a toolchain path that doesn't exist, stays an error and
+  starts no container. `CCACHE_DISABLE=1` also holds in the container.
 - **The report** of a check that ran in an image is in
   `build/validate/ci-image/<check>/`; the outer run reports its result.
 

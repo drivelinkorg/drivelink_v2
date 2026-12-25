@@ -2,9 +2,11 @@
 import contextlib
 import datetime
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -12,7 +14,7 @@ from unittest import mock
 
 from ._helpers import SchedulerHarnessMixin
 import dev
-from validation import checks, ci_affected, ci_images, config, containers, state, toolchains
+from validation import checks, ci_affected, ci_images, config, containers, plans, runner, state, toolchains, workspace
 
 
 class FakeDocker:
@@ -44,7 +46,7 @@ class LinuxWithDocker(unittest.TestCase):
         for patch in (mock.patch.object(config, 'WINDOWS', False), mock.patch.object(config, 'CI', False),
                       mock.patch.object(containers.shutil, 'which', return_value='/usr/bin/docker'),
                       mock.patch.object(containers, 'docker', self.docker),
-                      mock.patch.object(toolchains, 'need_docker'),
+                      mock.patch.object(toolchains, 'need_running_docker'),
                       mock.patch.object(state, 'git_common_dir', return_value=config.ROOT.resolve() / '.git'),
                       mock.patch.object(Path, 'home', return_value=self.home),
                       mock.patch.object(os, 'getuid', return_value=1000, create=True),
@@ -53,7 +55,7 @@ class LinuxWithDocker(unittest.TestCase):
                       contextlib.redirect_stderr(io.StringIO())):
             patch.__enter__()
             self.addCleanup(patch.__exit__, None, None, None)
-        for name in (containers.INSIDE, 'SSL_CERT_FILE'):
+        for name in (containers.INSIDE, 'SSL_CERT_FILE', 'CCACHE_DISABLE'):
             os.environ.pop(name, None)
 
 
@@ -114,7 +116,8 @@ class CommandTest(LinuxWithDocker):
         caches = self.home / '.cache/drivelink/ci-images'
         self.assertTrue(caches.is_dir())
         self.assertEqual(self.value(argv, '--volume'), [f'{config.ROOT}:{config.ROOT}', f'{caches}:{caches}'])
-        self.assertEqual(self.value(argv, '--env'), [f'HOME={caches}', f'{containers.INSIDE}={ref}', 'A=b'])
+        self.assertEqual(self.value(argv, '--env'), [f'HOME={caches}', f'{containers.INSIDE}={ref}',
+                                                    'TINI_KILL_PROCESS_GROUP=1', 'A=b'])
 
     def test_a_worktree_brings_its_git_folder(self):
         common = self.home / 'main/.git'
@@ -157,8 +160,27 @@ class PlanTest(LinuxWithDocker):
             with patch:
                 self.assert_unavailable()
 
+    def test_a_wrong_setting_stays_an_error(self):
+        os.environ['DRIVELINK_ARM_TOOLCHAIN_BIN'] = str(self.home / 'none')
+        plan = check('fw-h723', lambda jobs: workspace.require('arm.bin'))
+        with self.assertRaisesRegex(workspace.SettingError, 'correct it'):
+            containers.plan(plan, '4')
+        self.assertEqual(self.docker.pulled, [])
+
+    def test_the_checkouts_settings_do_not_hold_in_the_container(self):
+        local = self.home / 'workspace.local.toml'
+        local.write_text('[cache]\nccache = "/home/u/bin/ccache"\n', encoding='utf-8')
+        with mock.patch.object(workspace, 'local_file', return_value=local):
+            self.assertEqual(workspace.local_settings(), {'cache.ccache': '/home/u/bin/ccache'})
+            os.environ[containers.INSIDE] = 'x'
+            self.assertEqual(workspace.local_settings(), {})
+
+    def test_ccache_disable_holds_in_the_container(self):
+        os.environ['CCACHE_DISABLE'] = '1'
+        self.assertIn('CCACHE_DISABLE=1', containers.command('image-host', ['x']))
+
     def test_a_stopped_docker_names_both_problems(self):
-        with mock.patch.object(toolchains, 'need_docker', side_effect=config.Unavailable('Docker is not running')):
+        with mock.patch.object(toolchains, 'need_running_docker', side_effect=config.Unavailable('Docker is not running')):
             self.assert_unavailable(text='^no Qt here; its CI image: Docker is not running$')
 
 
@@ -174,6 +196,11 @@ class DevTest(LinuxWithDocker):
         self.assertEqual(ran[0][-5:], ['python3', 'tools/dev.py', 'host', 'test', '^host-unit$'])
         self.assertIn(containers.refs('image-host')[0], ran[0])
 
+    def test_a_wrong_setting_stays_an_error(self):
+        with mock.patch.object(dev, 'Host', side_effect=workspace.SettingError('correct it')), \
+                mock.patch.object(dev, 'run', side_effect=AssertionError):
+            self.assertEqual(dev.main(['host', 'build']), 2)
+
     def test_other_commands_and_the_container_itself_report_the_missing_tool(self):
         self.assertEqual(self.dev('vdev'), (2, []))
         os.environ[containers.INSIDE] = 'x'
@@ -181,12 +208,19 @@ class DevTest(LinuxWithDocker):
 
 
 class DaemonTest(unittest.TestCase):
+    def test_a_cloud_session_leaves_the_ros_checks_to_ci(self):
+        with mock.patch.object(config, 'CLOUD', True), \
+                mock.patch.object(toolchains, 'need_running_docker', side_effect=AssertionError):
+            for plan in (plans.plan_ros_jazzy, plans.plan_ros_deb, plans.plan_ros_deb_install):
+                with self.assertRaisesRegex(config.Unavailable, 'to CI'):
+                    plan('4')
+
     def need(self, cloud, running):
         with mock.patch.object(toolchains, 'need'), mock.patch.object(config, 'CLOUD', cloud), \
                 mock.patch.object(toolchains.shutil, 'which', return_value='/usr/bin/dockerd'), \
                 mock.patch.object(toolchains, 'docker_running', return_value=running), \
                 mock.patch.object(toolchains, 'start_docker', return_value=True) as start:
-            toolchains.need_docker()
+            toolchains.need_running_docker()
             return start.called
 
     def test_only_a_cloud_session_starts_the_daemon(self):
@@ -197,6 +231,23 @@ class DaemonTest(unittest.TestCase):
 
 
 class ReportTest(SchedulerHarnessMixin, unittest.TestCase):
+    def test_a_crash_retry_in_the_container_is_reported_and_not_repeated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            inner = Path(folder) / 'summary.json'
+            script = Path(folder) / 'step.py'
+            step = config.Step('in the CI image', [sys.executable, str(script)], kind='build', inner_report=inner)
+            for retried in (True, False):
+                inner.write_text(json.dumps({'checks': [{'compiler_crash_retried': retried}]}), encoding='utf-8')
+                script.write_text('print("internal compiler error")', encoding='utf-8')
+                self.assertEqual(runner.run_step('fw-h723', step, io.StringIO(), False), retried)
+            script.write_text(f'open({str(Path(folder) / "runs")!r}, "a").write("x")\n'
+                              'print("internal compiler error")\nraise SystemExit(1)', encoding='utf-8')
+            with self.assertRaises(config.Failed):
+                runner.run_step('fw-h723', step, io.StringIO(), False)
+            self.assertEqual((Path(folder) / 'runs').read_text(), 'x')
+            inner.unlink()
+            self.assertFalse(runner.inner_retried(inner))
+
     def test_the_report_holds_the_check_that_ran_in_an_image(self):
         step = self.py_step('in the CI image', 'print("built")', kind='build')
         with mock.patch.object(containers, 'plan', return_value=[step]):

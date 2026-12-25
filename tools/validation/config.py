@@ -26,6 +26,7 @@ OUT = ROOT / (os.environ.get(OUT_VARIABLE) or 'build/validate')  # ignored by .g
 WINDOWS = os.name == 'nt'
 CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))
 GROUPS = bool(os.environ.get('GITHUB_ACTIONS'))
+CI_IMAGE_VARIABLE = 'DRIVELINK_CI_IMAGE'  # set in a container of containers.py
 CLOUD = os.environ.get('CLAUDE_CODE_REMOTE') == 'true'  # a Claude cloud session (docs/cloud.md)
 
 SHARED_PASSES_DIR = 'drivelink-validate'
@@ -109,6 +110,7 @@ class Step:
     env: dict = None
     warning_free: bool = False  # fail on any "warning:" in the output, like CI
     kind: str = 'test'          # 'build' or 'test'; default 'test' is the safe choice
+    inner_report: Path = None   # the summary.json of the validate.py this step runs (containers.py)
 
     def __post_init__(self):
         if self.kind not in STEP_KINDS:

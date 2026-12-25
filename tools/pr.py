@@ -29,6 +29,9 @@ import github_rest
 ROOT = Path(__file__).resolve().parents[1]
 ESCAPES = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
 TIMESTAMP = re.compile(r'^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?', re.MULTILINE)
+# ci.yml's last job says whether the PR may merge, under one of these names (docs/development.md).
+NO_CI = 'No CI for this label'
+RESULTS = ('CI passed', 'Draft checks', 'Checks passed, base is not main', NO_CI)
 FAILED = ('failure', 'timed_out', 'action_required', 'startup_failure')
 
 
@@ -74,7 +77,10 @@ def line(pull):
 
 
 def body_of(path):
-    return sys.stdin.read() if path == '-' else Path(path).read_text(encoding='utf-8')
+    try:
+        return sys.stdin.read() if path == '-' else Path(path).read_text(encoding='utf-8')
+    except UnicodeDecodeError:
+        raise PrError(f'{path} is not UTF-8') from None
 
 
 def find(github, args):
@@ -121,14 +127,30 @@ def check_runs(github, sha):
         page += 1
 
 
+def latest(runs):
+    """One run per job name: the newest, as a draft's run and the ready run share a commit.
+    The result jobs count as one job. A label that starts no CI skips every job and adds a
+    result, and marking a PR ready cancels the draft's jobs, so those runs count only when
+    there is no other."""
+    def order(run):
+        return run['conclusion'] not in ('skipped', 'cancelled') and run['name'] != NO_CI, run['id']
+    newest = {}
+    for run in sorted(runs, key=order):
+        newest['result' if run['name'] in RESULTS else run['name']] = run
+    return list(newest.values())
+
+
 def checks(github, args):
     sha = github.get(f'pulls/{args.number}').data['head']['sha']
-    runs = check_runs(github, sha)
+    runs = latest(check_runs(github, sha))
     failed = [run for run in runs if run['conclusion'] in FAILED]
     going = [run for run in runs if run['status'] != 'completed']
     count = {name: sum(run['conclusion'] == name for run in runs) for name in ('success', 'skipped', 'cancelled')}
     print(f'{sha[:12]}: {len(failed)} failed, {len(going)} running or queued, {count["success"]} passed, '
           f'{count["skipped"]} skipped, {count["cancelled"]} cancelled')
+    for run in runs:
+        if run['name'] in RESULTS:
+            print(f'  {run["name"]}: {run["conclusion"] or run["status"]}')
     for run in failed:
         print(f'  failed   {run["name"]}  {run["html_url"]}')
         print(f'           python tools/pr.py log {run["id"]}')
