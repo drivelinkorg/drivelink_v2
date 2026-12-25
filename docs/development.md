@@ -778,12 +778,12 @@ required.
 |---|---|
 | While coding | The one test closest to the change ([single tests](#single-tests)), or the one target it builds |
 | Before a push | `python tools/validate.py quick` |
-| After a push | CI's selected jobs. A session turns on Auto-fix for its PR, where its app has it, and doesn't wait or poll |
-| On a CI failure | Read that job's log, reproduce the one failing test, fix and push. **After two failed attempts at the same job, stop and tell the user** what was tried (ci_gate/D-4) |
+| After a push | CI's selected jobs. A session turns on Auto-fix for its PR, where its app has it, watches CI and fixes the failures |
+| On a CI failure | Read that job's log, reproduce the one failing test, fix and push. **After two failed attempts at the same job, stop and tell the user** what was tried (ci_gate/D-31) |
 | Firmware behaviour on the device changes | The bare-board checks below |
 
-An agent without Auto-fix stops after its push, and the user brings a failure back
-to it.
+Where Auto-fix is missing or blocked, the session watches with one background loop
+over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
 native, tool, docs, duplication and HIL unit tests, the Linux host tests, the agent

@@ -40,11 +40,10 @@ and from GitHub's run data.
 | While coding | One target, one filtered test (§3) | The session |
 | Before a push | `python tools/validate.py quick` (§4) | The session |
 | After a push | The jobs of §5 | CI |
-| On a failure | Auto-fix wakes the session; it stops after two failed attempts on the same job (D-4) | The session |
+| On a failure | Auto-fix or the session's own watch reports it; the session fixes it and stops after two failed attempts on the same job (D-31) | The session |
 
-- An agent without Auto-fix stops after the push, and the user brings a failure
-  back to it, as today.
-- No session polls CI.
+- Where Auto-fix is missing or blocked, the session watches CI with one
+  background loop (D-31).
 - What needs hardware stays as it is: bare-board checks when device behaviour
   changes, and `/bench-run`.
 - The rules are written in the root `CLAUDE.md`, `docs/agent-workflow.md` and

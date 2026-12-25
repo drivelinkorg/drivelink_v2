@@ -45,8 +45,8 @@ Hard rules), except to resolve a merge conflict in it. The code and the
   --write`. Set workflow.md's `base` to `main`, or its `state` to
   `finished` if no phase is left. PR into `main` with the `ci:full` label.
 - Tests and CI as in docs/agent-workflow.md, Checks: single tests for the
-  areas the conflicts touched, `quick` before the push, then Auto-fix where
-  the app has it. Don't wait for CI.
+  areas the conflicts touched, `quick` before the push, then watch CI and
+  fix failures.
 
 ## 3. Finish
 

@@ -4,7 +4,7 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-13 were taken in the planning
 discussion on 2026-12-24; D-14 to D-17 were proposed in the plan,
 D-18 was taken when G1 was planned, D-22 to D-26 when G3 was, and D-27 to D-30
-when G4 was. The evidence
+when G4 was. D-31 was taken on 2026-12-25. The evidence
 is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -12,7 +12,7 @@ is in [design.md](design.md).
 | D-1 | 2026-12-24 | Gate | CI is the only gate. No rule asks for a local suite before a push. Chosen over a small local gate with `native`, because sessions wait there for the PC's build slots. |
 | D-2 | 2026-12-24 | Before a push | A check of about a minute that compiles nothing: generated files, agent docs and duplication. |
 | D-3 | 2026-12-24 | While coding | A session builds one target and runs one filtered test where it works, on the PC or in the cloud. A filter that matches no test fails. Suites are left to CI. |
-| D-4 | 2026-12-24 | After a push | The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts. |
+| D-4 | 2026-12-24 | After a push | The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts. *Superseded by D-31.* |
 | D-5 | 2026-12-24 | Tool tests | The tests of the repo's own scripts leave `gen` for a check of their own that runs only when its inputs change, several test files at a time. |
 | D-6 | 2026-12-24 | Draft PRs | A draft runs the quick set: native, docs, duplication, Linux host and firmware. A ready PR runs everything the change affects, on every push. A label runs that on a draft. |
 | D-7 | 2026-12-24 | Flaky tests | The causes are found and fixed. Chosen over retrying failed tests, which hides timing bugs, and over taking the tests out of the PR gate. |
@@ -39,3 +39,4 @@ is in [design.md](design.md).
 | D-28 | 2026-12-24 | PR commands | `tools/pr.py` replaces `gh pr` in the skills, over REST, on the PC and in the cloud. Marking a PR ready uses the cloud proxy's own route there and `gh pr ready` on the PC. Chosen over raw `gh api` calls in the skills and over a note for cloud sessions. |
 | D-29 | 2026-12-24 | Guide in the cloud | No change to the guide's build: Playwright's download works with full network access, and the docs name the host for limited access. Chosen over a fallback to the installed Chrome, a different version than CI's. |
 | D-30 | 2026-12-24 | Cloud setup | A SessionStart hook in the repo's `.claude/settings.json` runs `tools/cloud_setup.sh` in a cloud session and does nothing elsewhere. Chosen over a script in the environment's settings, which reruns only when its text changes or after about two days, and over a step each session runs itself. |
+| D-31 | 2026-12-25 | After a push | The session turns on Auto-fix, watches CI and fixes the failures. Where Auto-fix is missing or blocked, it watches with one background loop over `python tools/pr.py checks`. It reports to the user when the same job fails after two fix attempts. Supersedes D-4, under which a session without Auto-fix stopped after its push. |

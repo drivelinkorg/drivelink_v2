@@ -57,7 +57,7 @@ Hard rules). The code and the
    tests, and the deferred checks. File the problems you noticed outside the
    PR and add them to its `Feedback:` line, in place of `none`
    (docs/agent-workflow.md, Feedback).
-3. Push, with Auto-fix on where the app has it. Don't wait for CI.
+3. Push, then watch CI and fix failures as in docs/agent-workflow.md, Checks.
 4. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.
