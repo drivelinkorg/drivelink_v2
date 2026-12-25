@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace i2c_sim {
 namespace {
 constexpr uint8_t kSmplrtDiv = 0x19, kConfig = 0x1A, kGyroConfig = 0x1B, kAccelConfig = 0x1C;
-constexpr uint8_t kIntEnable = 0x38, kIntStatus = 0x3A;
+constexpr uint8_t kFifoEn = 0x23, kIntEnable = 0x38, kIntStatus = 0x3A;
 constexpr uint8_t kAccelOut = 0x3B, kTempOut = 0x41, kGyroOut = 0x43, kWhoAmI = 0x75;
+constexpr uint8_t kUserCtrl = 0x6A, kFifoCountH = 0x72, kFifoCountL = 0x73, kFifoRw = 0x74;
+constexpr uint8_t kUserFifoEn = 0x40, kUserFifoReset = 0x04;
 constexpr int64_t kResetUs = 100'000;
 
 void put(std::array<uint8_t, 128> &regs, uint8_t at, int16_t v)
@@ -25,6 +28,7 @@ int16_t saturate(float v)
 
 void Mpu6050::powerOn()
 {
+    m_fifo_count = 0;
     reset();
     m_attached = true;
 }
@@ -37,12 +41,15 @@ void Mpu6050::reset()
     restartSampling();
 }
 
-void Mpu6050::spontaneousReset() { reset(); }
+void Mpu6050::spontaneousReset()
+{
+    m_fifo_count = 0;
+    reset();
+}
 
 void Mpu6050::replug()
 {
-    m_attached = true;
-    reset();
+    powerOn();
 }
 
 int64_t Mpu6050::now() const { return (m_clock ? m_clock() : m_sim_us) + m_slept_us; }
@@ -59,9 +66,14 @@ uint32_t Mpu6050::samplePeriodUs() const
     return ((1U + m_regs[kSmplrtDiv]) * 1'000'000U + hz - 1U) / hz;
 }
 
+int64_t Mpu6050::actualPeriodUs() const
+{
+    return std::max<int64_t>(1, static_cast<int64_t>(samplePeriodUs()) + period_error_us);
+}
+
 bool Mpu6050::measuring() const { return m_attached && !asleep(); }
 
-void Mpu6050::restartSampling() { m_next_sample_us = now() + samplePeriodUs(); }
+void Mpu6050::restartSampling() { m_next_sample_us = now() + actualPeriodUs(); }
 
 void Mpu6050::motionSample(std::array<int16_t, 3> &a, std::array<int16_t, 3> &g, int16_t &t) const
 {
@@ -81,6 +93,9 @@ void Mpu6050::motionSample(std::array<int16_t, 3> &a, std::array<int16_t, 3> &g,
 void Mpu6050::latchSample()
 {
     ++m_samples;
+    if (before_sample) {
+        before_sample(m_next_sample_us);
+    }
     auto a = accel;
     auto g = gyro;
     int16_t t = temperature;
@@ -93,7 +108,53 @@ void Mpu6050::latchSample()
     }
     put(m_regs, kTempOut, t);
     if (m_regs[kIntEnable] & 1U) {
-        m_regs[kIntStatus] |= 1U; // DATA_RDY_INT, only with DATA_RDY_EN (imu_i2c/D-38)
+        m_regs[kIntStatus] |= 1U; // DATA_RDY_INT, only with DATA_RDY_EN
+    }
+    if (m_regs[kUserCtrl] & kUserFifoEn) {
+        fillFifo();
+    }
+}
+
+void Mpu6050::fillFifo()
+{
+    // The enabled sensors in register order (RM §4.7, §4.33): FIFO_EN bit 3
+    // accel, 7 temperature, 6 to 4 gyro X, Y and Z.
+    const auto push = [this](uint8_t bit, uint8_t from, size_t count) {
+        for (size_t i = 0; (m_regs[kFifoEn] & bit) != 0 && i < count; ++i) {
+            pushFifo(m_regs[from + i]);
+        }
+    };
+    push(0x08, kAccelOut, 6);
+    push(0x80, kTempOut, 2);
+    push(0x40, kGyroOut, 2);
+    push(0x20, kGyroOut + 2, 2);
+    push(0x10, kGyroOut + 4, 2);
+}
+
+void Mpu6050::pushFifo(uint8_t byte)
+{
+    if (m_fifo_count == kFifoBytes) { // full: the oldest byte is lost (RM §4.33)
+        m_fifo_head = (m_fifo_head + 1) % kFifoBytes;
+        --m_fifo_count;
+    }
+    m_fifo[(m_fifo_head + m_fifo_count++) % kFifoBytes] = byte;
+}
+
+uint8_t Mpu6050::popFifo()
+{
+    if (m_fifo_count != 0) {
+        m_fifo_last = m_fifo[m_fifo_head];
+        m_fifo_head = (m_fifo_head + 1) % kFifoBytes;
+        --m_fifo_count;
+    }
+    return m_fifo_last;
+}
+
+void Mpu6050::strayFifoBytes(size_t count)
+{
+    catchUp();
+    for (size_t i = 0; i < count; ++i) {
+        pushFifo(0xA5);
     }
 }
 
@@ -104,11 +165,14 @@ void Mpu6050::catchUp()
         m_next_sample_us = std::max(m_next_sample_us, t);
         return;
     }
-    if (t >= m_next_sample_us) {
-        // One latch stands for every sample since: the registers hold the latest.
+    const int64_t period = actualPeriodUs();
+    // After a long gap, only the samples the FIFO can still hold (at least 2 bytes each) matter.
+    if (const int64_t behind = (t - m_next_sample_us) / period - static_cast<int64_t>(kFifoBytes); behind > 0) {
+        m_samples += static_cast<unsigned>(behind);
+        m_next_sample_us += behind * period;
+    }
+    for (; t >= m_next_sample_us; m_next_sample_us += period) {
         latchSample();
-        const int64_t period = samplePeriodUs();
-        m_next_sample_us += ((t - m_next_sample_us) / period + 1) * period;
     }
 }
 
@@ -133,7 +197,7 @@ core_os::Err Mpu6050::transfer(bool write, uint8_t reg, size_t length)
     if (m_resets != 0 && now() - m_reset_at_us < kResetUs) {
         ++m_early;
     }
-    if (reg + length > m_regs.size()) {
+    if (reg != kFifoRw && reg + length > m_regs.size()) {
         return kNack;
     }
     return core_os::kOk;
@@ -153,8 +217,12 @@ core_os::Err Mpu6050::write(uint8_t reg, std::span<const uint8_t> data)
             m_reset_at_us = now();
             continue;
         }
-        if (r == kWhoAmI || (r >= kIntStatus && r <= kGyroOut + 5)) {
-            continue; // read-only
+        if (r == kWhoAmI || (r >= kIntStatus && r <= kGyroOut + 5) || (r >= kFifoCountH && r <= kFifoRw)) {
+            continue; // read-only here
+        }
+        if (r == kUserCtrl) {
+            writeUserCtrl(data[i]);
+            continue;
         }
         const bool waking = r == kPwrMgmt1 && asleep() && !(data[i] & 0x40U);
         m_regs[r] = r == m_stuck_reg ? m_stuck_value : data[i];
@@ -168,12 +236,46 @@ core_os::Err Mpu6050::write(uint8_t reg, std::span<const uint8_t> data)
     return core_os::kOk;
 }
 
+void Mpu6050::writeUserCtrl(uint8_t value)
+{
+    // FIFO_RESET works only while FIFO_EN is 0, taken here as before this
+    // write too, and clears itself (RM §4.29).
+    if ((value & kUserFifoReset) != 0 && ((value | m_regs[kUserCtrl]) & kUserFifoEn) == 0) {
+        m_fifo_count = 0;
+    }
+    m_regs[kUserCtrl] = static_cast<uint8_t>(value & ~kUserFifoReset);
+}
+
+uint8_t Mpu6050::readRegister(uint8_t r)
+{
+    switch (r) {
+    case kFifoCountH: // latches both bytes (RM §4.32)
+        m_count_low = static_cast<uint8_t>(m_fifo_count);
+        return static_cast<uint8_t>(m_fifo_count >> 8U);
+    case kFifoCountL:
+        return m_count_low;
+    case kFifoRw:
+        return popFifo();
+    default:
+        return m_regs[r];
+    }
+}
+
 core_os::Err Mpu6050::read(uint8_t reg, std::span<uint8_t> out)
 {
+    // A burst that reaches FIFO_R_W stays there; the map doesn't say so (imu_i2c/D-59).
     if (const auto err = transfer(false, reg, out.size())) {
         return err;
     }
-    std::copy_n(m_regs.begin() + reg, out.size(), out.begin());
+    if (reg == kFifoRw && m_fifo_fail_err != core_os::kOk) {
+        for (size_t i = 0; i < m_fifo_fail_bytes; ++i) {
+            (void)popFifo();
+        }
+        return std::exchange(m_fifo_fail_err, core_os::kOk);
+    }
+    for (size_t i = 0; i < out.size(); ++i) {
+        out[i] = readRegister(static_cast<uint8_t>(reg == kFifoRw ? kFifoRw : reg + i));
+    }
     if (reg <= kIntStatus && reg + out.size() > kIntStatus) {
         m_regs[kIntStatus] = 0; // reading INT_STATUS clears it (INT_RD_CLEAR 0)
     }

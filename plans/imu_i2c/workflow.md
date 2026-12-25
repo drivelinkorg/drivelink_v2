@@ -45,6 +45,8 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
   - D-4: the `WrongModel` Detail (I3);
   - D-10: `available` bit 9, relative yaw (I6);
   - D-13: the `calibrate_gyro_bias` action (I7);
+  - D-58 and D-61: `InitFailed` stage 7, the default sample-rate divider and
+    `SensorMoving` = 82 (I7);
   - D-18: the diag codes and the `InitFailed` stages 5 and 6 (I3);
   - D-32 and D-33: the MPU6050 params 103–112 and `WrongModel` = 75 with
     no version bump (I3).
@@ -69,7 +71,7 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
   sensitivity, the temperature formula, the DLPF table and delays, the
   sample-rate formula, the FIFO size and overflow behaviour (I7), reset and
   start-up timing, whether reading INT_STATUS clears DATA_RDY, and the
-  self-test limits (I7).
+  self-test limits (I9).
 - x-io Fusion (I6): no allocation, the inputs' units, a warning-free C build
   on ESP-IDF 5.5.2 and the pinned Arm GCC, and its licence file at the pinned
   commit.
@@ -86,11 +88,11 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
   sensor loop's `max_run_us` in the PR.
 - I1, I2, I3, I6 and I7 change device firmware: their Part 2 runs the
   bare-board IMU checks on the S3 and the H723 (`test_imu`,
-  `test_conformance`). I3, I6 and I7 also run the real breakout.
+  `test_conformance`). I3 and I6 also run the real breakout.
 
 ## Bench
 
-- I3, I6 and I7 run the real MPU6050 before the PR is ready, unless the board
+- I3, I6 and I9 run the real MPU6050 before the PR is ready, unless the board
   is unavailable; the check is then deferred to the hardware checklist with
   its pass criteria.
 - The BNO055 physical checks stay deferred (#136, #153); I1 and I2 rely on

@@ -57,6 +57,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check tracked paths for Windows reserved device names
+        run: python3 tools/agent_docs.py windows-paths
       - name: Affected checks, jobs, matrices and prebuilt CI images
         id: select
         env:

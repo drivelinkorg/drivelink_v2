@@ -48,6 +48,7 @@ with `imu_i2c.InitFailed` and prevents ARM. Its stage names the step:
 | 4 | BNO055 calibration restore | 0 |
 | 5 | MPU6050 identity | The WHO_AM_I value read, 0 on a bus error |
 | 6 | MPU6050 config readback | 0 |
+| 7 | MPU6050 sample rate above 1 kHz, before any bus access | The rate in Hz |
 
 A saved layout whose IMU has no bus assigned: keep the IMU instance and add or
 select a `bus.i2c` on its loop with the sensor's SDA/SCL pins, unit, clock and
@@ -100,9 +101,10 @@ A ROS consumer must account for the sensor frame and convention.
 - SYS_ERR is read only through SYS_STATUS=1: some sensors keep a stale nonzero
   code while running. Only OPR_MODE bits 3..0 are the mode; the reserved upper
   bits are ignored.
-- `sample_count` advances only on complete success. `sample_age_us` grows since
-  the last successful sample and saturates at 0xFFFFFFFF (also its value before
-  any sample).
+- `sample_count` advances only on complete success, by one per tick that
+  publishes, also when the MPU6050 read several samples. `sample_age_us` grows
+  since the last successful sample was measured (for the BNO055, the midpoint of
+  its read) and saturates at 0xFFFFFFFF (also its value before any sample).
 - Failed reads retain numeric values, mark invalid and raise the non-disarming
   `ReadFailed` warning. A healthy sample clears it.
 - Source-link age measures core publication age; consumers needing sensor
@@ -168,15 +170,16 @@ reboot.
 | `mpu6050.gyro_range` (103) | `dps_500`, `dps_250`, `dps_1000`, `dps_2000` | reboot |
 | `mpu6050.accel_range` (104) | `g_4`, `g_2`, `g_8`, `g_16` | reboot |
 | `mpu6050.dlpf` (105) | `hz_44`, `hz_260`, `hz_184`, `hz_94`, `hz_21`, `hz_10`, `hz_5` (accel bandwidth) | reboot |
-| `mpu6050.sample_rate_div` (106) | 0–255, default 0 | reboot |
+| `mpu6050.sample_rate_div` (106) | 0–255, default 4 | reboot |
 | `mpu6050.gyro_bias_x/y/z` (107–109) | rad/s, ±10, default 0 | next sample |
 | `mpu6050.accel_offset_x/y/z` (110–112) | m/s², ±50, default 0 | next sample |
 | `fusion.gain` (113) | 0–5, default 0.5 | next sample |
 | `fusion.accel_rejection` (114) | degrees, 0–90, default 10, 0 = off | next sample |
 
 The sensor samples at its gyro output rate divided by `1 + sample_rate_div`:
-8 kHz with `hz_260`, 1 kHz otherwise. The defaults (`hz_44`, divider 0) give
-1 kHz, with the filter below half the 100 Hz sensor loop's rate.
+8 kHz with `hz_260`, 1 kHz otherwise. The defaults (`hz_44`, divider 4) give
+200 Hz, more than twice the filter's bandwidth. A rate above 1 kHz fails the
+start with stage 7, so `hz_260` needs a divider of 7 or more.
 
 **Signals.** `accel.x/y/z` (m/s², raw / LSB per g × 9.80665), `gyro.x/y/z`
 (rad/s), `temperature` (raw / 340 + 36.53 °C, then rounded as above), the
@@ -197,35 +200,75 @@ Bias and offset are live params: the next sample uses them, and SAVE keeps
 them.
 
 **Saturation.** A raw axis at +32767 or −32768 counts `Saturated` (code 5)
-once per sample. The sample stays valid; choose a wider range if it counts.
+once per tick, whichever of its samples clipped. The sample stays valid; choose
+a wider range if it counts.
 
-**Sampling.** Each tick makes at most one bus transfer. A 15-byte burst from
-INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48) reads one sampling instant. Start-up
-enables the Data Ready interrupt bit (INT_ENABLE = 0x01) so DATA_RDY marks a
-new sample; it stays latched until INT_STATUS is read. A tick that reads it
-clear publishes nothing new: the previous sample and its `sample_count` stay.
+**Sampling.** The sensor's 1024-byte FIFO keeps every sample (accel,
+temperature and gyro, 14 bytes) between ticks. Each tick reads its byte count
+and then all the whole samples, at most 7 per transfer. The orientation uses
+every one of them; the published values are the newest one's, and
+`sample_age_us` is that sample's own age, estimated from the sample rate and
+the times of the FIFO reads. A tick that finds no sample publishes nothing new:
+the previous sample and its `sample_count` stay.
 
-**Readback.** About once a second, on the tick after a fresh sample, a
-readback takes the sample read's place, alternating the config registers
-(0x19–0x1C) and PWR_MGMT_1. A value that differs from the configuration
-starts a reinit.
+**Bus time.** The bus reserves the reads of one loop period, and
+`BusOverloaded` blocks ARM when they and the bus's other users need more than
+half of it. The defaults fit at 400 kHz, with about 1.7 ms of a 100 Hz loop's
+5 ms. **At `clock_hz` 100000 they don't** (5.6 ms): use a divider of 9 or more,
+or a 50 Hz loop. 1 kHz sampling on a 100 Hz loop needs 400 kHz (4.4 ms), with
+almost no room for an aux on the same bus.
 
-**Recovery.** Three things start a reinit: a stall, a readback mismatch, or
-three failed transfers in a row. The stall time is
+**Overflow.** A FIFO without room for another sample counts `FifoOverflow`
+(code 7) and restarts empty, because the oldest bytes are gone. Samples are
+invalid until the next one arrives, normally two ticks later. The FIFO holds 72
+samples, so a loop slower than 72 sample periods (2.8 Hz at 200 Hz, 14 Hz at
+1 kHz) overflows every time and never publishes: raise the divider or the
+loop's rate.
+
+**Readback.** About once a second a tick also reads part of the configuration
+back, alternating the config registers (0x19–0x1C) and USER_CTRL with
+PWR_MGMT_1. A value that differs from the configuration starts a reinit.
+
+**Recovery.** Four things start a reinit: a stall, a readback mismatch, three
+ticks with a failed transfer and no sample between them, or three ticks in a row
+whose FIFO doesn't hold whole samples. After a failed FIFO read the FIFO
+restarts. The stall time is
 
 T_stall = max(50 ms, 3 · max(T_sample, T_tick) + 2 · T_tick),
 
-judged only on a tick that read DATA_RDY clear, so a late tick or a readback
-never raises a false stall. A stall raises `Stalled` (code 6, latched until
+judged only on a tick that found no sample in the FIFO, so a late tick never
+raises a false stall. A stall raises `Stalled` (code 6, latched until
 the next published sample). The reinit runs one step per tick with no sleep:
 reset, a 100 ms wait, wake with the gyro X PLL clock, the 4-byte config
-write, the Data Ready enable, a config readback, then a 50 ms settle.
+write, the choice of what enters the FIFO, a config readback, then a 50 ms settle.
 Samples are invalid until the settle has passed. A failed step ends the
 attempt, and the next attempt starts after 1 s. `Reinit` (code 4) counts every
 attempt. Failed transfers raise `ReadFailed`, which a published sample
 clears. None of these gates ARM.
 
-**Actions.** The MPU6050 has none; the BNO055's four answer `WrongModel`.
+**Action `calibrate_gyro_bias`** (774) measures `mpu6050.gyro_bias_x/y/z` on a
+sensor at rest. It runs paused, for about 1 s: it averages 0.8 s of samples
+at 200 Hz with the configured range and filter, then restores the configured
+rate.
+
+- **Success** replaces the three params, whatever they were, and marks the
+  configuration for SAVE. The orientation keeps its heading and takes the tilt
+  from the accel again.
+- **A moving sensor** answers `Busy/SensorMoving` (detail 82) and leaves
+  the params as they were: a gyro axis that varies by more than 0.5 °/s or an accel axis by more
+  than 0.2 m/s² (one standard deviation), or a gyro axis that averages more than
+  30 °/s.
+- **A slow, steady turn passes as bias**, because a gyro at rest can read up to
+  ±20 °/s. Make sure that the robot stands still.
+- **Either way** samples are invalid until the next one arrives, the tilt is
+  taken from the accel again, and a turn during the action is missing from the
+  yaw.
+- **During a reinit** it answers `Busy/WrongState`. A failed transfer, or a
+  sensor that stops sampling, answers `Fault/BadValue`, reports `ActionFailed`
+  and starts a reinit.
+
+The BNO055 refuses this action, and the MPU6050 the BNO055's four, with
+`WrongModel`.
 
 **ROS.** The `drivelink_hardware` plugin exports orientation only when a
 sensor says it has it. Its sensor param `orientation` is `required` (the
@@ -239,9 +282,9 @@ for it, which sets a very large yaw variance.
 
 ### MPU6050 orientation
 
-The main controller fuses each fresh sample with x-io Fusion
-([imu_fusion](../../firmware/components/imu_fusion/README.md)). The input is
-the published gyro and accel, after the offsets and divisors.
+The main controller fuses every sample from the FIFO, each with its own time step,
+with x-io Fusion ([imu_fusion](../../firmware/components/imu_fusion/README.md)).
+The input is the gyro and accel after the offsets and divisors.
 
 | Signal | Meaning |
 |---|---|
@@ -254,10 +297,9 @@ the published gyro and accel, after the offsets and divisors.
   the integrated gyro: 0 at the first sample, and drifting by the gyro's Z bias.
 - **Set the gyro bias first.** The MPU6050's zero-rate output can be off by up
   to ±20 °/s. At the default gain each °/s left on X or Y tilts the result by
-  about 2°, and on Z turns the yaw by 1° each second. Hold the sensor still,
-  average `gyro.x/y/z` over a few seconds, add the averages to
-  `mpu6050.gyro_bias_x/y/z` and SAVE. (With a gyro divisor other than 1,
-  multiply each average by it first.)
+  about 2°, and on Z turns the yaw by 1° each second. Hold the sensor still, run
+  `calibrate_gyro_bias` and SAVE. The bias moves with temperature, so repeat it
+  once the board is warm.
 - **Start.** The first sample already has a tilt, taken from its accel. For the
   next 3 s the accel corrects the tilt faster than later on, so a start in
   motion settles.
@@ -267,8 +309,8 @@ the published gyro and accel, after the offsets and divisors.
 - **`fusion.accel_rejection`** ignores the accel while it points more than this
   angle away from the estimated gravity, as in a push or a turn. After 5 s of
   that the accel is trusted again.
-- **Gaps.** After a reinit, or a gap longer than the stall time, the tilt is
-  taken from the accel again, with the heading that turns the sensor least from
+- **Gaps.** After a reinit, the bias action or a gap longer than the stall time,
+  the tilt is taken from the accel again, with the heading that turns the sensor least from
   its last orientation. So a sensor that didn't move keeps its orientation, and
   a turn about the vertical during the gap is missing. If roll and pitch both
   changed, the `yaw` angle shifts too: by 1° for 10° each, by 9° for 20° and 50°.

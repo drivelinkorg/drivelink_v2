@@ -77,6 +77,7 @@ ACTION_POLICY: dict[tuple[str, str], Run | Skip] = {
     ('controller.aux_cascade_pid', 'params_ready'): Run(),
     ('feedback.mock', 'sample'): Run(),
     ('imu.i2c', 'calibration_apply'): Skip('writes calibration to the sensor; full IMU checks are Phase D2'),
+    ('imu.i2c', 'calibrate_gyro_bias'): Skip('MPU6050 only, and pauses the loop for about 1 s; imu_smoke.py runs it'),
 }
 
 # Catalog for the real targets. Describe only reports registered types, so check
@@ -112,8 +113,13 @@ REQUIRED_GPIO_OVERRIDES = {'bus.spi': 3, 'bus.i2c': 2, 'link.aux': 0}
 UNIT_OVERRIDES: dict[tuple[str, str], int] = {('bus.spi', 'unit'): 2}
 # Staged values that must match another staged choice. imu.i2c stages the
 # first non-default `model`, mpu6050, whose sensors answer at 0x68 and 0x69
-# (vdev hosts one at 0x68 on every bus.i2c unit, imu_i2c/D-40).
-STAGED_OVERRIDES: dict[tuple[str, str], int] = {('imu.i2c', 'address'): 0x68}
+# (vdev hosts one at 0x68 on every bus.i2c unit, imu_i2c/D-40). Its first
+# non-default filter, hz_260, samples at 8 kHz, which a divider of 39 brings to
+# 200 Hz: a rate above 1 kHz fails the start (imu_i2c/D-58).
+STAGED_OVERRIDES: dict[tuple[str, str], int] = {
+    ('imu.i2c', 'address'): 0x68,
+    ('imu.i2c', 'mpu6050.sample_rate_div'): 39,
+}
 
 
 def staged_unit(type_name: str, item: dict) -> int:

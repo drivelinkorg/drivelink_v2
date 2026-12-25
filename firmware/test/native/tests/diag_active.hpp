@@ -21,4 +21,11 @@ inline std::optional<bool> active(const drivelink::protocol::defs::diag::Code &c
     return (table.read(slot).state & diag::protocol::kStateActive) != 0;
 }
 
+/// Whether `code`, which blocks ARM or disarms, is active. Without a slot it
+/// reads the overflow that keeps such codes.
+inline bool safetyActive(const drivelink::protocol::defs::diag::Code &code, uint8_t instance = 0)
+{
+    return active(code, instance).value_or(core_os::native::diagTable().safetyOverflowActive(code, instance));
+}
+
 } // namespace diag_active

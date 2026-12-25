@@ -480,7 +480,7 @@ board or opens a serial port. How the code is laid out:
 | `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), `protocol.py`, and the rules that read the whole tree (`tools/tests/repo/code`): decision IDs, the guide marker, QML packages, partition tables | The Python that runs the script |
 | `tools` | The tests of the scripts, generators and this validator, through [`tools/unit_tests.py`](#generated-files). Selected by `tools/`, `.github/` and the other files those tests read | As `gen` |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
-| `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs | Python with PyYAML |
+| `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
@@ -522,6 +522,9 @@ skill has its stub.
 - **Structure:** every `CLAUDE.md` has its `AGENTS.md` symlink; every component
   directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the
   index [docs/README.md](README.md) lists every agent doc.
+- **Windows device names:** every file and directory, new ones included, is checked for
+  reserved names such as `AUX` and `COM1`, regardless of case or extension.
+  Run `python tools/agent_docs.py windows-paths` to check filenames alone.
 - **Decision IDs:** in every text file outside `decision_scan_exclude`
   (`plans/`, vendored libraries, the guide's human content and data, the
   decision logs), code and YAML comments included, every decision ID is cited as
@@ -1166,8 +1169,9 @@ CI), pushes to `main`, pushed release tags (`v*`), a monthly UTC schedule (`0 3 
 
 ### Which jobs run (`changes`)
 
-The first job, `changes`, runs `tools/validate.py --affected` and
-`--ci-images`. It emits the selected `jobs`, `arches`, the `matrices` of
+The first job, `changes`, checks all tracked paths for Windows reserved device
+names on Linux before running `tools/validate.py --affected` and `--ci-images`.
+It emits the selected `jobs`, `arches`, the `matrices` of
 `linux-package`, `linux-install`, `ros-deb` and `apt-install`, whether the run is a
 `draft`'s, and the image refs below.
 

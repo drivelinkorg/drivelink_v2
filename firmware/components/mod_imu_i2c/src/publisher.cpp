@@ -38,7 +38,7 @@ bool SamplePublisher::bind(core::InstanceContext &ctx)
            ctx.bindParam(d::kCalibrationTemperatureScale, &m_temperature_scale);
 }
 
-void SamplePublisher::tick(Model &model, State &state, const TickInfo &tick, uint8_t instance)
+void SamplePublisher::tick(Model &model, State &state, uint32_t period_us, uint8_t instance)
 {
     auto &status = state.status;
     const auto before = core_os::nowUs();
@@ -49,18 +49,22 @@ void SamplePublisher::tick(Model &model, State &state, const TickInfo &tick, uin
         return;
     }
     Sample sample;
-    const auto outcome = model.readSample(tick, sample);
+    const auto outcome = model.readSample({before, period_us}, sample);
     status.available = model.availability();
     switch (outcome.kind) {
     case ReadOutcome::Kind::Fresh: {
-        const auto sample_us = SampleStatus::readMidpointUs(before, core_os::nowUs());
+        const auto after = core_os::nowUs();
         state.gyro_divisors.apply(sample.gyro);
         state.accel_divisors.apply(sample.accel);
         applyAxisDivisors(kDivisors, m_divisors, sample);
         sample.temperature = static_cast<int32_t>(std::lround(
             static_cast<float>(sample.temperature) / m_temperature_scale));
         state.sample = sample;
-        status.publish(model.sampling(), status.available, sample_us);
+        status.publish(model.sampling(), status.available,
+                       outcome.sample_us.value_or(SampleStatus::readMidpointUs(before, after)));
+        if (outcome.sample_us) {
+            status.age(after);
+        }
         SampleStatus::readSucceeded(codes::kReadFailed, instance);
         break;
     }

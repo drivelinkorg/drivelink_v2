@@ -52,9 +52,10 @@ These hold in every skill.
   board (root `CLAUDE.md`, [bench](bench.md)). If the design turns out wrong
   or incomplete, stop and ask.
 - **Read each `CLAUDE.md`** along the path of every file before editing it.
-- Nothing in the repo may be named `aux`, with or without an extension
-  (Windows reserves it). Never use a bare `git stash` in a worktree; set
-  work aside with a WIP commit.
+- Tracked files and directories must avoid Windows reserved device names
+  such as `aux`, with or without an extension. CI checks this on Linux so
+  a guide-only PR is covered. Never use a bare `git stash` in a worktree;
+  set work aside with a WIP commit.
 - **Implementation sessions don't write the guide.** `/phase`, `/change`,
   `/bench-run`, `/promote` and `/initiative` never edit hand-written guide
   content (pages, the sidebar, `screenshots.json`, diagrams, images,
@@ -435,6 +436,10 @@ Feedback: <none, or a list of #n, 1 queued, 1 not sent>
 A `/change` PR uses the same sections, with a short plan summary in place of
 the plan link and no Handoff unless later work depends on it. The `Feedback:` line
 ([Feedback](#feedback)) is in every PR.
+
+GitHub closes an issue on merge when fix, close or resolve, in any form, stands
+directly before its number, also after a "not". For an issue that stays open, write
+"Part of #n" or "See #n", and keep those words away from its number.
 
 ## Continuity
 

@@ -255,6 +255,34 @@ class ReportTest(FeedbackCase):
         with self.assertRaises(feedback.FeedbackError):
             feedback.read_input(str(self.folder / 'gone.yaml'), None)
 
+    def test_a_value_cut_by_a_comment_is_refused_without_printing_it(self):
+        for text, field, line in (('title: x does not fix #319 closes it', 'title', 1),
+                                  ('title: x\ncost: 20 min, see #12', 'cost', 2),
+                                  ('title: x\ncost: #12', 'cost', 2),
+                                  ('title: x\n  goes on #12', 'title', 2),
+                                  ('title: x\r\npaths:\r\n  - docs/a.md #3\r\n', 'paths', 3)):
+            with self.subTest(text), self.assertRaises(feedback.FeedbackError) as caught:
+                feedback.parse_input(text)
+            self.assertRegex(str(caught.exception), f'^{field}: .* at line {line}, .*in quotes')
+        with self.assertRaises(feedback.FeedbackError) as caught:
+            feedback.parse_input(f'category: security\ntitle: {SECRET} #1\ncost: exploit-cost #2')
+        self.assertEqual(len(caught.exception.problems), 2)
+        for private in (SECRET, 'exploit-cost'):
+            self.assertNotIn(private, str(caught.exception))
+
+    def test_a_number_sign_that_starts_no_comment_is_kept(self):
+        self.assertEqual(feedback.parse_input('# A comment\ntitle: "x #319 y"  # quoted\ncost: \'see #12\'\n'
+                                              'platform: C#\n# Another\nevidence: |  # a block\n  a #1 b\n'
+                                              'suggestion: >\n  c #2 d\n'),
+                         {'title': 'x #319 y', 'cost': 'see #12', 'platform': 'C#', 'evidence': 'a #1 b\n',
+                          'suggestion': 'c #2 d\n'})
+        self.assertEqual(feedback.parse_input('{"title": "x #319 y"}'), {'title': 'x #319 y'})
+
+    def test_the_example_in_the_readme_is_a_report(self):
+        readme = (TOOLS / 'feedback/README.md').read_text(encoding='utf-8')
+        report = feedback.validate(feedback.parse_input(re.search(r'```yaml\n(.*?)```', readme, re.DOTALL)[1]))
+        self.assertIn(' #', report['title'])
+
     def test_the_area_of_folders_root_files_and_none(self):
         components = dup.load_components(dup.Paths(feedback.ROOT))
         for path, area in (('firmware/components/core/', 'core'), ('firmware/components/core/src/a.cpp', 'core'),

@@ -37,9 +37,11 @@ ACTIVE = 2  # diag entry state bit: the condition is active now
 MPU6050_AVAILABLE = 0x2BF
 GYRO_BIAS = ('mpu6050.gyro_bias_x', 'mpu6050.gyro_bias_y', 'mpu6050.gyro_bias_z')
 INVALID_ARGUMENT, WRONG_MODEL = 1, 75  # action result and detail
+BUSY, SENSOR_MOVING = 5, 82
 STANDARD_GRAVITY = 9.80665
 RESET_TRIES = 10  # simulated resets allowed until one is noticed as a stall
 SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c/D-40)
+SIM_FAST_RATE = 1.0  # faster than any gyro bias, rad/s
 # Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
 MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
                   'mpu6050.dlpf': ('hz_21', 4), 'mpu6050.sample_rate_div': ('9', 9),
@@ -196,6 +198,7 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
             motion_checks(cli, model, stream_frame, scenario)
         if model == 'mpu6050':
             if modules == 'sim':
+                bias_motion_check(cli, ref, action, stream, scenario)
                 scenario('imu-motion 0')  # the checks below expect a sensor at rest
             mpu6050_checks(cli, instance, items, ref, action, stream, recovery,
                            sim_recovery=(lambda: sim_unplug(scenario, unit, address)) if modules == 'sim' else None)
@@ -307,15 +310,37 @@ def sim_unplug(scenario, unit, address):
     yield 'replugged'
 
 
-def mpu6050_orientation(cli, ref, stream):
-    """The fused orientation at rest, once the averaged gyro is set as the bias (imu_i2c/D-46).
+def bias_motion_check(cli, ref, action, stream, scenario):
+    """calibrate_gyro_bias on vdev's turning sensor (imu_i2c/D-61): refused at a rate no bias has, with the
+    params unchanged; a slow steady turn can't be told from a bias and becomes one."""
+    refs = [ref(name) for name in GYRO_BIAS]
+    scenario(f'imu-motion {SIM_FAST_RATE}')
+    refused = action('calibrate_gyro_bias', code=5)
+    assert (refused['result'], refused['detail']) == (BUSY, SENSOR_MOVING), refused
+    assert cli('get', *refs)['typed_values'] == [0, 0, 0], 'the bias after a refusal'
+    wait_until(lambda: (v := stream(['valid', 'gyro.z']))[0] and math.isclose(v[1], SIM_FAST_RATE, rel_tol=.05),
+               'samples after the refusal', timeout=10)
+    scenario(f'imu-motion {SIM_RATE}')
+    action('calibrate_gyro_bias')
+    bias = cli('get', *refs)['typed_values']
+    assert abs(bias[0]) < 1e-3 and abs(bias[1]) < 1e-3 and math.isclose(bias[2], SIM_RATE, rel_tol=.05), bias
+    wait_until(lambda: (v := stream(['valid', 'gyro.z']))[0] and abs(v[1]) < 1e-3, 'gyro.z less the bias', timeout=10)
+    cli('set', *(f'{r}=0' for r in refs))
+    print(f'PASS calibrate_gyro_bias refuses {SIM_FAST_RATE} rad/s (SensorMoving) and measures {bias[2]:.4f} rad/s',
+          flush=True)
+
+
+def mpu6050_orientation(cli, ref, action, stream):
+    """The fused orientation at rest, once calibrate_gyro_bias has set the bias (imu_i2c/D-61).
 
     The tilt is compared with the measured accel, so the breakout may lie at any angle."""
     names = ['valid', 'quaternion.w', 'quaternion.x', 'quaternion.y', 'quaternion.z', 'gravity.x', 'gravity.y',
              'gravity.z', 'accel.x', 'accel.y', 'accel.z', 'linear_accel.x', 'linear_accel.y', 'linear_accel.z']
-    gyro = [stream(['gyro.x', 'gyro.y', 'gyro.z']) for _ in range(20)]
-    bias = tuple(sum(axis) / len(gyro) for axis in zip(*gyro))
-    cli('set', *(f'{ref(name)}={value:.6f}' for name, value in zip(GYRO_BIAS, bias)))
+    action('calibrate_gyro_bias')
+    bias = cli('get', *(ref(name) for name in GYRO_BIAS))['typed_values']
+    # Before the action a good sensor may read up to 20 °/s (PS-MPU-6000A §6.1).
+    gyro = math.hypot(*stream(['gyro.x', 'gyro.y', 'gyro.z']))
+    assert gyro < 0.1, ('|gyro| at rest, less the bias', gyro, bias)
 
     def settled():
         values = stream(names)
@@ -324,12 +349,12 @@ def mpu6050_orientation(cli, ref, stream):
                   max(1e-9, math.hypot(*gravity) * math.hypot(*accel)))
         tilt = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
         return (values, tilt) if values[0] and tilt < 2.0 else None
-    # The tilt that the bias caused decays with the gain, over a few seconds.
+    # The action takes the tilt again, so nothing is left of what the bias caused.
     values, tilt = wait_until(settled, 'the fused tilt within 2 degrees of the accel', timeout=30, interval=.5)
     assert abs(math.hypot(*values[1:5]) - 1) < 1e-3, ('quaternion norm', values[1:5])
     assert abs(math.hypot(*values[5:8]) - STANDARD_GRAVITY) < 0.02, ('|gravity|', values[5:8])
     assert math.hypot(*values[11:14]) < 1.0, ('|linear_accel| at rest', values[11:14])
-    print('PASS MPU6050 orientation: gyro bias {:.4f} {:.4f} {:.4f} rad/s set, tilt {:.2f}° from the accel, |linear_accel| {:.2f} m/s²'
+    print('PASS MPU6050 orientation: gyro bias {:.4f} {:.4f} {:.4f} rad/s measured, tilt {:.2f}° from the accel, |linear_accel| {:.2f} m/s²'
           .format(*bias, tilt, math.hypot(*values[11:14])), flush=True)
 
 
@@ -344,13 +369,12 @@ def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_reco
     for values in (first, second):
         assert values[0] and values[1] > 0 and values[10] < 1000000, values
         assert values[2] == MPU6050_AVAILABLE, ('available', values[2])
-        accel, gyro = math.hypot(*values[3:6]), math.hypot(*values[6:9])
+        accel = math.hypot(*values[3:6])
         assert abs(accel - STANDARD_GRAVITY) <= 1.0, ('|accel| at rest', accel, values)
-        assert gyro < 0.1, ('|gyro| at rest', gyro, values)
         assert 0 <= values[9] <= 60, ('temperature', values[9])
     print('PASS MPU6050 started: valid fresh samples, |accel| {:.2f} m/s², |gyro| {:.3f} rad/s, {:.1f} °C, available 0x{:03X}'
           .format(math.hypot(*second[3:6]), math.hypot(*second[6:9]), second[9], second[2]), flush=True)
-    mpu6050_orientation(cli, ref, stream)
+    mpu6050_orientation(cli, ref, action, stream)
     # A BNO055 action on another model answers WrongModel, with nothing sent.
     refused = action('set_mode', 0, code=5)
     assert (refused['result'], refused['detail']) == (INVALID_ARGUMENT, WRONG_MODEL), refused
