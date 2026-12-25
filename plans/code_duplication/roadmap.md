@@ -343,6 +343,8 @@ has an open PR when X8 starts, the open-PR rule above applies.
 
 ## X9a — Firmware and aux tests
 
+**Plan:** [phase-x9a.md](phase-x9a.md).
+
 **Area:** `firmware/test/`, `aux_controller/test/`. 228 `existing` groups on
 `74691afc`.
 
