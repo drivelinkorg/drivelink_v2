@@ -318,12 +318,13 @@ private slots:
         initShellResources();
         Fixture fixture;
         ShellWindow shell;
+        ConnectionFailureLog failure(shell.connection);
         QVERIFY(shell.show(1280, 720));
         auto *window = shell.window;
         auto *picker = shellPicker(window);
         QVERIFY(picker);
         shell.connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&] { return shell.connection.ready(); }));
+        QVERIFY(waitFor([&] { return shell.connection.ready() && shell.connection.armEnabled(); }));
         window->setProperty("page", 2);
         QVERIFY(waitFor([&] { return shownItem(window, "tunePage") != nullptr; }));
         QVERIFY(armAndWait(shell.connection));
