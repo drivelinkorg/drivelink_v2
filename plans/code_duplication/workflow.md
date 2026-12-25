@@ -79,7 +79,8 @@ repo, and record each result there with its source.
 
 - [HIL automation](../hil_automation/workflow.md): X1a adds a check to
   `tools/validate.py`, and reduction phases may touch `host/test/hil/` and
-  `tools/`. Expect conflicts there with HIL phases D and E. A phase that
+  `tools/`. Expect conflicts there with HIL phases D and E; X8 and X9b don't
+  wait for them (D-50). A phase that
   changes what they assume edits their roadmap sections.
 - [Aux controller](../aux_controller/workflow.md): reduction
   phases may touch `aux_controller/` and
