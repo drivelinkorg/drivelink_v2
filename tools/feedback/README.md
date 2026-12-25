@@ -34,12 +34,17 @@ nothing.
 ## A report
 
 ```yaml
-title: H723 SAVE fails until the next reboot   # one line
-category: bug          # bug, safety, security, design, performance, testing, docs, workflow, idea
-paths:                 # from the repository root, no line numbers; or: none
+# One line, in quotes: without them a space and # cut the text.
+title: "H723 SAVE still fails after #123 until the next reboot"
+# bug, safety, security, design, performance, testing, docs, workflow or idea
+category: bug
+# From the repository root, no line numbers; or: none
+paths:
   - firmware/components/core
-status: verified       # or suspected
-impact: normal         # critical (safety, security, data loss, a bricked board), normal, minor
+# Or suspected
+status: verified
+# critical (safety, security, data loss, a bricked board), normal or minor
+impact: normal
 evidence: |            # what you saw: file and line, output, a run, a PR
   core.cpp:120 returns StorageFailed on the second SAVE.
 suggestion: |          # optional, like the next two
@@ -47,6 +52,10 @@ suggestion: |          # optional, like the next two
 cost: 20 minutes
 platform: stm32h723
 ```
+
+In YAML a space and `#` start a comment, also in the middle of a sentence. `add`
+refuses a value without quotes that such a comment follows, in any field. Quote the
+value, and put a real comment on its own line. A block (`|`) keeps every `#`.
 
 The command adds the commit, branch, PR, agent, time, an ID and the schema
 version. On GitHub the same fields are JSON in a hidden comment at the start of
