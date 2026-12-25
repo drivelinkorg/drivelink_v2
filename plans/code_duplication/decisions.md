@@ -7,8 +7,9 @@ on 2026-12-18, D-22 and D-23 while building X1a, D-24 to D-28 while
 planning X1b on 2026-12-18, D-29 to D-31 while building X1b, D-32 to D-36 while
 planning X2 on 2026-12-18, D-37 to D-38 while planning and building X3 on
 2026-12-18, D-39 to D-40 while planning X6 on 2026-12-19, D-41 to D-44 while
-planning X7 on 2026-12-19, D-45 to D-49 while planning X4 on 2026-12-20, and
-D-50 to D-54 after the audit of 2026-12-25.
+planning X7 on 2026-12-19, D-45 to D-49 while planning X4 on 2026-12-20,
+D-50 to D-54 after the audit of 2026-12-25, D-55 to D-57 while planning X9a on
+2026-12-25, and D-58 to D-61 while planning X5 on 2026-12-26.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -69,3 +70,7 @@ D-50 to D-54 after the audit of 2026-12-25.
 | D-55 | 2026-12-25 | X9a depth | X9a moves repeated fixtures, helpers and set-up of the firmware and aux native tests into shared test support, and keeps the steps and checks of a single test case inline as `test-arrange` with a reason. Chosen over folding the repeated check sequences into helpers too, which would make failures point into helpers, and over mostly categorizing. |
 | D-56 | 2026-12-25 | Aux test masters | `DirectMaster` and `ConformanceMaster` share one link endpoint in `aux_controller/test/support/`: frame build and decode, mailbox pumping, CONFIGURE and START. Each keeps its own delivery (a direct call, a bus transfer). Both already used the same protocol codecs, so no independent check is lost. Chosen over keeping them apart as `independent-implementation`. |
 | D-57 | 2026-12-25 | X9a and X5, bench | X9a shares the interrupt model of the STM32 driver tests now, before X5 uses those tests to check its reductions; the register layouts and test cases stay as they are. It categorizes the copies in `firmware/test/uart_comm/`, which only a bench run could check, so X9a has no bench run. Chosen over leaving the STM32 tests to X5 and over sharing the UART scripts with a bench run. |
+| D-58 | 2026-12-26 | X5 depth | X5 shares code where one helper reads better than the copies, and gives field lists, unit tables and register orders the manual fixes a category with a reason. The start of an SPI transfer, which runs in the interrupt, stays as it is. The I2C masters of ESP-IDF, STM32, vdev and the native fake stay independent: each drives another API, and the last two exist to check the first two. Chosen over reducing every group and over mostly categorizing. |
+| D-59 | 2026-12-26 | X5 boot and USB | X5 also reduces the repeats in `stm32_boot` and the USB lifecycle, with the same record bytes, states and results, checked by the native tests and new ones. It costs a new H723 bootloader on the bench with its recovery checks. Chosen over leaving the boot and USB code alone. |
+| D-60 | 2026-12-26 | X5 driver helpers | The unit look-up, interrupt claim table and clock helper of the STM32 drivers go into `stm32_gpio` beside `IrqMask`, and the I2C and USART drivers link it. Chosen over a new component for four small headers. |
+| D-61 | 2026-12-26 | X5 bench | Every X5 bench run is in Part 2, with `/bench-run`; the building session runs native tests and compares image sizes. Chosen over running the bare-board checks while building. |
