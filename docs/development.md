@@ -597,7 +597,9 @@ skill has its stub.
 - **`ros-deb`:** `tools/package_ros.py` stages the five ROS packages, runs Bloom
   and builds the Debian binaries into `build/ros-debs/<distro>/`. It checks the
   names, versions and exact dependencies between the DriveLink ROS packages. CI
-  runs on the native amd64 and arm64 runners.
+  runs on the native amd64 and arm64 runners. A failed `rosdep update` is tried
+  up to three more times, because its downloads from GitHub sometimes get an
+  HTTP 429 or 503.
 - **`ros-deb-install`** builds the Ubuntu 24.04 CLI and agent packages, combines
   them with the Ubuntu 26.04 `deb` output and the two `ros-deb` outputs, and
   signs the repository with a test key. Locally run

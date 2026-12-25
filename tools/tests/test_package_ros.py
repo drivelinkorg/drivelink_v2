@@ -58,6 +58,24 @@ class PackageRosTest(unittest.TestCase):
             self.assertEqual(call.call_args_list[1].args,
                              ('apt-get', '-y', '--no-install-recommends', 'satisfy', 'cmake'))
 
+    def test_rosdep_update_retries_a_failed_download(self):
+        with mock.patch.object(package_ros, 'call', side_effect=[Failure('503'), Failure('429'), None]) as call, \
+                mock.patch.object(package_ros, 'say'), \
+                mock.patch.object(package_ros.time, 'sleep') as sleep:
+            package_ros.rosdep_update('jazzy', {})
+        self.assertEqual(call.call_args_list,
+                         [mock.call('rosdep', 'update', '--rosdistro', 'jazzy', env={})] * 3)
+        self.assertEqual([item.args[0] for item in sleep.call_args_list],
+                         list(package_ros.ROSDEP_RETRY_DELAYS[:2]))
+
+    def test_rosdep_update_fails_when_every_attempt_fails(self):
+        with mock.patch.object(package_ros, 'call', side_effect=Failure('503')) as call, \
+                mock.patch.object(package_ros, 'say'), \
+                mock.patch.object(package_ros.time, 'sleep'), \
+                self.assertRaisesRegex(Failure, '503'):
+            package_ros.rosdep_update('jazzy', {})
+        self.assertEqual(call.call_count, len(package_ros.ROSDEP_RETRY_DELAYS) + 1)
+
     def test_main_treats_empty_deps_cache_env_as_none(self):
         with mock.patch.object(package_ros, 'build_packages') as build_packages, \
                 mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': ''}, clear=False), \
