@@ -405,6 +405,26 @@ TEST_CASE("OTA reboot outcome: a lost reply is uncertain and a refusal throws") 
         session.close();
     }
 }
+TEST_CASE("OTA update names the way back when the new image has another core version") {
+    std::unique_ptr<Device> device;
+    std::promise<void> assigned;auto ready=assigned.get_future();
+    device=std::make_unique<Device>([&](Socket &s) {
+        ready.wait();
+        try { serveCore(s,[](const Bytes &,Bytes &) { return true; }); }
+        catch (const asio::system_error &) {} // the reboot closed the first session
+        Socket next(device->io);device->listener.accept(next);
+        readFrame(next);send(next,{uint8_t(p::core_wire::kVersion+1),0,0xFF,0xFF,1,1});
+        readFrame(next); // until the client closes
+    });
+    assigned.set_value();
+    try { otaUpdate(device->endpoint(),testOptions(),describeOtaImage(otaFixture(4096,5)),{});FAIL("confirmed an image it cannot read"); }
+    catch (const Error &e) {
+        CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==p::core_wire::kVersion+1);
+        const std::string what=e.what();CAPTURE(what);
+        CHECK(what.find("incompatible core protocol v"+std::to_string(p::core_wire::kVersion+1))==0);
+        CHECK(what.find("runs unconfirmed")!=std::string::npos);
+    }
+}
 TEST_CASE("OTA confirmation sends nothing for an idle device that never ran the candidate") {
     std::atomic<int> confirms{0};
     Device device([&confirms](Socket &s) {

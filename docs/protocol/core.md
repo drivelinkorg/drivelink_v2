@@ -12,8 +12,12 @@ Commands use registry MSG_TYPE `core_command` (0x01); responses use
 
 - Request: `version u8 | seq u8 | family u8 | op u8 | body`.
 - Response: `version u8 | seq u8 | family u8 | op u8 | result u8 | detail u8 | body`.
-- A malformed header uses family/op 0xFF; seq is echoed if parsed with a valid
-  version.
+- The reply to a malformed header uses family/op 0xFF. It echoes seq only when
+  the request had the device's version and was long enough to hold one.
+- **Another version.** A device refuses a request of another core version without
+  reading past the version byte: version is its own, seq 0, family/op 0xFF. A
+  host therefore recognizes the refusal by its version and family/op, whatever
+  its seq, and reports both versions.
 - Fixed bodies have exact lengths.
 - Rejected operations have no body, except OTA WRITE's documented OtaOffset
   and OtaBackend error bodies ([OTA](ota.md)) and an aux update WRITE's

@@ -39,7 +39,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'firmware/test/uart_comm'))
-from protocol import CORE_PROTOCOL_VERSION, command_group_payload, crc8, crc16_ccitt, encode_frame
+from protocol import CORE_PROTOCOL_VERSION, DIAG_PROTOCOL_VERSION, command_group_payload, crc8, crc16_ccitt, encode_frame
 
 # Result / Detail values (protocol/defs/registry.yaml wire_enums).
 R_OK, R_INVALID, R_NOT_FOUND, R_BUSY = 0, 1, 2, 5
@@ -168,6 +168,8 @@ class Relay:
         self._sent = []        # (time, msg_type, payload), agent to device
         self.mute = False      # lose the device's bytes
         self.hold = False      # keep them back until cleared
+        self.older = False     # answer in its place as a device of the previous core version
+        self._agent = None
         self._listener = socket.create_server(('127.0.0.1', 0))
         self.url = f'tcp://127.0.0.1:{self._listener.getsockname()[1]}'
         threading.Thread(target=self._serve, daemon=True).start()
@@ -179,6 +181,7 @@ class Relay:
                 device = socket.create_connection(self._target)
             except OSError:
                 return
+            self._agent = agent
             for args in ((agent, device, self._to_device), (device, agent, self._to_agent)):
                 threading.Thread(target=self._pump, args=args, daemon=True).start()
 
@@ -202,14 +205,21 @@ class Relay:
             with self._cond:
                 self._sent.append((time.monotonic(), state[3], bytes(state[7:7 + length])))
                 self._cond.notify_all()
+            if self.older and state[3] in (T_CORE_COMMAND, T_DISARM):
+                self._agent.sendall(encode_frame(T_CORE_RESPONSE, bytes([CORE_PROTOCOL_VERSION - 1, 0, 255, 255, 1, 1])))
             del state[:9 + length]
-        sink.sendall(chunk)
+        if not self.older:
+            sink.sendall(chunk)
 
     def _to_agent(self, chunk, _state, sink):
         while self.hold:
             time.sleep(0.005)
-        if not self.mute:
+        if not self.mute and not self.older:
             sink.sendall(chunk)
+
+    def boot(self):
+        """Send the agent a Boot event, as over a link that a reboot leaves open."""
+        self._agent.sendall(encode_frame(T_DIAG_EVENT, bytes([DIAG_PROTOCOL_VERSION, 0, 0, 4]) + bytes(13)))
 
     def sent(self, match, since=0.0):
         """Times of the frames to the device after `since` that match(msg_type, payload)."""
@@ -1943,6 +1953,36 @@ def scenario_U_liveness(ctx):
         relay.close()
         vdev.kill()
     return f'a 3.5 s gap keeps the device online; a silent one goes offline after {took:.1f} s'
+
+
+def scenario_Y_boot_into_another_version(ctx):
+    # A device updated to another core version on a link that stays open, as a UART does.
+    vdev, url = start_vdev('vdev-version', ctx['vdev'], ctx['tmp'] / 'version')
+    relay = Relay(url)
+    client = None
+    try:
+        with own_agent(ctx, 'version', '--device', f'changed={relay.url}') as agent:
+            wait_devices(lambda d: d['changed']['online'], 'changed online')
+            client = RawClient('t-version', 'changed')
+            relay.older = True
+            # The refusal reached the device's side: never Busy, which says it did not.
+            client.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, client._next(), FAM_SYSTEM, 1]))
+            client.pump(0.5)
+            expect(not client.frames[T_CORE_RESPONSE], 'a refused request stays unanswered',
+                   frames=[f.hex() for f in client.frames[T_CORE_RESPONSE]])
+            relay.boot()
+            expect(client.wait_eof(5), 'the device goes offline')
+            expect(client.take_events(EV_CLOSING) == [bytes([1])], 'Closing(DeviceOffline) before EOF')
+            wait_log(agent, f'device changed offline: incompatible core protocol v{CORE_PROTOCOL_VERSION - 1}; '
+                            f'expected v{CORE_PROTOCOL_VERSION}')
+            offline = via('changed', 'info', code=5)
+            expect(offline['detail'] == D_DEVICE_OFFLINE, 'it stays offline', envelope=offline)
+    finally:
+        if client is not None:
+            client.close()
+        relay.close()
+        vdev.kill()
+    return 'a device that boots into another core version goes offline with both versions in the log'
 
 
 def scenario_V_device_id_moves(ctx):

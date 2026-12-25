@@ -50,15 +50,16 @@ struct SessionOptions
     // nothing. kBaudAuto sends GET_INFO at one rate after another (last_baud,
     // 921600, then the other rates a device can have) until a device answers,
     // round after round for detect_timeout; with no answer it throws Timeout.
+    // The refusal of a device with another core version throws Protocol with
+    // peer_version.
     unsigned baud = 921600;
     unsigned last_baud = 0; // kBaudAuto: the rate to try first, 0 for none
     std::chrono::milliseconds detect_timeout{5000};
     // kBaudAuto: search with DISARM instead of GET_INFO, for a session opened
     // to disarm. A device whose config task is starved answers only DISARM. The
     // probe that finds the rate has already disarmed the device. A probe is a
-    // mutation: once one is sent, a failed search sets outcome_unknown. An
-    // answer of another core version is a refusal and throws Protocol with
-    // peer_version.
+    // mutation: once one is sent, a failed search sets outcome_unknown, except
+    // when a device of another core version refused it.
     bool detect_with_disarm = false;
     std::chrono::milliseconds timeout{1500};
     unsigned read_retries = 2;

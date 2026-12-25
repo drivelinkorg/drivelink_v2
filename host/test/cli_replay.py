@@ -337,13 +337,14 @@ def check_parsing(cli):
 
 
 DISARM_FRAME, GET_INFO_FRAME = (3, 1, 3), (1, 1, 1)  # message type, family, op
+OLDER = f'incompatible core protocol v{V - 1}; expected v{V}'
 
 
 def run_starved(cli, command, answers, serial=False):
     """Run `command` against a device whose config task is starved: it never
     answers GET_INFO, and link RX alone serves DISARM. `answers`: 'disarm',
-    'older' (a device of another core version, which refuses it), 'close' (the
-    connection drops instead) or 'nothing'.
+    'older' (a device of another core version, which refuses every request),
+    'close' (the connection drops instead) or 'nothing'.
     `serial` uses a pseudo-terminal, where the CLI also has to find the rate.
     Returns the finished process and the (type, family, op) of every frame."""
     frames, errors = [], []
@@ -390,7 +391,7 @@ def run_starved(cli, command, answers, serial=False):
                 while len(data) >= 7 and len(data) >= (size := 9 + int.from_bytes(data[4:6], 'little')):
                     kind, payload, data = data[3], data[7:size - 2], data[size:]
                     frames.append((kind, *payload[2:4]))
-                    if frames[-1] != DISARM_FRAME:
+                    if frames[-1] != DISARM_FRAME and (answers != 'older' or kind not in (1, 3)):
                         continue
                     if answers == 'disarm':
                         write(encode_frame(65, bytes([V, payload[1], 1, 3, 0, 0])))
@@ -418,6 +419,18 @@ def run_starved(cli, command, answers, serial=False):
     return run, frames
 
 
+def check_older(cli):
+    """A device of another core version refuses with sequence ID 0, whatever the
+    request's was. The rate search and the version check both recognize it and
+    name both versions, before anything else is sent."""
+    for serial in (False, True) if sys.platform.startswith('linux') else (False,):
+        run, frames = run_starved(cli, ['--json', 'arm'], 'older', serial)
+        body = json.loads(run.stdout)
+        assert run.returncode == body['exit_code'] == 6 and body['error'] == OLDER, (run, frames)
+        assert 'outcome_unknown' not in body and set(frames) == {GET_INFO_FRAME}, (body, frames)
+        assert serial or len(frames) == 1, frames
+
+
 def check_disarm(cli):
     """disarm needs no GET_INFO reply, and says when its outcome is unknown."""
     for serial in (False, True) if sys.platform.startswith('linux') else (False,):
@@ -436,7 +449,7 @@ def check_disarm(cli):
 
         run, frames = run_starved(cli, ['--json', 'disarm'], 'older', serial)
         body = json.loads(run.stdout)
-        assert run.returncode == body['exit_code'] == 6 and f'expected v{V}' in body['error'], (run, frames)
+        assert run.returncode == body['exit_code'] == 6 and OLDER in body['error'], (run, frames)
         assert 'refused DISARM' in body['error'] and 'outcome_unknown' not in body, body
         assert set(frames) == {DISARM_FRAME} and (serial or len(frames) == 1), frames
 
@@ -495,8 +508,9 @@ def main():
         assert interrupted['stdout'] == [{'ok': True, 'data': {'status': None, 'interrupted': True}}], interrupted
     contracts = check_parsing(args.cli)
     check_disarm(args.cli)
+    check_older(args.cli)
     print(f'PASS {len(actual)} deterministic CLI replay outputs (events, action, capture, subscription, CSV, '
-          f'info, types, items, get/set and errors), {contracts} parsing contracts and disarm on a starved device')
+          f'info, types, items, get/set and errors), {contracts} parsing contracts, disarm on a starved device and the refusal of an older one')
 
 
 if __name__ == '__main__':

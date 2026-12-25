@@ -372,6 +372,8 @@ Group ids are device resources; the agent gives each client its own view.
   `device_id` and `link_trial_ms > 0`, the agent confirms the trial
   (`LINK_CONFIRM`) after the DISARM, before re-exposing the device; a first connect does not
   auto-confirm (clients may confirm it through the exclusive `LINK_CONFIRM` op).
+- When a device boots on a link that stays open, the agent reads GET_INFO again.
+  Another core version takes the device offline, with a log line.
 - When a device has sent nothing for 3 s, the agent sends it a time ping. No
   answer within the request timeout counts as a failed link.
 - When the link fails, the device goes offline: its connections get a Closing

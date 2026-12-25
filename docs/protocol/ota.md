@@ -279,6 +279,9 @@ ESP-IDF remains the authoritative S3 chip and revision validator.
   restart. The CLI then verifies the full image identity and slots before
   confirmation. It never repeats REBOOT, and other protocol/identity errors
   remain fatal.
+- A new image with another core version refuses the CLI after the reboot. The
+  update ends at once: the image runs unconfirmed until a CLI of its version sends
+  CONFIRM, and a reset rolls it back.
 
 The library holds this workflow (`drivelink/ota.hpp`): the CLI runs it through
 `otaUpdate`, and the GUI runs the same steps on its connection. The GUI sends

@@ -3,6 +3,7 @@
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
+#include "core_version.hpp"
 #include <algorithm>
 
 namespace drivelink
@@ -145,8 +146,7 @@ try
     j.protocol_version = r.readU8();
     if (j.protocol_version != protocol::core_wire::kVersion)
     {
-        Error e(ErrorKind::Protocol,
-                "incompatible core protocol; expected v" + std::to_string(protocol::core_wire::kVersion));
+        Error e(ErrorKind::Protocol, detail::incompatibleCore(j.protocol_version));
         e.peer_version = j.protocol_version;
         throw e;
     }

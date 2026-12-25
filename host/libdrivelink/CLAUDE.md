@@ -65,7 +65,9 @@ See the [README](README.md) for the callers' contract.
 ## Requests
 
 - Correlate type, sequence, family and op, and only once the current attempt's
-  frame has started sending.
+  frame has started sending. The exception is the refusal of a device with
+  another core version (`refusesCoreVersion()`): it names no request, so it fails
+  every core request that was sent.
 - Classify a request (mutation, automatic retry) in `requestPolicy()` only.
 - Retry only known-idempotent reads; a mutation timeout has an uncertain
   outcome. Read classification and automatic retry eligibility are separate.
@@ -79,7 +81,7 @@ See the [README](README.md) for the callers' contract.
 - Preserve the request family/op and `outcome_unknown` through service parsing
   and OTA cleanup. Malformed mutation replies are uncertain; local preflight
   errors are not, nor is a complete reply of another core version (a refusal:
-  the device applied nothing).
+  the device applied nothing) unless several requests were out.
 
 ## Time
 
