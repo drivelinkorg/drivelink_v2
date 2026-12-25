@@ -16,7 +16,7 @@ class ResetLine : core_os::NonCopyable {
 public:
     virtual ~ResetLine() = default; ///< leaves the pin released (high-Z)
     /// Drive the line low (`in_reset`) or release it.
-    virtual core_os::Err hold(bool in_reset) = 0;
+    [[nodiscard]] virtual core_os::Err hold(bool in_reset) = 0;
 };
 
 /// Claim `pin` as an open-drain output, released. Start only. Null with

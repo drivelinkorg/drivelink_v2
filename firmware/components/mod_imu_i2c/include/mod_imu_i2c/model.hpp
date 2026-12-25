@@ -47,7 +47,7 @@ struct TickInfo {
 };
 
 /// What one tick's read produced (imu_i2c I3).
-struct ReadOutcome {
+struct [[nodiscard]] ReadOutcome {
     enum class Kind : uint8_t {
         Fresh,     ///< a new sample: publish it
         NoNewData, ///< no new sample yet: keep the last one, valid and count unchanged, age advancing
@@ -90,7 +90,7 @@ public:
     virtual bool addressValid(uint8_t address) const = 0;
     /// The start sequence's init: brings the sensor up and, on failure, sets
     /// `failure` to the `InitFailed` stage of the step that failed and its arg1.
-    virtual core_os::Err init(InitFailure &failure) = 0;
+    [[nodiscard]] virtual core_os::Err init(InitFailure &failure) = 0;
     /// Whether the tick reads a sample; false while the sensor doesn't
     /// measure (BNO055 CONFIG mode).
     virtual bool sampling() const = 0;

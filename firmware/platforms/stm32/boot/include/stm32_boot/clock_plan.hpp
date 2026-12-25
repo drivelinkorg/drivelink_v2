@@ -152,7 +152,7 @@ enum class ClockError : uint8_t {
     InvalidKernelClock,
 };
 
-struct ClockValidationResult {
+struct [[nodiscard]] ClockValidationResult {
     bool valid = false;
     ClockError error = ClockError::Ok;
     uint32_t sysclk_hz = 0u;

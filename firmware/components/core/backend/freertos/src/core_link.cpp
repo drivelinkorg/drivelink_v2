@@ -117,7 +117,7 @@ struct CoreLink::Impl {
         }
         if(now<next_status) { return; }
         const Ref rate{0,0,3};uint32_t hz=10;
-        core.params().get({&rate,1},{&hz,1});
+        (void)core.params().get({&rate,1},{&hz,1}); // a failed read keeps 10 Hz
         next_status=now+1000000/hz;
         drivelink::protocol::wire::Writer w(status.data(),status.size());
         w.appendU8(drivelink::protocol::core_wire::kVersion);w.appendU8(0);w.appendU16Le(counter++);w.appendU64Le(static_cast<uint64_t>(now));

@@ -92,7 +92,7 @@ enum class LinkOutcome
 LinkOutcome classifyLinkTrial(const LinkExpectation &expected, const LinkState &state);
 std::string linkOutcomeText(LinkOutcome outcome);
 
-struct LinkTrialResult
+struct [[nodiscard]] LinkTrialResult
 {
     LinkOutcome outcome = LinkOutcome::NotReachable;
     unsigned baud = 0;              // the rate the device answered at (serial endpoints)

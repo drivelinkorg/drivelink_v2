@@ -28,7 +28,7 @@ public:
     uint32_t offset() const { return m_offset; }
     const auto &digest() const { return m_digest; }
     const auto &bootInfo() const { return m_boot; }
-    core_os::Err lastError() const { return m_error; }
+    [[nodiscard]] core_os::Err lastError() const { return m_error; }
     Stage stage() const { return m_stage; }
     core_os::Ota &platform() { return m_ota; } // native fault/reset fixtures
 private:

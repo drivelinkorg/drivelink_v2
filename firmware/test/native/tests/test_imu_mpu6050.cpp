@@ -456,7 +456,7 @@ TEST_CASE("mpu6050: yaw integrates the gyro over the real time, whatever the sen
             f.device.gyro = {0, 0, raw(40 * kLsbDps)}; // from the start, inside the ramp
             const Turn turn(f);
             while (f.now - turn.first_us < 4'000'000) {
-                f.tickAfter(late(rng) == 0 ? 23'000 : 10'000);
+                (void)f.tickAfter(late(rng) == 0 ? 23'000 : 10'000);
             }
             REQUIRE(f.until(Kind::Fresh));
             turn.check(f, 0.1F);
@@ -745,7 +745,7 @@ TEST_CASE("mpu6050: the stall sweep: no false stall at any sample rate and tick 
                 const auto t_stall = stallTimeUs(config.samplePeriodUs(), period);
                 bool caught = false;
                 for (int i = 0; i < 100'000 && !caught; ++i) {
-                    f.tickAfter(static_cast<int64_t>(static_cast<double>(period) * timing(rng)));
+                    (void)f.tickAfter(static_cast<int64_t>(static_cast<double>(period) * timing(rng)));
                     caught = reinits() != reinits_before;
                 }
                 REQUIRE(caught);
@@ -1049,7 +1049,7 @@ TEST_CASE("mpu6050: a runtime readback mismatch on either turn reinitializes")
         f.device.corrupt(reg, reg == 0x6B ? 0x00 : 0x02);
         bool reinit = false;
         while (f.now < 5'000'000 && !reinit) {
-            f.tick();
+            (void)f.tick();
             reinit = f.model->phase() != Mpu6050::Phase::Sampling;
         }
         CHECK(reinit);

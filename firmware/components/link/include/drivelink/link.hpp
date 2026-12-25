@@ -10,7 +10,7 @@
 
 namespace drivelink::link {
 
-enum class Result { Ok, InvalidArgument, InvalidState, NoMemory, Timeout, Io };
+enum class [[nodiscard]] Result { Ok, InvalidArgument, InvalidState, NoMemory, Timeout, Io };
 enum class WriteStatus : uint8_t { Accepted, WouldBlock, Invalidated, Failed };
 using Connection = uint32_t;
 
