@@ -52,9 +52,10 @@ These hold in every skill.
   board (root `CLAUDE.md`, [bench](bench.md)). If the design turns out wrong
   or incomplete, stop and ask.
 - **Read each `CLAUDE.md`** along the path of every file before editing it.
-- Nothing in the repo may be named `aux`, with or without an extension
-  (Windows reserves it). Never use a bare `git stash` in a worktree; set
-  work aside with a WIP commit.
+- Tracked files and directories must avoid Windows reserved device names
+  such as `aux`, with or without an extension. CI checks this on Linux so
+  a guide-only PR is covered. Never use a bare `git stash` in a worktree;
+  set work aside with a WIP commit.
 - **Implementation sessions don't write the guide.** `/phase`, `/change`,
   `/bench-run`, `/promote` and `/initiative` never edit hand-written guide
   content (pages, the sidebar, `screenshots.json`, diagrams, images,
