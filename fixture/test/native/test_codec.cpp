@@ -2,6 +2,7 @@
 
 #include "drivelink/fixture/codec.hpp"
 #include "drivelink/fixture/crc16.hpp"
+#include "drivelink/fixture/payload.hpp"
 
 #include <array>
 #include <cstring>
@@ -12,30 +13,48 @@ namespace {
 
 /// `msg` encodes to exactly `expected` (packed by hand from fixture/docs/protocol.md) and
 /// `expected` decodes to the same fields. Any other length and a smaller buffer are refused.
-template <class Msg, size_t N, class Encode, class Decode>
-void checkWire(const Msg &msg, const uint8_t (&expected)[N], Encode encode, Decode decode)
+template <class Msg, size_t N>
+void checkWire(const Msg &msg, const uint8_t (&expected)[N])
 {
     std::array<uint8_t, kMaxPayload> buf{};
-    REQUIRE(encode(msg, buf.data(), buf.size()) == N);
+    REQUIRE(encodePayload(msg, buf.data(), buf.size()) == N);
     CHECK(std::memcmp(buf.data(), expected, N) == 0);
-    CHECK(encode(msg, buf.data(), N) == N);
-    CHECK(encode(msg, buf.data(), N - 1U) == 0);
-    CHECK(encode(msg, nullptr, buf.size()) == 0);
+    CHECK(encodePayload(msg, buf.data(), N) == N);
+    CHECK(encodePayload(msg, buf.data(), N - 1U) == 0);
+    CHECK(encodePayload(msg, nullptr, buf.size()) == 0);
 
     // The fields all differ, so encoding the decoded message again shows a swapped pair.
     Msg decoded{};
-    REQUIRE(decode(expected, N, decoded));
+    REQUIRE(decodePayload(expected, N, decoded));
     std::array<uint8_t, kMaxPayload> again{};
-    REQUIRE(encode(decoded, again.data(), again.size()) == N);
+    REQUIRE(encodePayload(decoded, again.data(), again.size()) == N);
     CHECK(std::memcmp(again.data(), expected, N) == 0);
 
     std::array<uint8_t, N + 1U> longer{};
     std::memcpy(longer.data(), expected, N);
     for (size_t len = 0; len <= longer.size(); ++len) {
         CAPTURE(len);
-        CHECK(decode(longer.data(), len, decoded) == (len == N));
+        CHECK(decodePayload(longer.data(), len, decoded) == (len == N));
     }
-    CHECK_FALSE(decode(nullptr, N, decoded));
+    CHECK_FALSE(decodePayload(nullptr, N, decoded));
+}
+
+/// The payload framed as `type` and `seq` is exactly the packet `expected`, and decodes back.
+template <size_t N>
+void checkFrame(MsgType type, uint16_t seq, const uint8_t *payload, size_t payload_len, const uint8_t (&expected)[N])
+{
+    std::array<uint8_t, kMaxWirePacketBytes> wire{};
+    std::array<uint8_t, kMaxFrameBytes> scratch{};
+    REQUIRE(encodeFrame(static_cast<uint8_t>(type), seq, 0, payload, payload_len, wire.data(), wire.size()) == N);
+    CHECK(std::memcmp(wire.data(), expected, N) == 0);
+
+    DecodedFrame frame{};
+    REQUIRE(decodeFrame(wire.data(), N - 1U, scratch.data(), scratch.size(), frame));
+    CHECK(frame.msg_type == static_cast<uint8_t>(type));
+    CHECK(frame.seq == seq);
+    CHECK(frame.flags == 0);
+    REQUIRE(frame.payload_len == payload_len);
+    CHECK((payload_len == 0 || std::memcmp(frame.payload, payload, payload_len) == 0));
 }
 
 /// One summary with a different value in every field, and its 47 bytes.
@@ -57,80 +76,34 @@ TEST_CASE("fixture CRC-16/CCITT-FALSE check value")
 
 TEST_CASE("fixture framing golden wire vectors match Python codec")
 {
-    std::array<uint8_t, kMaxWirePacketBytes> wire{};
-    std::array<uint8_t, kMaxFrameBytes> scratch{};
-
     SUBCASE("HELLO_REQ seq=0x1234")
     {
-        const size_t n = encodeFrame(
-            static_cast<uint8_t>(MsgType::HelloReq), 0x1234U, 0, nullptr, 0, wire.data(), wire.size());
-        const uint8_t expected[8] = {0x04, 0x01, 0x34, 0x12, 0x01, 0x02, 0x8E, 0x00};
-        REQUIRE(n == sizeof(expected));
-        CHECK(std::memcmp(wire.data(), expected, sizeof(expected)) == 0);
-
-        DecodedFrame frame{};
-        REQUIRE(decodeFrame(wire.data(), n - 1U, scratch.data(), scratch.size(), frame));
-        CHECK(frame.msg_type == static_cast<uint8_t>(MsgType::HelloReq));
-        CHECK(frame.seq == 0x1234U);
-        CHECK(frame.flags == 0);
-        CHECK(frame.payload_len == 0);
+        checkFrame(MsgType::HelloReq, 0x1234U, nullptr, 0, {0x04, 0x01, 0x34, 0x12, 0x01, 0x02, 0x8E, 0x00});
     }
 
     SUBCASE("RESET_TARGET_REQ target=0 PulseReset pulse=50 boot_hold=100 seq=0x0005")
     {
-        ResetTargetRequest req{};
-        req.target_id = 0;
-        req.action = ResetAction::PulseReset;
-        req.pulse_ms = 50;
-        req.boot_hold_ms = 100;
-        std::array<uint8_t, 16> pbuf{};
-        const size_t plen = encodeResetTargetPayload(req, pbuf.data(), pbuf.size());
-        REQUIRE(plen == 6);
-
-        const size_t n = encodeFrame(
-            static_cast<uint8_t>(MsgType::ResetTargetReq), 0x0005U, 0, pbuf.data(), plen, wire.data(), wire.size());
-        const uint8_t expected[14] = {
-            0x03, 0x02, 0x05, 0x01, 0x01, 0x03, 0x01, 0x32, 0x02, 0x64, 0x03, 0x41, 0xE4, 0x00,
-        };
-        REQUIRE(n == sizeof(expected));
-        CHECK(std::memcmp(wire.data(), expected, sizeof(expected)) == 0);
-
-        DecodedFrame frame{};
-        REQUIRE(decodeFrame(wire.data(), n - 1U, scratch.data(), scratch.size(), frame));
-        CHECK(frame.msg_type == static_cast<uint8_t>(MsgType::ResetTargetReq));
-        CHECK(frame.seq == 0x0005U);
-        ResetTargetRequest decoded{};
-        REQUIRE(decodeResetTargetPayload(frame.payload, frame.payload_len, decoded));
-        CHECK(decoded.target_id == 0);
-        CHECK(decoded.action == ResetAction::PulseReset);
-        CHECK(decoded.pulse_ms == 50);
-        CHECK(decoded.boot_hold_ms == 100);
+        std::array<uint8_t, 6> payload{};
+        REQUIRE(encodePayload(ResetTargetRequest{0, ResetAction::PulseReset, 50, 100}, payload.data(), payload.size()) ==
+                payload.size());
+        checkFrame(MsgType::ResetTargetReq, 0x0005U, payload.data(), payload.size(),
+                   {0x03, 0x02, 0x05, 0x01, 0x01, 0x03, 0x01, 0x32, 0x02, 0x64, 0x03, 0x41, 0xE4, 0x00});
     }
 
     SUBCASE("CAPTURE_START_REQ chan_mask=0x07 flags=0x01 seq=0x0009")
     {
-        CaptureStartRequest req{0x07U, CaptureFlagStreamBulk};
-        std::array<uint8_t, 8> pbuf{};
-        const size_t plen = encodeCaptureStartPayload(req, pbuf.data(), pbuf.size());
-        REQUIRE(plen == 2);
-        const size_t n = encodeFrame(
-            static_cast<uint8_t>(MsgType::CaptureStartReq), 0x0009U, 0, pbuf.data(), plen, wire.data(), wire.size());
         // Raw: [0D, 09, 00, 00, 07, 01, crc_lo, crc_hi]
-        // Verify CRC and exact frame decode round-trip + print-independent byte vector.
-        const uint8_t expected[10] = {0x03, 0x0D, 0x09, 0x01, 0x05, 0x07, 0x01, 0x99, 0x61, 0x00};
-        REQUIRE(n == sizeof(expected));
-        CHECK(std::memcmp(wire.data(), expected, sizeof(expected)) == 0);
-
-        DecodedFrame frame{};
-        REQUIRE(decodeFrame(wire.data(), n - 1U, scratch.data(), scratch.size(), frame));
-        CaptureStartRequest decoded{};
-        REQUIRE(decodeCaptureStartPayload(frame.payload, frame.payload_len, decoded));
-        CHECK(decoded.chan_mask == 0x07U);
-        CHECK(decoded.flags == CaptureFlagStreamBulk);
+        std::array<uint8_t, 2> payload{};
+        REQUIRE(encodePayload(CaptureStartRequest{0x07U, CaptureFlagStreamBulk}, payload.data(), payload.size()) ==
+                payload.size());
+        checkFrame(MsgType::CaptureStartReq, 0x0009U, payload.data(), payload.size(),
+                   {0x03, 0x0D, 0x09, 0x01, 0x05, 0x07, 0x01, 0x99, 0x61, 0x00});
     }
 
     SUBCASE("corrupted CRC and truncated frames are rejected")
     {
+        std::array<uint8_t, kMaxWirePacketBytes> wire{};
+        std::array<uint8_t, kMaxFrameBytes> scratch{};
         const size_t n = encodeFrame(
             static_cast<uint8_t>(MsgType::HelloReq), 1, 0, nullptr, 0, wire.data(), wire.size());
         REQUIRE(n == 8);
@@ -165,10 +138,10 @@ TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
         rsp.channels[2] = {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), 26, 0xFF};
         rsp.channels[3] = {static_cast<uint8_t>(ChannelRole::H723PwmCap), static_cast<uint8_t>(ChannelKind::CaptureIn), 4, 0xFF};
 
-        const size_t plen = encodeHelloPayload(rsp, buf.data(), buf.size());
+        const size_t plen = encodePayload(rsp, buf.data(), buf.size());
         REQUIRE(plen > 0);
         HelloResponse out{};
-        REQUIRE(decodeHelloPayload(buf.data(), plen, out));
+        REQUIRE(decodePayload(buf.data(), plen, out));
         CHECK(out.status == Status::Ok);
         CHECK(out.proto_ver == 4);
         CHECK((out.capabilities & CapH723Reset) != 0U);
@@ -190,7 +163,7 @@ TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
         CHECK(out.channels[1].role_id == static_cast<uint8_t>(ChannelRole::MainEn));
         CHECK(out.channels[1].pin_b == 19);
 
-        CHECK_FALSE(decodeHelloPayload(buf.data(), plen - 1U, out));
+        CHECK_FALSE(decodePayload(buf.data(), plen - 1U, out));
     }
 
     SUBCASE("SELF_QUAL_RSP v2")
@@ -213,10 +186,10 @@ TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
         rsp.quad[0] = {1000, 24, 120000, 30000, 1, 1};
         rsp.quad[1] = {50000, 200, 2400, 600, -1, 1};
 
-        const size_t plen = encodeSelfQualPayload(rsp, buf.data(), buf.size());
+        const size_t plen = encodePayload(rsp, buf.data(), buf.size());
         REQUIRE(plen == 142);
         SelfQualResponse out{};
-        REQUIRE(decodeSelfQualPayload(buf.data(), plen, out));
+        REQUIRE(decodePayload(buf.data(), plen, out));
         CHECK(out.overall_pass == 1);
         CHECK(out.handoff_ok == 1);
         CHECK(out.clk_window_us == 10000U);
@@ -251,15 +224,13 @@ TEST_CASE("fixture payloads match the bytes of the protocol document")
         rsp.channels[1] = {5, 6, 7, 8};
         checkWire(rsp, {0x00, 0x02, 0x01, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x34,
                         0x33, 0x32, 0x31, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x03,
-                        0x61, 0x62, 0x63, 0x02, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08},
-                  encodeHelloPayload, decodeHelloPayload);
+                        0x61, 0x62, 0x63, 0x02, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08});
     }
     SUBCASE("RESET_TARGET")
     {
         checkWire(ResetTargetRequest{2, ResetAction::HoldReset, 0x1112U, 0x2122U},
-                  {0x02, 0x03, 0x12, 0x11, 0x22, 0x21}, encodeResetTargetPayload, decodeResetTargetPayload);
-        checkWire(ResetTargetResponse{busy, 2, 1}, {0x04, 0x02, 0x01},
-                  encodeResetTargetResponsePayload, decodeResetTargetResponsePayload);
+                  {0x02, 0x03, 0x12, 0x11, 0x22, 0x21});
+        checkWire(ResetTargetResponse{busy, 2, 1}, {0x04, 0x02, 0x01});
     }
     SUBCASE("SELF_QUAL response")
     {
@@ -271,74 +242,57 @@ TEST_CASE("fixture payloads match the bytes of the protocol document")
                         0x32, 0x31, 0x03, 0x44, 0x43, 0x42, 0x41, 0x01, 0x54, 0x53, 0x52, 0x51, 0x64,
                         0x63, 0x62, 0x61, 0x74, 0x73, 0x72, 0x71, 0x84, 0x83, 0x82, 0x81, 0x94, 0x93,
                         0x92, 0x91, 0x04, 0x01, 0xA4, 0xA3, 0xA2, 0xA1, 0xB4, 0xB3, 0xB2, 0xB1, 0xC4,
-                        0xC3, 0xC2, 0xC1, 0xD4, 0xD3, 0xD2, 0xD1, 0xFF, 0x05},
-                  encodeSelfQualPayload, decodeSelfQualPayload);
+                        0xC3, 0xC2, 0xC1, 0xD4, 0xD3, 0xD2, 0xD1, 0xFF, 0x05});
     }
     SUBCASE("REBOOT_TO_BOOTSEL request")
     {
-        checkWire(kRebootToBootselMagic, {0x11, 0x5E, 0x07, 0xB0}, encodeRebootToBootselPayload,
-                  decodeRebootToBootselPayload);
+        checkWire(RebootToBootselRequest{kRebootToBootselMagic}, {0x11, 0x5E, 0x07, 0xB0});
     }
     SUBCASE("GET_CLOCK response")
     {
         checkWire(GetClockResponse{busy, 0x1112131415161718ULL, 0x21222324U},
-                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21},
-                  encodeGetClockResponsePayload, decodeGetClockResponsePayload);
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21});
     }
     SUBCASE("GPIO_CONFIG, GPIO_READ and GPIO_WRITE")
     {
-        checkWire(GpioConfigRequest{9, GpioMode::Output, 1}, {0x09, 0x03, 0x01},
-                  encodeGpioConfigPayload, decodeGpioConfigPayload);
-        checkWire(GpioConfigResponse{busy, 9, GpioMode::Output, 1}, {0x04, 0x09, 0x03, 0x01},
-                  encodeGpioConfigResponsePayload, decodeGpioConfigResponsePayload);
-        checkWire(GpioReadRequest{0x11121314U}, {0x14, 0x13, 0x12, 0x11}, encodeGpioReadPayload,
-                  decodeGpioReadPayload);
+        checkWire(GpioConfigRequest{9, GpioMode::Output, 1}, {0x09, 0x03, 0x01});
+        checkWire(GpioConfigResponse{busy, 9, GpioMode::Output, 1}, {0x04, 0x09, 0x03, 0x01});
+        checkWire(GpioReadRequest{0x11121314U}, {0x14, 0x13, 0x12, 0x11});
         checkWire(GpioReadResponse{busy, 0x11121314U, 0x2122232425262728ULL},
-                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x28, 0x27, 0x26, 0x25, 0x24, 0x23, 0x22, 0x21},
-                  encodeGpioReadResponsePayload, decodeGpioReadResponsePayload);
-        checkWire(GpioWriteRequest{9, 1}, {0x09, 0x01}, encodeGpioWritePayload, decodeGpioWritePayload);
+                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x28, 0x27, 0x26, 0x25, 0x24, 0x23, 0x22, 0x21});
+        checkWire(GpioWriteRequest{9, 1}, {0x09, 0x01});
         checkWire(GpioWriteResponse{busy, 9, 1, 0x1112131415161718ULL},
-                  {0x04, 0x09, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11},
-                  encodeGpioWriteResponsePayload, decodeGpioWriteResponsePayload);
+                  {0x04, 0x09, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11});
     }
     SUBCASE("QUAD_START, QUAD_STOP, QUAD_STATUS and QUAD_GLITCH")
     {
         checkWire(QuadStartRequest{0x11121314U, -1, 0x21222324U, 0x31323334U, 0x41424344U, 3, 2},
                   {0x14, 0x13, 0x12, 0x11, 0xFF, 0x24, 0x23, 0x22, 0x21, 0x34,
-                   0x33, 0x32, 0x31, 0x44, 0x43, 0x42, 0x41, 0x03, 0x02},
-                  encodeQuadStartPayload, decodeQuadStartPayload);
+                   0x33, 0x32, 0x31, 0x44, 0x43, 0x42, 0x41, 0x03, 0x02});
         checkWire(QuadStartResponse{busy, 0x11121314U, 0x21222324U, 0x3132333435363738ULL},
                   {0x04, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21,
-                   0x38, 0x37, 0x36, 0x35, 0x34, 0x33, 0x32, 0x31},
-                  encodeQuadStartResponsePayload, decodeQuadStartResponsePayload);
+                   0x38, 0x37, 0x36, 0x35, 0x34, 0x33, 0x32, 0x31});
         checkWire(QuadStopResponse{busy, 0x1112131415161718ULL, 0x21222324U, 0x31323334U},
                   {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
-                   0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31},
-                  encodeQuadStopResponsePayload, decodeQuadStopResponsePayload);
+                   0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31});
         checkWire(QuadStatusResponse{busy, 1, 0x1112131415161718ULL, 0x21222324U, 0x31323334U},
                   {0x04, 0x01, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11,
-                   0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31},
-                  encodeQuadStatusResponsePayload, decodeQuadStatusResponsePayload);
+                   0x24, 0x23, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31});
         checkWire(QuadGlitchRequest{3, 0x11121314U, 0x21222324U, 0x3132U, 2},
-                  {0x03, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x32, 0x31, 0x02},
-                  encodeQuadGlitchPayload, decodeQuadGlitchPayload);
+                  {0x03, 0x14, 0x13, 0x12, 0x11, 0x24, 0x23, 0x22, 0x21, 0x32, 0x31, 0x02});
         checkWire(QuadGlitchResponse{busy, 0x11121314U, 0x2122U, 0x31323334U},
-                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31},
-                  encodeQuadGlitchResponsePayload, decodeQuadGlitchResponsePayload);
+                  {0x04, 0x14, 0x13, 0x12, 0x11, 0x22, 0x21, 0x34, 0x33, 0x32, 0x31});
     }
     SUBCASE("CAPTURE_START, CAPTURE_STOP and CAPTURE_READ")
     {
-        checkWire(CaptureStartRequest{7, 1}, {0x07, 0x01}, encodeCaptureStartPayload, decodeCaptureStartPayload);
+        checkWire(CaptureStartRequest{7, 1}, {0x07, 0x01});
         checkWire(CaptureStartResponse{busy, 7, 0x1112131415161718ULL, 2},
-                  {0x04, 0x07, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02},
-                  encodeCaptureStartResponsePayload, decodeCaptureStartResponsePayload);
+                  {0x04, 0x07, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02});
         checkWire(CaptureStopResponse{busy, 0x1112131415161718ULL, 1, {kSummary}},
-                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x01, SUMMARY_BYTES},
-                  encodeCaptureStopResponsePayload, decodeCaptureStopResponsePayload);
-        checkWire(CaptureReadRequest{7, 1}, {0x07, 0x01}, encodeCaptureReadPayload, decodeCaptureReadPayload);
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x01, SUMMARY_BYTES});
+        checkWire(CaptureReadRequest{7, 1}, {0x07, 0x01});
         checkWire(CaptureReadResponse{busy, 0x1112131415161718ULL, 2, {kSummary, kSummary}},
-                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02, SUMMARY_BYTES, SUMMARY_BYTES},
-                  encodeCaptureReadResponsePayload, decodeCaptureReadResponsePayload);
+                  {0x04, 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 0x02, SUMMARY_BYTES, SUMMARY_BYTES});
     }
     SUBCASE("BULK_EDGE_STREAM")
     {
@@ -346,8 +300,7 @@ TEST_CASE("fixture payloads match the bytes of the protocol document")
         pkt.raw_words[0] = 0x80000064U;
         pkt.raw_words[1] = 0x000003E8U;
         checkWire(pkt, {0x06, 0x01, 0x14, 0x13, 0x12, 0x11, 0x02, 0x00, 0x00, 0x00, 0x00, 0x80,
-                        0x24, 0x23, 0x22, 0x21, 0x64, 0x00, 0x00, 0x80, 0xE8, 0x03, 0x00, 0x00},
-                  encodeBulkEdgeStreamPayload, decodeBulkEdgeStreamPayload);
+                        0x24, 0x23, 0x22, 0x21, 0x64, 0x00, 0x00, 0x80, 0xE8, 0x03, 0x00, 0x00});
     }
 }
 
@@ -358,74 +311,74 @@ TEST_CASE("fixture payloads refuse counts and values outside their limits")
     SUBCASE("HELLO version length and channel count")
     {
         HelloResponse rsp{};
-        CHECK(encodeHelloPayload(rsp, buf.data(), buf.size()) == 0); // no version
+        CHECK(encodePayload(rsp, buf.data(), buf.size()) == 0); // no version
         rsp.fw_ver_len = kMaxFwVersionLen;
         rsp.channel_count = kMaxChannels;
-        const size_t len = encodeHelloPayload(rsp, buf.data(), buf.size());
+        const size_t len = encodePayload(rsp, buf.data(), buf.size());
         REQUIRE(len == 25U + kMaxFwVersionLen + 4U * kMaxChannels);
         HelloResponse out{};
-        CHECK(decodeHelloPayload(buf.data(), len, out));
+        CHECK(decodePayload(buf.data(), len, out));
 
         std::array<uint8_t, kMaxPayload> bad = buf;
         bad[23] = 0; // fw_ver_len
-        CHECK_FALSE(decodeHelloPayload(bad.data(), len, out));
+        CHECK_FALSE(decodePayload(bad.data(), len, out));
         bad[23] = kMaxFwVersionLen + 1U;
-        CHECK_FALSE(decodeHelloPayload(bad.data(), bad.size(), out));
+        CHECK_FALSE(decodePayload(bad.data(), bad.size(), out));
         bad = buf;
         bad[24U + kMaxFwVersionLen] = kMaxChannels + 1U;
-        CHECK_FALSE(decodeHelloPayload(bad.data(), len + 4U, out));
+        CHECK_FALSE(decodePayload(bad.data(), len + 4U, out));
 
         rsp.fw_ver_len = kMaxFwVersionLen + 1U;
-        CHECK(encodeHelloPayload(rsp, buf.data(), buf.size()) == 0);
+        CHECK(encodePayload(rsp, buf.data(), buf.size()) == 0);
         rsp.fw_ver_len = 1;
         rsp.channel_count = kMaxChannels + 1U;
-        CHECK(encodeHelloPayload(rsp, buf.data(), buf.size()) == 0);
+        CHECK(encodePayload(rsp, buf.data(), buf.size()) == 0);
     }
     SUBCASE("SELF_QUAL check counts")
     {
         SelfQualResponse rsp{};
         rsp.pwm_count = kMaxPwmQualChecks;
         rsp.quad_count = kMaxQuadQualChecks;
-        const size_t len = encodeSelfQualPayload(rsp, buf.data(), buf.size());
+        const size_t len = encodePayload(rsp, buf.data(), buf.size());
         REQUIRE(len == 22U + 21U * kMaxPwmQualChecks + 18U * kMaxQuadQualChecks);
         SelfQualResponse out{};
-        CHECK(decodeSelfQualPayload(buf.data(), len, out));
+        CHECK(decodePayload(buf.data(), len, out));
         buf[20] = kMaxPwmQualChecks + 1U;
-        CHECK_FALSE(decodeSelfQualPayload(buf.data(), len + 21U, out));
+        CHECK_FALSE(decodePayload(buf.data(), len + 21U, out));
         buf[20] = kMaxPwmQualChecks;
         buf[21U + 21U * kMaxPwmQualChecks] = kMaxQuadQualChecks + 1U;
-        CHECK_FALSE(decodeSelfQualPayload(buf.data(), len + 18U, out));
+        CHECK_FALSE(decodePayload(buf.data(), len + 18U, out));
 
         rsp.pwm_count = kMaxPwmQualChecks + 1U;
-        CHECK(encodeSelfQualPayload(rsp, buf.data(), buf.size()) == 0);
+        CHECK(encodePayload(rsp, buf.data(), buf.size()) == 0);
         rsp.pwm_count = 0;
         rsp.quad_count = kMaxQuadQualChecks + 1U;
-        CHECK(encodeSelfQualPayload(rsp, buf.data(), buf.size()) == 0);
+        CHECK(encodePayload(rsp, buf.data(), buf.size()) == 0);
     }
     SUBCASE("CAPTURE_STOP and CAPTURE_READ summary count")
     {
         CaptureStopResponse stop{};
         CaptureReadResponse read{};
         stop.count = read.count = kMaxActiveCaptureChannels;
-        const size_t len = encodeCaptureStopResponsePayload(stop, buf.data(), buf.size());
+        const size_t len = encodePayload(stop, buf.data(), buf.size());
         REQUIRE(len == 10U + 47U * kMaxActiveCaptureChannels);
-        CHECK(encodeCaptureReadResponsePayload(read, buf.data(), buf.size()) == len);
+        CHECK(encodePayload(read, buf.data(), buf.size()) == len);
         buf[9] = kMaxActiveCaptureChannels + 1U;
-        CHECK_FALSE(decodeCaptureStopResponsePayload(buf.data(), len + 47U, stop));
-        CHECK_FALSE(decodeCaptureReadResponsePayload(buf.data(), len + 47U, read));
+        CHECK_FALSE(decodePayload(buf.data(), len + 47U, stop));
+        CHECK_FALSE(decodePayload(buf.data(), len + 47U, read));
 
         stop.count = read.count = kMaxActiveCaptureChannels + 1U;
-        CHECK(encodeCaptureStopResponsePayload(stop, buf.data(), buf.size()) == 0);
-        CHECK(encodeCaptureReadResponsePayload(read, buf.data(), buf.size()) == 0);
+        CHECK(encodePayload(stop, buf.data(), buf.size()) == 0);
+        CHECK(encodePayload(read, buf.data(), buf.size()) == 0);
     }
     SUBCASE("BULK_EDGE_STREAM channel, flags, epoch and word count")
     {
         BulkEdgeStreamPacket good{};
         good.count = kMaxBulkEdgeWords;
-        const size_t len = encodeBulkEdgeStreamPayload(good, buf.data(), buf.size());
+        const size_t len = encodePayload(good, buf.data(), buf.size());
         REQUIRE(len == 16U + 4U * kMaxBulkEdgeWords);
         BulkEdgeStreamPacket out{};
-        CHECK(decodeBulkEdgeStreamPayload(buf.data(), len, out));
+        CHECK(decodePayload(buf.data(), len, out));
 
         // Offset of the field, the refused value, and the same value in the packet.
         BulkEdgeStreamPacket chan = good, flags = good, epoch = good, count = good;
@@ -434,16 +387,71 @@ TEST_CASE("fixture payloads refuse counts and values outside their limits")
         epoch.base_tick = 1U;
         count.count = kMaxBulkEdgeWords + 1U;
         for (const auto &pkt : {chan, flags, epoch, count}) {
-            CHECK(encodeBulkEdgeStreamPayload(pkt, buf.data(), buf.size()) == 0);
+            CHECK(encodePayload(pkt, buf.data(), buf.size()) == 0);
         }
         const std::array<std::array<uint8_t, 2>, 4> refused = {{
             {0, kMaxCaptureChannels}, {1, 0x02U}, {8, 0x01U}, {6, kMaxBulkEdgeWords + 1U},
         }};
         for (const auto &[offset, value] : refused) {
             CAPTURE(offset);
-            REQUIRE(encodeBulkEdgeStreamPayload(good, buf.data(), buf.size()) == len);
+            REQUIRE(encodePayload(good, buf.data(), buf.size()) == len);
             buf[offset] = value;
-            CHECK_FALSE(decodeBulkEdgeStreamPayload(buf.data(), offset == 6 ? len + 4U : len, out));
+            CHECK_FALSE(decodePayload(buf.data(), offset == 6 ? len + 4U : len, out));
         }
     }
+}
+
+TEST_CASE("fixture requests without a payload refuse any byte")
+{
+    const uint8_t byte = 0;
+    EmptyRequest req{};
+    CHECK(decodePayload(&byte, 0, req));
+    CHECK_FALSE(decodePayload(&byte, 1, req));
+}
+
+TEST_CASE("fixture response types are the request type with bit 6 set")
+{
+    CHECK(responseType(static_cast<uint8_t>(MsgType::HelloReq)) == static_cast<uint8_t>(MsgType::HelloRsp));
+    CHECK(responseType(static_cast<uint8_t>(MsgType::CaptureReadReq)) == static_cast<uint8_t>(MsgType::CaptureReadRsp));
+    for (uint8_t type = 0x01; type <= 0x3F; ++type) {
+        CHECK(isControlResponse(responseType(type)));
+    }
+}
+
+TEST_CASE("fixture payload reader and writer stay inside the buffer")
+{
+    std::array<uint8_t, 8> buf{};
+    const uint16_t half = 0x0201U;
+    const uint32_t word = 0x06050403U;
+
+    PayloadWriter writer(buf.data(), 7);
+    CHECK(writer(half, word));
+    CHECK(writer.used() == 6);
+    CHECK_FALSE(writer(half)); // one byte left
+    CHECK(writer.used() == 6);
+    CHECK(buf == std::array<uint8_t, 8>{1, 2, 3, 4, 5, 6, 0, 0});
+
+    uint16_t got_half = 0;
+    uint32_t got_word = 0;
+    PayloadReader reader(buf.data(), 6);
+    CHECK(reader(got_half));
+    CHECK_FALSE(reader.atEnd());
+    CHECK(reader(got_word));
+    CHECK(reader.atEnd());
+    CHECK(got_half == half);
+    CHECK(got_word == word);
+    CHECK_FALSE(reader(got_half));
+    CHECK(got_half == half);
+
+    // An array stops at its own size as well as at the buffer's end.
+    std::array<uint16_t, 3> items{};
+    PayloadReader array_reader(buf.data(), buf.size());
+    CHECK_FALSE(array_reader.items(items, 4));
+    CHECK(array_reader.used() == 0);
+    CHECK(array_reader.items(items, 3));
+    CHECK(items == std::array<uint16_t, 3>{0x0201U, 0x0403U, 0x0605U});
+    CHECK_FALSE(array_reader.items(items, 2)); // two bytes left
+
+    PayloadWriter none(nullptr, 8);
+    CHECK_FALSE(none(half));
 }

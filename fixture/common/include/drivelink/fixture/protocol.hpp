@@ -76,6 +76,7 @@ enum class MsgType : uint8_t {
 constexpr bool isControlRequest(uint8_t type) { return type >= 0x01 && type <= 0x3F; }
 constexpr bool isControlResponse(uint8_t type) { return type >= 0x40 && type <= 0x7F; }
 constexpr bool isBulkStream(uint8_t type) { return type >= 0x80 && type <= 0xBF; }
+constexpr uint8_t responseType(uint8_t request_type) { return static_cast<uint8_t>(request_type | 0x40U); }
 
 enum class Status : uint8_t {
     Ok = 0,
@@ -167,6 +168,9 @@ enum BulkEdgeFlag : uint8_t {
     BulkEdgeFinalFlush = 1U << 0,
 };
 
+/// The payload of a request that carries none.
+struct EmptyRequest {};
+
 struct ChannelEntry {
     uint8_t role_id = 0;
     uint8_t kind = 0;
@@ -231,6 +235,10 @@ struct SelfQualResponse {
     std::array<PwmQualResult, kMaxPwmQualChecks> pwm{};
     uint8_t quad_count = 0;
     std::array<QuadQualResult, kMaxQuadQualChecks> quad{};
+};
+
+struct RebootToBootselRequest {
+    uint32_t magic = 0;
 };
 
 struct GetClockResponse {

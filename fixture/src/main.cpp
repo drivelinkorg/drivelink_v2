@@ -7,6 +7,7 @@
 
 #include "drivelink/fixture/cobs.hpp"
 #include "drivelink/fixture/codec.hpp"
+#include "drivelink/fixture/payload.hpp"
 #include "drivelink/fixture/protocol.hpp"
 
 #include "hardware/clocks.h"
@@ -121,7 +122,7 @@ bool trySendBulkFrame(const BulkEdgeStreamPacket &pkt, void *ctx)
         (ctx && *static_cast<const uint32_t *>(ctx) != g_session)) {
         return false;
     }
-    const size_t plen = encodeBulkEdgeStreamPayload(pkt, g_tx_payload.data(), g_tx_payload.size());
+    const size_t plen = encodePayload(pkt, g_tx_payload.data(), g_tx_payload.size());
     if (plen == 0U) {
         return false;
     }
@@ -133,13 +134,33 @@ bool trySendBulkFrame(const BulkEdgeStreamPacket &pkt, void *ctx)
     return writeCdcFrame(g_tx_wire.data(), wire_len, (pkt.flags & BulkEdgeFinalFlush) != 0U);
 }
 
-void sendError(uint8_t req_type, uint16_t seq, Status status)
+void sendError(const DecodedFrame &request, Status status)
 {
-    const uint8_t rsp_type = static_cast<uint8_t>(req_type | 0x40U);
-    const size_t wire_len = encodeStatusResponse(rsp_type, seq, status, g_tx_wire.data(), g_tx_wire.size());
-    if (wire_len > 0 && g_command_session == g_session) {
-        writeCdcFrame(g_tx_wire.data(), wire_len, true);
+    const uint8_t payload = static_cast<uint8_t>(status);
+    sendFrame(responseType(request.msg_type), request.seq, &payload, 1U);
+}
+
+template <class Response>
+void sendResponse(const DecodedFrame &request, const Response &rsp)
+{
+    const size_t plen = encodePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
+    if (plen == 0U) {
+        sendError(request, Status::ErrBadArg);
+        return;
     }
+    sendFrame(responseType(request.msg_type), request.seq, g_tx_payload.data(), plen);
+}
+
+/// Decode a Request, run `execute` on it and send the response it returns.
+template <class Request, class Execute>
+void answer(const DecodedFrame &frame, Execute execute)
+{
+    Request req{};
+    if (!decodePayload(frame.payload, frame.payload_len, req)) {
+        sendError(frame, Status::ErrBadLen);
+        return;
+    }
+    sendResponse(frame, execute(req));
 }
 
 void safeReleaseAllOutputs()
@@ -151,13 +172,8 @@ void safeReleaseAllOutputs()
     hw::gpioReleaseAll();
 }
 
-void handleHello(uint16_t seq, const DecodedFrame &frame)
+HelloResponse helloResponse()
 {
-    if (frame.payload_len != 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-
     const uint32_t sys_clk = clock_get_hz(clk_sys);
     HelloResponse rsp{};
     rsp.status = Status::Ok;
@@ -183,40 +199,18 @@ void handleHello(uint16_t seq, const DecodedFrame &frame)
     for (size_t i = 0; i < pins::kChannelMap.size(); ++i) {
         rsp.channels[i] = pins::kChannelMap[i];
     }
-
-    const size_t plen = encodeHelloPayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    if (plen == 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadArg);
-        return;
-    }
-    sendFrame(static_cast<uint8_t>(MsgType::HelloRsp), seq, g_tx_payload.data(), plen);
+    return rsp;
 }
 
-void handleResetTarget(uint16_t seq, const DecodedFrame &frame)
-{
-    ResetTargetRequest req{};
-    if (!decodeResetTargetPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const ResetTargetResponse rsp = hw::resetLinesExecute(req, pollUsb);
-    const size_t plen = encodeResetTargetResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    if (plen == 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadArg);
-        return;
-    }
-    sendFrame(static_cast<uint8_t>(MsgType::ResetTargetRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleSelfQual(uint16_t seq, const DecodedFrame &frame)
+void handleSelfQual(const DecodedFrame &frame)
 {
     if (frame.payload_len != 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
+        sendError(frame, Status::ErrBadLen);
         return;
     }
     const Status st = hw::pinGuard().checkSelfQualStart();
     if (st != Status::Ok) {
-        sendError(frame.msg_type, seq, st);
+        sendError(frame, st);
         return;
     }
     hw::pinGuard().setSelfQualActive(true);
@@ -224,29 +218,23 @@ void handleSelfQual(uint16_t seq, const DecodedFrame &frame)
     const SelfQualResponse rsp = hw::runSelfQualification(clock_get_hz(clk_sys), pollUsb);
     gpio_put(pins::kLedPin, false);
     hw::pinGuard().setSelfQualActive(false);
-
-    const size_t plen = encodeSelfQualPayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    if (plen == 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadArg);
-        return;
-    }
-    sendFrame(static_cast<uint8_t>(MsgType::SelfQualRsp), seq, g_tx_payload.data(), plen);
+    sendResponse(frame, rsp);
 }
 
-void handleRebootToBootsel(uint16_t seq, const DecodedFrame &frame)
+void handleRebootToBootsel(const DecodedFrame &frame)
 {
-    uint32_t magic = 0;
-    if (!decodeRebootToBootselPayload(frame.payload, frame.payload_len, magic)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
+    RebootToBootselRequest req{};
+    if (!decodePayload(frame.payload, frame.payload_len, req)) {
+        sendError(frame, Status::ErrBadLen);
         return;
     }
-    if (magic != kRebootToBootselMagic) {
-        sendError(frame.msg_type, seq, Status::ErrBadArg);
+    if (req.magic != kRebootToBootselMagic) {
+        sendError(frame, Status::ErrBadArg);
         return;
     }
     safeReleaseAllOutputs();
     const uint8_t ok = static_cast<uint8_t>(Status::Ok);
-    sendFrame(static_cast<uint8_t>(MsgType::RebootToBootselRsp), seq, &ok, 1);
+    sendFrame(responseType(frame.msg_type), frame.seq, &ok, 1);
 
     const absolute_time_t flush_wait = make_timeout_time_ms(50);
     while (!time_reached(flush_wait)) {
@@ -256,143 +244,13 @@ void handleRebootToBootsel(uint16_t seq, const DecodedFrame &frame)
     rom_reset_usb_boot(0, 0);
 }
 
-void handleGetClock(uint16_t seq, const DecodedFrame &frame)
+GetClockResponse clockResponse()
 {
-    if (frame.payload_len != 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
     GetClockResponse rsp{};
     rsp.status = Status::Ok;
     rsp.uptime_us = time_us_64();
     rsp.sys_clk_hz = clock_get_hz(clk_sys);
-    const size_t plen = encodeGetClockResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::GetClockRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleGpioConfig(uint16_t seq, const DecodedFrame &frame)
-{
-    GpioConfigRequest req{};
-    if (!decodeGpioConfigPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const GpioConfigResponse rsp = hw::gpioConfigExecute(req);
-    const size_t plen = encodeGpioConfigResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::GpioConfigRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleGpioRead(uint16_t seq, const DecodedFrame &frame)
-{
-    GpioReadRequest req{};
-    if (!decodeGpioReadPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const GpioReadResponse rsp = hw::gpioReadExecute(req);
-    const size_t plen = encodeGpioReadResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::GpioReadRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleGpioWrite(uint16_t seq, const DecodedFrame &frame)
-{
-    GpioWriteRequest req{};
-    if (!decodeGpioWritePayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const GpioWriteResponse rsp = hw::gpioWriteExecute(req);
-    const size_t plen = encodeGpioWriteResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::GpioWriteRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleQuadStart(uint16_t seq, const DecodedFrame &frame)
-{
-    QuadStartRequest req{};
-    if (!decodeQuadStartPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const QuadStartResponse rsp = hw::quadStartExecute(clock_get_hz(clk_sys), req);
-    const size_t plen = encodeQuadStartResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::QuadStartRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleQuadStop(uint16_t seq, const DecodedFrame &frame)
-{
-    if (frame.payload_len != 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const QuadStopResponse rsp = hw::quadStopExecute();
-    const size_t plen = encodeQuadStopResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::QuadStopRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleQuadStatus(uint16_t seq, const DecodedFrame &frame)
-{
-    if (frame.payload_len != 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const QuadStatusResponse rsp = hw::quadStatusExecute();
-    const size_t plen = encodeQuadStatusResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::QuadStatusRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleQuadGlitch(uint16_t seq, const DecodedFrame &frame)
-{
-    QuadGlitchRequest req{};
-    if (!decodeQuadGlitchPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const QuadGlitchResponse rsp = hw::quadGlitchExecute(clock_get_hz(clk_sys), req, pollUsb);
-    const size_t plen = encodeQuadGlitchResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::QuadGlitchRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleCaptureStart(uint16_t seq, const DecodedFrame &frame)
-{
-    CaptureStartRequest req{};
-    if (!decodeCaptureStartPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const CaptureStartResponse rsp = hw::captureStartExecute(req);
-    const size_t plen = encodeCaptureStartResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    sendFrame(static_cast<uint8_t>(MsgType::CaptureStartRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleCaptureStop(uint16_t seq, const DecodedFrame &frame)
-{
-    if (frame.payload_len != 0) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const CaptureStopResponse rsp = hw::captureStopExecute(trySendBulkFrame, &g_command_session);
-    const size_t plen = encodeCaptureStopResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    if (plen == 0U) {
-        sendError(frame.msg_type, seq, Status::ErrBadArg);
-        return;
-    }
-    sendFrame(static_cast<uint8_t>(MsgType::CaptureStopRsp), seq, g_tx_payload.data(), plen);
-}
-
-void handleCaptureRead(uint16_t seq, const DecodedFrame &frame)
-{
-    CaptureReadRequest req{};
-    if (!decodeCaptureReadPayload(frame.payload, frame.payload_len, req)) {
-        sendError(frame.msg_type, seq, Status::ErrBadLen);
-        return;
-    }
-    const CaptureReadResponse rsp = hw::captureReadExecute(req, trySendBulkFrame, &g_command_session);
-    const size_t plen = encodeCaptureReadResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
-    if (plen == 0U) {
-        sendError(frame.msg_type, seq, Status::ErrBadArg);
-        return;
-    }
-    sendFrame(static_cast<uint8_t>(MsgType::CaptureReadRsp), seq, g_tx_payload.data(), plen);
+    return rsp;
 }
 
 void dispatchEncodedFrame(const uint8_t *encoded, size_t encoded_len)
@@ -407,59 +265,48 @@ void dispatchEncodedFrame(const uint8_t *encoded, size_t encoded_len)
 
     g_command_session = g_session;
     if (frame.flags != 0U) {
-        sendError(frame.msg_type, frame.seq, Status::ErrBadArg);
+        sendError(frame, Status::ErrBadArg);
         return;
     }
 
     switch (static_cast<MsgType>(frame.msg_type)) {
     case MsgType::HelloReq:
-        handleHello(frame.seq, frame);
-        break;
+        return answer<EmptyRequest>(frame, [](const auto &) { return helloResponse(); });
     case MsgType::ResetTargetReq:
-        handleResetTarget(frame.seq, frame);
-        break;
+        return answer<ResetTargetRequest>(frame, [](const auto &req) { return hw::resetLinesExecute(req, pollUsb); });
     case MsgType::SelfQualReq:
-        handleSelfQual(frame.seq, frame);
-        break;
+        return handleSelfQual(frame);
     case MsgType::RebootToBootselReq:
-        handleRebootToBootsel(frame.seq, frame);
-        break;
+        return handleRebootToBootsel(frame);
     case MsgType::GetClockReq:
-        handleGetClock(frame.seq, frame);
-        break;
+        return answer<EmptyRequest>(frame, [](const auto &) { return clockResponse(); });
     case MsgType::GpioConfigReq:
-        handleGpioConfig(frame.seq, frame);
-        break;
+        return answer<GpioConfigRequest>(frame, hw::gpioConfigExecute);
     case MsgType::GpioReadReq:
-        handleGpioRead(frame.seq, frame);
-        break;
+        return answer<GpioReadRequest>(frame, hw::gpioReadExecute);
     case MsgType::GpioWriteReq:
-        handleGpioWrite(frame.seq, frame);
-        break;
+        return answer<GpioWriteRequest>(frame, hw::gpioWriteExecute);
     case MsgType::QuadStartReq:
-        handleQuadStart(frame.seq, frame);
-        break;
+        return answer<QuadStartRequest>(
+            frame, [](const auto &req) { return hw::quadStartExecute(clock_get_hz(clk_sys), req); });
     case MsgType::QuadStopReq:
-        handleQuadStop(frame.seq, frame);
-        break;
+        return answer<EmptyRequest>(frame, [](const auto &) { return hw::quadStopExecute(); });
     case MsgType::QuadStatusReq:
-        handleQuadStatus(frame.seq, frame);
-        break;
+        return answer<EmptyRequest>(frame, [](const auto &) { return hw::quadStatusExecute(); });
     case MsgType::QuadGlitchReq:
-        handleQuadGlitch(frame.seq, frame);
-        break;
+        return answer<QuadGlitchRequest>(
+            frame, [](const auto &req) { return hw::quadGlitchExecute(clock_get_hz(clk_sys), req, pollUsb); });
     case MsgType::CaptureStartReq:
-        handleCaptureStart(frame.seq, frame);
-        break;
+        return answer<CaptureStartRequest>(frame, hw::captureStartExecute);
     case MsgType::CaptureStopReq:
-        handleCaptureStop(frame.seq, frame);
-        break;
+        return answer<EmptyRequest>(
+            frame, [](const auto &) { return hw::captureStopExecute(trySendBulkFrame, &g_command_session); });
     case MsgType::CaptureReadReq:
-        handleCaptureRead(frame.seq, frame);
-        break;
+        return answer<CaptureReadRequest>(frame, [](const auto &req) {
+            return hw::captureReadExecute(req, trySendBulkFrame, &g_command_session);
+        });
     default:
-        sendError(frame.msg_type, frame.seq, Status::ErrUnknownOp);
-        break;
+        return sendError(frame, Status::ErrUnknownOp);
     }
 }
 
