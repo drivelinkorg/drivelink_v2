@@ -65,6 +65,10 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       standard layout ([components/CLAUDE.md](../firmware/components/CLAUDE.md)):
       a factory, an `Instance` that binds the generated ids to its storage in
       `start()`, and `tick()`.
+- [ ] Give the component a row in [`tools/layers.yaml`](../tools/layers.yaml)
+      ([layers](../firmware/README.md#layers)): `layer: 5`. A header of another module
+      type, such as `mod_bus`'s, and the catalog's use of the new one each need an entry
+      under `exceptions` with a reason. `python tools/layers.py` names both.
 - [ ] Keep its logic pure (only `core`, `core_os`, `protocol/` and std) and
       reach hardware through a small seam with a backend per platform
       ([ESP-IDF](../firmware/platforms/esp_idf/module_adapters_idf/README.md),

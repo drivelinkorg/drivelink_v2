@@ -29,6 +29,14 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Keep target-independent silicon/CPU code (e.g. MPU, caches, ECC flush,
       fault trampolines, bootloader jump) under `firmware/platforms/<platform>/`
       without duplicating logic across targets.
+- [ ] Give every new folder of `firmware/platforms/<platform>/` and the target a row
+      in [`tools/layers.yaml`](../tools/layers.yaml)
+      ([layers](../firmware/README.md#layers)): `layer: 6` for a driver, `backend_of`
+      for the backend of a shared component, `layer: 7` with `kind: target` for the
+      target. Name the target as a provider of each supplied header that it writes, such
+      as `diag_platform_config.hpp`, and add the SDK's headers to `outside_headers`.
+      `python tools/layers.py` lists what is missing. A platform never includes another's
+      code; what two of them share goes into a component.
 - [ ] Implement [`pin_drive::set()`](../firmware/components/pin_drive/README.md) for the
       drive levels of the MCU's table.
 

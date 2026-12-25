@@ -28,8 +28,8 @@ ESP-IDF, so a new source goes into that component's `CMakeLists.txt`:
 | Folder | Compiled by | Implements |
 |---|---|---|
 | [`core/`](#core) | [core](../../components/core/README.md) | `CoreConfig` from Kconfig and the CoreLink hooks |
-| [`core_os/`](#core_os) | [core_os](../../components/core_os/README.md) | Storage, boot state, timers, watchdog, memory, OTA, crash capture |
-| [`diag/`](#diag) | [diag](../../components/diag/README.md) | The reporter's hooks and the `esp_err_t` categories |
+| [`core_os/`](#core_os) | [core_os](../../components/core_os/README.md) | Storage, boot state, timers, watchdog, memory, OTA, crash capture, the `esp_err_t` categories |
+| [`diag/`](#diag) | [diag](../../components/diag/README.md) | The reporter's hooks |
 | [`os_base/`](#os_base) | [os_base](../../components/os_base/README.md) | The clock and `TaskTimer` |
 | [`rtos_util/`](#rtos_util) | [rtos_util](../../components/rtos_util/README.md) | Task creation, the HALs' pool mutex |
 

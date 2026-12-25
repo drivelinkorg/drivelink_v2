@@ -1928,3 +1928,22 @@ Phase 11's wired harness ruled out or its cases didn't cover:
 |---|---|---|
 | H723 bare-board checks: `aux_hil_bench.py --main h723 --case bare`, which includes the missing `imu.i2c` | Aux Phase 12, before its wiring (`PB8`/`PB9` unconnected) | SPI and I2C bare layouts pass: overload raises and clears, `LinkDown` alone blocks ARM, the missing `imu.i2c` ends in `InitFailed` with ARM refused, and every task keeps over 1 KiB of free stack. The layout is restored, disarmed. |
 | F411 I2C at 400 kHz: `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | Aux Phase 12 | Each case passes as in [Phase 9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus): the held lines raise and clear `BusFault`, and cyclic traffic resumes. Record `UnitResets` and `Timeouts` before and after. |
+
+## Static analysis Q4 (firmware layers)
+
+[Phase Q4](static_analysis/phase-q4.md) moved the clock, mutex, event and `TaskTimer`
+into `os_base` and the diagnostic sink into `diag`, started the F411's console with
+`StoppableTask` and replaced `pdMS_TO_TICKS`. Its Part 2 covers the bare boards. These
+wait for [Q8](static_analysis/roadmap.md#q8--bench-run) (static_analysis/D-35).
+**In every row,** each task keeps more than 1 KiB of free stack and no stack mark is more
+than 256 bytes worse than its last logged one.
+
+| Deferred check | Equipment and pass evidence |
+|---|---|
+| ESP32-S3 generic image: `python tools/hil.py run --suite bare --generic` | The S3 bench board. Every bare case passes on generic, and the r8-xip image is restored. |
+| UART HIL app: `python tools/hil.py run --suite nightly --only test_uart_comm` | The S3 bench board. Every case passes. The app links `link`, `rtos_util` and `os_base` without the core, so it tests the shared clock and mutex alone. |
+| S3 fixture cases: `python tools/hil.py run --suite fixture` | The S3 bench board with the RP2350 fixture. Every case passes, the watchdog and stall cases included. |
+| H723 fixture and recovery cases: `python tools/hil.py run --board h723 --suite nightly-recovery --confirm-pins` | The H723 with the RP2350 fixture, and pin approval for the run. Every case passes; the update and rollback restore the normal image. |
+| H723 with the F411 aux: `aux_hil_bench.py --main h723` on SPI and on I2C at 400 kHz, cases `steady`, `hello`, `reset` and `watchdog` | The wired pair without driver supply. `steady` loses no cycle in 10,000 and shows no loop overrun; the other cases meet the criteria of [9c](#aux-controller-9c-f411-on-spi) and [9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus). The console answers and beats each second throughout. |
+| H723 with the S3 aux: the same cases on SPI and on I2C at 400 kHz | The wired pair without driver supply. The same criteria. |
+| The F411 on USB alone, if Part 2 had to leave it out | The console prints its identity, boot line and a heartbeat each second for five minutes without a reset. With the `hang` image the watchdog resets the board again and again. The normal image is restored. |
