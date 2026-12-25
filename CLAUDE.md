@@ -142,6 +142,9 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
   port is missing or the board is unresponsive, stop hardware-dependent work,
   report the blocker and pending checks, and continue independent work. A
   missing board, motor or sensor does not block a PR: the check becomes deferred.
+  An initiative's `workflow.md` may postpone bare-board checks to a named later
+  phase where a recorded user decision says so, but not for a change to boot,
+  update or safety code.
 - Keep deferred checks and pass criteria in the [hardware checklist](plans/hardware-checklist.md).
   Log each actual run as one short row in [the hardware log](plans/hardware-log.md)
   (date, step, what ran, verdict, evidence path); the numbers go in the PR

@@ -66,15 +66,17 @@ what this initiative adds.
   stack use or the file layout of a target adds a row to the
   [hardware checklist](../hardware-checklist.md) naming Q8, with what changed and
   the pass criteria. This takes the place of the bare-board run that the root
-  `CLAUDE.md` asks of such a PR.
-- A phase whose change can't wait, such as one to boot, update or safety code, asks
-  the user for an earlier bench run.
+  `CLAUDE.md` asks of such a PR (D-27).
+- A change to boot, update or safety code isn't postponed: its bench run is part of that
+  phase's gate. Known today: Q2b (`runBoot`) and Q7c (`boot`).
 - Q8 asks before driving outputs, as [docs/bench.md](../../docs/bench.md) says.
 
 ## Related initiatives
 
 - [Code duplication](../code_duplication/workflow.md): X5 changes the STM32 platform
-  code that Q2b, Q4 and Q5a also touch, and X9a the native tests that Q2a does. Both
+  code that Q2b, Q4 and Q5a also touch, and shares the decoders in
+  `protocol/src/aux_link/cyclic.cpp` whose frames Q2b shrinks. X8 reduces the fixture
+  code that Q2a and Q2b change. Agree the order with the user when both are open. Both
   initiatives change `tools/dup/baseline.yaml`: whoever merges second runs
   `python tools/dup.py update`. Q1 removes the upload that X1a added; the gate stays.
 - [CI gate](../ci_gate/workflow.md): its rules on drafts, `quick` and the single gate
@@ -82,4 +84,8 @@ what this initiative adds.
 - [Aux controller](../aux_controller/workflow.md): Q4's table covers its firmware, so
   a new aux target joins the table in its own PR.
 - [HIL automation](../hil_automation/workflow.md): Q8 uses its suites and runner as
-  they are.
+  they are. Its phases D and E add to the fixture and then follow Q2a's warnings and
+  Q2b's limit.
+- [Pin drive](../pin_drive/workflow.md): its bench phase P5 uses the same boards. Run
+  it from a commit before Q2a, Q2b and Q4 merge, or record which of them it includes, so a
+  failure can be traced.

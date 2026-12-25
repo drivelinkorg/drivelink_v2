@@ -16,7 +16,7 @@ From an audit of `74691afc` on 2026-12-25.
 |---|---|---|
 | Warnings | `-Wall -Wextra -Werror` nearly everywhere; any `warning:` fails a firmware build | `-Wconversion -Wshadow` outside `aux_controller/`. Four CMake files switch off `-Wsign-compare` |
 | Stack | A frame limit in the F411 bootloaders; stack marks on the bench | A compile-time limit elsewhere |
-| Results | Nothing | `core::Status`, `link::Result` and the update results can be dropped silently |
+| Results | `[[nodiscard]]` on one function | `core::Status`, `link::Result` and the update results can be dropped silently |
 | C++ analysis | None | clang-tidy, complexity |
 | Sanitizers | A ThreadSanitizer build of the host tests, run by hand | Address and undefined behaviour; any of them in CI |
 | Layers | Rules in the `CLAUDE.md` files | A check |
@@ -37,7 +37,7 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
 | Any build | Shared warnings, `[[nodiscard]]`, frame limit | Yes, as compile errors |
 | `quick` | `layers`, `lint` | Yes, in CI |
 | Pull request | The same, clang-tidy, qmllint, CodeQL for Python, JavaScript and workflows | Yes |
-| Nightly | Sanitizers; clang-tidy on everything; the size and stack trend | No, except that a sanitizer failure opens an issue |
+| Nightly | Sanitizers; clang-tidy on everything; the size and stack trend | No. A sanitizer failure or a clang-tidy finding opens a tracking issue |
 | Weekly | CodeQL for C++ | No |
 
 - **One system** (D-20). Each check is one `plan_*`, one `Check` and one CI job entry in
@@ -73,7 +73,8 @@ code keeps its own flags.
 - **`[[nodiscard]]`** on `core::Status`, `link::Result`, `fw_update::Result`,
   `stm32_nor::Result` and other first-party result types. A trial on 105 files found
   one dropped result (`core/backend/freertos/src/core_link.cpp`). An intended discard is
-  `(void)`; a new one needs an evident reason.
+  `(void)`. It is no suppression in the sense of D-3 and needs a comment only where the
+  reason isn't plain.
 - **Frames:** `-Wstack-usage=1024` (D-8) on the S3, S3 aux, H723 app and loader, F411 app
   and bootloaders, and the fixture. The bootloaders' own larger limit goes.
 
@@ -99,7 +100,7 @@ A nightly workflow, run by hand too:
 | Suite | Undefined behaviour | Address | Thread |
 |---|---|---|---|
 | `native`, `aux-native` | Yes | Yes | No |
-| Host library, CLI, agent | Yes | Yes | The existing `DRIVELINK_TSAN` build |
+| Host library, CLI, agent | Yes | Yes | The host library and its concurrency tests only: the existing `DRIVELINK_TSAN` build |
 
 - The undefined-behaviour build of `native` needs no code change: all 11 programs pass
   with GCC 15 on Linux, without a report.
@@ -115,7 +116,7 @@ A nightly workflow, run by hand too:
 
 `tools/layers.py` reads one table and the sources. It needs no compiler and takes
 seconds. The check is `layers`, in `quick` and on every pull request that touches
-firmware, aux, `protocol/`, `hwcaps/` or the table (D-15).
+firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its tests (D-15).
 
 | Layer | Holds |
 |---|---|
@@ -124,66 +125,81 @@ firmware, aux, `protocol/`, `hwcaps/` or the table (D-15).
 | 5 | `mod_*`, `module_catalog` |
 | 4 | `core` |
 | 3 | `link`, `diag`, `pin_drive`, `bus_master`, `i2c_sim` |
-| 2 | `rtos_util`, then `core_os` |
+| 2 | `rtos_util`, then the new `os_base`, then `core_os` |
 | 1 | `protocol`, `hwcaps`, `pid`, `cascade`, `velocity_estimator`, `imu_fusion`, `fw_update`, the aux `common` and `bootloader` |
 
 ### Rules
 
 1. **Downward only.** A component includes and links lower layers (D-9).
-2. **Everything is assigned** (D-11). The check finds components by folder: each one
-   under `firmware/components/`, `firmware/platforms/<platform>/`, `firmware/targets/`
-   and `aux_controller/`, and the two shared libraries. A folder without a row fails,
-   and so does a row without a folder.
-3. **Same-layer dependencies are listed** (D-12), each with `from`, `to`, the headers it
-   covers and a reason. An entry allows one direction only. One that no include uses
-   fails, so the list can't go stale.
+2. **Everything is assigned** (D-11). Every folder under `firmware/components/`,
+   `firmware/platforms/<platform>/`, `firmware/targets/` and `aux_controller/`, and the
+   two shared libraries, has a row of one of three kinds: a component with its layer,
+   the backend of a named component, or "not a component" with a reason (such as
+   `stm32/cmake` and `aux_controller/test`). A folder without a row fails, and so does a
+   row without a folder. Where one folder serves two components, as
+   `stm32/core_os` does, the row lists the files of each.
+3. **Same-layer dependencies are listed** (D-12), one entry per pair: `from`, `to`, the
+   headers it covers and a reason. An entry allows one direction and those headers only.
+   An entry without a reason fails, and so does one that no include uses.
 4. **No cycles** (D-13). The check builds the graph from every real dependency, exceptions
    included, and refuses any cycle.
 5. **Platforms are separate** (D-14). Code in one platform folder never includes or links
    another's. The rule compares folder names, so a third platform is covered from its
-   first file, and no exception can be written for it. The same holds between targets
+   first file. The table refuses an exception for it. The same holds between targets
    and between the aux runtime's adapters. A target uses one platform.
 6. **Shared code stays free of platforms.** Layers 1 to 5 and the shared part of the aux
    runtime include no ESP-IDF, HAL or CMSIS header. FreeRTOS headers are allowed only
    in a component's `backend/freertos/`, in platforms, targets and the aux runtime.
-7. **Headers with several providers are named.** Some headers are supplied once per
-   platform, target or backend, such as `core_link_platform_config.hpp`,
-   `diag_platform_config.hpp`, `task_timer.hpp` and `rtos_backend.hpp`. The table lists
-   each with its owner and providers. Any other header name found in two components
-   fails, so an include never resolves by guess.
-8. **CMake counts too.** `REQUIRES`, `target_link_libraries` and paths into another
-   component's folder are dependencies as an include is. A component's own ESP-IDF
-   backend in `platforms/esp_idf/` is part of its build and is declared as that.
+7. **Supplied headers are named.** Some headers belong to one component and are supplied
+   by a platform, a target or a backend. The table lists each with its owner and its
+   providers. The owner gets no dependency on a provider; a provider depends on the owner
+   as usual. Today: `core_link_platform_config.hpp`, `diag_platform_config.hpp`,
+   `task_timer.hpp`, `rtos_backend.hpp`, `core_os/detail/backend_types.hpp`,
+   `port_impl.hpp`, `stm32_device.h`, `usb_identity.h`, and two that the H723 target
+   supplies to `stm32/core_os`: `nor_bus.hpp` and the generated `target/memory_map.hpp`.
+8. **Every include resolves.** One that matches no file, or files in two components, fails
+   unless the table names it as a supplied, generated, SDK or vendor header. The FreeRTOS
+   wrappers in `stm32/core_os/include/freertos/` count as SDK headers: ESP-IDF brings its
+   own under the same names, so including one is no dependency on the STM32 platform.
+9. **CMake counts too.** `REQUIRES`, `target_link_libraries` and paths into another
+   component's folder are dependencies as an include is. A target that a platform
+   function defines, such as `drivelink_stm32_rtos_util_library()`, has a row that names
+   its component, and may compile only that component's files.
 
 Tests, simulators in `host/vdev/` and `fixture/` are not in the graph.
 
 ### The cycles to remove
 
-`core_os`, `diag`, `link` and `rtos_util` form one cycle today. It lies in backends and
-build files; no public interface has to change.
+`core_os`, `diag`, `link` and `rtos_util` form one cycle today, in backends and build
+files. The interfaces that device code uses keep their names and include paths.
+
+A new component, `os_base`, sits in layer 2 between `rtos_util` and `core_os` (D-26). It
+holds the clock, mutex, event and `TaskTimer`, which on STM32 need `rtos_util`'s tasks.
+Every image can link it. The aux S3 image gets its clock only through `rtos_util` today
+and can't link `core_os`, which brings OTA, NVS and PSRAM.
 
 | Dependency to remove | Change |
 |---|---|
-| `core_os` on `diag`: `diag_sink_freertos.cpp`, and the native sink in `core_os_native.cpp` | `diag` implements `core_os`'s sink interface, in its own FreeRTOS and native backends |
-| `core_os` on `rtos_util`: the backends hold the code behind `rtos_util`'s headers | The synchronisation and task files move to backends of `rtos_util` |
-| `rtos_util` on `core_os`: its ESP-IDF build compiles `core_os`'s `clock.cpp` | The clock is built by `core_os` alone |
+| `core_os` on `diag`: the sinks in `diag_sink_freertos.cpp` and `core_os_native.cpp` | `diag` implements `core_os`'s sink interface in its own FreeRTOS and native backends, with the test header `native_diag.hpp`. `core_os` still calls the interface, so a native program that links `core_os` links `diag` too |
+| `core_os` on `diag`, ESP-IDF: `ota_idf.cpp` uses `errorCategory()`; `core_os_idf.cpp` includes `diag.hpp` without using it | The mapping from `esp_err_t` moves to `core_os`'s ESP-IDF backend, where `diag` uses it. The unused include and `PRIV_REQUIRES diag` go |
+| `core_os` on `rtos_util`: `rtos_sync.cpp`, `stoppable_task.cpp`, `rtos_native.cpp` and their headers lie in `core_os`'s backends | They move to backends of `rtos_util` |
+| `rtos_util` on `core_os`, ESP-IDF: it compiles `clock.cpp` | `clock.cpp` and `task_timer.cpp` go to `os_base` |
+| `rtos_util` on `core_os`, STM32: `drivelink_stm32_rtos_util_library()` compiles `sync.cpp`, `clock.cpp`, `timer_service.cpp` and `task_timer.cpp`, and exports `core_os/include` | These go to a library for `os_base`. `rtos_util` keeps `task_platform.cpp`, without its use of `core_os/types.hpp` |
 
-`link` and `diag` then depend on `core_os` and `rtos_util`, and `diag` on `link` by
-exception. `core` includes a configuration header that a platform or target supplies,
-which rule 7 names.
+`link` and `diag` then depend on layer 2 only, and `diag` on `link` by exception.
 
 ### First exceptions
 
-Read from today's includes; Q4 settles the final list with its reasons.
+Read from today's includes and CMake files; Q4 settles the final list with its reasons.
 
 | Layer | From → to |
 |---|---|
+| 7 | An aux target → the aux runtime and its own adapter; an adapter → the aux runtime |
+| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 7 on ESP-IDF and 22 on STM32, each with its own entry |
 | 5 | `mod_imu_i2c` → `mod_bus`; `mod_aux_link` → `mod_bus`, `mod_motor`, `mod_servo`; `mod_mock` → `mod_motor`; `module_catalog` → each module |
 | 3 | `diag` → `link` |
-| 2 | `core_os` → `rtos_util` |
-| 1 | `cascade` → `pid`; `fw_update` → `protocol`; aux `common` → `protocol`, `hwcaps`, `cascade`, `velocity_estimator`; aux `bootloader` → `common`, `fw_update`, `protocol` |
-| 6 | Within one platform, such as `stm32/tim` → `stm32/gpio` |
-| 7 | An aux target → the aux runtime and its own adapter |
+| 2 | `os_base` → `rtos_util`; `core_os` → `os_base`, `rtos_util` |
+| 1 | `cascade` → `pid`; `fw_update` → `protocol`; aux `common` → `protocol`, `hwcaps`, `cascade`, `pid`, `velocity_estimator`; aux `bootloader` → `common`, `fw_update`, `protocol` |
 
 ### Banned calls
 
@@ -199,7 +215,7 @@ where it applies, the replacement and the document.
 | `msToTicksCeil`, not `pdMS_TO_TICKS`, for small or configurable delays | All firmware |
 
 Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
-`is_always_lock_free`, and those of the 19 `pdMS_TO_TICKS` lines that round a short or
+`is_always_lock_free`, and those `pdMS_TO_TICKS` uses that round a short or
 configurable delay down.
 
 ## 6. clang-tidy (Q5a, Q5b, Q7)
@@ -217,7 +233,7 @@ configurable delay down.
   confirmed live bug.
 - **On a pull request** it analyses the files the change affects, headers included, and
   everything when the profile or the build changes. The aim is four minutes. Nightly it
-  analyses everything.
+  analyses everything, and a finding opens or updates a tracking issue as in §4.
 - **cppcheck** runs once while Q5a is planned (D-24). Its real finding is in
   `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
   checks it for zero. Both flash drivers return a constant, so it can't happen today;
@@ -235,8 +251,8 @@ configurable delay down.
 
 - **`lint`:** ruff, shellcheck, actionlint and zizmor. ruff uses its error and bug rules
   (`F`, `E9`, `B`), not style; that is about 200 findings in 268 files. shellcheck and
-  actionlint report next to nothing. zizmor's open findings are fixed or suppressed with
-  a reason.
+  actionlint report next to nothing. zizmor's results are handled under the
+  [feedback rules](../../docs/agent-workflow.md#feedback).
 - **A bare `NOLINT`,** or one without a reason, fails `lint` (D-3), as do the same markers
   of the other tools.
 - **CodeQL:** Python, JavaScript and workflows on pull requests, C++ weekly without a

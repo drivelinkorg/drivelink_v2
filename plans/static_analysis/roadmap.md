@@ -70,8 +70,9 @@ Q8's checklist rows.
 
 **Depends on:** Q2a.
 
-**Gate:** `ci:full`. A table of the frames before and after. The changed boot, update,
-diag and aux link code goes to Q8's checklist rows.
+**Gate:** `ci:full`. A table of the frames before and after. A bench run of the H723's
+update and rollback for the change to `runBoot`, and of any other boot or update code it
+changes (D-18). The diag and aux link code goes to Q8's checklist rows.
 
 ---
 
@@ -94,15 +95,24 @@ diag and aux link code goes to Q8's checklist rows.
 ## Q4 — Firmware layers and banned calls
 
 **Scope:** design §5.
-- The two cycles removed by moving backend files (D-13).
+- The cycles removed as design §5 lists them, with the new `os_base` component (D-13,
+  D-26), on the ESP-IDF, STM32 and native builds.
 - `tools/layers.py`, the table with every component of the main and the aux firmware,
   the exceptions with their reasons, and the banned calls.
 - The `layers` check in `quick` and in CI on pull requests (D-15).
 - The known deviations fixed.
-- Tests that each rule fails as it should: a component without a layer, an upward
-  include, a reversed exception, an unused exception, a cycle made only of exceptions, a
-  made-up third platform that includes another, an ambiguous header, a CMake dependency
-  without an include.
+- Tests that each rule fails as it should:
+  - assignment: a main and an aux component without a row; a row without a folder;
+  - direction: an upward include; a CMake dependency without an include;
+  - exceptions: a reversed one, an unused one, one without a reason, and a header outside
+    the entry;
+  - cycles: one made only of exceptions;
+  - platforms: a made-up third platform that includes another; a written exception
+    between platforms; one target that includes another;
+  - headers: an ambiguous one, an unknown one, and a FreeRTOS wrapper that must not count
+    as a dependency on STM32;
+  - a platform header in shared code, and each banned call;
+  - selection: a change in each covered area selects `layers` in CI.
 - The layer table described in `firmware/README.md`, and the steps in
   `docs/adding-a-target.md` and `docs/adding-a-module.md`.
 
@@ -208,8 +218,9 @@ aux and shared libraries. No change to command order, validation order or reply 
 
 **Depends on:** Q5a and Q2b.
 
-**Gate:** the affected checks. Frames and image sizes before and after. The changed
-dispatch and boot code goes to Q8's checklist rows.
+**Gate:** the affected checks. Frames and image sizes before and after. A bench run of
+start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18). The
+changed dispatch code goes to Q8's checklist rows.
 
 ---
 
