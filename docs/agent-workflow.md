@@ -19,6 +19,7 @@ review.
 | `/review-pr <pr>` | Review a PR against its plan, the repo rules and the gate, and report ranked findings. |
 | `/promote <initiative>` | Sync an integration branch with `main`, or promote it into `main`. |
 | `/change` | A one-off change outside any initiative: a fix, a small feature, a tooling change. |
+| `/triage [numbers, GHSA IDs or path]` | Check the open [feedback](#feedback) against `main` and record the user's verdicts. |
 | `/guide [topic]` | Bring the user guide up to date with `main`, in a session of its own (see [Guide](#guide)). |
 | `drivelink-tooling` | Changes to tool discovery, launch profiles, setup or their CI callers (used alongside the others). |
 | `jscpd` | Run jscpd yourself to look at copies in a folder or a file, through `python tools/dup.py jscpd` (see [Duplication](#duplication)). |

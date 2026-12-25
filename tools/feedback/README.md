@@ -13,7 +13,8 @@ python tools/feedback.py list --state seen-again                # or new, accept
 python tools/feedback.py search "SAVE fails on the H723"        # by meaning, in any state
 python tools/feedback.py add --file report.yaml [--new]         # --file - reads standard input
 python tools/feedback.py seen 397 --evidence "..."              # or GHSA-..., a draft advisory; - reads standard input
-python tools/feedback.py show 397
+python tools/feedback.py show 397                               # or GHSA-..., a draft advisory
+python tools/feedback.py list --security                        # the draft advisories, which no other list mentions
 python tools/feedback.py flush                                  # send what waits on this PC
 python tools/feedback.py triage 397 VERDICT --reason "..."      # only in /triage, after the user's answer
 ```
@@ -62,9 +63,9 @@ the issue, and only that is read back.
 ## Security reports
 
 `add` with category `security` creates a draft advisory and nothing public. If a
-draft is close, `seen GHSA-...` adds the evidence to it. Never put such a finding
-in a PR description, an issue or a comment, also not when the command fails: tell
-the user at once.
+draft is close, `show GHSA-...` prints it and `seen GHSA-...` adds the evidence to
+it. Never put such a finding in a PR description, an issue or a comment, also not
+when the command fails: tell the user at once.
 
 ## The queue
 
