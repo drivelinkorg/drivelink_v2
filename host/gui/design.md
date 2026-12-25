@@ -98,12 +98,13 @@ design system and the screens, and
 
 - **Closed by default.** Only the title row shows, with the number of settings; a
   click opens the rest. The badges, the notes and the link trial stay visible
-  while it is closed, and a refused or unanswered edit shows as "1 not applied".
+  while it is closed, and an edit that was refused, unanswered or clamped shows as
+  "1 edit to check".
 - **Open,** the settings take two columns of whole groups where they fit. A note
   too long for its row goes underneath.
 - There is no Limits card: a row shows the running value when it differs from the
-  saved or staged one. The two limits that are no setting (max payload, capture
-  memory) are identity rows.
+  saved or staged one, also while another client's lease blocks the row. The two
+  limits that are no setting (max payload, capture memory) are identity rows.
 - Rows come from the writable system params: ungrouped first, then a heading per
   name prefix. The card has no Save or Discard; the status bar and the pending
   banner do that.

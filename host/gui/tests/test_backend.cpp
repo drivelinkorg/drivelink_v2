@@ -1900,7 +1900,7 @@ private slots:
         QVERIFY(table.data(table.index(4),ParamTable::GroupStart).toBool());
         QCOMPARE(table.data(find("limits.loops"),ParamTable::Key).toString(),QString("0:0:16"));
         // Two columns of whole groups: watchdog and status, then limits and diag.
-        QCOMPARE(table.columnBreak(),2);QCOMPARE(table.refusedCount(),0);
+        QCOMPARE(table.columnBreak(),2);QCOMPARE(table.attentionCount(),0);
         // A staged limit: current value and pending value, never a live look.
         auto loops=find("limits.loops");
         QVERIFY(table.data(loops,ParamTable::IsPending).toBool());QVERIFY(table.data(loops,ParamTable::RebootRequired).toBool());
@@ -1922,7 +1922,11 @@ private slots:
         table.resetSystem(s,false,edits,{"0:0:3"},false,false);
         QVERIFY(table.data(find("status.rate_hz"),ParamTable::Unsaved).toBool());
         QCOMPARE(table.data(find("status.rate_hz"),ParamTable::EditState).toString(),QString("rejected"));
-        QCOMPARE(table.unsavedCount(),1);QCOMPARE(table.changedCount(),2);QCOMPARE(table.refusedCount(),1);
+        QCOMPARE(table.unsavedCount(),1);QCOMPARE(table.changedCount(),2);QCOMPARE(table.attentionCount(),1);
+        // An edit counts until it is applied as asked.
+        for(const auto &[state,counted]:{std::pair{"uncertain",1},{"clamped",1},{"sending",0},{"applied",0}}) {
+            table.resetSystem(s,false,{{"0:0:3",{state,"note",{}}}},{},false,false);QCOMPARE(table.attentionCount(),counted);
+        }
         // Armed: the reboot rows and watchdog_ms lock; the live ones do not.
         table.resetSystem(s,true,{},{},false,false);
         for(const char *name:{"watchdog_ms","limits.loops","limits.instances"}) {QVERIFY(table.data(find(name),ParamTable::Locked).toBool());}
@@ -2270,13 +2274,13 @@ private slots:
         QVERIFY(waitFor([&]{return note("setting_status.rate_hz")=="Enter a whole number from 0 to 65535";}));
         // Closing the card hides that row, so the title row says it; so does an
         // edit that closing the card sends. The keyboard opens it again.
-        QVERIFY(!shown("settingsRefusedBadge"));
-        clickTitle();QVERIFY(waitFor([&]{return !expanded() && shown("settingsRefusedBadge");}));
-        QCOMPARE(text("settingsRefusedBadge"),QString("1 not applied"));
-        QTest::keyClick(window,Qt::Key_Return);QVERIFY(waitFor([&]{return expanded() && !shown("settingsRefusedBadge");}));
+        QVERIFY(!shown("settingsAttentionBadge"));
+        clickTitle();QVERIFY(waitFor([&]{return !expanded() && shown("settingsAttentionBadge");}));
+        QCOMPARE(text("settingsAttentionBadge"),QString("1 edit to check"));
+        QTest::keyClick(window,Qt::Key_Return);QVERIFY(waitFor([&]{return expanded() && !shown("settingsAttentionBadge");}));
         connection.clearParamEdit("0:0:3");
         rate->forceActiveFocus();rate->setProperty("text","xyz");
-        clickTitle();QVERIFY(waitFor([&]{return !expanded() && shown("settingsRefusedBadge");}));
+        clickTitle();QVERIFY(waitFor([&]{return !expanded() && shown("settingsAttentionBadge");}));
         clickTitle();QVERIFY(waitFor([&]{return expanded() && note("setting_status.rate_hz")=="Enter a whole number from 0 to 65535";}));
         connection.clearParamEdit("0:0:3");
         // Tab leaves the field and goes on to a later row's field.

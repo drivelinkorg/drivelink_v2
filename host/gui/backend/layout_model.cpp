@@ -615,8 +615,10 @@ void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapsh
     }
     publish(std::move(next));
 }
-int ParamTable::refusedCount() const {
-    return int(std::count_if(m_rows.begin(),m_rows.end(),[](const Row &r) {return r.editState=="rejected" || r.editState=="uncertain";}));
+int ParamTable::attentionCount() const {
+    return int(std::count_if(m_rows.begin(),m_rows.end(),[](const Row &r) {
+        return r.editState=="rejected" || r.editState=="uncertain" || r.editState=="clamped";
+    }));
 }
 int ParamTable::columnBreak() const {
     // A row takes 40 px and a group heading about 30.

@@ -347,9 +347,11 @@ Flickable {
                 InfoRow { labelWidth: page.sideLabel; wrap: true; label: qsTr("Last disarm"); value: page.backend.reason }
                 Item {
                     objectName: "faultsRow"
-                    width: parent.width; height: Theme.sizeControl
+                    width: parent.width; height: Math.max(Theme.sizeControl, faultCounts.implicitHeight)
                     InfoRow {
+                        id: faultCounts
                         width: parent.width - openFaults.width - Theme.space8
+                        wrap: true
                         anchors.verticalCenter: parent.verticalCenter
                         labelWidth: page.sideLabel
                         label: qsTr("Faults")

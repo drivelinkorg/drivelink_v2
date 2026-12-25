@@ -274,6 +274,11 @@ TestCase {
             { rebootRequired: true, blockedReason: reason, blockedNote: "Needs the control lease" })
         compare(note(blocked), "Needs the control lease")
         verify(!field(blocked).parent.enabled)
+        // The value the device runs stays readable without the lease.
+        blocked.valueText = "4"; blocked.pendingText = "6"; blocked.isPending = true
+        compare(note(blocked), "Needs the control lease · Current 4 → Pending 6 · after reboot")
+        blocked.neutralNote = "Safe mode runs 4 · 6 after a normal boot"
+        compare(note(blocked), "Needs the control lease · Safe mode runs 4 · 6 after a normal boot")
         const safe = createTemporaryObject(rowComponent, testCase,
             { rebootRequired: true, valueText: "6", neutralNote: "Safe mode runs 4 · 6 after a normal boot" })
         compare(note(safe), "Safe mode runs 4 · 6 after a normal boot")

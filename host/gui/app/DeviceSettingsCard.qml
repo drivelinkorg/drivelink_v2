@@ -43,12 +43,14 @@ Card {
     summary: qsTr("%1 settings").arg(info.total || 0)
     contentSpacing: Theme.space8
     actions: [
-        // A refusal shows on its row, which a closed card hides.
+        // An edit refused, unanswered (it may have been applied) or clamped
+        // says so on its row, which a closed card hides.
         DLBadge {
-            objectName: "settingsRefusedBadge"
-            visible: !card.expanded && (card.info.refused || 0) > 0
-            text: qsTr("%1 not applied").arg(card.info.refused || 0)
-            tone: DLBadge.Fault
+            objectName: "settingsAttentionBadge"
+            readonly property int count: card.info.attention || 0
+            visible: !card.expanded && count > 0
+            text: count === 1 ? qsTr("1 edit to check") : qsTr("%1 edits to check").arg(count)
+            tone: DLBadge.Armed
         },
         DLBadge {
             objectName: "settingsPendingBadge"
@@ -182,8 +184,9 @@ Card {
     Item {
         id: rows
         objectName: "settingsRows"
-        readonly property bool twoColumns: width >= 960
-        readonly property int split: twoColumns ? card.info.columnBreak || 0 : entries.count
+        readonly property int columnBreak: card.info.columnBreak || 0
+        readonly property bool twoColumns: width >= 960 && columnBreak > 0 && columnBreak < entries.count
+        readonly property int split: twoColumns ? columnBreak : entries.count
         readonly property real columnWidth: twoColumns ? (width - Theme.space32) / 2 : width
         width: parent.width
         height: childrenRect.height

@@ -155,8 +155,8 @@ public:
     int changedCount() const { return m_changed; }
     int pendingCount() const { return m_pending; }
     int unsavedCount() const { return m_unsaved; }
-    // Rows whose last edit was refused or unanswered.
-    int refusedCount() const;
+    // Rows whose last edit was refused, unanswered or clamped.
+    int attentionCount() const;
     // The row that starts the second of two columns of whole groups, about
     // equally tall; the row count when there is only one group.
     int columnBreak() const;

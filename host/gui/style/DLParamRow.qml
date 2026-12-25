@@ -40,8 +40,9 @@ Item {
     property string editText
     // Why the editor is disabled (armed, rebooting, busy); empty when enabled.
     property string blockedReason
-    // A short row note for what blocks the row (needs the lease), shown instead
-    // of the pending or range text; `blockedReason` stays the tooltip.
+    // A short row note for what blocks the row (needs the lease), shown before
+    // the value the device runs and instead of the range text; `blockedReason`
+    // stays the tooltip.
     property string blockedNote
     // A neutral note for a value that is neither live nor staged (safe mode
     // runs another value than the saved one shown in the field).
@@ -69,6 +70,8 @@ Item {
     readonly property string shown: isPending ? pendingText : valueText
     readonly property string displayCurrent: choiceCurrent || valueText
     readonly property string displayPending: choicePending || pendingText
+    readonly property string pendingChange: isPending && displayCurrent.length > 0 && displayCurrent !== displayPending
+        ? qsTr("Current %1 → Pending %2 · after reboot").arg(displayCurrent).arg(displayPending) : ""
     readonly property bool editing: field.activeFocus
     readonly property bool edited: field.visible && field.activeFocus && field.text !== shown
     readonly property bool usable: !readOnly && !locked && blockedReason.length === 0
@@ -263,10 +266,11 @@ Item {
                 if (row.editState === "clamped") return [row.editNote, Theme.accentText]
                 if (row.warningNote.length > 0) return [row.warningNote, Theme.stateArmed]
                 if (row.locked || row.drive.locked) return [qsTr("Locked while armed"), Theme.stateLocked]
-                if (row.blockedNote.length > 0) return [row.blockedNote, Theme.stateLocked]
+                // The box shows the staged or saved value; the running one stays in the note.
+                if (row.blockedNote.length > 0)
+                    return [[row.blockedNote, row.neutralNote || row.pendingChange].filter(t => t.length > 0).join(" · "), Theme.stateLocked]
                 if (row.isPending && row.neutralNote.length > 0) return [row.neutralNote, Theme.statePending]
-                if (row.isPending && row.displayCurrent.length > 0 && row.displayCurrent !== row.displayPending)
-                    return [qsTr("Current %1 → Pending %2 · after reboot").arg(row.displayCurrent).arg(row.displayPending), Theme.statePending]
+                if (row.pendingChange.length > 0) return [row.pendingChange, Theme.statePending]
                 if (row.anyPending) return [qsTr("Pending · after reboot"), Theme.statePending]
                 if (row.editState === "applied" || driveState === "applied") return [row.withInfo(qsTr("Applied")), Theme.stateOk]
                 if (row.unsaved || row.drive.unsaved) return [row.withInfo(qsTr("Changed since the last save")), Theme.textSecondary]
