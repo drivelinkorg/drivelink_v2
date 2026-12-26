@@ -1963,7 +1963,12 @@ private slots:
         const auto click=[&](const char *name) {return clickItem(window,name);};
         connection.setOtaPauseAt(20);QVERIFY(click("otaInstall")); // held, so the link is up for the DISARM
         QVERIFY(waitFor([&]{return connection.ota()["percent"].toInt()>=20;}));
-        const auto before=fixture.disarms();
+        // Escape and the button both disarm, and leave the running update alone. The hold
+        // also holds back the confirmation, so the button is pressed under the next one.
+        auto before=fixture.disarms();QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return fixture.disarms()>before;}));QVERIFY(connection.ota()["active"].toBool() && dialog->isVisible());
+        connection.setOtaPauseAt(60);QVERIFY(waitFor([&]{return connection.ota()["percent"].toInt()>=60;}));
+        before=fixture.disarms();
         QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.disarms()>before;}));
         connection.setOtaPauseAt(-1);
         QVERIFY2(waitFor([&]{return connection.ota()["phase"]=="confirmed";},30000),qPrintable(otaText(connection)));
