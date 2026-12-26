@@ -17,10 +17,10 @@ and importance ratings (1–10) of the agent workflow.
 | Q0 | Design, decisions, roadmap and status |  | 3 | 7 | merged | [#471](https://github.com/drivelinkorg/drivelink_v2/pull/471) |
 | Q1 | Lint of Python, shell and workflows; no duplication upload | Q0 | 4 | 6 | merged | [#473](https://github.com/drivelinkorg/drivelink_v2/pull/473) |
 | Q2a | One warning policy for all C++; `[[nodiscard]]` | Q0 | 5 | 8 | merged | [#475](https://github.com/drivelinkorg/drivelink_v2/pull/475) |
-| Q2b | The stack-frame limit on every microcontroller build | Q2a | 6 | 8 | in progress | |
+| Q2b | The stack-frame limit on every microcontroller build | Q2a | 6 | 8 | merged | [#495](https://github.com/drivelinkorg/drivelink_v2/pull/495) |
 | Q3 | Nightly sanitizers | Q0 | 4 | 7 | merged | [#496](https://github.com/drivelinkorg/drivelink_v2/pull/496) |
 | Q4 | Firmware layers and banned calls | Q0 | 7 | 9 | merged | [#474](https://github.com/drivelinkorg/drivelink_v2/pull/474) |
-| Q5a | clang-tidy: firmware, aux and shared libraries | Q2a, Q4 | 6 | 7 | planned | |
+| Q5a | clang-tidy: firmware, aux and shared libraries | Q2a, Q4 | 5 | 7 | in progress | |
 | Q5b | clang-tidy: host library, CLI, vdev, agent and GUI | Q5a | 5 | 6 | planned | |
 | Q6a | CodeQL; qmllint for the style module | Q1 | 5 | 5 | merged | [#499](https://github.com/drivelinkorg/drivelink_v2/pull/499) |
 | Q6b | Size and stack trend | Q2b | 4 | 4 | planned | |

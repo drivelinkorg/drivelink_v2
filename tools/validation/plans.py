@@ -190,6 +190,14 @@ def plan_codeql_cpp(_jobs):
     return codeql_steps('cpp', '--sarif=build/codeql/sarif', *(['--count-only'] if config.CI else []))
 
 
+def plan_clang_tidy(jobs):
+    """The rules of .clang-tidy on the C++ of the firmware and the shared libraries (tools/tidy.py). It
+    configures the native and the STM32 builds, so it needs both compilers; it downloads clang-tidy itself."""
+    toolchains.native_env()
+    toolchains.arm_toolchain_env()
+    return [config.Step('clang-tidy', [config.python(), 'tools/tidy.py', '--jobs', jobs], kind='build')]
+
+
 def plan_layers(_jobs):
     """The tests of tools/layers.py, then the firmware against its table."""
     toolchains.need_yaml()
@@ -253,10 +261,11 @@ def plan_aux_native(jobs):
     return cmake_native_steps('aux_controller/test/native', jobs, [])
 
 
-def cmake_native_steps(source, jobs, extra):
+def cmake_native_steps(source, jobs, extra, build=None):
     """Configure, build and test a native CMake test project with the native
-    compilers (UCRT64 GCC on Windows)."""
-    build = f'{source}/build'
+    compilers (UCRT64 GCC on Windows), in its own `build/` unless another folder is named."""
+    own_folder = build is None
+    build = build or f'{source}/build'
     cmake, ctest = 'cmake', 'ctest'
     options = []
     if config.WINDOWS:
@@ -267,7 +276,8 @@ def cmake_native_steps(source, jobs, extra):
         ninja = (qt_dirs[2] / 'ninja.exe').as_posix()
         cc, cxx = [(ucrt / name).as_posix() for name in ('gcc.exe', 'g++.exe')]
         env = toolchains.native_env()
-        build += '/ucrt64'  # never reuse a Strawberry CMake cache or object
+        if own_folder:
+            build += '/ucrt64'  # never reuse a Strawberry CMake cache or object
         options = [f'-DCMAKE_C_COMPILER={cc}', f'-DCMAKE_CXX_COMPILER={cxx}',
                    f'-DCMAKE_MAKE_PROGRAM={ninja}']
     else:

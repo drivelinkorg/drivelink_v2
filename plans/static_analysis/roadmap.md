@@ -151,37 +151,42 @@ and fixture runs go to Q8's checklist rows.
 ## Q5a — clang-tidy for the firmware and shared libraries
 
 **Scope:** design §6 for `firmware/`, `aux_controller/`, `protocol/` and `hwcaps/`.
-- The profile, agreed with the user from a fresh run; the check, its selection of files,
-  its CI job and image; the nightly full run.
-- Every finding fixed, or suppressed with a reason; the one cppcheck run (D-24).
+- The profile, the check and its CI job, over the native and the STM32 builds (D-55 to D-58).
+- Every finding fixed, or suppressed with a reason.
 - Complexity reported, not blocking.
-- The trial on the Arm build, with a recommendation.
 
-**Size:** about 1000 to 2000 lines.
+**Plan:** [phase-q5a.md](phase-q5a.md)
+
+**Size:** about 900 to 1,200 lines.
 
 **Depends on:** Q2a and Q4, which change the same code first.
 
-**Gate:** the affected checks. The PR records the time of the check.
+**Gate:** the affected checks, and one push with a planted finding. The machine code of every image
+before and after, the ESP32-S3's in Part 2 on the bench PC. The PR records the time of the check.
 
 **Notes from earlier phases:**
 - (Q2a) Check a fix that must not change behaviour with
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy): a cast, a rename or a `const` gives the same code.
-- (Q3) The nightly full run can be a check with `nightly=True`, and its issue
-  `tools/ci_result.py nightly-issue` with a label of its own
-  ([sanitizers.yml](../../.github/workflows/sanitizers.yml) does both).
 
 ---
 
 ## Q5b — clang-tidy for the host
 
 **Scope:** the same profile for `host/libdrivelink`, `cli`, `vdev`, `agent` and `gui`.
-The GUI is measured in full first, its complexity included, and Q7a's list is updated.
+The GUI is measured in full first, its complexity included, and Q7a's list is updated. It is
+a CI job of its own, which analyses everything whenever a file it reads changes (D-56).
 
 **Size:** about 1000 to 2000 lines.
 
 **Depends on:** Q5a.
 
 **Gate:** the affected checks.
+
+**Notes from earlier phases:**
+- (Q5a) `tools/tidy.py` holds the builds, the folders and the ESP-IDF list as constants; a second job needs
+  a choice between two such sets. The rule on uninitialised members wants a default for each
+  member, but GCC refuses an incomplete brace list only for members without one. A struct that is
+  filled that way keeps its members and is suppressed, as `TickContext` is.
 
 ---
 
@@ -251,18 +256,22 @@ board and layout its tests cover.
 
 **Scope:** the functions design §6 lists for Q7c. The limit then blocks for the firmware,
 aux and shared libraries. No change to command order, validation order or reply codes.
+Also the zero check that `copyStoreToApp` in `fw_update/src/engine.cpp` makes after its division
+(D-59), moved up.
 
 **Size:** about 1000 to 2000 lines, mostly moved.
 
 **Depends on:** Q5a and Q2b.
 
 **Gate:** the affected checks. Frames and image sizes before and after. A bench run of
-start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18). The
+start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18), and of one
+confirmed update and one rollback on the H723 for the change to its loader (D-59). The
 changed dispatch code goes to Q8's checklist rows.
 
 **Notes from earlier phases:**
 - (Q2a) A split changes the code of the function it splits.
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
+- (Q5a) `tools/tidy.py` lists the functions above the limit. `REPORTED_ONLY` there keeps them from failing the check.
 
 ---
 

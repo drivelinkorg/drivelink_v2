@@ -43,7 +43,7 @@ struct Plan {
     uint16_t epoch = 0;
     uint16_t timeout_ms = 0;
     uint8_t count = 0;
-    std::array<ResolvedChannel, link::kMaxChannels> channels{};
+    std::array<ResolvedChannel, link::kMaxChannels> channels;
     link::Layout layout() const;
 };
 

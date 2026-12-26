@@ -27,6 +27,7 @@ bool findTimerPin(uint8_t pin_code, drivelink::hwcaps::PinFunction fn, uint8_t u
 bool isMcuPin(uint8_t pin_code) noexcept;
 
 /// A bus pin, the function it needs and the alternate function that gives it.
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses one that leaves a value out
 struct AltPin {
     uint8_t code;
     drivelink::hwcaps::PinFunction fn;

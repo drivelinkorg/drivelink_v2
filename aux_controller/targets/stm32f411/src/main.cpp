@@ -528,6 +528,7 @@ int main()
     boardIo().init();
     (void)core_os::deviceIdentity(); // before USB asks for its serial string
     stm32_gpio::setOutput(kLed, !kLedOn);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): the static_assert at its definition checks it
     if (!stm32_iwdg::start(*kIwdgSetting) ||
         !stm32_core_os::startClock(aux_f411::kClocks.apb1_tim_hz) ||
         !stm32_core_os::startTimerService() ||

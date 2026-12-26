@@ -10,7 +10,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | Build, flash or test one part | [Commands](#commands), [guarded bench builds](#guarded-bench-builds), [JTAG](#jtag-debugging-toolsjtagpy) |
 | Run the checks | [Validation](#validation-toolsvalidatepy), [checks before a PR](#checks-before-a-pr), [CI](#ci-githubworkflowsciyml-and-githubworkflowsdocsyml) |
 | A copy the `dup` check reports | [Duplication gate](#duplication-gate-toolsduppy) |
-| A finding of `lint`, `codeql` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
+| A finding of `lint`, `codeql`, `clang-tidy` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [clang-tidy](#clang-tidy-toolstidypy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
 | A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
 | VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
@@ -493,6 +493,7 @@ board or opens a serial port. How the code is laid out:
 | `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
 | `codeql` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the Python, the JavaScript and TypeScript, and the workflows. Selected by a change to any of them | CodeQL at the version of `tools/codeql.json` (`python3 tools/codeql.py install`, with Python 3.14) and Node, on Linux; on Windows inside WSL |
 | `layers` | The tests of `tools/layers.py`, then the [firmware layers](../firmware/README.md#layers): component dependencies, include paths, cycles and banned calls, against `tools/layers.yaml` | Python with PyYAML |
+| `clang-tidy` | [clang-tidy](#clang-tidy-toolstidypy) on the product C++ of the firmware, the aux firmware, `protocol/` and `hwcaps/`, in the native, H723 and F411 builds. Selected by a change to a file these builds read | The compilers of `native` and of `fw-h723`; it downloads clang-tidy itself |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
@@ -797,7 +798,7 @@ Where Auto-fix is missing or blocked, the session watches with one background lo
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
-native, tool, docs, duplication, lint, CodeQL, layer and HIL unit tests, the Linux host tests, the agent
+native, tool, docs, duplication, lint, CodeQL, layer, clang-tidy and HIL unit tests, the Linux host tests, the agent
 and the firmware builds. Marking it ready runs everything it touches, on that commit
 and on every later push. The label `ci:affected` does the same on a draft; add it when
 the code is done and the PR stays a draft for another reason, such as its bench part.
@@ -828,7 +829,8 @@ jscpd scans; a new copy fails it
 a script or a workflow ([lint](#lint-toolslintpy)), and `codeql` for Python, JavaScript,
 TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
 `layers` runs for any change to the firmware, the aux controller, `protocol/`,
-`hwcaps/` or `cmake/`.
+`hwcaps/` or `cmake/`, and `clang-tidy` for the same without the ESP-IDF code, but
+with `vendor/` ([clang-tidy](#clang-tidy-toolstidypy)).
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -1134,7 +1136,7 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 | qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
 
 `lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
-file, also for the tools that no check runs yet (static_analysis/D-31). clang-tidy finds
+file, also for cppcheck, which no check runs (static_analysis/D-31). clang-tidy finds
 its word anywhere in a line, so a comment in C++ can't mention it. A CodeQL marker that
 matches no finding fails the check, but for the C++ (static_analysis/D-54).
 
@@ -1174,6 +1176,42 @@ python3 tools/codeql.py run python        # one language, without the pass cache
   [sanitizers](#sanitizers-githubworkflowssanitizersyml) (static_analysis/D-53). On a pull
   request the workflow runs only when its files change, and uploads and posts nothing. By hand:
   *Run workflow*.
+
+## clang-tidy (`tools/tidy.py`)
+
+The check `clang-tidy` follows the paths through the C++ of the firmware and applies about 20
+rules on likely bugs (static_analysis/D-55). A finding fails it.
+
+```sh
+python tools/validate.py --only clang-tidy                       # what CI runs
+python tools/tidy.py firmware/components/core/src/core.cpp       # one file or several, in seconds
+```
+
+- **The files:** each product `.cpp` of `firmware/`, `aux_controller/`, `protocol/` and
+  `hwcaps/` once, with our headers it includes, in the first build that compiles it: native, aux
+  native, H723, F411 (SPI, I2C), then the H723's `selftest` image (static_analysis/D-57). It
+  configures them in `build/tidy/` and compiles nothing. Tests, generated headers and the
+  folders that only ESP-IDF builds are left out; the tool lists those folders.
+- **A file with a header of one MCU family** (`src/family/<family>/`) is analysed in every build
+  that has it. Other code is read as its first build sees it: a branch that only a later build
+  switches on with a macro isn't analysed.
+- **The rules** are in `.clang-tidy`, so an editor with clang-tidy shows the same findings.
+  They change only with a decision. The compilers own narrowing, signedness and shadowing
+  ([compiler warnings](#compiler-warnings-cmakedrivelinkwarningscmake)).
+- **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding. 2 is
+  a file that clang can't compile, a product file that no build has, or a crash.
+- **Functions above the complexity limit** of 75 are listed at the end and fail nothing yet.
+- **A finding:** fix it without changing what the code does, or
+  [suppress it](#suppressing-a-finding). [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy)
+  shows whether the machine code changed. A struct that is filled with a brace list keeps its members
+  without a default: GCC then refuses a list that leaves one out. Boot, update and safety code keeps its own: there a
+  fix that changes it is suppressed instead.
+- **A new product file** joins the native tests or a target. Until a build compiles it the check fails.
+- **The program** is PyPI's `clang-tidy` wheel, which the first run downloads (about 45 MB) to
+  `~/.cache/drivelink/clang-tidy/` and checks against `tools/tidy.json` (static_analysis/D-58). To raise the
+  version, copy the address and the SHA-256 of its three wheels (`manylinux` for x86-64 and
+  aarch64, `win_amd64`) from `https://pypi.org/pypi/clang-tidy/<version>/json`. New rules of the
+  analyser can bring findings in code that is on `main` already, so run the check before the push.
 
 ## qmllint (`host/gui/.qmllint.ini`)
 
@@ -1485,6 +1523,7 @@ list.
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
 | `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
 | `layers` | `layers` on `ubuntu-latest` with Python 3.12 and PyYAML |
+| `clang-tidy` | `clang-tidy` in the `amd64`-only `arm` image, which has both compilers |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |

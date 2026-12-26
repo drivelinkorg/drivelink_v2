@@ -109,6 +109,7 @@ struct WorkerConfig {
     uint32_t priority;
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses one that leaves a value out
 struct Config {
     size_t max_payload;
     size_t command_depth;

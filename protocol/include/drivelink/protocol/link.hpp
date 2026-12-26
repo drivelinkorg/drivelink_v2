@@ -20,7 +20,7 @@ constexpr uint32_t linkBaudRate(uint32_t value)
 /// The `link.baud` value of a rate, or nothing for a rate it does not offer.
 constexpr std::optional<uint8_t> linkBaudValue(uint32_t rate)
 {
-    for (uint8_t i = 0; i < kLinkBaudRates.size(); ++i) {
+    for (uint8_t i = 0; i < uint8_t{kLinkBaudRates.size()}; ++i) {
         if (kLinkBaudRates[i] == rate) {
             return i;
         }

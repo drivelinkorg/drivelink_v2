@@ -17,6 +17,7 @@ on:
       - 'tools/codeql.json'
       - 'tools/codeql.py'
       - 'tools/lint.py'
+      - 'tools/pinned_download.py'
       - 'tools/validation/**'
 
 permissions:

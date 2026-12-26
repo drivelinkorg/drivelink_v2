@@ -246,7 +246,7 @@ Status CommandService::capture(cw::Header h,wire::Reader &r,wire::Writer &w)
         CaptureTrigger trigger;
         const auto kind=r.readU8();trigger.ref=ref(r);const auto edge=r.readU8();trigger.value=r.readU32Le();
         const auto count=r.readU8();
-        if(!r.ok() || r.remaining()!=4U*count) { return bad(); }
+        if(!r.ok() || r.remaining()!=size_t{4}*count) { return bad(); }
         if(count>kMaxCaptureRefs) { return bad(Detail::BatchTooLarge); }
         if(kind>static_cast<uint8_t>(CaptureTriggerKind::Threshold) || edge>static_cast<uint8_t>(CaptureEdge::Falling)) { return bad(); }
         trigger.kind=static_cast<CaptureTriggerKind>(kind);trigger.edge=static_cast<CaptureEdge>(edge);
@@ -467,7 +467,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std
     }
     case defs::Family::Param: {
         const auto n=r.readU8();const bool set=h.op==static_cast<uint8_t>(defs::ParamOp::Set);
-        if(h.op<1 || h.op>3 || !r.ok() || n>kMaxBatchEntries || r.remaining()!=n*(set?8U:4U)) { return bad(); }
+        if(h.op<1 || h.op>3 || !r.ok() || n>kMaxBatchEntries || r.remaining()!=size_t{n}*(set?8U:4U)) { return bad(); }
         if (set && m_core.ota().transaction()) { return Status::fail(Result::Busy,Detail::OtaActive); }
         if(w.remaining()<1+4U*n) { return bad(Detail::BufferTooSmall); }
         for(size_t i=0;i<n;++i) {
@@ -490,6 +490,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std
             if (w.remaining() < 5) { return bad(Detail::BufferTooSmall); }
             page(w, static_cast<uint16_t>(total), cw::kEnd, 0);
             uint16_t next = start; uint8_t count = 0;
+            // NOLINTNEXTLINE(bugprone-too-small-loop-variable): the total of two uint8_t counts
             for (; next < total; ++next) {
                 const bool sub = next < subs;
                 const auto kind = sub ? GroupKind::Subscription : GroupKind::Command;
@@ -517,7 +518,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std
             const auto loop = r.readU8();
             const uint16_t divider = kind == GroupKind::Subscription ? r.readU16Le() : 1;
             const auto count = r.readU8();
-            if (!r.ok() || count > kMaxGroupEntries || r.remaining() != 4U * count) { return bad(); }
+            if (!r.ok() || count > kMaxGroupEntries || r.remaining() != size_t{4} * count) { return bad(); }
             for (size_t i = 0; i < count; ++i) { m_refs[i] = ref(r); }
             st = groups.configure(kind, id, loop, divider, {m_refs.data(), count}, m_core.params().armed());
             break;

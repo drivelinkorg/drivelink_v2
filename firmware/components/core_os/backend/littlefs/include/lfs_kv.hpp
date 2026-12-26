@@ -15,7 +15,7 @@ inline constexpr size_t kBlockCount = 256;
 using Name = std::array<char, kNameMax + 1>;
 struct Names {
     // Each on-disk directory uses a metadata pair, including the root.
-    std::array<Name, kBlockCount / 2> entries;
+    std::array<Name, kBlockCount / 2> entries{};
     size_t count = 0;
 };
 

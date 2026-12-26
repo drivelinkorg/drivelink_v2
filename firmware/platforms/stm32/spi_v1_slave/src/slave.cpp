@@ -31,7 +31,7 @@ DMA_TypeDef *dmaOf(const UnitInfo &u) { return at<DMA_TypeDef>(u.dma); }
 
 DMA_Stream_TypeDef *streamOf(const UnitInfo &u, uint8_t stream)
 {
-    return reinterpret_cast<DMA_Stream_TypeDef *>(u.dma + 0x10U + 0x18U * stream);
+    return reinterpret_cast<DMA_Stream_TypeDef *>(u.dma + 0x10U + uintptr_t{0x18} * stream);
 }
 
 uint32_t streamFlags(const UnitInfo &u, uint8_t stream)

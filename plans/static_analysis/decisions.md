@@ -6,7 +6,7 @@ interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in th
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
 Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
-Q2b's review, and D-49 to D-54 while planning Q6a. The evidence is in [design.md](design.md).
+Q2b's review, D-49 to D-54 while planning Q6a, and D-55 to D-59 while planning Q5a. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -64,3 +64,8 @@ Q2b's review, and D-49 to D-54 while planning Q6a. The evidence is in [design.md
 | D-52 | 2026-12-26 | CodeQL | The weekly C++ results go to code scanning, which only maintainers can read. The public log has their number and no more, because the code is on `main` already. This one job may write code scanning results; D-17 holds for the others. Chosen over a public log and over a count without details. |
 | D-53 | 2026-12-26 | CodeQL | A finding or a failure of the weekly run turns it red and opens one issue that names the job only, as for the sanitizers. Chosen over a red run for failures alone. It blocks nothing (D-6). |
 | D-54 | 2026-12-26 | CodeQL | `tools/codeql.py` reads the suppressions itself, and one that matches no finding fails. CodeQL has none for workflows, and code scanning ignores those it has. In the C++ such a one is only a note: without a build two runs can differ. One of four on a PC, and the first on GitHub's runner, lost the same three findings. |
+| D-55 | 2026-12-26 | clang-tidy | The profile of [Q5a](phase-q5a.md#the-profile): the path analyser and about 20 named rules, with 48 findings. It has the rule on 32-bit multiplications that are widened to 64 bits, which can show an overflow in microsecond arithmetic. It leaves out the rules on static initialisers, which the design had as a candidate: the firmware has no exceptions. |
+| D-56 | 2026-12-26 | clang-tidy | Whenever a file it reads changes, the check analyses everything. No nightly run and no tracking issue. Chosen over the affected files with a nightly full run: everything takes 2 to 3 minutes, and following headers could miss a file. |
+| D-57 | 2026-12-26 | clang-tidy | It covers the files that only the STM32 builds compile, after a trial on all 76 without a compile error. The 34 files that need ESP-IDF stay uncovered: they need Espressif's own, older clang. Chosen over the native builds alone. |
+| D-58 | 2026-12-26 | clang-tidy | The program is PyPI's wheel, pinned with a hash per platform and downloaded by the check, on Linux and Windows alike. Chosen over Ubuntu's package, whose version moves and which Windows lacks, and over a new CI image. |
+| D-59 | 2026-12-26 | cppcheck | The division before the zero check in `copyStoreToApp`, the one real finding of D-24's run, is fixed in Q7c, which has a bench run of the H723 anyway. It can't happen today. Chosen over a fix in Q5a with a bench run of its own. |

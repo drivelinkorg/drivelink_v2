@@ -30,7 +30,7 @@ public:
         if (!name || !*name || !limit) {
             return {};
         }
-        for (uint8_t slot = 0; slot < Capacity; ++slot) {
+        for (uint8_t slot = 0; slot < uint8_t{Capacity}; ++slot) {
             auto& entry = m_participants[slot];
             if (!entry.limit) {
                 ++entry.generation;
@@ -92,7 +92,7 @@ public:
     }
 
     Participant expired(uint64_t now, stm32_boot::WatchdogName& name) const {
-        for (uint8_t slot = 0; slot < Capacity; ++slot) {
+        for (uint8_t slot = 0; slot < uint8_t{Capacity}; ++slot) {
             const auto& entry = m_participants[slot];
             if (entry.limit && now - entry.last >= entry.limit) {
                 name = entry.name;

@@ -27,7 +27,7 @@ public:
 };
 
 struct Command {
-    uint8_t opcode;
+    uint8_t opcode = 0;
     uint8_t dummy_cycles = 0;
     bool has_address = false;
     bool quad_data = false;
