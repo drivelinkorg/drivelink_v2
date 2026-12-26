@@ -145,27 +145,6 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # each folder is an argument of its own
           python3 tools/size_trend.py measure $FOLDERS --json build/sizes/sizes.json
-      # Temporary: the .su files must also come out of the compiler cache.
-      - name: Build again from the compiler cache and compare
-        shell: bash
-        env:
-          CHECKS: ${{ matrix.checks }}
-          FOLDERS: ${{ matrix.folders }}
-          IDF: ${{ matrix.idf }}
-        run: |
-          set -eo pipefail
-          if [ "$IDF" = true ]; then . "$IDF_PATH/export.sh"; fi
-          # shellcheck disable=SC2086 # each folder is an argument of its own
-          rm -rf $FOLDERS
-          "$DRIVELINK_CCACHE_BIN" -z
-          # shellcheck disable=SC2086 # each name is an argument of its own
-          python3 tools/validate.py --only $CHECKS
-          "$DRIVELINK_CCACHE_BIN" --version | head -1
-          "$DRIVELINK_CCACHE_BIN" -s
-          # shellcheck disable=SC2086 # each folder is an argument of its own
-          python3 tools/size_trend.py measure $FOLDERS --json /tmp/again.json > /dev/null
-          cmp build/sizes/sizes.json /tmp/again.json
-          for folder in $FOLDERS; do sed -n '/^Memory Configuration/,/^Linker script/p' "$folder"/*.map; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
