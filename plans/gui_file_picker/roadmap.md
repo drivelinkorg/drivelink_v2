@@ -79,6 +79,8 @@ unaffected by Escape. Exercise the actual picker in a Windows installer
 and Ubuntu package smoke check. No `ci:full` or physical bench planned
 for the host-only scope.
 
+**Plan:** [phase-fp3.md](phase-fp3.md).
+
 **Notes from earlier phases:**
 - FP2: use [`FileRequest`](../../host/gui/app/FileRequest.qml) for both image
   choosers. `Shell.qml` is itself the `host`; the aux target belongs in the
