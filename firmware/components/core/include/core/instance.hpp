@@ -36,9 +36,9 @@ inline constexpr uint32_t kStartStageUnbound = 0x103; ///< a param, signal or in
 
 /// What a loop tick passes to `Instance::tick()`.
 struct TickContext {
-    int64_t now_us;   ///< core_os::nowUs() at the start of the tick
-    float dt_s;       ///< elapsed × period, in seconds
-    uint32_t elapsed; ///< periods since the previous tick (1 when on time)
+    int64_t now_us = 0;   ///< core_os::nowUs() at the start of the tick
+    float dt_s = 0;       ///< elapsed × period, in seconds
+    uint32_t elapsed = 0; ///< periods since the previous tick (1 when on time)
     uint32_t period_us = 0;         ///< the configured period
     uint32_t before_end_us = 0;     ///< run time before endTick(); set only for endTick()
 };

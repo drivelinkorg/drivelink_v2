@@ -31,6 +31,7 @@ struct PwmDirHw {
     core::PinDrives<2> drives; ///< bound by `open` to onPwmDirDrivesChanged()
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses a table that leaves an entry out
 struct PwmDirTraits {
     // The items the logic binds.
     uint16_t invert;       ///< bool param, locked while armed
@@ -71,6 +72,7 @@ struct QuadratureHw {
     uint32_t node = 0; ///< the aux type's `node` ref (wiringRef), unused locally
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses a table that leaves an entry out
 struct QuadratureTraits {
     // The items the logic binds.
     uint16_t counts_per_rev;  ///< f32 param

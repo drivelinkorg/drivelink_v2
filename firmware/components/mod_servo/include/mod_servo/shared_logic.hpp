@@ -26,6 +26,7 @@ struct ServoHw {
     core::PinDrives<1> drives; ///< bound by `open` to onServoDrivesChanged()
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses a table that leaves an entry out
 struct ServoTraits {
     // Params the logic binds.
     uint16_t pwm_freq_hz, min_pulse_us, max_pulse_us, min_angle, max_angle, limit_min, limit_max;

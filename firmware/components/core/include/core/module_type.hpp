@@ -23,6 +23,7 @@ struct InstanceConfig {
 /// main passes the list of module types to `Core::init()` explicitly (no
 /// static self-registration, which the linker would drop). `desc` must be the
 /// generated `kTypeTable` entry for its type id.
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): its reference member already refuses one without values
 struct ModuleType {
     const drivelink::protocol::defs::TypeDesc &desc;
     /// Make an instance, or return nullptr. Called at boot only; may
