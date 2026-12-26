@@ -3,7 +3,7 @@
 - Every target that compiles sources calls drivelink_warnings() (cmake/DriveLinkWarnings.cmake).
 - No other CMake file sets a warning flag.
 - Every build that isn't for a desktop operating system has the stack-frame limit
-  (static_analysis/D-43).
+  (static_analysis/D-47).
 - A function in a firmware header that returns core_os::Err or esp_err_t is [[nodiscard]]
   (static_analysis/D-32): both are plain integers, so a mark on the type can't cover them.
 """
@@ -22,6 +22,8 @@ SHARED_FLAGS = ['-Wall', '-Wextra', '-Werror', '-Wconversion', '-Wshadow', '-Wdo
 # What it adds for a microcontroller: a system it doesn't know counts as one.
 FRAME_LIMIT = ('if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$") '
                'list(APPEND _flags -Wstack-usage=1024) endif()')
+# The one exception: a sanitizer build has no -Werror (static_analysis/D-42).
+SANITIZER_EXCEPTION = 'if(DRIVELINK_SANITIZE) list(REMOVE_ITEM _flags -Werror) endif()'
 
 # Functions that call drivelink_warnings() for the target they are given: wrapper_problems() checks it.
 WRAPPERS = ('drivelink_stm32_finalize_elf', 'drivelink_h723_finalize_elf')
@@ -44,7 +46,7 @@ EXTRAS = {
     ('aux_controller/test/native/CMakeLists.txt', '-pedantic-errors'): 'hwcaps is strict C++20',
     ('host/ros/drivelink_hardware/CMakeLists.txt', '-Wpedantic'): "ROS 2's usual set",
     ('host/ros/drivelink_bringup/CMakeLists.txt', '-Wpedantic'): "ROS 2's usual set",
-    ('host/test/CMakeLists.txt', '-Wno-tsan'): 'ThreadSanitizer does not know atomic_thread_fence (its own build)',
+    ('cmake/DriveLinkSanitize.cmake', '-Wno-tsan'): 'ThreadSanitizer does not know atomic_thread_fence (its own build)',
     ('fixture/CMakeLists.txt', '-w'): 'TinyUSB',
     **{(file, flag): C_ONLY for file in ('firmware/components/imu_fusion/CMakeLists.txt', 'fixture/CMakeLists.txt')
        for flag in ('-Wall', '-Wextra', '-Werror')},
@@ -146,11 +148,11 @@ def wrapper_problems(files, wrappers=WRAPPERS):
 
 
 def helper_problems(text):
-    """A helper that sets something else than the shared flags and the frame limit."""
+    """A helper that sets something else than the shared flags, the frame limit and the sanitizer's exception."""
     text = ' '.join(blank(text, r'#[^\n]*').split())
     if FRAME_LIMIT not in text:
         return [f'{HELPER}: does not set the frame limit as {FRAME_LIMIT}']
-    flags = FLAG.findall(text.replace(FRAME_LIMIT, ''))
+    flags = FLAG.findall(text.replace(FRAME_LIMIT, '').replace(SANITIZER_EXCEPTION, ''))
     return [] if flags == SHARED_FLAGS else [f'{HELPER}: sets {flags}, not {SHARED_FLAGS}']
 
 
@@ -212,9 +214,10 @@ class CMakeWarningsTest(unittest.TestCase):
 
     def test_a_weaker_helper_fails(self):
         helper = self.files[HELPER]
-        for old, new in ((' -Wshadow', ''), ('-Wsign-compare', '-Wno-sign-compare'), ('-Werror', ''),
+        for old, new in ((' -Wshadow', ''), ('-Wsign-compare', '-Wno-sign-compare'), ('-Wextra -Werror', '-Wextra'),
                          ('-Wstack-usage=1024', '-Wstack-usage=4096'), ('(Linux|', '(Generic|Linux|'),
-                         ('${ARGN})\n', '${ARGN} -Wno-stack-usage)\n')):
+                         ('${ARGN})\n', '${ARGN} -Wno-stack-usage)\n'),
+                         ('if(DRIVELINK_SANITIZE)', 'if(TRUE)'), ('_flags -Werror)', '_flags -Werror -Wshadow)')):
             with self.subTest(old):
                 self.assertIn(old, helper)
                 self.assertEqual(len(helper_problems(helper.replace(old, new))), 1)

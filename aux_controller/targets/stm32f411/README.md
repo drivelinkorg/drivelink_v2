@@ -106,7 +106,7 @@ The 25 MHz crystal (Y2 on the WeAct schematic) through the PLL:
   `.data`), then `.data`, `.bss` and the 48 KiB FreeRTOS heap, which `malloc` and
   `free` use.
 - The bootloader's main stack is 8 KB. The objects of its `main()`, about 19 KB, are
-  static (static_analysis/D-42).
+  static (static_analysis/D-46).
 - The top 64 bytes of SRAM are the shared block, which neither image initializes:
   the bootloader's request word and handoff, and the last session id
   (aux_controller/D-13).

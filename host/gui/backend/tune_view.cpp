@@ -1333,6 +1333,8 @@ QString TuneView::saveSession(const QString &url, const QVariant &target) {
     if(const auto s=session();!s["canSave"].toBool()) {return s["saveReason"].toString();}
     if(const auto why=tooLarge();!why.isEmpty()) {return why;}
     const auto path=sessionFilePath(chosen);
+    // dropRecovery() would remove it as no longer needed.
+    if(inRecoveryFolder(path)) {return tr("That folder holds the autosaved sessions; choose another one");}
     if(const auto why=m_files.blocked(path);!why.isEmpty()) {return tr("Could not save %1: %2").arg(path,why);}
     auto data=sessionData();
     data.name=QFileInfo(path).fileName().remove(QRegularExpression(QStringLiteral("(\\.tune)?\\.json$"),
@@ -1368,6 +1370,9 @@ QString TuneView::openSession(const QString &url, int revision) {
     if(const auto why=openBlocked(revision);!why.isEmpty()) {return why;}
     const auto path=chosenPath(url);
     if(path.isEmpty()) {return tr("No file chosen");}
+    if(inRecoveryFolder(path) && QFileInfo(path).fileName().compare(QFileInfo(recoveryPath()).fileName(),picker::nameCase())==0) {
+        return tr("%1 is the autosaved session of this device; it opens only with Restore it").arg(QFileInfo(path).fileName());
+    }
     return loadSession(SessionFile::Open,path,revision);
 }
 QString TuneView::loadSession(SessionFile::Kind kind, const QString &path, int revision) {
@@ -1381,12 +1386,12 @@ QString TuneView::loadSession(SessionFile::Kind kind, const QString &path, int r
             auto why=openBlocked(revision);
             // A run recorded meanwhile replaced the offered session.
             if(restore && why.isEmpty() && !m_recoveryOffer) {why=tr("a run was recorded meanwhile");}
+            // The offer and its file stay for another try or Discard (issue 483).
             if(!why.isEmpty()) {
                 emit notification(restore?tr("The autosaved session was not restored: %1").arg(why):tr("%1 was not opened: %2").arg(file,why),2);
             } else if(!data) {
                 emit notification(restore?tr("The autosaved session could not be read: %1").arg(data.error())
                                          :tr("Could not open %1: %2").arg(file,data.error()),2);
-                if(restore) {discardRecovery();}
             } else if(restore) {
                 applySession(std::move(*data),true);
                 // Still unsaved: it stays in the recovery file until saved.
@@ -1459,8 +1464,8 @@ void TuneView::applySession(SessionData d, bool recovered) {
         }
     }
     m_sessionName=d.name;++m_sessionId;
-    m_recoveryOffer.reset();
-    if(recovered) {m_sessionPath.clear();}
+    // Another session opened here doesn't answer the offer (issue 483).
+    if(recovered) {m_recoveryOffer.reset();m_sessionPath.clear();}
     // The live gains as an entry of this device when they differ from its
     // last one (the first is "loaded from device").
     recordCurrent(HistorySource::Changed,tr("on the device"));
@@ -1515,6 +1520,12 @@ QString TuneView::recoveryPath() const {
     QString id=m_deviceId;
     for(auto &ch:id) {if(!ch.isLetterOrNumber() && ch!='-' && ch!='_') {ch='_';}}
     return QDir(m_recoveryFolder).filePath(id+QStringLiteral(".tune.json"));
+}
+// By name only: the GUI thread never asks a drive that may hang.
+bool TuneView::inRecoveryFolder(const QString &path) const {
+    if(m_recoveryFolder.isEmpty()) {return false;}
+    const auto folder=QDir::cleanPath(QFileInfo(path).absolutePath());
+    return folder.compare(QDir::cleanPath(QFileInfo(m_recoveryFolder).absoluteFilePath()),picker::nameCase())==0;
 }
 void TuneView::flushAutosave() { writeAutosave(true); }
 QString TuneView::tooLarge() const {

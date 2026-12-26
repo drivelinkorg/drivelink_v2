@@ -70,7 +70,7 @@ any other goes to Q8's checklist rows.
 **Scope:** design §3.
 - Frames measured on the S3, S3 aux, F411 app and bootloaders, and the fixture.
 - Every frame over 1,024 bytes reduced (D-8): eight functions, among them `main` of the F411
-  bootloaders (D-41, D-42).
+  bootloaders (D-45, D-46).
 - The limit in the shared helper for all microcontroller builds, and the step in
   `docs/adding-a-target.md`.
 
@@ -94,7 +94,9 @@ changes (D-18): the F411 bootloader. The diag and aux link code goes to Q8's har
   tests, and the existing thread build.
 - What they find, fixed. A product bug is shown to the user first.
 
-**Size:** about 500 to 1000 lines, uncertain until the first runs.
+**Plan:** [phase-q3.md](phase-q3.md)
+
+**Size:** about 500 to 700 lines. The first runs found nothing to fix.
 
 **Depends on:** Q0.
 
@@ -164,6 +166,9 @@ and fixture runs go to Q8's checklist rows.
 **Notes from earlier phases:**
 - (Q2a) Check a fix that must not change behaviour with
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy): a cast, a rename or a `const` gives the same code.
+- (Q3) The nightly full run can be a check with `nightly=True`, and its issue
+  `tools/ci_result.py nightly-issue` with a label of its own
+  ([sanitizers.yml](../../.github/workflows/sanitizers.yml) does both).
 
 ---
 
@@ -205,6 +210,10 @@ Q1's merge ([M1](phase-q1.md#after-the-merge--the-bench-pc)): check that it was 
 **Depends on:** Q2b.
 
 **Gate:** one nightly run that writes the issue.
+
+**Notes from earlier phases:**
+- (Q3) `update_issue` in `tools/ci_result.py` opens, edits and closes one issue per label for
+  runs that pass or fail. A trend that is always open needs its own body.
 
 ---
 

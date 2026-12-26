@@ -70,6 +70,10 @@ selects every CI job on a pull request. Locally it selects `gen` and `tools`.
    [development.md](../../docs/development.md#checks) and its name to the `check`
    list of `.vscode/tasks.json`.
 
+A check with `nightly=True` runs only when `--only` names it: `affected`, `full` and `ci.yml`
+leave it out (static_analysis/D-43). Instead of step 2, add it to its nightly workflow, as
+[sanitizers.yml](../../.github/workflows/sanitizers.yml) does.
+
 ## Tests
 
 `tools/tests/validate_tests/`, one file per area, with no toolchain needed:

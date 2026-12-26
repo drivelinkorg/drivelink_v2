@@ -9003,6 +9003,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 50
+    places:
+      - {file: tools/tests/test_package_win.py, lines: [1, 14]}
+      - {file: tools/tests/test_sanitizers.py, lines: [1, 14]}
+    keys:
+      - {key: "008bcdbdbda8d60f", places: [0, 1]}
+    category: coincidental
+    reason: "The import header of two test files; each imports what it uses."
+  - kind: renamed
     tokens: 52
     places:
       - {file: tools/tests/test_setup_windows.py, lines: [172, 177]}

@@ -13,7 +13,7 @@ def build_parser():
     parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument('mode', nargs='?', choices=['quick', 'full', 'affected'], default='quick',
                         help='quick: before a push, gen, dup, lint, layers and docs (compiles nothing); affected: the checks CI would select for the changes since --base, '
-                             'uncommitted ones included, that this OS can run; full: every check')
+                             'uncommitted ones included, that this OS can run; full: every check but the nightly ones')
     parser.add_argument('--base', default='origin/main', metavar='REV',
                         help='with the affected mode, the revision to compare with (default origin/main)')
     parser.add_argument('--only', nargs='+', metavar='CHECK', help='run just these checks')
@@ -85,7 +85,7 @@ def main(argv=None):
 
     if args.list:
         for check in checks.CHECKS:
-            print(f"{check.name:<11} {check.about}{' (Windows only)' if check.windows_only else ''}")
+            print(f"{check.name:<11} {check.about}{' (Windows only)' if check.windows_only else ''}{' (nightly)' if check.nightly else ''}")
         return 0
 
     only, left_to_ci = args.only, []
