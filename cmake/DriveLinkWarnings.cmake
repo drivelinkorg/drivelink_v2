@@ -7,6 +7,10 @@
 # file sets a warning flag; what one target needs beyond the shared set is an extra flag of
 # its call. The flags apply to C++ only: vendored C keeps its own.
 #
+# A build for a microcontroller, which is any but one for a desktop operating system, also
+# refuses a function whose stack frame is over 1,024 bytes or of unknown size
+# (static_analysis/D-8, static_analysis/D-38).
+#
 # Under ESP-IDF, call it with ${COMPONENT_LIB} after idf_component_register(), never for a
 # whole project: ESP-IDF's own components don't pass these flags. ESP-IDF also runs each
 # component's CMake file as a script to collect the requirements, so this file only
@@ -26,5 +30,8 @@ function(drivelink_warnings target)
     # -Wextra don't undo.
     set(_flags -Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
         -Wsign-compare -Wunused-parameter ${ARGN})
+    if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$")
+        list(APPEND _flags -Wstack-usage=1024)
+    endif()
     target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${_flags}>")
 endfunction()
