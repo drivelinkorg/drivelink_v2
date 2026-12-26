@@ -207,12 +207,19 @@ after the merge.
 ## Q6b — Size and stack trend
 
 **Scope:** design §8.
+- `-fstack-usage` in the shared helper, and a map for the fixture.
+- `tools/size_trend.py`, which measures 12 images and writes the issue with its history.
+- The nightly workflow, which reuses the compiler caches of CI.
 
-**Size:** about 400 to 700 lines.
+**Plan:** [phase-q6b.md](phase-q6b.md)
+
+**Size:** about 700 to 900 lines.
 
 **Depends on:** Q2b.
 
-**Gate:** one nightly run that writes the issue.
+**Gate:** one run of the workflow on the PR, which posts nothing, and one started by hand after the
+merge, which writes the issue. Part 2 on the PC, without a board: the machine code of the ESP32-S3
+images before and after the flag, and the tool on Windows.
 
 **Notes from earlier phases:**
 - (Q3) `update_issue` in `tools/ci_result.py` opens, edits and closes one issue per label for

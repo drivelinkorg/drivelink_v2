@@ -514,7 +514,7 @@ board or opens a serial port. How the code is laid out:
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
-| `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
+| `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2/.map`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 | `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
 
@@ -1211,9 +1211,9 @@ an unused variable or function a warning.
     becomes `static` or a member must have one user at a time.
   - Where several steps are inlined into one frame, keep them functions of their own
     (`[[gnu::noinline]]`), as `runBoot()` in `fw_update` does.
-  - `-fstack-usage` as an extra flag writes each function's frame to a `.su` file beside its
-    object file. The limit says nothing about the sum over a call chain: the stack marks on
-    the bench do.
+  - Each function's frame is in a `.su` file beside its object file (`-fstack-usage`), and
+    `tools/size_trend.py` shows the [largest ones](#size-and-stack-trend-toolssize_trendpy).
+    The limit says nothing about the sum over a call chain: the stack marks on the bench do.
 - **A header of others that warns inside our code** gets a wrapper with
   `#pragma GCC system_header`, such as `i2c_ll_system.hpp` of the ESP32-S3 aux. Don't
   suppress a warning in our own code: fix it.
@@ -1248,6 +1248,52 @@ It works for the Arm and the ESP32-S3 builds and takes the `objdump` of their to
 exit code is 0 for equal code, 1 for a difference and 2 when something can't be read. The
 files that read the version differ between two commits. If all files are byte for byte the same
 although the commit changed, the second build probably didn't run.
+
+## Size and stack trend (`tools/size_trend.py`)
+
+The flash, static RAM and five largest stack frames of the 12 firmware images. Each night at
+05:11 UTC `.github/workflows/size-trend.yml` builds `main`, measures it and rewrites the open
+issue labelled `size-trend` (static_analysis/D-60). No growth fails a run or a pull request.
+
+```sh
+python tools/size_trend.py measure                 # the builds that validate.py left, all 12
+python tools/size_trend.py measure fixture/build   # the images of one build folder
+```
+
+It reads finished builds and needs no toolchain. An image it can't measure is an error, and the
+others are still measured.
+
+| Value | What it is | Limit |
+|---|---|---|
+| Flash | The size of the `.bin` | The region of the link map; the smallest app slot of the partition table on the ESP32-S3; 96 KB for the H723 loader, as its linker script asserts |
+| RAM | The ELF's sections in each writable region of the link map: variables, and stacks and heaps that are arrays or sections | The region |
+| Largest frame | From the `.su` files of the object files that the link map lists, for the functions with a symbol in the ELF, because the linker drops those that nothing calls. Only first-party C++ has such files | The 1,024 bytes of [the build](#compiler-warnings-cmakedrivelinkwarningscmake) |
+
+- **On the ESP32-S3** internal RAM is one value, because instruction and data RAM are one memory at
+  two addresses. PSRAM is another, whose limit is the address range and not the chip's size. The
+  code and constants that an XiP image runs from PSRAM count as flash only. RTC memory isn't
+  measured.
+- **Always full:** `SHARED` of the F411 and `SCRATCH_Y` of the fixture, which their linker scripts
+  reserve whole. They are in the table but not in the list of values above 90 % of their limit
+  (`RESERVED` in the tool).
+- **A missing `.su` file** of a first-party C++ object is an error on the STM32 and the fixture. On the
+  ESP32-S3 only an image without any is: ESP-IDF's own C++ has none.
+- **A frame shown with a file and a line** has a name that GCC cut off, such as that of a part it split
+  off a function. It counts without a look at the ELF.
+- **Marks** (static_analysis/D-61): a value that grew by over 1 % of its limit since the last run or
+  by over 3 % in 30 days, and a largest frame that grew by over 64 bytes since either. A new mark also
+  gets a comment, because GitHub notifies nobody of an edit (static_analysis/D-62): each growth
+  since the last run is a new one, while the mark for 30 days is new once and then stays. A mark
+  links the commits between which the value grew.
+- **The history** is in the issue, in a hidden block: a point per measured commit for 35 days, then
+  one per month for a year. Don't edit that block by hand: one that can't be read starts a new
+  history, and the text says so. Keep the issue open: after it is closed the next run opens another
+  with a new history.
+- **The table of images** is `IMAGES` in the tool. A new image needs a row there and its folder in the
+  workflow; tests fail for a target without one.
+- **On a pull request** the workflow runs only when it, the tool or `cmake/DriveLinkWarnings.cmake`
+  changes. It then posts nothing, and the text is in the job summary (static_analysis/D-44). By
+  hand on `main`: *Run workflow*.
 
 ## Version (`VERSION`)
 
@@ -1469,6 +1515,7 @@ list.
 - **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.
+- **`size-trend.yml`** restores the caches of the jobs that build the same images and saves none.
 - **Saving** runs only on pushes to `main`; PRs only restore. `v*` tag builds set
   `CCACHE_DISABLE=1` and skip both caches, so release builds compile from clean
   (they keep the pinned `windows-qt` kit cache and the npm cache).
