@@ -1180,6 +1180,8 @@ which take the version from `VERSION` when they run.
 The one list of Ubuntu packages, for the WSL distro and the CI containers (26.04;
 the `agent` profile also on 24.04, where CI builds the packages without the GUI).
 It installs only what is missing and never removes or upgrades anything.
+The ROS archive key, Arm toolchain and Pico SDK downloads retry transient
+errors up to five times.
 
 | Profile | Packages for | Used by |
 |---|---|---|
