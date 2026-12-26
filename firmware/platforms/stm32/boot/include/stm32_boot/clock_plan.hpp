@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <initializer_list>
 
 #include "stm32_boot/clock_plan_checks.hpp"
 
@@ -214,22 +216,20 @@ constexpr uint32_t maxCpuHz(VoltageScale vos, bool cpu_freq_boost) {
     return 0u;
 }
 
+// The AXI limit is half the CPU limit at every VOS.
 constexpr uint32_t maxAxiHz(VoltageScale vos, bool cpu_freq_boost) {
-    switch (vos) {
-        case VoltageScale::Vos0:
-            return cpu_freq_boost ? 275'000'000u : 260'000'000u;
-        case VoltageScale::Vos1:
-            return 200'000'000u;
-        case VoltageScale::Vos2:
-            return 150'000'000u;
-        case VoltageScale::Vos3:
-            return 85'000'000u;
-    }
-    return 0u;
+    return maxCpuHz(vos, cpu_freq_boost) / 2u;
 }
 
 constexpr uint32_t maxApbHz(VoltageScale vos, bool cpu_freq_boost) {
     return maxAxiHz(vos, cpu_freq_boost) / 2u;
+}
+
+/// `result` with the reason the plan is refused.
+template <typename Result>
+constexpr Result rejected(Result result, ClockError error) {
+    result.error = error;
+    return result;
 }
 
 struct PllEval {
@@ -249,33 +249,27 @@ constexpr PllEval evaluatePll(uint32_t hse_hz, const PllConfig& pll, bool allow_
     if (pll.m < 1u || pll.m > 63u || pll.n < 4u || pll.n > 512u ||
         pll.p < 1u || pll.p > 128u || pll.q < 1u || pll.q > 128u ||
         pll.r < 1u || pll.r > 128u) {
-        res.error = ClockError::InvalidPllConfig;
-        return res;
+        return rejected(res, ClockError::InvalidPllConfig);
     }
     if (allow_odd_p1_only && pll.p != 1u && (pll.p % 2u) != 0u) {
-        res.error = ClockError::InvalidPllConfig;
-        return res;
+        return rejected(res, ClockError::InvalidPllConfig);
     }
     const uint32_t ref_hz = hse_hz / pll.m;
     if ((hse_hz % pll.m) != 0u || !inputMatchesRange(ref_hz, pll.input_range)) {
-        res.error = ClockError::InvalidPllInputRange;
-        return res;
+        return rejected(res, ClockError::InvalidPllInputRange);
     }
     // RM0468: Medium VCO (150-420 MHz) requires 1-2 MHz ref; Wide VCO (192-836 MHz) requires >= 2 MHz ref.
     if (pll.vco_range == PllVcoRange::Medium150To420MHz &&
         pll.input_range != PllInputRange::Range1To2MHz) {
-        res.error = ClockError::InvalidPllVcoRange;
-        return res;
+        return rejected(res, ClockError::InvalidPllVcoRange);
     }
     if (pll.vco_range == PllVcoRange::Wide192To836MHz &&
         pll.input_range == PllInputRange::Range1To2MHz) {
-        res.error = ClockError::InvalidPllVcoRange;
-        return res;
+        return rejected(res, ClockError::InvalidPllVcoRange);
     }
     const uint64_t vco_hz = static_cast<uint64_t>(ref_hz) * pll.n;
     if (!vcoMatchesRange(vco_hz, pll.vco_range)) {
-        res.error = ClockError::InvalidPllVcoRange;
-        return res;
+        return rejected(res, ClockError::InvalidPllVcoRange);
     }
     res.valid = true;
     res.p_hz = pll.p_en ? static_cast<uint32_t>(vco_hz / pll.p) : 0u;
@@ -290,50 +284,43 @@ inline constexpr uint32_t kCsiHz = 4'000'000u;
 
 }  // namespace detail
 
-// Derive STM32H723/H733 (RM0468 Table 16, DEV_ID 0x483) wait states and
-// WRHIGHFREQ programming delay from AXI clock and VOS. For STM32H72x/73x,
-// WRHIGHFREQ tracks the wait-state row (0..3). Note: at 240 MHz VOS0 both are 3.
+// The highest AXI clock of the rows with 0, 1, 2 and 3 wait states at one VOS
+// (STM32H723/H733, RM0468 Table 16, DEV_ID 0x483). 0: the VOS has no such row.
+constexpr std::array<uint32_t, 4> maxAxiHzByWaitStates(VoltageScale vos) {
+    switch (vos) {
+        case VoltageScale::Vos0:
+            return {70'000'000u, 140'000'000u, 210'000'000u, 275'000'000u};
+        case VoltageScale::Vos1:
+            return {67'000'000u, 133'000'000u, 200'000'000u, 0u};
+        case VoltageScale::Vos2:
+            return {50'000'000u, 100'000'000u, 150'000'000u, 0u};
+        case VoltageScale::Vos3:
+            return {35'000'000u, 70'000'000u, 85'000'000u, 0u};
+    }
+    return {};
+}
+
+// Derive the wait states and WRHIGHFREQ programming delay from AXI clock and
+// VOS. For STM32H72x/73x, WRHIGHFREQ tracks the wait-state row (0..3). Note: at
+// 240 MHz VOS0 both are 3.
 constexpr FlashTiming deriveH723FlashTiming(VoltageScale vos, uint32_t axi_hz) {
     if (axi_hz == 0u) {
         return {false, 0u, 0u};
     }
     uint8_t ws = 0u;
-    bool ws_valid = false;
-    switch (vos) {
-        case VoltageScale::Vos0:
-            if (axi_hz <= 70'000'000u) { ws = 0u; ws_valid = true; }
-            else if (axi_hz <= 140'000'000u) { ws = 1u; ws_valid = true; }
-            else if (axi_hz <= 210'000'000u) { ws = 2u; ws_valid = true; }
-            else if (axi_hz <= 275'000'000u) { ws = 3u; ws_valid = true; }
-            break;
-        case VoltageScale::Vos1:
-            if (axi_hz <= 67'000'000u) { ws = 0u; ws_valid = true; }
-            else if (axi_hz <= 133'000'000u) { ws = 1u; ws_valid = true; }
-            else if (axi_hz <= 200'000'000u) { ws = 2u; ws_valid = true; }
-            break;
-        case VoltageScale::Vos2:
-            if (axi_hz <= 50'000'000u) { ws = 0u; ws_valid = true; }
-            else if (axi_hz <= 100'000'000u) { ws = 1u; ws_valid = true; }
-            else if (axi_hz <= 150'000'000u) { ws = 2u; ws_valid = true; }
-            break;
-        case VoltageScale::Vos3:
-            if (axi_hz <= 35'000'000u) { ws = 0u; ws_valid = true; }
-            else if (axi_hz <= 70'000'000u) { ws = 1u; ws_valid = true; }
-            else if (axi_hz <= 85'000'000u) { ws = 2u; ws_valid = true; }
-            break;
+    for (const uint32_t max_axi_hz : maxAxiHzByWaitStates(vos)) {
+        if (axi_hz <= max_axi_hz) {
+            return {true, ws, ws};
+        }
+        ++ws;
     }
-    if (!ws_valid) {
-        return {false, 0u, 0u};
-    }
-
-    return {true, ws, ws};
+    return {false, 0u, 0u};
 }
 
 constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan) {
     ClockValidationResult out{};
     if (plan.hse_hz < 4'000'000u || plan.hse_hz > 50'000'000u) {
-        out.error = ClockError::InvalidHse;
-        return out;
+        return detail::rejected(out, ClockError::InvalidHse);
     }
     if (!detail::isValidCoreOrAhbDivider(plan.dividers.d1cpre) ||
         !detail::isValidCoreOrAhbDivider(plan.dividers.hpre) ||
@@ -341,28 +328,19 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
         !detail::isValidApbDivider(plan.dividers.d2ppre1) ||
         !detail::isValidApbDivider(plan.dividers.d2ppre2) ||
         !detail::isValidApbDivider(plan.dividers.d3ppre)) {
-        out.error = ClockError::InvalidDivider;
-        return out;
+        return detail::rejected(out, ClockError::InvalidDivider);
     }
 
     const auto pll1 = detail::evaluatePll(plan.hse_hz, plan.pll1, true);
-    if (!pll1.valid) {
-        out.error = pll1.error;
-        return out;
-    }
     const auto pll2 = detail::evaluatePll(plan.hse_hz, plan.pll2, false);
-    if (!pll2.valid) {
-        out.error = pll2.error;
-        return out;
-    }
     const auto pll3 = detail::evaluatePll(plan.hse_hz, plan.pll3, false);
-    if (!pll3.valid) {
-        out.error = pll3.error;
-        return out;
+    for (const auto* pll : {&pll1, &pll2, &pll3}) {
+        if (!pll->valid) {
+            return detail::rejected(out, pll->error);
+        }
     }
     if (!plan.pll1.enabled || !plan.pll1.p_en || pll1.p_hz == 0u) {
-        out.error = ClockError::InvalidPllConfig;
-        return out;
+        return detail::rejected(out, ClockError::InvalidPllConfig);
     }
 
     out.sysclk_hz = pll1.p_hz;
@@ -376,18 +354,15 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
     out.apb2_tim_hz = detail::timerClockFromApb(out.axi_hz, out.apb2_hz, plan.dividers.d2ppre2);
 
     if (out.cpu_hz > detail::maxCpuHz(plan.vos, plan.cpu_freq_boost)) {
-        out.error = ClockError::CpuFreqExceeded;
-        return out;
+        return detail::rejected(out, ClockError::CpuFreqExceeded);
     }
     if (out.axi_hz > detail::maxAxiHz(plan.vos, plan.cpu_freq_boost)) {
-        out.error = ClockError::AxiFreqExceeded;
-        return out;
+        return detail::rejected(out, ClockError::AxiFreqExceeded);
     }
     const uint32_t max_apb = detail::maxApbHz(plan.vos, plan.cpu_freq_boost);
     if (out.apb1_hz > max_apb || out.apb2_hz > max_apb ||
         out.apb3_hz > max_apb || out.apb4_hz > max_apb) {
-        out.error = ClockError::ApbFreqExceeded;
-        return out;
+        return detail::rejected(out, ClockError::ApbFreqExceeded);
     }
 
     switch (plan.usb_source) {
@@ -396,21 +371,16 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
             break;
         case UsbClockSource::Pll1Q:
             out.usb_hz = pll1.q_hz;
-            if (out.usb_hz != 48'000'000u) {
-                out.error = ClockError::InvalidUsbClock;
-                return out;
-            }
             break;
         case UsbClockSource::Pll3Q:
             out.usb_hz = pll3.q_hz;
-            if (out.usb_hz != 48'000'000u) {
-                out.error = ClockError::InvalidUsbClock;
-                return out;
-            }
             break;
         case UsbClockSource::Hsi48:
             out.usb_hz = 48'000'000u;
             break;
+    }
+    if (plan.usb_source != UsbClockSource::Disabled && out.usb_hz != 48'000'000u) {
+        return detail::rejected(out, ClockError::InvalidUsbClock);
     }
 
     // Kernel clocks. A selector must name a clock this plan runs: an enabled
@@ -458,14 +428,12 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
     out.usart234578_hz = usartHz(plan.kernel.usart234578, out.apb1_hz);
     if (out.spi123_hz == 0u || out.spi45_hz == 0u || out.i2c1235_hz == 0u || out.i2c4_hz == 0u ||
         out.usart16910_hz == 0u || out.usart234578_hz == 0u) {
-        out.error = ClockError::InvalidKernelClock;
-        return out;
+        return detail::rejected(out, ClockError::InvalidKernelClock);
     }
 
     out.flash = deriveH723FlashTiming(plan.vos, out.axi_hz);
     if (!out.flash.valid) {
-        out.error = ClockError::InvalidFlashTiming;
-        return out;
+        return detail::rejected(out, ClockError::InvalidFlashTiming);
     }
 
     out.valid = true;

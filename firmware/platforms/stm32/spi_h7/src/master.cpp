@@ -5,6 +5,10 @@
 #include <initializer_list>
 
 #include "stm32_gpio/gpio.hpp"
+#include "stm32_gpio/irq_enable.hpp"
+#include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
+#include "stm32_gpio/unit_table.hpp"
 #include "stm32_spi/spi_math.hpp"
 #include "stm32_spi/spi_regs.hpp"
 #include "stm32h7xx.h"
@@ -13,32 +17,16 @@ namespace stm32_spi {
 namespace {
 
 using namespace regs;
+using stm32_gpio::IrqMask;
+using stm32_gpio::readBack;
 
-constexpr uint8_t kMaxUnitNumber = 7;
-Master *g_masters[kMaxUnitNumber + 1]{};
+constinit stm32_gpio::UnitClaims<Master, 7> g_masters;
 uint32_t g_spi123_hz = 0;
 uint32_t g_spi45_hz = 0;
 
 /// The RX stream's count must reach 0 at EOT; the DMA moves the last byte
 /// from the RX FIFO within a few bus cycles. Reads, not time.
 constexpr int kRxDrainReads = 256;
-
-class IrqMask {
-public:
-    IrqMask() noexcept : m_primask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqMask() { __set_PRIMASK(m_primask); }
-    IrqMask(const IrqMask &) = delete;
-    IrqMask &operator=(const IrqMask &) = delete;
-
-private:
-    uint32_t m_primask;
-};
-
-void readBack(const volatile uint32_t &reg) noexcept
-{
-    const uint32_t value = reg;
-    (void)value;
-}
 
 SPI_TypeDef &spiOf(const UnitInfo &info) noexcept { return *reinterpret_cast<SPI_TypeDef *>(info.base); }
 DMA_TypeDef &dmaOf(const UnitInfo &info) noexcept { return *reinterpret_cast<DMA_TypeDef *>(info.dma); }
@@ -51,14 +39,10 @@ DMAMUX_Channel_TypeDef &muxOf(const DmaLink &link) noexcept
     return *reinterpret_cast<DMAMUX_Channel_TypeDef *>(link.mux_channel);
 }
 
-volatile uint32_t &enableReg(const UnitInfo &info) noexcept
+stm32_gpio::UnitClock clockOf(const UnitInfo &info) noexcept
 {
-    return info.bus == Bus::Apb1 ? RCC->APB1LENR : RCC->APB2ENR;
-}
-
-volatile uint32_t &resetReg(const UnitInfo &info) noexcept
-{
-    return info.bus == Bus::Apb1 ? RCC->APB1LRSTR : RCC->APB2RSTR;
+    if (info.bus == Bus::Apb1) { return {RCC->APB1LENR, RCC->APB1LRSTR, info.enable_bit}; }
+    return {RCC->APB2ENR, RCC->APB2RSTR, info.enable_bit};
 }
 
 /// A register's or buffer's address as the DMA takes it (32 bits on the target).
@@ -101,10 +85,7 @@ void csWrite(uint8_t pin, bool level) noexcept { stm32_gpio::write(stm32_gpio::f
 
 const UnitInfo *findUnit(uint8_t unit) noexcept
 {
-    for (const auto &info : units()) {
-        if (info.unit == unit) { return &info; }
-    }
-    return nullptr;
+    return stm32_gpio::findUnit(units(), unit);
 }
 
 void setClocks(uint32_t spi123_hz, uint32_t spi45_hz) noexcept
@@ -122,14 +103,10 @@ int32_t Master::open(uint8_t unit, uint32_t max_hz) noexcept
 {
     if (isOpen()) { return kErrBusy; }
     const UnitInfo *info = findUnit(unit);
-    if (info == nullptr || info->unit > kMaxUnitNumber) { return kErrInvalidArg; }
+    if (info == nullptr || !g_masters.covers(info->unit)) { return kErrInvalidArg; }
     const Divider divider = spiDivider(clockHz(*info), max_hz);
     if (!divider.valid) { return kErrInvalidArg; }
-    {
-        const IrqMask mask;
-        if (g_masters[info->unit] != nullptr) { return kErrBusy; }
-        g_masters[info->unit] = this;
-    }
+    if (!g_masters.claim(info->unit, *this)) { return kErrBusy; }
     m_info = info;
     m_hz = divider.hz;
     m_mbr = divider.mbr;
@@ -139,19 +116,11 @@ int32_t Master::open(uint8_t unit, uint32_t max_hz) noexcept
     m_dma_errors = 0;
     for (auto &slot : m_slots) { slot = Slot{}; }
 
-    const uint32_t bit = 1U << info->enable_bit;
     {
         const IrqMask mask;
         RCC->AHB1ENR = RCC->AHB1ENR | (1U << (info->dma_controller - 1U)); // DMA1EN bit 0, DMA2EN bit 1
         readBack(RCC->AHB1ENR);
-        auto &enable = enableReg(*info);
-        auto &reset = resetReg(*info);
-        enable = enable | bit;
-        readBack(enable);
-        reset = reset | bit;
-        readBack(reset);
-        reset = reset & ~bit;
-        readBack(reset);
+        clockOf(*info).enableAndReset();
     }
     for (const DmaLink *link : {&info->rx, &info->tx}) {
         (void)disableStream(streamOf(*link));
@@ -165,9 +134,7 @@ int32_t Master::open(uint8_t unit, uint32_t max_hz) noexcept
     spi.CFG2 = kCfg2Base; // master; pins driven (AFCNTR) at mode 0 idle
     spi.IFCR = kIfcrAll;
     for (const int16_t irq : {info->irq, info->rx.irq, info->tx.irq}) {
-        NVIC_SetPriority(static_cast<IRQn_Type>(irq), kIrqPriority);
-        NVIC_ClearPendingIRQ(static_cast<IRQn_Type>(irq));
-        NVIC_EnableIRQ(static_cast<IRQn_Type>(irq));
+        stm32_gpio::enableIrq(irq, kIrqPriority);
     }
     return kOk;
 }
@@ -203,10 +170,8 @@ int32_t Master::close() noexcept
     }
     {
         const IrqMask mask;
-        auto &enable = enableReg(info);
-        enable = enable & ~(1U << info.enable_bit);
-        readBack(enable);
-        g_masters[info.unit] = nullptr;
+        clockOf(info).disable();
+        g_masters.release(info.unit);
     }
     m_info = nullptr;
     m_hz = 0;
@@ -473,15 +438,16 @@ void Master::onDma() noexcept
 
 void spiIrq(uint8_t unit) noexcept
 {
-    if (unit <= kMaxUnitNumber && g_masters[unit] != nullptr) { g_masters[unit]->onSpi(); }
+    if (Master *master = g_masters.owner(unit)) { master->onSpi(); }
 }
 
 void dmaIrq(uint8_t dma, uint8_t stream) noexcept
 {
     for (const auto &info : units()) {
-        if (info.unit > kMaxUnitNumber || g_masters[info.unit] == nullptr) { continue; }
+        Master *master = g_masters.owner(info.unit);
+        if (master == nullptr) { continue; }
         if (info.dma_controller == dma && (info.rx.index == stream || info.tx.index == stream)) {
-            g_masters[info.unit]->onDma();
+            master->onDma();
             return;
         }
     }

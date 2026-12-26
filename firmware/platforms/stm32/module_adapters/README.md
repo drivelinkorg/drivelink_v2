@@ -11,7 +11,7 @@ under the [aux runtime](../../../../aux_controller/runtime/README.md)'s `Hal`.
 | `mod_servo/hardware.hpp` | `openServoPwm` | [`servo_hw_stm32.cpp`](src/servo_hw_stm32.cpp) |
 | `mod_aux_link/reset_line.hpp` | `openResetLine` | [`reset_line_stm32.cpp`](src/reset_line_stm32.cpp) |
 | `pin_drive/pin_drive.hpp` | `set`: the pin's OSPEEDR, and the compensation cell for a level that needs it | [`pin_drive_stm32.cpp`](src/pin_drive_stm32.cpp) |
-| Pin lookups | `setMcu`, `findTimerPin`, `isMcuPin`, `findAltFunction` | [`pins.cpp`](src/pins.cpp) |
+| Pin lookups | `setMcu`, `findTimerPin`, `isMcuPin`, `findAltFunctions` | [`pins.cpp`](src/pins.cpp) |
 
 ## Units and pins
 
@@ -62,11 +62,12 @@ returns the pin to analog (high-Z).
 The target calls `setMcu()` once at startup with the board's MCU, before any
 module starts. Until then every open fails. The STM32
 [`bus_master`](../bus_master/README.md) reads the same table through
-`isMcuPin()` and `findAltFunction()`.
+`isMcuPin()` and `findAltFunctions()`.
 
 ## Tests
 
 - The driver underneath runs on a register model
-  (`firmware/test/native/tests/test_stm32_tim_driver.cpp`).
+  (`firmware/test/native/tests/test_stm32_tim_driver.cpp`), which also covers
+  the pin lookups.
 - The module logic runs on the fake backends (`fake_motor_hw`, `fake_servo_hw`).
 - The backends themselves run on the board, in the HIL bare suite.

@@ -440,6 +440,14 @@ exceptions:
     to: stm32/slave_buffers
     headers: [stm32_slave_buffers/slave_buffers.hpp]
     reason: Both slaves share the ownership of their buffers
+  - from: stm32/i2c_v2
+    to: stm32/gpio
+    headers:
+      - stm32_gpio/irq_enable.hpp
+      - stm32_gpio/irq_mask.hpp
+      - stm32_gpio/unit_clock.hpp
+      - stm32_gpio/unit_table.hpp
+    reason: The master sets up its unit look-up, clock, reset and interrupt through the GPIO helpers
   - from: stm32/module_adapters
     to: stm32/gpio
     headers:
@@ -462,8 +470,13 @@ exceptions:
     reason: The clock extends TIM5's counter as the loader does
   - from: stm32/spi_h7
     to: stm32/gpio
-    headers: [stm32_gpio/gpio.hpp]
-    reason: The master sets up its pins and chip select through the GPIO helper
+    headers:
+      - stm32_gpio/gpio.hpp
+      - stm32_gpio/irq_enable.hpp
+      - stm32_gpio/irq_mask.hpp
+      - stm32_gpio/unit_clock.hpp
+      - stm32_gpio/unit_table.hpp
+    reason: The master sets up its pins, chip select, clock, reset and interrupt through the GPIO helpers
   - from: stm32/spi_v1_slave
     to: stm32/gpio
     headers:
@@ -478,8 +491,20 @@ exceptions:
     reason: Both slaves share the ownership of their buffers
   - from: stm32/tim
     to: stm32/gpio
-    headers: [stm32_gpio/gpio.hpp]
-    reason: The PWM and encoder pins are set up through the GPIO helper
+    headers:
+      - stm32_gpio/gpio.hpp
+      - stm32_gpio/irq_mask.hpp
+      - stm32_gpio/unit_clock.hpp
+      - stm32_gpio/unit_table.hpp
+    reason: The timer driver sets up its pins, unit look-up, clock and interrupt mask through the GPIO helpers
+  - from: stm32/usart
+    to: stm32/gpio
+    headers:
+      - stm32_gpio/irq_enable.hpp
+      - stm32_gpio/irq_mask.hpp
+      - stm32_gpio/unit_clock.hpp
+      - stm32_gpio/unit_table.hpp
+    reason: The USART driver sets up its unit look-up, clock, reset and interrupt through the GPIO helpers
   - from: stm32/usb
     to: stm32/os_base
     headers: [stm32_core_os/priorities.hpp]
