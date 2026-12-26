@@ -1900,9 +1900,13 @@ private slots:
 
         // A slow drive: the review says so, and DISARM works. ARM is free again,
         // so an armed device refuses the image that then arrives.
-        BlockedIo slow;c.imageFiles().setBeforeIoForTest(slow.hook(image));
-        QVERIFY(opensPicker(window,"chooseImageButton"));QVERIFY(pickFile(picker,image));
-        QVERIFY(waitFor([&]{return slow.started() && shown("otaReading");}));c.imageFiles().setBeforeIoForTest({});
+        const auto chooseHeld=[&](BlockedIo &io,const QString &file) {
+            c.imageFiles().setBeforeIoForTest(io.hook(file));
+            const bool reading=opensPicker(window,"chooseImageButton") && pickFile(picker,file) &&
+                waitFor([&]{return io.started() && shown("otaReading");});
+            c.imageFiles().setBeforeIoForTest({});return reading;
+        };
+        BlockedIo slow;QVERIFY(chooseHeld(slow,image));
         QVERIFY(!enabled("otaInstall") && !shown("otaProblem"));QVERIFY(waitFor([&]{return c.armEnabled();}));
         QVERIFY(armAndWait(c));QVERIFY(waitFor([&]{return !enabled("otaChooseAnother");}));
         slow.unblock();QVERIFY(waitFor([&]{return shown("otaProblem") && !shown("otaReading");}));
@@ -1912,15 +1916,16 @@ private slots:
         QVERIFY(dialog->isVisible());QVERIFY(waitFor([&]{return enabled("otaChooseAnother");}));QVERIFY(!enabled("otaInstall"));
 
         // Choose another: the review waits under the picker, and stays when it is cancelled.
-        QVERIFY(waitFor(idle));QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(pickFile(picker,image));
-        QVERIFY(waitFor([&]{return enabled("otaInstall");}));QCOMPARE(choice()["version"].toString(),QString("4.3.0"));
+        const auto chooseAnother=[&](const QString &file,const char *version) {
+            return opensPicker(window,"otaChooseAnother") && pickFile(picker,file) &&
+                waitFor([&]{return enabled("otaInstall") && choice()["version"].toString()==version;});
+        };
+        QVERIFY(waitFor(idle));QVERIFY(chooseAnother(image,"4.3.0"));
         QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(dialog->isVisible() && !dialog->isEnabled());
         QVERIFY(pickerBlocksArm(window,c));disarms=fixture.disarms();
         QVERIFY(escapeCancelsPicker(window));QCOMPARE(fixture.disarms(),disarms);
         QVERIFY(waitFor([&]{return enabled("otaInstall") && shown("otaChooseAnother")->hasActiveFocus();}));
-        QCOMPARE(choice()["version"].toString(),QString("4.3.0"));
-        QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(pickFile(picker,other));
-        QVERIFY(waitFor([&]{return choice()["version"].toString()=="4.4.0";}));
+        QCOMPARE(choice()["version"].toString(),QString("4.3.0"));QVERIFY(chooseAnother(other,"4.4.0"));
         QVERIFY(c.ota().isEmpty());QVERIFY(fixture.stats().contains("reboots 0\n"));
 
         // Escape with the focus outside the picker disarms and closes both.
@@ -1930,9 +1935,7 @@ private slots:
         QVERIFY(!picker.active() && !dialog->isVisible());QVERIFY(waitFor(idle));
 
         // The link is lost: the picker closes, and so does a review still reading.
-        BlockedIo lost;c.imageFiles().setBeforeIoForTest(lost.hook(other));
-        QVERIFY(opensPicker(window,"chooseImageButton"));QVERIFY(pickFile(picker,other));
-        QVERIFY(waitFor([&]{return lost.started() && shown("otaReading");}));
+        BlockedIo lost;QVERIFY(chooseHeld(lost,other));
         QVERIFY(opensPicker(window,"otaChooseAnother"));
         fixture.process.kill();QVERIFY(waitFor([&]{return c.linkLost();},20000));
         QVERIFY(waitFor([&]{return !picker.active() && !dialog->isVisible() && shown("linkLostOverlay");}));
