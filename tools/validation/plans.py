@@ -190,6 +190,14 @@ def plan_codeql_cpp(_jobs):
     return codeql_steps('cpp', '--sarif=build/codeql/sarif', *(['--count-only'] if config.CI else []))
 
 
+def plan_clang_tidy(jobs):
+    """The rules of .clang-tidy on the C++ of the firmware and the shared libraries (tools/tidy.py). It
+    configures the native and the STM32 builds, so it needs both compilers; it downloads clang-tidy itself."""
+    toolchains.native_env()
+    toolchains.arm_toolchain_env()
+    return [config.Step('clang-tidy', [config.python(), 'tools/tidy.py', '--jobs', jobs], kind='build')]
+
+
 def plan_layers(_jobs):
     """The tests of tools/layers.py, then the firmware against its table."""
     toolchains.need_yaml()

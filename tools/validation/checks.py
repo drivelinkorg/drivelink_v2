@@ -89,6 +89,17 @@ LINT_INPUTS = (
                                                     '.svg', '.png', '.ttf')),
 )
 
+# What clang-tidy reads: the product files, what they include, and the CMake files of the builds that
+# tools/tidy.py configures. Whole folders, since a product file that no build compiles fails it too, but not
+# what only ESP-IDF builds read.
+CLANG_TIDY_INPUTS = (
+    '.clang-tidy', 'tools/tidy.py', 'tools/tidy.json', 'tools/pinned_download.py', 'tools/lint.py',
+    'firmware', ':(exclude)firmware/platforms/esp_idf', f':(exclude){config.FW_S3}', ':(exclude)firmware/test/uart_comm',
+    'aux_controller', ':(exclude)aux_controller/runtime/idf',
+    f':(exclude){config.FW_H723}/notices', f':(exclude){config.AUX_F411}/notices',
+    'protocol', 'hwcaps', 'vendor', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+)
+
 # What tools/codeql.py reads for a pull request's languages, and for the C++.
 CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/pinned_download.py', 'tools/lint.py', *VALIDATE_INPUTS)
 CODEQL_INPUTS = (
@@ -167,6 +178,9 @@ CHECKS = [
                  inputs=('firmware/components', 'firmware/platforms', 'firmware/targets', 'aux_controller',
                          ':(exclude)aux_controller/test', 'protocol', 'hwcaps', 'cmake',
                          'tools/layers.py', 'tools/layers.yaml', 'tools/tests/test_layers.py', *VALIDATE_INPUTS)),
+    config.Check('clang-tidy', 'clang-tidy on the C++ of the firmware, the aux firmware, protocol/ and hwcaps/, in the '
+                 'native and the STM32 builds', plans.plan_clang_tidy, inputs=CLANG_TIDY_INPUTS,
+                 locks=('build/tidy',), toolchain=NATIVE_TOOLS),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID

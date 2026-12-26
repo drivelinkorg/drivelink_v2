@@ -1325,7 +1325,7 @@ jobs:
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
             firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
-            native-tests, tools-linux, tools-windows, docs]
+            clang-tidy, native-tests, tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1611,6 +1611,34 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install PyYAML==6.0.3
       - run: python tools/validate.py --only layers
+
+  clang-tidy:
+    name: clang-tidy (firmware, aux, protocol, hwcaps)
+    needs: [changes, images]
+    if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['clang-tidy']
+    runs-on: ubuntu-latest
+    container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
+    timeout-minutes: 15
+    steps:
+      - name: Bootstrap git for the checkout
+        if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install Arm GNU Toolchain
+        run: |
+          if [ "${{ startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}" = true ]; then
+            sh tools/setup_linux.sh --check arm
+          else
+            sh tools/setup_linux.sh arm
+          fi
+      - name: Analyse every product file
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only clang-tidy
 
   dup:
     name: Duplication gate
