@@ -293,8 +293,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [773, 777]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [779, 783]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [796, 800]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [802, 806]}
     keys:
       - {key: "db6db36e742120e9", places: [0, 1]}
     category: test-arrange
@@ -302,8 +302,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [876, 880]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [880, 884]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [899, 903]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [903, 907]}
     keys:
       - {key: "5634b9c5ce8cd92f", places: [0, 1]}
     category: test-arrange
@@ -311,8 +311,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1360, 1365]}
-      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1475, 1478]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1383, 1388]}
+      - {file: aux_controller/test/native/tests/test_link_slave.cpp, lines: [1498, 1501]}
     keys:
       - {key: "b7769e3cfa696798", places: [0, 1]}
     category: test-arrange
@@ -713,7 +713,7 @@ groups:
   - kind: renamed
     tokens: 69
     places:
-      - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
+      - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [293, 300]}
       - {file: host/vdev/src/main.cpp, lines: [733, 738]}
     keys:
       - {key: "537618283900a32e", places: [0, 1]}
@@ -722,8 +722,8 @@ groups:
   - kind: renamed
     tokens: 134
     places:
-      - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [414, 421]}
-      - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [415, 422]}
+      - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [426, 433]}
+      - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [427, 434]}
     keys:
       - {key: "17438fceaaad8476", places: [0, 1]}
     category: coincidental
@@ -839,8 +839,8 @@ groups:
   - kind: renamed
     tokens: 97
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [372, 377]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [445, 450]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [373, 378]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [446, 451]}
     keys:
       - {key: "d4f20a6e9f38299e", places: [0, 1]}
     category: disproportionate-cost
@@ -848,8 +848,8 @@ groups:
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [378, 388]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [451, 461]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [379, 389]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [452, 462]}
     keys:
       - {key: "82d20010a9857b20", places: [0, 1]}
     category: disproportionate-cost
@@ -6973,8 +6973,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [261, 267]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [292, 299]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [286, 292]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [317, 324]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -7602,8 +7602,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [311, 316]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [533, 538]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [314, 319]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [536, 541]}
     keys:
       - {key: "482f87556c1d125c", places: [0, 1]}
     category: existing
@@ -7611,8 +7611,8 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [313, 317]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [627, 631]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [316, 320]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [630, 634]}
     keys:
       - {key: "af27fa299da43238", places: [0, 1]}
     category: existing
@@ -7620,8 +7620,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [409, 413]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [430, 434]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [412, 416]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [433, 437]}
     keys:
       - {key: "c258e2c69289ac2a", places: [0, 1]}
     category: existing
@@ -7629,8 +7629,8 @@ groups:
   - kind: exact
     tokens: 51
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [458, 462]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [476, 480]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [461, 465]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [479, 483]}
     keys:
       - {key: "9a64b56aed6aae04", places: [0, 1]}
     category: existing
@@ -7638,9 +7638,9 @@ groups:
   - kind: renamed
     tokens: 90
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [462, 469]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [480, 487]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [497, 504]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [465, 472]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [483, 490]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [500, 507]}
     keys:
       - {key: "7cb85a2e0acfc3a0", places: [1, 2]}
       - {key: "9439b3192200534a", places: [0, 1]}
@@ -7649,9 +7649,9 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [464, 469]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [534, 539]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [551, 556]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [467, 472]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [537, 542]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [554, 559]}
     keys:
       - {key: "1987a1a426369ec3", places: [0, 1]}
       - {key: "95fce2ccc97d035f", places: [0, 2]}
@@ -7660,8 +7660,8 @@ groups:
   - kind: renamed
     tokens: 127
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [493, 504]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [513, 524]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [496, 507]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [516, 527]}
     keys:
       - {key: "5eee7e002708a2ca", places: [0, 1]}
     category: existing
@@ -7669,9 +7669,9 @@ groups:
   - kind: renamed
     tokens: 82
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [549, 556]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [564, 571]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [579, 586]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [552, 559]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [567, 574]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [582, 589]}
     keys:
       - {key: "444a9c205cb4bb9f", places: [0, 1]}
       - {key: "bcab33296504126d", places: [1, 2]}
@@ -7680,8 +7680,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/test/test_allocation_solver.cpp, lines: [550, 556]}
-      - {file: host/test/test_allocation_solver.cpp, lines: [603, 609]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [553, 559]}
+      - {file: host/test/test_allocation_solver.cpp, lines: [606, 612]}
     keys:
       - {key: "a0a4da7a60ecc157", places: [0, 1]}
     category: existing
@@ -8073,9 +8073,9 @@ groups:
   - kind: renamed
     tokens: 99
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [220, 226]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [277, 283]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [291, 297]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [228, 234]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [285, 291]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [299, 305]}
     keys:
       - {key: "1805f20d077da08d", places: [0, 2]}
       - {key: "896e9d5e0dae4bf1", places: [0, 1]}
@@ -8084,8 +8084,8 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [235, 240]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [266, 271]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [243, 248]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [274, 279]}
     keys:
       - {key: "42e8b2aa7bf29d8a", places: [0, 1]}
     category: existing
@@ -8093,8 +8093,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [280, 288]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [294, 302]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [288, 296]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [302, 310]}
     keys:
       - {key: "7bf49ff443c5060d", places: [0, 1]}
     category: existing
@@ -8112,18 +8112,9 @@ groups:
     tokens: 56
     places:
       - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [143, 156]}
-      - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [156, 166]}
+      - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [156, 168]}
     keys:
-      - {key: "ca2eb5f7ff73223c", places: [0, 1]}
-    category: coincidental
-    reason: "Declarations of different functions with the same parameter shapes."
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [166, 175]}
-      - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [171, 181]}
-    keys:
-      - {key: "7886b3d2c0f0f5c6", places: [0, 1]}
+      - {key: "bf62c1afa4c6d69b", places: [0, 1]}
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
@@ -8255,6 +8246,15 @@ groups:
     category: coincidental
     reason: "Two encoders' opening lines, each with its own payload size and limit."
   - kind: renamed
+    tokens: 86
+    places:
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [95, 106]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [185, 196]}
+    keys:
+      - {key: "ec29e4fb758bab1d", places: [0, 1]}
+    category: coincidental
+    reason: "The end of an encoder and the start of the decoder after it, for two different frames: each names its own size limit, kind and payload."
+  - kind: renamed
     tokens: 56
     places:
       - {file: protocol/src/aux_link/cyclic.cpp, lines: [107, 113]}
@@ -8273,14 +8273,16 @@ groups:
     category: coincidental
     reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
-    tokens: 131
+    tokens: 127
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [252, 270]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 297]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [243, 259]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [258, 274]}
     keys:
-      - {key: "be7909843162df09", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "decodeRequest and decodeReplyIntoScratch each try the configured image, then the empty one, with their own decoder; decodeState and decodeReply each copy their scratch state out on success. Shared templates for both pairs, measured on their own, add 60 bytes of text to the ESP32-S3 main image and 64 to each S3 aux image, and none to the H723 (ESP-IDF v5.5.2, -Og, and Arm GCC 14.3.1, -Os; 2026-12-19): more flash in every S3 image to save a few short wrappers. The S3 figures predate the S3 images' move to -Os (issue 427) and were not measured again."
+      - {key: "d34ad5137067939b", places: [0, 1]}
+    category: temporary
+    reason: "decodeRequest and decodeReply each try the configured image, then the empty one, with their own decoder. X5 shares the two with a template, which it measured to cost no image a byte at -Os."
+    issue: "https://github.com/drivelinkorg/drivelink_v2/issues/450"
+    expires: "PR 482 (X5) merges"
   - kind: renamed
     tokens: 58
     places:
@@ -8402,7 +8404,7 @@ groups:
     tokens: 66
     places:
       - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [108, 114]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [489, 494]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [487, 492]}
     keys:
       - {key: "1593107c5d4422af", places: [0, 1]}
     category: test-arrange
@@ -8417,12 +8419,12 @@ groups:
     category: test-arrange
     reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
-    tokens: 122
+    tokens: 84
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [252, 262]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [284, 294]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [255, 259]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [286, 290]}
     keys:
-      - {key: "098dc1c5d115f45c", places: [0, 1]}
+      - {key: "4a842f3576e735a2", places: [0, 1]}
     category: test-arrange
     reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
@@ -8437,8 +8439,8 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [333, 338]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [343, 348]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [331, 336]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [341, 346]}
     keys:
       - {key: "0cb1dc92c690d612", places: [0, 1]}
     category: test-arrange
@@ -8446,8 +8448,8 @@ groups:
   - kind: renamed
     tokens: 96
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [413, 418]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [431, 436]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [411, 416]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [429, 434]}
     keys:
       - {key: "b8824f5aee548894", places: [0, 1]}
     category: test-arrange
@@ -8455,8 +8457,8 @@ groups:
   - kind: renamed
     tokens: 141
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [522, 527]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [528, 533]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [520, 525]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [526, 531]}
     keys:
       - {key: "8c2360356e5f95a6", places: [0, 1]}
     category: test-arrange
@@ -8847,7 +8849,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [340, 346]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1322, 1328]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1401, 1407]}
     keys:
       - {key: "716dcb37b277796e", places: [0, 1]}
     category: existing
@@ -8856,7 +8858,7 @@ groups:
     tokens: 76
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [372, 377]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1362, 1367]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1441, 1446]}
     keys:
       - {key: "2eb0bbcef768109b", places: [0, 1]}
     category: existing
@@ -8865,7 +8867,7 @@ groups:
     tokens: 57
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [377, 381]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1368, 1372]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1447, 1451]}
     keys:
       - {key: "561e28f3754edcb8", places: [0, 1]}
     category: existing
@@ -9063,7 +9065,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [271, 280]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [272, 281]}
       - {file: tools/validation/checks.py, lines: [40, 50]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
@@ -9072,8 +9074,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [637, 641]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [680, 684]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [644, 648]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [687, 691]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
