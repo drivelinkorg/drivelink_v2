@@ -9,13 +9,14 @@ from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
 from validation import checks, ci_affected, ci_images, config, plans, state, toolchains
 
 NIGHTLY = ['san-native', 'san-host', 'san-thread']
+ELSEWHERE = ['codeql-cpp']   # weekly, in codeql.yml: test_codeql_checks.py
 FILES = ('.github/workflows/sanitizers.yml', 'cmake/DriveLinkSanitize.cmake', 'cmake/sanitizer_control.cpp',
          'tools/sanitizers.py')
 
 
 class SelectionTest(unittest.TestCase):
     def test_only_a_request_by_name_runs_a_nightly_check(self):
-        self.assertEqual([check.name for check in checks.CHECKS if check.nightly], NIGHTLY)
+        self.assertEqual([check.name for check in checks.CHECKS if check.nightly], ELSEWHERE + NIGHTLY)
         for mode in ('quick', 'full'):
             chosen, left_out = checks.select(mode, None, None)
             self.assertEqual(set(NIGHTLY) & {*chosen, *left_out}, set(), mode)  # a full run stays the full gate
@@ -34,7 +35,7 @@ class SelectionTest(unittest.TestCase):
 
     def test_the_files_of_a_build_are_inputs(self):
         for check in checks.CHECKS:
-            if check.nightly:
+            if check.name in NIGHTLY:
                 for path in ('cmake/DriveLinkSanitize.cmake', 'tools/sanitizers.py', 'protocol/src/crc.cpp',
                              'firmware/components/core/src/core.cpp'):
                     self.assertTrue(checks_input(check, path), (check.name, path))
@@ -102,7 +103,7 @@ class WorkflowTest(unittest.TestCase):
         def probe(profile):
             profiles[name] = profile
         for check in checks.CHECKS:
-            if check.nightly:
+            if check.name in NIGHTLY:
                 name = check.name
                 with mock.patch.object(toolchains, 'linux_probe', side_effect=probe):
                     check.plan('4')

@@ -89,6 +89,17 @@ LINT_INPUTS = (
                                                     '.svg', '.png', '.ttf')),
 )
 
+# What tools/codeql.py reads for a pull request's languages, and for the C++.
+CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/lint.py', *VALIDATE_INPUTS)
+CODEQL_INPUTS = (
+    *(f':(glob)**/*{suffix}' for suffix in ('.py', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html')),
+    ':(glob)**/package.json', ':(glob)**/tsconfig.json', '.github/workflows', '.github/actions',
+    ':(exclude)vendor', ':(exclude)guide/vendor', ':(exclude)firmware/test/native/third_party', *CODEQL_TOOL,
+)
+CODEQL_CPP_INPUTS = (
+    *(f':(glob)**/*{suffix}' for suffix in ('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx')), *CODEQL_TOOL,
+)
+
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
 HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or GNU ld
@@ -148,6 +159,9 @@ CHECKS = [
                  'without a rule or a reason', plans.plan_lint,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=LINT_INPUTS,
                  toolchain=tuple(workspace.LINT_PACKAGES)),
+    config.Check('codeql', "CodeQL's security rules on the Python, the JavaScript and TypeScript, and the workflows "
+                 '(through WSL on Windows)', plans.plan_codeql,
+                 reads_docs=True, reads_also=config.NOT_CODE, inputs=CODEQL_INPUTS),
     config.Check('layers', 'firmware layers and banned calls: tools/layers.py against tools/layers.yaml, and its tests',
                  plans.plan_layers,
                  inputs=('firmware/components', 'firmware/platforms', 'firmware/targets', 'aux_controller',
@@ -322,6 +336,9 @@ CHECKS = [
                          'vendor/tinyusb', 'cmake',
                          'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
+    # Weekly (.github/workflows/codeql.yml).
+    config.Check('codeql-cpp', "CodeQL's security rules on the C++, without a build (through WSL on Windows)",
+                 plans.plan_codeql_cpp, nightly=True, inputs=CODEQL_CPP_INPUTS),
     # The nightly checks (.github/workflows/sanitizers.yml).
     config.Check('san-native', 'native and aux native tests with the address and undefined-behaviour sanitizers '
                  '(through WSL on Windows)', plans.plan_san_native, nightly=True,

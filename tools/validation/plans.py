@@ -3,6 +3,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 import s3_images
@@ -159,6 +160,34 @@ def plan_lint(_jobs):
     for key in workspace.LINT_PACKAGES:
         env[workspace.ITEMS[key].variable] = str(workspace.lint_program(key))
     return [config.Step('lint', [config.python(), 'tools/lint.py'], env=env)]
+
+
+def codeql_steps(*arguments):
+    """tools/codeql.py run, in WSL on Windows, where git can't list the files of a Windows worktree."""
+    tool, languages = 'tools/codeql.py', [word for word in arguments if not word.startswith('-')]
+    if config.WINDOWS:
+        wsl, env = toolchains.wsl_command()
+        inside = [*wsl, '--cd', str(config.ROOT), '--exec', 'python3', tool]
+        files = 'build/codeql/files.txt'
+        steps = [config.Step('list the files', [config.python(), tool, 'list', files])]
+        arguments = (*arguments, f'--files={files}')
+    else:
+        inside, env, steps = [config.python(), tool], dict(os.environ), []
+    check = subprocess.run([*inside, 'check', *languages], cwd=config.ROOT, env=env, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace')
+    if check.returncode:
+        raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (check.stderr or check.stdout).strip())
+    return [*steps, config.Step('CodeQL', [*inside, 'run', *arguments], env=env)]
+
+
+def plan_codeql(_jobs):
+    """CodeQL's security rules on what blocks a pull request."""
+    return codeql_steps('python', 'javascript', 'actions')
+
+
+def plan_codeql_cpp(_jobs):
+    """The same on the C++. A public log only gets the number of findings (static_analysis/D-52)."""
+    return codeql_steps('cpp', '--sarif=build/codeql/sarif', *(['--count-only'] if config.CI else []))
 
 
 def plan_layers(_jobs):
