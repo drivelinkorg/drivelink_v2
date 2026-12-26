@@ -258,7 +258,7 @@ push to a PR runs CI.
 ## Duplication
 
 The [duplication gate](development.md#duplication-gate-toolsduppy) (the `dup`
-check) fails a PR on a new, grown or stale exact or renamed copy. The nightly
+check) fails a PR on a new, grown, changed or stale exact or renamed copy. The nightly
 and deep runs report near-miss and semantic copies in a tracking issue and
 never fail.
 
@@ -269,7 +269,7 @@ never fail.
   own; the user picks what gets cleaned up.
 - When the gate fails, remove the copy (usually by moving it to a shared
   function or library), or `accept` it with a category and reason that the
-  review then checks; run `python tools/dup.py update` for a stale entry.
+  review then checks; run `python tools/dup.py update` for a changed copy or a stale entry.
   Never edit `tools/dup/baseline.yaml` by hand beyond a group's category and
   fields.
 - The five jscpd skills ([Skills](#skills)) come from jscpd's own repository,

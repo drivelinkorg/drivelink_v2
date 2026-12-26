@@ -55,7 +55,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 | File | Holds |
 |---|---|
 | `tools/dup/jscpd.json` | The jscpd configuration (§3) |
-| `tools/dup/baseline.yaml` | Every known copy, its key, place, category and reason (§5) |
+| `tools/dup/baseline.yaml` | Every known copy, its files, keys, category and reason (§5) |
 | `tools/dup/components.yaml` | Path prefixes → component names for the cross-component tags, and the isolated folder pairs with their reasons (§3) |
 | `tools/dup/README.md` | The commands and file formats |
 
@@ -88,7 +88,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 
 | Level | Runs | Clone kinds | Effect |
 |---|---|---|---|
-| PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. A job summary |
+| PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new, grown or changed copy and on a stale baseline entry. A job summary |
 | Nightly | `main`, `dup.yml` | Adds near-miss: similar functions (`similarity` 0.8, 50 tokens or more; D-29) | Reports only; lists expired temporary entries |
 | Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, a priority score per group (D-30, D-31), and an update to the tracking issue |
 
@@ -97,7 +97,7 @@ settings as CI; `tools/dup.py update` and `accept` change the baseline
 (§5). The baseline covers the gate's kinds only; the near-miss and semantic
 copies of the other levels are reported, not gated.
 
-## 5. The PR gate (D-18, D-20, D-23)
+## 5. The PR gate (D-18, D-20, D-23, D-62)
 
 jscpd's own baseline stores only token fingerprints and counts, and no
 report exposes them, so a reason can't be tied to its entries. `dup.py`
@@ -108,34 +108,38 @@ keeps its own baseline instead.
   with the same file and lines are one place, and a pair joins its two
   places. A group of two copies is one pair.
 - **Baseline**: `tools/dup/baseline.yaml`, one entry per known group:
-  - its places: files and line ranges (forward-slash paths);
+  - its files, one per copy (forward-slash paths), without line numbers:
+    with them every shifted line was a change, and 24 of 49 merges where
+    both sides had changed the baseline conflicted in it;
   - the keys: jscpd's SARIF `jscpdCloneHash/v1` of each of its pairs (a
     hash of both copies' whole lines, independent of paths and of which
-    copy comes first), with the two places each pair joins;
+    copy comes first);
   - the kind and the largest pair's token count;
   - the category (§6) and the reason;
   - a measurement or explicit reasoning for per-MCU hot-path copies, and
     an issue and expiry condition for temporary ones.
-- **Matching** (one jscpd run with the JSON and SARIF reporters), place by
-  place:
-  - a scanned place is known when it has an entry place's file and
-    overlapping lines, or when one of its pairs has a key the entry holds
-    (the other place of that pair then moved: a rename or lines added
-    above it);
-  - a group whose places are all known, with no more tokens than
-    recorded, passes: known when its keys and places are unchanged, out of
-    date otherwise (an edit inside a copy changes its key), and the gate
-    says so;
-  - a group with a place the entry doesn't hold is new (a new copy of
-    known code), a group with no entry is new, and a group with more
-    tokens than its entry is grown: the gate fails;
-  - an entry place that nothing matches is stale, and so is an entry
-    with no group: the gate fails, so a removed copy leaves the baseline
-    in the same PR and can't come back unnoticed.
+- **Matching**: one jscpd run (JSON and SARIF reporters) on the change and
+  one on the commit it starts from, which has every copy's lines:
+  - a group with an entry of its own files, keys and tokens is known;
+  - any other group is traced to the base commit's groups place by place,
+    by the same file and lines, a shared key (the copy moved or its file
+    was renamed) or overlapping lines (it was edited);
+  - a group with a place that comes from nowhere is new, also when it is
+    one more copy of the same text and shares the entry's key; a group
+    with more tokens than the base and its entry is grown: the gate fails;
+  - a group with the same copies but another key or file is changed: the
+    gate fails until `update` gives its entry the new ones, because after
+    the merge nothing would link the entry to its copy;
+  - an entry or place this change removed is stale: the gate fails, so a
+    removed copy leaves the baseline in the same PR and can't come back
+    unnoticed;
+  - what was out of step on the base commit already (two merged PRs can
+    cross) is out of date: it passes, and the reports count it.
 - **Commands**:
-  - `tools/dup.py update` drops stale places, and an entry left with
-    fewer than two, and refreshes out-of-date ones (places, keys, tokens),
-    keeping their category and reason;
+  - `tools/dup.py update` drops stale entries and rewrites changed and
+    out-of-date ones (files, keys, tokens), keeping their category and
+    reason. It touches no other entry, and leaves a group that joins
+    entries with different reviewed reasons for `accept`;
   - `tools/dup.py accept` adds a new copy with its category, reason and
     the fields its category needs. Accepting duplication is therefore a
     visible baseline change that review sees. There are no inline
@@ -431,7 +435,7 @@ tree of three copies of one function, 2026-12-17):
   adding a blank or comment line each gave a new key. Restoring the text
   gave the old key back. Moving a copy down the file (lines added above it)
   and renaming its file kept the key. Two runs give byte-identical SARIF.
-  The gate's "out of date" rule (§5) is what keeps these edits passing.
+  The gate's "changed" rule (§5) is what ties these edits to their entry.
 - **jscpd reports a group of three or more copies as pairs that share one
   copy** (the first it finds), not as every pair: copies A, B and C give
   A–B and A–C. Deleting or renaming A makes jscpd report B–C instead, a

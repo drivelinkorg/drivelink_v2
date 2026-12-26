@@ -9,10 +9,10 @@ is in [plans/code_duplication/design.md](../../plans/code_duplication/design.md)
 ## Commands
 
 ```text
-python tools/dup.py gate                    # what CI runs: exit 1 on a new, grown or stale copy
+python tools/dup.py gate                    # what CI runs: exit 1 on a new, grown, changed or stale copy
 python tools/dup.py nightly                 # adds near-miss copies; reports only
 python tools/dup.py deep                    # adds semantic copies, priority scores and the trend; reports only
-python tools/dup.py update                  # refresh the baseline after a move, rename or removal
+python tools/dup.py update                  # refresh the baseline after a known copy is edited, renamed or removed
 python tools/dup.py update --init           # record today's copies (only when there is no baseline)
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why" [--measurement TEXT]
                                             [--issue URL --expires WHEN]
@@ -23,6 +23,7 @@ python tools/dup.py jscpd -- ARGS           # the pinned jscpd with jscpd.json u
 python tools/validate.py --only dup         # the tests, then the gate
 ```
 
+`--base REV` names the commit the change starts from ([below](#the-base-commit)).
 `--jscpd PATH` names the jscpd program; otherwise `DRIVELINK_JSCPD`, the
 `dup.jscpd` machine or worktree setting, PATH and Python's scripts folder
 are tried in that order (`python tools/doctor.py --for quick` checks it).
@@ -60,41 +61,74 @@ review the diff.
 
 jscpd reports a group of three or more copies as pairs that share one copy,
 so `dup.py` joins pairs into groups: places with the same file and lines are
-one place (a block that repeats within its own lines makes no group). The gate covers exact and renamed copies; for each group, place
-by place:
+one place (a block that repeats within its own lines makes no group). The gate
+covers exact and renamed copies.
 
-- a place is known when it overlaps an entry place in the same file, or when
-  one of its pairs has a key the entry holds (the copy moved, or its file was
-  renamed);
-- all places known and no more tokens than recorded: **known**, or **out of
-  date** when a place or key changed (it passes; `update` refreshes it);
-- more tokens than recorded: **grown** (fails);
-- a place the entry doesn't hold, or a group with no entry: **new** (fails);
-- an entry place nothing matches, or an entry with no group: **stale**
-  (fails; `update` drops it).
+The baseline has no line numbers, so code that only moves changes nothing in it
+and two pull requests rarely edit the same part (code_duplication/D-62). The gate
+gets the lines from a second scan, of the commit the change starts from.
+
+- **known:** the baseline has an entry with the group's files, keys and tokens.
+- Any other group is traced back to the base commit's groups, place by place: a
+  place comes from one with its file and lines, from one whose pair has the same
+  key (the copy moved, or its file was renamed), or from one in its file that its
+  lines overlap (the copy was edited). Then it is:
+  - **new** (fails): a place comes from nowhere. One more copy of the same text
+    is new too, though it shares the entry's key;
+  - **grown** (fails): more tokens than on the base commit and in the entry;
+  - **changed** (fails): the same copies, edited or renamed. `update` gives the
+    entry its new key and files and keeps the category and reason. Without that
+    the reason would lose its copy once the change is merged;
+  - **out of date** (passes): the entry was already behind or missing on the base
+    commit, so it isn't this change's to fix.
+- **stale** (fails): an entry, or one of its copies, that this change removed;
+  `update` drops it.
 
 A failure prints each place as `file:lines` and the command that fixes it:
-remove the copy, `accept` it with a category, or `update` for a stale entry.
+remove the copy, `accept` it with a category, or `update`.
+
+`update` leaves new and grown copies for `accept`, and so a group that joins
+entries with different reviewed reasons. An entry that nothing links to its copy
+any more (it was accepted and then edited in one change, or two merged changes
+crossed) goes to the only unrecorded group in the same files, when there is
+exactly one of each. `update` prints a note then: check that the reason still
+holds.
+
+### The base commit
+
+`--base REV`, else `DRIVELINK_DUP_BASE` (CI: `HEAD^1`, the branch a pull request
+goes into; the nightly and deep runs on `main` compare it with itself), else
+where the branch left `origin/main`. Its scanned files are written to a temporary
+folder and scanned with that commit's own settings; `build/dup/base/` keeps the
+result until the commit changes. Without a base commit only the baseline counts,
+so an edited copy shows as new and stale, and the gate says why.
+
+### After a merge conflict
+
+Keep both sides' entries where they differ, or take the base branch's file, then
+run `python tools/dup.py update` and `gate`. The gate names each copy that still
+needs `accept`.
 
 ## Baseline format
 
 ```yaml
-version: 1
+version: 2
 groups:
   - kind: renamed                  # exact | renamed
     tokens: 118                    # the largest pair's
-    places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [20, 33]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [19, 41]}
-    keys:                          # SARIF partialFingerprints["jscpdCloneHash/v1"]
-      - {key: "0f3a9c41d2b7e865", places: [0, 1]}
+    files:                         # one per copy; a file with two copies is listed twice
+      - firmware/components/mod_motor/src/pwm_dir.cpp
+      - firmware/components/mod_motor/src/quadrature.cpp
+    keys:                          # SARIF partialFingerprints["jscpdCloneHash/v1"] of its pairs
+      - "0f3a9c41d2b7e865"
     category: existing
     reason: ""
 ```
 
-Paths are repo-relative with forward slashes. Places are sorted by file and
-lines, keys by key, and groups by their first place. `dup.py` writes the
-file; edit only a group's category and its fields, or use `accept`.
+Paths are repo-relative with forward slashes. Files and keys are sorted, and
+groups by their files, then keys. `dup.py` writes the file; edit only a group's
+category and its fields, or use `accept`. Where the copies are:
+`build/dup/gate/dup-report.txt`.
 
 ## Categories and their fields
 

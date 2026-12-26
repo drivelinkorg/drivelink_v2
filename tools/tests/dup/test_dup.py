@@ -32,13 +32,15 @@ class Folder(unittest.TestCase):
         self.paths = dup.Paths(root=self.dir, dup_dir=self.dir, out=self.dir / 'out')
         self.components = dup.load_components(self.paths)
 
+    base = None   # the base commit most tests compare with (MatchBase)
+
     def evaluate(self, pairs, entries=None, level='gate'):
-        return dup.evaluate(self.paths, level, pairs, entries or [], self.components)
+        return dup.evaluate(self.paths, level, pairs, entries or [], self.components, base=self.base)
 
     def init(self, pairs=None):
         """The baseline update --init would write, read back."""
         result = self.evaluate(canned_pairs() if pairs is None else pairs)
-        entries = [dup.sorted_entry(found.group) for found in result.matches if found.group.kind in dup.GATE_KINDS]
+        entries = [dup.entry_of(found.group) for found in result.matches if found.group.kind in dup.GATE_KINDS]
         dup.save_baseline(self.paths, entries)
         return dup.load_baseline(self.paths)
 
@@ -92,6 +94,21 @@ class MatchBase(Folder):
         super().setUp()
         self.entries = self.init()
         self.pairs = canned_pairs()
+        self.base = self.commit(self.pairs, self.entries)
+
+    @staticmethod
+    def commit(pairs, entries):
+        """A base commit with these copies and this baseline."""
+        return dup.Base(dup.groups_from_pairs([pair for pair in pairs if pair.kind in dup.GATE_KINDS]), entries)
+
+    def update(self, result, entries=None):
+        return dup.refreshed(self.entries if entries is None else entries, result.matches, result.stale,
+                             result.orphans)
+
+    def entry(self, entries, *files):
+        found = [entry for entry in entries if entry.files == sorted(files)]
+        self.assertEqual(len(found), 1, files)
+        return found[0]
 
     def changed(self, which, **fields):
         """The canned pairs with the pair keyed `which` changed (a, b, tokens or key)."""
@@ -108,28 +125,75 @@ class MatchTest(MatchBase):
         self.assertEqual(result.counts()['reported'], 2)   # the near-miss and the semantic group
         self.assertFalse(result.failed)
 
-    def test_a_renamed_file_is_out_of_date_and_update_follows_it(self):
+    def test_moved_lines_change_nothing(self):
+        pairs = [dataclasses.replace(pair, a=dataclasses.replace(pair.a, start=pair.a.start + 100, end=pair.a.end + 100),
+                                     b=dataclasses.replace(pair.b, start=pair.b.start + 7, end=pair.b.end + 7))
+                 for pair in self.pairs if pair.key == '4444dddd4444dddd']
+        result = self.evaluate(pairs + self.without('4444dddd4444dddd'), self.entries)
+        self.assertEqual(result.counts()['known'], 4)
+        entries, _ = self.update(result)
+        self.assertEqual(dup.dump_baseline(entries), dup.dump_baseline(self.entries))
+
+    def test_a_renamed_file_is_changed_and_update_follows_it(self):
         pairs = self.changed('1111aaaa1111aaaa', b=P('fw/core/b_renamed.cpp', 30, 40))
         pairs = [pair for pair in pairs if pair.a.file != 'fw/drv/g.cpp'] + \
             [pair for pair in self.pairs if pair.a.file == 'fw/drv/g.cpp']   # only the a.cpp pair moved
         result = self.evaluate(pairs, self.entries)
-        self.assertIn(('out of date', 'fw/core/a.cpp:10-20'), self.states(result))
-        self.assertFalse(result.failed)
-        entries, _ = dup.refreshed(self.entries, result.matches, result.stale)
-        self.assertIn(P('fw/core/b_renamed.cpp', 30, 40), [place for entry in entries for place in entry.places])
-        self.assertNotIn(P('fw/core/b.cpp', 30, 40), [place for entry in entries for place in entry.places])
+        self.assertIn(('changed', 'fw/core/a.cpp:10-20'), self.states(result))
+        entries, _ = self.update(result)
+        self.entry(entries, 'fw/core/a.cpp', 'fw/core/b_renamed.cpp')
+        self.assertFalse([entry for entry in entries if 'fw/core/b.cpp' in entry.files])
+        self.assertFalse(self.evaluate(pairs, entries).failed)
 
-    def test_an_edit_inside_a_copy_is_out_of_date(self):
-        result = self.evaluate(self.changed('2222bbbb2222bbbb', key='9999ffff9999ffff', b=P('fw/drv/d.cpp', 5, 15)),
-                               self.entries)
-        self.assertIn(('out of date', 'fw/core/c.cpp:1-10'), self.states(result))
+    def test_an_edit_inside_a_copy_fails_until_update(self):
+        pairs = self.changed('2222bbbb2222bbbb', key='9999ffff9999ffff', b=P('fw/drv/d.cpp', 5, 15))
+        result = self.evaluate(pairs, self.entries)
+        self.assertIn(('changed', 'fw/core/c.cpp:1-10'), self.states(result))
+        self.assertTrue(result.failed)
+        text = '\n'.join(dup.gate_lines(result))
+        self.assertIn('changed: a known copy was edited', text)
+        self.assertIn('fix: python tools/dup.py update', text)
+        entries, _ = self.update(result)
+        self.assertEqual(self.evaluate(pairs, entries).counts()['known'], 4)
+
+    def test_an_edit_that_changes_the_only_key_keeps_the_review(self):
+        entries = [dataclasses.replace(entry, category='coincidental', reason='two parsers')
+                   if 'tools/w.py' in entry.files else entry for entry in self.entries]
+        self.base = self.commit(self.pairs, entries)
+        pairs = self.changed('4444dddd4444dddd', key='9999ffff9999ffff')
+        refreshed, _ = self.update(self.evaluate(pairs, entries), entries)
+        entry = self.entry(refreshed, 'tools/w.py', 'tools/x.py')
+        self.assertEqual((entry.keys, entry.category, entry.reason), (['9999ffff9999ffff'], 'coincidental', 'two parsers'))
+
+    def test_drift_on_the_base_commit_does_not_fail_this_change(self):
+        # Two merged changes left the base with a copy no entry holds, and an entry no copy matches.
+        entries = [dataclasses.replace(entry, category='coincidental', reason='two parsers')
+                   if 'tools/w.py' in entry.files else entry for entry in self.entries]
+        drifted = self.changed('4444dddd4444dddd', key='9999ffff9999ffff')
+        self.base = self.commit(drifted, entries)
+        result = self.evaluate(drifted, entries)
+        self.assertIn(('out of date', 'tools/w.py:40-48'), self.states(result))
+        self.assertEqual((result.stale, len(result.orphans)), ([], 1))
         self.assertFalse(result.failed)
+        self.assertIn('1 baseline entries matched no copy on the base commit', dup.summary_line(result))
+        # update joins the two again: they are the only ones in these files.
+        refreshed, notes = self.update(result, entries)
+        self.assertEqual(self.entry(refreshed, 'tools/w.py', 'tools/x.py').reason, 'two parsers')
+        self.assertIn('check that its reason still holds', notes[0])
+        self.assertEqual(self.evaluate(drifted, refreshed).counts()['known'], 4)
 
     def test_more_tokens_is_grown(self):
         result = self.evaluate(self.changed('2222bbbb2222bbbb', tokens=95), self.entries)
         self.assertIn(('grown', 'fw/core/c.cpp:1-10'), self.states(result))
         self.assertTrue(result.failed)
         self.assertIn('grown: renamed, 95 tokens (recorded 70)', '\n'.join(dup.gate_lines(result)))
+
+    def test_one_more_copy_of_the_same_text_is_new(self):
+        # Equal copies share one key, so the key alone doesn't make the third one known.
+        pairs = self.pairs + [dup.Pair('exact', 80, P('fw/core/a.cpp', 10, 20), P('tools/z.py', 1, 11), '1111aaaa1111aaaa')]
+        result = self.evaluate(pairs, self.entries)
+        found = [found for found in result.matches if found.state == 'new']
+        self.assertEqual([match.new_places for match in found], [[P('tools/z.py', 1, 11)]])
 
     def test_a_new_copy_of_known_code_is_new(self):
         pairs = self.pairs + [dup.Pair('renamed', 60, P('fw/core/c.cpp', 1, 10), P('tools/z.py', 3, 12), '6666')]
@@ -154,7 +218,7 @@ class MatchTest(MatchBase):
                          [(True, [P('tools/w.py', 40, 48), P('tools/x.py', 2, 10)])])
         self.assertTrue(result.failed)
         self.assertIn('fix: python tools/dup.py update', '\n'.join(dup.gate_lines(result)))
-        entries, _ = dup.refreshed(self.entries, result.matches, result.stale)
+        entries, _ = self.update(result)
         self.assertEqual(len(entries), 3)
         self.assertFalse(self.evaluate(self.without('4444dddd4444dddd'), entries).failed)
 
@@ -164,13 +228,11 @@ class MatchTest(MatchBase):
         pairs = [pair for pair in pairs if pair.key != '3333cccc3333cccc']
         pairs.append(dup.Pair('renamed', 60, P('fw/drv/d.cpp', 5, 14), P('host/gui/e.qml', 7, 16), '8888'))
         result = self.evaluate(pairs, self.entries)
-        self.assertIn(('out of date', 'fw/drv/d.cpp:5-14'), self.states(result))
+        self.assertIn(('changed', 'fw/drv/d.cpp:5-14'), self.states(result))
         self.assertEqual([(item.whole, item.places) for item in result.stale], [(False, [P('fw/core/c.cpp', 1, 10)])])
         self.assertTrue(result.failed)
-        entries, _ = dup.refreshed(self.entries, result.matches, result.stale)
-        group = [entry for entry in entries if P('fw/drv/d.cpp', 5, 14) in entry.places][0]
-        self.assertEqual((group.places, group.keys), ([P('fw/drv/d.cpp', 5, 14), P('host/gui/e.qml', 7, 16)],
-                                                      [('8888', 0, 1)]))
+        entries, _ = self.update(result)
+        self.assertEqual(self.entry(entries, 'fw/drv/d.cpp', 'host/gui/e.qml').keys, ['8888'])
         self.assertFalse(self.evaluate(pairs, entries).failed)
 
     def test_a_renamed_file_in_a_group_of_three_keeps_its_keys(self):
@@ -178,7 +240,7 @@ class MatchTest(MatchBase):
         pairs = self.changed('2222bbbb2222bbbb', a=moved)
         pairs = [dataclasses.replace(pair, a=moved) if pair.key == '3333cccc3333cccc' else pair for pair in pairs]
         result = self.evaluate(pairs, self.entries)
-        self.assertIn(('out of date', 'fw/core/c_moved.cpp:4-13'), self.states(result))
+        self.assertIn(('changed', 'fw/core/c_moved.cpp:4-13'), self.states(result))
         self.assertEqual(result.stale, [])
 
     def test_duplicate_keys_stay_with_their_own_groups(self):
@@ -186,27 +248,70 @@ class MatchTest(MatchBase):
         result = self.evaluate(self.pairs, self.entries)
         holders = {str(found.group.places[0]): found.entries for found in result.matches if found.entries}
         self.assertNotEqual(holders['fw/core/a.cpp:10-20'], holders['fw/drv/g.cpp:3-9'])
-        # g.cpp's copy moved down: the key is ambiguous, but g.cpp ~ h.cpp still overlaps its entry.
-        pairs = [dataclasses.replace(pair, a=P('fw/drv/g.cpp', 5, 11)) if pair.a.file == 'fw/drv/g.cpp'
+        # b.cpp is renamed: the key is ambiguous, and the entry that shares a file is taken.
+        pairs = [dataclasses.replace(pair, b=P('fw/core/b2.cpp', 30, 40)) if pair.a.file == 'fw/core/a.cpp'
                  and pair.kind == 'exact' else pair for pair in self.pairs]
         result = self.evaluate(pairs, self.entries)
-        self.assertIn(('out of date', 'fw/drv/g.cpp:5-11'), self.states(result))
+        self.assertIn(('changed', 'fw/core/a.cpp:10-20'), self.states(result))
         self.assertEqual(result.stale, [])
 
-    def test_a_category_survives_update(self):
-        entries = [dataclasses.replace(entry, category='coincidental', reason='different protocols')
-                   if entry.places[0].file == 'fw/core/c.cpp' else entry for entry in self.entries]
-        result = self.evaluate(self.changed('2222bbbb2222bbbb', b=P('fw/drv/d.cpp', 6, 15)), entries)
-        refreshed, _ = dup.refreshed(entries, result.matches, result.stale)
-        group = [entry for entry in refreshed if entry.places[0].file == 'fw/core/c.cpp'][0]
-        self.assertEqual((group.category, group.reason, group.places[1]),
-                         ('coincidental', 'different protocols', P('fw/drv/d.cpp', 6, 15)))
+    def joined(self, *reviews):
+        """a.cpp ~ b.cpp and w.py ~ x.py, reviewed as given, join into one group of four."""
+        entries = [dataclasses.replace(entry, category=reviews[0][0], reason=reviews[0][1])
+                   if 'fw/core/a.cpp' in entry.files else
+                   dataclasses.replace(entry, category=reviews[1][0], reason=reviews[1][1])
+                   if 'tools/w.py' in entry.files else entry for entry in self.entries]
+        self.base = self.commit(self.pairs, entries)
+        pairs = self.pairs + [dup.Pair('exact', 60, P('fw/core/a.cpp', 10, 20), P('tools/w.py', 40, 48), '7777')]
+        return pairs, entries, self.evaluate(pairs, entries)
+
+    def test_a_joined_group_keeps_the_only_review(self):
+        # #459: the first entry's `existing` used to replace the reviewed one.
+        pairs, entries, result = self.joined(('existing', ''), ('coincidental', 'two parsers'))
+        refreshed, _ = self.update(result, entries)
+        entry = self.entry(refreshed, 'fw/core/a.cpp', 'fw/core/b.cpp', 'tools/w.py', 'tools/x.py')
+        self.assertEqual((entry.category, entry.reason), ('coincidental', 'two parsers'))
+        self.assertFalse(self.evaluate(pairs, refreshed).failed)
+
+    def test_a_joined_group_with_two_reviews_waits_for_accept(self):
+        pairs, entries, result = self.joined(('coincidental', 'two drivers'), ('coincidental', 'two parsers'))
+        refreshed, notes = self.update(result, entries)
+        self.assertEqual(dup.dump_baseline(refreshed), dup.dump_baseline(entries))
+        self.assertIn('left for accept', notes[0])
+        self.assertIn('fix: it joins entries with different reasons; python tools/dup.py accept',
+                      '\n'.join(dup.gate_lines(result)))
+        accepted = dup.accept(self.paths, result, 'tools/w.py:41', 'coincidental', 'one table each', {})
+        self.assertEqual(len(accepted), 3)
+        self.assertFalse(self.evaluate(pairs, accepted).failed)
+
+    def test_an_accepted_copy_edited_in_the_same_change(self):
+        # The base commit has no such copy, so only the files tell update which entry it was.
+        new = dup.Pair('exact', 60, P('tools/p.py', 1, 9), P('tools/q.py', 1, 9), '7777')
+        entries = dup.accept(self.paths, self.evaluate([*self.pairs, new], self.entries), 'tools/p.py:2',
+                             'coincidental', 'two parsers', {})
+        pairs = [*self.pairs, dataclasses.replace(new, key='8888')]
+        result = self.evaluate(pairs, entries)
+        self.assertEqual((result.counts()['new'], result.counts()['stale']), (1, 1))
+        refreshed, notes = self.update(result, entries)
+        self.assertEqual(self.entry(refreshed, 'tools/p.py', 'tools/q.py').reason, 'two parsers')
+        self.assertIn('check that its reason still holds', notes[0])
+        self.assertFalse(self.evaluate(pairs, refreshed).failed)
+        grown = [*self.pairs, dataclasses.replace(new, key='8888', tokens=61)]   # more tokens: accept decides
+        refreshed, _ = self.update(self.evaluate(grown, entries), entries)
+        self.assertEqual(self.evaluate(grown, refreshed).counts()['new'], 1)
+
+    def test_without_a_base_commit_an_edited_copy_fails(self):
+        self.base = None
+        self.assertFalse(self.evaluate(self.pairs, self.entries).failed)
+        result = self.evaluate(self.changed('4444dddd4444dddd', key='9999ffff9999ffff'), self.entries)
+        self.assertTrue(result.failed)
+        self.assertIn('note: no base commit', '\n'.join(dup.gate_lines(result)))
 
     def test_update_leaves_new_and_grown_copies_for_accept(self):
         pairs = self.changed('2222bbbb2222bbbb', tokens=95) + \
             [dup.Pair('exact', 60, P('tools/p.py', 1, 9), P('tools/q.py', 1, 9), '7777')]
         result = self.evaluate(pairs, self.entries)
-        entries, _ = dup.refreshed(self.entries, result.matches, result.stale)
+        entries, _ = self.update(result)
         self.assertEqual(dup.dump_baseline(entries), dup.dump_baseline(self.entries))
 
 
@@ -220,9 +325,9 @@ class AcceptTest(MatchBase):
 
     def test_accept_records_a_new_copy(self):
         entries = self.accept(self.new_pairs(), 'tools/q.py:4', 'coincidental', 'two parsers that drift apart')
-        group = [entry for entry in entries if entry.places[0].file == 'tools/p.py'][0]
-        self.assertEqual((group.category, group.reason, group.keys), ('coincidental', 'two parsers that drift apart',
-                                                                       [('7777', 0, 1)]))
+        entry = self.entry(entries, 'tools/p.py', 'tools/q.py')
+        self.assertEqual((entry.category, entry.reason, entry.keys),
+                         ('coincidental', 'two parsers that drift apart', ['7777']))
         self.assertFalse(self.evaluate(self.new_pairs(), entries).failed)
 
     def test_accept_replaces_the_entry_of_a_grown_copy(self):
@@ -230,8 +335,19 @@ class AcceptTest(MatchBase):
         entries = self.accept(pairs, 'fw/drv/d.cpp:6', 'temporary', 'split in X2', issue='https://example.test/1',
                               expires='2027-03-01')
         self.assertEqual(len(entries), 4)
-        group = [entry for entry in entries if entry.places[0].file == 'fw/core/c.cpp'][0]
-        self.assertEqual((group.tokens, group.extra), (95, {'issue': 'https://example.test/1', 'expires': '2027-03-01'}))
+        entry = self.entry(entries, 'fw/core/c.cpp', 'fw/drv/d.cpp', 'host/gui/e.qml')
+        self.assertEqual((entry.tokens, entry.extra), (95, {'issue': 'https://example.test/1', 'expires': '2027-03-01'}))
+
+    def test_two_groups_that_come_from_one_entry_are_accepted_in_turn(self):
+        # #463: accepting one used to drop the entry the other still needed, so they failed in turns.
+        left = dup.Pair('exact', 90, P('tools/w.py', 40, 44), P('tools/x.py', 2, 6), 'aaaa')
+        right = dup.Pair('exact', 90, P('tools/w.py', 45, 48), P('tools/x.py', 7, 10), 'bbbb')
+        pairs = [*self.without('4444dddd4444dddd'), left, right]
+        for where in ('tools/w.py:41', 'tools/w.py:46'):
+            self.assertTrue(self.evaluate(pairs, self.entries).failed)
+            self.entries = self.accept(pairs, where, 'coincidental', 'two parsers')
+        self.assertEqual(self.evaluate(pairs, self.entries).counts()['known'], 5)
+        self.assertFalse(self.evaluate(pairs, self.entries).failed)
 
     def test_refusals(self):
         for where, category, reason, extra, message in (
@@ -250,11 +366,11 @@ class BaselineFileTest(Folder):
     def test_the_file_round_trips_sorted(self):
         entries = self.init()
         text = (self.dir / dup.BASELINE).read_text(encoding='utf-8')
-        self.assertTrue(text.splitlines()[2:4] == ['version: 1', 'groups:'])
-        self.assertIn('      - {file: fw/core/c.cpp, lines: [1, 10]}', text)
-        self.assertIn('      - {key: "2222bbbb2222bbbb", places: [0, 1]}', text)
+        self.assertTrue(text.splitlines()[2:4] == ['version: 2', 'groups:'])
+        self.assertIn('    files:\n      - fw/core/c.cpp\n      - fw/drv/d.cpp\n', text)
+        self.assertIn('    keys:\n      - "2222bbbb2222bbbb"\n', text)
         self.assertEqual(dup.dump_baseline(entries), text)
-        self.assertEqual([entry.places[0].file for entry in entries],
+        self.assertEqual([entry.files[0] for entry in entries],
                          ['fw/core/a.cpp', 'fw/core/c.cpp', 'fw/drv/g.cpp', 'tools/w.py'])
 
     def test_the_category_field_rules(self):
@@ -276,9 +392,9 @@ class BaselineFileTest(Folder):
         good = (self.dir / dup.BASELINE).read_text(encoding='utf-8')
         for old, new, message in (('category: existing\n    reason: ""', 'category: coincidental\n    reason: ""',
                                    r'groups\[0\]: coincidental needs a reason'),
-                                  ('places: [0, 1]', 'places: [1, 1]', r'groups\[0\]: a key needs'),
+                                  ('- "1111aaaa1111aaaa"', '- 1111', r'groups\[0\]: needs the keys'),
                                   ('kind: exact', 'kind: similar', 'kind must be'),
-                                  ('version: 1', 'version: 2', 'version: 1'),
+                                  ('version: 2', 'version: 1', 'expected version: 2'),
                                   ('    tokens: 80\n', '    tokens: 80\n    owner: me\n', 'unknown fields owner')):
             with self.subTest(message=message):
                 (self.dir / dup.BASELINE).write_text(good.replace(old, new, 1), encoding='utf-8')

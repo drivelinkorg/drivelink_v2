@@ -3,8 +3,9 @@
  "counts": {
   "new": 1,
   "grown": 1,
+  "changed": 1,
   "stale": 1,
-  "out of date": 1,
+  "out of date": 0,
   "known": 1,
   "reported": 2
  },
@@ -14,8 +15,9 @@
   "existing": 3,
   "new": 1,
   "grown": 1,
+  "changed": 1,
   "stale": 1,
-  "out_of_date": 1,
+  "out_of_date": 0,
   "percentage": 13.44,
   "scanned_lines": 625
  },
@@ -218,11 +220,11 @@
     "fw/drv"
    ],
    "cross_component": false,
-   "state": "out of date",
+   "state": "changed",
    "category": "existing",
    "keys": [
     {
-     "key": "1111aaaa1111aaaa",
+     "key": "5555",
      "places": [
       0,
       1

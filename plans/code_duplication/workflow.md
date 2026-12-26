@@ -48,7 +48,7 @@ yet is deferred to the [hardware checklist](../hardware-checklist.md).
   first (D-17).
 - No shims: every caller of the old copies moves to the shared code in the
   same PR, and the copies are deleted (D-17).
-- Use `python tools/dup.py update` for stale and out-of-date entries and
+- Use `python tools/dup.py update` for changed copies and stale entries and
   `accept` for new or grown copies. To classify a known group that stays,
   edit its category, reason and required category fields. The CLI manages
   group keys, locations and membership. Per-MCU hot-path entries need a

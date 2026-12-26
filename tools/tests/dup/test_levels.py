@@ -101,6 +101,7 @@ class RunsTest(Folder):
                 mock.patch.object(dup, 'model_missing', return_value=False), \
                 mock.patch.object(dup, 'line_counts', return_value={}), \
                 mock.patch.object(dup, 'add_cochanges', return_value=''), \
+                mock.patch.object(dup, 'scan_base', return_value=None), \
                 mock.patch('sys.stdout', io.StringIO()):
             result = dup.scan(self.paths, 'deep', 'jscpd')
             dup.write_reports(result)

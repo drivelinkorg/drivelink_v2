@@ -1,6 +1,6 @@
 ### Duplication (nightly)
 
-Reports only: 0 new, 0 grown, 0 stale; 4 copy groups (4 known, 0 out of date, 4 in the baseline). 1 near-miss and 1 semantic groups reported. 13.4% of 625 scanned lines are in copies.
+Reports only: 0 new, 0 grown, 0 changed, 0 stale; 4 copy groups (4 known, 0 out of date, 4 in the baseline). 1 near-miss and 1 semantic groups reported. 13.4% of 625 scanned lines are in copies.
 
 | Component | Copy groups | Duplicated lines | `existing` | Change against the baseline |
 |---|---:|---:|---:|---|
