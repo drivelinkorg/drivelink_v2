@@ -12,9 +12,12 @@ them at the end. It records the device's
 layout and loop rates, adds a mock layout (actuator, feedback and a controller
 in the control loop; in the sensor loop bus.i2c and imu.i2c, a BNO055 on
 vdev's simulated I2C (imu_i2c I4), or fusion.mock on a physical device, where
-bus.i2c would drive pins (imu_i2c/D-55)), saves and reboots, then
+bus.i2c would drive pins (imu_i2c/D-55); on vdev also its simulated aux), saves
+and reboots, then
 renders each screen with the installed drivelink-gui (on Windows with Qt and
-MinGW off PATH), both sizes and themes. Afterwards it removes the mocks, restores the
+MinGW off PATH), both sizes and themes. On vdev the GUI also chooses a firmware
+and an aux image in its file picker and shows the review; nothing is installed.
+Afterwards it removes the mocks, restores the
 rates, saves, reboots and checks the layout, rates and flags match the start;
 then uninstalls. Mock modules only: never run it with motors or sensors
 attached. It refuses a device with unsaved changes, pending edits, safe mode or
@@ -33,10 +36,15 @@ import tempfile
 import threading
 import time
 
+from ota_fixture import aux_image, ota_fixture
+
 RATE_REFS = ['5:0:1', '5:1:1']
 I2C_BUS, IMU_I2C, FUSION_MOCK = 0x41, 48, 115  # bus.i2c, imu.i2c, fusion.mock
+BUS_SIM, LINK_AUX = 66, 72
 CALIBRATION = 'layout-calibration'  # needs an IMU: vdev only
-# (screen, extra GUI options): every screen a physical device allows, and the calibration panel.
+# The file picker with an image selected, then that image's review.
+IMAGES = ('update-picker', 'update', 'aux-update-picker', 'aux-update')
+# (screen, extra GUI options, name): every screen a physical device allows, and those only vdev does.
 SCREENS = [
     ('connect', []),
     ('device', []),
@@ -47,7 +55,9 @@ SCREENS = [
     # Loop run times, the IMU's yaw (or fusion.mock's combined) and the controller's velocity.
     ('monitor', ['--plot', '5:0:258,5:1:258,{sensor_type}:{sensor}:{signal},32:{controller}:257', '--window', '10']),
     ('settings', []),
+    *((screen, ['--image', '{aux_image}' if screen.startswith('aux') else '{image}']) for screen in IMAGES),
 ]
+VDEV_ONLY = (CALIBRATION, *IMAGES)
 
 
 class Cli:
@@ -171,6 +181,14 @@ def start_vdev(path, work):
     return device, line[6:]
 
 
+def write_images(work, info):
+    """A main and an aux image for vdev to choose; it installs neither."""
+    images = {'image': work / 'drivelink_fw.bin', 'aux_image': work / 'aux_fw.bin'}
+    images['image'].write_bytes(ota_fixture(77, '2.1.0', 1 << 16, board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
+    images['aux_image'].write_bytes(aux_image(6000, info['firmware_version'].split('-')[0].split('+')[0]))
+    return images
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     package = parser.add_mutually_exclusive_group(required=True)
@@ -219,9 +237,10 @@ def main():
             # physical device gets fusion.mock (no pins are driven).
             sensor = [('imu_bus', I2C_BUS, 'h2g_bus', 1), ('sensor', IMU_I2C, 'h2g_imu', 1)] if args.vdev \
                 else [('sensor', FUSION_MOCK, 'h2g_fusion', 1)]
+            aux = [('aux_bus', BUS_SIM, 'h2g_aux_bus', 0), ('aux', LINK_AUX, 'h2g_aux', 0)] if args.vdev else []
             ids = {'sensor_type': IMU_I2C, 'signal': 256} if args.vdev else {'sensor_type': FUSION_MOCK, 'signal': 260}
             for key, type_, label, loop in [('actuator', 112, 'h2g_pwm', 0), ('encoder', 113, 'h2g_enc', 0),
-                                            ('controller', 32, 'h2g_drive', 0), *sensor]:
+                                            ('controller', 32, 'h2g_drive', 0), *sensor, *aux]:
                 ids[key] = cli('add', type_, label, loop)['instance']
                 created.append((type_, ids[key]))
             cli('set', f'32:{ids["controller"]}:1={(112 << 8) | ids["actuator"]}',
@@ -231,16 +250,21 @@ def main():
                 # bus.i2c: unit 0, sda 8, scl 9; imu.i2c: the bus ref (model bno055 at 0x28 by default).
                 cli('set', f'{I2C_BUS}:{ids["imu_bus"]}:1=0', f'{I2C_BUS}:{ids["imu_bus"]}:2=8',
                     f'{I2C_BUS}:{ids["imu_bus"]}:3=9', f'{IMU_I2C}:{ids["sensor"]}:8={(I2C_BUS << 8) | ids["imu_bus"]}')
+                # link.aux: the first aux on the simulated bus.
+                cli('set', f'{LINK_AUX}:{ids["aux"]}:1={(BUS_SIM << 8) | ids["aux_bus"]}', f'{LINK_AUX}:{ids["aux"]}:2=0',
+                    f'{LINK_AUX}:{ids["aux"]}:4=500')
+                ids.update(write_images(work, info))
             cli('save')
             cli.reboot()
             assert len(cli('instances')) == len(original) + len(created), 'the mock layout did not load'
 
             settings = work / 'gui.ini'
             for entry in SCREENS:
-                screen, options = entry[0], [o.format(**ids) for o in entry[1]]
+                screen = entry[0]
                 name = entry[2] if len(entry) > 2 else screen
-                if name == CALIBRATION and not args.vdev:
+                if name in VDEV_ONLY and not args.vdev:  # their options need what only vdev gets
                     continue
+                options = [o.format(**ids) for o in entry[1]]
                 render(gui, args.out, screen, options, endpoint, settings, name)
                 if screen != 'connect':
                     cli.connected()  # the device is still there after the GUI let go
@@ -258,21 +282,17 @@ def main():
         print('PASS restored: layout, loop rates, no unsaved changes', flush=True)
     finally:
         try:
+            if device is not None:  # before its executable is removed
+                device.kill()
+                device.communicate(timeout=10)
             if args.deb:
                 if installed:
-                    if device is not None:  # before apt removes its executable
-                        device.kill()
-                        device.communicate(timeout=10)
-                        device = None
                     uninstall_deb()
                     print('PASS removed', flush=True)
             elif directory.exists():
                 uninstall(directory)
                 print('PASS uninstalled', flush=True)
         finally:
-            if device is not None:
-                device.kill()
-                device.communicate(timeout=10)
             shutil.rmtree(work, ignore_errors=True)
     print('PASS installed GUI smoke', flush=True)
 

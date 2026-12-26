@@ -161,7 +161,7 @@ set_tests_properties(gui-backend PROPERTIES COST 120)
 set_tests_properties(gui-tune PROPERTIES COST 80)
 set_tests_properties(gui-monitor PROPERTIES COST 15)
 
-foreach(target IN ITEMS gui_backend_tests gui_monitor_tests gui_tune_tests gui_panel_tests)
+foreach(target IN ITEMS gui_backend_tests gui_monitor_tests gui_tune_tests gui_panel_tests gui_drive_tests)
   target_compile_definitions(${target} PRIVATE DRIVELINK_GUI_BENCH_TESTS)
 endforeach()
 # Qt Test's default QT_TESTCASE_BUILDDIR and QT_TESTCASE_SOURCEDIR are absolute

@@ -219,6 +219,12 @@ bool LocalConnection::armEnabled() const {
         !safeMode() && m_snapshot->status && armState()==0 && !(m_snapshot->status->flags&2) &&
         !(m_snapshot->status->flags&4);
 }
+void LocalConnection::setImagePickerOpen(bool open) {
+    if(m_imagePickerOpen==open) {return;}
+    m_imagePickerOpen=open; // in effect at once
+    // Told later: a link that goes away closes the picker from within changed().
+    QMetaObject::invokeMethod(this,&Connection::changed,Qt::QueuedConnection);
+}
 QString LocalConnection::armBlockedReason() const {
     if(!ready()) {return tr("Wait for current device metadata and status");}
     if(m_agent && !m_lease.mine()) {return tr("ARM needs the control lease");}
@@ -227,7 +233,7 @@ QString LocalConnection::armBlockedReason() const {
     if(m_expectReboot) {return tr("The device is rebooting");}
     if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
     if(const auto why=auxHold();!why.isEmpty()) {return why;}
-    if(m_imagePickerOpen) {return tr("Choose an image or close the file dialog first");}
+    if(m_imagePickerOpen) {return tr("Choose an image or close the file picker first");}
     if(m_observingArmed && !m_explicitDisarmAcknowledged) {return tr("Press DISARM before taking command ownership");}
     if(m_arming || m_armPending || m_disarmPending || m_waitingDisarm) {return tr("Waiting for arm/disarm confirmation");}
     if(!m_groupsReady) {return m_blocked.isEmpty()?tr("Preparing command keepalives"):m_blocked;}
@@ -1253,7 +1259,7 @@ QVariantList LocalConnection::armChecks() const {
         checks<<check(tr("No serial link trial active"),"fail",tr("Confirm the serial link on the Device page, or wait for it to revert"));
     }
     if(const auto why=auxHold();!why.isEmpty()) {checks<<check(tr("No aux controller update active"),"fail",why);}
-    if(m_imagePickerOpen) {checks<<check(tr("No image file dialog open"),"fail",tr("Choose an image or close the file dialog"));}
+    if(m_imagePickerOpen) {checks<<check(tr("No image file picker open"),"fail",tr("Choose an image or close the file picker"));}
     if(m_agent) {
         checks<<check(tr("This window holds the control lease"),m_lease.mine()?"pass":"fail",
                       m_lease.mine()?QString():tr("Take the lease on the Device page (Clients and lease)"));
