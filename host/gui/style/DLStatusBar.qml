@@ -120,7 +120,7 @@ Rectangle {
         enabled: bar.windowControls
         onPressed: function(mouse) { from = Qt.point(mouse.x, mouse.y); moving = false }
         onPositionChanged: function(mouse) {
-            if (moving || Math.max(Math.abs(mouse.x - from.x), Math.abs(mouse.y - from.y)) < Qt.styleHints.startDragDistance) return
+            if (moving || Math.max(Math.abs(mouse.x - from.x), Math.abs(mouse.y - from.y)) < Application.styleHints.startDragDistance) return
             moving = true
             bar.moveRequested()
         }
@@ -157,7 +157,7 @@ Rectangle {
     }
 
     Item {
-        id: left
+        id: leftZone
         objectName: "leftZone"
         anchors.left: parent.left
         anchors.leftMargin: bar.centreLeft
@@ -198,7 +198,7 @@ Rectangle {
             DLDeviceChip {
                 id: deviceChip
                 objectName: "deviceChip"
-                compact: bar.windowControls && left.width < bar.leftMinimum + fullWidth - compactWidth
+                compact: bar.windowControls && leftZone.width < bar.leftMinimum + fullWidth - compactWidth
                 anchors.verticalCenter: parent.verticalCenter
                 link: bar.link
                 name: bar.deviceName

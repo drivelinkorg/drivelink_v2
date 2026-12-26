@@ -159,6 +159,7 @@ class CiImagesTest(unittest.TestCase):
             epoch='2026-12',
         )
         self.assertFalse(pr_amd64['build_images'])
+        # codeql[py/incomplete-url-substring-sanitization] an image reference, not a URL
         self.assertTrue(pr_amd64['images']['image-host'].startswith('ghcr.io/'))
 
         # A PR missing its required arch falls back cleanly to the stock image without pushing.

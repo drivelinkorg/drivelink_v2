@@ -208,7 +208,8 @@ cd drivelink_v2
 and Python with pytest and PyYAML; pyserial comes from Ubuntu too, because
 Ubuntu's Python doesn't take `pip install` outside a virtual environment.
 `setup_linux.sh dup` installs jscpd for the duplication gate with pipx, and
-`setup_linux.sh lint` the tools of the `lint` check.
+`setup_linux.sh lint` the tools of the `lint` check. CodeQL is
+[optional](development.md#codeql-toolscodeqlpy).
 
 ```bash setup-linux packages
 sudo sh tools/setup_linux.sh host

@@ -85,6 +85,7 @@ def build_slot(count=None, directory=None, *, poll=0.5, on_wait=None):
     waited = False
     while True:
         for number in range(count):
+            # codeql[py/overly-permissive-file] an empty lock file; the umask applies, as with open()
             fd = os.open(directory / f'slot-{number}.lock', os.O_CREAT | os.O_RDWR, 0o666)
             try:
                 locked = _try_lock(fd)

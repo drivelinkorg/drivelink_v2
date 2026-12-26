@@ -1,0 +1,9 @@
+{
+  "version": "2.27.7",
+  "sha256": {
+    "actions": "c6adcfa0f826514a1540ab4b04a0e0f9ce5a8a202f4de239469e89f1bc1a773e",
+    "cpp": "2488602f8d85350466e1ba7744d58ebde46ea23703ff8945fff2ac59d826a10e",
+    "javascript": "89ebdf1db6e4ef18e0e7a0112e04f085b5e01b75ac5341121ce75caab654b680",
+    "python": "b64de518545115d428d2acce0f500bf9e34e29f29f92c782863cce59e4f290e8"
+  }
+}

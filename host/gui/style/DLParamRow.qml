@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Templates as T
 
 // Figma ParamRow: name, the editor chosen by item type (number, GPIO, enum,
 // bool), and the row's state as a note. A left bar marks Unsaved (yellow) or

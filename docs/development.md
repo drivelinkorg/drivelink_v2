@@ -10,7 +10,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | Build, flash or test one part | [Commands](#commands), [guarded bench builds](#guarded-bench-builds), [JTAG](#jtag-debugging-toolsjtagpy) |
 | Run the checks | [Validation](#validation-toolsvalidatepy), [checks before a PR](#checks-before-a-pr), [CI](#ci-githubworkflowsciyml-and-githubworkflowsdocsyml) |
 | A copy the `dup` check reports | [Duplication gate](#duplication-gate-toolsduppy) |
-| A finding the `lint` check reports | [Lint](#lint-toolslintpy), [suppressing a finding](#suppressing-a-finding) |
+| A finding of `lint`, `codeql` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
 | A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
 | VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
@@ -477,7 +477,7 @@ board or opens a serial port. How the code is laid out:
 |---|---|
 | `quick` (the default) | `gen`, `dup`, `lint`, `layers` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
 | `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
-| `full` | Optional. Every check but the [nightly ones](#sanitizers-githubworkflowssanitizersyml); with nothing left out it is the full gate |
+| `full` | Optional. Every check but the [nightly](#sanitizers-githubworkflowssanitizersyml) and [weekly](#codeql-toolscodeqlpy) ones; with nothing left out it is the full gate |
 
 `--only` and `--skip` pick by name. The summary names the checks a run left out.
 
@@ -491,13 +491,14 @@ board or opens a serial port. How the code is laid out:
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
 | `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
+| `codeql` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the Python, the JavaScript and TypeScript, and the workflows. Selected by a change to any of them | CodeQL at the version of `tools/codeql.json` (`python3 tools/codeql.py install`, with Python 3.14) and Node, on Linux; on Windows inside WSL |
 | `layers` | The tests of `tools/layers.py`, then the [firmware layers](../firmware/README.md#layers): component dependencies, include paths, cycles and banned calls, against `tools/layers.yaml` | Python with PyYAML |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
 | `host-win` (Windows) | The `windows-mingw` preset: build, ctest (with the offscreen GUI tests), `install_smoke.py` | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or [the configured kit](#toolchain-locations). Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld`; `qt.lld`), else GNU ld, which takes one to two minutes per GUI test program instead of about a second |
 | `installer` (Windows) | `tools/package_win.py`: the `windows-mingw-release` preset (always GNU ld), the `windeployqt` staging directory, its notices coverage and a self-contained smoke (Qt and MinGW off `PATH`), then the Inno Setup installer in `build/installer/` | As `host-win`, plus Inno Setup 6 (`ISCC`): `winget install --id JRSoftware.InnoSetup -e` |
-| `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
+| `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, [qmllint](#qmllint-hostguiqmllintini), ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
 | `agent` | The `linux-no-gui` preset: build `drivelink-agent`, then ctest label `agent` (`agent-unit`, `agent-integration`: the agent against the vdev and the CLI) | As `host-linux`, with `--check agent`: no Qt needed |
 | `deb` | [The Linux packages](#deb-and-apt-repo) | As `host-linux`. Off Windows it checks the profile the release needs (`host`, or `agent` without the GUI) |
 | `apt-repo` | [The apt repository](#deb-and-apt-repo) from the `deb` check's packages | As `deb`; needs the `base` profile (gpg) and those packages |
@@ -514,6 +515,7 @@ board or opens a serial port. How the code is laid out:
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
 | `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
+| `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
 
 Every firmware build fails on any `warning:`. `fw-s3` and the two XiP checks are
@@ -686,8 +688,9 @@ changes. `--force` runs it anyway.
 
 - **What a change reruns:** a change under `plans/`, `.claude/` or `.agents/`
   reruns nothing but `docs` (for the Markdown of `plans/` and any file of
-  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`, `lint` and
-  `docs`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup` and `lint`. A change under `docs/` or to a `.md` file
+  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`, `lint`,
+  `docs` and, for a workflow, `codeql`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup` and `lint`,
+  and Python or JavaScript there `codeql`. A change under `docs/` or to a `.md` file
   reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
   `gen`, which covers the whole checkout, and the checks whose input paths cover
   the edited subsystem.
@@ -794,7 +797,7 @@ Where Auto-fix is missing or blocked, the session watches with one background lo
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
-native, tool, docs, duplication, lint, layer and HIL unit tests, the Linux host tests, the agent
+native, tool, docs, duplication, lint, CodeQL, layer and HIL unit tests, the Linux host tests, the agent
 and the firmware builds. Marking it ready runs everything it touches, on that commit
 and on every later push. The label `ci:affected` does the same on a draft; add it when
 the code is done and the PR stays a draft for another reason, such as its bench part.
@@ -816,13 +819,14 @@ cells.
 
 **What CI selects.** `python tools/validate.py --affected origin/main` prints it for
 the commits of the branch. A change only in `plans/` or the skills selects just
-`docs` (and `dup` and `lint`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
+`docs` (and `dup`, `lint` and `codeql`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
 `.github/` or another file its tests read, this page and [setup.md](setup.md)
 among them. `dup` runs for any change to code
 jscpd scans; a new copy fails it
 ([duplication gate](#duplication-gate-toolsduppy)). `lint` runs for any change to code,
-a script or a workflow ([lint](#lint-toolslintpy)).
+a script or a workflow ([lint](#lint-toolslintpy)), and `codeql` for Python, JavaScript,
+TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
 `layers` runs for any change to the firmware, the aux controller, `protocol/`,
 `hwcaps/` or `cmake/`.
 
@@ -1126,11 +1130,67 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 | clang-tidy | `// NOLINT(bugprone-use-after-move): moved back above`, also `NOLINTNEXTLINE`, `NOLINTBEGIN` and `NOLINTEND` |
 | cppcheck | `// cppcheck-suppress nullPointer ; checked by the caller` |
 | GCC | `#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows`, between `push` and `pop` |
+| CodeQL | `# codeql[py/path-injection] the path is the caller's own`, or with `//`, on a line of its own above the finding |
 | qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
 
 `lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
 file, also for the tools that no check runs yet (static_analysis/D-31). clang-tidy finds
-its word anywhere in a line, so a comment in C++ can't mention it.
+its word anywhere in a line, so a comment in C++ can't mention it. A CodeQL marker that
+matches no finding fails the check, but for the C++ (static_analysis/D-54).
+
+## CodeQL (`tools/codeql.py`)
+
+GitHub's analysis, which follows a value through the program, with its extended security
+rules (static_analysis/D-49).
+
+| Check | Reads | When |
+|---|---|---|
+| `codeql` | First-party Python, JavaScript, TypeScript and HTML; the workflows and `.github/actions/` | On a pull request, where a finding fails it |
+| `codeql-cpp` | First-party C++, without compiling it | Mondays at 04:41 UTC on `main`: `.github/workflows/codeql.yml` |
+
+```sh
+python3.14 tools/codeql.py install        # 345 MB, 800 MB unpacked; `install cpp` for the C++
+python tools/validate.py --only codeql    # on Windows it runs in WSL
+python3 tools/codeql.py run python        # one language, without the pass cache
+```
+
+- **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding, 2 a
+  CodeQL that is missing, crashed or couldn't parse a file. The C++ of one microcontroller can be
+  beyond it without that chip's SDK, so there the run says how many files it read and fails below three
+  quarters. Two runs
+  of the C++, or a PC and CI, can also differ by a header and its findings, so there a
+  suppression that matches nothing is a note. Remove it when neither finds it any more.
+- **A finding** that shows a real weakness is a security finding: it goes to the user and into a
+  security report, never into a PR ([Feedback](agent-workflow.md#feedback)). For the others see
+  [suppressing a finding](#suppressing-a-finding).
+- **The version** is in `tools/codeql.json`, with a SHA-256 for each language
+  (static_analysis/D-51). To raise it, take the version and the hashes from the
+  [CodeQL bundle releases](https://github.com/github/codeql-action/releases): each
+  `codeql-bundle-<language>-linux64.tar.zst` is listed with its SHA-256. New rules can bring findings
+  in code that is on `main` already, so run it on a PC before the push.
+- **The weekly run** puts its findings in the repository's *Security* tab, which only
+  maintainers can read. The public log has their number alone (static_analysis/D-52). While the
+  latest run on `main` fails, one issue labelled `weekly-codeql` is open, as for the
+  [sanitizers](#sanitizers-githubworkflowssanitizersyml) (static_analysis/D-53). On a pull
+  request the workflow runs only when its files change, and uploads and posts nothing. By hand:
+  *Run workflow*.
+
+## qmllint (`host/gui/.qmllint.ini`)
+
+Qt's linter for the QML module `DriveLink.Style`, as a step of `host-linux` after the build.
+`MaxWarnings=0` makes one warning fail it, and the tests then don't run.
+
+```sh
+cmake --build --preset linux --target drivelink_gui_style_qmllint   # in host/superbuild, after a build
+```
+
+- **Which Qt decides:** CI's 6.10. The 6.12 of the Windows kit has more rules; its target is the
+  same with `--preset windows-mingw`, and nothing runs it for you.
+- **A failure without a message:** Qt 6.12 counts some warnings that it doesn't print. Add
+  `--json -` to the command that Ninja shows to see them.
+- **A delegate or an inline component** that uses an outer `id` needs
+  `pragma ComponentBehavior: Bound` at the top of the file. Its model roles are then
+  `required property`.
 
 ## Compiler warnings (`cmake/DriveLinkWarnings.cmake`)
 
@@ -1413,6 +1473,7 @@ list.
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
 | `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
+| `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
 | `layers` | `layers` on `ubuntu-latest` with Python 3.12 and PyYAML |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |

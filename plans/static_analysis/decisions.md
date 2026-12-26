@@ -5,7 +5,7 @@ the old one "superseded by D-n". D-1 to D-18 were taken with the user in the aud
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
-Q4's review, and D-41 to D-44 while planning Q3. The evidence is in [design.md](design.md).
+Q4's review, D-41 to D-44 while planning Q3, and D-49 to D-54 while planning Q6a. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -53,3 +53,9 @@ Q4's review, and D-41 to D-44 while planning Q3. The evidence is in [design.md](
 | D-42 | 2026-12-26 | Sanitizers | Warnings aren't errors in a sanitizer build. Its instrumentation gives false ones, two of them in GCC's own headers, and every pull request compiles the same files with the full policy (D-35). Chosen over exceptions for single warnings. |
 | D-43 | 2026-12-26 | Sanitizers | The runs are checks of `tools/validation/` marked nightly: only `--only` and the nightly workflow run them, never `quick`, `affected`, `full` or a job of `ci.yml`. Chosen over commands in the workflow file alone, which departs from D-20 and leaves no local command. |
 | D-44 | 2026-12-26 | Sanitizers | A pull request that changes the sanitizer workflow, its tool or its CMake files runs the workflow and posts nothing, as `dup.yml` does. Others never run it, so D-7 holds. Chosen over a first run after the merge. |
+| D-49 | 2026-12-26 | CodeQL | The rule set is `security-extended`. Quality stays with ruff, qmllint and the compilers (D-22): of the 28 errors and warnings that the wider set has on Python, none is a bug, and 24 are quality rules. Chosen over that set and over GitHub's default one, which leaves out the rules of medium precision. |
+| D-50 | 2026-12-26 | CodeQL | It is a check of `tools/validation/` that runs CodeQL's command line through `tools/codeql.py`, with read permission and no upload on a pull request. Chosen over GitHub's action, which can't run on a PC, and over its alerts on the pull request, a second gate beside `CI passed`. |
+| D-51 | 2026-12-26 | CodeQL | The version is pinned with a hash per language and downloaded by CI and a PC alike, so a result depends on the commit alone. Chosen over the copy on GitHub's runners, whose version changes without a commit. |
+| D-52 | 2026-12-26 | CodeQL | The weekly C++ results go to code scanning, which only maintainers can read. The public log has their number and no more, because the code is on `main` already. This one job may write code scanning results; D-17 holds for the others. Chosen over a public log and over a count without details. |
+| D-53 | 2026-12-26 | CodeQL | A finding or a failure of the weekly run turns it red and opens one issue that names the job only, as for the sanitizers. Chosen over a red run for failures alone. It blocks nothing (D-6). |
+| D-54 | 2026-12-26 | CodeQL | `tools/codeql.py` reads the suppressions itself, and one that matches no finding fails. CodeQL has none for workflows, and code scanning ignores those it has. In the C++ such a one is only a note: without a build two runs can differ. One of four on a PC, and the first on GitHub's runner, lost the same three findings. |

@@ -99,7 +99,8 @@ class AffectedTest(unittest.TestCase):
     def test_a_workflow_change_reruns_what_reads_it_locally(self):
         # A pass is reused until an input changes: the tool tests read the workflows, docs their
         # decision IDs, lint all of them, and the dup tests their own workflow.
-        for name, readers in (('ci.yml', {'tools', 'docs', 'lint'}), ('dup.yml', {'tools', 'docs', 'lint', 'dup'})):
+        for name, readers in (('ci.yml', {'tools', 'docs', 'lint', 'codeql'}),
+                              ('dup.yml', {'tools', 'docs', 'lint', 'codeql', 'dup'})):
             with self.subTest(name):
                 self.assertEqual({check.name for check in checks.CHECKS
                                   if pathspecs.matches(f'.github/workflows/{name}', checks.check_pathspec(check))}, readers)
@@ -177,8 +178,8 @@ class AffectedTest(unittest.TestCase):
         selected_checks, _, _ = self.change('tools/s3_images.py')
         # hil-unit too: bench_fw.py checks each image's settings with it; guide: its
         # download links name each image's zip.
-        self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'dup', 'lint', 'guide', 'fw-s3', 'fw-s3-r8-xip',
-                                           'fw-s3-r2-xip', 'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'dup', 'lint', 'codeql', 'guide', 'fw-s3',
+                                           'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')
@@ -226,7 +227,7 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['fw-h723'])
 
         selected_checks, jobs, _ = self.change('tools/package_h723.py')
-        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'lint', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'lint', 'codeql', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
         selected_checks, jobs, _ = self.change('firmware/components/fw_update/src/engine.cpp')
@@ -428,7 +429,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
         selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
-        self.assertEqual([name for name in EVERYTHING if name not in selected], ['hil-unit', 'dup', 'docs', 'guide'])
+        self.assertEqual([name for name in EVERYTHING if name not in selected], ['hil-unit', 'dup', 'codeql', 'docs', 'guide'])
 
     def test_what_the_compiler_policy_covers_selects_the_tool_tests(self):
         for name in ('host/gui/CMakeLists.txt', 'firmware/components/native.cmake', 'fixture/common/CMakeLists.txt',
@@ -458,18 +459,18 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['fixture'])
 
         selected_checks, jobs, _ = self.change('tools/bin2uf2.py')
-        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'lint', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'lint', 'codeql', 'fixture'])
         self.assertTrue(jobs['fixture'])
 
     def test_protocol_selects_everything_but_the_guide(self):
         selected_checks, _, _ = self.change('protocol/frame.h')
         self.assertEqual(selected_checks,
-                         [name for name in EVERYTHING if name not in ('tools', 'docs', 'guide', 'fixture')])
+                         [name for name in EVERYTHING if name not in ('tools', 'codeql', 'docs', 'guide', 'fixture')])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
         # The definitions are YAML, which the duplication gate doesn't scan.
-        self.assertEqual(selected_checks, [name for name in EVERYTHING if name not in ('fixture', 'dup', 'docs')])
+        self.assertEqual(selected_checks, [name for name in EVERYTHING if name not in ('fixture', 'dup', 'codeql', 'docs')])
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
@@ -544,7 +545,7 @@ class AffectedTest(unittest.TestCase):
         # ci_gate/D-6. A draft job's needs run on a draft too, so none of them is left out.
         everything = ci_affected.ci_jobs(EVERYTHING, pr=True, draft=True)
         self.assertEqual(running(everything), {
-            'native-tests', 'docs', 'dup', 'lint', 'layers', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
+            'native-tests', 'docs', 'dup', 'lint', 'codeql', 'layers', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
             'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture'})
         for job, spec in ci_affected.CI_JOBS.items():
             if spec.draft:
@@ -569,7 +570,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_setup_windows_selects_windows_jobs(self):
         selected_checks, jobs, _ = self.change('tools/setup_windows.py')
-        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'lint', 'host-win', 'installer'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'dup', 'lint', 'codeql', 'host-win', 'installer'])
         self.assertTrue(jobs['host-windows-tests'])
         self.assertTrue(jobs['host-windows-package'])
 
@@ -656,7 +657,7 @@ class AffectedGitTest(unittest.TestCase):
         selected_checks, _, _ = self.change('tools/validation/config.py')
         self.assertEqual(selected_checks, EVERYTHING)
         # gen, the validator's tests, and dup because config.py is Python the duplication gate scans.
-        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'tools', 'dup', 'lint'])
+        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'tools', 'dup', 'lint', 'codeql'])
 
     def test_changes_on_the_base_after_the_fork_do_not_count(self):
         self.git('checkout', '-q', '-b', 'topic')

@@ -445,6 +445,8 @@ both themes.
   virtual-device coverage and the packaged GUI smoke checks.
 - The style gallery runs interactively or writes both themes with
   `drivelink-style-gallery --out shots/`.
+- [qmllint](../../docs/development.md#qmllint-hostguiqmllintini) checks the style module
+  ([`style/`](style) and [`Theme.qml`](theme/Theme.qml)) on Linux; one warning fails it.
 - Screenshot tests use the offscreen software renderer. Wait for
   `waitForItemPolished` before clicking inside a newly opened popup so its
   positions have settled.
