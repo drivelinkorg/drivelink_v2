@@ -354,6 +354,62 @@ def plan_agent(jobs):
     ]
 
 
+HOST_SUPERBUILD = 'host/superbuild'
+
+
+def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):
+    """Configure, build and test sanitizer builds (cmake/DriveLinkSanitize.cmake), on Windows in WSL.
+
+    `builds` holds the (name, source, sanitizer) of each. `programs` and `tests`, a CTest
+    pattern, limit what is built and run."""
+    probe = toolchains.linux_probe(profile)
+    if probe is None:
+        env = toolchains.ccache_env()
+        sources, root = config.ROOT.as_posix(), f'{config.ROOT.as_posix()}/build'
+
+        def inside(title, *command, kind='test'):
+            return config.Step(title, list(command), env=env, kind=kind)
+    else:
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
+        sources, root = f'{wt_cache}/src', wt_cache
+
+        def inside(title, *command, kind='test'):
+            return config.Step(title, [*wsl, '--cd', str(config.ROOT), '--exec', *command], env=env, kind=kind)
+    deps = env.get('DRIVELINK_DEPS_CACHE')
+    steps = []
+    for name, source, sanitizer in builds:
+        build = f'{root}/san-{name}'
+        options = []
+        if source == HOST_SUPERBUILD:
+            options = ['-DCMAKE_BUILD_TYPE=Debug', '-DDRIVELINK_BUILD_GUI=OFF',
+                       *([f'-DFETCHCONTENT_BASE_DIR={deps}'] if deps else [])]
+        steps += [
+            inside(f'{name}: configure', 'cmake', '-S', f'{sources}/{source}', '-B', build, '-G', 'Ninja',
+                   f'-DDRIVELINK_SANITIZE={sanitizer}', *options, kind='build'),
+            inside(f'{name}: build', 'cmake', '--build', build, '--parallel', jobs,
+                   *(['--target', 'sanitizer_control', *programs] if programs else []), kind='build'),
+            inside(f'{name}: test', 'python3', 'tools/sanitizers.py', build, '--parallel', toolchains.ctest_jobs(jobs),
+                   *(['--', '-R', tests] if tests else [])),
+        ]
+    return steps
+
+
+def plan_san_native(jobs):
+    return sanitizer_steps(jobs, 'base', [('aux-native', 'aux_controller/test/native', 'address'),
+                                          ('native', 'firmware/test/native', 'address')])
+
+
+def plan_san_host(jobs):
+    """Every host and agent test but the GUI's: pytest, which the HIL suite needs, is in the `host` profile."""
+    return sanitizer_steps(jobs, 'host', [('host', HOST_SUPERBUILD, 'address')])
+
+
+def plan_san_thread(jobs):
+    return sanitizer_steps(jobs, 'agent', [('thread', HOST_SUPERBUILD, 'thread')],
+                           programs=('host_tests', 'host_concurrency_tests'), tests='^(host-unit|host-concurrency)$')
+
+
 def plan_deb(jobs):
     """The Linux release build, its staged smoke and the .deb packages (build/deb/):
     drivelink-cli and drivelink-agent, and the GUI's drivelink where Ubuntu's Qt

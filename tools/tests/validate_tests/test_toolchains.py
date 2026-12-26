@@ -26,7 +26,7 @@ class SelectTest(unittest.TestCase):
 
     def test_full_is_every_check_of_this_os(self):
         chosen, left_out = checks.select('full', None, None, windows=True)
-        self.assertEqual(chosen, [check.name for check in checks.CHECKS])
+        self.assertEqual(chosen, [check.name for check in checks.CHECKS if not check.nightly])
         self.assertEqual(left_out, [])
         self.assertNotIn('host-win', checks.select('full', None, None, windows=False)[0])
 

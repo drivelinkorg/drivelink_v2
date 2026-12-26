@@ -13,7 +13,7 @@ from ._helpers import Output
 import ci_result
 from validation import checks, ci_affected, cli, config, pathspecs, state
 
-EVERYTHING = [check.name for check in checks.CHECKS]
+EVERYTHING = [check.name for check in checks.CHECKS if not check.nightly]
 
 
 def running(jobs):
@@ -895,7 +895,7 @@ class CiJobsTest(unittest.TestCase):
 
     def test_every_check_but_the_local_only_ones_runs_in_ci(self):
         in_ci = {name for spec in ci_affected.CI_JOBS.values() for name in spec.checks}
-        self.assertEqual(in_ci, {check.name for check in checks.CHECKS}
+        self.assertEqual(in_ci, set(EVERYTHING)
                          - {'ros-jazzy', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip'})
 
     def test_firmware_matrix_drops_fw_and_release_keeps_firmware(self):
