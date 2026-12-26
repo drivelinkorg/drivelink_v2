@@ -260,7 +260,7 @@ bench PC, from one `main` commit.
 | Aux on S3 and F411 | Bare link, steady run, boot, hold and update |
 | RP2350 fixture | Its self-checks and one run of the HIL suites that use it |
 
-- The rows that earlier phases added to the hardware checklist, each closed or explained.
+- The checks that earlier phases deferred here (`python tools/hwchecks.py list --phase static_analysis:Q8`), each closed or explained.
 - **Pass:** every suite passes, each task keeps more than 1 KB of stack free, and no
   stack mark is more than 256 bytes worse than its baseline.
 - A failure is traced over the merged phases and fixed here. A fix that needs its own

@@ -62,8 +62,9 @@ free of warnings in CI, and its checks and notices registered.
       per-board lock file (separate from other boards' locks), plus unit tests
       in `tools/tests/test_bench_fw.py`.
 - [ ] Document the bare-board procedure in [docs/bench.md](bench.md) and its
-      deferred checks with their pass criteria in the
-      [hardware checklist](../plans/hardware-checklist.md).
+      deferred checks with their pass criteria in
+      [plans/hardware-checks](../plans/hardware-checks/README.md). Add the board to
+      `BOARDS` in `tools/hwchecks.py`.
 - [ ] List the target's module types in the
       [target manifest](../tools/handbook/target_types.yaml) and run
       `python tools/handbook/reference.py`.

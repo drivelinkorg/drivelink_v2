@@ -33,6 +33,8 @@ add_test(NAME host-aux-hil-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CU
 set_tests_properties(host-aux-hil-bench-script PROPERTIES TIMEOUT 30)
 add_test(NAME host-h723-uart-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_h723_uart_bench.py)
 set_tests_properties(host-h723-uart-bench-script PROPERTIES TIMEOUT 30)
+add_test(NAME host-pin-drive-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_pin_drive_bench.py)
+set_tests_properties(host-pin-drive-bench-script PROPERTIES TIMEOUT 30)
 add_test(NAME host-cli-replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay.py --cli $<TARGET_FILE:drivelink-cli>)
 set_tests_properties(host-cli-replay PROPERTIES TIMEOUT 90)
 

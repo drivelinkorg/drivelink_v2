@@ -243,13 +243,62 @@ def _parse_port_spec(raw: object, default_role: str, ctx: str) -> PortSpec:
     return PortSpec(role=role, usb_serial=usb_serial, port=port)
 
 
+@dataclass(frozen=True)
+class BoardEntry:
+    """One board that the inventory names, and where it is found."""
+    name: str
+    kind: str
+    port: PortSpec | None  # None: the board is another entry (an F411 aux)
+    note: str | None = None  # what the board can't report itself: its wiring, and what a run left on it
+    main: MainBoard | None = None
+
+
+def list_boards(path: Path | str) -> list[BoardEntry]:
+    """Every board the inventory names, the aux and the fixture included, each from its own table."""
+    data = tomllib.loads(Path(path).read_text(encoding='utf-8'))
+    boards = _require_table(data, 'boards', str(path))
+
+    def note(table, ctx):
+        return _require_nonempty_str(table['note'], f'{ctx}.note') if 'note' in table else None
+
+    found = []
+    for name in boards:
+        table = _require_table(boards, name, 'boards')
+        if name != 'aux':
+            main = load_inventory(path, name).main
+            found.append(BoardEntry(name, main.kind, main.protocol, note(table, name), main))
+        elif 'board' in table:
+            found.append(BoardEntry(name, _require_nonempty_str(table['board'], 'boards.aux.board'), None, note(table, name)))
+            peer, _ = _parse_aux_peer(table)
+            if peer:
+                found.append(BoardEntry('aux peer', 's3-aux', peer))
+        else:
+            console = _parse_port_spec(table.get('console'), 'aux-console', 'boards.aux.console')
+            found.append(BoardEntry(name, 's3-aux', console, note(table, name)))
+    if 'fixture' in data:
+        table = _require_table(data, 'fixture', str(path))
+        found.append(BoardEntry('fixture', 'fixture', _parse_port_spec(table, 'fixture', 'fixture'), note(table, 'fixture')))
+    return found
+
+
+def _without_notes(data: dict) -> dict:
+    """The inventory without its notes, which change no wiring a run depends on."""
+    def strip(table):
+        return {key: value for key, value in table.items() if key != 'note'} if isinstance(table, dict) else table
+
+    data = {key: strip(value) if key == 'fixture' else value for key, value in data.items()}
+    return dict(data, boards={name: strip(table) for name, table in data['boards'].items()})
+
+
 def _selected_digest(data: dict, main_board: MainBoard) -> str:
     """SHA-256 of the selected board's effective inventory, so editing one board leaves the other's unchanged.
 
     The S3 covers every table except other main boards. The H723 and the F411 cover `[bench]` and their own
     entry; the H723 also `[fixture]` when its entry binds the fixture (M9c) and `[boards.aux]` when it declares
     an aux harness (M11), with the F411 entry `[boards.aux] board` names (aux_controller 9c).
+    Notes don't count.
     """
+    data = _without_notes(data)
     boards = data['boards']
     if main_board.kind in ('h723', 'f411'):
         selected = {'bench': data['bench'], 'boards': {main_board.name: boards[main_board.name]}}

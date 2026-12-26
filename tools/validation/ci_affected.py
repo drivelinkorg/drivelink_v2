@@ -5,6 +5,9 @@ import sys
 
 from . import checks, config, pathspecs, state
 
+# What the installed GUI's smoke test runs: no check reads host/test for it.
+INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/ota_fixture.py')
+
 # CI jobs of .github/workflows/ci.yml (the tag-only jobs and the ones that report
 # the result aside): the checks each runs and the jobs it needs. `--affected`
 # turns changed files into these jobs' run flags and architecture matrices. A
@@ -12,14 +15,14 @@ from . import checks, config, pathspecs, state
 # (draft=False, ci_gate/D-6).
 CI_JOBS = {
     'host-windows-tests': config.CiJob(('host-win',), draft=False),
-    'host-windows-package': config.CiJob(('installer',), draft=False),
+    'host-windows-package': config.CiJob(('installer',), inputs=INSTALLED_GUI_SMOKE, draft=False),
     'host-linux-tests': config.CiJob(('host-linux',)),
     'agent': config.CiJob(('agent',)),
     'ros': config.CiJob(('ros',), draft=False),
     'linux-package': config.CiJob(('deb',), draft=False),
     'linux-install': config.CiJob(('deb',), needs=('linux-package',),  # installs the job's .deb
-                                   inputs=('host/test/installed_packages_smoke.py',
-                                           'host/test/installed_gui_smoke.py'), draft=False),
+                                   inputs=('host/test/installed_packages_smoke.py', *INSTALLED_GUI_SMOKE),
+                                   draft=False),
     'ros-deb': config.CiJob(('ros-deb',), draft=False),
     'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb'), draft=False),
     'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',), draft=False),

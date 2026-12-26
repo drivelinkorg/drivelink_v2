@@ -417,6 +417,6 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
   - identity, live samples, recovery after unplugging it, and range and
     divisor checks;
   - I9 checks the FIFO, the bias action and timing (D-63);
-  - no board means a hardware-checklist row.
+  - no board means a file in `plans/hardware-checks/`.
 - **Size and timing:** firmware size delta and the sensor loop's
   `max_run_us` in I3 and I9; I6 and I7 have only the size delta (D-52, D-63).

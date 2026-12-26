@@ -130,7 +130,7 @@ claim.
 - **The stall time** `max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick)` is judged
   only on a tick that found no frame (imu_i2c/D-34).
 - The checks with a real sensor, the loop's run time included, are in the
-  [hardware checklist](../../../plans/hardware-checklist.md#mpu6050).
+  [MPU6050 check](../../../plans/hardware-checks/mpu6050-breakout.md).
 
 ## Sample publication
 

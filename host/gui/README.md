@@ -70,8 +70,16 @@ waits at most five seconds for each owner's writes.
 The shell scrim blocks the page and its shortcuts below the status bar.
 `SafetyKeys` consumes a physical Escape only when its active focus item is
 inside the picker; Escape elsewhere still takes the ordinary shell route.
-The red DISARM control stays reachable. The firmware and aux image choosers
-still use native dialogs.
+The red DISARM control stays reachable.
+
+**Firmware and aux images** are chosen only while disarmed, also with Choose
+another in an open review (gui_file_picker/D-12). ARM is off from the request
+until the picker closes. The review stays open under the picker, and a cancelled
+picker leads back to it. An accepted file is then read and checked in a
+background job while the review says so. When it is done, the connection, the
+boot, the entry gate and the aux target are checked again; an image that no
+longer fits is not kept, and the review says why (gui_file_picker/D-13).
+Choosing an image installs nothing: only the review's Install does.
 
 Run `drivelink-style-gallery --picker` to exercise all three modes, or add
 `--size 1920x1080 --out shots/` to render light and dark PNGs without a display.
@@ -441,7 +449,7 @@ both themes.
 **Bench cases** run only when their environment variables are set. All but
 `benchRemote` and `benchDiscovery` need `DRIVELINK_GUI_BENCH_ENDPOINT`. Read the
 test function for the optional inputs and the
-[hardware checklist](../../plans/hardware-checklist.md) for operator
+[open hardware checks](../../plans/hardware-checks/README.md) for operator
 prerequisites.
 
 | Case | Inputs and prerequisites |
@@ -486,10 +494,10 @@ inject faults or provision a supplied device.
 | `monitor`, `monitor-paused`, `monitor-budget` | `--plot KEY,...`, `--rate LOOP:DIVIDER,...`, `--window S`, `--command` |
 | `tune`, `tune-running`, `tune-disarm`, `tune-ab`, `tune-identify` | `--tune`, `--tune-set`, `--signal`, `--tune-runs`, `--identify`, `--identify-response`. The screens `tune-running`, `tune-disarm` and `tune-identify` and the options `--tune-runs` and `--identify` arm the device: only a `tcp://` vdev endpoint |
 | `unsaved`, `notice` | They rename (and reboot) the device: only a `tcp://` vdev endpoint |
-| `update` (the image choice) | `--image FILE` |
+| `update-picker` (the file picker with the image selected), `update` (its review) | `--image FILE`, chosen in the picker like a user does |
 | `update-writing`, `update-confirmed`, `update-rolledback` | `--image FILE`. They install firmware: only a `tcp://` vdev endpoint |
 | `aux-controllers` | The layout needs an aux controller, running or staged |
-| `aux-update` (the image choice) | `--image FILE`, for the first aux |
+| `aux-update-picker`, `aux-update` (the same two for an aux image) | `--image FILE`, for the first aux |
 | `aux-update-writing`, `aux-update-failed` | `--image FILE`. They update the first aux: only a `tcp://` vdev endpoint |
 
 ### Remote screens

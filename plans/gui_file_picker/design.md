@@ -10,7 +10,8 @@ agent-side browser, multi-select, recursive search or file manager.
 
 ## Current workflows
 
-All seven current callers use non-modal `QtQuick.Dialogs.FileDialog`.
+Before this initiative all seven callers used a non-modal
+`QtQuick.Dialogs.FileDialog`; FP2 and FP3 moved them to the shared picker.
 [Qt 6.10 FileDialog](https://doc.qt.io/qt-6.10/qml-qtquick-dialogs-filedialog.html)
 uses the native implementation where available (including Windows and
 Linux with the GTK platform theme), with a Qt Quick fallback. Default

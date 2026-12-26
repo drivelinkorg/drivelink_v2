@@ -394,7 +394,7 @@ on `PATH`. The writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   ros-deb-install` installs from a test-signed repository and tests the launch
   and recovery with vdev behind the installed agent on both Jazzy and Lyrical.
   The Pi UART and floor runs are deferred in the
-  [hardware checklist](../plans/hardware-checklist.md).
+  [open hardware checks](../plans/hardware-checks/README.md).
 - **CI previews** use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
 
@@ -518,7 +518,9 @@ local only: CI builds the images in `fw-s3-package`.
 
 #### The `docs` check
 
-`tools/agent_docs.py check`, and the tests of the plans' and skills' own content
+`tools/agent_docs.py check`, `tools/hwchecks.py check` (the files of the
+[open hardware checks](../plans/hardware-checks/README.md) are complete and name a
+real phase), and the tests of the plans' and skills' own content
 (`tools/tests/repo/records`): the initiatives and decision logs parse, and each
 skill has its stub.
 
@@ -849,8 +851,8 @@ an optional `--only` run.
   the device changes, not for comments, docs or a new descriptor hash alone.
   Follow the standing approval and per-run approval conditions in the
   [bench rules](bench.md#hil-pin-approval), restore the configuration, and log
-  the run. Without the board, motor or sensor the check becomes a deferred item
-  in the [hardware checklist](../plans/hardware-checklist.md) and does not block
+  the run. Without the board, motor or sensor the check becomes a file
+  in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
   the PR.
 - **The PR says** which tests ran locally, at which commit, and whether it carries
   `ci:full`.
@@ -867,6 +869,7 @@ untracked `bench.local.toml` from [the inventory template](bench.example.toml).
 Verify the selected board's identity, ports and unloaded wiring before starting.
 
     python tools/hil.py status
+    python tools/hil.py status --all
     python tools/hil.py affected origin/main --json
     python tools/hil.py run --suite bare-bench
     python tools/hil.py status --board h723
@@ -1229,7 +1232,7 @@ It installs only what is missing and never removes or upgrades anything.
 |---|---|---|
 | `base` | compilers, CMake, Ninja, `ccache`, Python 3, PyYAML, git, gpg | `gen`, `native`, `aux-native` (CI native-tests), `apt-repo` |
 | `agent` | the `base` packages (the GUI-less superbuild; no Qt) | `agent` (WSL and CI), `deb` on 24.04 (CI) |
-| `host` (default) | `base` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules (including Qt Quick Dialogs for the GUI's file picker) and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
+| `host` (default) | `base` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
 | `ros` | `base` plus ROS 2 (Lyrical on 26.04, Jazzy on 24.04), with `ros-base`, `ros2-control`, `ros2-controllers`, `ament-cmake-gtest`, `xacro`, `robot-state-publisher` and `ros-dev-tools` (colcon, rosdep). The setup script adds the ROS apt source when needed and checks the key fingerprint | `ros` (WSL and CI), `ros-jazzy` (its image) |
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |
 | `arm` | `base` plus the pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) and Pico SDK `2.2.0` in `/opt/pico-sdk-2.2.0` | `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture` (`amd64`-only in CI) |
@@ -1451,8 +1454,11 @@ list.
   and purge; `systemd-analyze verify` and `udevadm verify`; and on 26.04 the
   upgrade from the older single `drivelink` package. On 26.04
   `installed_gui_smoke.py --deb --vdev` also renders every screen of the
-  installed GUI against the installed vdev; the screenshots are uploaded as
-  `drivelink-installed-screens-<arch>`.
+  installed GUI against the installed vdev, with an image chosen in the file
+  picker; the screenshots are uploaded as `drivelink-installed-screens-<arch>`.
+  `host-windows-package` runs the same test on the installer it built
+  (`--installer`, installed per user and removed again; its screenshots are
+  `drivelink-installed-screens-windows`).
 - **`apt-install`** runs `host/test/apt_repo_smoke.py --ros`: install and purge,
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for
@@ -1596,7 +1602,7 @@ fields.
 
 Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
 Read the [bench ports and traps](bench.md) and check the
-[board state](../plans/hardware-checklist.md#board-state) before a run.
+[board state](bench.md#board-state) before a run.
 
 - The helper exports IDF. The ESP32-S3 flashing modes default to `--port auto`.
 - `--dry-run` after a subcommand prints its commands without exporting IDF,

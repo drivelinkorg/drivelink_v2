@@ -46,8 +46,8 @@ Measured on `aux_controller` at `d4b85be`.
   `--freq-check`, checklist S5-2), and the waveform numbers are typed into
   `wave.json`.
 - **Hand-kept records.** `plans/hardware-log.md` has 125 prose rows written
-  by hand. `plans/hardware-checklist.md` has about 24 deferred checks plus
-  13 deferred aux rows.
+  by hand. The hardware checklist (one Markdown file then) had about 24 deferred
+  checks plus 13 deferred aux rows.
 - **Already working on vdev.** Many scripts take `--endpoint` and already
   run on vdev in CTest: `integration.py`, `host-identity`, `host-servo` and
   `host-aux`. The same test code reaching both targets is the base this
@@ -318,18 +318,20 @@ Verdicts:
 - `deferred`: equipment is missing, and the missing tags are named.
 - `error`: the harness itself failed.
 
-### 7.2 Log and checklist
+### 7.2 Log and open checks
 
 - `hil.py log RUN` drafts the `hardware-log.md` row in its present format:
   date, step, what ran (suite, build SHA and ELF hash, ports, board), the
   result (counts, numbers, stack marks, restore state) and the evidence
   path. `--write` inserts it at the top of the table. The prose a person
   adds goes in a `note` field.
-- **Checklist IDs.** Each checklist entry keeps its markdown and gains a
-  stable ID if it lacks one, plus an `Automated by:` line that names the
-  test. A run prints the deferred checks it satisfied. The checklist stays
-  markdown: a YAML source rendered to markdown would add a generator for no
-  gain.
+- **Open checks** are one Markdown file each in
+  [plans/hardware-checks](../hardware-checks/README.md), validated by
+  `tools/hwchecks.py` in the `docs` check and deleted when they pass (decided on
+  2026-12-26, [decisions](decisions.md)). A test keeps the `checklist=` ID of what it
+  automates in its marker.
+- **Board state** is read from the boards by `hil.py status --all`, with a `note` per
+  board in the local inventory.
 
 ### 7.3 Stack gate
 
