@@ -301,7 +301,7 @@ int main()
     stm32_gpio::setOutput(kLed, !kLedOn);
     startTime();
 
-    // The objects are static, about 17 KB that the main stack (8 KB,
+    // The objects are static, about 19 KB that the main stack (8 KB,
     // memory_map.json) doesn't have to hold. Each is constructed here, in
     // this order. main() never returns, so none is destroyed.
     static stm32_flash::f4::F4Flash app_flash(kAppSectors, true);
