@@ -3,7 +3,7 @@
 - Every target that compiles sources calls drivelink_warnings() (cmake/DriveLinkWarnings.cmake).
 - No other CMake file sets a warning flag.
 - Every build that isn't for a desktop operating system has the stack-frame limit
-  (static_analysis/D-38).
+  (static_analysis/D-43).
 - A function in a firmware header that returns core_os::Err or esp_err_t is [[nodiscard]]
   (static_analysis/D-32): both are plain integers, so a mark on the type can't cover them.
 """

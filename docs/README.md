@@ -161,6 +161,8 @@ over all of them.
   the servo type.
 - [firmware/components/module_catalog/README.md](../firmware/components/module_catalog/README.md):
   the module types registered by the ESP32-S3 and STM32H723.
+- [firmware/components/os_base/README.md](../firmware/components/os_base/README.md):
+  the clock, mutex, event and task timer below `core_os`.
 - [firmware/components/pid/README.md](../firmware/components/pid/README.md):
   PID math.
 - [firmware/components/pin_drive/README.md](../firmware/components/pin_drive/README.md):
@@ -174,7 +176,7 @@ over all of them.
 
 - [firmware/platforms/esp_idf/README.md](../firmware/platforms/esp_idf/README.md):
   the ESP-IDF layer: its components and the backends of `core`, `core_os`,
-  `diag` and `rtos_util`.
+  `diag`, `os_base` and `rtos_util`.
 - [firmware/targets/esp32s3/README.md](../firmware/targets/esp32s3/README.md):
   the ESP32-S3 target: images, partitions, startup sources.
 - [bus_master_idf/README.md](../firmware/platforms/esp_idf/bus_master_idf/README.md):

@@ -2,7 +2,7 @@
 
 The plan for phase Q2b of [Static analysis](roadmap.md#q2b--the-stack-frame-limit), agreed on
 2026-12-26. Progress, results and the handoff are in the PR description. It implements the
-frames of design §3, with D-8, D-18, D-25, D-34 and D-36 to D-39.
+frames of design §3, with D-8, D-18, D-25, D-34 and D-41 to D-44.
 
 **Goal:** no first-party function of a microcontroller build has a stack frame over 1,024
 bytes, and the compiler refuses one. What the firmware does stays the same.
@@ -44,19 +44,19 @@ is first, take `main` in and redo step 1 on its version before Part 2.
 ## Part 1 — code
 
 1. **Aux link.** `decodeState` and `decodeReply` decode into the caller's state, and the copying
-   versions go (D-36). `LinkSlave` holds the state that `buildCyclicReply` fills. Tests: the
+   versions go (D-41). `LinkSlave` holds the state that `buildCyclicReply` fills. Tests: the
    `aux_link` cases of `protocol`, the engine's native tests, aux-native `link_slave` and
    conformance.
 2. **`checkLayout`** takes the `LayoutChecker` from its caller. Tests: hwcaps, allocation solver.
 3. **Diag reporter.** Both functions use one buffer of the reporter, for they run only in its
-   task. The task's stack shrinks by what the reporter grows (D-39, after the PR review). No
+   task. The task's stack shrinks by what the reporter grows (D-44, after the PR review). No
    native test compiles the reporter; the target builds do. B1 measures the stack, and the
    rest of its device check goes to Q8.
 4. **`runBoot`.** The steps of the engine stay functions of their own, so only the running one's
    frame is on the stack. Tests: `fw_update`.
-5. **F411 bootloader** (D-37). The objects of `main` become static, constructed at the same point
+5. **F411 bootloader** (D-42). The objects of `main` become static, constructed at the same point
    as now, without a destructor that runs. `boot_bytes` goes from 24 KB to 8 KB. README.
-6. **The limit** (D-38) in `drivelink_warnings()`, for every build that isn't for a desktop
+6. **The limit** (D-43) in `drivelink_warnings()`, for every build that isn't for a desktop
    operating system. The F411's own limit goes. The guard test covers the flag. A frame over the
    limit is tried once on each toolchain and must fail the build.
 7. **Finish.** `docs/adding-a-target.md`, `docs/development.md`, the design and the roadmap; the
@@ -75,7 +75,7 @@ With `/bench-run <pr>`, on the final code with `main` taken in. Boards unloaded,
   new F411 bootloader and app flashed.
 - **B1. H723 over USB:** the `bare` suite, an update that is confirmed, and one that isn't, which the
   loader rolls back. **Pass:** the right image runs in the right slot each time.
-  Then the diag task's stack (D-39) on the H723 and on an ESP32-S3, which has to be connected:
+  Then the diag task's stack (D-44) on the H723 and on an ESP32-S3, which has to be connected:
   the `bare` suite, `diag-entries`, `events` while a counter moves, and `task-stats`; on the S3 with
   the normal and the bench image. **Pass:** more than 1,024 bytes free. The new marks go into
   the HIL stack baselines. If one is lower, the stack grows, and the check runs again.

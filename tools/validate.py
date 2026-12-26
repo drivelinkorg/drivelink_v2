@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run DriveLink's validation checks: one list, used locally and by CI.
 
-    python tools/validate.py quick          # before a push: generated files, copies and docs; compiles nothing
+    python tools/validate.py quick          # before a push: generated files, copies, firmware layers and docs; compiles nothing
     python tools/validate.py affected       # optional: the checks CI selects for your changes
     python tools/validate.py full           # optional: every check
     python tools/validate.py --only fw-s3

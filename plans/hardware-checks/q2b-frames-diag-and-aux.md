@@ -19,5 +19,5 @@ a diag page and of a counter event into the reporter, and the cyclic state into 
 
 - The diag pages list the same entries as before Q2b, and each counter event has the right
   delta and total.
-- The `diag` task keeps more than 1,024 bytes free (static_analysis/D-39).
+- The `diag` task keeps more than 1,024 bytes free (static_analysis/D-44).
 - `steady` passes with no frame error, and the aux's link task has more than 1 KB free.

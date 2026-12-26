@@ -2,7 +2,10 @@
 title: H723 fixture and recovery suites
 boards: h723
 needs: fixture
+phase: static_analysis:Q8
 ---
+
+Also covers the components that [Q4](../static_analysis/phase-q4.md) moved.
 
 ## Run
 
@@ -13,7 +16,9 @@ with per-run approval and both the
 
 ## Pass
 
-Every case passes and the normal image, layout and disarm are restored. New since
+Every case passes and the normal image, layout and disarm are restored,
+also after the update and the rollback. Each task keeps more than 1 KiB of free stack, and no stack mark is more than 256
+bytes worse than its last logged one. New since
 the last full runs:
 
 - **Encoder:** both filter controls with the corrected decoder filter

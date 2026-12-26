@@ -4,6 +4,7 @@
 #include "core_os/clock.hpp"
 #include "stm32_device.h"
 #include "stoppable_task.hpp"
+#include "tick_util.hpp"
 
 namespace stm32_core_os {
 namespace {
@@ -71,7 +72,7 @@ void serviceBody()
         service_handle = xTaskGetCurrentTaskHandle();
     }
     while (!service.stopRequested()) {
-        service.waitForNotification(pdMS_TO_TICKS(100));
+        service.waitForNotification(rtos_util::msToTicksCeil(100));
         for (uint8_t i = 0; i < kCapacity; ++i) {
             core_os::OneShotFn fn = nullptr;
             void* ctx = nullptr;

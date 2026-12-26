@@ -6,7 +6,7 @@
 namespace rtos_util {
 
 namespace {
-constexpr TickType_t kFenceWarnTicks = pdMS_TO_TICKS(1000);
+constexpr TickType_t kFenceWarnTicks = msToTicksCeil(1000);
 // Fallback when the fence timer cannot be used: well over one callback's
 // duration (the callback only notifies a task).
 constexpr uint32_t kFenceFallbackDelayMs = 10;

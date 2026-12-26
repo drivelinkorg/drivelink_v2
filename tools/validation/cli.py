@@ -12,7 +12,7 @@ DESCRIPTION = 'Run DriveLink\'s validation checks: one list, used locally and by
 def build_parser():
     parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument('mode', nargs='?', choices=['quick', 'full', 'affected'], default='quick',
-                        help='quick: before a push, gen, dup, lint and docs (compiles nothing); affected: the checks CI would select for the changes since --base, '
+                        help='quick: before a push, gen, dup, lint, layers and docs (compiles nothing); affected: the checks CI would select for the changes since --base, '
                              'uncommitted ones included, that this OS can run; full: every check')
     parser.add_argument('--base', default='origin/main', metavar='REV',
                         help='with the affected mode, the revision to compare with (default origin/main)')

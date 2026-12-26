@@ -164,7 +164,8 @@ set_target_properties(drivelink_hwcaps PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 add_subdirectory("${DRIVELINK_ROOT}/protocol" "${CMAKE_CURRENT_BINARY_DIR}/protocol" EXCLUDE_FROM_ALL)
 set_target_properties(drivelink_protocol PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 add_subdirectory("${_platform}/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
-drivelink_stm32_rtos_util_library(FAMILY ${DRIVELINK_STM32_FAMILY} FREERTOS stm32f411_freertos)
+drivelink_stm32_rtos_util_library(FREERTOS stm32f411_freertos)
+drivelink_stm32_os_base_library(FAMILY ${DRIVELINK_STM32_FAMILY} FREERTOS stm32f411_freertos)
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
 add_subdirectory("${_platform}/gpio" "${CMAKE_CURRENT_BINARY_DIR}/stm32_gpio")
 add_subdirectory("${_platform}/iwdg" "${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg")
@@ -185,7 +186,7 @@ add_subdirectory("${_platform}/flash" "${CMAKE_CURRENT_BINARY_DIR}/stm32_flash")
 add_subdirectory("${_platform}/cortex_m" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm")
 add_library(drivelink_core_os INTERFACE)
 target_include_directories(drivelink_core_os INTERFACE "${_components}/core_os/include")
-target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol)
+target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol drivelink_os_base)
 add_subdirectory("${_platform}/module_adapters" "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
 
 # The aux link: aux_common (pure) and the runtime's pure parts, tasks and
@@ -231,6 +232,7 @@ target_link_libraries(drivelink_f411_app PRIVATE
     drivelink_stm32_gpio
     drivelink_stm32_iwdg
     drivelink_link
+    drivelink_os_base
     drivelink_rtos_util
     drivelink_stm32_cmsis
     stm32f411_sys

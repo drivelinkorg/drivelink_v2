@@ -79,7 +79,7 @@ code keeps its own flags.
   `(void)`. It is no suppression in the sense of D-3 and needs a comment only where the
   reason isn't plain.
 - **Frames:** `-Wstack-usage=1024` (D-8) on every build that isn't for a desktop operating
-  system (D-38): the S3, S3 aux, H723 app and loader, F411 app and bootloaders, and the
+  system (D-43): the S3, S3 aux, H723 app and loader, F411 app and bootloaders, and the
   fixture. The bootloaders' own larger limit goes.
 
 Eight functions were over the limit ([Q2b](phase-q2b.md#what-was-measured) measured every
@@ -139,7 +139,7 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 ### Rules
 
 1. **Downward only.** A component includes and links lower layers (D-9).
-2. **Everything is assigned** (D-11). Every folder under `firmware/components/`,
+2. **Everything is assigned** (D-11). Every folder under `firmware/`, `firmware/components/`,
    `firmware/platforms/<platform>/`, `firmware/targets/` and `aux_controller/`, and the
    two shared libraries, has a row of one of three kinds: a component with its layer,
    the backend of a named component, or "not a component" with a reason (such as
@@ -150,7 +150,9 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
    headers it covers and a reason. An entry allows one direction and those headers only.
    An entry without a reason fails, and so does one that no include uses.
 4. **No cycles** (D-13). The check builds the graph from every real dependency, exceptions
-   included, and refuses any cycle.
+   included, and refuses any cycle. A backend in a platform folder ranks as layer 6, because
+   it uses that platform's drivers, but counts with its component when the check looks for
+   cycles (D-37). It uses no component above its own component's layer (D-40).
 5. **Platforms are separate** (D-14). Code in one platform folder never includes or links
    another's. The rule compares folder names, so a third platform is covered from its
    first file. The table refuses an exception for it. The same holds between targets
@@ -172,7 +174,9 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 9. **CMake counts too.** `REQUIRES`, `target_link_libraries` and paths into another
    component's folder are dependencies as an include is. A target that a platform
    function defines, such as `drivelink_stm32_rtos_util_library()`, has a row that names
-   its component, and may compile only that component's files.
+   its component, and may compile only that component's files. So does a target that a
+   file defines for another component, as the STM32 targets' `drivelink_core_os`. A CMake
+   command, property or variable that the tool doesn't know fails.
 
 Tests, simulators in `host/vdev/` and `fixture/` are not in the graph.
 
@@ -183,6 +187,8 @@ files. The interfaces that device code uses keep their names and include paths.
 
 A new component, `os_base`, sits in layer 2 between `rtos_util` and `core_os` (D-26). It
 holds the clock, mutex, event and `TaskTimer`, which on STM32 need `rtos_util`'s tasks.
+It also holds what those need: `core_os/types.hpp`, the state of the mutex and event in a
+header of their own, and the real-time guard that the native ones report to (D-36).
 Every image can link it. The aux S3 image gets its clock only through `rtos_util` today
 and can't link `core_os`, which brings OTA, NVS and PSRAM.
 
@@ -203,7 +209,7 @@ Read from today's includes and CMake files; Q4 settles the final list with its r
 | Layer | From → to |
 |---|---|
 | 7 | An aux target → the aux runtime and its own adapter; an adapter → the aux runtime |
-| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 7 on ESP-IDF and 22 on STM32, each with its own entry |
+| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 8 on ESP-IDF and 22 on STM32, each with its own entry. The eighth, `esp_idf/diag` → `esp_idf/core_os`, comes from the move of the `esp_err_t` mapping above |
 | 5 | `mod_imu_i2c` → `mod_bus`; `mod_aux_link` → `mod_bus`, `mod_motor`, `mod_servo`; `mod_mock` → `mod_motor`; `module_catalog` → each module |
 | 3 | `diag` → `link` |
 | 2 | `os_base` → `rtos_util`; `core_os` → `os_base`, `rtos_util` |
@@ -220,11 +226,10 @@ where it applies, the replacement and the document.
 | No `ESP_ERROR_CHECK` | All firmware |
 | No `ESP_LOG*` or `LINK_LOG*` | Main firmware |
 | `core_os::lockFreeAtomic<T>()`, not `is_always_lock_free` | Main firmware |
-| `msToTicksCeil`, not `pdMS_TO_TICKS`, for small or configurable delays | All firmware |
+| `msToTicksCeil`, not `pdMS_TO_TICKS` (D-38) | All firmware |
 
 Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
-`is_always_lock_free`, and those `pdMS_TO_TICKS` uses that round a short or
-configurable delay down.
+`is_always_lock_free`, and every `pdMS_TO_TICKS`.
 
 ## 6. clang-tidy (Q5a, Q5b, Q7)
 

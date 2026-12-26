@@ -5,6 +5,10 @@
 #include "core_os/types.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 
+// core_os's interface to the diagnostics. diag implements it, in its FreeRTOS
+// and native backends, and depends on core_os: never the other way round. A
+// program that links core_os links diag too.
+
 namespace core_os {
 
 using DiagCode = drivelink::protocol::defs::diag::Code;

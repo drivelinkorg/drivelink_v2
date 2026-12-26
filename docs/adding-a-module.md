@@ -65,6 +65,10 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       standard layout ([components/CLAUDE.md](../firmware/components/CLAUDE.md)):
       a factory, an `Instance` that binds the generated ids to its storage in
       `start()`, and `tick()`.
+- [ ] Give the component a row in [`tools/layers.yaml`](../tools/layers.yaml)
+      ([layers](../firmware/README.md#layers)): `layer: 5`. A header of another module
+      type, such as `mod_bus`'s, and the catalog's use of the new one each need an entry
+      under `exceptions` with a reason. `python tools/layers.py` names both.
 - [ ] Call `drivelink_warnings()` on the component's targets, for ESP-IDF and natively
       ([compiler warnings](development.md#compiler-warnings-cmakedrivelinkwarningscmake)).
       Mark its functions that return `core_os::Err` and its own result types

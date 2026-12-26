@@ -70,7 +70,7 @@ any other goes to Q8's checklist rows.
 **Scope:** design §3.
 - Frames measured on the S3, S3 aux, F411 app and bootloaders, and the fixture.
 - Every frame over 1,024 bytes reduced (D-8): eight functions, among them `main` of the F411
-  bootloaders (D-36, D-37).
+  bootloaders (D-41, D-42).
 - The limit in the shared helper for all microcontroller builds, and the step in
   `docs/adding-a-target.md`.
 
@@ -106,7 +106,7 @@ changes (D-18): the F411 bootloader. The diag and aux link code goes to Q8's har
 
 **Scope:** design §5.
 - The cycles removed as design §5 lists them, with the new `os_base` component (D-13,
-  D-26), on the ESP-IDF, STM32 and native builds.
+  D-26, D-36), on the ESP-IDF, STM32 and native builds.
 - `tools/layers.py`, the table with every component of the main and the aux firmware,
   the exceptions with their reasons, and the banned calls.
 - The `layers` check in `quick` and in CI on pull requests (D-15).
@@ -126,12 +126,15 @@ changes (D-18): the F411 bootloader. The diag and aux link code goes to Q8's har
 - The layer table described in `firmware/README.md`, and the steps in
   `docs/adding-a-target.md` and `docs/adding-a-module.md`.
 
-**Size:** about 1500 to 2500 lines.
+**Plan:** [phase-q4.md](phase-q4.md)
+
+**Size:** about 2000 to 2500 lines.
 
 **Depends on:** Q0.
 
 **Gate:** the affected checks, which build every firmware target. The image sizes before
-and after. The moved task and synchronisation code goes to Q8's checklist rows.
+and after. Part 2 on the bench PC runs the bare boards (D-39); the wired aux, generic-image
+and fixture runs go to Q8's checklist rows.
 
 **Notes from earlier phases:**
 - (Q2a) [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) compares the machine code of two builds.

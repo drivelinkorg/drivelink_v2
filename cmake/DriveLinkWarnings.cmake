@@ -9,7 +9,7 @@
 #
 # A build for a microcontroller, which is any but one for a desktop operating system, also
 # refuses a function whose stack frame is over 1,024 bytes or of unknown size
-# (static_analysis/D-8, static_analysis/D-38).
+# (static_analysis/D-8, static_analysis/D-43).
 #
 # Under ESP-IDF, call it with ${COMPONENT_LIB} after idf_component_register(), never for a
 # whole project: ESP-IDF's own components don't pass these flags. ESP-IDF also runs each
