@@ -22,6 +22,9 @@ function(drivelink_warnings target)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         return()
     endif()
-    set(_flags -Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion -Wsign-compare ${ARGN})
+    # -Wunused-parameter and -Wsign-compare by name: ESP-IDF switches both off, which -Wall and
+    # -Wextra don't undo.
+    set(_flags -Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
+        -Wsign-compare -Wunused-parameter ${ARGN})
     target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${_flags}>")
 endfunction()

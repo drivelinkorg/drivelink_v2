@@ -11,7 +11,7 @@
 namespace drivelink::link {
 
 enum class [[nodiscard]] Result { Ok, InvalidArgument, InvalidState, NoMemory, Timeout, Io };
-enum class WriteStatus : uint8_t { Accepted, WouldBlock, Invalidated, Failed };
+enum class [[nodiscard]] WriteStatus : uint8_t { Accepted, WouldBlock, Invalidated, Failed };
 using Connection = uint32_t;
 
 struct TxReceipt {

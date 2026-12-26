@@ -49,7 +49,7 @@ ParamResult stageLink(Client &client, const LinkSettings &link);
 // LINK_CONFIRM, sent at most once, and only after GET_INFO showed `device` in a
 // trial. A lost or malformed reply is settled by reading, never by sending it
 // again.
-enum class LinkConfirmation
+enum class [[nodiscard]] LinkConfirmation
 {
     Confirmed,   // the running link is stored as the confirmed one
     Unconfirmed, // the request was lost and the trial still runs: may be called again

@@ -754,7 +754,7 @@ groups:
     keys:
       - {key: "f4305dba48ee3123", places: [0, 1]}
     category: coincidental
-    reason: "Deleted copy and move members mark different task, timer and reporter owners."
+    reason: "Deleted copy and move members mark different owners: a task and the diag reporter."
   - kind: renamed
     tokens: 51
     places:

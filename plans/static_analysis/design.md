@@ -66,8 +66,8 @@ libraries, host, fixture and tests. It replaces the copies in the CMake files. V
 code keeps its own flags.
 
 - **Warnings:** `-Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
-  -Wsign-compare`. `-Wno-sign-compare` and `-Wno-unused-parameter` go: our code has no
-  unused parameter.
+  -Wsign-compare -Wunused-parameter`. The last two by name, since ESP-IDF switches them off.
+  `-Wno-sign-compare` and `-Wno-unused-parameter` go: our code has no unused parameter.
 - **Per target** (D-35). Under ESP-IDF the helper is called for each of our components, since
   ESP-IDF's own don't pass these flags. A test keeps every target on the helper.
 - **Measured** for [Q2a](phase-q2a.md#what-was-measured) on every compiler, tests included:

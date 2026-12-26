@@ -281,7 +281,7 @@ TEST_CASE("link: LINK_CONFIRM goes out once, to the right device in its trial")
     SUBCASE("the device could not store it")
     {
         device.confirm = Confirm::StorageFailed;
-        CHECK_THROWS_AS(confirmLinkTrial(client, kId), DeviceError);
+        CHECK_THROWS_AS((void)confirmLinkTrial(client, kId), DeviceError);
         CHECK(device.confirms == 1);
     }
 }

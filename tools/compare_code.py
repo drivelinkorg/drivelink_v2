@@ -6,11 +6,14 @@
 
 It shows that a change which must not change behaviour gives the same code. It pairs the
 object files of the two folders by their path and compares the disassembly of each
-function with its relocations, and the contents of the read-only and data sections. A
-moved address doesn't show, and debug information is left out.
+function with its relocations, the contents of the read-only and data sections, their
+alignment, and the symbols that other files see (weak, global, hidden). A moved address
+doesn't show, and debug information is left out. Linker scripts, link options and section
+flags such as `retain` aren't compared.
 
 Build both versions in the same folder, one after the other, and keep the first one's
-object files elsewhere: images embed source paths.
+object files elsewhere: images embed source paths. If all files are byte for byte the
+same although the commit changed, the second build probably didn't run.
 
 It works for Arm and Xtensa. The exit code is 0 when all is equal, 1 when something
 differs, is new or is gone, and 2 when an object file can't be read or a folder has none.
@@ -36,7 +39,9 @@ ELF_MACHINES = {0x28: 'arm-none-eabi-', 0x5E: 'xtensa-esp32s3-elf-'}
 # Windows takes 32767 characters in a command, and mangled section names are long.
 MAX_ARGUMENTS = 20000
 
-SECTION = re.compile(r'^\s*\d+ (\S+)\s+([0-9a-f]{8,})\s+[0-9a-f]{8,}\s+[0-9a-f]{8,}\s+[0-9a-f]{8,}\s+2\*\*\d+')
+SECTION = re.compile(r'^\s*\d+ (\S+)\s+([0-9a-f]{8,})\s+[0-9a-f]{8,}\s+[0-9a-f]{8,}\s+[0-9a-f]{8,}\s+(2\*\*\d+)')
+# Address, seven flags, section, size and, after a visibility other than the default, the name.
+SYMBOL = re.compile(r'^[0-9a-f]{8,} (.{7}) (\S+)\t([0-9a-f]+) (?:(\.hidden|\.protected|\.internal|0x[0-9a-f]+) )?(.+)$')
 DISASSEMBLY = re.compile(r'^Disassembly of section (.+):$')
 FUNCTION = re.compile(r'^([0-9a-f]+) <(.+)>:$')
 INSTRUCTION = re.compile(r'^ *([0-9a-f]+):\t(.*)$')
@@ -54,7 +59,7 @@ class CompareError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class Part:
-    """A function, or a section with data. `number` tells apart parts with one name."""
+    """A function, a section with data or a symbol. `number` tells apart parts with one name."""
     kind: str
     section: str
     name: str
@@ -114,30 +119,53 @@ def run(argv):
     return done.stdout
 
 
+def aligned_to(alignments, section, number):
+    """The alignment of the `number`th section with this name."""
+    return f'aligned to {(alignments.get(section, [])[number:number + 1] or ["unknown"])[0]}'
+
+
 class Parts(dict):
     """{Part: lines}. A second part with the same name gets the next number."""
 
-    def open(self, kind, section, name):
+    def open(self, kind, section, name, alignments=None):
+        """The lines of a new part. With the alignments of data_sections(), they start with the section's."""
         number = 0
         while Part(kind, section, name, number) in self:
             number += 1
         lines = self[Part(kind, section, name, number)] = []
+        if alignments:
+            lines.append(aligned_to(alignments, section, number))
         return lines
 
 
 def data_sections(text):
-    """({section: size} of the loaded sections with contents and without, code left out)."""
-    filled, empty = {}, {}
+    """({section: sizes} of the loaded sections with contents and without, code left out;
+    {section: alignments} of all loaded sections). Sections may share a name."""
+    filled, empty, alignments = {}, {}, {}
     lines = text.splitlines()
     for line, flags in zip(lines, lines[1:], strict=False):
         match = SECTION.match(line)
         if not match or 'ALLOC' not in flags or not int(match[2], 16):
             continue
+        alignments.setdefault(match[1], []).append(match[3])
         if 'CODE' in flags and not LITERALS.search(match[1]):
             continue
         sections = filled if 'CONTENTS' in flags else empty
         sections.setdefault(match[1], []).append(int(match[2], 16))
-    return filled, empty
+    return filled, empty, alignments
+
+
+def read_symbols(text, parts):
+    """Add each symbol that other files can see or define to `parts`: its binding, type and visibility."""
+    for match in filter(None, map(SYMBOL.match, text.splitlines())):
+        flags, section, size, visibility, name = match.groups()
+        weak_reference = section == '*UND*' and 'w' in flags
+        if (flags[0] in 'gu!' or 'w' in flags) and (section != '*UND*' or weak_reference):
+            kind = {'F': 'function', 'O': 'object'}.get(flags[6], 'symbol')
+            binding = 'weak' if 'w' in flags else 'unique' if flags[0] == 'u' else 'global'
+            # The size shows in the function or section, but a common symbol has neither.
+            common = f' {int(size, 16)} bytes' if section == '*COM*' else ''
+            parts.open('symbol', section, name).append(f'{binding} {kind} {visibility or "default"}{common}')
 
 
 def normal(text, start, relocated):
@@ -154,9 +182,10 @@ def normal(text, start, relocated):
     return TARGET.sub(replace, text).rstrip()
 
 
-def read_code(text, parts):
-    """Add each function of `objdump -dr` to `parts`: its instructions, by their distance from its start."""
-    section, lines, start, held = None, None, 0, None
+def read_code(text, parts, alignments):
+    """Add each function of `objdump -dr` to `parts`: its section's alignment and its instructions,
+    by their distance from its start."""
+    section, lines, start, held, aligned, seen = None, None, 0, None, '', {}
 
     def flush(relocated=False):
         nonlocal held
@@ -168,11 +197,14 @@ def read_code(text, parts):
         if match := DISASSEMBLY.match(line):
             flush()
             section = None if LITERALS.search(match[1]) else match[1]
+            index = seen[match[1]] = seen.get(match[1], -1) + 1
+            aligned = aligned_to(alignments, match[1], index)
         elif section is None:
             continue
         elif match := FUNCTION.match(line):
             flush()
             start, lines = int(match[1], 16), parts.open('function', section, match[2])
+            lines.append(aligned)
         elif match := RELOCATION.match(line):
             flush(relocated=True)
             lines.append(f'{int(match[1], 16) - start:x}: {match[2]} {match[3]}')
@@ -182,8 +214,8 @@ def read_code(text, parts):
     flush()
 
 
-def read_data(text, parts):
-    """Add each section of `objdump -s -r` to `parts`: its relocations and contents."""
+def read_data(text, parts, alignments):
+    """Add each section of `objdump -s -r` to `parts`: its alignment, relocations and contents."""
     relocations, contents, lines, records = {}, [], None, False
     for line in text.splitlines():
         if match := RECORDS.match(line):
@@ -195,7 +227,7 @@ def read_data(text, parts):
             # The last column of the contents repeats the bytes as text.
             lines.append(' '.join(line.split()) if records else line[:line.find('  ', 1)].strip())
     for section, lines in contents:
-        parts.open('section', section, section).extend([*relocations.pop(section, ()), *lines])
+        parts.open('section', section, section, alignments).extend([*relocations.pop(section, ()), *lines])
 
 
 def chunks(names):
@@ -214,36 +246,43 @@ def chunks(names):
 def read_object(objdump, path):
     """The Parts of an object file."""
     parts = Parts()
-    text = run([objdump, '-h', '-d', '-r', '-z', '--no-show-raw-insn', path])
-    filled, empty = data_sections(text)
+    text = run([objdump, '-h', '-t', '-d', '-r', '-z', '--no-show-raw-insn', path])
+    filled, empty, alignments = data_sections(text)
     if any(name.startswith('.gnu.lto_') for name in re.findall(r'^\s*\d+ (\S+)', text, re.MULTILINE)):
         raise CompareError(f'{path}: built for link-time optimization, so it holds no machine code')
-    read_code(text, parts)
+    read_code(text, parts, alignments)
     # Nothing found in an output of another form would compare as equal.
     lines = text.splitlines()
     if not any(map(SECTION.match, lines)) or (any(map(DISASSEMBLY.match, lines)) and not any(map(INSTRUCTION.match, lines))):
         raise CompareError(f'{path}: {objdump} does not print what GNU objdump does')
     for group in chunks(filled):
-        read_data(run([objdump, '-s', '-r', *(arg for name in group for arg in ('-j', name)), path]), parts)
+        read_data(run([objdump, '-s', '-r', *(arg for name in group for arg in ('-j', name)), path]), parts, alignments)
     for section, sizes in empty.items():
         for size in sizes:
-            parts.open('section', section, section).append(f'{size} bytes')
+            parts.open('section', section, section, alignments).append(f'{size} bytes')
+    read_symbols(text, parts)
     return parts
 
 
 def compare_object(name, before, after, objdump=None):
-    """The differences between two versions of an object file."""
+    """The differences between two versions of an object file; None when they are byte for byte the same."""
     number = machine(before)
     if machine(after) != number:
         raise CompareError(f'{name}: built for two different machines')
     if before.read_bytes() == after.read_bytes():
-        return []
+        return None
     program = objdump or objdump_for(number)
     old, new = read_object(program, before), read_object(program, after)
     if not old and not new:
         return []
+    # A symbol of a function or section that is new or gone says nothing more.
+    named = {(part.section, part.name) for part in {*old} ^ {*new} if part.kind == 'function'}
+    whole = {part.section for part in {*old} ^ {*new} if part.kind == 'section'}
     found = []
     for part in [*old, *(part for part in new if part not in old)]:
+        if part.kind == 'symbol' and (part in old) != (part in new) and (
+                (part.section, part.name) in named or part.section in whole):
+            continue
         if part not in new:
             found.append(Difference('gone', name, part, before=tuple(old[part])))
         elif part not in old:
@@ -254,15 +293,17 @@ def compare_object(name, before, after, objdump=None):
 
 
 def compare(before, after, objdump=None, skip=()):
-    """(differences, number of object files) of two build folders."""
+    """(differences, number of object files, number of them that are byte for byte the same) of two build folders."""
     old, new = object_files(before, skip), object_files(after, skip)
     found = [Difference('gone', name, None) for name in old if name not in new]
     found += [Difference('new', name, None) for name in new if name not in old]
     both = [name for name in old if name in new]
+    same = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for differences in pool.map(lambda name: compare_object(name, old[name], new[name], objdump), both):
-            found += differences
-    return found, len({*old, *new})
+            same += differences is None
+            found += differences or []
+    return found, len({*old, *new}), same
 
 
 def demangled(names, objdump):
@@ -285,7 +326,7 @@ def show(difference, titles):
                                           f'after: {title}', lineterm='', n=5))
 
 
-def report(found, files, titles, wanted=None):
+def report(found, files, same, titles, wanted=None):
     """Print the differences and return the exit code."""
     if wanted is not None:
         shown = [item for item in found if item.part and (wanted in item.part.name or wanted in titles[item.part.name])]
@@ -299,7 +340,7 @@ def report(found, files, titles, wanted=None):
         what = f'{item.part.kind} {titles[item.part.name]}' if item.part else 'the object file'
         print(f'{item.state:8}{item.file}: {what}')
     count = {state: sum(item.state == state for item in found) for state in ('differs', 'new', 'gone')}
-    print(f'{files} object files: ' + (f"{count['differs']} functions or sections differ, {count['new']} new, "
+    print(f'{files} object files, {same} of them byte for byte the same: ' + (f"{count['differs']} functions, sections or symbols differ, {count['new']} new, "
                                        f"{count['gone']} gone" if found else 'the code is equal'))
     return DIFFERENT if found else EQUAL
 
@@ -314,12 +355,12 @@ def main(argv=None):
                         help="leave out object files by path, such as a PC tool's: 'pioasm/*' (can repeat)")
     args = parser.parse_args(argv)
     try:
-        found, files = compare(args.before, args.after, args.objdump, args.skip)
+        found, files, same = compare(args.before, args.after, args.objdump, args.skip)
         titles = {}
         if any(item.part for item in found):
             objdump = args.objdump or objdump_for(machine(next(iter(object_files(args.after, args.skip).values()))))
             titles = demangled(list(dict.fromkeys(item.part.name for item in found if item.part)), objdump)
-        return report(found, files, titles, args.diff)
+        return report(found, files, same, titles, args.diff)
     except (CompareError, OSError) as error:
         print(f'compare_code: {error}', file=sys.stderr)
         return ERROR

@@ -2,6 +2,7 @@
 import contextlib
 import io
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -46,8 +47,13 @@ def code(start=0, limit=4, callee='_Z1gi', with_g=True):
     return text + (G.format(g=g, g2=g + 2, g8=g + 8) if with_g else '')
 
 
-def section(index, name, size, flags):
-    return f'  {index} {name:<13} {size:08x}  00000000  00000000  00000040  2**2\n                  {flags}\n'
+def symbols(*lines):
+    """`objdump -t` of (flags, section, name)."""
+    return '\nSYMBOL TABLE:\n' + ''.join(f'00000000 {flags} {where}\t00000004 {name}\n' for flags, where, name in lines) + '\n\n'
+
+
+def section(index, name, size, flags, align=2):
+    return f'  {index} {name:<13} {size:08x}  00000000  00000000  00000040  2**{align}\n                  {flags}\n'
 
 
 RODATA = section(1, '.rodata.table', 8, 'CONTENTS, ALLOC, LOAD, RELOC, READONLY, DATA')
@@ -98,7 +104,7 @@ class CompareCodeTest(unittest.TestCase):
         self.add('before', code(), table(), RODATA + BSS + DEBUG)
         self.add('after', code(start=0x100), table(), RODATA + BSS + DEBUG)
         result, out, _ = self.run_tool()
-        self.assertEqual((result, out), (0, '1 object files: the code is equal\n'))
+        self.assertEqual((result, out), (0, '1 object files, 0 of them byte for byte the same: the code is equal\n'))
         self.assertEqual(self.dumped, ['.rodata.table'])  # no debug information
 
     def test_changed_instruction_names_only_its_function(self):
@@ -133,6 +139,44 @@ class CompareCodeTest(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn('-16 bytes\n+32 bytes', out)
 
+    def test_changed_alignment_differs(self):
+        code_section = section(4, '.text', 32, 'CONTENTS, ALLOC, LOAD, READONLY, CODE', align=1)
+        for old, name in ((RODATA, '.rodata.table'), (BSS, '.bss.state'), (code_section, '_Z1fi')):
+            with self.subTest(name):
+                self.add('before', code(with_g=False), table() if old is RODATA else '', old)
+                self.add('after', code(with_g=False), table() if old is RODATA else '', re.sub(r'2\*\*\d', '2**5', old))
+                result, out, _ = self.run_tool()
+                self.assertEqual((result, len(out.splitlines())), (1, 2))
+                self.assertIn(f'{name}\n', out)
+                self.assertIn('+aligned to 2**5', self.run_tool('--diff', name)[1])
+
+    def test_changed_symbol_differs(self):
+        handler = ('g     F', '.text', 'handler')
+        for old, new, state in ((handler, ('  w   F', '.text', 'handler'), 'differs'),
+                                (handler, ('g     F', '.text', '.hidden handler'), 'differs'),
+                                (handler, ('l     F', '.text', 'handler'), 'gone   '),
+                                (('l     F', '.text', 'alias'), ('g     F', '.text', 'alias'), 'new    '),
+                                (('       ', '*UND*', 'x'), ('  w    ', '*UND*', 'x'), 'new    ')):
+            with self.subTest(new=new):
+                self.add('before', symbols(old) + code())
+                self.add('after', symbols(new) + code())
+                result, out, _ = self.run_tool()
+                self.assertEqual(result, 1)
+                self.assertRegex(out, rf'^{state} src/x.cpp.obj: symbol (handler|alias|x)\n1 object')
+
+    def test_a_new_function_is_named_once(self):
+        both = (('g     F', '.text', '_Z1fi'), ('g     F', '.text', '_Z1gi'))
+        self.add('before', symbols(both[0]) + code(with_g=False))
+        self.add('after', symbols(*both) + code())
+        result, out, _ = self.run_tool()
+        self.assertEqual((result, out.splitlines()[:-1]), (1, ['new     src/x.cpp.obj: function _Z1gi']))
+
+    def test_identical_files_are_counted(self):
+        for name in ('before', 'after'):
+            self.add(name, code())
+            (self.root / name / 'src/x.cpp.obj').write_bytes(b'\x7fELF' + bytes(14) + ARM.to_bytes(2, 'little'))
+        self.assertEqual(self.run_tool()[:2], (0, '1 object files, 1 of them byte for byte the same: the code is equal\n'))
+
     def test_new_and_missing_functions_and_files(self):
         self.add('before', code())
         self.add('after', code(with_g=False))
@@ -141,7 +185,7 @@ class CompareCodeTest(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn('gone    src/x.cpp.obj: function _Z1gi\n', out)
         self.assertIn('new     src/y.cpp.obj: the object file\n', out)
-        self.assertIn('2 object files: 0 functions or sections differ, 1 new, 1 gone', out)
+        self.assertIn('2 object files, 0 of them byte for byte the same: 0 functions, sections or symbols differ, 1 new, 1 gone', out)
 
     def test_xtensa_literals_are_compared_as_data(self):
         headers = section(1, '.literal._Z1fi', 4, 'CONTENTS, ALLOC, LOAD, RELOC, READONLY, CODE')
