@@ -78,12 +78,11 @@ Components
    Source: https://download.qt.io/official_releases/qt/6.12/6.12.0/single/qt-everywhere-src-6.12.0.tar.xz
    License text: [LGPL-3.0-only], [GPL-3.0-only] in the appendix
 
-   DriveLink uses these Qt modules: Core, Gui, Network, OpenGL, Qml, QmlCore,
-   QmlMeta, QmlModels, QmlWorkerScript, Quick, Quick Controls 2 (Basic style),
-   Quick Dialogs 2, Quick Effects, Quick Layouts, Quick Shapes, Quick Templates
-   2, Svg and Labs FolderListModel, with the Qt plugins and QML modules they
-   need (the windows and offscreen platforms, the gif, ico, jpeg and svg image
-   formats, SVG icons, TLS and network information).
+   DriveLink uses these Qt modules: Core, Gui, Network, OpenGL, Qml, QmlMeta,
+   QmlModels, QmlWorkerScript, Quick, Quick Controls 2 (Basic style), Quick
+   Layouts, Quick Shapes, Quick Templates 2 and Svg, with the Qt plugins and QML
+   modules they need (the windows and offscreen platforms, the gif, ico, jpeg
+   and svg image formats, SVG icons, TLS and network information).
    Qt is licensed under the GNU Lesser General Public License version 3
    (LGPLv3), which incorporates the GNU General Public License version 3; both
    texts are in the appendix. Qt is dynamically linked: its DLLs sit in the

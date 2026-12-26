@@ -54,7 +54,6 @@ class QmlPackagesTest(unittest.TestCase):
         modules = {'QtQuick': 'qml6-module-qtquick', 'QtQuick.Controls': 'qml6-module-qtquick-controls',
                    'QtQuick.Templates': 'qml6-module-qtquick-templates',
                    'QtQuick.Layouts': 'qml6-module-qtquick-layouts', 'QtQuick.Window': 'qml6-module-qtquick-window',
-                   'QtQuick.Dialogs': 'qml6-module-qtquick-dialogs', 'QtCore': 'qml6-module-qtcore',
                    'QtQml.Models': 'qml6-module-qtqml-models', 'QtQml': 'qml6-module-qtqml'}
         root = package_linux.ROOT / 'host/gui'
         imports = set()
