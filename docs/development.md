@@ -1157,8 +1157,8 @@ python3 tools/codeql.py run python        # one language, without the pass cache
 - **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding, 2 a
   CodeQL that is missing, crashed or left a file unread. The C++ of one microcontroller can be
   beyond it without that chip's SDK, so there the run only says how many files it read. Two runs
-  of the C++ can also differ by a header and its findings, so there a suppression that matches
-  nothing is a note: remove it once several runs agree.
+  of the C++, or a PC and CI, can also differ by a header and its findings, so there a
+  suppression that matches nothing is a note. Remove it when neither finds it any more.
 - **A finding** that shows a real weakness is a security finding: it goes to the user and into a
   security report, never into a PR ([Feedback](agent-workflow.md#feedback)). For the others see
   [suppressing a finding](#suppressing-a-finding).
@@ -1176,7 +1176,7 @@ python3 tools/codeql.py run python        # one language, without the pass cache
 ## qmllint (`host/gui/.qmllint.ini`)
 
 Qt's linter for the QML module `DriveLink.Style`, as a step of `host-linux` after the build.
-`MaxWarnings=0` makes one warning fail it.
+`MaxWarnings=0` makes one warning fail it, and the tests then don't run.
 
 ```sh
 cmake --build --preset linux --target drivelink_gui_style_qmllint   # in host/superbuild, after a build

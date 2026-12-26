@@ -20,7 +20,7 @@ class QmllintTest(unittest.TestCase):
             self.assertEqual([step.title for step in steps],
                              ['configure', 'build', 'qmllint', 'test', 'installed packages'])
             self.assertEqual(steps[2].argv[-2:], ['--target', 'drivelink_gui_style_qmllint'])
-            self.assertEqual(steps[2].kind, 'test')  # the tests run also after a finding
+            self.assertEqual(steps[2].kind, 'test')  # it compiles nothing, so it takes no build slot
 
     def test_the_target_is_that_of_the_style_module(self):
         build = (config.ROOT / 'host/gui/style/CMakeLists.txt').read_text(encoding='utf-8')
