@@ -19,8 +19,8 @@ The version and the hash of each language's download are in tools/codeql.json
 (static_analysis/D-51). `install` unpacks them in ~/.cache/drivelink/codeql. Linux on
 x86-64 only; on Windows tools/validate.py runs it in WSL. Standard library only.
 
-Exit 0 with no finding, 1 with findings, 2 when CodeQL is missing, crashes or leaves
-out a file it should read.
+Exit 0 with no finding, 1 with findings, 2 when CodeQL is missing, crashes or can't read
+a file; of the C++ it must read three quarters.
 """
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
@@ -54,6 +54,10 @@ DOWNLOAD_TRIES = 3
 class CodeqlError(Exception):
     """CodeQL is missing, crashed or didn't read what it should."""
 
+    def __init__(self, message, output=''):
+        super().__init__(message)
+        self.output = output   # what CodeQL said, which can name findings
+
 
 @dataclasses.dataclass(frozen=True)
 class Language:
@@ -63,8 +67,8 @@ class Language:
     folders: tuple = ('',)     # only below these
     vendored: tuple = ()       # vendored files that ours need, by suffix
     options: tuple = ()        # of `codeql database create`
-    exact: bool = True         # it reads every file, and two runs agree; if not, neither a file
-                               # left out nor an unused suppression is an error
+    enough: float = 1.0        # the part of the files it must read, or the run is an error
+    exact: bool = True         # two runs agree; if not, an unused suppression is only a note
 
 
 LANGUAGES = {
@@ -73,10 +77,11 @@ LANGUAGES = {
                            also=('package.json', 'tsconfig.json')),
     'actions': Language(('.yml', '.yaml'), 'actions', folders=('.github/workflows/', '.github/actions/')),
     # Without a build CodeQL guesses the compiler's options. A file of one microcontroller, whose SDK isn't
-    # here, can be beyond it, so the run says how many it read. A header can get lost in one run and not in
-    # the next, and findings with it.
+    # here, can be beyond it, so the run says how many it read: 84 % on GitHub's runner, 92 % on a PC. A header
+    # can get lost in one run and not in the next, and findings with it.
     'cpp': Language(('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx'), 'cpp',
-                    vendored=('.h', '.hpp'), options=('--build-mode=none',), exact=False),
+                    vendored=('.h', '.hpp'), options=('--build-mode=none',),
+                    enough=0.75, exact=False),
 }
 PULL_REQUEST = ('python', 'javascript', 'actions')   # the default: what blocks a pull request
 
@@ -137,6 +142,7 @@ def suppress(findings, texts):
 
 # --- CodeQL's results --------------------------------------------------------
 
+NOT_PARSED = ('/syntax-error', '/parse-error', '/extraction-errors', '/extraction-warnings')
 LINK = re.compile(r'\[([^\]]*)\]\(\d+\)')     # a link to a related place
 
 
@@ -159,8 +165,11 @@ def parse(name, sarif):
             message = ' '.join(LINK.sub(r'\1', result['message']['text']).split())
             findings.append(Finding(file, line, rule, message, 'https://codeql.github.com/codeql-query-help/'
                                     f'{LANGUAGES[name].help}/{rule.replace("/", "-")}/'))
-        read = {place(note)[0] for item in run['invocations'] for note in item['toolExecutionNotifications']
-                if note['descriptor']['id'].endswith('/diagnostics/successfully-extracted-files')}
+        notes = [(note['descriptor']['id'], place(note)[0]) for item in run['invocations']
+                 for note in item['toolExecutionNotifications'] if note.get('locations')]
+        # CodeQL lists each file it opened as extracted, also one it could not parse and so left unanalysed.
+        read = ({file for kind, file in notes if kind.endswith('/diagnostics/successfully-extracted-files')}
+                - {file for kind, file in notes if kind.endswith(NOT_PARSED)})
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise CodeqlError(f'{name}: tools/codeql.py cannot read the results ({type(error).__name__}: {error})') from None
     return findings, read
@@ -185,10 +194,16 @@ def program(name, home=None):
     return (home or Path.home()) / '.cache/drivelink/codeql' / pins()[0] / name / 'codeql/codeql'
 
 
-def problems(names, home=None):
-    """What is missing here to analyse these languages, one line each."""
+def wrong_platform():
     if sys.platform != 'linux' or platform.machine() != 'x86_64':
         return ['CodeQL runs here on Linux on x86-64 only (on Windows inside WSL)']
+    return []
+
+
+def problems(names, home=None):
+    """What is missing here to analyse these languages, one line each."""
+    if lines := wrong_platform():
+        return lines
     missing = [name for name in names if not program(name, home).is_file()]
     found = []
     if missing:
@@ -204,6 +219,8 @@ def download(url, target):
         try:
             with urllib.request.urlopen(url, timeout=60) as response, open(target, 'wb') as file:
                 shutil.copyfileobj(response, file, 1 << 20)
+                if response.length:   # what is still to come: reading ends without an error
+                    raise OSError('the connection ended early')
             return
         except OSError as error:   # URLError and a broken connection are too
             if not left:
@@ -233,6 +250,8 @@ def install_one(name, home=None):
 
 
 def install(names):
+    if lines := wrong_platform():
+        raise CodeqlError(lines[0])
     if sys.version_info < (3, 14):
         raise CodeqlError('the install needs Python 3.14 or newer, which can unpack .zst archives')
     with ThreadPoolExecutor(len(names)) as pool:
@@ -250,7 +269,8 @@ def codeql(name, *arguments):
         raise CodeqlError(f'{name}: CodeQL could not run: {error}') from None
     if done.returncode:
         said = done.stdout.decode('utf-8', 'replace').strip()
-        raise CodeqlError(f'{name}: `codeql {" ".join(map(str, arguments[:2]))}` ended with {done.returncode}:\n{said[-3000:]}')
+        raise CodeqlError(f'{name}: `codeql {" ".join(map(str, arguments[:2]))}` ended with {done.returncode}',
+                          said[-3000:])
 
 
 def share(count):
@@ -287,14 +307,15 @@ def report(name, sarif, texts):
     findings, read = parse(name, sarif)
     given = set(texts)
     unread = sorted(given - read)
-    if len(unread) == len(given) or unread and LANGUAGES[name].exact:
-        raise CodeqlError(f'{name}: CodeQL did not read {len(unread)} of {len(given)} files: {", ".join(unread[:5])}')
+    if len(given) - len(unread) < max(1, LANGUAGES[name].enough * len(given)):
+        raise CodeqlError(f'{name}: CodeQL could not read {len(unread)} of {len(given)} files: {", ".join(unread[:5])}')
     findings = sorted({finding for finding in findings if not finding.file.startswith(NOT_OURS)})
     left, unused, suppressed = suppress(findings, texts)
     exact = LANGUAGES[name].exact
     return Report(left, sorted(unused) if exact else [], [] if exact else sorted(unused),
                   f'{len(left) or "no"} finding{"" if len(left) == 1 else "s"} in {len(given) - len(unread)} of '
-                  f'{len(given)} files, {suppressed} suppressed', keep(sarif, left))
+                  f'{len(given)} files, {suppressed} suppressed' + (f', {len(unused)} unused suppressions' if unused else ''),
+                  keep(sarif, left))
 
 
 def run(names, root, files, count_only=False, sarif_folder=None):
@@ -313,14 +334,18 @@ def run(names, root, files, count_only=False, sarif_folder=None):
         for name, future in [(name, pool.submit(one, name, Path(scratch))) for name in names]:
             try:
                 result, seconds = future.result()
-            except CodeqlError as error:
-                print(f'codeql: error: {error}', file=sys.stderr)
+            except (CodeqlError, OSError, ValueError) as error:   # the last two: no or broken results
+                print(f'codeql: error: {error if isinstance(error, CodeqlError) else f"{name}: {error!r}"}', file=sys.stderr)
+                if said := getattr(error, 'output', ''):
+                    print('    (its output can name findings, so --count-only leaves it out)' if count_only else said,
+                          file=sys.stderr)
                 failed = True
                 continue
-            for finding in (*(() if count_only else result.findings), *result.unused):
-                print(finding)
-            for note in result.notes:
-                print(f'note: {note.file}:{note.line}: {note.message}, in this run')
+            if not count_only:   # an unused suppression can name a finding too: one that moved
+                for finding in (*result.findings, *result.unused):
+                    print(finding)
+                for note in result.notes:
+                    print(f'note: {note.file}:{note.line}: {note.message}, in this run')
             print(f'codeql: {name}: {result.summary} ({seconds:.0f} s)', flush=True)
             found = found or bool(result.findings or result.unused)
             if sarif_folder:
@@ -364,7 +389,7 @@ def main(argv=None, root=ROOT):
         else:
             files = args.files.read_text(encoding='utf-8').splitlines() if args.files else listed_files(root)
             return run(names, root, files, args.count_only, args.sarif)
-    except (CodeqlError, LintError) as error:
+    except (CodeqlError, LintError, OSError, ValueError, tarfile.TarError) as error:
         print(f'codeql: error: {error}', file=sys.stderr)
         return 2
     return 0

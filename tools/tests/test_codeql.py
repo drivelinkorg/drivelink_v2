@@ -74,13 +74,25 @@ class ResultsTest(unittest.TestCase):
                 codeql.parse('python', data)
 
     def test_a_file_that_was_not_read_is_an_error(self):
-        with self.assertRaisesRegex(codeql.CodeqlError, r'did not read 1 of 2 files: b\.py'):
+        with self.assertRaisesRegex(codeql.CodeqlError, r'could not read 1 of 2 files: b\.py'):
             codeql.report('python', sarif(), {'a.py': '', 'b.py': ''})
         # The C++ of a microcontroller can be beyond an analysis without a build, but not all of it.
-        done = codeql.report('cpp', sarif(read=['a.cpp'], language='cpp'), {'a.cpp': '', 'b.cpp': ''})
-        self.assertIn('in 1 of 2 files', done.summary)
-        with self.assertRaisesRegex(codeql.CodeqlError, 'did not read 1 of 1 files'):
-            codeql.report('cpp', sarif(read=[]), {'a.cpp': ''})
+        files = ['a.cpp', 'b.cpp', 'c.cpp', 'd.cpp']
+        done = codeql.report('cpp', sarif(read=files[:3], language='cpp'), dict.fromkeys(files, ''))
+        self.assertIn('in 3 of 4 files', done.summary)
+        for read, given in (([], files[:1]), (files[:2], files)):
+            with self.assertRaisesRegex(codeql.CodeqlError, f'could not read {len(given) - len(read)} of {len(given)}'):
+                codeql.report('cpp', sarif(read=read), dict.fromkeys(given, ''))
+
+    def test_a_file_that_could_not_be_parsed_was_not_read(self):
+        # CodeQL names it among the extracted files too, and finds nothing in it.
+        for kind in ('py/diagnostics/syntax-error', 'py/diagnostics/extraction-warnings', 'js/parse-error',
+                     'js/diagnostics/extraction-errors'):
+            data = sarif(read=['a.py', 'b.py'])
+            data['runs'][0]['invocations'][0]['toolExecutionNotifications'].append(
+                {'descriptor': {'id': kind}, 'locations': location('b.py', 3), 'message': {'text': ''}})
+            with self.subTest(kind), self.assertRaisesRegex(codeql.CodeqlError, r'could not read 1 of 2 files: b\.py'):
+                codeql.report('python', data, {'a.py': '', 'b.py': ''})
 
     def test_findings_in_vendored_headers_are_left_out(self):
         data = sarif([result('vendor/x/a.h', 3), result('a.cpp', 4)], read=['a.cpp'], language='cpp')
@@ -157,11 +169,22 @@ class RunTest(unittest.TestCase):
         self.assertEqual((code, err), (1, ''))
         self.assertRegex(out, r'\Acodeql: python: 1 finding in 1 of 1 files, 0 suppressed \(\d+ s\)\n\Z')
         self.assertEqual(len(written['runs'][0]['results']), 1)
+        # A finding that moved off its marker, and CodeQL's own output, would say where one is.
+        text = '// codeql[cpp/some-rule] fixed\n\nopen(x);\n'
+        code, out, _ = self.main('run', 'cpp', '--count-only', reports={'cpp': (
+            sarif([result('a.cpp', 3, 'cpp/some-rule')], read=['a.cpp']), {'a.cpp': text})})
+        self.assertRegex(out, r'\Acodeql: cpp: 1 finding in 1 of 1 files, 0 suppressed, 1 unused suppressions \(\d+ s\)\n\Z')
+        crash = codeql.CodeqlError('cpp: it crashed', 'at a.cpp:3')
+        for options, shown in (((), True), (('--count-only',), False)):
+            code, _, err = self.main('run', 'cpp', *options, reports={'cpp': crash})
+            self.assertEqual((code, 'it crashed' in err, 'a.cpp' in err), (2, True, shown))
 
     def test_a_crash_is_an_error_and_the_other_languages_still_report(self):
         code, out, err = self.main('run', 'python', 'actions', reports={
             'python': (sarif([result('a.py', 1)]), {'a.py': ''}), 'actions': codeql.CodeqlError('actions: it crashed')})
         self.assertEqual((code, RULE in out, 'actions: it crashed' in err), (2, True, True))
+        code, _, err = self.main('run', 'python', reports={'python': json.JSONDecodeError('cut off', '{', 1)})
+        self.assertEqual((code, 'python: JSONDecodeError' in err), (2, True))
 
     def test_what_is_missing_ends_the_run_with_the_fix(self):
         code, _, err = self.main('run', missing=['CodeQL is not installed'])
@@ -169,8 +192,9 @@ class RunTest(unittest.TestCase):
 
     def test_a_failed_command_shows_what_codeql_said(self):
         with mock.patch.object(codeql.subprocess, 'run', return_value=mock.Mock(returncode=2, stdout=b'out of memory')), \
-                self.assertRaisesRegex(codeql.CodeqlError, r'`codeql database create` ended with 2:\nout of memory'):
+                self.assertRaisesRegex(codeql.CodeqlError, r'`codeql database create` ended with 2') as caught:
             codeql.codeql('python', 'database', 'create', 'x')
+        self.assertEqual(caught.exception.output, 'out of memory')
 
 
 class InstallTest(unittest.TestCase):
@@ -201,6 +225,23 @@ class InstallTest(unittest.TestCase):
                 self.assertEqual(codeql.program('python', self.home).read_bytes(), b'tool')
                 self.assertIn('there already', codeql.install_one('python', self.home))
         self.assertEqual(downloads.call_count, 2)
+
+    def test_a_download_that_was_cut_is_tried_again(self):
+        def response(length):
+            answer = mock.MagicMock(length=length)
+            answer.__enter__.return_value = answer
+            answer.read.side_effect = [b'data', b'']
+            return answer
+        with mock.patch.object(codeql.time, 'sleep'), \
+                mock.patch.object(codeql.urllib.request, 'urlopen', side_effect=[response(5), response(0)]) as calls:
+            codeql.download('https://example.test/x', self.home / 'x')
+        self.assertEqual((calls.call_count, (self.home / 'x').read_bytes()), (2, b'data'))
+
+    def test_only_linux_installs(self):
+        with mock.patch.object(codeql.sys, 'platform', 'win32'), mock.patch.object(codeql, 'install_one') as one, \
+                self.assertRaisesRegex(codeql.CodeqlError, 'inside WSL'):
+            codeql.install(['python'])
+        one.assert_not_called()
 
     def test_what_is_missing_names_the_command(self):
         with mock.patch.object(codeql.sys, 'platform', 'linux'), \

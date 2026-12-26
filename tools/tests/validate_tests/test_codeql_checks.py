@@ -74,6 +74,14 @@ class SelectionTest(unittest.TestCase):
         self.assertNotIn('codeql-cpp', [name for job in ci_affected.CI_JOBS.values() for name in job.checks])
 
 
+class SuppressionTest(unittest.TestCase):
+    def test_lint_reads_the_markers_wherever_codeql_obeys_them(self):
+        for name, language in codeql.LANGUAGES.items():
+            for suffix in language.suffixes:
+                with self.subTest(suffix):
+                    self.assertIsNotNone(lint.language(config.ROOT, f'.github/workflows/a{suffix}'), name)
+
+
 class WorkflowTest(unittest.TestCase):
     @staticmethod
     def load(name):
@@ -92,7 +100,8 @@ class WorkflowTest(unittest.TestCase):
         workflow = self.load('codeql.yml')
         jobs = workflow['jobs']
         self.assertEqual(sorted(workflow[True]['pull_request']['paths']),   # YAML 1.1 reads the key `on` as true
-                         ['.github/workflows/codeql.yml', 'tools/codeql.json', 'tools/codeql.py'])
+                         ['.github/workflows/codeql.yml', 'tools/codeql.json', 'tools/codeql.py', 'tools/lint.py',
+                          'tools/validation/**'])
         self.assertEqual(workflow['permissions'], {'contents': 'read'})
         writes = {name: [scope for scope, access in job['permissions'].items() if access == 'write']
                   for name, job in jobs.items()}

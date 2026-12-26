@@ -42,7 +42,7 @@ ZIZMOR_CONFIG = '.github/zizmor.yml'
 HOW_TO_SUPPRESS = 'docs/development.md#suppressing-a-finding'
 
 C_SUFFIXES = ('.c', '.h', '.cpp', '.cc', '.cxx', '.hpp', '.hh', '.hxx')
-SCRIPT_SUFFIXES = ('.qml', '.js', '.mjs', '.cjs', '.ts')
+SCRIPT_SUFFIXES = ('.qml', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html')
 YAML_SUFFIXES = ('.yml', '.yaml')
 SHEBANG = re.compile(rb'#!\s*(?:/usr)?/bin/(?:env\s+(?:-S\s+)?)?(?:ba|da)?sh\b')
 
@@ -99,7 +99,7 @@ def is_shell_script(path):
 
 
 def language(root, name):
-    """'python', 'shell', 'c', 'script' (QML, JavaScript, TypeScript) or 'yaml'; None for a file no tool here reads."""
+    """'python', 'shell', 'c', 'script' (QML, JavaScript, TypeScript, HTML) or 'yaml'; None for a file no tool here reads."""
     path = PurePosixPath(name)
     suffix = path.suffix.lower()
     if suffix == '.in':      # a template of a source file

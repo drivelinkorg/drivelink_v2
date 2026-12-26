@@ -1155,8 +1155,9 @@ python3 tools/codeql.py run python        # one language, without the pass cache
 ```
 
 - **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding, 2 a
-  CodeQL that is missing, crashed or left a file unread. The C++ of one microcontroller can be
-  beyond it without that chip's SDK, so there the run only says how many files it read. Two runs
+  CodeQL that is missing, crashed or couldn't parse a file. The C++ of one microcontroller can be
+  beyond it without that chip's SDK, so there the run says how many files it read and fails below three
+  quarters. Two runs
   of the C++, or a PC and CI, can also differ by a header and its findings, so there a
   suppression that matches nothing is a note. Remove it when neither finds it any more.
 - **A finding** that shows a real weakness is a security finding: it goes to the user and into a
@@ -1165,7 +1166,8 @@ python3 tools/codeql.py run python        # one language, without the pass cache
 - **The version** is in `tools/codeql.json`, with a SHA-256 for each language
   (static_analysis/D-51). To raise it, take the version and the hashes from the
   [CodeQL bundle releases](https://github.com/github/codeql-action/releases): each
-  `codeql-bundle-<language>-linux64.tar.zst` is listed with its SHA-256. New rules can bring findings.
+  `codeql-bundle-<language>-linux64.tar.zst` is listed with its SHA-256. New rules can bring findings
+  in code that is on `main` already, so run it on a PC before the push.
 - **The weekly run** puts its findings in the repository's *Security* tab, which only
   maintainers can read. The public log has their number alone (static_analysis/D-52). While the
   latest run on `main` fails, one issue labelled `weekly-codeql` is open, as for the

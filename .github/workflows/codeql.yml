@@ -16,6 +16,8 @@ on:
       - '.github/workflows/codeql.yml'
       - 'tools/codeql.json'
       - 'tools/codeql.py'
+      - 'tools/lint.py'
+      - 'tools/validation/**'
 
 permissions:
   contents: read
