@@ -139,12 +139,13 @@ inline constexpr uint16_t kNoParam = 0xFFFF;
 /// names that unit (directly or through the group), and the sub-unit param
 /// (the S3's LEDC timer, multi_controller/D-70), or `kNoParam`. `drive_param_id` is
 /// the pin's output drive setting, an enum of `hwcaps::DriveLevel` (pin_drive/D-3).
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses one that leaves a value out
 struct PinNeed {
-    uint16_t param_id = kNoParam;
-    PinFunction function = PinFunction::None;
-    uint8_t group = 0;
-    uint16_t unit_param_id = kNoParam;
-    uint16_t sub_unit_param_id = kNoParam;
+    uint16_t param_id;
+    PinFunction function;
+    uint8_t group;
+    uint16_t unit_param_id;
+    uint16_t sub_unit_param_id;
     uint16_t drive_param_id = kNoParam;
 };
 

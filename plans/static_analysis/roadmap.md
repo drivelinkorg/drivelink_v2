@@ -185,7 +185,8 @@ a CI job of its own, which analyses everything whenever a file it reads changes 
 **Notes from earlier phases:**
 - (Q5a) `tools/tidy.py` holds the builds, the folders and the ESP-IDF list as constants; a second job needs
   a choice between two such sets. The rule on uninitialised members wants a default for each
-  member, but GCC refuses an incomplete brace list only for members without one: check that before adding one to a table.
+  member, but GCC refuses an incomplete brace list only for members without one. A struct that is
+  filled that way keeps its members and is suppressed, as `TickContext` is.
 
 ---
 

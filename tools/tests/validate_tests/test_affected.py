@@ -340,8 +340,8 @@ class AffectedTest(unittest.TestCase):
     def test_aux_s3_target_selects_its_build_and_aux_native(self):
         # aux-native tests the S3 board files and pure helpers.
         selected_checks, jobs, _ = self.change('aux_controller/targets/esp32s3/main/app_main.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'aux-native', 'aux-s3'])
-        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'clang-tidy', 'aux-s3'})
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'aux-native', 'aux-s3'])
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'aux-s3'})
 
     def test_firmware_hals_select_the_aux_s3_build(self):
         selected_checks, _, _ = self.change('firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp')
@@ -445,7 +445,7 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['fixture'])
 
         selected_checks, jobs, _ = self.change('fixture/common/src/cobs.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'native', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy', 'native', 'fixture'])
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fixture'])
 

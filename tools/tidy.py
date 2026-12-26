@@ -8,6 +8,7 @@
 It configures the native, aux native, H723 and F411 builds in build/tidy/, without
 building them, and analyses each product file of firmware/, aux_controller/, protocol/
 and hwcaps/ once, in the first of these builds that compiles it (static_analysis/D-57).
+A file that includes a header of one MCU family is analysed in every build that has it.
 Each finding is printed as `file:line: rule: message` with the rule's document, also
 those in our headers. After them it lists the functions above the complexity limit,
 which fail nothing yet.
@@ -38,13 +39,14 @@ import zipfile
 
 from lint import VENDORED, Finding, LintError, command_line, listed_files, relative_paths
 from pinned_download import DownloadError, fetch
-from validation import config, plans
+from validation import config, plans, state
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = Path(__file__).resolve().with_name('tidy.json')
 HOW_TO_SUPPRESS = 'docs/development.md#suppressing-a-finding'
 RULE_DOCS = 'https://clang.llvm.org/extra/clang-tidy/checks/'
 TIMEOUT_S = 600
+LOCK_TIMEOUT_S = 300     # another run in this checkout configures; that takes seconds
 
 FOLDERS = ('aux_controller/', 'firmware/', 'hwcaps/', 'protocol/')
 SOURCES = ('.c', '.cc', '.cpp', '.cxx')
@@ -116,7 +118,7 @@ def configure(root, build):
         step = BUILDS[build](folder)[0]
     except config.Unavailable as error:
         raise TidyError(f'{build}: {error}') from None
-    env = step.env or dict(os.environ)
+    env = {**(step.env or os.environ), 'PWD': str(root)}     # CMake takes its paths from PWD, which can be a link
     argv = [shutil.which(step.argv[0], path=env.get('PATH')) or step.argv[0], *step.argv[1:],
             '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DCMAKE_C_COMPILER_LAUNCHER=', '-DCMAKE_CXX_COMPILER_LAUNCHER=']
     done = subprocess.run(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -139,13 +141,25 @@ def product_files(names):
     return [name for name in names if ours(name) and PurePosixPath(name).suffix in SOURCES]
 
 
-def assign(wanted, databases):
-    """([(file, database)] with the first database that has each file, the files that none has)."""
+INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
+
+
+def family_sources(root, files, names):
+    """The files that include a header of an MCU family (family/<family>/): each build can give them another one."""
+    headers = {PurePosixPath(name).name for name in names if '/family/' in name and name.endswith(('.h', '.hpp'))}
+    return {name for name in files if headers.intersection(
+        PurePosixPath(found).name for found in INCLUDE.findall((root / name).read_text(encoding='utf-8', errors='replace')))}
+
+
+def assign(wanted, databases, everywhere=frozenset()):
+    """([(file, database)] with the first database that has each file, or all of them for a file of
+    `everywhere`; the files that none has)."""
     left, chosen = list(wanted), []
+    repeated = [name for name in wanted if name in everywhere]
     for database in databases:
-        chosen += [(name, database) for name in left if name in database.commands]
+        chosen += [(name, database) for name in dict.fromkeys((*left, *repeated)) if name in database.commands]
         left = [name for name in left if name not in database.commands]
-        if not left:
+        if not left and not repeated:
             break       # before `databases` configures a build that no file needs
     return chosen, left
 
@@ -190,6 +204,8 @@ def program(home=None):
         unpacked = Path(scratch) / 'out' / path.relative_to(folder)
         unpacked.chmod(0o755)
         try:
+            if folder.exists() and not path.is_file():      # incomplete: a virus scanner took the program, say
+                folder.rename(Path(scratch) / 'incomplete')
             (Path(scratch) / 'out').rename(folder)
         except OSError:
             if not path.is_file():      # else another run was faster
@@ -259,7 +275,7 @@ class Compilers:
 
 
 FINDING = re.compile(r'(?P<file>.+?):(?P<line>\d+):\d+: (?:warning|error): (?P<message>.*) \[(?P<rule>[\w.,-]+)\]')
-UNREAD = re.compile(r'(?!\s*\d*\s*\|).*: (?:warning|error): ')      # a line like a finding, not of the quoted source
+UNREAD = re.compile(r'(?!\s*\d*\s*\|)(?:.*: )?(?:warning|error): ')      # a line like a finding, not of the quoted source
 
 
 def rule_document(rule):
@@ -282,16 +298,16 @@ def parse(root, text):
     return findings
 
 
-def analyse(root, clang_tidy, compilers, name, database):
-    """The findings of one file."""
+def analyse(root, clang_tidy, compilers, folder, name, database):
+    """The findings of one file; `folder` is that of write_commands."""
     argv = [str(clang_tidy), '--quiet', f'--config-file={root / ".clang-tidy"}', '-p',
-            str(root / 'build/tidy/commands' / database.build),
+            str(folder / database.build),
             # Every header; `ours` picks those that count, wherever the checkout is.
             '--header-filter=.*', '--exclude-header-filter=', *compilers.of(name, database), str(root / name)]
     done = subprocess.run(argv, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           timeout=TIMEOUT_S)
     out, err = (stream.decode('utf-8', 'replace') for stream in (done.stdout, done.stderr))
-    if done.returncode or 'Compile command not found' in err:
+    if done.returncode:
         wrong = [line for line in out.splitlines() if ': error: ' in line or line.startswith('error: ')]
         said = '\n'.join(f'    {line}' for line in (wrong or f'{out}\n{err}'.strip().splitlines()[-20:])[:20])
         raise TidyError(f'{name} ({database.build} build): clang-tidy ended with {done.returncode}\n{said}')
@@ -308,10 +324,11 @@ def check_rules(root, clang_tidy):
         raise TidyError('.clang-tidy: ' + done.stdout.decode('utf-8', 'replace').strip())
 
 
-def write_commands(root, chosen):
-    """A compilation database per build with one entry per file, since clang-tidy analyses a file once per entry."""
+def write_commands(target, chosen):
+    """A compilation database per build with one entry per file, since clang-tidy analyses a file once per entry.
+    Each run has a folder of its own: without its entry a file would be analysed with the flags of another."""
     for database in {database.build: database for _, database in chosen}.values():
-        folder = root / 'build/tidy/commands' / database.build
+        folder = target / database.build
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'compile_commands.json').write_text(json.dumps(
             [database.commands[name] for name, used in chosen if used is database]), encoding='utf-8')
@@ -319,28 +336,33 @@ def write_commands(root, chosen):
 
 def run(root, only, jobs):
     """(findings, complex functions, errors, how many files were analysed)."""
-    files = product_files(listed_files(root))
+    names = listed_files(root)
+    files = product_files(names)
     files = [name for name in files if (root / name).is_file()]     # a deleted one stays in git's list until the commit
     if unknown := [name for name in only if name not in files]:
         raise TidyError(f'not a product source file of {", ".join(FOLDERS)}: {", ".join(unknown)}')
     if skipped := [name for name in only if name.startswith(ESP_IDF_ONLY)]:
         raise TidyError(f'only ESP-IDF builds {", ".join(skipped)}, which this check does not cover')
-    with ThreadPoolExecutor(jobs) as pool:
-        # All at once for everything; for a few files one after the other, until each of them is found.
-        configured = (map if only else pool.map)(functools.partial(configure, root), BUILDS)
-        chosen, left = assign(only or files, configured)
+    (root / 'build/tidy').mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root / 'build/tidy', prefix='commands-') as scratch, ThreadPoolExecutor(jobs) as pool:
+        wanted = only or files
+        with state.lock_file(root / 'build/tidy/configure.lock', timeout=LOCK_TIMEOUT_S):
+            # All at once for everything; for a few files one after the other, until each of them is found.
+            configured = map(functools.partial(configure, root), BUILDS) if only \
+                else list(pool.map(functools.partial(configure, root), BUILDS))
+            chosen, left = assign(wanted, configured, family_sources(root, wanted, names))
         errors = [f'{name}: none of the builds compiles it' for name in left] if only else coverage_problems(files, left)
         clang_tidy = program()
         check_rules(root, clang_tidy)
-        write_commands(root, chosen)
+        write_commands(Path(scratch), chosen)
         compilers, findings = Compilers(own_headers(clang_tidy)), set()
-        for future in [pool.submit(analyse, root, clang_tidy, compilers, *pair) for pair in chosen]:
+        for future in [pool.submit(analyse, root, clang_tidy, compilers, Path(scratch), *pair) for pair in chosen]:
             try:
                 findings |= future.result()
             except (TidyError, OSError, subprocess.SubprocessError) as error:
                 errors.append(str(error))
     complexity = {finding for finding in findings if finding.rule == REPORTED_ONLY}
-    return sorted(findings - complexity), sorted(complexity), errors, len(chosen)
+    return sorted(findings - complexity), sorted(complexity), errors, len({name for name, _ in chosen})
 
 
 def main(argv=None, root=ROOT):

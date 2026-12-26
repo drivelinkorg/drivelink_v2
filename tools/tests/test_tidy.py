@@ -13,6 +13,7 @@ from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import lint
 import pinned_download
 import tidy
 
@@ -74,6 +75,40 @@ class FilesTest(Folder):
             raise AssertionError('configured')
         self.assertEqual(tidy.assign(['a'], builds())[1], [])
 
+    def test_a_file_with_a_family_s_header_is_analysed_in_every_build_that_has_it(self):
+        one, two, three = database('one', 'a', 'b'), database('two', 'a', 'b'), database('three', 'a')
+        chosen, left = tidy.assign(['a', 'b'], [one, two, three], {'a'})
+        self.assertEqual([(name, used.build) for name, used in chosen],
+                         [('a', 'one'), ('b', 'one'), ('a', 'two'), ('a', 'three')])
+        self.assertEqual(left, [])
+
+    def test_the_files_that_include_a_family_s_header(self):
+        texts = {'a.cpp': '#include "x_family.hpp"\n', 'b.cpp': '  #  include "sub/x_family.hpp"\n',
+                 'c.cpp': '// #include "x_family.hpp"\n#include "x.hpp"\n', 'd.cpp': '#include <vector>\n'}
+        for name, text in texts.items():
+            (self.root / name).write_text(text, encoding='utf-8')
+        names = [*texts, 'src/family/f4/x_family.hpp', 'src/family/f4/x.cpp', 'src/x.hpp']
+        self.assertEqual(tidy.family_sources(self.root, list(texts), names), {'a.cpp', 'b.cpp'})
+
+    def test_the_stm32_families_are_found(self):
+        names = lint.listed_files(tidy.ROOT)
+        found = tidy.family_sources(tidy.ROOT, tidy.product_files(names), names)
+        self.assertIn('firmware/platforms/stm32/gpio/src/gpio.cpp', found)
+        headers = {Path(name).name for name in names if '/family/' in name and name.endswith('.hpp')}
+        included = {Path(path).name for name in found for path in tidy.INCLUDE.findall((tidy.ROOT / name).read_text(encoding='utf-8'))}
+        self.assertEqual(headers - included, set())     # one that only a header includes would be missed
+
+    def test_cmake_gets_the_checkout_s_real_path(self):
+        # A link in PWD would give a database whose files are all outside the checkout.
+        step = mock.Mock(argv=['cmake', '-S', 'x'], env={'PWD': '/a/link', 'PATH': ''})
+        folder = self.root / 'build/tidy/native'
+        folder.mkdir(parents=True)
+        (folder / 'compile_commands.json').write_text('[]', encoding='utf-8')
+        with mock.patch.dict(tidy.BUILDS, native=lambda _folder: [step]), \
+                mock.patch.object(tidy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b'')) as run:
+            tidy.configure(self.root, 'native')
+        self.assertEqual(run.call_args.kwargs['env']['PWD'], str(self.root))
+
     def test_a_product_file_that_no_build_has_is_an_error(self):
         idf = [f'{folder}x.cpp' for folder in tidy.ESP_IDF_ONLY]
         self.assertEqual(tidy.coverage_problems(idf, idf), [])
@@ -111,19 +146,19 @@ class OutputTest(Folder):
         self.assertEqual(tidy.parse(self.root, text), set())
 
     def test_a_line_that_cannot_be_read_is_an_error(self):
-        with self.assertRaisesRegex(tidy.TidyError, 'cannot read this line'):
-            tidy.parse(self.root, 'a.cpp: warning: something new')
+        for line in ('a.cpp: warning: something new', 'warning: no place [clang-diagnostic-x]', 'error: no place'):
+            with self.subTest(line), self.assertRaisesRegex(tidy.TidyError, 'cannot read this line'):
+                tidy.parse(self.root, line)
 
     def analyse(self, code, out='', err=''):
         done = subprocess.CompletedProcess([], code, out.encode(), err.encode())
         compilers = mock.Mock(**{'of.return_value': ('--extra-arg=-Wno-everything',)})
         with mock.patch.object(tidy.subprocess, 'run', return_value=done):
-            return tidy.analyse(self.root, Path('clang-tidy'), compilers, 'protocol/src/a.cpp', database('native'))
+            return tidy.analyse(self.root, Path('clang-tidy'), compilers, self.root, 'protocol/src/a.cpp', database('native'))
 
     def test_a_file_that_does_not_compile_or_a_crash_is_an_error(self):
         broken = self.line('protocol/src/a.cpp', message="no member named 'y'", rule='clang-diagnostic-error', kind='error')
-        for code, out, err, said in ((1, broken, '', "no member named 'y'"), (-11, '', 'Stack dump:', 'Stack dump'),
-                                     (0, '', 'Skipping a.cpp. Compile command not found.', 'command not found')):
+        for code, out, err, said in ((1, broken, '', "no member named 'y'"), (-11, '', 'Stack dump:', 'Stack dump')):
             with self.assertRaisesRegex(tidy.TidyError, r'protocol/src/a\.cpp \(native build\)') as raised:
                 self.analyse(code, out, err)
             self.assertIn(said, str(raised.exception))
@@ -188,6 +223,14 @@ class ProgramTest(Folder):
         self.assertEqual(tidy.own_headers(path), self.root / '.cache/drivelink/clang-tidy/1.2.3/clang_tidy/data/lib/clang/22/include')
         self.assertEqual(self.program(digest), (path, 0))
 
+    def test_an_incomplete_folder_is_replaced(self):
+        digest = hashlib.sha256(self.data).hexdigest()
+        path, _ = self.program(digest)
+        path.unlink()
+        self.assertEqual(self.program(digest), (path, 1))
+        self.assertEqual(path.read_bytes(), b'tool')
+        self.assertEqual([item.name for item in (self.root / '.cache/drivelink/clang-tidy').iterdir()], ['1.2.3'])
+
     def test_a_platform_without_a_wheel_is_an_error(self):
         with self.assertRaisesRegex(tidy.TidyError, 'no clang-tidy for darwin-arm64, only for linux-x86_64'):
             self.program('', 'Darwin', 'arm64')
@@ -208,10 +251,13 @@ class RunTest(Folder):
         for name in self.FILES:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).touch()
-        analysed = []
+        analysed, self.entries, self.folders = [], {}, set()
 
-        def analyse(_root, _program, _compilers, name, _database):
+        def analyse(_root, _program, _compilers, folder, name, used):
             analysed.append(name)
+            self.folders.add(folder)
+            text = (folder / used.build / 'compile_commands.json').read_text(encoding='utf-8')
+            self.entries[used.build] = [entry['file'] for entry in json.loads(text)]
             answer = (answers or {}).get(name, set())
             if isinstance(answer, Exception):
                 raise answer
@@ -231,8 +277,16 @@ class RunTest(Folder):
         code, out, err, analysed = self.main()
         self.assertEqual((code, err, analysed), (0, '', list(self.FILES[:2])))
         self.assertIn('clang-tidy: no findings in 2 files', out)
-        entries = json.loads((self.root / 'build/tidy/commands/native/compile_commands.json').read_text(encoding='utf-8'))
-        self.assertEqual([entry['file'] for entry in entries], list(self.FILES[:2]))
+        self.assertEqual(self.entries, {'native': list(self.FILES[:2])})
+
+    def test_each_run_has_databases_of_its_own(self):
+        # Another run would else replace them, and clang-tidy guesses the flags of a file without an entry.
+        self.main()
+        first, = self.folders
+        self.main('protocol/src/b.cpp')
+        second, = self.folders
+        self.assertNotEqual(first, second)
+        self.assertFalse(first.exists() or second.exists())
 
     def test_a_finding_of_a_shared_header_is_printed_once_and_fails(self):
         shared = self.findings('protocol/include/x.hpp')

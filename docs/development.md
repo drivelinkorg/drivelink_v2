@@ -1192,6 +1192,9 @@ python tools/tidy.py firmware/components/core/src/core.cpp       # one file or s
   native, H723, F411 (SPI, I2C), then the H723's `selftest` image (static_analysis/D-57). It
   configures them in `build/tidy/` and compiles nothing. Tests, generated headers and the
   folders that only ESP-IDF builds are left out; the tool lists those folders.
+- **A file with a header of one MCU family** (`src/family/<family>/`) is analysed in every build
+  that has it. Other code is read as its first build sees it: a branch that only a later build
+  switches on with a macro isn't analysed.
 - **The rules** are in `.clang-tidy`, so an editor with clang-tidy shows the same findings.
   They change only with a decision. The compilers own narrowing, signedness and shadowing
   ([compiler warnings](#compiler-warnings-cmakedrivelinkwarningscmake)).
@@ -1200,7 +1203,8 @@ python tools/tidy.py firmware/components/core/src/core.cpp       # one file or s
 - **Functions above the complexity limit** of 75 are listed at the end and fail nothing yet.
 - **A finding:** fix it without changing what the code does, or
   [suppress it](#suppressing-a-finding). [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy)
-  shows whether the machine code changed. Boot, update and safety code keeps its own: there a
+  shows whether the machine code changed. A struct that is filled with a brace list keeps its members
+  without a default: GCC then refuses a list that leaves one out. Boot, update and safety code keeps its own: there a
   fix that changes it is suppressed instead.
 - **A new product file** joins the native tests or a target. Until a build compiles it the check fails.
 - **The program** is PyPI's `clang-tidy` wheel, which the first run downloads (about 45 MB) to

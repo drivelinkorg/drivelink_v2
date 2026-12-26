@@ -109,12 +109,13 @@ struct WorkerConfig {
     uint32_t priority;
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses one that leaves a value out
 struct Config {
-    size_t max_payload = 0;
-    size_t command_depth = 0;
-    size_t receive_depth = 0;
-    WorkerConfig rx{};
-    WorkerConfig tx{};
+    size_t max_payload;
+    size_t command_depth;
+    size_t receive_depth;
+    WorkerConfig rx;
+    WorkerConfig tx;
     uint32_t tx_retry_timeout_ms = 200;
 };
 

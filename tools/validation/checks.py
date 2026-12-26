@@ -91,12 +91,16 @@ LINT_INPUTS = (
 
 # What clang-tidy reads: the product files, what they include, and the CMake files of the builds that
 # tools/tidy.py configures. Whole folders, since a product file that no build compiles fails it too, but not
-# what only ESP-IDF builds read.
+# what only ESP-IDF builds read. The fixture's and the host's sources belong to the native tests: CMake fails
+# without them.
 CLANG_TIDY_INPUTS = (
     '.clang-tidy', 'tools/tidy.py', 'tools/tidy.json', 'tools/pinned_download.py', 'tools/lint.py',
     'firmware', ':(exclude)firmware/platforms/esp_idf', f':(exclude){config.FW_S3}', ':(exclude)firmware/test/uart_comm',
-    'aux_controller', ':(exclude)aux_controller/runtime/idf',
+    'aux_controller', ':(exclude)aux_controller/runtime/idf', ':(exclude)aux_controller/targets/esp32s3/main',
+    ':(exclude)aux_controller/targets/esp32s3/CMakeLists.txt', ':(exclude,glob)aux_controller/targets/esp32s3/sdkconfig.*',
     f':(exclude){config.FW_H723}/notices', f':(exclude){config.AUX_F411}/notices',
+    'fixture/common', 'fixture/test/native', 'host/libdrivelink/src/allocation_solver.cpp',
+    'host/test/test_allocation_solver.cpp',
     'protocol', 'hwcaps', 'vendor', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
 )
 

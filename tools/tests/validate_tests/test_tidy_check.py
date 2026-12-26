@@ -1,6 +1,7 @@
 """The check clang-tidy: its plan, what selects it, the CI job and its image. tools/tests/test_tidy.py tests tools/tidy.py."""
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -51,13 +52,29 @@ class SelectionTest(unittest.TestCase):
         self.assertGreater(len(files), 300)
         self.assertEqual(sorted(set(files) - set(pathspecs.select(files, self.spec))), [])
 
+    def test_what_the_native_builds_need_from_other_folders_is_an_input(self):
+        # CMake fails when a source or a folder it adds is missing.
+        files, needed = lint.listed_files(config.ROOT), set()
+        for project in ('firmware/test/native', 'aux_controller/test/native'):
+            text = (config.ROOT / project / 'CMakeLists.txt').read_text(encoding='utf-8')
+            folders = {name: os.path.normpath(f'{project}/{path}')
+                       for name, path in re.findall(r'set\((\w+_DIR) \$\{CMAKE_CURRENT_LIST_DIR\}/([\w./]+)\)', text)}
+            for name, path in re.findall(r'\$\{(\w+_DIR)\}/([\w./-]+)', text):
+                if name in folders and (path.endswith(('.cpp', '.c')) or f'add_subdirectory(${{{name}}}/{path}' in text):
+                    place = Path(folders[name], path).as_posix()
+                    needed |= {file for file in files if file == place or file.startswith(place + '/')}
+        self.assertLessEqual({'fixture/common/src/cobs.cpp', 'host/test/test_allocation_solver.cpp'}, needed)
+        self.assertEqual(sorted(name for name in needed - set(pathspecs.select(sorted(needed), self.spec))
+                                if not name.endswith('.md') and not name.startswith(tidy.ESP_IDF_ONLY)), [])
+
     def test_what_selects_it(self):
         for path in ('.clang-tidy', 'tools/tidy.py', 'tools/tidy.json', 'tools/pinned_download.py', 'tools/validation/plans.py',
                      'firmware/platforms/new/src/x.cpp', 'firmware/targets/stm32h723/CMakeLists.txt', 'vendor/tinyusb/x.h',
-                     'aux_controller/targets/esp32s3/include/x.hpp', 'cmake/DriveLinkWarnings.cmake', 'protocol/include/x.hpp'):
+                     'aux_controller/targets/esp32s3/include/x.hpp', 'fixture/common/src/x.cpp', 'cmake/DriveLinkWarnings.cmake', 'protocol/include/x.hpp'):
             self.assertTrue(pathspecs.matches(path, self.spec), path)
         for path in ('host/cli/main.cpp', 'firmware/platforms/esp_idf/core/src/x.cpp', 'firmware/targets/esp32s3/main/x.cpp',
-                     'firmware/README.md', 'docs/x.md', 'plans/x.md'):
+                     'aux_controller/targets/esp32s3/main/x.cpp', 'aux_controller/targets/esp32s3/sdkconfig.defaults',
+                     'fixture/src/main.cpp', 'firmware/README.md', 'docs/x.md', 'plans/x.md'):
             self.assertFalse(pathspecs.matches(path, self.spec), path)
 
     def test_it_has_a_job_of_its_own_also_on_drafts_and_is_not_in_quick(self):

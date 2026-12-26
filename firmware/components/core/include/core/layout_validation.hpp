@@ -26,10 +26,11 @@ struct LayoutEntry {
 };
 
 /// What validation checks against.
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses one that leaves a value out
 struct ValidationConfig {
-    const drivelink::hwcaps::Board *board = nullptr; ///< a pin must be one of its module pins
+    const drivelink::hwcaps::Board *board; ///< a pin must be one of its module pins
     drivelink::hwcaps::PinSet closed_pins;                    ///< and not one of these (the link's)
-    size_t max_instances = 0;   ///< the layout's capacity
+    size_t max_instances;       ///< the layout's capacity
     size_t max_loops = 4;
     size_t link_values = 32;     ///< distinct values per ordered pair of different loops
     /// The pin and unit checker (multi_controller/D-88), owned by the core and reset by each
