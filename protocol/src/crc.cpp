@@ -48,3 +48,8 @@ uint8_t crc8(const uint8_t *data, size_t len)
 }
 
 } // namespace drivelink::protocol
+
+namespace {
+// Planted for the gate of static_analysis Q5a; the next commit removes it.
+[[maybe_unused]] long long plantedFinding(unsigned count) { return 4U * count; }
+} // namespace
