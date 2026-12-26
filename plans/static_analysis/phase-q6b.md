@@ -26,8 +26,10 @@ On ELF, map and `.su` files of builds from 2026-12-26 on the PC:
   give each region's use on the S3, H723 and F411. The fixture writes no map yet.
 - **Frames can be told apart by image.** One build folder holds the H723's app and loader, and
   another the F411's app and bootloader. A `.su` file belongs to an image when the image's map
-  lists its object file. The result has the frames Q2b measured, such as 872 bytes in `consoleTask`
-  and 808 in `runBoot`.
+  lists its object file, and a function in it when the ELF has a symbol for it: the linker drops
+  those that nothing calls (found in the review: 640 bytes for a function that the H723's app
+  doesn't have). The result has the frames Q2b measured, such as 872 bytes in `consoleTask` and
+  808 in `runBoot`.
 - **ccache restores the `.su` files** on a hit: tried with 4.9.1 and 4.14.4. The versions in the CI
   images were not tried.
 - **CI builds all of this in 1 to 3 minutes per job** with its caches.
@@ -54,7 +56,7 @@ Whichever merges second takes `main` in and runs `python tools/decisions.py`.
      slot of the partition table for the S3. Internal RAM of the S3 is one value, without the dummy
      sections; PSRAM is another.
    - A missing ELF, map or `.bin`, and an image without a `.su` file, is an error that names the
-     image. The others are still measured.
+     image, and outside ESP-IDF also a C++ object file without one. The others are still measured.
    - Tests in `tools/tests/test_size_trend.py` with small ELF, map and `.su` files made by the test.
      One test fails when a folder in `firmware/targets/`, `aux_controller/targets/` or the fixture
      has no image in the table.
@@ -63,10 +65,11 @@ Whichever merges second takes `main` in and runs `python tools/decisions.py`.
    - **Text:** one table with a row per value: now, its limit, the share used, the change since the
      last run and in 30 days, and the mark. Then the largest frames, the commit with the run, the
      range since the last run as a compare link, and what the marks mean. Values above 90 % of
-     their limit are listed.
+     their limit are listed, without the regions that a linker script reserves whole.
    - **Marks** (D-61): over 1 % of the limit since the last run, or over 3 % in 30 days; for the
      largest frame over 64 bytes since either.
-   - **Comment** (D-62): only for a mark that the last text didn't have.
+   - **Comment** (D-62): only for a mark that the last text didn't have. Each growth since the last
+     run is a new mark. A mark links the commits between which its value grew.
    - **History:** in the issue itself, in a hidden block of JSON: a point per commit for 35 days,
      then one per month for a year. It stays below GitHub's limit of 65,536 characters by dropping
      the oldest months. A block that can't be read starts a new history and says so in the text.

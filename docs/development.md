@@ -1267,21 +1267,28 @@ others are still measured.
 |---|---|---|
 | Flash | The size of the `.bin` | The region of the link map; the smallest app slot of the partition table on the ESP32-S3; 96 KB for the H723 loader, as its linker script asserts |
 | RAM | The ELF's sections in each writable region of the link map: variables, and stacks and heaps that are arrays or sections | The region |
-| Largest frame | From the `.su` files of the object files that the link map lists, so only first-party C++ | The 1,024 bytes of [the build](#compiler-warnings-cmakedrivelinkwarningscmake) |
+| Largest frame | From the `.su` files of the object files that the link map lists, for the functions with a symbol in the ELF, because the linker drops those that nothing calls. Only first-party C++ has such files | The 1,024 bytes of [the build](#compiler-warnings-cmakedrivelinkwarningscmake) |
 
 - **On the ESP32-S3** internal RAM is one value, because instruction and data RAM are one memory at
   two addresses. PSRAM is another, whose limit is the address range and not the chip's size. The
   code and constants that an XiP image runs from PSRAM count as flash only. RTC memory isn't
   measured.
 - **Always full:** `SHARED` of the F411 and `SCRATCH_Y` of the fixture, which their linker scripts
-  reserve whole.
+  reserve whole. They are in the table but not in the list of values above 90 % of their limit
+  (`RESERVED` in the tool).
+- **A missing `.su` file** of a first-party C++ object is an error on the STM32 and the fixture. On the
+  ESP32-S3 only an image without any is: ESP-IDF's own C++ has none.
+- **A frame shown with a file and a line** has a name that GCC cut off, such as that of a part it split
+  off a function. It counts without a look at the ELF.
 - **Marks** (static_analysis/D-61): a value that grew by over 1 % of its limit since the last run or
-  by over 3 % in 30 days, and a largest frame that grew by over 64 bytes since either. A mark
-  that the last text didn't have also gets a comment, because GitHub notifies nobody of an edit
-  (static_analysis/D-62).
+  by over 3 % in 30 days, and a largest frame that grew by over 64 bytes since either. A new mark also
+  gets a comment, because GitHub notifies nobody of an edit (static_analysis/D-62): each growth
+  since the last run is a new one, while the mark for 30 days is new once and then stays. A mark
+  links the commits between which the value grew.
 - **The history** is in the issue, in a hidden block: a point per measured commit for 35 days, then
   one per month for a year. Don't edit that block by hand: one that can't be read starts a new
-  history, and the text says so.
+  history, and the text says so. Keep the issue open: after it is closed the next run opens another
+  with a new history.
 - **The table of images** is `IMAGES` in the tool. A new image needs a row there and its folder in the
   workflow; tests fail for a target without one.
 - **On a pull request** the workflow runs only when it, the tool or `cmake/DriveLinkWarnings.cmake`

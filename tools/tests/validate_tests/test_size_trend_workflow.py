@@ -87,6 +87,9 @@ class SizeTrendWorkflowTest(unittest.TestCase):
         self.assertFalse(self.build['strategy']['fail-fast'])
         for step in self.build['steps']:
             self.assertNotIn('continue-on-error', step)   # the run is red then
+        # The images that were built are measured all the same.
+        after = self.build['steps'][[step.get('name') for step in self.build['steps']].index('Measure'):]
+        self.assertEqual([step.get('if') for step in after], ['${{ !cancelled() }}'] * 2)
 
 
 if __name__ == '__main__':

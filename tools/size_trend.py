@@ -69,7 +69,7 @@ class SizeError(Exception):
 
 # --- Measuring ---------------------------------------------------------------
 
-SHT_NOBITS, SHF_ALLOC, SHF_TLS, PT_LOAD = 8, 2, 0x400, 1
+SHT_SYMTAB, SHT_NOBITS, SHF_ALLOC, SHF_TLS, PT_LOAD, STT_FUNC = 2, 8, 2, 0x400, 1, 2
 REGION = re.compile(r'^(\S+)\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)(?:\s+([a-z!]+))?\s*$', re.MULTILINE)
 MEMBER = re.compile(r'([^\s()]+\.a)\(([^\s()]+)\.(?:obj|o)\)')
 OBJECT = re.compile(r'([^\s()]+)\.(?:obj|o)(?=\s|$)', re.MULTILINE)
@@ -87,8 +87,14 @@ class Region:
         return self.origin <= address < self.origin + self.length
 
 
+@dataclasses.dataclass(frozen=True)
+class Elf:
+    sections: list   # (name, address, size) of those that take memory
+    start: int       # the lowest load address
+    functions: frozenset   # the symbols of the functions that are linked in
+
+
 def read_elf(path):
-    """([(name, address, size)] of the sections that take memory, the lowest load address)."""
     data = path.read_bytes()
     if data[:6] != b'\x7fELF\x01\x01':
         raise SizeError(f'{path.name} is not a 32-bit little-endian ELF file')
@@ -96,14 +102,23 @@ def read_elf(path):
         program_headers, section_headers = struct.unpack_from('<II', data, 28)
         program_size, programs, section_size, sections, names = struct.unpack_from('<5H', data, 42)
         loads = [struct.unpack_from('<5I', data, program_headers + index * program_size) for index in range(programs)]
-        table = [struct.unpack_from('<6I', data, section_headers + index * section_size) for index in range(sections)]
-        found = []
-        for name, kind, flags, address, _, size in table:
+        table = [struct.unpack_from('<7I', data, section_headers + index * section_size) for index in range(sections)]
+
+        def text(section, at):
+            start = table[section][4] + at
+            return data[start:data.index(b'\0', start)].decode()
+
+        found, functions = [], set()
+        for name, kind, flags, address, offset, size, link in table:
+            if kind == SHT_SYMTAB:
+                for symbol, _, _, info, _, section in struct.iter_unpack('<3I2BH', data[offset:offset + size]):
+                    if info & 15 == STT_FUNC and section:   # 0: only named here
+                        functions.add(text(link, symbol))
             # A thread-local section without contents is only a template.
             if flags & SHF_ALLOC and size and not (flags & SHF_TLS and kind == SHT_NOBITS):
-                start = table[names][4] + name
-                found.append((data[start:data.index(b'\0', start)].decode(), address, size))
-        return found, min(address for kind, _, _, address, stored in loads if kind == PT_LOAD and stored)
+                found.append((text(names, name), address, size))
+        start = min(address for kind, _, _, address, stored in loads if kind == PT_LOAD and stored)
+        return Elf(found, start, frozenset(functions))
     except (struct.error, IndexError, ValueError) as error:
         raise SizeError(f'{path.name} is damaged ({error})') from None
 
@@ -142,24 +157,83 @@ def ram_use(sections, regions):
 
 
 def frame_files(build, text):
-    """The .su files of the object files that a link map lists."""
+    """(the .su files of the object files that a link map lists, the C++ objects of the build without one)."""
     text = text.replace('\\', '/')
-    found = {build / f'{path}.su' for path in set(OBJECT.findall(text))}
-    folders = {}
-    for archive, member in set(MEMBER.findall(text)):
-        archive = build / archive
+    found, missing, folders = set(), set(), {}
+    for path in set(OBJECT.findall(text)):
+        file = build / f'{path}.su'
+        if file.is_file():
+            found.add(file)
+        elif path.endswith('.cpp') and file.is_relative_to(build):
+            missing.add(path)
+    for name, member in set(MEMBER.findall(text)):
+        archive = build / name
         if archive not in folders:
             target = archive.stem.removeprefix('lib')
             folders[archive] = files = {}
-            for name in (target, f'__idf_{target}'):   # as CMake and ESP-IDF name the target's folder
-                for path in (archive.parent / 'CMakeFiles' / f'{name}.dir').rglob('*.su'):
+            for folder in (target, f'__idf_{target}'):   # as CMake and ESP-IDF name the target's folder
+                for path in (archive.parent / 'CMakeFiles' / f'{folder}.dir').rglob('*.su'):
                     files.setdefault(path.name, []).append(path)
-        found.update(folders[archive].get(f'{member}.su', ()))
-    return sorted(path for path in found if path.is_file())
+        files = folders[archive].get(f'{member}.su', ())
+        found.update(files)
+        if not files and member.endswith('.cpp') and archive.is_relative_to(build):
+            missing.add(f'{name}({member})')
+    return sorted(found), sorted(missing)
 
 
-def largest_frames(paths):
-    """[[bytes, function]] of the largest frames, the largest first."""
+def name_parts(function):
+    """['core', 'Core', 'boot'] of `core::Status core::Core::boot(core::BootPlan)`, None for a name it can't read.
+
+    A lambda gives the function around it. Of a function with a dot in its symbol, such as a part that
+    the compiler split off, GCC writes only what follows the dot: `0(int)`."""
+    text = function.partition(' [with ')[0].partition('::<lambda')[0].replace('->', '').replace('{anonymous}', '_GLOBAL__N_1')
+    text, operator, _ = text.partition('operator')
+    outside, open_brackets = '', []
+    for char in text:   # without template arguments, and with a mark for each pair of parentheses
+        if char in '<(':
+            open_brackets.append(char)
+        elif char in '>)':
+            if not open_brackets or open_brackets.pop() + char not in ('<>', '()'):
+                return None
+            outside += '\0' if char == ')' and not open_brackets else ''
+        elif not open_brackets:
+            outside += char
+    if open_brackets:
+        return None
+    words = (outside if operator else outside.rpartition('\0')[0] or outside).split()
+    parts = words[-1].split('::') if words else ['']
+    if operator:
+        parts[-1] = 'operator'
+    return parts if all(re.fullmatch(r'~?[A-Za-z_]\w*', part) for part in parts) else None
+
+
+def symbol_pattern(parts):
+    """What the mangled name of a function contains (the Itanium C++ ABI)."""
+    if parts[0] == 'std':   # shortened in several ways
+        parts = parts[-2:] if parts[-1].startswith('~') or parts[-1] == parts[-2] else parts[-1:]
+    pattern = ''
+    for index, part in enumerate(parts):
+        if part == 'operator':
+            pattern += '[a-z][a-zA-Z]'
+        elif part.startswith('~'):
+            pattern += 'D[0-5]'
+        elif index and part == parts[index - 1]:
+            pattern += 'C[1-5I]'
+        else:
+            pattern += f'{len(part)}{re.escape(part)}(?:B5cxx11)?(?:I[^\n]*?E)??'
+    return re.compile(rf'(?<!\d){pattern}')
+
+
+def is_linked(parts, functions, mangled):
+    """False when no function of the image can have this name."""
+    return parts[-1] in functions or symbol_pattern(parts).search(mangled) is not None
+
+
+def largest_frames(paths, functions):
+    """[[bytes, function]] of the largest frames, the largest first.
+
+    The linker drops the functions that nothing calls from the object files, so only those with a
+    symbol in the image count. One whose name can't be read counts, and its place is shown too."""
     frames = {}   # by place and function: a header's function is in several files
     for path in paths:
         for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
@@ -168,30 +242,43 @@ def largest_frames(paths):
                 raise SizeError(f'{path.name} has a line that is no stack frame: {line[:80]!r}')
             key = Path(found[1]).name, found[2]
             frames[key] = max(int(found[3]), frames.get(key, 0))
-    ordered = sorted((-size, function) for (_, function), size in frames.items())
-    return [[-size, function] for size, function in ordered[:FRAMES]]
+    mangled = '\n'.join(sorted(name for name in functions if name.startswith('_Z')))
+    linked = []
+    for size, function, place in sorted((-size, function, place) for (place, function), size in frames.items()):
+        parts = name_parts(function)
+        if not parts:
+            linked.append([-size, f'{place}: {function}'])
+        elif is_linked(parts, functions, mangled):
+            linked.append([-size, function])
+        if len(linked) == FRAMES:
+            break
+    return linked
 
 
 def measure(image, root=ROOT):
     """{'values': {name: [used, limit]}, 'frames': [[bytes, function]]} of one image."""
     build = root / image.folder
     try:
-        sections, start = read_elf(build / f'{image.program}.elf')
+        elf = read_elf(build / f'{image.program}.elf')
         text = (build / f'{image.program}.map').read_text(encoding='utf-8', errors='replace')
         flash = (build / f'{image.program}.bin').stat().st_size
         regions = read_regions(text)
         if 'iram0_0_seg' in regions:
             limit = app_slot(build)
         else:
-            limit = image.flash_limit or next(region.length for region in regions.values() if start in region)
-        frames = largest_frames(frame_files(build, text))
-        values = {FLASH: (flash, limit), **ram_use(sections, regions)}
+            limit = image.flash_limit or next(region.length for region in regions.values() if elf.start in region)
+        files, missing = frame_files(build, text)
+        frames = largest_frames(files, elf.functions)
+        values = {FLASH: (flash, limit), **ram_use(elf.sections, regions)}
     except OSError as error:
         raise SizeError(f'{Path(error.filename or build).name}: {error.strerror}') from None
     except (KeyError, StopIteration) as error:
         raise SizeError(f'{image.program}.map lacks a memory region ({error or "the one of the flash"})') from None
     if not frames:
         raise SizeError(f'no .su file belongs to {image.program}.map')
+    # ESP-IDF's own C++ is compiled without the flag, so there a missing file says nothing.
+    if missing and 'iram0_0_seg' not in regions:
+        raise SizeError(f'{len(missing)} C++ object files have no .su file, such as {missing[0]}')
     values[FRAME] = (frames[0][0], FRAME_LIMIT)
     return {'values': {name: list(value) for name, value in values.items()}, 'frames': frames}
 
@@ -238,7 +325,9 @@ MAX_BODY = 65_536    # GitHub's limit, in characters
 MAX_FUNCTION = 120
 # The steps over which a value is marked (static_analysis/D-61): shares of the limit, and bytes of a frame.
 STEP_LAST, STEP_MONTH, STEP_FRAME = 0.01, 0.03, 64
+LAST_RUN, MONTH = 'last run', '30 days'
 NEAR = 0.9
+RESERVED = ('SHARED', 'SCRATCH_Y')   # regions that the linker script reserves whole, so always full
 
 
 @dataclasses.dataclass
@@ -253,7 +342,7 @@ class State:
     """What the hidden block holds."""
     points: list = dataclasses.field(default_factory=list)   # the oldest first
     images: dict = dataclasses.field(default_factory=dict)   # {image: {'limits': {value: bytes}, 'frames': [...]}}
-    marks: set = dataclasses.field(default_factory=set)      # {(image, value)} that the text marks
+    marks: set = dataclasses.field(default_factory=set)      # the Row.marks() of the text
     run: int = 0       # the workflow run that wrote it
     broken: str = ''   # the date on which an unreadable block was replaced
 
@@ -275,7 +364,7 @@ def read_state(body, today):
         for key, value in columns:
             if images[key]['limits'][value] <= 0:
                 raise ValueError(value)
-        marks = {tuple(mark) for mark in data['marks']} & set(columns)
+        marks = {(str(key), str(value), str(reason), str(commit)) for key, value, reason, commit in data['marks']}
         return State(points, images, marks, int(data['run']), str(data['broken']))
     except (AttributeError, KeyError, TypeError, ValueError):
         return State(broken=today.isoformat())
@@ -337,20 +426,33 @@ def thinned(points, today):
 # --- The text ----------------------------------------------------------------
 
 @dataclasses.dataclass(frozen=True)
+class Growth:
+    """How much a value grew between two points."""
+    reason: str   # the name of its mark
+    size: int
+    step: float
+    before: str   # the commits
+    now: str
+
+    @property
+    def marked(self):
+        return self.size > self.step
+
+
+@dataclasses.dataclass(frozen=True)
 class Row:
-    """One value of an image: its size now, and how much it grew (None without an earlier point)."""
+    """One value of an image: its size now, and its growth (none without an earlier point)."""
     image: Image
     value: str
     now: int
     limit: int
-    last: object
-    month: object
+    growths: tuple   # since the last run and in 30 days, or empty
 
-    def reasons(self):
-        """The steps it grew over: since the last run, and in 30 days."""
-        steps = (STEP_FRAME, STEP_FRAME) if self.value == FRAME else (STEP_LAST * self.limit, STEP_MONTH * self.limit)
-        return [text for text, growth, step in (('last run', self.last, steps[0]), ('30 days', self.month, steps[1]))
-                if growth is not None and growth > step]
+    def marks(self):
+        """{(image, value, reason, commit): Growth} of its marks. Each growth since the last run is a mark of its
+        own, so it has its commit; the one for 30 days stays the same while the value stays marked."""
+        return {(self.image.key, self.value, growth.reason, growth.now if growth.reason == LAST_RUN else ''): growth
+                for growth in self.growths if growth.marked}
 
 
 def rows(state, today):
@@ -358,19 +460,24 @@ def rows(state, today):
     month_ago = today - datetime.timedelta(days=MONTH_DAYS)
     for image in IMAGES:
         for value, limit in state.images.get(image.key, {'limits': {}})['limits'].items():
-            series = [(point.date, point.values[image.key, value]) for point in state.points if (image.key, value) in point.values]
+            series = [point for point in state.points if (image.key, value) in point.values]
             if not series:
                 continue
-            now, before = series[-1][1], series[:-1]
-            last = now - before[-1][1] if before else None
-            old = [size for date, size in before if date <= month_ago]
-            month = now - (old[-1] if old else before[0][1]) if before else None
-            if now or last or month:   # not a region that is empty and was
-                yield Row(image, value, now, limit, last, month)
+            now, before = series[-1], series[:-1]
+            size = now.values[image.key, value]
+            growths = ()
+            if before:
+                old = [point for point in before if point.date <= month_ago]
+                steps = (STEP_FRAME, STEP_FRAME) if value == FRAME else (STEP_LAST * limit, STEP_MONTH * limit)
+                growths = tuple(Growth(reason, size - point.values[image.key, value], step, point.commit, now.commit)
+                                for reason, step, point in ((LAST_RUN, steps[0], before[-1]),
+                                                            (MONTH, steps[1], old[-1] if old else before[0])))
+            if size or any(growth.size for growth in growths):   # not a region that is empty and was
+                yield Row(image, value, size, limit, growths)
 
 
-def signed(growth):
-    return '' if growth is None else f'{growth:+,}' if growth else '0'
+def signed(size):
+    return f'{size:+,}' if size else '0'
 
 
 def code(text):
@@ -382,12 +489,8 @@ def commit_link(repo, commit):
     return f'[`{commit[:8]}`](https://github.com/{repo}/commit/{commit})'
 
 
-def range_link(repo, points):
-    """The commits between the last two points."""
-    if len(points) < 2:
-        return ''
-    before, now = points[-2].commit, points[-1].commit
-    return f'[`{before[:8]}...{now[:8]}`](https://github.com/{repo}/compare/{before}...{now})'
+def range_link(repo, before, now, text=''):
+    return f'[{text or f"`{before[:8]}...{now[:8]}`"}](https://github.com/{repo}/compare/{before}...{now})'
 
 
 def render(state, table, commit, today, errors, repo):
@@ -396,9 +499,8 @@ def render(state, table, commit, today, errors, repo):
     text = [f'Flash, static RAM and the largest stack frames of every firmware image on `main`, in bytes. '
             f'[How it is measured]({blob}/docs/development.md#size-and-stack-trend-toolssize_trendpy).', '',
             f'Last run: {today} at {commit_link(repo, commit)} ([run](https://github.com/{repo}/actions/runs/{state.run})).']
-    changes = range_link(repo, state.points)
-    if changes:
-        text[-1] += f' Changes since the run before: {changes}.'
+    if len(state.points) > 1 and state.points[-1].commit == commit:
+        text[-1] += f' Changes since the run before: {range_link(repo, state.points[-2].commit, commit)}.'
     if state.broken:
         text += ['', f'The history starts on {state.broken}: the one before could not be read.']
     if errors:
@@ -408,16 +510,18 @@ def render(state, table, commit, today, errors, repo):
                 dates = [point.date for point in state.points if any(key == image.key for key, _ in point.values)]
                 known = f'last measured on {dates[-1]}' if dates else 'never measured'
                 text.append(f'- {image.name}: {errors[image.key]} ({known})')
-    near = [f'{row.image.name} {row.value} ({share(row.now, row.limit)})' for row in table if row.now > NEAR * row.limit]
+    near = [f'{row.image.name} {row.value} ({share(row.now, row.limit)})' for row in table
+            if row.now > NEAR * row.limit and row.value not in RESERVED]
     text += ['', 'Above 90 % of the limit: ' + (', '.join(near) or 'none') + '.', '',
              '| Image | Value | Now | Limit | Used | Since the last run | In 30 days | Mark |', '|---|---|--:|--:|--:|--:|--:|---|']
     for row in table:
-        reasons = row.reasons()
+        last, month = [signed(growth.size) for growth in row.growths] or ('', '')
+        marks = ', '.join(range_link(repo, growth.before, growth.now, growth.reason) for growth in row.marks().values())
         text.append(f'| {row.image.name} | {row.value} | {row.now:,} | {row.limit:,} | {share(row.now, row.limit)} '
-                    f'| {signed(row.last)} | {signed(row.month)} | {"**grew:** " + ", ".join(reasons) if reasons else ""} |')
+                    f'| {last} | {month} | {"**grew:** " + marks if marks else ""} |')
     text += ['', f'**Marks.** Flash and RAM: grew by over {100 * STEP_LAST:.0f} % of the limit since the last run, or by over '
-             f'{100 * STEP_MONTH:.0f} % in 30 days. Largest frame: by over {STEP_FRAME} bytes since either. A new mark also gets '
-             'a comment. The last run is the one on the commit measured before; a history shorter than 30 days counts from its start.',
+             f'{100 * STEP_MONTH:.0f} % in 30 days. Largest frame: by over {STEP_FRAME} bytes since either. A mark links the '
+             'commits it is about, and a new one also gets a comment. The last run is the one on the commit measured before; a history shorter than 30 days counts from its start.',
              '', '<details><summary>The largest stack frames</summary>', '', '| Image | Bytes | Function |', '|---|--:|---|']
     text += [f'| {image.name} | {size:,} | {code(function)} |' for image in IMAGES
              for size, function in state.images.get(image.key, {'frames': []})['frames']]
@@ -426,11 +530,13 @@ def render(state, table, commit, today, errors, repo):
 
 
 def comment_text(new, state, repo):
+    """The comment for the new marks, {Row: [Growth]}."""
     text = [f'{len(new)} {"value" if len(new) == 1 else "values"} grew by more than the step '
-            f'({range_link(repo, state.points)}, [run](https://github.com/{repo}/actions/runs/{state.run})):', '']
-    for row in new:
-        text.append(f'- {row.image.name}, {row.value}: {row.now:,} of {row.limit:,} ({share(row.now, row.limit)}), '
-                    f'{signed(row.last)} since the last run, {signed(row.month)} in 30 days')
+            f'([run](https://github.com/{repo}/actions/runs/{state.run})):', '']
+    for row, growths in new.items():
+        parts = [f'{signed(growth.size)} {"since the last run" if growth.reason == LAST_RUN else "in 30 days"} '
+                 f'({range_link(repo, growth.before, growth.now)})' for growth in growths]
+        text.append(f'- {row.image.name}, {row.value}: {row.now:,} of {row.limit:,} ({share(row.now, row.limit)}), {", ".join(parts)}')
     return '\n'.join(text) + '\n'
 
 
@@ -444,9 +550,12 @@ def update(body, sizes, errors, run, commit, today, repo):
     errors = {image.key: errors.get(image.key, 'its job gave no result') for image in IMAGES if image.key not in sizes}
     state = add_run(state, sizes, run, commit, today)
     table = list(rows(state, today))
-    marked = [row for row in table if row.reasons()]
-    new = [row for row in marked if (row.image.key, row.value) not in state.marks]
-    state.marks = {(row.image.key, row.value) for row in marked}
+    new = {}
+    for row in table:
+        fresh = [growth for mark, growth in row.marks().items() if mark not in state.marks]
+        if fresh:
+            new[row] = fresh
+    state.marks = {mark for row in table for mark in row.marks()}
     comment = comment_text(new, state, repo) if new else None
     while True:
         text = render(state, table, commit, today, errors, repo)

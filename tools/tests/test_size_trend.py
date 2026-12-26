@@ -23,18 +23,34 @@ LOADER = Image('loader', 'Loader', 'x/build', 'loader', flash_limit=0x800)
 ESP = Image('esp', 'Esp', 'y/build', 'esp')
 
 
-def elf(sections, load=0x08001000):
-    """An ELF file with (name, kind, flags, address, size) sections and one segment loaded at `load`."""
-    names = b'\0' + b''.join(name.encode() + b'\0' for name, *_ in sections) + b'.shstrtab\0'
-    table = 52 + 2 * 32 + len(names)
-    # The first segment stores nothing, as one of .bss alone.
-    data = struct.pack('<16s2H5I6H', b'\x7fELF\x01\x01\x01', 2, 40, 1, 0, 52, table, 0, 52, 32, 2, 40, len(sections) + 2,
-                       len(sections) + 1)
-    data += struct.pack('<8I', 1, 0, 0, 0x20000000, 0, 64, 6, 4) + struct.pack('<8I', 1, 0, load, load, 16, 16, 5, 4) + names
-    data += bytes(40)
-    for name, kind, flags, address, size in (*sections, ('.shstrtab', 3, 0, 0, len(names))):
-        data += struct.pack('<10I', names.index(b'\0' + name.encode() + b'\0') + 1, kind, flags, address, 52 + 2 * 32, size, 0, 0, 1, 0)
-    return data
+def elf(sections, load=0x08001000, functions=(), named=('_Z7droppedv', '_Z7counterv')):
+    """An ELF file with (name, kind, flags, address, size) sections. Of its segments the second is the image's start.
+
+    `functions` are linked in, `named` are other symbols: an unresolved function and a variable."""
+    strings = b'\0' + b''.join(name.encode() + b'\0' for name in (*functions, *named))
+    symbols = bytes(16)
+    for name in functions:
+        symbols += struct.pack('<3I2BH', strings.index(b'\0' + name.encode() + b'\0') + 1, load, 8, 0x12, 0, 1)
+    for name, info, section in zip(named, (0x12, 0x11), (0, 1), strict=True):
+        symbols += struct.pack('<3I2BH', strings.index(b'\0' + name.encode() + b'\0') + 1, load, 8, info, 0, section)
+    contents = [('.symtab', 2, symbols), ('.strtab', 3, strings)]
+    names = b'\0' + b''.join(name.encode() + b'\0' for name, *_ in (*sections, *contents)) + b'.shstrtab\0'
+    contents.append(('.shstrtab', 3, names))
+    segments = ((1, 0, 0x20000000, 0x07000000, 0, 64),     # stores nothing, as one of .bss alone
+                (1, 0, load, load, 16, 16),
+                (1, 0, 0x8, load + 0x4000, 16, 16),         # code that runs in RAM and is stored behind the rest
+                (4, 0, 0x100, 0x100, 16, 16))               # a note, which isn't loaded
+    start = 52 + len(segments) * 32
+    body, headers = b'', bytes(40)
+    for name, kind, flags, address, size in sections:
+        headers += struct.pack('<10I', names.index(b'\0' + name.encode() + b'\0') + 1, kind, flags, address, start, size, 0, 0, 1, 0)
+    for name, kind, data in contents:
+        headers += struct.pack('<10I', names.index(b'\0' + name.encode() + b'\0') + 1, kind, 0, 0, start + len(body), len(data),
+                               len(sections) + 2 if kind == 2 else 0, 0, 1, 0)
+        body += data
+    header = struct.pack('<16s2H5I6H', b'\x7fELF\x01\x01\x01', 2, 40, 1, 0, 52, start + len(body), 0, 52, 32, len(segments), 40,
+                         len(sections) + 4, len(sections) + 3)
+    return header + b''.join(struct.pack('<8I', *segment, 5, 4) for segment in segments) + body + headers
 
 
 def link_map(regions, *objects):
@@ -62,7 +78,7 @@ class MeasureTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.write('x/build/app.elf', elf(STM32_SECTIONS))
+        self.write('x/build/app.elf', elf(STM32_SECTIONS, functions=('main', '_ZN4core1A3runEi', '_Z3maxIiET_S0_')))
         self.write('x/build/app.bin', bytes(1300))
         self.write('x/build/app.map', link_map(STM32, 'CMakeFiles/app.dir/src/main.cpp.obj', 'libs/libcore.a(core.cpp.obj)',
                                                'libs/libcore.a(vendor.c.obj)', '/opt/gcc/lib/libc.a(printf.o)'))
@@ -71,7 +87,7 @@ class MeasureTest(unittest.TestCase):
                    'C:/a/core.cpp:8:1:void core::A::run(int)\t200\tstatic\n../b.hpp:2:3:T max(T) [with T = int]\t24\tdynamic,bounded\n')
         self.write('x/build/CMakeFiles/loader.dir/src/main.cpp.su', '../boot.cpp:3:5:int main()\t800\tstatic\n')
         self.write('x/build/libs/CMakeFiles/other.dir/src/core.cpp.su', '../core.cpp:3:5:int other()\t900\tstatic\n')
-        self.write('y/build/esp.elf', elf(S3_SECTIONS, 0x3c000020))
+        self.write('y/build/esp.elf', elf(S3_SECTIONS, 0x3c000020, ('app_main',)))
         self.write('y/build/esp.bin', bytes(5000))
         self.write('y/build/esp.map', link_map(S3, 'esp-idf/main/libmain.a(main.cpp.obj)'))
         self.write('y/build/esp-idf/main/CMakeFiles/__idf_main.dir/main.cpp.su', '/r/main.cpp:3:5:void app_main()\t64\tstatic\n')
@@ -90,7 +106,7 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(sizes['frames'], [[200, 'void core::A::run(int)'], [96, 'int main()'], [24, 'T max(T) [with T = int]']])
 
     def test_a_folder_with_two_images_tells_their_frames_apart(self):
-        self.write('x/build/loader.elf', elf(STM32_SECTIONS, 0x08000000))
+        self.write('x/build/loader.elf', elf(STM32_SECTIONS, 0x08000000, ('main',)))
         self.write('x/build/loader.bin', bytes(700))
         self.write('x/build/loader.map', link_map(STM32, 'CMakeFiles/loader.dir/src/main.cpp.obj'))
         sizes = size_trend.measure(LOADER, self.root)
@@ -107,8 +123,35 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(size_trend.measure(ESP, self.root)['frames'], [[64, 'void app_main()']])
 
     def test_only_the_five_largest_frames(self):
-        self.write('x/build/CMakeFiles/app.dir/src/main.cpp.su', ''.join(f'a.cpp:{n}:1:f{n}()\t{n}\tstatic\n' for n in range(8)))
+        self.write('x/build/CMakeFiles/app.dir/src/main.cpp.su', ''.join(f'a.cpp:{n}:1:{n}()\t{n}\tstatic\n' for n in range(8)))
         self.assertEqual([size for size, _ in size_trend.measure(APP, self.root)['frames']], [200, 24, 7, 6, 5])
+
+    def test_a_function_that_the_linker_dropped_does_not_count(self):
+        self.write('x/build/CMakeFiles/app.dir/src/main.cpp.su', '../main.cpp:3:5:int main()\t96\tstatic\n'
+                   '../main.cpp:4:5:void dropped()\t700\tstatic\n../main.cpp:5:5:int counter()\t600\tstatic\n'
+                   '../main.cpp:6:5:void other::A::run(int)\t500\tstatic\n')
+        self.assertEqual(size_trend.measure(APP, self.root)['frames'][0], [200, 'void core::A::run(int)'])
+
+    def test_a_function_without_a_readable_name_counts_and_shows_its_place(self):
+        self.write('x/build/CMakeFiles/app.dir/src/main.cpp.su', '../main.cpp:3:5:0(uint32_t)\t300\tstatic\n')
+        self.assertEqual(size_trend.measure(APP, self.root)['frames'][0], [300, 'main.cpp:3:5: 0(uint32_t)'])
+
+    def test_a_header_function_in_two_files_counts_once_with_its_larger_frame(self):
+        for sizes in ((210, 90), (90, 210)):
+            for file, place, size in (('src/main.cpp.su', '../../b.hpp', sizes[0]), ('src/a.cpp.su', '/r/b.hpp', sizes[1])):
+                self.write(f'x/build/CMakeFiles/app.dir/{file}', f'{place}:2:3:T max(T) [with T = int]\t{size}\tstatic\n')
+            self.write('x/build/app.map', link_map(STM32, 'CMakeFiles/app.dir/src/main.cpp.obj', 'CMakeFiles/app.dir/src/a.cpp.obj'))
+            self.assertEqual(size_trend.measure(APP, self.root)['frames'], [[210, 'T max(T) [with T = int]']])
+
+    def test_a_cpp_object_without_a_frame_file_is_an_error_outside_esp_idf(self):
+        for name in ('CMakeFiles/app.dir/src/main.cpp.su', 'libs/CMakeFiles/core.dir/src/core.cpp.su'):
+            before = (self.root / 'x/build' / name).read_bytes()
+            (self.root / 'x/build' / name).unlink()
+            with self.assertRaisesRegex(size_trend.SizeError, '^1 C\\+\\+ object files have no .su file, such as .*(main|core).cpp'):
+                size_trend.measure(APP, self.root)
+            self.write(f'x/build/{name}', before)
+        self.write('y/build/esp.map', link_map(S3, 'esp-idf/main/libmain.a(main.cpp.obj)', 'esp-idf/cxx/libcxx.a(guards.cpp.obj)'))
+        size_trend.measure(ESP, self.root)
 
     def run_measure(self, *arguments, images=(APP, ESP)):
         with mock.patch.multiple(size_trend, IMAGES=images, ROOT=self.root), \
@@ -148,6 +191,37 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(self.run_measure(self.root / 'x/other')[0], 2)
 
 
+class NameTest(unittest.TestCase):
+    # As GCC writes it, and its symbol.
+    NAMES = {
+        'int main()': 'main', 'void app::HardFault_Handler()': 'HardFault_Handler',
+        'void {anonymous}::App::run()': '_ZN12_GLOBAL__N_13App3runEv', 'static int helper(int*)': '_ZL6helperPi',
+        'std::optional<fw::Decision> fw::{anonymous}::Engine::program()': '_ZN2fw12_GLOBAL__N_16Engine7programEv',
+        'virtual bool core::A::has(std::span<const unsigned char, 4>) const': '_ZNK4core1A3hasESt4spanIKhLj4EE',
+        'core::A::A(int)': '_ZN4core1AC2Ei', 'virtual core::A::~A()': '_ZN4core1AD0Ev',
+        'bool core::A::operator==(const core::A&) const': '_ZNK4core1AeqERKS0_', 'core::A::operator bool() const': '_ZNK4core1AcvbEv',
+        'void core::Line<N>::text(const char*) [with unsigned int N = 160]': '_ZN4core4LineILj160EE4textEPKc',
+        'core::A::start()::<lambda(int)>': '_ZZN4core1A5startEvENKUliE_clEi',
+        'constexpr std::vector<_Tp, _Alloc>::~vector() [with _Tp = int]': '_ZNSt6vectorIiSaIiEED1Ev',
+        'void std::vector<_Tp, _Alloc>::push_back(_Tp&&) [with _Tp = int]': '_ZNSt6vectorIiSaIiEE9push_backEOi',
+    }
+
+    def test_a_function_is_found_by_its_own_symbol_only(self):
+        for function, symbol in self.NAMES.items():
+            parts = size_trend.name_parts(function)
+            for other in self.NAMES.values():
+                mangled = other if other.startswith('_Z') else ''
+                # Every destructor and operator of one class is alike.
+                if other == symbol or {symbol, other} == {'_ZNK4core1AeqERKS0_', '_ZNK4core1AcvbEv'}:
+                    self.assertTrue(size_trend.is_linked(parts, {other}, mangled), (function, other))
+                elif 'operator' not in function:
+                    self.assertFalse(size_trend.is_linked(parts, {other}, mangled), (function, other))
+
+    def test_a_name_that_can_not_be_read(self):
+        for function in ('0(uint32_t)', ') [with _Tp = int]', 'cpp)', 'void A::run<B::go()::<lambda()> >(B)', ''):
+            self.assertIsNone(size_trend.name_parts(function), function)
+
+
 class TableTest(unittest.TestCase):
     def test_every_target_has_an_image(self):
         folders = [path.relative_to(ROOT).as_posix() for parent in ('firmware/targets', 'aux_controller/targets')
@@ -168,6 +242,14 @@ class TableTest(unittest.TestCase):
         helper = (ROOT / 'cmake/DriveLinkWarnings.cmake').read_text(encoding='utf-8')
         self.assertIn(f' -Wstack-usage={size_trend.FRAME_LIMIT} ', helper)
 
+    def test_the_reserved_regions_are_filled_by_their_linker_script(self):
+        self.assertEqual(size_trend.RESERVED, ('SHARED', 'SCRATCH_Y'))
+        for name in ('app', 'boot'):
+            script = (ROOT / f'aux_controller/targets/stm32f411/linker/{name}.ld').read_text(encoding='utf-8')
+            self.assertIn('ASSERT(SIZEOF(.shared_block) == LENGTH(SHARED)', script)
+        fixture = (ROOT / 'fixture/CMakeLists.txt').read_text(encoding='utf-8')
+        self.assertIn('PICO_STACK_SIZE=0x1000', fixture)   # the whole of SCRATCH_Y, by the Pico SDK's script
+
 
 # --- The issue ---------------------------------------------------------------
 
@@ -178,6 +260,19 @@ LIMITS = {FLASH: 100_000, 'RAM': 50_000, FRAME: 1024}
 def sizes(flash=40_000, ram=20_000, frame=500, function='void f()'):
     return {'values': {name: [used, LIMITS[name]] for name, used in ((FLASH, flash), ('RAM', ram), (FRAME, frame))},
             'frames': [[frame, function], [90, 'int main()']]}
+
+
+def sha(number):
+    return f'{number:08x}' + '0' * 32
+
+
+def link(before, now, text=None):
+    text = text or f'`{number_text(before)}...{number_text(now)}`'
+    return f'[{text}](https://github.com/o/r/compare/{sha(before)}...{sha(now)})'
+
+
+def number_text(number):
+    return sha(number)[:8]
 
 
 class FakeGitHub:
@@ -216,7 +311,7 @@ class IssueTest(unittest.TestCase):
     def night(self, day, app=None, esp=None, errors=None, commit=None, run=None, post=True):
         """A run `day` days before TODAY; {} for an image that wasn't measured."""
         self.number += 1
-        self.commit = commit or f'{self.number:040x}'
+        self.commit = commit or sha(self.number)
         measured = {key: entry for key, entry in (('app', sizes() if app is None else app), ('esp', sizes() if esp is None else esp))
                     if entry}
         self.github.writes.clear()
@@ -227,6 +322,12 @@ class IssueTest(unittest.TestCase):
     def row(self, image, value):
         [line] = re.findall(rf'^\| {image} \| {value} \|.*', self.github.body, re.MULTILINE)
         return [cell.strip() for cell in line.split('|')[3:-1]]
+
+    def grew(self, value, *ranges):
+        """App's cells since the last run, in 30 days and the mark, whose links are `ranges`."""
+        cells = self.row('App', value)[3:]
+        self.assertEqual(cells[2], '**grew:** ' + ', '.join(link(*found) for found in ranges) if ranges else '')
+        return cells[:2]
 
     def state(self):
         return size_trend.read_state(self.github.body, TODAY)
@@ -247,7 +348,7 @@ class IssueTest(unittest.TestCase):
         self.assertEqual(self.row('App', FLASH), ['40,100', '100,000', '40.1 %', '+100', '+100', ''])
         self.assertEqual(self.row('App', 'RAM')[3:], ['-1,000', '-1,000', ''])
         self.assertEqual(self.row('Esp', FLASH)[3:], ['0', '0', ''])
-        self.assertIn(f'/compare/{1:040x}...{2:040x})', self.github.body)
+        self.assertIn(f'Changes since the run before: {link(1, 2)}.', self.github.body)
 
     def test_a_growth_over_the_step_gives_one_mark_and_one_comment(self):
         for value, over, below in ((FLASH, {'flash': 41_001}, {'flash': 41_000}), ('RAM', {'ram': 20_501}, {'ram': 20_500}),
@@ -260,9 +361,9 @@ class IssueTest(unittest.TestCase):
                 self.github = FakeGitHub()
                 self.night(2)
                 self.assertEqual(self.night(1, sizes(**over)), 'updated issue 7 with a comment')
-                self.assertIn('**grew:** last run', self.row('App', value)[-1])
+                self.assertTrue(self.row('App', value)[-1].startswith(f'**grew:** {link(self.number - 1, self.number, "last run")}'))
                 [comment] = self.github.comments
-                self.assertIn('1 value grew by more than the step ([`00000000...00000000`](https://github.com/o/r/compare/', comment)
+                self.assertIn('1 value grew by more than the step ([run](https://github.com/o/r/actions/runs/', comment)
                 self.assertIn(f'- App, {value}: ', comment)
                 self.assertNotIn('Esp', comment)
 
@@ -273,24 +374,48 @@ class IssueTest(unittest.TestCase):
         self.assertEqual(self.row('App', FLASH)[3:], ['+900', '+2,700', ''])
         self.assertEqual(self.github.comments, [])
         self.night(0, sizes(flash=44_000))
-        self.assertEqual(self.row('App', FLASH)[3:], ['+400', '+3,100', '**grew:** 30 days'])
+        self.assertEqual(self.grew(FLASH, (2, 6, '30 days')), ['+400', '+3,100'])
+        self.assertTrue(self.github.comments[0].endswith(
+            f'- App, flash: 44,000 of 100,000 (44.0 %), +3,100 in 30 days ({link(2, 6)})\n'))
         self.assertEqual(len(self.github.comments), 1)
 
     def test_a_mark_that_stays_gets_no_second_comment(self):
         self.night(3)
         self.night(2, sizes(flash=45_000))
         self.night(1, sizes(flash=45_000))
-        self.assertEqual(self.row('App', FLASH)[3:], ['0', '+5,000', '**grew:** 30 days'])
+        self.assertEqual(self.grew(FLASH, (1, 3, '30 days')), ['0', '+5,000'])
         self.night(0, sizes(flash=45_000), sizes(ram=30_000))
         self.assertEqual(len(self.github.comments), 2)
-        self.assertIn('- Esp, RAM: 30,000 of 50,000 (60.0 %), +10,000 since the last run', self.github.comments[1])
+        self.assertIn('- Esp, RAM: 30,000 of 50,000 (60.0 %), +10,000 since the last run (', self.github.comments[1])
         self.assertNotIn('App', self.github.comments[1])
+
+    def test_a_new_growth_of_a_marked_value_gets_its_own_comment(self):
+        self.night(20)
+        self.night(19, sizes(flash=45_000))
+        self.night(10, sizes(flash=60_000, frame=600))
+        self.night(9, sizes(flash=62_000, frame=600))   # grew on two nights in a row
+        self.assertEqual(self.grew(FLASH, (3, 4, 'last run'), (1, 4, '30 days')), ['+2,000', '+22,000'])
+        self.assertEqual(len(self.github.comments), 3)
+        self.assertIn('2 values grew', self.github.comments[1])
+        self.assertIn(f'- App, flash: 60,000 of 100,000 (60.0 %), +15,000 since the last run ({link(2, 3)})\n', self.github.comments[1])
+        self.assertIn(f'- App, flash: 62,000 of 100,000 (62.0 %), +2,000 since the last run ({link(3, 4)})\n', self.github.comments[2])
+
+    def test_the_links_have_the_commits_between_which_the_value_grew(self):
+        self.night(4)
+        self.night(3, esp={})
+        self.night(2, esp={})
+        self.night(1, esp=sizes(flash=45_000))
+        self.assertIn(f'- Esp, flash: 45,000 of 100,000 (45.0 %), +5,000 since the last run ({link(1, 4)})', self.github.comments[0])
+        self.assertIn(f'Changes since the run before: {link(3, 4)}.', self.github.body)
+        self.night(0, {}, {})   # nothing was measured, so this commit has no point
+        self.assertNotIn('Changes since the run before', self.github.body)
 
     def test_a_run_on_the_same_commit_adds_no_point_and_no_comment(self):
         self.night(2)
         self.night(1, sizes(flash=45_000), {})
-        self.night(0, sizes(flash=45_000), sizes(ram=20_001), commit=self.commit)
-        self.assertEqual(self.row('App', FLASH)[3:], ['+5,000', '+5,000', '**grew:** last run, 30 days'])
+        self.night(0, {}, sizes(ram=20_001), commit=self.commit)
+        self.assertEqual(self.grew(FLASH, (1, 2, 'last run'), (1, 2, '30 days')), ['+5,000', '+5,000'])
+        self.assertEqual(self.state().points[-1].date, TODAY - datetime.timedelta(days=1))
         self.assertEqual(self.row('Esp', 'RAM')[3], '+1')   # the image that the first run lacked
         self.assertEqual((len(self.state().points), len(self.github.comments)), (2, 1))
 
@@ -306,7 +431,8 @@ class IssueTest(unittest.TestCase):
         self.night(1, sizes(flash=45_000))
         self.night(0, {}, errors={'app': 'app.elf: No such file'})
         self.assertIn('- App: app.elf: No such file (last measured on 2027-03-19)', self.github.body)
-        self.assertEqual(self.row('App', FLASH), ['45,000', '100,000', '45.0 %', '+5,000', '+5,000', '**grew:** last run, 30 days'])
+        self.assertEqual(self.row('App', FLASH)[:3], ['45,000', '100,000', '45.0 %'])
+        self.assertEqual(self.grew(FLASH, (1, 2, 'last run'), (1, 2, '30 days')), ['+5,000', '+5,000'])
         self.assertEqual(len(self.github.comments), 1)
         self.night(0, {}, {})   # no job gave a result
         self.assertIn('- Esp: its job gave no result (last measured on 2027-03-20)', self.github.body)
@@ -358,7 +484,8 @@ class IssueTest(unittest.TestCase):
             self.night(0)
             self.assertLessEqual(len(self.github.body), size_trend.MAX_BODY)
         dates = [point.date for point in self.state().points]
-        self.assertEqual((len(dates) < 30, dates[-1]), (True, TODAY))
+        self.assertLess(len(dates), 30)
+        self.assertEqual(dates, [TODAY - datetime.timedelta(days=day) for day in range(len(dates) - 1, -1, -1)])
 
     def test_twelve_images_with_long_names_fit(self):
         images = [Image(f'image-{n}', f'Image {n}', f'{n}', 'x') for n in range(12)]
@@ -383,11 +510,16 @@ class IssueTest(unittest.TestCase):
         self.night(1, sizes(ram=0))
         self.assertNotIn('| App | RAM |', self.github.body)
         self.night(0, sizes(ram=5_000))
-        self.assertEqual(self.row('App', 'RAM')[3:], ['+5,000', '+5,000', '**grew:** last run, 30 days'])
+        self.assertEqual(self.grew('RAM', (1, 2, 'last run'), (1, 2, '30 days')), ['+5,000', '+5,000'])
 
     def test_values_near_their_limit_are_listed(self):
         self.night(0, sizes(flash=90_001), sizes(flash=90_000))
         self.assertIn('Above 90 % of the limit: App flash (90.0 %).\n', self.github.body)
+        full = sizes()
+        full['values']['SHARED'] = [64, 64]
+        self.night(0, full)
+        self.assertIn('| App | SHARED | 64 | 64 | 100.0 % |', self.github.body)
+        self.assertIn('Above 90 % of the limit: none.\n', self.github.body)   # its linker script reserves it whole
 
     def test_an_image_and_a_region_that_are_gone_leave_the_text(self):
         self.night(1)
