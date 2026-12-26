@@ -39,15 +39,15 @@ At `f92d3296` with CodeQL 2.27.7 in WSL (Ubuntu 26.04, 16 threads), with its wid
 
 ## Steps
 
-1. **`tools/codeql.py`,** with the pins in `tools/codeql/bundles.json` (version, one SHA-256
-   per language) and CodeQL's settings beside it.
+1. **`tools/codeql.py`,** with the pins in `tools/codeql.json` (version, one SHA-256
+   per language).
    - `install` downloads the bundles from GitHub's `codeql-action` releases, checks each hash
      and unpacks them into the user's cache.
    - A run analyses its languages at the same time and prints each finding as
      `file:line: rule: message` with the rule's document. It leaves out findings in vendored
      files. A crash, or a language without a file read, is a failure and not a pass.
    - It reads the suppressions itself: `codeql[rule] reason` in a comment on the line above. One
-     that matches no finding fails.
+     that matches no finding fails, but for the C++ (D-54).
    - `--count-only` prints no finding, only how many. `--sarif` writes what is left for the
      upload.
    - Tests in `tools/tests/test_codeql.py`, with canned results, so they need no CodeQL.
@@ -63,7 +63,7 @@ At `f92d3296` with CodeQL 2.27.7 in WSL (Ubuntu 26.04, 16 threads), with its wid
    files. It uploads to code scanning and prints only the count (D-52). A finding or a failure
    turns the run red and opens one issue, `weekly-codeql` (D-53). On a pull request it uploads
    and posts nothing. The test that forbids `security-events: write` allows this one job.
-6. **qmllint.** The pragma in 8 files, the other 5 findings fixed, `host/gui/style/.qmllint.ini`,
+6. **qmllint.** The pragma in 8 files, the other 5 findings fixed, `host/gui/.qmllint.ini`,
    and a step in `host-linux` that builds Qt's lint target. Tests: `gui-quick` and the galleries,
    which draw every control.
 7. **Docs.** `docs/development.md` (the check, the job, the weekly workflow, how to suppress,
