@@ -47,13 +47,14 @@ private:
         ImageSource m_image;
     };
 
-    // Steps. Each returns a decision when the boot ends there.
-    BootDecision idle();
-    void installRequested();
-    void backup();
-    std::optional<BootDecision> program();
-    void trial();
-    BootDecision rollback();
+    // Steps. Each returns a decision when the boot ends there. They stay functions of their own:
+    // inlined into runBoot(), the boot states of all of them take the loader's 4 KB stack at once.
+    [[gnu::noinline]] BootDecision idle();
+    [[gnu::noinline]] void installRequested();
+    [[gnu::noinline]] void backup();
+    [[gnu::noinline]] std::optional<BootDecision> program();
+    [[gnu::noinline]] void trial();
+    [[gnu::noinline]] BootDecision rollback();
 
     bool commit(const BootState& next) {
         const bool ok = m_journal.append(next);
