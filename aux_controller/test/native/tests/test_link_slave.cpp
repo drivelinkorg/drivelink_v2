@@ -727,6 +727,29 @@ TEST_CASE("LinkSlave: a DriveLink reboot during a pending first START drops it, 
     CHECK(slave.channels().anyMotorReleased());
 }
 
+TEST_CASE("LinkSlave: while a switch is pending the old layout's fields read 0, not the last reply's")
+{
+    SlaveRig rig;
+    auto &[hal, slave, m] = rig;
+    bringUp(m, request({encoder(0x00, 0x01, 0, 2)}, 1, 50));
+    hal.counts[0] = 77;
+    (void)m.exchange(link::CyclicCommand{}, false);
+    const auto running = m.exchange(link::CyclicCommand{}, false);
+    REQUIRE(running.cyc_err == link::FrameError::None);
+    REQUIRE(running.state.channels[0].count == 77);
+    REQUIRE(running.state.channels[0].sample_offset_us != 0U);
+
+    m.configureAccepted(oneServo(2));
+    REQUIRE(m.start(2) == link::StartResult::Ok);
+    REQUIRE(slave.pendingLayoutSwitch());
+    const auto pending = m.exchange(link::CyclicCommand{}, false); // still in the old layout
+    REQUIRE(pending.cyc_err == link::FrameError::None);
+    CHECK(pending.state.epoch == 1);
+    CHECK(pending.state.fault_mask == 0);
+    CHECK(pending.state.channels[0].count == 0);
+    CHECK(pending.state.channels[0].sample_offset_us == 0U);
+}
+
 TEST_CASE("LinkSlave: kNewSession on a configured command while running drops the configuration")
 {
     SlaveRig rig;
