@@ -1592,11 +1592,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2   # the gate also scans the commit a PR or push starts from
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python -m pip install PyYAML==6.0.3 "$(grep '^jscpd==' tools/requirements-dev.txt)"
       - run: python tools/validate.py --only dup
+        env:
+          DRIVELINK_DUP_BASE: HEAD^1   # a PR's merge commit: the branch it goes into
       - name: Job summary
         if: always() && hashFiles('build/dup/gate/summary.md') != ''
         run: cat build/dup/gate/summary.md >> "$GITHUB_STEP_SUMMARY"

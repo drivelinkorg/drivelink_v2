@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +54,22 @@ class RealJscpdTest(unittest.TestCase):
         shutil.copy(dup.ROOT / dup.DUP_DIR / dup.CONFIG, settings / dup.CONFIG)
         shutil.copy(TREE / dup.COMPONENTS, settings / dup.COMPONENTS)
         self.add('src/alpha/filter.cpp', 'src/beta/filter_copy.cpp')
+        self.git('init', '--quiet')
+        self.base = ()   # no commit yet
+        # CI names the base commit of the repo's own gate; these runs name theirs.
+        environ = mock.patch.dict(os.environ)
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop(dup.BASE_VARIABLE, None)
+
+    def git(self, *argv):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'core.autocrlf=false',
+                        *argv], cwd=self.root, check=True, capture_output=True)
+
+    def commit(self):
+        self.git('add', '--all')
+        self.git('commit', '--quiet', '--message', 'x')
+        self.base = ('--base', 'HEAD')
 
     def add(self, *files):
         for name in files:
@@ -62,7 +79,8 @@ class RealJscpdTest(unittest.TestCase):
     def run_dup(self, *argv):
         out = io.StringIO()
         with mock.patch('sys.stderr', new_callable=io.StringIO) as err:
-            code = dup.main([*argv, '--root', str(self.root), '--jscpd', str(self.program)], out=out)
+            code = dup.main([*argv, '--root', str(self.root), '--jscpd', str(self.program),
+                             *self.base], out=out)
         return code, out.getvalue() + err.getvalue()
 
     def report(self):
@@ -74,8 +92,8 @@ class RealJscpdTest(unittest.TestCase):
         entries = dup.load_baseline(dup.Paths(root=self.root))
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].kind, 'exact')
-        self.assertEqual([place.file for place in entries[0].places], ['src/alpha/filter.cpp', 'src/beta/filter_copy.cpp'])
-        self.assertTrue(entries[0].keys[0][0], 'the exact copy has a SARIF key')
+        self.assertEqual(entries[0].files, ['src/alpha/filter.cpp', 'src/beta/filter_copy.cpp'])
+        self.assertTrue(entries[0].keys[0], 'the exact copy has a SARIF key')
 
         self.add('src/alpha/scale.py', 'src/beta/gain.py')
         code, text = self.run_dup('gate')
@@ -96,17 +114,66 @@ class RealJscpdTest(unittest.TestCase):
         self.assertEqual(code, 0, text)
         code, text = self.run_dup('gate')
         self.assertEqual(code, 0, text)
-        self.assertIn('0 new, 0 grown, 0 stale, 0 out of date, 2 known', text)
+        self.assertIn('0 new, 0 grown, 0 changed, 0 stale, 0 out of date, 2 known', text)
 
-        # A renamed file keeps its key: out of date, and update refreshes the entry.
-        (self.root / 'src/beta/filter_copy.cpp').rename(self.root / 'src/beta/filter_moved.cpp')
+        # Lines added above a copy change nothing in the baseline.
+        self.commit()
+        copy = self.root / 'src/beta/filter_copy.cpp'
+        copy.write_text('// one\n// two\n' + copy.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
+        before = (self.root / dup.DUP_DIR / dup.BASELINE).read_text(encoding='utf-8')
+        self.assertEqual(self.run_dup('gate')[0], 0)
+        self.assertEqual(self.run_dup('update')[0], 0)
+        self.assertEqual((self.root / dup.DUP_DIR / dup.BASELINE).read_text(encoding='utf-8'), before)
+
+        # An edit inside the copy, with its lines moved: the base commit's scan still finds its entry.
+        gain = self.root / 'src/beta/gain.py'
+        gain.write_text('# moved\n' + gain.read_text(encoding='utf-8').replace('    ', '     ', 1), encoding='utf-8',
+                        newline='\n')
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 1, text)
+        self.assertIn('0 new, 0 grown, 1 changed, 0 stale', text)
+        self.assertEqual(self.run_dup('update')[0], 0)
         code, text = self.run_dup('gate')
         self.assertEqual(code, 0, text)
-        self.assertIn('1 out of date', text)
+        self.assertEqual({entry.reason for entry in dup.load_baseline(dup.Paths(root=self.root))},
+                         {'', 'two unrelated scalers'})
+        self.commit()
+
+        # The base scan is kept, and made again for another commit (DRIVELINK_DUP_BASE names it as CI does).
+        kept = self.root / dup.OUT_DIR / 'base/base.txt'
+        self.base = ()
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')   # the default: where the branch left origin/main
+        first = kept.read_text(encoding='utf-8')
+        with mock.patch.object(dup, 'write_tree', side_effect=dup.write_tree) as written:
+            with mock.patch.dict(os.environ, {dup.BASE_VARIABLE: 'HEAD^1'}):   # the runs above scanned it
+                self.assertEqual(self.run_dup('gate')[0], 0)
+            self.assertEqual((written.call_count, kept.read_text(encoding='utf-8')), (0, first))
+            self.assertEqual(self.run_dup('gate')[0], 0)
+            self.assertEqual(self.run_dup('gate')[0], 0)
+            self.assertEqual(written.call_count, 1)
+        self.assertNotEqual(kept.read_text(encoding='utf-8'), first)
+        code, text = self.run_dup('gate', '--base', 'nowhere')
+        self.assertEqual(code, 2)
+        self.assertIn('no base commit nowhere', text)
+        self.base = ('--base', 'HEAD')
+
+        # So does a renamed file.
+        (self.root / 'src/beta/filter_copy.cpp').rename(self.root / 'src/beta/filter_moved.cpp')
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 1, text)
+        self.assertIn('1 changed', text)
         code, text = self.run_dup('update')
         self.assertEqual(code, 0, text)
         code, text = self.run_dup('gate')
         self.assertIn('2 known', text)
+        self.commit()
+
+        # One more identical copy is new, though it shares the entry's key.
+        shutil.copy(self.root / 'src/alpha/filter.cpp', self.root / 'src/beta/third.cpp')
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 1, text)
+        self.assertIn('new: a new place of a known copy', text)
+        (self.root / 'src/beta/third.cpp').unlink()
 
         # Deleting one side leaves the entry stale until update.
         (self.root / 'src/beta/filter_moved.cpp').unlink()

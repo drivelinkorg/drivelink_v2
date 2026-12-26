@@ -968,8 +968,8 @@ report files and baseline format are in
 
 ```text
 python tools/validate.py --only dup     # the tests, then the gate (what CI runs)
-python tools/dup.py gate                # exit 1 on a new, grown or stale copy
-python tools/dup.py update              # refresh the baseline after a move, rename or removal
+python tools/dup.py gate                # exit 1 on a new, grown, changed or stale copy
+python tools/dup.py update              # refresh the baseline after a known copy is edited, renamed or removed
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why"
 ```
 
@@ -982,15 +982,19 @@ with renamed identifiers). It fails on:
   moving it to a shared function or library, or `accept` it with a category
   below;
 - **a grown copy** (more tokens than its entry): the same choices;
-- **a stale entry** (a place the baseline holds that is no longer copied): run
-  `update`.
+- **a changed copy** (a known copy edited, its file renamed, or its entry taken out
+  of the baseline, by a bad merge for example): run `update`, which keeps or
+  restores the category and reason;
+- **a stale entry** (a copy this change removed): run `update`.
 
-A known copy whose lines moved, whose file was renamed or whose comments changed
-passes as out of date; `update` refreshes it. The failure names each place and
-the command that fixes it.
+The failure names each place and the command that fixes it. The baseline has no
+line numbers (code_duplication/D-62), so code that only moves changes nothing in it.
+The gate takes the lines from a scan of the commit the change starts from, which
+also keeps an entry that was already out of date on that commit from failing an
+unrelated PR.
 
 **How the baseline changes.** Only `tools/dup.py` writes it: `update` after a
-move, rename or removal, `accept` for a copy that stays. `update --init` ran
+known copy is edited, renamed or removed, `accept` for a copy that stays. `update --init` ran
 once and recorded the copies the repo had when the gate started as `existing`.
 In a review, a baseline diff that adds an entry is a copy the PR keeps on
 purpose, so its category and reason are part of the review. Edit by hand only a

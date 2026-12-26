@@ -63,7 +63,7 @@ a finding you can't show.
   `issue` and `expires` for `temporary`, and no `existing` on a new entry.
   A reason that only restates the category is a should-fix. A copy that
   could be shared at little cost is a should-fix even with a valid
-  category. Entries that only `update` refreshed (lines, files, hashes)
+  category. Entries that only `update` refreshed (files, keys, tokens)
   need no comment.
 - **Bench.** Runs logged in `plans/hardware-log.md` with evidence paths.
   Deferred checks in the hardware checklist with pass criteria and a named

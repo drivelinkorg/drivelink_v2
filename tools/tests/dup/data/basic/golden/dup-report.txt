@@ -1,4 +1,4 @@
-dup gate: 4 copy groups; 1 new, 1 grown, 1 stale, 1 out of date, 1 known; 1 near-miss and 1 semantic groups reported
+dup gate: 4 copy groups; 1 new, 1 grown, 1 changed, 1 stale, 0 out of date, 1 known; 1 near-miss and 1 semantic groups reported
 Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, ~similarity and method (near-miss and semantic), state [baseline category]. Cross-component copies usually belong in a shared library; reported copies are never gated.
 
 ## cross-component: fw/core ~ fw/drv
@@ -14,7 +14,7 @@ Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tok
   fw/core/a.cpp:10-20 ~ fw/core/b.cpp:30-40  exact 80t  known [coincidental]
 
 ## fw/drv
-  fw/drv/g.cpp:5-11 ~ fw/drv/h.cpp:5-11  exact 55t  out of date [existing]
+  fw/drv/g.cpp:5-11 ~ fw/drv/h.cpp:5-11  exact 55t  changed [existing]
 
 ## tools
   tools/p.py:1-9 ~ tools/q.py:1-9  exact 60t  new
