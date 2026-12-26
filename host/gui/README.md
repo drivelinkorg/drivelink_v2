@@ -27,15 +27,21 @@ workflows.
 | Drive settings | [Param row](style/DLParamRow.qml) | [Drive model](backend/drive_model.cpp) | `gui-drive` |
 | Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
-| Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
+| Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session codec](backend/tune_session.cpp), [session and file work](backend/tune_view.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU panels](modules/imu.i2c/README.md) | `gui-panels` |
-| Embedded file picker | [Picker surface](app/FilePickerSurface.qml) and [shell](app/Shell.qml) | [Requests and model](backend/file_picker.hpp), [filesystem operations](backend/picker_filesystem.hpp) | `gui-file-picker`, `gui-picker-gallery` |
+| Embedded file picker | [Picker surface](app/FilePickerSurface.qml), [a caller's request](app/FileRequest.qml) and [shell](app/Shell.qml) | [Requests and model](backend/file_picker.hpp), [filesystem operations](backend/picker_filesystem.hpp), [background reads and writes](backend/file_jobs.hpp) | `gui-file-picker`, `gui-picker-gallery` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test, [simulated aux](tests/aux_fixture.hpp) for the aux ones |
 
 ## Embedded file picker
 
-`Shell.openFilePicker(options, owner, launcher)` returns a request ID, or zero
+A workflow declares a [`FileRequest`](app/FileRequest.qml) with the shell as its
+`host` and the session or instance the file is for as its `context`.
+`open(options, launcher, payload)` shows the picker; `chosen(file, payload,
+target)` follows only for an accepted file, and a changed context cancels the
+request. Tune, and Layout for its module panels, get the shell as `pickerHost`.
+
+Underneath, `Shell.openFilePicker(options, owner, launcher)` returns a request ID, or zero
 if it couldn't open the picker. Pass a live `owner`, a focusable `launcher`
 (or null), and `filePickerOptions` with the mode, title, optional action
 label, filters (`label` and `patterns`), initial folder URL, suggested name,
@@ -52,13 +58,28 @@ publish or persist paths. An accepted folder is remembered per settings key
 in the app's INI file (`--settings` isolates it; screenshot mode doesn't
 persist). Save applies the suffix before confirming Replace and checks the
 destination again after confirmation. Preflight is advisory; callers own
-their writes, including shared suffix rules and any recheck before writing.
+their writes and share their suffix rules with the picker.
+
+Callers read and write through [`FileJobs`](backend/file_jobs.hpp), one
+background thread per file. It refuses a path that an unfinished job still
+holds. `writeAtomically` compares the destination with the checked one
+(`target`) right before the rename and leaves a file alone that appeared or
+changed since ([gui_file_picker/D-10](../../plans/gui_file_picker/decisions.md)). Closing the app
+waits at most five seconds for each owner's writes.
 
 The shell scrim blocks the page and its shortcuts below the status bar.
 `SafetyKeys` consumes a physical Escape only when its active focus item is
 inside the picker; Escape elsewhere still takes the ordinary shell route.
-The red DISARM control stays reachable. The current production dialogs
-remain in place until their workflows adopt this interface.
+The red DISARM control stays reachable.
+
+**Firmware and aux images** are chosen only while disarmed, also with Choose
+another in an open review (gui_file_picker/D-12). ARM is off from the request
+until the picker closes. The review stays open under the picker, and a cancelled
+picker leads back to it. An accepted file is then read and checked in a
+background job while the review says so. When it is done, the connection, the
+boot, the entry gate and the aux target are checked again; an image that no
+longer fits is not kept, and the review says why (gui_file_picker/D-13).
+Choosing an image installs nothing: only the review's Install does.
 
 Run `drivelink-style-gallery --picker` to exercise all three modes, or add
 `--size 1920x1080 --out shots/` to render light and dark PNGs without a display.
@@ -369,12 +390,26 @@ both themes.
   Auto re-run. Restore matches controller type, label and gain names, then
   checks value types and ranges.
 - **Files** ([session codec](backend/tune_session.cpp)) use versioned JSON with
-  validated input, and imported strings render as plain text.
+  validated input, and imported strings render as plain text. Save, Open and
+  CSV export use the [embedded picker](#embedded-file-picker), also while armed,
+  and work in the background.
+- **One session file at a time.** While a save, open or restore runs, the
+  Session card names it and offers Stop waiting; tuning goes on. A stopped open
+  is dropped; a stopped save that still reached the disk is reported.
+  - A save clears the unsaved mark only if nothing changed since it started.
+  - An open is refused if the session changed after the user chose to replace
+    it, or if a run, a gain write or a closed connection stands in the way when
+    the file is ready.
+  - After a device change a save only reports its result.
 - **Recovery** autosaves a copy after one second of changes and writes
   immediately on device change or close. A recovered file stays available until
   the operator chooses Restore or Discard, except that a newly recorded run can
-  replace it. Explicit save, open and discard fence pending writes before
-  removing the recovery file.
+  replace it. Opening or saving another session leaves the offer and its file,
+  and so does a Restore that can't read the file. Without an offer, explicit save
+  and open fence pending writes before removing the recovery file, as Discard
+  does. A save removes it only when it cleared the unsaved mark. The recovery
+  folder is the GUI's own: a session can't be saved there, and this device's file
+  there is opened only through Restore.
 
 ## Plant identification
 
@@ -410,6 +445,8 @@ both themes.
   virtual-device coverage and the packaged GUI smoke checks.
 - The style gallery runs interactively or writes both themes with
   `drivelink-style-gallery --out shots/`.
+- [qmllint](../../docs/development.md#qmllint-hostguiqmllintini) checks the style module
+  ([`style/`](style) and [`Theme.qml`](theme/Theme.qml)) on Linux; one warning fails it.
 - Screenshot tests use the offscreen software renderer. Wait for
   `waitForItemPolished` before clicking inside a newly opened popup so its
   positions have settled.
@@ -417,7 +454,7 @@ both themes.
 **Bench cases** run only when their environment variables are set. All but
 `benchRemote` and `benchDiscovery` need `DRIVELINK_GUI_BENCH_ENDPOINT`. Read the
 test function for the optional inputs and the
-[hardware checklist](../../plans/hardware-checklist.md) for operator
+[open hardware checks](../../plans/hardware-checks/README.md) for operator
 prerequisites.
 
 | Case | Inputs and prerequisites |
@@ -462,10 +499,10 @@ inject faults or provision a supplied device.
 | `monitor`, `monitor-paused`, `monitor-budget` | `--plot KEY,...`, `--rate LOOP:DIVIDER,...`, `--window S`, `--command` |
 | `tune`, `tune-running`, `tune-disarm`, `tune-ab`, `tune-identify` | `--tune`, `--tune-set`, `--signal`, `--tune-runs`, `--identify`, `--identify-response`. The screens `tune-running`, `tune-disarm` and `tune-identify` and the options `--tune-runs` and `--identify` arm the device: only a `tcp://` vdev endpoint |
 | `unsaved`, `notice` | They rename (and reboot) the device: only a `tcp://` vdev endpoint |
-| `update` (the image choice) | `--image FILE` |
+| `update-picker` (the file picker with the image selected), `update` (its review) | `--image FILE`, chosen in the picker like a user does |
 | `update-writing`, `update-confirmed`, `update-rolledback` | `--image FILE`. They install firmware: only a `tcp://` vdev endpoint |
 | `aux-controllers` | The layout needs an aux controller, running or staged |
-| `aux-update` (the image choice) | `--image FILE`, for the first aux |
+| `aux-update-picker`, `aux-update` (the same two for an aux image) | `--image FILE`, for the first aux |
 | `aux-update-writing`, `aux-update-failed` | `--image FILE`. They update the first aux: only a `tcp://` vdev endpoint |
 
 ### Remote screens

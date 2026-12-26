@@ -66,7 +66,7 @@ TEST_CASE("native 5 ms waits are not rounded up to the 64 Hz timer")
 {
     SUBCASE("PeriodicTask")
     {
-        checkTicks<core_os::PeriodicTask>("t", 4096, 5, core_os::kNoAffinity, 5000, Shortest20::onTick);
+        checkTicks<core_os::PeriodicTask>("t", 4096, uint8_t{5}, core_os::kNoAffinity, 5000, Shortest20::onTick);
     }
     SUBCASE("PeriodicTimer") { checkTicks<core_os::PeriodicTimer>("t", 5000, Shortest20::onTimer); }
     SUBCASE("Event timeout")

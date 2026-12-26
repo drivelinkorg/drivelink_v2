@@ -18,10 +18,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import emit_cpp  # noqa: E402
-import emit_docs  # noqa: E402
-import model  # noqa: E402
-from genlib import driver  # noqa: E402  (model.py put tools/ on the path; shared with tools/gen)
+import emit_cpp
+import emit_docs
+import model
+from genlib import driver  # model.py put tools/ on the path; shared with tools/gen
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DEFS = ROOT / "hwcaps" / "defs"

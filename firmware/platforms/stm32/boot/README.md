@@ -128,6 +128,7 @@ says when to raise the ABI.
 ## Tests
 
 Native: `firmware/test/native/tests/test_stm32_boot.cpp` (record, policy,
-vector, clock plan, LED, descriptor), `test_stm32_diagnostics.cpp` (the crash
-report built from the record) and `test_stm32_timing.cpp`. A new source also
+vector, clock plan, LED, descriptor), `test_stm32_boot_record.cpp` (every field
+of the record through a crash, a clear and an upgrade, and each LED pattern),
+`test_stm32_diagnostics.cpp` (the crash report built from the record) and `test_stm32_timing.cpp`. A new source also
 joins `firmware/test/native/CMakeLists.txt`.

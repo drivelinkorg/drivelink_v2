@@ -10,6 +10,8 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | Build, flash or test one part | [Commands](#commands), [guarded bench builds](#guarded-bench-builds), [JTAG](#jtag-debugging-toolsjtagpy) |
 | Run the checks | [Validation](#validation-toolsvalidatepy), [checks before a PR](#checks-before-a-pr), [CI](#ci-githubworkflowsciyml-and-githubworkflowsdocsyml) |
 | A copy the `dup` check reports | [Duplication gate](#duplication-gate-toolsduppy) |
+| A finding of `lint`, `codeql` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
+| A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
 | VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
 | GUI and library tests | [Host concurrency and time checks](#host-concurrency-and-time-checks) |
@@ -393,7 +395,7 @@ on `PATH`. The writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   ros-deb-install` installs from a test-signed repository and tests the launch
   and recovery with vdev behind the installed agent on both Jazzy and Lyrical.
   The Pi UART and floor runs are deferred in the
-  [hardware checklist](../plans/hardware-checklist.md).
+  [open hardware checks](../plans/hardware-checks/README.md).
 - **CI previews** use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
 
@@ -433,6 +435,7 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | Inno Setup and WSL | `windows.iscc`, `wsl.distro`, `wsl.usbipd` | `DRIVELINK_ISCC`, `DRIVELINK_WSL_DISTRO`, `DRIVELINK_USBIPD` |
 | Cache overrides | `cache.ccache`, `cache.deps` | `DRIVELINK_CCACHE_BIN`, `DRIVELINK_DEPS_CACHE` |
 | jscpd for the duplication gate | `dup.jscpd` | `DRIVELINK_JSCPD` |
+| The lint tools | `lint.ruff`, `lint.shellcheck`, `lint.actionlint`, `lint.zizmor` | `DRIVELINK_RUFF`, `DRIVELINK_SHELLCHECK`, `DRIVELINK_ACTIONLINT`, `DRIVELINK_ZIZMOR` |
 
 | Launcher profile | Environment |
 |---|---|
@@ -466,15 +469,15 @@ whether a checkout uses LF or CRLF.
 
 One script holds the list of checks and their commands. CI calls it with
 `--only`, so a check runs the same way locally and in CI. It needs only Python 3
-(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup` and `native`). It never flashes a
+(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup`, `layers` and `native`). It never flashes a
 board or opens a serial port. How the code is laid out:
 [tools/validation/README.md](../tools/validation/README.md).
 
 | Mode | Runs |
 |---|---|
-| `quick` (the default) | `gen`, `dup` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
+| `quick` (the default) | `gen`, `dup`, `lint`, `layers` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
 | `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
-| `full` | Optional. Every check; with nothing left out it is the full gate |
+| `full` | Optional. Every check but the [nightly](#sanitizers-githubworkflowssanitizersyml) and [weekly](#codeql-toolscodeqlpy) ones; with nothing left out it is the full gate |
 
 `--only` and `--skip` pick by name. The summary names the checks a run left out.
 
@@ -487,12 +490,15 @@ board or opens a serial port. How the code is laid out:
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
+| `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
+| `codeql` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the Python, the JavaScript and TypeScript, and the workflows. Selected by a change to any of them | CodeQL at the version of `tools/codeql.json` (`python3 tools/codeql.py install`, with Python 3.14) and Node, on Linux; on Windows inside WSL |
+| `layers` | The tests of `tools/layers.py`, then the [firmware layers](../firmware/README.md#layers): component dependencies, include paths, cycles and banned calls, against `tools/layers.yaml` | Python with PyYAML |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
 | `host-win` (Windows) | The `windows-mingw` preset: build, ctest (with the offscreen GUI tests), `install_smoke.py` | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or [the configured kit](#toolchain-locations). Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld`; `qt.lld`), else GNU ld, which takes one to two minutes per GUI test program instead of about a second |
 | `installer` (Windows) | `tools/package_win.py`: the `windows-mingw-release` preset (always GNU ld), the `windeployqt` staging directory, its notices coverage and a self-contained smoke (Qt and MinGW off `PATH`), then the Inno Setup installer in `build/installer/` | As `host-win`, plus Inno Setup 6 (`ISCC`): `winget install --id JRSoftware.InnoSetup -e` |
-| `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
+| `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, [qmllint](#qmllint-hostguiqmllintini), ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
 | `agent` | The `linux-no-gui` preset: build `drivelink-agent`, then ctest label `agent` (`agent-unit`, `agent-integration`: the agent against the vdev and the CLI) | As `host-linux`, with `--check agent`: no Qt needed |
 | `deb` | [The Linux packages](#deb-and-apt-repo) | As `host-linux`. Off Windows it checks the profile the release needs (`host`, or `agent` without the GUI) |
 | `apt-repo` | [The apt repository](#deb-and-apt-repo) from the `deb` check's packages | As `deb`; needs the `base` profile (gpg) and those packages |
@@ -509,13 +515,17 @@ board or opens a serial port. How the code is laid out:
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
 | `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
+| `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
+| `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
 
 Every firmware build fails on any `warning:`. `fw-s3` and the two XiP checks are
 local only: CI builds the images in `fw-s3-package`.
 
 #### The `docs` check
 
-`tools/agent_docs.py check`, and the tests of the plans' and skills' own content
+`tools/agent_docs.py check`, `tools/hwchecks.py check` (the files of the
+[open hardware checks](../plans/hardware-checks/README.md) are complete and name a
+real phase), and the tests of the plans' and skills' own content
 (`tools/tests/repo/records`): the initiatives and decision logs parse, and each
 skill has its stub.
 
@@ -678,8 +688,9 @@ changes. `--force` runs it anyway.
 
 - **What a change reruns:** a change under `plans/`, `.claude/` or `.agents/`
   reruns nothing but `docs` (for the Markdown of `plans/` and any file of
-  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools` and
-  `docs`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup`. A change under `docs/` or to a `.md` file
+  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`, `lint`,
+  `docs` and, for a workflow, `codeql`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup` and `lint`,
+  and Python or JavaScript there `codeql`. A change under `docs/` or to a `.md` file
   reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
   `gen`, which covers the whole checkout, and the checks whose input paths cover
   the edited subsystem.
@@ -786,7 +797,7 @@ Where Auto-fix is missing or blocked, the session watches with one background lo
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
-native, tool, docs, duplication and HIL unit tests, the Linux host tests, the agent
+native, tool, docs, duplication, lint, CodeQL, layer and HIL unit tests, the Linux host tests, the agent
 and the firmware builds. Marking it ready runs everything it touches, on that commit
 and on every later push. The label `ci:affected` does the same on a draft; add it when
 the code is done and the PR stays a draft for another reason, such as its bench part.
@@ -808,12 +819,16 @@ cells.
 
 **What CI selects.** `python tools/validate.py --affected origin/main` prints it for
 the commits of the branch. A change only in `plans/` or the skills selects just
-`docs` (and `dup`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
+`docs` (and `dup`, `lint` and `codeql`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
 `.github/` or another file its tests read, this page and [setup.md](setup.md)
 among them. `dup` runs for any change to code
 jscpd scans; a new copy fails it
-([duplication gate](#duplication-gate-toolsduppy)).
+([duplication gate](#duplication-gate-toolsduppy)). `lint` runs for any change to code,
+a script or a workflow ([lint](#lint-toolslintpy)), and `codeql` for Python, JavaScript,
+TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
+`layers` runs for any change to the firmware, the aux controller, `protocol/`,
+`hwcaps/` or `cmake/`.
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -825,7 +840,7 @@ an optional `--only` run.
 | `firmware/targets/stm32h723/`, `firmware/components/fw_update/` | `fw-h723` and `fw-h723-package` (only the package and `gen` when `notices/` changes; `fw_update` also `native`) |
 | `firmware/platforms/stm32/` | `fw-h723`, `fw-h723-package`, `aux-f411` and `native` |
 | `aux_controller/targets/stm32f411/`, `aux_controller/bootloader/` | `aux-f411` and `aux-native` (only `gen` when `notices/` changes) |
-| `aux_controller/targets/esp32s3/`, or the firmware HALs it uses (`motor_hal`, `rotary_encoder_hal`, `servo_hal`, `rtos_util`) | `aux-s3` and `aux-native` (the board files and pure helpers) |
+| `aux_controller/targets/esp32s3/`, or the firmware HALs it uses (`motor_hal`, `rotary_encoder_hal`, `servo_hal`), `rtos_util` or `os_base` | `aux-s3` and `aux-native` (the board files and pure helpers) |
 | `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev-aux`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
@@ -845,8 +860,8 @@ an optional `--only` run.
   the device changes, not for comments, docs or a new descriptor hash alone.
   Follow the standing approval and per-run approval conditions in the
   [bench rules](bench.md#hil-pin-approval), restore the configuration, and log
-  the run. Without the board, motor or sensor the check becomes a deferred item
-  in the [hardware checklist](../plans/hardware-checklist.md) and does not block
+  the run. Without the board, motor or sensor the check becomes a file
+  in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
   the PR.
 - **The PR says** which tests ran locally, at which commit, and whether it carries
   `ci:full`.
@@ -863,6 +878,7 @@ untracked `bench.local.toml` from [the inventory template](bench.example.toml).
 Verify the selected board's identity, ports and unloaded wiring before starting.
 
     python tools/hil.py status
+    python tools/hil.py status --all
     python tools/hil.py affected origin/main --json
     python tools/hil.py run --suite bare-bench
     python tools/hil.py status --board h723
@@ -1069,6 +1085,170 @@ How each level matches, scores and finds its embedding model:
   stub. Where `python` is missing, add the server yourself with the interpreter
   that works there.
 
+## Lint (`tools/lint.py`)
+
+Four tools and one rule of our own, over the files git tracks and the new ones it
+doesn't ignore, without `vendor/` and `firmware/test/native/third_party/`:
+
+| Tool | Reads | Settings |
+|---|---|---|
+| ruff | Every `.py` | `ruff.toml`: pyflakes, syntax errors, likely bugs and unused `noqa` markers, no style (static_analysis/D-28) |
+| shellcheck | Every `.sh`, and every other file that starts with an `sh` or `bash` line, whatever its suffix | None |
+| actionlint | `.github/workflows/`, with shellcheck for the `run:` blocks | None |
+| zizmor | The workflows, `.github/actions/` and `dependabot.yml` | `.github/zizmor.yml`; offline, so a result depends on the commit alone (static_analysis/D-29) |
+| `suppressions` | Every source file | [The rule below](#suppressing-a-finding) |
+
+```bash
+python tools/validate.py --only lint          # what CI runs
+python tools/lint.py                          # the same, without the pass cache
+python tools/lint.py host/test tools/dup.py   # a few files or folders
+python tools/lint.py --only ruff              # one tool; --only can repeat
+```
+
+- **Output:** `file:line: rule: message`, with the fix or the rule's document below
+  it. Exit code 1 is a finding, 2 a tool that is missing, crashed or gave output that
+  can't be read.
+- **Versions:** `tools/requirements-lint.txt` holds the only pins. The doctor, the check,
+  CI and the setup scripts read them there, and another version is refused.
+- **Not covered:** actionlint doesn't read the `run:` blocks of `.github/actions/`, and
+  nothing checks PowerShell.
+- **A zizmor finding** that shows a real weakness is a security finding: it goes to the
+  user and into a security report, never into a PR
+  ([Feedback](agent-workflow.md#feedback)).
+
+### Suppressing a finding
+
+Fix the finding if you can. Otherwise switch the rule off on that line, with its name
+and the reason (static_analysis/D-3). No rule is switched off for a file or a folder.
+
+| Tool | On the line |
+|---|---|
+| ruff | `import hil  # noqa: F401  (puts host/test on the path)` |
+| shellcheck | `# shellcheck disable=SC2086 # a word list`, above the command. Not `source=/dev/null`, which hides SC1091 without naming it |
+| zizmor | `run: \|  # zizmor: ignore[github-env] writes a fixed text` |
+| mypy | `# type: ignore[arg-type]  # a fake port` |
+| clang-tidy | `// NOLINT(bugprone-use-after-move): moved back above`, also `NOLINTNEXTLINE`, `NOLINTBEGIN` and `NOLINTEND` |
+| cppcheck | `// cppcheck-suppress nullPointer ; checked by the caller` |
+| GCC | `#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows`, between `push` and `pop` |
+| CodeQL | `# codeql[py/path-injection] the path is the caller's own`, or with `//`, on a line of its own above the finding |
+| qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
+
+`lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
+file, also for the tools that no check runs yet (static_analysis/D-31). clang-tidy finds
+its word anywhere in a line, so a comment in C++ can't mention it. A CodeQL marker that
+matches no finding fails the check, but for the C++ (static_analysis/D-54).
+
+## CodeQL (`tools/codeql.py`)
+
+GitHub's analysis, which follows a value through the program, with its extended security
+rules (static_analysis/D-49).
+
+| Check | Reads | When |
+|---|---|---|
+| `codeql` | First-party Python, JavaScript, TypeScript and HTML; the workflows and `.github/actions/` | On a pull request, where a finding fails it |
+| `codeql-cpp` | First-party C++, without compiling it | Mondays at 04:41 UTC on `main`: `.github/workflows/codeql.yml` |
+
+```sh
+python3.14 tools/codeql.py install        # 345 MB, 800 MB unpacked; `install cpp` for the C++
+python tools/validate.py --only codeql    # on Windows it runs in WSL
+python3 tools/codeql.py run python        # one language, without the pass cache
+```
+
+- **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding, 2 a
+  CodeQL that is missing, crashed or couldn't parse a file. The C++ of one microcontroller can be
+  beyond it without that chip's SDK, so there the run says how many files it read and fails below three
+  quarters. Two runs
+  of the C++, or a PC and CI, can also differ by a header and its findings, so there a
+  suppression that matches nothing is a note. Remove it when neither finds it any more.
+- **A finding** that shows a real weakness is a security finding: it goes to the user and into a
+  security report, never into a PR ([Feedback](agent-workflow.md#feedback)). For the others see
+  [suppressing a finding](#suppressing-a-finding).
+- **The version** is in `tools/codeql.json`, with a SHA-256 for each language
+  (static_analysis/D-51). To raise it, take the version and the hashes from the
+  [CodeQL bundle releases](https://github.com/github/codeql-action/releases): each
+  `codeql-bundle-<language>-linux64.tar.zst` is listed with its SHA-256. New rules can bring findings
+  in code that is on `main` already, so run it on a PC before the push.
+- **The weekly run** puts its findings in the repository's *Security* tab, which only
+  maintainers can read. The public log has their number alone (static_analysis/D-52). While the
+  latest run on `main` fails, one issue labelled `weekly-codeql` is open, as for the
+  [sanitizers](#sanitizers-githubworkflowssanitizersyml) (static_analysis/D-53). On a pull
+  request the workflow runs only when its files change, and uploads and posts nothing. By hand:
+  *Run workflow*.
+
+## qmllint (`host/gui/.qmllint.ini`)
+
+Qt's linter for the QML module `DriveLink.Style`, as a step of `host-linux` after the build.
+`MaxWarnings=0` makes one warning fail it, and the tests then don't run.
+
+```sh
+cmake --build --preset linux --target drivelink_gui_style_qmllint   # in host/superbuild, after a build
+```
+
+- **Which Qt decides:** CI's 6.10. The 6.12 of the Windows kit has more rules; its target is the
+  same with `--preset windows-mingw`, and nothing runs it for you.
+- **A failure without a message:** Qt 6.12 counts some warnings that it doesn't print. Add
+  `--json -` to the command that Ninja shows to see them.
+- **A delegate or an inline component** that uses an outer `id` needs
+  `pragma ComponentBehavior: Bound` at the top of the file. Its model roles are then
+  `required property`.
+
+## Compiler warnings (`cmake/DriveLinkWarnings.cmake`)
+
+One CMake function, `drivelink_warnings(<target> [extra flags...])`, holds the warning flags of
+all first-party C++, and every warning is an error (static_analysis/D-35). ESP-IDF alone keeps
+an unused variable or function a warning.
+
+- **Every first-party target that compiles sources calls it**, tests included. Under
+  ESP-IDF call it with `${COMPONENT_LIB}` after `idf_component_register()`, never for a
+  whole project: ESP-IDF's own components don't pass the flags.
+- **No other CMake file sets a warning flag.** What one target needs beyond the shared set
+  is an extra flag of its call.
+- **The flags apply to C++.** Vendored C keeps its own.
+- **A microcontroller build refuses a stack frame over 1,024 bytes** (`-Wstack-usage`,
+  static_analysis/D-8, static_analysis/D-47), and one whose size the compiler can't tell. Any
+  build that isn't for Linux, Windows or macOS has the limit, and no target has an exception.
+  - Let the caller pass the buffer in, or use storage its owner already has. A buffer that
+    becomes `static` or a member must have one user at a time.
+  - Where several steps are inlined into one frame, keep them functions of their own
+    (`[[gnu::noinline]]`), as `runBoot()` in `fw_update` does.
+  - `-fstack-usage` as an extra flag writes each function's frame to a `.su` file beside its
+    object file. The limit says nothing about the sum over a call chain: the stack marks on
+    the bench do.
+- **A header of others that warns inside our code** gets a wrapper with
+  `#pragma GCC system_header`, such as `i2c_ll_system.hpp` of the ESP32-S3 aux. Don't
+  suppress a warning in our own code: fix it.
+- **Dropping a result is an error too** (static_analysis/D-32). Mark a type that reports a
+  failure `[[nodiscard]]`, and each function in a header that returns `core_os::Err` or
+  `esp_err_t`. Write an intended discard as `(void)`, after checking that the error can be
+  ignored there.
+
+`tools/tests/test_cmake_warnings.py` (the `tools` check) names each target without the call,
+each flag elsewhere and each unmarked function, and checks the helper's own flags. Its lists
+hold the exceptions with their reasons.
+
+## Comparing firmware code (`tools/compare_code.py`)
+
+It shows that a change which must not change behaviour gives the same machine code
+(static_analysis/D-34). It compares the object files of two builds: each function, the data
+sections, their alignment, and the symbols that other files see. A moved address doesn't show.
+It doesn't compare linker scripts, link options or section flags such as `retain`: look at the
+diff for those.
+
+1. Build the old version, and copy its build folder elsewhere.
+2. Build the new version **in the same folder** as the old one: images embed source paths.
+3. Compare them:
+
+```bash
+python tools/compare_code.py <copy of the old build> <build>
+python tools/compare_code.py <copy of the old build> <build> --diff runBoot   # both versions
+```
+
+It works for the Arm and the ESP32-S3 builds and takes the `objdump` of their toolchain.
+`--skip 'GLOB'` leaves out object files, such as those of a PC tool in the fixture's build. The
+exit code is 0 for equal code, 1 for a difference and 2 when something can't be read. The
+files that read the version differ between two commits. If all files are byte for byte the same
+although the commit changed, the second build probably didn't run.
+
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
@@ -1122,22 +1302,26 @@ which take the version from `VERSION` when they run.
 The one list of Ubuntu packages, for the WSL distro and the CI containers (26.04;
 the `agent` profile also on 24.04, where CI builds the packages without the GUI).
 It installs only what is missing and never removes or upgrades anything.
+The ROS archive key, Arm toolchain and Pico SDK downloads retry transient
+errors up to five times.
 
 | Profile | Packages for | Used by |
 |---|---|---|
 | `base` | compilers, CMake, Ninja, `ccache`, Python 3, PyYAML, git, gpg | `gen`, `native`, `aux-native` (CI native-tests), `apt-repo` |
 | `agent` | the `base` packages (the GUI-less superbuild; no Qt) | `agent` (WSL and CI), `deb` on 24.04 (CI) |
-| `host` (default) | `base` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules (including Qt Quick Dialogs for the GUI's file picker) and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
+| `host` (default) | `base` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
 | `ros` | `base` plus ROS 2 (Lyrical on 26.04, Jazzy on 24.04), with `ros-base`, `ros2-control`, `ros2-controllers`, `ament-cmake-gtest`, `xacro`, `robot-state-publisher` and `ros-dev-tools` (colcon, rosdep). The setup script adds the ROS apt source when needed and checks the key fingerprint | `ros` (WSL and CI), `ros-jazzy` (its image) |
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |
 | `arm` | `base` plus the pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) and Pico SDK `2.2.0` in `/opt/pico-sdk-2.2.0` | `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture` (`amd64`-only in CI) |
 | `guide` | `python3`, `python3-yaml`, `ca-certificates`, and the libraries and fonts Playwright's Chromium needs (its `install-deps chromium` list for Ubuntu 24.04 and 26.04, `fonts-liberation`); a note when Node 22 is missing. The browser itself comes from `python tools/dev.py guide setup`, as the user | `guide` (local and CI) |
 | `dup` | `python3`, `pipx`, `ca-certificates`, then the pinned jscpd 5.4.4 through pipx (in `/opt/pipx`, the program in `/usr/local/bin/jscpd`) | `dup` (local; CI installs jscpd with pip) |
+| `lint` | `python3`, `pipx`, `ca-certificates`, then the tools of `tools/requirements-lint.txt` through pipx, as for `dup` | `lint` (local; CI installs them with pip) |
 
 ```bash
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh ros    # the ros check
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup    # jscpd for the dup check
+wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh lint   # the lint tools
 ```
 
 `sh tools/setup_linux.sh --check <profile>` only reports what is missing;
@@ -1297,7 +1481,10 @@ list.
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
-| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt`. Appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails |
+| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
+| `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
+| `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
+| `layers` | `layers` on `ubuntu-latest` with Python 3.12 and PyYAML |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
@@ -1346,8 +1533,11 @@ list.
   and purge; `systemd-analyze verify` and `udevadm verify`; and on 26.04 the
   upgrade from the older single `drivelink` package. On 26.04
   `installed_gui_smoke.py --deb --vdev` also renders every screen of the
-  installed GUI against the installed vdev; the screenshots are uploaded as
-  `drivelink-installed-screens-<arch>`.
+  installed GUI against the installed vdev, with an image chosen in the file
+  picker; the screenshots are uploaded as `drivelink-installed-screens-<arch>`.
+  `host-windows-package` runs the same test on the installer it built
+  (`--installer`, installed per user and removed again; its screenshots are
+  `drivelink-installed-screens-windows`).
 - **`apt-install`** runs `host/test/apt_repo_smoke.py --ros`: install and purge,
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for
@@ -1400,6 +1590,47 @@ Every day at 04:11 UTC, and by hand from `main`, it runs
 `feedback-summary` ([what it shows](../tools/feedback/README.md#the-summary-issue)).
 On a pull request that changes the workflow or the code behind the report it prints
 the summary in the job summary and posts nothing.
+
+## Sanitizers (`.github/workflows/sanitizers.yml`)
+
+The tests built with GCC's sanitizers, each night on `main` at 03:17 UTC
+(static_analysis/D-7). No pull request waits for them.
+
+| Check | Runs | Finds |
+|---|---|---|
+| `san-native` | Every test of `native` and `aux-native` | Memory errors, leaks and undefined behaviour |
+| `san-host` | Every host and agent test but the GUI's, with the vdevs, CLIs and probes they start | The same |
+| `san-thread` | `host-unit` and `host-concurrency` | Data races |
+
+```sh
+python tools/validate.py --only san-native   # needs WSL on Windows
+```
+
+- **The build** is `-DDRIVELINK_SANITIZE=address` (with undefined behaviour) or `=thread`, from
+  `cmake/DriveLinkSanitize.cmake`. It uses `-O1`, has three times the time limits of the host
+  tests and doesn't fail on warnings, because GCC reports false ones there
+  (static_analysis/D-42). The folder is `build/san-<name>`, or
+  `~/.cache/drivelink/<worktree>/san-<name>` in WSL.
+- **The run** is `tools/sanitizers.py <build folder>`. A report of any process fails it, also
+  when every test passed. Each different report is printed once, as
+  `file:line: rule: message` with the programs it came from and its text. The raw files are in
+  `sanitizer-reports/` of the build folder.
+- **Leaks** are looked for only when a program exits normally. The tests end each vdev that way,
+  but one they kill or restart on purpose, and most agents of `agent-integration`, only report
+  memory errors and undefined behaviour. The run says how many threads the leak checker could not
+  read, as on GitHub's runners: it may miss leaks there.
+- **The control:** first `sanitizer_control` runs one planted bug of each kind
+  (`cmake/sanitizer_control.cpp`). One that goes unreported fails the run, because such a build
+  would call every test clean.
+- **One test again:** `python3 tools/sanitizers.py <build folder> -- -R '^host-unit$'`, in WSL
+  on Windows.
+- **The issue:** while the latest run on `main` fails, one issue labelled `nightly-sanitizers` is
+  open. It names the failed jobs and the first red run; the next green run closes it. An older run that
+  is run again changes nothing. Its code,
+  `ci_result.py nightly-issue`, serves any nightly workflow under a label of its own. Results
+  are never retried.
+- **On a pull request** the workflow runs only when the sanitizer files change, and posts nothing
+  (static_analysis/D-44). By hand: *Run workflow*.
 
 ## Host concurrency and time checks
 
@@ -1454,18 +1685,8 @@ They run beside the unit, model, CLI replay, integration and install tests.
 - **`time_smoke.py`** checks the production mapped-time fields and the held-out
   residual and drift gates. Run it idle and with `--traffic` for the CH343.
 
-For a focused Linux GNU ThreadSanitizer run, use a separate build directory:
-
-```sh
-cmake -S host/superbuild -B ~/.cache/drivelink/tsan -G Ninja -DDRIVELINK_TSAN=ON
-cmake --build ~/.cache/drivelink/tsan --target host_concurrency_tests host_tests --parallel
-TSAN_OPTIONS=halt_on_error=1 ~/.cache/drivelink/tsan/test/host_concurrency_tests
-TSAN_OPTIONS=halt_on_error=1 ~/.cache/drivelink/tsan/test/host_tests --test-case='*model*,*snapshot*'
-```
-
-This instruments the host library and selected concurrency and model cases; it is
-not a firmware sanitizer campaign. Normal host checks keep their regular
-toolchains. Run builds and tests one at a time, including this optional run.
+`python tools/validate.py --only san-thread` runs `host-unit` and `host-concurrency` with
+the [thread sanitizer](#sanitizers-githubworkflowssanitizersyml).
 
 ### Loop-affinity checks
 
@@ -1491,7 +1712,7 @@ fields.
 
 Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
 Read the [bench ports and traps](bench.md) and check the
-[board state](../plans/hardware-checklist.md#board-state) before a run.
+[board state](bench.md#board-state) before a run.
 
 - The helper exports IDF. The ESP32-S3 flashing modes default to `--port auto`.
 - `--dry-run` after a subcommand prints its commands without exporting IDF,

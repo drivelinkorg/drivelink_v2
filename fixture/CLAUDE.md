@@ -7,9 +7,10 @@ Read the root [CLAUDE.md](../CLAUDE.md) before editing files here.
 - **Pure logic lives in `fixture/common/`** (C++20, zero Pico SDK or TinyUSB
   dependencies, zero heap allocation). Every new codec, framing, or mathematical
   evaluator gets native unit tests in `fixture/test/native/`, built with
-  `-Wall -Wextra -Werror` under `python tools/validate.py --only native`.
+  the [shared warnings](../docs/development.md#compiler-warnings-cmakedrivelinkwarningscmake) under
+  `python tools/validate.py --only native`.
 - **Hardware glue lives in `fixture/src/` and `fixture/pio/`** and compiles warning-free
-  (`-Wall -Wextra -Werror`) against the pinned Raspberry Pi Pico SDK (`2.2.0`) and Arm
+  (the same warnings) against the pinned Raspberry Pi Pico SDK (`2.2.0`) and Arm
   GNU Toolchain (`14.3.rel1`).
 - **Never hand-edit vendored TinyUSB files** in `vendor/tinyusb/`; update
   `vendor/MANIFEST` and run `tools/vendor.py` if an untouched upstream file is needed.

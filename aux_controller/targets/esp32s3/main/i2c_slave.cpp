@@ -1,4 +1,5 @@
 #include "i2c_slave.hpp"
+#include "i2c_ll_system.hpp"
 
 #include <cstring>
 
@@ -10,7 +11,6 @@
 #include "esp_private/periph_ctrl.h"
 #include "esp_rom_gpio.h"
 #include "esp_timer.h"
-#include "hal/i2c_ll.h"
 #include "soc/i2c_periph.h"
 
 namespace aux_s3 {
@@ -192,7 +192,7 @@ core_os::Err I2cSlave::start(drivelink::aux_common::LinkSlave &slave, drivelink:
     m_wake = &wake;
     m_address = slave.nodeId();
     const int port = m_pins.port;
-    if (port < 0 || port >= SOC_I2C_NUM) {
+    if (port < 0 || port >= static_cast<int>(SOC_I2C_NUM)) {
         return ESP_ERR_INVALID_ARG;
     }
     const i2c_signal_conn_t &sig = i2c_periph_signal[port];

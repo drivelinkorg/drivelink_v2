@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 project(drivelink_hardware VERSION ${DRIVELINK_VERSION} LANGUAGES CXX)
 
 # The ros2_control plugin for a DriveLink device behind drivelink-agent
@@ -11,15 +12,13 @@ find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 
-set(warnings -Wall -Wextra -Wpedantic -Werror)
-
 # The pure mapping (no ROS types): parameters, labels to refs, groups, the stale rule.
 add_library(drivelink_hardware_mapping STATIC src/mapping.cpp)
 target_compile_features(drivelink_hardware_mapping PUBLIC cxx_std_23)
 target_include_directories(drivelink_hardware_mapping PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 target_link_libraries(drivelink_hardware_mapping PUBLIC drivelink::drivelink)
-target_compile_options(drivelink_hardware_mapping PRIVATE ${warnings})
+drivelink_warnings(drivelink_hardware_mapping -Wpedantic)
 set_target_properties(drivelink_hardware_mapping PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(drivelink_hardware SHARED src/system.cpp)
@@ -29,7 +28,7 @@ target_include_directories(drivelink_hardware PUBLIC
 target_link_libraries(drivelink_hardware PRIVATE drivelink_hardware_mapping)
 target_link_libraries(drivelink_hardware PUBLIC
   hardware_interface::hardware_interface pluginlib::pluginlib rclcpp::rclcpp rclcpp_lifecycle::rclcpp_lifecycle)
-target_compile_options(drivelink_hardware PRIVATE ${warnings})
+drivelink_warnings(drivelink_hardware -Wpedantic)
 # The statically linked libdrivelink and Asio stay private to the plugin; only
 # its own (pluginlib) symbols are exported into the controller_manager.
 target_link_options(drivelink_hardware PRIVATE -Wl,--exclude-libs,ALL)
@@ -42,7 +41,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_mapping test/test_mapping.cpp)
   target_link_libraries(test_mapping drivelink_hardware_mapping)
-  target_compile_options(test_mapping PRIVATE ${warnings})
+  drivelink_warnings(test_mapping -Wpedantic)
 
   # Against drivelink-vdev behind drivelink-agent. tools/ros_check.sh turns it
   # on through the environment and names the programs from the host superbuild.
@@ -64,7 +63,7 @@ if(BUILD_TESTING)
       ENV DRIVELINK_VDEV=${DRIVELINK_VDEV} DRIVELINK_AGENT=${DRIVELINK_AGENT} DRIVELINK_CLI=${DRIVELINK_CLI})
     target_link_libraries(test_integration drivelink_hardware_mapping hardware_interface::hardware_interface
       rclcpp::rclcpp)
-    target_compile_options(test_integration PRIVATE ${warnings})
+    drivelink_warnings(test_integration -Wpedantic)
     # The test loads the plugin through pluginlib from the install space.
     add_dependencies(test_integration drivelink_hardware)
   endif()

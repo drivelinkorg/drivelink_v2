@@ -26,7 +26,7 @@ struct AllocationLayouts
     DeviceConfig effective; // Full layout, including inherited patch entries.
 };
 
-struct AllocationResult
+struct [[nodiscard]] AllocationResult
 {
     AllocationStatus status = AllocationStatus::Exhausted;
     std::optional<AllocationLayouts> layouts;

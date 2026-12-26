@@ -18,7 +18,7 @@ From an audit of `74691afc` on 2026-12-25.
 | Stack | A frame limit in the F411 bootloaders; stack marks on the bench | A compile-time limit elsewhere |
 | Results | `[[nodiscard]]` on one function | `core::Status`, `link::Result` and the update results can be dropped silently |
 | C++ analysis | None | clang-tidy, complexity |
-| Sanitizers | A ThreadSanitizer build of the host tests, run by hand | Address and undefined behaviour; any of them in CI |
+| Sanitizers | Until Q3, a ThreadSanitizer build of the host tests, run by hand | Address and undefined behaviour; any of them in CI |
 | Layers | Rules in the `CLAUDE.md` files | A check |
 | Python, shell, workflows | Unit tests | Lint |
 | QML | Import rules, GUI tests | qmllint |
@@ -38,7 +38,7 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
 | `quick` | `layers`, `lint` | Yes, in CI |
 | Pull request | The same, clang-tidy, qmllint, CodeQL for Python, JavaScript and workflows | Yes |
 | Nightly | Sanitizers; clang-tidy on everything; the size and stack trend | No. A sanitizer failure or a clang-tidy finding opens a tracking issue |
-| Weekly | CodeQL for C++ | No |
+| Weekly | CodeQL for C++ | No. A finding opens a tracking issue and goes to code scanning (D-52, D-53) |
 
 - **One system** (D-20). Each check is one `plan_*`, one `Check` and one CI job entry in
   `tools/validation/`. `CI passed` stays the only gate.
@@ -56,7 +56,8 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
   that explains the rule, in its `build/validate/<check>.log`. An agent then needs no
   tool-specific knowledge.
 - **Tools are pinned** where the CI images and the setup scripts pin theirs, found
-  through `tools/validation/workspace.py`, and reported by `doctor.py`.
+  through `tools/validation/workspace.py`, and reported by `doctor.py`. The lint tools
+  come from pip and need no CI image (D-30).
 
 ## 3. Compiler policy (Q2a, Q2b)
 
@@ -65,52 +66,62 @@ libraries, host, fixture and tests. It replaces the copies in the CMake files. V
 code keeps its own flags.
 
 - **Warnings:** `-Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
-  -Wsign-compare`. `-Wno-sign-compare` goes. `-Wno-unused-parameter` goes too if the
-  number of findings allows it; Q2a measures that.
-- **Measured** with the extra flags: 32 findings in the native firmware build (149
-  files) and 46 in the Windows host build (188 files, one not compiled by the trial).
-  Tests, the agent, ROS and the Arm and Xtensa compilers are not measured.
-- **`[[nodiscard]]`** on `core::Status`, `link::Result`, `fw_update::Result`,
-  `stm32_nor::Result` and other first-party result types. A trial on 105 files found
-  one dropped result (`core/backend/freertos/src/core_link.cpp`). An intended discard is
+  -Wsign-compare -Wunused-parameter`. The last two by name, since ESP-IDF switches them off.
+  `-Wno-sign-compare` and `-Wno-unused-parameter` go: our code has no unused parameter.
+- **Per target** (D-35). Under ESP-IDF the helper is called for each of our components, since
+  ESP-IDF's own don't pass these flags. A test keeps every target on the helper.
+- **Measured** for [Q2a](phase-q2a.md#what-was-measured) on every compiler, tests included:
+  147 findings in 67 files, `[[nodiscard]]` included.
+- **`[[nodiscard]]`** (D-32) on `core::Status`, `link::Result`, `fw_update::UpdateStatus`,
+  `stm32_nor::Result` and other first-party result types, and on every function that returns
+  `core_os::Err` or `esp_err_t`. Not on what a host `Client` call returns (D-33). An intended
+  discard is
   `(void)`. It is no suppression in the sense of D-3 and needs a comment only where the
   reason isn't plain.
-- **Frames:** `-Wstack-usage=1024` (D-8) on the S3, S3 aux, H723 app and loader, F411 app
-  and bootloaders, and the fixture. The bootloaders' own larger limit goes.
+- **Frames:** `-Wstack-usage=1024` (D-8) on every build that isn't for a desktop operating
+  system (D-47): the S3, S3 aux, H723 app and loader, F411 app and bootloaders, and the
+  fixture. The bootloaders' own larger limit goes.
 
-The H723 has 1,357 functions, of which 6 are over the limit:
+Eight functions were over the limit ([Q2b](phase-q2b.md#what-was-measured) measured every
+image):
 
 | Function | Bytes |
 |---|---|
-| `checkLayout` in `hwcaps/src/checker.cpp` | 2,344 |
-| `encodeEntriesPage` in the diag reporter | 1,880 |
-| `sendCounterDeltas` in the diag reporter | 1,512 |
+| `main` of the F411 bootloaders | 18,152 |
+| `checkLayout` in `hwcaps/src/checker.cpp` | 2,368 |
+| `encodeEntriesPage` in the diag reporter | 1,888 |
+| `sendCounterDeltas` in the diag reporter | 1,520 |
 | `runBoot` in `fw_update` | 1,400 |
-| `decodeReply` in the aux link codec | 1,136 |
-| `decodeState` in the aux link codec | 1,128 |
+| `decodeReply` in the aux link codec | 1,152 |
+| `decodeState` in the aux link codec | 1,136 |
+| `buildCyclicReply` in the aux link slave | 1,136 |
 
-A frame shrinks by passing a buffer in, or by using storage the owner already has.
+A frame shrinks by passing a buffer in, by using storage the owner already has, or by keeping
+steps that would be inlined functions of their own.
 Moving a buffer to `static` needs a look at reentrancy. The limit is per function; the
 sum over a call chain stays with the bench's stack marks.
 
 ## 4. Sanitizers (Q3)
 
-A nightly workflow, run by hand too:
+A nightly workflow, run by hand too ([how to run it](../../docs/development.md#sanitizers-githubworkflowssanitizersyml)).
+Address and undefined behaviour share one build (D-41):
 
 | Suite | Undefined behaviour | Address | Thread |
 |---|---|---|---|
 | `native`, `aux-native` | Yes | Yes | No |
-| Host library, CLI, agent | Yes | Yes | The host library and its concurrency tests only: the existing `DRIVELINK_TSAN` build |
+| Host library, CLI, agent | Yes | Yes | The host unit and concurrency tests only |
 
-- The undefined-behaviour build of `native` needs no code change: all 11 programs pass
-  with GCC 15 on Linux, without a report.
-- The IMU stall sweep alone takes 141 s with it, so the native cases run in parallel
-  parts.
+- **Measured** with GCC 15.2 at `-O1` on 16 threads: `native` and `aux-native` about 1 min, the
+  host and agent tests about 5 min, the thread build's tests under 2 min. The IMU stall sweep
+  takes 44 s of the first, so CTest runs the native parts beside each other.
+- **A control** runs before the tests, with one planted bug of each kind. It found that with
+  GCC's shared runtimes the undefined-behaviour reports of a process went to its stderr, not to
+  the report files, and a test that starts a vdev can drop them. The build links both runtimes
+  statically.
+- **Warnings** don't fail these builds (D-42).
 - A failure opens or updates one tracking issue, as the red `main` issue does
   (ci_gate/D-11), and closes it when the run passes. Results are never retried
   (ci_gate/D-7).
-- Address and thread runs are not measured. Q3 fixes what they find, or agrees a
-  follow-up with the user when a finding is a product bug.
 
 ## 5. Firmware layers (Q4)
 
@@ -131,7 +142,7 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 ### Rules
 
 1. **Downward only.** A component includes and links lower layers (D-9).
-2. **Everything is assigned** (D-11). Every folder under `firmware/components/`,
+2. **Everything is assigned** (D-11). Every folder under `firmware/`, `firmware/components/`,
    `firmware/platforms/<platform>/`, `firmware/targets/` and `aux_controller/`, and the
    two shared libraries, has a row of one of three kinds: a component with its layer,
    the backend of a named component, or "not a component" with a reason (such as
@@ -142,7 +153,9 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
    headers it covers and a reason. An entry allows one direction and those headers only.
    An entry without a reason fails, and so does one that no include uses.
 4. **No cycles** (D-13). The check builds the graph from every real dependency, exceptions
-   included, and refuses any cycle.
+   included, and refuses any cycle. A backend in a platform folder ranks as layer 6, because
+   it uses that platform's drivers, but counts with its component when the check looks for
+   cycles (D-37). It uses no component above its own component's layer (D-40).
 5. **Platforms are separate** (D-14). Code in one platform folder never includes or links
    another's. The rule compares folder names, so a third platform is covered from its
    first file. The table refuses an exception for it. The same holds between targets
@@ -164,7 +177,9 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 9. **CMake counts too.** `REQUIRES`, `target_link_libraries` and paths into another
    component's folder are dependencies as an include is. A target that a platform
    function defines, such as `drivelink_stm32_rtos_util_library()`, has a row that names
-   its component, and may compile only that component's files.
+   its component, and may compile only that component's files. So does a target that a
+   file defines for another component, as the STM32 targets' `drivelink_core_os`. A CMake
+   command, property or variable that the tool doesn't know fails.
 
 Tests, simulators in `host/vdev/` and `fixture/` are not in the graph.
 
@@ -175,6 +190,8 @@ files. The interfaces that device code uses keep their names and include paths.
 
 A new component, `os_base`, sits in layer 2 between `rtos_util` and `core_os` (D-26). It
 holds the clock, mutex, event and `TaskTimer`, which on STM32 need `rtos_util`'s tasks.
+It also holds what those need: `core_os/types.hpp`, the state of the mutex and event in a
+header of their own, and the real-time guard that the native ones report to (D-36).
 Every image can link it. The aux S3 image gets its clock only through `rtos_util` today
 and can't link `core_os`, which brings OTA, NVS and PSRAM.
 
@@ -195,7 +212,7 @@ Read from today's includes and CMake files; Q4 settles the final list with its r
 | Layer | From → to |
 |---|---|
 | 7 | An aux target → the aux runtime and its own adapter; an adapter → the aux runtime |
-| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 7 on ESP-IDF and 22 on STM32, each with its own entry |
+| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 8 on ESP-IDF and 22 on STM32, each with its own entry. The eighth, `esp_idf/diag` → `esp_idf/core_os`, comes from the move of the `esp_err_t` mapping above |
 | 5 | `mod_imu_i2c` → `mod_bus`; `mod_aux_link` → `mod_bus`, `mod_motor`, `mod_servo`; `mod_mock` → `mod_motor`; `module_catalog` → each module |
 | 3 | `diag` → `link` |
 | 2 | `os_base` → `rtos_util`; `core_os` → `os_base`, `rtos_util` |
@@ -212,11 +229,10 @@ where it applies, the replacement and the document.
 | No `ESP_ERROR_CHECK` | All firmware |
 | No `ESP_LOG*` or `LINK_LOG*` | Main firmware |
 | `core_os::lockFreeAtomic<T>()`, not `is_always_lock_free` | Main firmware |
-| `msToTicksCeil`, not `pdMS_TO_TICKS`, for small or configurable delays | All firmware |
+| `msToTicksCeil`, not `pdMS_TO_TICKS` (D-38) | All firmware |
 
 Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
-`is_always_lock_free`, and those `pdMS_TO_TICKS` uses that round a short or
-configurable delay down.
+`is_always_lock_free`, and every `pdMS_TO_TICKS`.
 
 ## 6. clang-tidy (Q5a, Q5b, Q7)
 
@@ -250,14 +266,18 @@ configurable delay down.
 ## 7. Lint, CodeQL and QML (Q1, Q6a)
 
 - **`lint`:** ruff, shellcheck, actionlint and zizmor. ruff uses its error and bug rules
-  (`F`, `E9`, `B`), not style; that is about 200 findings in 268 files. shellcheck and
-  actionlint report next to nothing. zizmor's results are handled under the
+  (`F`, `E9`, `B`), not style, and `RUF100`, which finds markers that suppress nothing
+  (D-28); that is about 300 findings in 268 files. shellcheck and
+  actionlint report next to nothing. zizmor runs offline, without its `self-repository`
+  rule (D-29), and its results are handled under the
   [feedback rules](../../docs/agent-workflow.md#feedback).
 - **A bare `NOLINT`,** or one without a reason, fails `lint` (D-3), as do the same markers
-  of the other tools.
+  of the other tools (D-31).
 - **CodeQL:** Python, JavaScript and workflows on pull requests, C++ weekly without a
-  build.
-- **qmllint:** the GUI's style module, with Qt's generated target; about 60 findings.
+  build. The extended security rules (D-49), in a check of our own from a pinned download
+  (D-50, D-51), with suppressions in the source (D-54).
+- **qmllint:** the GUI's style module, with Qt's generated target in `host-linux`, where
+  one warning fails it. The rest of the GUI is out of scope (D-1).
 
 ## 8. Trend (Q6b)
 

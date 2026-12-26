@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <variant>
 
 #include "diag.hpp"
 #include "diag_internal.hpp"
@@ -32,9 +33,17 @@ static_assert(kMaxPayload >= protocol::kMaxInfoResponseSize,
 static_assert(detail::kRuntimeSlots < protocol::kNoNextPage, "slot indices must stay below the GetEntries end marker");
 
 // Never more entries than slots: with 1024-byte frames a page could list 127
-// entries, but only detail::kRuntimeSlots exist (and the arrays live on the task stack).
+// entries, but only detail::kRuntimeSlots exist.
 constexpr size_t kMaxCounterEntries = std::min(protocol::maxCounterEntries(kMaxPayload), detail::kRuntimeSlots);
 constexpr size_t kMaxPageEntries = std::min(protocol::maxEntriesPerPage(kMaxPayload), detail::kRuntimeSlots);
+/// The entries of one GetEntries page.
+using EntryPage = std::array<protocol::EntryState, kMaxPageEntries>;
+/// One CounterDelta event: its entries and the slot of each.
+struct CounterPage {
+    std::array<protocol::CounterEntry, kMaxCounterEntries> entries{};
+    std::array<uint8_t, kMaxCounterEntries> slots{};
+};
+
 constexpr size_t kMaxResponseBody = kMaxPayload - protocol::kQueryResponseHeaderSize;
 
 /// After a failed event send (UART TX queue full), wait this long before
@@ -75,6 +84,9 @@ struct Reporter::Impl {
     QueryFrame query_frame{};
     std::array<uint8_t, kMaxResponseBody> resp_body{};
     std::array<uint8_t, kMaxPayload> tx_buf{};
+    // The entries being collected, up to 1.8 KB. A page and an event are never built at the same
+    // time, so they share the memory; each use starts with emplace(), which clears it.
+    std::variant<EntryPage, CounterPage> page{};
 
     void onQueryFrame(const link::RxFrame &frame);
     void taskLoop();
@@ -277,7 +289,7 @@ void Reporter::Impl::drainLatched() {
         auto dirty = table.takeDirty(slot);
         if (!dirty) { continue; }
         const auto &code = kCodeTable[table.codeSlot(slot)];
-        const auto now = detail::wallClockUs();
+        const auto now_us = detail::wallClockUs();
         const bool active = table.read(slot).state & protocol::kStateActive;
         // Coalesce repeated occurrences, retaining both transitions when a
         // raise and recovery happen before the reporter wakes (watchdog).
@@ -285,12 +297,12 @@ void Reporter::Impl::drainLatched() {
             if (!(dirty & bit)) { continue; }
             size_t len;
             if (bit == 1) {
-                protocol::RecordEvent ev{}; ev.timestamp_us = now;
+                protocol::RecordEvent ev{}; ev.timestamp_us = now_us;
                 ev.severity = static_cast<uint8_t>(code.severity); ev.source = static_cast<uint8_t>(code.source);
                 ev.instance = table.instance(slot); ev.code = code.code;
                 len = protocol::encodeRecordEvent(seq, 0, ev, tx_buf.data(), tx_buf.size());
             } else {
-                protocol::ClearedEvent ev{}; ev.timestamp_us = now;
+                protocol::ClearedEvent ev{}; ev.timestamp_us = now_us;
                 ev.source = static_cast<uint8_t>(code.source); ev.instance = table.instance(slot); ev.code = code.code;
                 len = protocol::encodeClearedEvent(seq, 0, ev, tx_buf.data(), tx_buf.size());
             }
@@ -381,7 +393,7 @@ size_t Reporter::Impl::encodeEntriesPage(uint8_t start, uint8_t *out, size_t cap
         snaps[slot] = table.read(slot);
     }
 
-    std::array<protocol::EntryState, kMaxPageEntries> entries{};
+    EntryPage &entries = page.emplace<EntryPage>();
     uint8_t total = 0;
     uint8_t next = protocol::kNoNextPage;
     const size_t n = detail::collectEntries(kCodeTable.data(), snaps.data(), detail::kRuntimeSlots, start, entries.data(),
@@ -406,20 +418,20 @@ void Reporter::Impl::foldUartCounters()
     // getErrorCounters() is cumulative since the link started; fold in the
     // change since the last read. uart_last starts at zero, so link errors
     // from before the reporter started are counted too.
-    const link::ErrorCounters now = uart.getErrorCounters();
+    const link::ErrorCounters counters = uart.getErrorCounters();
     detail::SlotTable &table = detail::table();
     auto fold = [&table](const Code &code, uint32_t value, uint32_t &last) {
         table.add(code.slot, value - last);
         last = value;
     };
-    fold(codes::uart_comm::kStreamSkipped, now.stream_skipped, uart_last.stream_skipped);
-    fold(codes::uart_comm::kCrcError, now.crc_errors, uart_last.crc_errors);
-    fold(codes::uart_comm::kPartialFrame, now.timeouts, uart_last.timeouts);
-    fold(codes::uart_comm::kFrameOrParityError, now.uart_errors, uart_last.uart_errors);
-    fold(codes::uart_comm::kRxOverflow, now.overflows, uart_last.overflows);
-    fold(codes::uart_comm::kLengthError, now.length_errors, uart_last.length_errors);
-    fold(codes::uart_comm::kDiscardedBytes, now.discarded_bytes, uart_last.discarded_bytes);
-    fold(codes::uart_comm::kHeaderCrcError, now.header_crc_errors, uart_last.header_crc_errors);
+    fold(codes::uart_comm::kStreamSkipped, counters.stream_skipped, uart_last.stream_skipped);
+    fold(codes::uart_comm::kCrcError, counters.crc_errors, uart_last.crc_errors);
+    fold(codes::uart_comm::kPartialFrame, counters.timeouts, uart_last.timeouts);
+    fold(codes::uart_comm::kFrameOrParityError, counters.uart_errors, uart_last.uart_errors);
+    fold(codes::uart_comm::kRxOverflow, counters.overflows, uart_last.overflows);
+    fold(codes::uart_comm::kLengthError, counters.length_errors, uart_last.length_errors);
+    fold(codes::uart_comm::kDiscardedBytes, counters.discarded_bytes, uart_last.discarded_bytes);
+    fold(codes::uart_comm::kHeaderCrcError, counters.header_crc_errors, uart_last.header_crc_errors);
 }
 
 void Reporter::Impl::sendCounterDeltas()
@@ -432,8 +444,7 @@ void Reporter::Impl::sendCounterDeltas()
 
     size_t cursor = 0;
     for (;;) {
-        std::array<protocol::CounterEntry, kMaxCounterEntries> entries{};
-        std::array<uint8_t, kMaxCounterEntries> slots{};
+        auto &[entries, slots] = page.emplace<CounterPage>();
         const size_t n = detail::collectCounterDeltas(kCodeTable.data(), now.data(), last_sent.data(), detail::kRuntimeSlots,
                                                       cursor, entries.data(), slots.data(), entries.size(), &table);
         if (n == 0U) {

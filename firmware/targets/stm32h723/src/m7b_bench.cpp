@@ -57,17 +57,11 @@ struct MutualCancel {
     std::atomic<uint32_t> calls{0};
 };
 
-void cancelB(void* ctx)
+template <stm32_core_os::CallbackTimerId MutualCancel::*kOther>
+void cancelOther(void* ctx)
 {
     auto& test = *static_cast<MutualCancel*>(ctx);
-    stm32_core_os::cancelCallbackTimer(test.b);
-    test.calls.fetch_add(1, std::memory_order_release);
-}
-
-void cancelA(void* ctx)
-{
-    auto& test = *static_cast<MutualCancel*>(ctx);
-    stm32_core_os::cancelCallbackTimer(test.a);
+    stm32_core_os::cancelCallbackTimer(test.*kOther);
     test.calls.fetch_add(1, std::memory_order_release);
 }
 
@@ -186,9 +180,9 @@ bool StorageTimingBench::timerServiceTest()
     const auto at = static_cast<uint64_t>(core_os::nowUs()) + kEqualDelayUs;
     const bool started =
         os::startCallbackTimer(mutual.a, static_cast<uint32_t>(at - static_cast<uint64_t>(core_os::nowUs())), 0,
-                               &cancelB, &mutual, false) &&
+                               &cancelOther<&MutualCancel::b>, &mutual, false) &&
         os::startCallbackTimer(mutual.b, static_cast<uint32_t>(at - static_cast<uint64_t>(core_os::nowUs())), 0,
-                               &cancelA, &mutual, false);
+                               &cancelOther<&MutualCancel::a>, &mutual, false);
     m_worker.sleepFor(rtos_util::ticksForMs(kEqualDelayUs / 1000 + 30));
     const auto calls = mutual.calls.load(std::memory_order_acquire);
     os::cancelCallbackTimer(mutual.a);

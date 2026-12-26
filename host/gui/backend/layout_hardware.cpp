@@ -209,10 +209,10 @@ QVariantList auxBoardChoices(const PlanningCatalogue &catalogue, const DeviceSna
     const auto expected = busLinkTransport(*bus_type);
     QVariantList options{QVariantMap{{"value", 0}, {"name", tr("Choose board")}}};
     for (const auto *board : hw::kAllBoards) {
-        const bool aux = board->link_transport == hw::LinkTransport::SpiSlave ||
-                         board->link_transport == hw::LinkTransport::I2cSlave;
+        const bool aux_board = board->link_transport == hw::LinkTransport::SpiSlave ||
+                               board->link_transport == hw::LinkTransport::I2cSlave;
         // Without `expected` (a virtual bus) the bus takes either transport.
-        if (aux && (!expected || board->link_transport == *expected)) {
+        if (aux_board && (!expected || board->link_transport == *expected)) {
             options << QVariantMap{{"value", int(board->id)}, {"name", QString::fromUtf8(board->name)}};
         }
     }

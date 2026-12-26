@@ -31,8 +31,8 @@ public:
     /// SPI2 or SPI3) with `slots` chip selects. On the device: ESP_ERR_INVALID_ARG
     /// for no such unit or more chip selects than it has, ESP_ERR_INVALID_STATE
     /// when the unit is taken.
-    core_os::Err open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t miso, size_t slots, uint32_t hz);
-    core_os::Err add(size_t index, uint8_t pin, uint8_t mode);
+    [[nodiscard]] core_os::Err open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t miso, size_t slots, uint32_t hz);
+    [[nodiscard]] core_os::Err add(size_t index, uint8_t pin, uint8_t mode);
     unsigned close(); // count driver errors during teardown
     /// The clock the unit runs at, 0 while the driver doesn't know it. The S3 knows it from
     /// the first `add()` on, the STM32 from `open()`.

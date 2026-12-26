@@ -1,6 +1,8 @@
 #include "doctest.h"
 
 #include <array>
+#include <initializer_list>
+#include <span>
 
 #include "core_os/realtime.hpp"
 #include "drivelink/hwcaps/checker.hpp"
@@ -10,6 +12,13 @@
 using namespace drivelink::hwcaps;
 
 namespace {
+
+/// checkLayout() with a checker of its own.
+size_t checkLayout(const Board &board, std::span<const InstanceRequest> instances, std::span<CheckResult> out)
+{
+    LayoutChecker checker;
+    return checkLayout(checker, board, instances, out);
+}
 
 constexpr std::array<PinOverlay, 17> kTestS3Overlays{{
     {19U, pin_flag::kReserved, "USB_D-"},
@@ -163,7 +172,7 @@ TEST_CASE("hwcaps checker: closed pin groups refuse their pins like reserved one
 
     CheckOptions opts;
     opts.closed_groups = pin_group::kPsram; // quad PSRAM: octal open
-    for (uint8_t pin : {33U, 34U, 35U, 36U, 37U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{33U, 34U, 35U, 36U, 37U}) {
         CAPTURE(pin);
         CHECK(pinGroup(b, pin) == pin_group::kOctal);
         CHECK((pinFlags(b, pin, opts.closed_groups) & pin_flag::kUnsafeAtReset) == 0U);
@@ -715,7 +724,7 @@ TEST_CASE("hwcaps checker: zero heap allocations on the checks and a LayoutCheck
     const uint64_t before = core_os::realtimeViolations();
     const bool prev = core_os::enterRealtime(true);
     const CheckResult single = checkInstance(kTestH7Board, insts[0], {}, resolved);
-    const size_t failed = checkLayout(kTestH7Board, insts, out);
+    const size_t failed = checkLayout(checker, kTestH7Board, insts, out);
     const bool uart_ok = isValidUartLink(kTestS3Board, 43U, 44U);
     checker.reset(kTestH7Board);
     const CheckResult first = checker.check(insts[0], resolved);

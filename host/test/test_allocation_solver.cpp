@@ -81,8 +81,9 @@ void verifyLayoutWithChecker(const AllocationDomain &domain)
         requests.push_back({static_cast<uint8_t>(i), std::span{claim_bufs[i]}.first(count)});
     }
     std::vector<hw::CheckResult> checked(requests.size());
+    hw::LayoutChecker checker;
     const size_t failed = hw::checkLayout(
-        domain.board, requests, checked, {.extra_reserved_pins = domain.reserved, .require_explicit_units = true});
+        checker, domain.board, requests, checked, {.extra_reserved_pins = domain.reserved, .require_explicit_units = true});
     CHECK(failed == 0);
 }
 
@@ -96,7 +97,8 @@ std::optional<Score> score(const hw::Board &board, const Assignment &a, uint32_t
     const hw::PinClaimRequest second{a[3], Fn::ServoPwm, 0, hw::PeripheralKind::Ledc, a[4], a[5], second_hz};
     const std::array requests{hw::InstanceRequest{0, {&first, 1}}, hw::InstanceRequest{1, {&second, 1}}};
     std::array<hw::CheckResult, 2> checked;
-    if (hw::checkLayout(board, requests, checked, {.require_explicit_units = true})) { return {}; }
+    hw::LayoutChecker checker;
+    if (hw::checkLayout(checker, board, requests, checked, {.require_explicit_units = true})) { return {}; }
     return Score{(a[0] != 1) + (a[3] != 2), (a[1] != 1) + (a[4] != 1) + (a[2] != 0) + (a[5] != 0),
                  a[2] == a[5] ? 1 : 2,
                  expectedPinPenalty(board, a[0]) + expectedPinPenalty(board, a[3])};
@@ -148,7 +150,8 @@ std::optional<Score> scoreWeAct(const WeActAssignment &a, uint32_t second_hz)
         hw::InstanceRequest{2, {&s1, 1}},
     };
     std::array<hw::CheckResult, 3> checked;
-    if (hw::checkLayout(hw::kBoardWeactMiniStm32h723, requests, checked, {.require_explicit_units = true}))
+    hw::LayoutChecker checker;
+    if (hw::checkLayout(checker, hw::kBoardWeactMiniStm32h723, requests, checked, {.require_explicit_units = true}))
     {
         return {};
     }

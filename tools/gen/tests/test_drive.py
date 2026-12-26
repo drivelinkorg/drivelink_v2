@@ -33,7 +33,7 @@ class DriveItems(unittest.TestCase):
         out, drive, after = self.load(pin(drive=0x40), dict(id=3, kind="param", name="gain", type="f32"))
         self.assertEqual(out["drive"], 0x40)
         self.assertEqual((drive["id"], drive["name"], drive["kind"], drive["type"]), (0x40, "out.drive", "param", "enum"))
-        self.assertEqual([(v["name"], v["value"]) for v in drive["values"]], list(zip(DRIVE_LEVELS, range(5))))
+        self.assertEqual([(v["name"], v["value"]) for v in drive["values"]], list(zip(DRIVE_LEVELS, range(5), strict=True)))
         self.assertEqual((drive["default"], drive["default_bits"]), ("auto", 0))
         self.assertEqual(drive["flags"], ["persist", "locked_while_armed"])
         self.assertTrue(drive["description"])

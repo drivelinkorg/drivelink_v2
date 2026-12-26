@@ -1,9 +1,7 @@
-// ESP-IDF memory and diagnostic sink.
+// ESP-IDF memory.
 
 #include "core_os/capture_memory.hpp"
-#include "core_os/diag_sink.hpp"
 #include "core_os/memory.hpp"
-#include "diag.hpp"
 #include "esp_heap_caps.h"
 #include "esp_psram.h"
 #include "sdkconfig.h"

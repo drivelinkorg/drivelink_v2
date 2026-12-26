@@ -462,7 +462,7 @@ class HilTest(unittest.TestCase):
         for slot in (0, 1):
             with self.subTest(slot=slot):
                 ota = dict(state=0, pending_confirm=0, running_slot=slot, boot_slot=slot, capacity=917504)
-                device = Mock(side_effect=lambda op, *args, **kwargs: ota if op == 'ota-status' else answers[op])
+                device = Mock(side_effect=lambda op, *args, ota=ota, **kwargs: ota if op == 'ota-status' else answers[op])
                 device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4,
                                                    flags=4, link_trial_ms=0)
                 self.assertEqual(checked_board(device, uid, 'h723')[2]['running_slot'], slot)
@@ -978,6 +978,85 @@ class HilTest(unittest.TestCase):
                                   Snapshot('0123456789ab', [], [], []), {}, recovery_root=self.run)
         flash.write.assert_not_called()
 
+    def test_status_all_reads_each_connected_board_and_prints_its_note(self):
+        text = self.inventory.path.read_text(encoding='utf-8').replace(
+            '\n[boards.aux]\n', '\n[boards.aux]\nnote = "left on the 100 kHz image"\n')
+        path = self.run / 'bench.toml'
+        path.write_text(text, encoding='utf-8')
+        answers = {'status': {'arm_state': 0, 'flags': 8}, 'ota-status': {'running_slot': 1, 'pending_confirm': True},
+                   'instances': [{'type': 5, 'instance': 0, 'label': 'control'}, {'type': 33, 'instance': 0, 'label': 'left'}]}
+        board = Mock(side_effect=lambda op: answers[op])
+        board.connect.return_value = dict(
+            device_id='02444c010203', firmware_version='0.3.2', image='esp32s3-r8-xip', build_id='ab12', protocol_version=15,
+            flags=5, loops=[{'name': 'control', 'rate_hz': 1000}])
+        ports = {'main': 'COM3', 'f411': 'COM13', 'aux-console': 'COM5'}
+        out = io.StringIO()
+        with patch.object(hil, 'connected_port', side_effect=lambda resolve: ports.get(resolve.__self__.role)), \
+                patch.object(hil, 'device_for', return_value=board), patch.object(hil, 'cli_defaults', return_value=('cli', {})), \
+                patch.object(hil, 'board_lock_path', side_effect=lambda kind: self.run / f'{kind}.lock'), \
+                patch.object(hil, 'resource_lock_path', side_effect=lambda name: self.run / f'{name}.lock'), \
+                patch.object(hil, 'require_recovered'), \
+                patch.object(hil, 'capture', return_value='x\naux boot board=blackpill transport=i2c\n'), redirect_stdout(out):
+            self.assertEqual(hil.main(['status', '--all', '--inventory', str(path)]), 0)
+        self.assertEqual({call.args[0] for call in board.call_args_list}, {'status', 'ota-status', 'instances'})  # reads only
+        for line in ('main (esp32s3): COM3', 'esp32s3-r8-xip 0.3.2, build ab12, protocol v15, slot 1',
+                     'disarmed, pending reboot, unsaved settings, update waits for confirmation',
+                     'loops: control 1000 Hz; modules: 33:0 left', 'h723: absent', 'f411: COM13',
+                     'board=blackpill transport=i2c', 'aux (s3-aux): COM5', 'note: left on the 100 kHz image', 'fixture: absent'):
+            self.assertIn(line, out.getvalue())
+
+    def status_all(self, text, connected_port, cli_error=None):
+        path = self.run / 'bench.toml'
+        path.write_text(text, encoding='utf-8')
+        out = io.StringIO()
+        with patch.object(hil, 'connected_port', side_effect=connected_port), \
+                patch.object(hil, 'board_lock_path', side_effect=lambda kind: self.run / f'{kind}.lock'), \
+                patch.object(hil, 'resource_lock_path', side_effect=lambda name: self.run / f'{name}.lock'), \
+                patch.object(hil, 'cli_defaults', side_effect=cli_error or ValueError('host CLI missing')), \
+                patch.object(hil, 'capture', return_value=''), redirect_stdout(out):
+            self.assertEqual(hil.main(['status', '--all', '--inventory', str(path)]), 0)
+        return out.getvalue()
+
+    def test_status_all_with_an_f411_aux_or_the_h723_listed_first(self):
+        example = self.inventory.path.read_text(encoding='utf-8')
+        console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
+        self.assertIn(console, example)
+        f411_aux = example.replace(console, 'board = "f411"\npeer_console = { usb_serial = "5A7B000002" }\npeer_node = 0x28\n')
+        start, end = example.index('[boards.h723]'), example.index('[boards.f411]')
+        h723_first = example[:start] + example[end:]
+        h723_first = h723_first.replace('[boards.main]', example[start:end] + '[boards.main]', 1)
+        for text, lines in ((f411_aux, ('aux: the f411 entry', 'aux peer (s3-aux): COM9')),
+                            (h723_first, ('aux (s3-aux): COM9',))):
+            with self.subTest(lines):
+                out = self.status_all(text, lambda resolve: 'COM9' if 'aux' in resolve.__self__.role else None)
+                for line in (*lines, 'fixture: absent'):
+                    self.assertIn(line, out)
+
+    def test_status_all_reports_a_busy_or_unreadable_board_and_goes_on(self):
+        def connected(resolve):
+            if resolve.__self__.role == 'aux-console':
+                raise AssertionError('USB serial number matches multiple ports')
+            return 'COM3'
+
+        example = self.inventory.path.read_text(encoding='utf-8')
+        with BenchLock(self.run / 'esp32s3.lock'):
+            out = self.status_all(example, connected)
+        for line in ('busy: ', 'not read: host CLI missing', 'its console sent no boot line',
+                     'not read: USB serial number matches multiple ports', 'connected; it reports nothing here'):
+            self.assertIn(line, out)
+        self.assertIn('not read: hil: no Qt', self.status_all(example, connected, SystemExit('hil: no Qt')))
+        with BenchLock(self.run / 'aux-peer.lock'):  # aux_hil_bench.py is reading the F411's console
+            self.assertIn('busy: ', self.status_all(example, connected))
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            hil.main(['status', '--all', '--board', 'h723'])
+
+    def test_an_explicit_port_that_does_not_exist_is_not_connected(self):
+        listing = Mock(comports=Mock(return_value=[Mock(device='COM3')]))
+        with patch.dict(sys.modules, {'serial': Mock(), 'serial.tools': Mock(), 'serial.tools.list_ports': listing}):
+            self.assertEqual(hil.connected_port(lambda: 'com3'), 'com3')
+            self.assertIsNone(hil.connected_port(lambda: 'COM99'))
+            self.assertIsNone(hil.connected_port(Mock(side_effect=RuntimeError('absent'))))
+
     def test_run_folders_sit_beside_the_shared_lock(self):
         self.assertEqual(hil.runs_root(self.args.lock_path), self.run)
         self.assertEqual(hil.run_directory('20261208-000000-abcdef0', self.args.lock_path),
@@ -1043,10 +1122,11 @@ class HilTest(unittest.TestCase):
         for path in ('firmware/components/link/src/link.cpp',
                      'firmware/platforms/esp_idf/uart_comm/src/uart_transport.cpp',
                      'firmware/components/rtos_util/include/rtos_sync.hpp',
-                     'firmware/components/core_os/backend/freertos/src/rtos_sync.cpp',
+                     'firmware/components/rtos_util/backend/freertos/src/rtos_sync.cpp',
                      'firmware/platforms/esp_idf/rtos_util/src/task_platform.cpp',
-                     'firmware/components/core_os/include/core_os/clock.hpp',
-                     'firmware/platforms/esp_idf/core_os/src/clock.cpp'):
+                     'firmware/components/os_base/include/core_os/clock.hpp',
+                     'firmware/components/os_base/backend/freertos/src/sync.cpp',
+                     'firmware/platforms/esp_idf/os_base/src/clock.cpp'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])
                 self.assertEqual((selected['suite'], selected['only']), ('nightly', None))

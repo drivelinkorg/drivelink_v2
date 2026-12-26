@@ -60,7 +60,7 @@ public:
     explicit I2cSlave(const I2cPins &pins) : m_pins(pins) {}
     ~I2cSlave() override;
 
-    core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
+    [[nodiscard]] core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
     void service(int64_t now_us) override;
     void replyChanged(int64_t now_us) override;
     std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }

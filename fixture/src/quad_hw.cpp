@@ -65,6 +65,7 @@ void disablePadOutputs(uint8_t base)
 void releasePinsHiZ(uint8_t base)
 {
     disablePadOutputs(base);
+    // codeql[cpp/comparison-with-wider-type] a GPIO number, far below 255
     for (uint8_t pin = base; pin < base + 2U; ++pin) {
         gpio_init(pin);
         gpio_disable_pulls(pin);
@@ -291,6 +292,7 @@ bool startHardware(uint8_t base, Feed feed, bool self_qual)
     pio_sm_init(pio1, kQuadSm, g_prog_offset, &cfg);
     pio_sm_set_pins_with_mask(pio1, kQuadSm, 0U, 0x03U << base);
     pio_sm_set_consecutive_pindirs(pio1, kQuadSm, base, 2U, true);
+    // codeql[cpp/comparison-with-wider-type] a GPIO number, far below 255
     for (uint8_t pin = base; pin < base + 2U; ++pin) {
         pio_gpio_init(pio1, pin);
         // gpio_set_function resets overrides. The PIO latch is already 00.

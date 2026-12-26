@@ -26,35 +26,42 @@ CMake files, so expect a small conflict in whichever merges second.
 
 **Scope:** design §7.
 - The `lint` check with ruff, shellcheck, actionlint and zizmor, its CI job, the pinned
-  tools in the setup scripts, the CI image and `doctor.py`, and its place in `quick`.
+  tools in the setup scripts and `doctor.py` (D-30), and its place in `quick`.
 - Every finding of the chosen rules fixed, or suppressed with a reason.
 - The rule on bare suppressions, for all tools.
 - The jscpd upload to code scanning removed (D-17), with its write permission, and the
-  old results deleted from GitHub if the user agrees.
+  old results deleted from GitHub after the merge.
 
-**Size:** about 1000 to 1500 lines, most of them small edits.
+**Plan:** [phase-q1.md](phase-q1.md)
+
+**Size:** about 1000 to 1300 lines, most of them small edits.
 
 **Depends on:** Q0.
 
-**Gate:** the PR selects every job. It records what `quick` takes before and after.
+**Gate:** the PR selects every job. It records what `quick` takes before and after. Part 2 on
+the bench PC checks `lint` on Windows and runs the S3's bare HIL suite, for the changed
+bench scripts.
 
 ---
 
 ## Q2a — One warning policy
 
 **Scope:** design §3, without the frames.
-- The shared helper, used by every first-party C++ target, tests included (D-16).
-- The warnings measured on the Arm and Xtensa compilers, the agent, ROS and the tests
-  first. If the total is far above the 78 measured, the phase splits by area.
-- Every finding fixed, and the `-Wno-` flags removed.
-- `[[nodiscard]]` on the result types.
+- The shared helper, used by every first-party C++ target, tests included (D-16, D-35), and
+  the test that keeps it so.
+- Every finding fixed (147 on all compilers), and the `-Wno-` flags removed.
+- `[[nodiscard]]` on the firmware's result types and `Err` functions (D-32, D-33).
+- `tools/compare_code.py`, which compares the machine code of two builds (D-34).
 
-**Size:** about 800 to 2000 lines, uncertain until the other compilers are measured.
+**Plan:** [phase-q2a.md](phase-q2a.md)
+
+**Size:** about 1000 to 1400 lines.
 
 **Depends on:** Q0.
 
-**Gate:** `ci:full`. The image sizes before and after; what changed on the device goes to
-Q8's checklist rows.
+**Gate:** `ci:full`. The machine code of every image before and after, the ESP32-S3's in
+Part 2 on the bench PC. A difference in boot, update or safety code gets a bench run there;
+any other goes to Q8's checklist rows.
 
 ---
 
@@ -62,17 +69,20 @@ Q8's checklist rows.
 
 **Scope:** design §3.
 - Frames measured on the S3, S3 aux, F411 app and bootloaders, and the fixture.
-- Every frame over 1,024 bytes reduced (D-8): six on the H723, the others to be counted.
+- Every frame over 1,024 bytes reduced (D-8): eight functions, among them `main` of the F411
+  bootloaders (D-45, D-46).
 - The limit in the shared helper for all microcontroller builds, and the step in
   `docs/adding-a-target.md`.
 
-**Size:** about 500 to 1200 lines.
+**Plan:** [phase-q2b.md](phase-q2b.md)
+
+**Size:** about 500 to 700 lines.
 
 **Depends on:** Q2a.
 
 **Gate:** `ci:full`. A table of the frames before and after. A bench run of the H723's
 update and rollback for the change to `runBoot`, and of any other boot or update code it
-changes (D-18). The diag and aux link code goes to Q8's checklist rows.
+changes (D-18): the F411 bootloader. The diag and aux link code goes to Q8's hardware checks.
 
 ---
 
@@ -84,7 +94,9 @@ changes (D-18). The diag and aux link code goes to Q8's checklist rows.
   tests, and the existing thread build.
 - What they find, fixed. A product bug is shown to the user first.
 
-**Size:** about 500 to 1000 lines, uncertain until the first runs.
+**Plan:** [phase-q3.md](phase-q3.md)
+
+**Size:** about 500 to 700 lines. The first runs found nothing to fix.
 
 **Depends on:** Q0.
 
@@ -96,7 +108,7 @@ changes (D-18). The diag and aux link code goes to Q8's checklist rows.
 
 **Scope:** design §5.
 - The cycles removed as design §5 lists them, with the new `os_base` component (D-13,
-  D-26), on the ESP-IDF, STM32 and native builds.
+  D-26, D-36), on the ESP-IDF, STM32 and native builds.
 - `tools/layers.py`, the table with every component of the main and the aux firmware,
   the exceptions with their reasons, and the banned calls.
 - The `layers` check in `quick` and in CI on pull requests (D-15).
@@ -116,12 +128,23 @@ changes (D-18). The diag and aux link code goes to Q8's checklist rows.
 - The layer table described in `firmware/README.md`, and the steps in
   `docs/adding-a-target.md` and `docs/adding-a-module.md`.
 
-**Size:** about 1500 to 2500 lines.
+**Plan:** [phase-q4.md](phase-q4.md)
+
+**Size:** about 2000 to 2500 lines.
 
 **Depends on:** Q0.
 
 **Gate:** the affected checks, which build every firmware target. The image sizes before
-and after. The moved task and synchronisation code goes to Q8's checklist rows.
+and after. Part 2 on the bench PC runs the bare boards (D-39); the wired aux, generic-image
+and fixture runs go to Q8's checklist rows.
+
+**Notes from earlier phases:**
+- (Q2a) [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) compares the machine code of two builds.
+  A function that only moved to another file shows as `gone` in the old object file and
+  `new` in the other, with the same code. `--diff NAME` shows both. Every other
+  difference needs its reason in the PR.
+- (Q2a) A new component calls `drivelink_warnings()`, and its functions that return `Err` are
+  `[[nodiscard]]`. `tools/tests/test_cmake_warnings.py` fails without them.
 
 ---
 
@@ -139,6 +162,13 @@ and after. The moved task and synchronisation code goes to Q8's checklist rows.
 **Depends on:** Q2a and Q4, which change the same code first.
 
 **Gate:** the affected checks. The PR records the time of the check.
+
+**Notes from earlier phases:**
+- (Q2a) Check a fix that must not change behaviour with
+  [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy): a cast, a rename or a `const` gives the same code.
+- (Q3) The nightly full run can be a check with `nightly=True`, and its issue
+  `tools/ci_result.py nightly-issue` with a label of its own
+  ([sanitizers.yml](../../.github/workflows/sanitizers.yml) does both).
 
 ---
 
@@ -162,11 +192,15 @@ The GUI is measured in full first, its complexity included, and Q7a's list is up
 - Every finding fixed or suppressed with a reason before it blocks.
 - qmllint for the style module in the Linux host job.
 
-**Size:** about 300 to 800 lines.
+**Plan:** [phase-q6a.md](phase-q6a.md)
 
-**Depends on:** Q1, which clears the old results from code scanning.
+**Size:** about 1,000 lines.
 
-**Gate:** the affected checks, and one weekly C++ run started by hand.
+**Depends on:** Q1, which clears the old results from code scanning. That happens after
+Q1's merge ([M1](phase-q1.md#after-the-merge--the-bench-pc)): check that it was done.
+
+**Gate:** the affected checks, one run of the weekly workflow on the PR, and one started by hand
+after the merge.
 
 ---
 
@@ -179,6 +213,10 @@ The GUI is measured in full first, its complexity included, and Q7a's list is up
 **Depends on:** Q2b.
 
 **Gate:** one nightly run that writes the issue.
+
+**Notes from earlier phases:**
+- (Q3) `update_issue` in `tools/ci_result.py` opens, edits and closes one issue per label for
+  runs that pass or fail. A trend that is always open needs its own body.
 
 ---
 
@@ -222,6 +260,10 @@ aux and shared libraries. No change to command order, validation order or reply 
 start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18). The
 changed dispatch code goes to Q8's checklist rows.
 
+**Notes from earlier phases:**
+- (Q2a) A split changes the code of the function it splits.
+  [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
+
 ---
 
 ## Q8 — Bench run
@@ -236,7 +278,7 @@ bench PC, from one `main` commit.
 | Aux on S3 and F411 | Bare link, steady run, boot, hold and update |
 | RP2350 fixture | Its self-checks and one run of the HIL suites that use it |
 
-- The rows that earlier phases added to the hardware checklist, each closed or explained.
+- The checks that earlier phases deferred here (`python tools/hwchecks.py list --phase static_analysis:Q8`), each closed or explained.
 - **Pass:** every suite passes, each task keeps more than 1 KB of stack free, and no
   stack mark is more than 256 bytes worse than its baseline.
 - A failure is traced over the merged phases and fixed here. A fix that needs its own

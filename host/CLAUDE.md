@@ -49,8 +49,8 @@ being exercised.
   expected refusals and report uncertain outcomes.
 - For each hardware smoke check, follow its documented equipment and operator
   confirmation requirements. If either prerequisite is missing, record the
-  check as pending in the
-  [hardware checklist](../plans/hardware-checklist.md).
+  check as pending in
+  [plans/hardware-checks](../plans/hardware-checks/README.md).
 
 ## Tools
 

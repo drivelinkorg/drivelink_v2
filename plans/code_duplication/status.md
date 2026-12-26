@@ -23,7 +23,7 @@ X2 to X9b were agreed while planning X2 (D-32); their areas are in the
 | X2 | Host wire and library: `protocol/`, `libdrivelink`, `agent` ([plan](phase-x2.md)) | X1b | 5 | 6 | merged | [#316](https://github.com/drivelinkorg/drivelink_v2/pull/316) |
 | X3 | Firmware components ([plan](phase-x3.md)) | X1b | 6 | 7 | merged | [#317](https://github.com/drivelinkorg/drivelink_v2/pull/317) |
 | X4 | Board seams: `core_os`, `esp_idf`, `esp32s3`, `aux_controller` ([plan](phase-x4.md)) | X1b, aux_controller:9c | 7 | 8 | merged | [#332](https://github.com/drivelinkorg/drivelink_v2/pull/332) |
-| X5 | STM32 platform, the H723 target, the I2C masters and the aux link decoders | X4 | 6 | 6 | planned | |
+| X5 | STM32 platform, the H723 target, the I2C masters and the aux link decoders ([plan](phase-x5.md)) | X4 | 6 | 6 | in progress | |
 | X6 | GUI, its tests included ([plan](phase-x6.md)) | X1b | 5 | 5 | merged | [#325](https://github.com/drivelinkorg/drivelink_v2/pull/325) |
 | X7 | Host tools, generators, the guide's entries ([plan](phase-x7.md)) | X2 | 5 | 5 | merged | [#326](https://github.com/drivelinkorg/drivelink_v2/pull/326) |
 | X8 | HIL fixture ([plan](phase-x8.md)) | X1b | 5 | 5 | in progress | |

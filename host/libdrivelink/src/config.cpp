@@ -423,8 +423,8 @@ struct Planner
     Params system;
     ConfigPlan plan;
 
-    Planner(const DeviceSnapshot &snapshot, const DeviceConfig &config, const ConfigOptions &options)
-        : snapshot(snapshot), config(config), options(options), baseline(indexLabels(snapshot.pending, issues))
+    Planner(const DeviceSnapshot &device, const DeviceConfig &wanted, const ConfigOptions &plan_options)
+        : snapshot(device), config(wanted), options(plan_options), baseline(indexLabels(snapshot.pending, issues))
     {}
 
     void addNode(const std::string &label, const ModelType &type, const ConfigParams *declared, std::string loop);

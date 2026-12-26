@@ -4,10 +4,17 @@ The OS and platform interface of the firmware core and the virtual device:
 the same [public headers](include/core_os/) over backends chosen at build
 time. Callers supply task settings and resource limits.
 
+The clock, `Mutex`, `Event`, `types.hpp` and the real-time guard have the same
+`core_os/` include path but belong to [os_base](../os_base/README.md), which an
+image without storage, OTA or PSRAM can link alone. The
+[diagnostic sink](include/core_os/diag_sink.hpp) is an interface that
+[diag](../diag/README.md#the-core_os-sink) implements: core_os calls it and
+never depends on diag, so a program that links core_os links diag too.
+
 | Backend | Supplies | Selected by |
 |---|---|---|
-| [Shared FreeRTOS](backend/freertos/) | Tasks, mutexes, events and fixed queues | Both main controllers |
-| [ESP-IDF](../../platforms/esp_idf/README.md#core_os) | Clock, timers, watchdog, storage, memory, OTA; its task hook maps affinity | The [IDF component](CMakeLists.txt) |
+| [Shared FreeRTOS](backend/freertos/) | The shared parts of `PeriodicTask` and the task statistics | Both main controllers |
+| [ESP-IDF](../../platforms/esp_idf/README.md#core_os) | Timers, watchdog, storage, memory, OTA | The [IDF component](CMakeLists.txt) |
 | [STM32](../../platforms/stm32/core_os/README.md) | The same on the H723 | The H723 application |
 | [Native](backend/native/) | All of it on desktop threads and files | The [native build](../../test/native/CMakeLists.txt) and vdev |
 
@@ -20,15 +27,11 @@ The owner serializes task and timer lifecycle calls.
 | [PeriodicTask](include/core_os/periodic_task.hpp) | A timer wakes a dedicated task. Notification counts include missed periods. Real-time tasks register with the Task WDT before the timer starts, feed it after callbacks, and unregister on stop. Stop fences the timer before joining the task. | A worker waits on deadlines and passes the elapsed period count. Stop and period changes wake it. Affinity is observable by tests but does not constrain the desktop scheduler. |
 | [PeriodicTimer](include/core_os/periodic_timer.hpp) | The callback runs on the ESP timer task, independently of loop progress. Stop fences callbacks before releasing their context. | A separate thread runs callbacks under the real-time guard. Stop joins the worker. |
 | [OneShotTimer](include/core_os/one_shot.hpp) | Cancellation stops a pending timer. A callback already running can outlive cancellation. Its context must stay valid until it finishes. | Cancellation wakes and joins the worker, including a callback already in progress. |
-| [Event](include/core_os/event.hpp) and [clock](include/core_os/clock.hpp) | A static binary semaphore coalesces signals. A positive timeout rounds up to ticks with an extra tick for the minimum delay. Time comes from the monotonic ESP timer. | A flag and condition variable coalesce signals. Signalling briefly acquires the event mutex. Time comes from a steady clock. |
 
-- **Native:** every timed wait above goes through
-  [TimedWait](backend/native/include/core_os/detail/timed_wait.hpp). On Windows
-  it uses a high-resolution waitable timer, because MinGW ends a timed condition
-  variable wait on a 15.6 ms step whatever timer resolution the process requests
-  (ci_gate/D-19). There the PeriodicTask and PeriodicTimer threads also run at
-  time-critical priority, so other programs don't take their CPU time
-  (ci_gate/D-21).
+- **Native:** every timed wait above goes through os_base's
+  [TimedWait](../os_base/README.md#native-backend). On Windows the PeriodicTask
+  and PeriodicTimer threads also run at time-critical priority, so other
+  programs don't take their CPU time (ci_gate/D-21).
 - **STM32H723:** TIM5 wakes periodic tasks and the callback service.
   Cancelling either callback timer fences the callback from other tasks. The
   watchdog and timer ownership rules are in the
@@ -55,11 +58,9 @@ The owner serializes task and timer lifecycle calls.
   filled by the pure
   [fixed_task_rows.hpp](include/core_os/detail/fixed_task_rows.hpp)): the
   free stack is in bytes on both (`StackType_t` is one byte on ESP-IDF).
-- The diag sink's forwarding to the diag component
-  ([diag_sink_freertos.cpp](backend/freertos/src/diag_sink_freertos.cpp)).
 
 The task and timer owners derive from `NonCopyable`
-([types.hpp](include/core_os/types.hpp)). A module hardware seam hands out
+([types.hpp](../os_base/include/core_os/types.hpp)). A module hardware seam hands out
 its device through [`openOrNull()`](include/core_os/hardware_open.hpp): the
 adapter's setup returns its error, and a failed object is destroyed,
 releasing what it claimed.
@@ -70,7 +71,7 @@ The allocation and blocking constraints are the
 [firmware real-time rules](../../CLAUDE.md#real-time-and-lifecycle-constraints).
 
 - **Allowed in a loop tick:** reading the clock, signalling an event, one
-  attempt at a [mutex](include/core_os/mutex.hpp), incrementing diagnostic
+  attempt at a [mutex](../os_base/include/core_os/mutex.hpp), incrementing diagnostic
   counters, raising or clearing **latched** conditions, and querying active
   safety flags.
 - **On a task outside the tick:** reporting a record and clearing a
@@ -84,17 +85,11 @@ The allocation and blocking constraints are the
   words. It accounts for IDF's out-of-line word atomics on PSRAM builds. Keep
   shared atomic storage in internal RAM.
 
-[RealtimeScope](include/core_os/realtime.hpp) instruments native execution;
-on the targets the guard is a no-op.
+Natively, [os_base's real-time guard](../os_base/README.md#real-time-guard)
+counts allocations and blocking calls in a tick, and KV operations.
 
-- It counts C++ allocation, project C allocator calls routed through linker
-  wrappers, blocking mutex acquisition, event waits and KV operations. The
-  wrappers use `--wrap`; on Windows they look up the C runtime's functions at
-  run time, since lld's MinGW `--wrap` also redirects the import pointer.
-- Native tests can install a
-  [violation sink](backend/native/include/core_os/native_realtime.hpp).
 - Vdev installs
-  [bounded diagnostic sinks](backend/native/include/core_os/native_diag.hpp)
+  [bounded diagnostic sinks](../diag/backend/native/include/core_os/native_diag.hpp)
   before starting tasks and detaches them after joining.
 - Native counters use fixed atomic storage, and the recording sink the native
   tests use preallocates 4096 reports (kept across `resetRecordedDiag()`), so

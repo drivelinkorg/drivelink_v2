@@ -759,10 +759,9 @@ CheckResult checkInstance(const Board &board, const InstanceRequest &req, const 
     return checkInstanceWithState(board, kEmptyState, req, opts, delta, resolved);
 }
 
-size_t checkLayout(const Board &board, std::span<const InstanceRequest> instances, std::span<CheckResult> out,
-                   const CheckOptions &opts) noexcept
+size_t checkLayout(LayoutChecker &checker, const Board &board, std::span<const InstanceRequest> instances,
+                   std::span<CheckResult> out, const CheckOptions &opts) noexcept
 {
-    LayoutChecker checker;
     checker.reset(board, opts);
     size_t failed = 0;
     for (size_t i = 0; i < instances.size(); ++i) {

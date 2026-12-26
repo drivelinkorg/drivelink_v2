@@ -10,9 +10,9 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(TOOLS.parent / 'host' / 'test'))
-import bench_fw  # noqa: E402
-import h723_ota  # noqa: E402
-from bench.inventory import PortUnavailable  # noqa: E402
+import bench_fw
+import h723_ota
+from bench.inventory import PortUnavailable
 
 OLD = 'aa' * 32
 NEW = 'bb' * 32

@@ -11,7 +11,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPointer>
-#include <QUrl>
 
 namespace drivelink::gui {
 using Phase=OtaJob::Phase;
@@ -62,12 +61,10 @@ QString LocalConnection::updateBlocked() const {
 }
 
 QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
-    const QUrl url(fileOrUrl);
-    const QString path=url.isLocalFile()?url.toLocalFile():fileOrUrl;
     m_chosenImage.reset();m_chosenFile.clear();
-    try {
-        auto image=std::make_shared<const OtaImage>(loadOtaImage(path.toUtf8().toStdString()));
-        m_chosenImage=image;m_chosenFile=QFileInfo(path).fileName();
+    return readImage<OtaImage>(fileOrUrl,&loadOtaImage,[this] {return updateBlocked();},
+        [this](std::shared_ptr<const OtaImage> image,const QString &path) -> QVariantMap {
+        const auto fileName=QFileInfo(path).fileName();
         const auto running=m_snapshot?QString::fromStdString(m_snapshot->info.firmware_version):QString();
         const auto build=QString::fromStdString(image->buildId());
         const bool same=m_snapshot && m_snapshot->info.build_id==image->buildId();
@@ -82,7 +79,8 @@ QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
         if(m_otaStatus && m_otaStatus->capacity && image->bytes.size()>m_otaStatus->capacity) {
             capacity=tr("The image (%1) exceeds the device's %2 slot").arg(byteSize(image->bytes.size()),byteSize(m_otaStatus->capacity));
         }
-        return {{"ok",capacity.isEmpty()},{"problem",capacity},{"fileName",m_chosenFile},{"path",path},
+        if(capacity.isEmpty()) {m_chosenImage=image;m_chosenFile=fileName;}
+        return {{"ok",capacity.isEmpty()},{"problem",capacity},{"fileName",fileName},{"path",path},
             {"size",byteSize(image->bytes.size())},{"version",QString::fromStdString(image->version)},
             {"project",QString::fromStdString(image->project)},
             {"built",QString::fromStdString(image->date+" "+image->time).trimmed()},
@@ -91,9 +89,11 @@ QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
             {"image",QString::fromStdString(image->image)},
             {"imageWarning",imageWarning},
             {"sameBuild",same}};
-    } catch(const Error &e) {
-        return {{"ok",false},{"problem",errorText(e)},{"fileName",QFileInfo(path).fileName()},{"path",path}};
-    }
+    },&Connection::imageInspected);
+}
+void LocalConnection::cancelInspection() {
+    ++m_inspection;
+    if(!m_inspectionPath.isEmpty()) {m_imageFiles.stop(std::exchange(m_inspectionPath,{}));}
 }
 
 void LocalConnection::readOtaStatus() {
@@ -167,18 +167,18 @@ void LocalConnection::startUpdate(bool confirm) {
             return upload;
         },[self,c,run,cancel](std::expected<Upload,Error> result) {
             if(!self || !self->current(c) || self->m_otaRun!=run || !self->m_ota) {return;}
-            auto &job=*self->m_ota;
+            auto &update=*self->m_ota;
             if(!result) {
                 // The library tried ABORT on any failure or cancellation and
                 // says in the message whether that cleanup is uncertain.
                 self->otaStop(cancel->load()?Phase::Aborted:Phase::Failed,errorText(result.error()));
                 self->readOtaStatus();return;
             }
-            job.offset=result->after.size;self->m_otaStatus=result->after;
-            self->m_candidates.insert(job.deviceId,job.candidate);
+            update.offset=result->after.size;self->m_otaStatus=result->after;
+            self->m_candidates.insert(update.deviceId,update.candidate);
             if(cancel->load()) {
                 // Cancelled after FINISH: nothing is booted; release the image.
-                job.cancelRequested=true;self->abortPreparedUpdate();return;
+                update.cancelRequested=true;self->abortPreparedUpdate();return;
             }
             self->otaReboot();
         });

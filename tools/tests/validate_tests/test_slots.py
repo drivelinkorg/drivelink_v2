@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from ._helpers import TOOLS_DIR  # noqa: F401
+from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
 from validation import config, runner, slots
 
 

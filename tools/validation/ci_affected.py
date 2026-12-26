@@ -5,6 +5,9 @@ import sys
 
 from . import checks, config, pathspecs, state
 
+# What the installed GUI's smoke test runs: no check reads host/test for it.
+INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/ota_fixture.py')
+
 # CI jobs of .github/workflows/ci.yml (the tag-only jobs and the ones that report
 # the result aside): the checks each runs and the jobs it needs. `--affected`
 # turns changed files into these jobs' run flags and architecture matrices. A
@@ -12,14 +15,14 @@ from . import checks, config, pathspecs, state
 # (draft=False, ci_gate/D-6).
 CI_JOBS = {
     'host-windows-tests': config.CiJob(('host-win',), draft=False),
-    'host-windows-package': config.CiJob(('installer',), draft=False),
+    'host-windows-package': config.CiJob(('installer',), inputs=INSTALLED_GUI_SMOKE, draft=False),
     'host-linux-tests': config.CiJob(('host-linux',)),
     'agent': config.CiJob(('agent',)),
     'ros': config.CiJob(('ros',), draft=False),
     'linux-package': config.CiJob(('deb',), draft=False),
     'linux-install': config.CiJob(('deb',), needs=('linux-package',),  # installs the job's .deb
-                                   inputs=('host/test/installed_packages_smoke.py',
-                                           'host/test/installed_gui_smoke.py'), draft=False),
+                                   inputs=('host/test/installed_packages_smoke.py', *INSTALLED_GUI_SMOKE),
+                                   draft=False),
     'ros-deb': config.CiJob(('ros-deb',), draft=False),
     'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb'), draft=False),
     'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',), draft=False),
@@ -39,6 +42,9 @@ CI_JOBS = {
                                    pr_checks=False, draft=False),
     'hil-unit': config.CiJob(('hil-unit',)),
     'dup': config.CiJob(('dup',)),
+    'lint': config.CiJob(('lint',)),
+    'codeql': config.CiJob(('codeql',)),
+    'layers': config.CiJob(('layers',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
     'tools-linux': config.CiJob(('tools',)),
     'tools-windows': config.CiJob(('tools',)),
@@ -84,6 +90,11 @@ def _names(listing):
     return [path for path in listing.decode('utf-8', 'surrogateescape').split('\0') if path]
 
 
+def every_check():
+    """The names of the checks a change can select: all but the nightly ones."""
+    return [c.name for c in checks.CHECKS if not c.nightly]
+
+
 def affected(rev, local=False):
     """(check names, job names, reason): the checks the commits since the merge
     base with `rev` touch, and the CI jobs whose own `inputs` they touch. No
@@ -95,7 +106,7 @@ def affected(rev, local=False):
     the selection: the validator's own files (every check lists them so its
     cached pass is dropped) select only `gen` and `tools`, which runs the
     validator's tests. CI still runs every job for such a change."""
-    everything = [c.name for c in checks.CHECKS]
+    everything = every_check()
     all_jobs = list(CI_JOBS)
     if rev is None:
         return everything, all_jobs, 'no base revision: every check'
@@ -116,7 +127,7 @@ def affected(rev, local=False):
         def own(check):
             spec = checks.check_pathspec(check)
             return [s for s in spec if s not in checks.VALIDATE_INPUTS] if local else spec
-        selected_checks = [c.name for c in checks.CHECKS if changed(*own(c))]
+        selected_checks = [c.name for c in checks.CHECKS if not c.nightly and changed(*own(c))]
         jobs = [job for job, spec in CI_JOBS.items() if spec.inputs and changed(*spec.inputs)]
         return selected_checks, jobs, f'changes since {rev}'
     except (OSError, subprocess.CalledProcessError) as error:
@@ -157,7 +168,7 @@ def print_affected(rev, full=False, draft=False):
     check and job on every architecture, whatever the commits touch. `draft`
     leaves out the jobs a draft PR doesn't run; a git error still selects them all."""
     if full:
-        selected_checks, own, reason = [c.name for c in checks.CHECKS], list(CI_JOBS), 'ci:full: every check'
+        selected_checks, own, reason = every_check(), list(CI_JOBS), 'ci:full: every check'
     else:
         selected_checks, own, reason = affected(rev)
     everything = rev is None or full or reason.startswith('git diff failed')

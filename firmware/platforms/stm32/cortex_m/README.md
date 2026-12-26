@@ -7,13 +7,15 @@ bootloader uses the jump; the H723's loader and app also use the trampolines.
 
 | Header | What it does |
 |---|---|
-| [`vector_jump.hpp`](include/stm32_cm/vector_jump.hpp) | `quietCore()` and `branchToVectorTable(base)` |
+| [`vector_jump.hpp`](include/stm32_cm/vector_jump.hpp) | `clearNvic()`, `quietCore()` and `branchToVectorTable(base)` |
 | [`fault_trampolines.hpp`](include/stm32_cm/fault_trampolines.hpp) | The fault vectors, and the `drivelinkStm32FaultHandler()` the image defines |
 
 ## Vector-table jump
 
 1. `quietCore()` turns interrupts off, stops SysTick, clears every NVIC enable
    and pending bit, disables the configurable faults and clears their status.
+   `clearNvic()` is its NVIC step alone, for the H723 loader's own shutdown when
+   there is no app to start.
 2. `branchToVectorTable(base)` sets VTOR, clears CONTROL and BASEPRI, loads MSP
    from the table, turns interrupts on and branches to the reset handler.
 

@@ -5,8 +5,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools'))
-import decisions  # noqa: E402
-import phases  # noqa: E402
+import decisions
+import phases
 
 
 class DecisionLogsTest(unittest.TestCase):

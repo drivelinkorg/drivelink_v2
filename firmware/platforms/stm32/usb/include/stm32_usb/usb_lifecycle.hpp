@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include "core_os/atomics.hpp"
+
 namespace stm32_usb {
 
 enum class LifecycleState : uint8_t {
@@ -56,8 +58,15 @@ public:
     void completeRestart(bool success) noexcept;
 
 private:
-    static_assert(std::atomic<uint32_t>::is_always_lock_free);
+    static_assert(core_os::lockFreeAtomic<uint32_t>());
 
+    uint32_t word() const noexcept;
+    /// The state word from `old` to `next`; false with the current word in `old` when it had changed.
+    bool replaceWord(uint32_t& old, uint32_t next) noexcept;
+    /// Invalidate the connection and ask the service task for a restart, once until it begins.
+    /// `ignore_when_idle` refuses while unconfigured with no endpoint in use.
+    SuspendAction requestRestart(LossReason reason, bool ignore_when_idle, bool in_isr,
+                                 bool* newly_requested) noexcept;
     void notifyLoss(uint32_t old_word, LossReason reason, bool in_isr) const noexcept;
 
     std::atomic<uint32_t> m_word{(1u << 5)};

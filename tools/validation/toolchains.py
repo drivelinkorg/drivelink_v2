@@ -533,6 +533,13 @@ def linux_packages_hint(profile):
     return f'Linux {profile} packages missing ({what}); run: sudo sh tools/setup_linux.sh {profile}'
 
 
+def wsl_command():
+    """The start of a command inside WSL, and its environment."""
+    need('wsl.exe')
+    distro = workspace.configured_value('wsl.distro')
+    return ['wsl.exe', *(['-d', distro] if distro else [])], dict(os.environ, WSL_UTF8='1')
+
+
 def linux_probe(profile='host'):
     """Native Linux: None. Windows: (wsl, env, $HOME, wt_cache, ccache) for WSL.
 
@@ -548,10 +555,7 @@ def linux_probe(profile='host'):
         if probe.returncode != 0:
             raise config.Unavailable(hint)
         return None
-    distro = workspace.configured_value('wsl.distro')
-    wsl = ['wsl.exe', *(['-d', distro] if distro else [])]
-    env = dict(os.environ, WSL_UTF8='1')
-    need('wsl.exe')
+    wsl, env = wsl_command()
     wk = config.worktree_key()
     probe = subprocess.run(
         [*wsl, '--cd', str(config.ROOT), '--exec', 'sh', '-c',

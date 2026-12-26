@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <span>
+
 #include "drivelink/hwcaps/mcu.hpp"
 
 /// The STM32 backends of the pin module seams (`mod_motor/hardware.hpp`,
@@ -23,10 +26,17 @@ bool findTimerPin(uint8_t pin_code, drivelink::hwcaps::PinFunction fn, uint8_t u
 /// True when `pin_code` is a pin of the MCU set with setMcu().
 bool isMcuPin(uint8_t pin_code) noexcept;
 
-/// The alternate function that gives `pin_code` the function `fn` on
-/// `peripheral` unit `unit` (I2C SDA on I2C1, SPI SCK on SPI2, ...). False
-/// when the MCU's table has no such mapping.
-bool findAltFunction(uint8_t pin_code, drivelink::hwcaps::PinFunction fn,
-                     drivelink::hwcaps::PeripheralKind peripheral, uint8_t unit, uint8_t &af) noexcept;
+/// A bus pin, the function it needs and the alternate function that gives it.
+struct AltPin {
+    uint8_t code;
+    drivelink::hwcaps::PinFunction fn;
+    uint8_t af = 0;
+};
+
+/// Fill in each pin's `af` for its function on `peripheral` unit `unit` (I2C
+/// SDA on I2C1, SPI SCK on SPI2, ...). False when the MCU's table has no such
+/// mapping for one of them.
+bool findAltFunctions(drivelink::hwcaps::PeripheralKind peripheral, uint8_t unit,
+                      std::span<AltPin> pins) noexcept;
 
 } // namespace stm32_module_adapters

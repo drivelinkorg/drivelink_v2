@@ -4,7 +4,7 @@ import s3_images
 from handbook.settings import KCONFIG_TARGETS
 import version
 
-from . import config, plans
+from . import config, plans, workspace
 
 VALIDATE_INPUTS = ('tools/validate.py', 'tools/validation')
 
@@ -16,13 +16,17 @@ AUX_MOTOR_INPUTS = (
 AUX_SEAM_INPUTS = (
     'firmware/components/mod_motor/include/mod_motor/hardware.hpp',
     'firmware/components/mod_servo/include/mod_servo/hardware.hpp',
-    'firmware/components/core_os/include/core_os/types.hpp', 'firmware/components/pin_drive',
+    # what those headers include
+    'firmware/components/os_base/include/core_os/types.hpp',
+    'firmware/components/core_os/include/core_os/hardware_open.hpp', 'firmware/components/pin_drive',
 )
 # The vendored fusion library that firmware/components/imu_fusion builds (imu_i2c I6).
 IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
 # What vdev and the native tests build beside firmware/components: bus.sim's simulated aux and
 # the fusion library.
 SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_INPUTS)
+# How the sanitizer builds are made and run.
+SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
     'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
@@ -30,7 +34,7 @@ HOST_COMMON_INPUTS = (
 )
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
-    'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
+    'cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
     *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
@@ -48,10 +52,10 @@ H723_INPUTS = (
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
-    'firmware/components/module_catalog', 'firmware/components/pin_drive',
+    'firmware/components/module_catalog', 'firmware/components/pin_drive', 'firmware/components/os_base',
 )
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
-# core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.
+# os_base, core_os's interface) and the module headers module_adapters compiles.
 AUX_F411_INPUTS = (
     config.AUX_F411, f':(exclude){config.AUX_F411}/notices', 'firmware/platforms/stm32',
     # the aux link (9c): aux_common with its motor control and the runtime
@@ -59,8 +63,8 @@ AUX_F411_INPUTS = (
     # the bootloader images (10a): its pure part, fw_update's flash interface,
     # CRC-32 and descriptor check, and the descriptor stamper
     'aux_controller/bootloader', 'firmware/components/fw_update', 'tools/stamp_h723_descriptor.py',
-    'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util',
-    'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
+    'firmware/components/core_os', 'firmware/components/os_base', 'firmware/components/link',
+    'firmware/components/rtos_util', 'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
     'firmware/components/mod_aux_link/include', 'firmware/components/pin_drive', 'protocol', 'hwcaps', 'cmake',
     'vendor/cmsis_core', 'vendor/cmsis_device_f4', 'vendor/stm32f4xx_hal_driver', 'vendor/freertos_kernel',
     'vendor/tinyusb',
@@ -74,6 +78,26 @@ DUP_OWN_INPUTS = ('tools/dup.py', 'tools/dup', 'tools/tests/dup', 'tools/require
 DUP_INPUTS = (
     *(f':(glob)**/*{suffix}' for suffix in dup.SCANNED_SUFFIXES), *DUP_OWN_INPUTS,
     *(f':(exclude){folder}' for folder in dup.ignored_folders() if not folder.startswith(DUP_OWN_INPUTS)),
+)
+
+# What lint reads: every source file, for the suppressions, and the scripts without a suffix. A
+# pathspec can't name those, so this is the whole tree less the vendored code (tools/lint.py,
+# VENDORED), the documents and the formats lint has no rule for.
+LINT_INPUTS = (
+    '.', ':(exclude)vendor', ':(exclude)firmware/test/native/third_party',
+    *(f':(exclude,glob)**/*{suffix}' for suffix in ('.md', '.mdx', '.json', '.csv', '.xml', '.astro', '.css',
+                                                    '.svg', '.png', '.ttf')),
+)
+
+# What tools/codeql.py reads for a pull request's languages, and for the C++.
+CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/lint.py', *VALIDATE_INPUTS)
+CODEQL_INPUTS = (
+    *(f':(glob)**/*{suffix}' for suffix in ('.py', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html')),
+    ':(glob)**/package.json', ':(glob)**/tsconfig.json', '.github/workflows', '.github/actions',
+    ':(exclude)vendor', ':(exclude)guide/vendor', ':(exclude)firmware/test/native/third_party', *CODEQL_TOOL,
+)
+CODEQL_CPP_INPUTS = (
+    *(f':(glob)**/*{suffix}' for suffix in ('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx')), *CODEQL_TOOL,
 )
 
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
@@ -99,6 +123,10 @@ TOOLS_INPUTS = (
     # what the generators read and write
     'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
     *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
+    # what the compiler policy covers (test_cmake_warnings.py): every CMake file and the firmware's headers
+    'cmake', *(f':(glob){folder}/**/{name}' for folder in ('aux_controller', 'firmware', 'fixture', 'host', 'protocol')
+               for name in ('CMakeLists.txt', '*.cmake')),
+    *(f':(glob){folder}/**/*{suffix}' for folder in ('aux_controller', 'firmware') for suffix in ('.hpp', '.h')),
     # what the packagers, the bench tools and version.py read
     'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
     *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
@@ -127,6 +155,18 @@ CHECKS = [
     # Its component test reads the scanned files of every folder, docs and .github included.
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
+    config.Check('lint', 'Python, shell and workflow lint (ruff, shellcheck, actionlint, zizmor), and suppressions '
+                 'without a rule or a reason', plans.plan_lint,
+                 reads_docs=True, reads_also=config.NOT_CODE, inputs=LINT_INPUTS,
+                 toolchain=tuple(workspace.LINT_PACKAGES)),
+    config.Check('codeql', "CodeQL's security rules on the Python, the JavaScript and TypeScript, and the workflows "
+                 '(through WSL on Windows)', plans.plan_codeql,
+                 reads_docs=True, reads_also=config.NOT_CODE, inputs=CODEQL_INPUTS),
+    config.Check('layers', 'firmware layers and banned calls: tools/layers.py against tools/layers.yaml, and its tests',
+                 plans.plan_layers,
+                 inputs=('firmware/components', 'firmware/platforms', 'firmware/targets', 'aux_controller',
+                         ':(exclude)aux_controller/test', 'protocol', 'hwcaps', 'cmake',
+                         'tools/layers.py', 'tools/layers.yaml', 'tools/tests/test_layers.py', *VALIDATE_INPUTS)),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
@@ -136,7 +176,8 @@ CHECKS = [
                  plans.plan_docs, reads_docs=True, reads_also=config.NOT_CODE,
                  inputs=(':(glob)**/*.md', '.claude', '.agents', '.github', '.mcp.json', '.codex', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
                          'tools/agent_docs.py', 'tools/agent_docs.yaml', 'tools/decisions.py',
-                         'tools/phases.py', 'tools/pr.py', 'tools/github_rest.py', 'tools/cloud_setup.sh',
+                         'tools/phases.py', 'tools/hwchecks.py', 'tools/pr.py', 'tools/github_rest.py',
+                         'tools/cloud_setup.sh',
                          'tools/tests/repo/records', *VALIDATE_INPUTS)),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
@@ -151,7 +192,7 @@ CHECKS = [
                          'protocol', 'hwcaps', *SIM_INPUTS, 'aux_controller/test/support',
                          # the flash fake its update driver tests share
                          'aux_controller/test/native/tests/bootloader_fakes.hpp',
-                         'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
+                         'cmake', 'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
@@ -165,7 +206,7 @@ CHECKS = [
                          # the F411 board limits are checked against the TIM driver's math
                          'firmware/platforms/stm32/tim/include/stm32_tim/tim_math.hpp',
                          'firmware/platforms/stm32/tim/src/tim_math.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
+                         'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
@@ -216,7 +257,7 @@ CHECKS = [
     config.Check('ros-deb', 'Bloom Debian packages for Jazzy and Lyrical in Docker', plans.plan_ros_deb,
                  inputs=('protocol', 'hwcaps', 'host/libdrivelink', 'host/ros', 'host/cmake/Dependencies.cmake',
                          'host/cmake/SharedDeps.cmake',
-                         'host/notices', 'cmake/DriveLinkVersion.cmake', 'VERSION', 'LICENSE', 'NOTICE',
+                         'host/notices', 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_ros.py', 'tools/ros_packages.py', 'tools/package_linux.py',
                          'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',
                          'tools/setup_linux.sh', 'tools/ros.Dockerfile', *VALIDATE_INPUTS),
@@ -250,8 +291,8 @@ CHECKS = [
                  build_dir=config.ROOT / 'firmware/test/uart_comm/build',
                  inputs=('firmware/test/uart_comm', 'firmware/components', 'protocol',
                          'firmware/platforms/esp_idf/uart_comm', 'firmware/platforms/esp_idf/rtos_util',
-                         'firmware/platforms/esp_idf/core_os/src/clock.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
+                         'firmware/platforms/esp_idf/os_base',
+                         'cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
@@ -261,10 +302,9 @@ CHECKS = [
                          'firmware/platforms/esp_idf/module_seams', 'firmware/platforms/esp_idf/module_adapters_idf',
                          'firmware/platforms/esp_idf/motor_hal', 'firmware/platforms/esp_idf/rotary_encoder_hal',
                          'firmware/platforms/esp_idf/servo_hal', 'firmware/components/rtos_util',
-                         'firmware/components/core_os/backend/freertos', 'firmware/platforms/esp_idf/rtos_util',
-                         'firmware/components/core_os/include/core_os/clock.hpp',
-                         'firmware/platforms/esp_idf/core_os/src/clock.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
+                         'firmware/components/os_base', 'firmware/platforms/esp_idf/rtos_util',
+                         'firmware/platforms/esp_idf/os_base',
+                         'cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
                  'OTA app, notices, zip; app at most 75 % of its slot)',
@@ -293,14 +333,28 @@ CHECKS = [
                  plans.plan_fixture,
                  build_dir=config.ROOT / config.FIXTURE_DIR / 'build',
                  inputs=(config.FIXTURE_DIR, f':(exclude){config.FIXTURE_DIR}/notices',
-                         'vendor/tinyusb', 'cmake/DriveLinkVersion.cmake',
+                         'vendor/tinyusb', 'cmake',
                          'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
+    # Weekly (.github/workflows/codeql.yml).
+    config.Check('codeql-cpp', "CodeQL's security rules on the C++, without a build (through WSL on Windows)",
+                 plans.plan_codeql_cpp, nightly=True, inputs=CODEQL_CPP_INPUTS),
+    # The nightly checks (.github/workflows/sanitizers.yml).
+    config.Check('san-native', 'native and aux native tests with the address and undefined-behaviour sanitizers '
+                 '(through WSL on Windows)', plans.plan_san_native, nightly=True,
+                 inputs=('firmware', 'aux_controller', 'fixture', 'protocol', 'hwcaps', 'host/libdrivelink', 'host/test',
+                         'vendor', 'tools/gen', 'tools/hwcaps', 'tools/genlib', 'VERSION', *SANITIZER_INPUTS)),
+    config.Check('san-host', 'host and agent tests with the address and undefined-behaviour sanitizers '
+                 '(through WSL on Windows)', plans.plan_san_host, nightly=True,
+                 inputs=(*HOST_COMMON_INPUTS, 'host/agent', 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
+    config.Check('san-thread', 'host library unit and concurrency tests with the thread sanitizer '
+                 '(through WSL on Windows)', plans.plan_san_thread, nightly=True,
+                 inputs=(*HOST_COMMON_INPUTS, 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
 ]
 
 
 # The check before a push (ci_gate/D-2): about a minute, on every OS, with no compiler.
-QUICK = ('gen', 'dup', 'docs')
+QUICK = ('gen', 'dup', 'lint', 'layers', 'docs')
 
 
 def check_pathspec(check):
@@ -312,13 +366,14 @@ def check_pathspec(check):
 
 
 def select(mode, only, skip, windows=None):
-    """The names to run, in order, and the names left out of a full run."""
+    """The names to run, in order, and the names left out of a full run (the nightly checks aren't part of one)."""
     if windows is None:
         windows = config.WINDOWS
     here = [c.name for c in CHECKS if windows or not c.windows_only]
     unknown = [name for name in [*(only or []), *(skip or [])] if name not in here]
     if unknown:
         raise SystemExit(f"unknown check on this OS: {', '.join(unknown)} (have: {', '.join(here)})")
-    wanted = only or (QUICK if mode == 'quick' else here)
+    nightly = {c.name for c in CHECKS if c.nightly}
+    wanted = only or (QUICK if mode == 'quick' else [name for name in here if name not in nightly])
     chosen = [name for name in here if name in wanted and name not in (skip or [])]
-    return chosen, [name for name in here if name not in chosen]
+    return chosen, [name for name in here if name not in chosen and name not in nightly]

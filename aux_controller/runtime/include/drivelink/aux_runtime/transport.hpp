@@ -57,7 +57,7 @@ public:
     /// once, from the link task, after LinkSlave::init(). Interrupts the
     /// driver shares state with take its CriticalSection (or the platform's
     /// equivalent) around that state. Returns the platform error (0: ok).
-    virtual core_os::Err start(drivelink::aux_common::LinkSlave &slave, Wake &wake) = 0;
+    [[nodiscard]] virtual core_os::Err start(drivelink::aux_common::LinkSlave &slave, Wake &wake) = 0;
 
     /// From the link task on every wake: hand finished transfers to the
     /// slave (LinkSlave::onTransfer) and load its next reply.

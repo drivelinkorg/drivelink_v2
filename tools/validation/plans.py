@@ -154,6 +154,53 @@ def plan_dup(_jobs):
     ]
 
 
+def plan_lint(_jobs):
+    """ruff, shellcheck, actionlint and zizmor at their pins, and the rule on suppressions (tools/lint.py)."""
+    env = dict(os.environ)
+    for key in workspace.LINT_PACKAGES:
+        env[workspace.ITEMS[key].variable] = str(workspace.lint_program(key))
+    return [config.Step('lint', [config.python(), 'tools/lint.py'], env=env)]
+
+
+def codeql_steps(*arguments):
+    """tools/codeql.py run, in WSL on Windows, where git can't list the files of a Windows worktree."""
+    tool, languages = 'tools/codeql.py', [word for word in arguments if not word.startswith('-')]
+    if config.WINDOWS:
+        wsl, env = toolchains.wsl_command()
+        inside = [*wsl, '--cd', str(config.ROOT), '--exec', 'python3', tool]
+        files = 'build/codeql/files.txt'
+        steps = [config.Step('list the files', [config.python(), tool, 'list', files])]
+        arguments = (*arguments, f'--files={files}')
+    else:
+        inside, env, steps = [config.python(), tool], dict(os.environ), []
+    check = subprocess.run([*inside, 'check', *languages], cwd=config.ROOT, env=env, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace')
+    if check.returncode:
+        raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (check.stderr or check.stdout).strip())
+    return [*steps, config.Step('CodeQL', [*inside, 'run', *arguments], env=env)]
+
+
+def plan_codeql(_jobs):
+    """CodeQL's security rules on what blocks a pull request."""
+    return codeql_steps('python', 'javascript', 'actions')
+
+
+def plan_codeql_cpp(_jobs):
+    """The same on the C++. A public log only gets the number of findings (static_analysis/D-52)."""
+    return codeql_steps('cpp', '--sarif=build/codeql/sarif', *(['--count-only'] if config.CI else []))
+
+
+def plan_layers(_jobs):
+    """The tests of tools/layers.py, then the firmware against its table."""
+    toolchains.need_yaml()
+    py = config.python()
+    return [
+        config.Step('layer tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_layers.py'],
+                    env=unit_test_env()),
+        config.Step('firmware layers and banned calls', [py, 'tools/layers.py']),
+    ]
+
+
 def plan_gen(jobs):
     toolchains.need_yaml()
     py = config.python()
@@ -276,10 +323,18 @@ def plan_installer(jobs):
     ]
 
 
+# Qt's qmllint on the module DriveLink.Style; host/gui/.qmllint.ini makes a warning an error.
+QMLLINT_TARGET = 'drivelink_gui_style_qmllint'
+
+
 def plan_host_linux(jobs):
     probe = toolchains.linux_probe()
     if probe is None:
-        return plan_host('linux', 'linux', jobs, env=toolchains.ccache_env())
+        env = toolchains.ccache_env()
+        steps = plan_host('linux', 'linux', jobs, env=env)
+        lint = config.Step('qmllint', ['cmake', '--build', '--preset', 'linux', '--target', QMLLINT_TARGET],
+                           config.ROOT / 'host/superbuild', env, kind='test')
+        return [*steps[:2], lint, *steps[2:]]
     # From Windows the Linux build runs in WSL. Both the `src` symlink and the
     # build dir live under ~/.cache/drivelink/<worktree_key>/ (Linux fs, outside
     # /tmp), so CCACHE_BASEDIR shares hits across worktrees with no rename locks.
@@ -296,6 +351,7 @@ def plan_host_linux(jobs):
         inside('configure', superbuild, 'cmake', '--preset', 'linux', '-S', f'{src}/host/superbuild',
                '-B', build, f'-DFETCHCONTENT_BASE_DIR={deps}', kind='build'),
         inside('build', superbuild, 'cmake', '--build', build, '--parallel', jobs, kind='build'),
+        inside('qmllint', superbuild, 'cmake', '--build', build, '--target', QMLLINT_TARGET),
         inside('test', superbuild, 'ctest', '--test-dir', build, '--output-on-failure',
                '--parallel', toolchains.ctest_jobs(jobs), '-LE', 'agent', '--no-tests=error', kind='test'),
         inside('installed packages', config.ROOT, 'python3', 'host/test/install_smoke.py', '--build', build, kind='test'),
@@ -334,6 +390,62 @@ def plan_agent(jobs):
         inside('build', 'cmake', '--build', build, '--parallel', jobs, kind='build'),
         inside('test', *test[:1], '--test-dir', build, *test[1:], kind='test'),
     ]
+
+
+HOST_SUPERBUILD = 'host/superbuild'
+
+
+def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):
+    """Configure, build and test sanitizer builds (cmake/DriveLinkSanitize.cmake), on Windows in WSL.
+
+    `builds` holds the (name, source, sanitizer) of each. `programs` and `tests`, a CTest
+    pattern, limit what is built and run."""
+    probe = toolchains.linux_probe(profile)
+    if probe is None:
+        env = toolchains.ccache_env()
+        sources, root = config.ROOT.as_posix(), f'{config.ROOT.as_posix()}/build'
+
+        def inside(title, *command, kind='test'):
+            return config.Step(title, list(command), env=env, kind=kind)
+    else:
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
+        sources, root = f'{wt_cache}/src', wt_cache
+
+        def inside(title, *command, kind='test'):
+            return config.Step(title, [*wsl, '--cd', str(config.ROOT), '--exec', *command], env=env, kind=kind)
+    deps = env.get('DRIVELINK_DEPS_CACHE')
+    steps = []
+    for name, source, sanitizer in builds:
+        build = f'{root}/san-{name}'
+        options = []
+        if source == HOST_SUPERBUILD:
+            options = ['-DCMAKE_BUILD_TYPE=Debug', '-DDRIVELINK_BUILD_GUI=OFF',
+                       *([f'-DFETCHCONTENT_BASE_DIR={deps}'] if deps else [])]
+        steps += [
+            inside(f'{name}: configure', 'cmake', '-S', f'{sources}/{source}', '-B', build, '-G', 'Ninja',
+                   f'-DDRIVELINK_SANITIZE={sanitizer}', *options, kind='build'),
+            inside(f'{name}: build', 'cmake', '--build', build, '--parallel', jobs,
+                   *(['--target', 'sanitizer_control', *programs] if programs else []), kind='build'),
+            inside(f'{name}: test', 'python3', 'tools/sanitizers.py', build, '--parallel', toolchains.ctest_jobs(jobs),
+                   *(['--', '-R', tests] if tests else [])),
+        ]
+    return steps
+
+
+def plan_san_native(jobs):
+    return sanitizer_steps(jobs, 'base', [('aux-native', 'aux_controller/test/native', 'address'),
+                                          ('native', 'firmware/test/native', 'address')])
+
+
+def plan_san_host(jobs):
+    """Every host and agent test but the GUI's: pytest, which the HIL suite needs, is in the `host` profile."""
+    return sanitizer_steps(jobs, 'host', [('host', HOST_SUPERBUILD, 'address')])
+
+
+def plan_san_thread(jobs):
+    return sanitizer_steps(jobs, 'agent', [('thread', HOST_SUPERBUILD, 'thread')],
+                           programs=('host_tests', 'host_concurrency_tests'), tests='^(host-unit|host-concurrency)$')
 
 
 def plan_deb(jobs):
@@ -500,6 +612,7 @@ def plan_docs(_jobs):
     return [
         config.Step('agent docs: links, AGENTS.md symlinks, component READMEs, index, decision IDs',
                     [py, 'tools/agent_docs.py', 'check']),
+        config.Step('open hardware checks', [py, 'tools/hwchecks.py', 'check']),
         config.Step('plans, decision logs, skills and agent configs',
                     [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/records'], env=unit_test_env()),
     ]

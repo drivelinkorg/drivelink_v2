@@ -10,7 +10,8 @@ Rectangle {
 
     required property var backend
     required property string prefix
-    // The inspected image while choosing ({} otherwise): fileName, ok, problem.
+    // The inspected image while choosing ({} otherwise): fileName, ok, problem,
+    // and reading while the file is still being read.
     property var choice: ({})
     // The running or finished update ({} otherwise): title, headline, tone,
     // explanation, steps, progress, progressLabel, percent, note, details,
@@ -22,14 +23,17 @@ Rectangle {
     property var rows: []
     // Why the chosen image can't be installed now.
     property string installBlocked
+    readonly property bool reading: choosing && choice.reading === true
     readonly property string installProblem: choice.ok !== true ? (choice.problem || "") : installBlocked
+    // Why no other image can be chosen now: the gate of the first choice.
+    property string chooseBlocked
     // The phase that has a percentage; the bar is indeterminate in the others.
     property string measuredPhase
     property bool closeIsPrimary: true
     // Items under the rows while choosing, and buttons once it runs.
     default property alias chooseContent: chooseColumn.data
     property alias updateActions: updateRow.data
-    signal chooseAnother()
+    signal chooseAnother(launcher: Item)
     signal installRequested()
     signal abortRequested()
     signal closeRequested()
@@ -110,6 +114,13 @@ Rectangle {
                 }
             }
         }
+        Text {
+            objectName: dialog.prefix + "Reading"
+            width: parent.width; wrapMode: Text.Wrap
+            visible: dialog.reading
+            text: qsTr("Reading the image…")
+            font: Theme.fontBodyDefault; color: Theme.textSecondary
+        }
         // Choosing: what is wrong with the image, then the dialog's own choices.
         Text {
             objectName: dialog.prefix + "Problem"
@@ -183,10 +194,16 @@ Rectangle {
                 anchors.right: parent.right
                 spacing: Theme.space8
                 // Choosing
-                DLButton {
+                DLReasonHover {
                     visible: dialog.choosing
-                    text: qsTr("Choose another…"); iconName: "folder-open"; kind: DLButton.Ghost
-                    onClicked: dialog.chooseAnother()
+                    reason: dialog.chooseBlocked
+                    DLButton {
+                        id: another
+                        objectName: dialog.prefix + "ChooseAnother"
+                        text: qsTr("Choose another…"); iconName: "folder-open"; kind: DLButton.Ghost
+                        enabled: dialog.chooseBlocked.length === 0
+                        onClicked: dialog.chooseAnother(another)
+                    }
                 }
                 DLButton {
                     objectName: dialog.prefix + "Cancel"

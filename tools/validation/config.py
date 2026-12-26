@@ -81,7 +81,7 @@ PICOTOOL_WIN_URL = (
 PICOTOOL_WIN_SHA256 = '68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b'
 
 # Folders that no check reads unless its `reads_also` names them (docs: all of them;
-# tools: .github; dup: the code in all of them), and paths read only with `reads_docs`.
+# tools: .github; dup and lint: the code in all of them), and paths read only with `reads_docs`.
 AGENT_FILES = ('plans', '.claude', '.agents')
 NOT_CODE = (*AGENT_FILES, '.github')
 DOCS = [':(exclude)docs', ':(exclude,glob)**/*.md']
@@ -123,6 +123,7 @@ class Check:
     about: str
     plan: object                 # (jobs) -> [Step]; raises Unavailable
     windows_only: bool = False
+    nightly: bool = False        # only --only and a nightly or weekly workflow run it (static_analysis/D-43)
     reads_docs: bool = False
     reads_also: tuple = ()       # the NOT_CODE folders it does read
     build_dir: Path = None       # removed before a run that follows a warning

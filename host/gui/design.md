@@ -44,7 +44,7 @@ design system and the screens, and
 | Colour language | State colours are for state only: Disarmed neutral grey, Armed amber, Fault red, Pending violet, Unsaved yellow dot, Locked grey with a lock, ok/applied green. The accent (focus, selection, primary button) is blue. The DISARM button is always red |
 | Plot series 2 | Its orange is close to Armed amber, so it never sits next to the arm state |
 | Density | 32 px controls and table rows, 14 px body text, 4 px spacing grid |
-| Icons | Lucide (ISC), bundled as SVG; 16 and 20 px, 2 px stroke scaled, one stroke colour |
+| Icons | Bundled Lucide SVGs (ISC), typically at 16 or 20 px with a scaled 2 px stroke in one colour. Title-bar buttons size each glyph to a consistent visible width |
 
 ## Shell and safety
 
@@ -54,7 +54,7 @@ design system and the screens, and
 | Status bar | Three zones. Left: the DeviceChip (name, ID, port), with the lease chip beside it in remote mode. Centre: the StateChip with the last-disarm reason, the Arm / Ack fault button, the faults badge and the Unsaved and Pending flags. Right: the red DISARM with Esc. The arm state keeps a fixed place in the middle; in a window too narrow for that, the centre moves left, so nothing covers DISARM. Then these give way, in this order: the device's ID and port, the reason, and the text of the faults and Pending badges (their icons stay) with the unsaved badge beside Save and Revert. The device's name and the lease chip stay |
 | Title bar | The status bar replaces the system title bar on every OS (user decision 2026-12-25). The logo sits above the nav rail. Minimize, maximize and close take the top-right corner, with DISARM left of them behind a divider. They are neutral, also on hover: only DISARM is red |
 | Moving the window | Dragging an empty area of the status bar moves the window; a double-click maximizes or restores it. No control, badge or chip does either, enabled or not, nor does the area around DISARM |
-| DISARM key | Esc, always, on every screen, even while a text field has focus (the field's edit is cancelled too). On Windows it also works while the window is dragged. The exceptions are a drag on Linux, where the window manager takes the key, and an open native dialog ([GUI rules](CLAUDE.md#disarm-and-dialogs)) |
+| DISARM key | Esc, always, on every screen, even while a text field has focus (the field's edit is cancelled too). On Windows it also works while the window is dragged. The exceptions are a drag on Linux, where the window manager takes the key, and a focus inside the embedded file picker, where Esc cancels the picker ([GUI rules](CLAUDE.md#disarm-and-dialogs)) |
 | DISARM availability | While connected, DISARM is always enabled and red, also when the device is already disarmed or in Fault (sending it is harmless). It is disabled only with no link (no device, link lost) |
 | DISARM over the agent | Any client may disarm, with or without the lease, so DISARM is enabled whenever the device is armed |
 | Modals and DISARM | Dialogs and overlays dim the page with a scrim (`color/bg/scrim`, dark in both modes) that starts under the status bar, so the status bar and DISARM stay live above every modal |

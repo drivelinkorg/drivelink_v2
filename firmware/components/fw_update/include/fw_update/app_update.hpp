@@ -10,7 +10,7 @@
 
 namespace fw_update {
 
-enum class UpdateStatus : uint8_t {
+enum class [[nodiscard]] UpdateStatus : uint8_t {
     Ok = 0,
     Io,            ///< The Store failed a read, program, erase or journal append.
     InvalidState,  ///< Out of order, or an install is already requested.

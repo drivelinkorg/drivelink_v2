@@ -60,6 +60,7 @@ Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
 #ifdef _WIN32
     FILE *file = _wfopen(temporary.c_str(), L"wb");
 #else
+    // codeql[cpp/world-writable-file-creation] the storage of a simulated device; the umask applies
     FILE *file = std::fopen(temporary.c_str(), "wb");
 #endif
     if (!file)

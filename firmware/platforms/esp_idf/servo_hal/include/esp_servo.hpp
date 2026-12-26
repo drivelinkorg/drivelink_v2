@@ -46,13 +46,13 @@ public:
     /// @return ESP_OK, ESP_ERR_INVALID_STATE when not valid,
     ///         ESP_ERR_INVALID_ARG when `duty_ticks > kMaxDutyTicks`,
     ///         or the driver error.
-    esp_err_t writeDuty(uint32_t duty_ticks);
+    [[nodiscard]] esp_err_t writeDuty(uint32_t duty_ticks);
 
     /// Force the PWM output idle-low (stop pulses). Idempotent, non-blocking,
     /// allocation-free, non-logging; serialized against `writeDuty()` on this
     /// channel via a per-channel spinlock.
     /// @return ESP_OK, ESP_ERR_INVALID_STATE when not valid, or the driver error.
-    esp_err_t stop();
+    [[nodiscard]] esp_err_t stop();
 
     /// LEDC timer resolution in bits (14).
     static constexpr uint32_t resolutionBits() { return kDutyResolutionBits; }
@@ -65,7 +65,7 @@ public:
     /// frequency, ESP_ERR_INVALID_STATE when the channel is taken, the timer
     /// runs at another frequency or the object was moved from, otherwise the
     /// driver error.
-    esp_err_t initError() const;
+    [[nodiscard]] esp_err_t initError() const;
 
 private:
     struct Impl;

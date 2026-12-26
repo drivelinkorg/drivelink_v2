@@ -406,11 +406,11 @@ struct Server
         if(delay && slow_ms && (frame.msg_type==msg::kCoreCommand || frame.msg_type==msg::kDiagQuery)) {
             if(from.delayed>=4) {from.close();return;}
             ++from.delayed;
-            auto owner=from.shared_from_this();auto timer=std::make_shared<asio::steady_timer>(io);
-            timer->expires_after(std::chrono::milliseconds(slow_ms));
+            auto owner=from.shared_from_this();auto delay_timer=std::make_shared<asio::steady_timer>(io);
+            delay_timer->expires_after(std::chrono::milliseconds(slow_ms));
             Bytes payload(frame.payload,frame.payload+frame.len);const auto type=frame.msg_type;
             const auto generation=from.generation;
-            timer->async_wait([this,owner,timer,payload=std::move(payload),type,generation](auto ec) {
+            delay_timer->async_wait([this,owner,delay_timer,payload=std::move(payload),type,generation](auto ec) {
                 --owner->delayed;
                 if(!ec && !owner->closed && owner->generation==generation && !stopping) {
                     receive(*owner,{type,payload.size(),payload.data()},false);
@@ -698,7 +698,7 @@ struct Server
             {
                 const core::Ref ref{0, 0, 3};
                 uint32_t hz = 10;
-                core->params().get({&ref, 1}, {&hz, 1});
+                (void)core->params().get({&ref, 1}, {&hz, 1});
                 next_status = now + 1000000 / hz;
                 p::wire::Writer w(reply.data(), reply.size());
                 w.appendU8(p::core_wire::kVersion);

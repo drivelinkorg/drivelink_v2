@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 get_filename_component(DRIVELINK_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 include(${DRIVELINK_ROOT}/cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/DriveLinkWarnings.cmake)
 
 set(PICO_BOARD pico2 CACHE STRING "" FORCE)
 set(PICO_PLATFORM rp2350-arm-s CACHE STRING "" FORCE)
@@ -31,7 +32,7 @@ pico_sdk_init()
 add_subdirectory(common)
 
 # Build TinyUSB from vendor/tinyusb untouched in its own static library so
-# third-party warnings stay isolated from first-party -Werror targets.
+# third-party warnings stay isolated from the first-party targets.
 set(_tinyusb "${DRIVELINK_ROOT}/vendor/tinyusb/src")
 add_library(fixture_tinyusb STATIC
     "${_tinyusb}/tusb.c"
@@ -83,9 +84,9 @@ target_compile_definitions(drivelink_fixture PRIVATE
     DRIVELINK_FIXTURE_VERSION_FULL="${DRIVELINK_VERSION_FULL}"
     PICO_STACK_SIZE=0x1000
 )
-target_compile_options(drivelink_fixture PRIVATE
-    $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror>
-)
+drivelink_warnings(drivelink_fixture)
+# The Pico SDK's C files, which its interface libraries add to this target.
+target_compile_options(drivelink_fixture PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;-Werror>")
 
 target_link_libraries(drivelink_fixture PRIVATE
     drivelink::fixture_common

@@ -340,7 +340,7 @@ def setup_real(cli, a, created):
         created.append((type_, cli('add', type_, label, 0)['instance']))
     motor, encoder, controller = [i for _, i in created]
     pid = f'{PID}:{controller}'
-    flag = lambda value: 'true' if value else 'false'  # noqa: E731
+    flag = lambda value: 'true' if value else 'false'
     # The S3's MCPWM and PCNT unit 0; on the H723 the timers the pins reach.
     pwm_unit, quad_unit = getattr(a, 'pwm_unit', 0), getattr(a, 'quad_unit', 0)
     cli('set', f'{PWM_DIR}:{motor}:1={a.pwm_pin}', f'{PWM_DIR}:{motor}:2={a.dir_pin}',
@@ -475,7 +475,7 @@ def pool_check(cli, a, *, pins=POOL_PINS):
         with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
             instances = [cli('add', type_, name, 0)['instance'] for _, name in snapshot.temporary]
 
-            def assign(n, unit, **kw):
+            def assign(n, unit, type_=type_, instances=instances, unit_param=unit_param, **kw):
                 refs = [f'{type_}:{instances[n]}:1={pins[2 * n]}', f'{type_}:{instances[n]}:2={pins[2 * n + 1]}',
                         f'{type_}:{instances[n]}:{unit_param}={unit}']
                 if type_ == PWM_DIR:

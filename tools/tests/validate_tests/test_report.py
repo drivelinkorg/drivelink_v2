@@ -135,7 +135,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(reused['source'], self.source)
         self.assertTrue(reused['full_gate_passed'])
         runner.run_check.assert_not_called()
-        for before, after in zip(original['checks'], reused['checks']):
+        for before, after in zip(original['checks'], reused['checks'], strict=True):
             self.assertEqual(after['status'], 'reused')
             self.assertEqual(after['execution'], before['execution'])
             self.assertIsNone(after['duration_seconds'])

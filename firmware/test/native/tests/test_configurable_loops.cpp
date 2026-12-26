@@ -397,13 +397,15 @@ TEST_CASE("Real-time guard: C++ and C allocations, blocking calls and thread iso
     core_os::Mutex mutex;core_os::Event event;core_os::KvStore store;
     {
         core_os::RealtimeScope scope(true);
+        // codeql[cpp/new-free-mismatch] operator new and operator delete are a pair
         auto *p=::operator new(37);::operator delete(p);
         void *(*volatile alloc)(size_t)=&std::malloc;std::free(alloc(17));
         mutex.lock();mutex.unlock();event.wait(0);
-        size_t len=0;store.get("test","value",nullptr,len);
+        size_t len=0;(void)store.get("test","value",nullptr,len);
     }
     CHECK(core_os::realtimeViolations()>=before+5);
     const auto clean=core_os::realtimeViolations();
+    // codeql[cpp/new-free-mismatch] operator new and operator delete are a pair
     std::thread other([] { auto *p=::operator new(37);::operator delete(p); });
     { core_os::RealtimeScope scope(true);CHECK(core_os::realtimeActive()); }
     other.join();CHECK(core_os::realtimeViolations()==clean);CHECK_FALSE(core_os::realtimeActive());
@@ -414,6 +416,7 @@ TEST_CASE("Real-time guard: only realtime ticks enable it, including nested scop
     ExpectedViolations expected;
     struct Allocator final : core::Instance {
         bool start(core::InstanceContext &) override { return true; }
+        // codeql[cpp/new-free-mismatch] operator new and operator delete are a pair
         void tick(const core::TickContext &) override { auto *p=::operator new(31);::operator delete(p); }
     } instance;
     core::Loop rt(9,"rt",true,1,1000000), background(3,"background",false,1,1000000);

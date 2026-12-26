@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import agent_docs  # noqa: E402
-import decisions  # noqa: E402
-from test_agent_docs import Tree  # noqa: E402
+import agent_docs
+import decisions
+from test_agent_docs import Tree
 
 EXCLUDE = ['plans/**', 'vendor/*/**', 'docs/decisions/*.md']
 

@@ -8,6 +8,18 @@ inline constexpr uint32_t kBlinkOffMs = 150u;
 inline constexpr uint32_t kBlinkPeriodMs = kBlinkOnMs + kBlinkOffMs;
 inline constexpr uint32_t kPauseMs = 1100u;
 
+// The codes shown as one repeating pulse; every other code is a blink count.
+struct SteadyPattern {
+    LedCode code;
+    uint16_t period_ms;
+    uint16_t on_ms;
+};
+constexpr SteadyPattern kSteadyPatterns[] = {
+    {LedCode::HealthyHeartbeat, 1000u, 120u}, {LedCode::DfuArming, 100u, 50u},
+    {LedCode::UpdateInstalling, 500u, 400u},  {LedCode::UpdateRollingBack, 500u, 100u},
+    {LedCode::LinkRecovery, 500u, 250u},
+};
+
 }  // namespace
 
 uint8_t blinkCountForCode(LedCode code) {
@@ -76,20 +88,10 @@ LedCode ledCodeForCrash(CrashReason reason) {
 }
 
 bool ledStateAt(LedCode code, uint32_t elapsed_ms) {
-    if (code == LedCode::HealthyHeartbeat) {
-        return (elapsed_ms % 1000u) < 120u;
-    }
-    if (code == LedCode::DfuArming) {
-        return (elapsed_ms % 100u) < 50u;
-    }
-    if (code == LedCode::UpdateInstalling) {
-        return (elapsed_ms % 500u) < 400u;
-    }
-    if (code == LedCode::UpdateRollingBack) {
-        return (elapsed_ms % 500u) < 100u;
-    }
-    if (code == LedCode::LinkRecovery) {
-        return (elapsed_ms % 500u) < 250u;
+    for (const auto& pattern : kSteadyPatterns) {
+        if (code == pattern.code) {
+            return (elapsed_ms % pattern.period_ms) < pattern.on_ms;
+        }
     }
     const uint32_t count = blinkCountForCode(code);
     const uint32_t burst_ms = count * kBlinkPeriodMs;

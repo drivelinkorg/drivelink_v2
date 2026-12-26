@@ -15,8 +15,8 @@ more, both near-miss at 0.96 with score 6: the nine encode functions and the nin
 decode functions of `codec.cpp` that share one shell. Step 2 removes them. The
 CRC-16 group that also scores 6 has a copy in `protocol/`, which was X2's area.
 
-Decisions taken while planning: D-58 (one field list per message), D-59 (golden
-bytes first) and D-60 (the bench runs with `/bench-run`).
+Decisions taken while planning: D-62 (one field list per message), D-63 (golden
+bytes first) and D-64 (the bench runs with `/bench-run`).
 
 Difficulty 5, importance 5. One PR, an estimated 1,500–2,000 changed lines (the
 baseline file is written by `dup.py`).
