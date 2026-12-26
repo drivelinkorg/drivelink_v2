@@ -1,0 +1,74 @@
+name: Weekly CodeQL (C++)
+
+# CodeQL's security rules on the C++ (static_analysis/D-6), through the check codeql-cpp of
+# tools/validate.py, which also runs on a PC. The findings go to the repository's code scanning
+# alerts, which only maintainers can read: the log says how many there are and no more
+# (static_analysis/D-52). While the latest run of main fails or has a finding, one issue
+# labelled weekly-codeql is open (static_analysis/D-53). A pull request runs this only when it
+# changes the files below; it uploads and posts nothing. The other languages are in ci.yml.
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/codeql.yml'
+      - 'tools/codeql.json'
+      - 'tools/codeql.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cpp:
+    name: CodeQL (C++)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write   # the upload below, on main only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'   # unpacks CodeQL's .zst archives
+      - run: python tools/codeql.py install cpp
+      - run: python tools/validate.py --only codeql-cpp
+      # Also after a finding, which fails the step above. A run without one closes the old alerts.
+      - name: Upload the findings to code scanning
+        if: >-
+          !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+          && hashFiles('build/codeql/sarif/cpp.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: build/codeql/sarif/cpp.sarif
+          category: cpp
+
+  issue:
+    name: Tracking issue
+    needs: [cpp]
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, edit or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: >-
+          python3 tools/ci_result.py nightly-issue "$GITHUB_RUN_ID"
+          --label weekly-codeql --name 'The weekly CodeQL run'
