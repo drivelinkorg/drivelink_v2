@@ -490,6 +490,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std
             if (w.remaining() < 5) { return bad(Detail::BufferTooSmall); }
             page(w, static_cast<uint16_t>(total), cw::kEnd, 0);
             uint16_t next = start; uint8_t count = 0;
+            // NOLINTNEXTLINE(bugprone-too-small-loop-variable): the total of two uint8_t counts
             for (; next < total; ++next) {
                 const bool sub = next < subs;
                 const auto kind = sub ? GroupKind::Subscription : GroupKind::Command;

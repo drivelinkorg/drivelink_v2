@@ -83,7 +83,7 @@ InputFilter inputFilterFor(uint32_t clock_hz, uint32_t glitch_ns) noexcept
     InputFilter best{};
     uint32_t best_counts = 0;
     for (uint8_t ckd = 0; ckd <= 2; ++ckd) {
-        for (uint8_t icf = 1; icf < kFilterSteps.size(); ++icf) {
+        for (uint8_t icf = 1; icf < uint8_t{kFilterSteps.size()}; ++icf) {
             const uint32_t counts = rejectCounts(ckd, icf);
             if (static_cast<uint64_t>(counts) * kNsPerS < needed) { continue; }
             if (best_counts == 0 || counts < best_counts) {
