@@ -2,7 +2,7 @@
 
 The plan for phase Q2b of [Static analysis](roadmap.md#q2b--the-stack-frame-limit), agreed on
 2026-12-26. Progress, results and the handoff are in the PR description. It implements the
-frames of design §3, with D-8, D-18, D-25, D-34 and D-36 to D-38.
+frames of design §3, with D-8, D-18, D-25, D-34 and D-36 to D-39.
 
 **Goal:** no first-party function of a microcontroller build has a stack frame over 1,024
 bytes, and the compiler refuses one. What the firmware does stays the same.
@@ -49,8 +49,9 @@ is first, take `main` in and redo step 1 on its version before Part 2.
    conformance.
 2. **`checkLayout`** takes the `LayoutChecker` from its caller. Tests: hwcaps, allocation solver.
 3. **Diag reporter.** Both functions use one buffer of the reporter, for they run only in its
-   task. The task's stack stays as it is. No native test compiles the reporter; the
-   target builds do, and its device check goes to Q8.
+   task. The task's stack shrinks by what the reporter grows (D-39, after the PR review). No
+   native test compiles the reporter; the target builds do. B1 measures the stack, and the
+   rest of its device check goes to Q8.
 4. **`runBoot`.** The steps of the engine stay functions of their own, so only the running one's
    frame is on the stack. Tests: `fw_update`.
 5. **F411 bootloader** (D-37). The objects of `main` become static, constructed at the same point
@@ -74,10 +75,18 @@ With `/bench-run <pr>`, on the final code with `main` taken in. Boards unloaded,
   new F411 bootloader and app flashed.
 - **B1. H723 over USB:** the `bare` suite, an update that is confirmed, and one that isn't, which the
   loader rolls back. **Pass:** the right image runs in the right slot each time.
+  Then the diag task's stack (D-39) on the H723 and on an ESP32-S3, which has to be connected:
+  the `bare` suite, `diag-entries`, `events` while a counter moves, and `task-stats`; on the S3 with
+  the normal and the bench image. **Pass:** more than 1,024 bytes free. The new marks go into
+  the HIL stack baselines. If one is lower, the stack grows, and the check runs again.
+  Delete the generated `sdkconfig` files first ([development guide](../../docs/development.md)):
+  an old one keeps the 4,096 bytes.
 - **B2. H723 with the fixture:** the `recovery` suite. **Pass:** every case.
 - **B3. F411 on the aux harness,** SPI and I2C: `boot`, `window`, `hold` and `update` of
   `aux_hil_bench.py`, with a cut and resumed update. **Pass:** every case. Also the lowest free
-  stack of the bootloader after an update, read with a debugger: more than 1 KB.
+  stack of the bootloader after an update, read with a debugger: more than 1 KB. Startup
+  doesn't fill the stack, so fill `0x20000000` to `0x20002000` with a pattern first, halted at
+  reset.
 - **B4.** Boards restored, hardware log, board notes.
 
 ## Gate

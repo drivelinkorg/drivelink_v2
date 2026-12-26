@@ -731,14 +731,17 @@ TEST_CASE("LinkSlave: while a switch is pending the old layout's fields read 0, 
 {
     SlaveRig rig;
     auto &[hal, slave, m] = rig;
-    bringUp(m, request({encoder(0x00, 0x01, 0, 2)}, 1, 50));
+    hal.fail_open[1] = true;
+    bringUp(m, request({encoder(0x00, 0x01, 0, 2), servo(0x09, 50, 1, hw::kNoUnit)}, 1, 50));
     hal.counts[0] = 77;
     (void)m.exchange(link::CyclicCommand{}, false);
     const auto running = m.exchange(link::CyclicCommand{}, false);
     REQUIRE(running.cyc_err == link::FrameError::None);
     REQUIRE(running.state.channels[0].count == 77);
     REQUIRE(running.state.channels[0].sample_offset_us != 0U);
+    REQUIRE(running.state.fault_mask == 0x0002);
 
+    hal.fail_open[1] = false;
     m.configureAccepted(oneServo(2));
     REQUIRE(m.start(2) == link::StartResult::Ok);
     REQUIRE(slave.pendingLayoutSwitch());

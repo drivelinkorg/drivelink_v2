@@ -17261,12 +17261,12 @@
           "line": 21
         },
         "prompt": "Reporter task stack size",
-        "default": 4096,
+        "default": 2288,
         "range": [
           2048,
           16384
         ],
-        "help": "Stack size in bytes for the diag reporter task.",
+        "help": "Stack size in bytes for the diag reporter task. Its page and\nevent entries are in the reporter, not on this stack.",
         "layer": "build",
         "storage": "build",
         "targets": [
@@ -17282,7 +17282,7 @@
         ],
         "source": {
           "path": "firmware/components/diag/Kconfig",
-          "line": 28
+          "line": 29
         },
         "prompt": "Reporter task priority",
         "default": 4,

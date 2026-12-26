@@ -6,7 +6,7 @@ phase: static_analysis:Q8
 
 From Q2b (PR #495). Large buffers moved from task stacks into their owners: the entries of
 a diag page and of a counter event into the reporter, and the cyclic state into the aux's
-`LinkSlave`. The bootloaders' part ran in that PR's Part 2.
+`LinkSlave`. The bootloaders' part and the diag task's stack ran in that PR's Part 2.
 
 ## Run
 
@@ -19,5 +19,5 @@ a diag page and of a counter event into the reporter, and the cyclic state into 
 
 - The diag pages list the same entries as before Q2b, and each counter event has the right
   delta and total.
-- The `diag` task's lowest free stack is no smaller than before.
+- The `diag` task keeps more than 1,024 bytes free (static_analysis/D-39).
 - `steady` passes with no frame error, and the aux's link task has more than 1 KB free.
