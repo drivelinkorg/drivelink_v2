@@ -24,7 +24,6 @@ a file; of the C++ it must read three quarters.
 """
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
-import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -37,9 +36,9 @@ import tarfile
 import tempfile
 import time
 import urllib.parse
-import urllib.request
 
 from lint import VENDORED, Finding, LintError, command_line, listed_files
+from pinned_download import DownloadError, fetch
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = Path(__file__).resolve().with_name('codeql.json')
@@ -48,7 +47,6 @@ SUITE = 'security-extended'
 HOW_TO_SUPPRESS = 'docs/development.md#suppressing-a-finding'
 NOT_OURS = (*VENDORED, 'guide/vendor/')
 TIMEOUT_S = 1800
-DOWNLOAD_TRIES = 3
 
 
 class CodeqlError(Exception):
@@ -214,20 +212,6 @@ def problems(names, home=None):
     return found
 
 
-def download(url, target):
-    for left in range(DOWNLOAD_TRIES - 1, -1, -1):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as response, open(target, 'wb') as file:
-                shutil.copyfileobj(response, file, 1 << 20)
-                if response.length:   # what is still to come: reading ends without an error
-                    raise OSError('the connection ended early')
-            return
-        except OSError as error:   # URLError and a broken connection are too
-            if not left:
-                raise CodeqlError(f'{url}: {error}') from None
-            time.sleep(5)
-
-
 def install_one(name, home=None):
     version, hashes = pins()
     folder = program(name, home).parent.parent
@@ -238,11 +222,7 @@ def install_one(name, home=None):
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=f'.{name}-') as scratch:
         bundle = f'codeql-bundle-{name}-linux64.tar.zst'
         archive = Path(scratch) / bundle
-        download(URL.format(version=version, name=bundle), archive)
-        with open(archive, 'rb') as file:
-            digest = hashlib.file_digest(file, 'sha256').hexdigest()
-        if digest != hashes[name]:
-            raise CodeqlError(f'{bundle} has the SHA-256 {digest}, not the one in tools/codeql.json')
+        fetch(URL.format(version=version, name=bundle), archive, hashes[name], 'tools/codeql.json')
         with tarfile.open(archive, 'r:zst') as tar:
             tar.extractall(Path(scratch) / 'out', filter='tar')
         (Path(scratch) / 'out').rename(folder)
@@ -389,7 +369,7 @@ def main(argv=None, root=ROOT):
         else:
             files = args.files.read_text(encoding='utf-8').splitlines() if args.files else listed_files(root)
             return run(names, root, files, args.count_only, args.sarif)
-    except (CodeqlError, LintError, OSError, ValueError, tarfile.TarError) as error:
+    except (CodeqlError, DownloadError, LintError, OSError, ValueError, tarfile.TarError) as error:
         print(f'codeql: error: {error}', file=sys.stderr)
         return 2
     return 0

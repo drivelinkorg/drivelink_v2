@@ -1,0 +1,41 @@
+# The rules of the `clang-tidy` check (tools/tidy.py, static_analysis/D-55), here so that an editor shows the
+# same findings. Each finding fails the check, but those of the complexity limit, which are only listed. How to
+# run it and to suppress a finding: docs/development.md. The compilers own the warnings on narrowing, signedness
+# and shadowing, so no rule here covers those (static_analysis/D-22).
+---
+Checks: >-
+  -*,
+  clang-analyzer-core.*,
+  -clang-analyzer-core.FixedAddressDereference,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.*,
+  clang-analyzer-security.*,
+  clang-analyzer-unix.*,
+  bugprone-dangling-handle,
+  bugprone-empty-catch,
+  bugprone-implicit-widening-of-multiplication-result,
+  bugprone-incorrect-roundings,
+  bugprone-infinite-loop,
+  bugprone-integer-division,
+  bugprone-invalid-enum-default-initialization,
+  bugprone-macro-parentheses,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memory-comparison,
+  bugprone-too-small-loop-variable,
+  bugprone-unchecked-optional-access,
+  bugprone-undefined-memory-manipulation,
+  bugprone-unused-return-value,
+  bugprone-use-after-move,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  performance-for-range-copy,
+  performance-unnecessary-value-param,
+  readability-function-cognitive-complexity
+# Our headers, without the vendored, generated and test ones.
+HeaderFilterRegex: '[/\\](aux_controller|firmware|hwcaps|protocol)[/\\]'
+ExcludeHeaderFilterRegex: '[/\\](vendor|third_party|build|gen|test|tests)[/\\]'
+CheckOptions:
+  bugprone-unused-return-value.AllowCastToVoid: true
+  readability-function-cognitive-complexity.Threshold: 75
+  readability-function-cognitive-complexity.DescribeBasicIncrements: false

@@ -90,7 +90,7 @@ LINT_INPUTS = (
 )
 
 # What tools/codeql.py reads for a pull request's languages, and for the C++.
-CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/lint.py', *VALIDATE_INPUTS)
+CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/pinned_download.py', 'tools/lint.py', *VALIDATE_INPUTS)
 CODEQL_INPUTS = (
     *(f':(glob)**/*{suffix}' for suffix in ('.py', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html')),
     ':(glob)**/package.json', ':(glob)**/tsconfig.json', '.github/workflows', '.github/actions',
