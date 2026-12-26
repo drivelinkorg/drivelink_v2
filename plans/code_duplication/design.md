@@ -121,9 +121,16 @@ keeps its own baseline instead.
 - **Matching**: one jscpd run (JSON and SARIF reporters) on the change and
   one on the commit it starts from, which has every copy's lines:
   - a group with an entry of its own files, keys and tokens is known;
-  - any other group is traced to the base commit's groups place by place,
-    by the same file and lines, a shared key (the copy moved or its file
-    was renamed) or overlapping lines (it was edited);
+  - a copy the change left alone passes as out of date when it had no such
+    entry on the base commit either (two merged PRs can cross); when it had
+    one, the change took it out, and the gate fails until `update` puts it
+    back;
+  - any other group is traced place by place to the base's groups that the
+    change touched, by where git's diff puts the old lines now (the same
+    lines, or overlapping ones when it was edited) or by a shared key (it
+    moved). Each place needs an old one of its own, and an old group counts
+    only with two of its copies, so a known copy can't vouch for other code
+    that lands on its lines;
   - a group with a place that comes from nowhere is new, also when it is
     one more copy of the same text and shares the entry's key; a group
     with more tokens than the base and its entry is grown: the gate fails;
@@ -132,9 +139,8 @@ keeps its own baseline instead.
     the merge nothing would link the entry to its copy;
   - an entry or place this change removed is stale: the gate fails, so a
     removed copy leaves the baseline in the same PR and can't come back
-    unnoticed;
-  - what was out of step on the base commit already (two merged PRs can
-    cross) is out of date: it passes, and the reports count it.
+    unnoticed. One that matched nothing on the base commit already is only
+    reported.
 - **Commands**:
   - `tools/dup.py update` drops stale entries and rewrites changed and
     out-of-date ones (files, keys, tokens), keeping their category and

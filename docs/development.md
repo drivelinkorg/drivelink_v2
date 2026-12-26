@@ -982,8 +982,9 @@ with renamed identifiers). It fails on:
   moving it to a shared function or library, or `accept` it with a category
   below;
 - **a grown copy** (more tokens than its entry): the same choices;
-- **a changed copy** (a known copy edited, or its file renamed): run `update`,
-  which keeps the category and reason;
+- **a changed copy** (a known copy edited, its file renamed, or its entry taken out
+  of the baseline, by a bad merge for example): run `update`, which keeps or
+  restores the category and reason;
 - **a stale entry** (a copy this change removed): run `update`.
 
 The failure names each place and the command that fixes it. The baseline has no

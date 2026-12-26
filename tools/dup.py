@@ -882,6 +882,30 @@ class Base:
     """The commit a change starts from: its copy groups, with their lines, and its baseline."""
     groups: list
     entries: list
+    diff: dict = dataclasses.field(default_factory=dict)   # what the change did to its files (read_diff)
+
+    def now(self, place):
+        """Where the change left `place`, with any edit of its lines, or None when it is gone.
+
+        An end inside rewritten lines keeps its distance from that end of them.
+        """
+        file, hunks = self.diff.get(place.file, (place.file, ()))
+        start, end, shift = None, None, 0
+        for old, count, new, added in hunks:   # git diff -U0: `count` lines from `old` became `added` from `new`
+            last = old + count - 1 if count else old
+            if start is None and count and old <= place.start <= last:
+                start = new + place.start - old if added else new + 1
+            elif start is None and place.start <= last:
+                start = place.start + shift
+            if count and old <= place.end <= last:
+                end = new + added - 1 - (last - place.end) if added else new
+                break
+            if place.end <= last:
+                break
+            shift += added - count
+        start = place.start + shift if start is None else start
+        end = place.end + shift if end is None else end
+        return Place(file, start, end) if file and start <= end else None
 
 
 def git_bytes(root, *args, stdin=None):
@@ -899,10 +923,12 @@ def base_commit(root, rev=None):
     `rev` or DRIVELINK_DUP_BASE names it (CI: HEAD^1, the branch a PR's merge commit goes into);
     otherwise it is where this branch left origin/main.
     """
+    rev = rev or os.environ.get(BASE_VARIABLE)
     top = git_bytes(root, 'rev-parse', '--show-toplevel')
     if top is None or Path(top.decode('utf-8', 'replace').strip()).resolve() != Path(root).resolve():
+        if rev:
+            raise DupError(f'no base commit {rev}: {root} is not the top folder of a git checkout')
         return None
-    rev = rev or os.environ.get(BASE_VARIABLE)
     if rev:
         commit = git_bytes(root, 'rev-parse', '--verify', '--quiet', f'{rev}^{{commit}}')
         if commit is None:
@@ -910,6 +936,31 @@ def base_commit(root, rev=None):
     else:
         commit = git_bytes(root, 'merge-base', 'origin/main', 'HEAD')
     return commit.decode().strip() if commit else None
+
+
+def read_diff(text):
+    """{old path: (new path or None, [(old line, lines, new line, lines)])} of a `git diff -U0`."""
+    files = {}
+    old = new = None
+    skip = 0               # the lines of the hunk being read, which can look like headers
+    for line in text.split('\n'):
+        if skip and line[:1] in ('-', '+'):
+            skip -= 1
+        elif line.startswith('diff --git '):
+            old = new = None
+        elif line.startswith(('--- a/', 'rename from ')):
+            old = line.split(' ', 1)[1][2:] if line.startswith('---') else line[len('rename from '):]
+            old = old.rstrip('\t')
+        elif line.startswith(('+++ ', 'rename to ')):
+            new = line[len('rename to '):] if line.startswith('rename') else line[6:] if line[4:6] == 'b/' else None
+            if old:
+                files.setdefault(old, (new.rstrip('\t') if new else None, []))
+        elif line.startswith('@@ ') and old in files:
+            sizes = re.match(r'@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', line)
+            hunk = [int(size) if size else 1 for size in sizes.groups()]
+            files[old][1].append(tuple(hunk))
+            skip = hunk[1] + hunk[3]
+    return files
 
 
 def write_tree(root, commit, folder):
@@ -949,7 +1000,10 @@ def scan_base(paths, program, rev=None):
     if commit is None:
         return None
     out = paths.level_dir('base')
-    stamp = f'{commit} {Path(program).stat().st_size} {BASE_FORMAT}\n'
+    found = shutil.which(str(program))
+    if found is None:
+        raise DupError(f'cannot run {program}: not found')
+    stamp = f'{commit} {Path(found).stat().st_size} {BASE_FORMAT}\n'
     kept, settings = out / 'base.txt', out / DUP_DIR
     if not (kept.is_file() and kept.read_text(encoding='utf-8') == stamp):
         out.mkdir(parents=True, exist_ok=True)
@@ -969,11 +1023,16 @@ def scan_base(paths, program, rev=None):
         save_pairs(out / BASE_PAIRS, pairs)
         kept.write_text(stamp, encoding='utf-8', newline='\n')
     groups = groups_from_pairs([pair for pair in load_pairs(out / BASE_PAIRS) if pair.kind in GATE_KINDS])
-    try:
-        entries = load_baseline(Paths(root=out))
-    except DupError:
-        entries = []   # another version of the format: every entry counts as this change's
-    return Base(groups, entries)
+    kept_baseline = Paths(root=out)
+    if kept_baseline.baseline.is_file() and (load_yaml(kept_baseline.baseline) or {}).get('version') != BASELINE_VERSION:
+        entries = []   # the change that moves the baseline to this version
+    else:
+        entries = load_baseline(kept_baseline)
+    diff = git_bytes(paths.root, '-c', 'core.quotepath=off', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff',
+                     '--src-prefix=a/', '--dst-prefix=b/', commit)
+    if diff is None:
+        raise DupError(f'git diff {commit} failed')
+    return Base(groups, entries, read_diff(diff.decode('utf-8', 'replace')))
 
 
 def save_pairs(path, pairs):
@@ -995,6 +1054,7 @@ class Match:
     entries: list          # indexes of the baseline entries it matches
     known: list            # per place of the group: True when the base commit or an entry holds it
     state: str             # one of STATES; 'reported' for near-miss kinds
+    dropped: list = dataclasses.field(default_factory=list)   # its entries on the base that this change took out
 
     @property
     def new_places(self):
@@ -1008,62 +1068,76 @@ class Stale:
     whole: bool
 
 
-def trace(groups, old):
-    """Which of the `old` groups each group comes from, place by place (design §5).
+def assign(edges):
+    """{place: (origin, old place)}: every place gets an old place of its own, as many as can be.
 
-    Returns ([(indexes of old groups, evidence per place)], claimed): evidence is 3 for a place
-    with an old place's file and lines, 2 for one that overlaps an old place in its file, 1 for one
-    whose pair has an old pair's key, 0 for none; claimed holds each (old group, place) matched.
+    `edges` maps a place to its [(evidence, origin, old place)]; stronger evidence is taken first.
     """
+    taken = {}
+
+    def give(p, tried):
+        for _, *source in sorted(edges[p], key=lambda edge: -edge[0]):
+            source = tuple(source)
+            if source not in tried:
+                tried.add(source)
+                if source not in taken or give(taken[source], tried):
+                    taken[source] = p
+                    return True
+        return False
+
+    for p in sorted(edges, key=lambda p: -max((edge[0] for edge in edges[p]), default=0)):
+        give(p, set())
+    return {p: source for source, p in taken.items()}
+
+
+def trace(groups, base, gone, fresh):
+    """Which base groups (`gone`: no longer there as they were) each of `groups` comes from, place by place.
+
+    A place comes from an old place that the change left at its lines (evidence 3), that it edited or
+    cut (2 plus the share of lines in common), or that moved elsewhere, when its pair has the same key
+    (1). An old group counts only when two of its copies are in the new one: a single one doesn't make
+    the others copies of it. `fresh` holds the entries this change accepted, {key: [(entry, copies)]}:
+    they count by key.
+    Returns [{place index: ('base' or 'entry', index, old place)}].
+    """
+    old = {o: [base.now(place) for place in base.groups[o].places] for o in gone}
     by_file, by_key = {}, {}
-    for e, group in enumerate(old):
-        for q, place in enumerate(group.places):
-            by_file.setdefault(place.file, []).append((e, q, place))
-        for key, i, j in group.keys:
-            by_key.setdefault(key, []).append((e, i, j))
-    claimed = set()
-    held_by = [[set() for _ in group.places] for group in groups]
-    evidence = [[0] * len(group.places) for group in groups]
-    # A place is held, in this order: by an old place with its file and
-    # lines; by an old group with the key of one of its pairs (it moved);
-    # by an old place in its file that its lines overlap (it changed).
-    for g, group in enumerate(groups):
+    for o, places in old.items():
+        for q, place in enumerate(places):
+            if place:
+                by_file.setdefault(place.file, []).append((o, q, place))
+        for key, i, j in base.groups[o].keys:
+            by_key.setdefault(key, []).append((o, i, j))
+    in_place = {(o, q) for group in groups for place in group.places
+                for o, q, held in by_file.get(place.file, ()) if held == place}
+    moved = set()          # old places that a copy elsewhere came from
+    traced = []
+    for group in groups:
+        edges = {p: set() for p in range(len(group.places))}
         for p, place in enumerate(group.places):
-            for e, q, old_place in by_file.get(place.file, ()):
-                if old_place == place:
-                    held_by[g][p].add(e)
-                    evidence[g][p] = 3
-                    claimed.add((e, q))
-    for g, group in enumerate(groups):
-        near = set().union(*held_by[g])
+            for o, q, held in by_file.get(place.file, ()):
+                if held.overlaps(place):
+                    shared = min(held.end, place.end) - max(held.start, place.start) + 1
+                    share = shared / max(held.end - held.start + 1, place.end - place.start + 1)
+                    edges[p].add((3 if held == place else 2 + share, ('base', o), q))
         for key, *pair in group.keys:
-            candidates = by_key.get(key, [])
-            if len({e for e, _, _ in candidates}) > 1:   # one key in several groups: take the one this group touches
-                candidates = [candidate for candidate in candidates if candidate[0] in near]
-            if len({e for e, _, _ in candidates}) != 1:
-                continue
-            e = candidates[0][0]
-            moved = [p for p in pair if not held_by[g][p]]
-            for p in moved:
-                held_by[g][p].add(e)
-                evidence[g][p] = 1
-            if len(candidates) == 1:
-                claimed.update((e, q) for q in candidates[0][1:])
-                continue
-            for p in moved:   # equal copies share one key: claim one old place for each that moved
-                free = sorted({q for _, *ends in candidates for q in ends if (e, q) not in claimed},
-                              key=lambda q, file=group.places[p].file: (old[e].places[q].file != file, q))
-                claimed.update((e, q) for q in free[:1])
-    for g, group in enumerate(groups):
-        for p, place in enumerate(group.places):
-            if held_by[g][p]:
-                continue
-            for e, q, old_place in by_file.get(place.file, ()):
-                if old_place.overlaps(place):
-                    held_by[g][p].add(e)
-                    evidence[g][p] = 2
-                    claimed.add((e, q))
-    return [(sorted(set().union(*held)), found) for held, found in zip(held_by, evidence, strict=True)], claimed
+            for p in pair:
+                edges[p].update((1, ('base', o), q) for o, *ends in by_key.get(key, ()) for q in ends
+                                if (o, q) not in in_place and (o, q) not in moved)
+                edges[p].update((1, ('entry', e), q) for e, copies in fresh.get(key, ()) for q in range(copies))
+        while True:
+            alone = {origin for places in edges.values() for _, origin, _ in places
+                     if sum(any(edge[1] == origin for edge in places) for places in edges.values()) < 2
+                     or len({edge[2] for places in edges.values() for edge in places if edge[1] == origin}) < 2}
+            if not alone:
+                break
+            edges = {p: {edge for edge in places if edge[1] not in alone} for p, places in edges.items()}
+        found = assign(edges)
+        moved.update((origin[1], q) for p, (origin, q) in found.items()
+                     if origin[0] == 'base' and old[origin[1]][q] != group.places[p]
+                     and not (old[origin[1]][q] and old[origin[1]][q].overlaps(group.places[p])))
+        traced.append({p: (*origin, q) for p, (origin, q) in found.items()})
+    return traced
 
 
 def linked_entries(files, keys, entries, by_key):
@@ -1083,81 +1157,110 @@ def linked_entries(files, keys, entries, by_key):
 def compare(groups, entries, base=None):
     """(matches, stale, orphans): each scanned group against the base commit and the baseline (design §5).
 
-    The base commit's scan says whether a copy is new, grown or gone, since it has every copy's
-    lines. The baseline says which copies are accepted: a group with an entry of its own files,
-    keys and tokens is known. Without a base commit only the baseline counts.
+    The baseline says which copies are accepted: a group with an entry of its own files, keys and
+    tokens is known. For any other group the base commit's scan says whether the copy is new, grown
+    or changed, since it has every copy's lines. A copy the change left alone passes as long as the
+    base's baseline had no entry for it either. Without a base commit only the baseline counts.
     """
     base = base or Base([], [])
-    by_key, spare = {}, {}
-    for e, entry in enumerate(entries):
-        for key in set(entry.keys):
-            by_key.setdefault(key, []).append(e)
-        spare.setdefault(entry.signature, []).append(e)
-    old = base.groups
-    old_signatures = [signature(group) for group in old]
-    recorded = [linked_entries(*sign, entries, by_key) for sign in old_signatures]   # per base group: its entries
-    in_step = {e for sign in old_signatures for e in spare.get(sign, ())}            # entries the base's scan matches
-    before = {entry.signature for entry in base.entries}                             # entries the base had
     gate = [group for group in groups if group.kind in GATE_KINDS]
-    traced, claimed = trace(gate, old)
+    by_key, spare = keyed(entries)
+    base_by_key, base_spare = keyed(base.entries)
+    recorded = collections.Counter((entry.signature, entry.tokens, entry.review) for entry in base.entries)
+    before = set()         # the entries the base had just like this
+    for e, entry in enumerate(entries):
+        if recorded[entry.signature, entry.tokens, entry.review] > 0:
+            recorded[entry.signature, entry.tokens, entry.review] -= 1
+            before.add(e)
+    # Copies the change left alone: the same files and text on both sides.
+    signatures = [signature(group) for group in gate]
+    alone = collections.Counter((signature(group), group.tokens) for group in base.groups) & \
+        collections.Counter((sign, group.tokens) for sign, group in zip(signatures, gate, strict=True))
+    gone = [o for o, group in enumerate(base.groups) if not alone[signature(group), group.tokens]]
     matches, current = [], set()
-    for group in gate:   # a group with an entry of its own
-        held = spare.get(signature(group), [])
+    for group, sign in zip(gate, signatures, strict=True):   # groups with an entry of their own
+        held = spare.get(sign, [])
         own = held.pop(0) if held else None
         matches.append(Match(group, [] if own is None else [own], [own is not None] * len(group.places), ''))
         if own is not None:
             current.add(own)
-            matches[-1].state = 'grown' if group.tokens > entries[own].tokens else 'known'
+            low = group.tokens > entries[own].tokens
+            matches[-1].state = 'known' if not low else 'out of date' if alone[sign, group.tokens] and own in before else 'grown'
     pending = set()        # entries of groups that changed: update or accept replaces them
-    for found, (origins, evidence) in zip(matches, traced, strict=True):
+    fresh = {}
+    for e, entry in enumerate(entries):
+        for key in set(entry.keys) if e not in before else ():
+            fresh.setdefault(key, []).append((e, len(entry.files)))
+    changed = []
+    for found, sign in zip(matches, signatures, strict=True):
         if found.state:
             continue
+        if not alone[sign, found.group.tokens]:
+            changed.append(found)
+            continue
+        found.known = [True] * len(found.known)
+        found.entries = sorted(linked_entries(*sign, entries, by_key) - current)
+        had = [base.entries[e] for e in base_spare.get(sign, ())]
+        if had:            # only this change can have taken its entry out
+            found.dropped, found.state = had[:1], 'changed'
+        else:
+            found.state = 'out of date'
+        pending.update(found.entries)
+    claimed = set()
+    for found, origins in zip(changed, trace([found.group for found in changed], base, gone, fresh), strict=True):
         group = found.group
-        by_keys = linked_entries(*signature(group), entries, by_key)
-        of_base = set().union(*(recorded[o] for o in origins)) if origins else set()
-        found.entries = sorted(by_keys | of_base)
-        evidence = list(evidence)
-        for key, i, j in group.keys:   # accepted in this change, then edited: the base has no such place
-            if any(key in entries[e].keys for e in by_keys - of_base):
-                evidence[i], evidence[j] = evidence[i] or 1, evidence[j] or 1
-        # A place each: one more copy of the same text has a known key but no old place of its own.
-        supply = sum(len(old[o].places) for o in origins) + sum(len(entries[e].files) for e in by_keys - of_base)
-        excess = sum(map(bool, evidence)) - supply
-        for p in sorted(range(len(evidence)), key=lambda p: (evidence[p], -p)):
-            if excess > 0 and evidence[p]:
-                evidence[p] = 0
-                excess -= 1
-        found.known = [bool(value) for value in evidence]
-        limits = [old[o].tokens for o in origins] + [entries[e].tokens for e in found.entries]
+        used = sorted({origin[:2] for origin in origins.values()})
+        old = [base.groups[number] for kind, number in used if kind == 'base']
+        claimed.update((number, q) for kind, number, q in origins.values() if kind == 'base')
+        found.known = [p in origins for p in range(len(group.places))]
+        found.entries = {number for kind, number in used if kind == 'entry'}
+        found.entries |= linked_entries(*signature(group), entries, by_key) - before
+        for one in old:
+            links = linked_entries(*signature(one), entries, by_key)
+            had = linked_entries(*signature(one), base.entries, base_by_key)
+            found.entries |= links
+            if had and not links:
+                found.dropped += [base.entries[e] for e in sorted(had) if base.entries[e] not in found.dropped]
+        found.entries = sorted(found.entries)
+        limits = [one.tokens for one in old] + [entries[e].tokens for e in found.entries]
         if not all(found.known):
             found.state = 'new'
         elif group.tokens > max(limits):
             found.state = 'grown'
-        elif any(e in in_step or entries[e].signature not in before for e in found.entries):
-            found.state = 'changed'
         else:
-            found.state = 'out of date'
+            found.state = 'changed' if found.entries or found.dropped else 'out of date'
         pending.update(found.entries)
+    # What no group holds any more: this change's, unless the base's own copies are all as they were.
     stale, orphans = [], []
-    lost = {}
-    for o, group in enumerate(old):
-        gone = [place for q, place in enumerate(group.places) if (o, q) not in claimed]
-        for e in recorded[o] - current if gone else ():
-            if entries[e].signature == old_signatures[o]:
-                lost[e] = gone, len(gone) == len(group.places)
+    holders = {}
+    for o, group in enumerate(base.groups):
+        for e in linked_entries(*signature(group), entries, by_key):
+            holders.setdefault(e, []).append(o)
     for e, entry in enumerate(entries):
         if e in current:
             continue
-        if e in lost:
-            stale.append(Stale(e, *lost[e]))
-        elif e not in pending:
-            if entry.signature in before and not any(e in found for found in recorded):
-                orphans.append(e)
-            else:
-                stale.append(Stale(e, [Place(file, 0, 0) for file in entry.files], True))
+        touched = [o for o in holders.get(e, ()) if o in gone]
+        lost = [place for o in touched for q, place in enumerate(base.groups[o].places) if (o, q) not in claimed]
+        if e in pending:
+            if lost and any(entry.signature == signature(base.groups[o]) for o in touched):
+                stale.append(Stale(e, lost, False))
+        elif e in before and not touched:
+            orphans.append(e)
+        else:
+            stale.append(Stale(e, lost or [Place(file, 0, 0) for file in entry.files], True))
     reported = [Match(group, [], [False] * len(group.places), 'reported') for group in groups
                 if group.kind not in GATE_KINDS]
     return matches + reported, stale, orphans
+
+
+def keyed(entries):
+    """({key: entry indexes}, {signature: entry indexes}) of a baseline."""
+    by_key, by_signature = {}, {}
+    for e, entry in enumerate(entries):
+        for key in set(entry.keys):
+            by_key.setdefault(key, []).append(e)
+        by_signature.setdefault(entry.signature, []).append(e)
+    return by_key, by_signature
 
 
 def reviewed_source(entries):
@@ -1178,37 +1281,45 @@ def refreshed(entries, matches, stale, orphans=()):
 
     A joined group whose entries were reviewed differently is left for `accept`. An entry whose key is
     lost, so that nothing links it to its copy, goes to the only unrecorded group in its files, if
-    there is exactly one of each.
+    there is exactly one of each. A review that may still have its copy is never dropped silently.
     """
     kept = {found.entries[0] for found in matches if found.state == 'known'}
     waiting = {e for found in matches if found.state in ('new', 'grown') for e in found.entries}
-    rebuilt, notes = [], []
-    gone = {item.entry for item in stale if item.whole}
-    lost = [e for e in (*sorted(gone), *orphans) if e not in waiting]
-    unrecorded = [found for found in matches if not found.entries and found.state in ('new', 'out of date')]
+    whole = {item.entry for item in stale if item.whole}
+    lost = [e for e in (*sorted(whole), *orphans) if e not in waiting]
+    unrecorded = [found for found in matches if found.state in ('new', 'out of date') and not found.entries]
+    rebuilt, used, notes = [], set(), []
     for found in matches:
         group = found.group
         if found.state not in ('changed', 'out of date', 'new') or found.state == 'new' and found.entries:
             continue
-        if found.entries:
-            source = reviewed_source([entries[e] for e in found.entries])
-            if source is None:
-                kept.update(found.entries)
-                notes.append(f'{group.places[0]}: joins {len(found.entries)} entries with different reviews; '
-                             'left for accept')
-                continue
-        else:
+        sources = [entries[e] for e in found.entries] + found.dropped
+        if found.state == 'new' or not sources:
             owners = same_files(group, entries, lost)
             rivals = [other for other in unrecorded if signature(other.group)[0] == signature(group)[0]]
             if len(owners) != 1 or len(rivals) != 1 or group.tokens > entries[owners[0]].tokens:
                 continue
+            used.add(owners[0])
             source = entries[owners[0]]
             notes.append(f'{group.places[0]}: took the {source.category} entry of its files, whose own copy is gone; '
                          'check that its reason still holds')
+        else:
+            source = reviewed_source(sources)
+            if source is None:
+                kept.update(found.entries)
+                notes.append(f'{group.places[0]}: joins {len(sources)} entries with different reviews; '
+                             'left for accept')
+                continue
+            used.update(found.entries)
         rebuilt.append(entry_of(group, *source.review[:2], source.extra))
-    orphaned = [e for e in orphans if any(signature(found.group)[0] == tuple(entries[e].files) for found in unrecorded)]
-    taken = {(entry.review, tuple(entry.files)) for entry in rebuilt}
-    kept |= waiting | {e for e in orphaned if (entries[e].review, tuple(entries[e].files)) not in taken}
+    open_files = {signature(found.group)[0] for found in unrecorded}
+    kept |= waiting | {e for e in orphans if e not in used and tuple(entries[e].files) in open_files}
+    left = {entry.signature for e, entry in enumerate(entries) if e in kept}
+    for e, entry in enumerate(entries):
+        doubtful = e in orphans or tuple(entry.files) in open_files or entry.signature in left
+        if e not in kept and e not in used and entry.category != 'existing' and doubtful:
+            notes.append(f'dropped the {entry.category} entry of {" ~ ".join(dict.fromkeys(entry.files))}, which no '
+                         f'copy matches: {json.dumps(entry.reason, ensure_ascii=False)}')
     return [entry for e, entry in enumerate(entries) if e in kept] + rebuilt, notes
 
 
@@ -1504,6 +1615,10 @@ def accept_command(place):
             '(tools/dup/README.md lists the categories), or remove the copy')
 
 
+NO_BASE = ('no base commit to compare with, so an edited copy shows as new and stale; fetch origin/main or give '
+           '--base REV')
+
+
 def gate_lines(result):
     """What the gate prints: each failing copy with its places and its fix."""
     lines = []
@@ -1521,12 +1636,13 @@ def gate_lines(result):
             lines += [f'  {place}' for place in group.places]
             lines.append(f'  fix: shrink the copy, or {accept_command(group.places[0])}')
         elif found.state == 'changed':
-            lines.append(f'changed: a known copy was edited, {group.kind}, {group.tokens} tokens')
+            what = 'this change took out the entry of a known copy' if found.dropped else 'a known copy was edited'
+            lines.append(f'changed: {what}, {group.kind}, {group.tokens} tokens')
             lines += [f'  {place}' for place in group.places]
-            if reviewed_source([result.entries[e] for e in found.entries]) is None:
+            if reviewed_source([result.entries[e] for e in found.entries] + found.dropped) is None:
                 lines.append(f'  fix: it joins entries with different reasons; {accept_command(group.places[0])}')
             else:
-                lines.append('  fix: python tools/dup.py update (it keeps the category and reason)')
+                lines.append('  fix: python tools/dup.py update (it keeps or restores the category and reason)')
     for item in result.stale:
         entry = result.entries[item.entry]
         what = 'no copy matches this baseline entry' if item.whole else 'baseline places no copy matches'
@@ -1534,8 +1650,7 @@ def gate_lines(result):
         lines += [f'  {place}' for place in item.places]
         lines.append('  fix: python tools/dup.py update (a removed copy leaves the baseline in the same change)')
     if not result.based and result.failed:
-        lines.append('note: no base commit to compare with, so an edited copy shows as new and stale; '
-                     'fetch origin/main or give --base REV')
+        lines.append('note: ' + NO_BASE)
     return lines
 
 
@@ -1671,6 +1786,10 @@ def render_text(result):
             entry = result.entries[item.entry]
             lines.append(f'  {" ~ ".join(str(place) for place in item.places)}  {entry.kind} {entry.tokens}t  '
                          f'stale [{entry.category}]')
+    if result.orphans:
+        lines += ['', '## entries that matched no copy on the base commit already (python tools/dup.py update)']
+        lines += [f'  {" ~ ".join(entry.files)}  {entry.kind} {entry.tokens}t  [{entry.category}]'
+                  for entry in (result.entries[e] for e in result.orphans)]
     return '\n'.join(lines) + '\n'
 
 
@@ -1686,7 +1805,7 @@ def gate_counts(result, counts=None):
     data = {'groups': len(gate), 'baseline': len(result.entries),
             'existing': sum(1 for entry in result.entries if entry.category == 'existing'),
             'new': totals['new'], 'grown': totals['grown'], 'changed': totals['changed'], 'stale': totals['stale'],
-            'out_of_date': totals['out of date']}
+            'out_of_date': totals['out of date'], 'orphans': len(result.orphans)}
     all_lines = sum((counts or {}).values())
     if all_lines:
         share = duplicated_lines([place for found in gate for place in found.group.places]) / all_lines
@@ -1723,7 +1842,9 @@ def render_json(result, counts=None):
               'kind': result.entries[item.entry].kind, 'category': result.entries[item.entry].category}
              for item in result.stale]
     data = {'level': result.level, 'counts': result.counts(), 'gate': gate_counts(result, counts),
-            'groups': groups, 'stale': stale}
+            'groups': groups, 'stale': stale,
+            'orphans': [{'files': result.entries[e].files, 'category': result.entries[e].category}
+                        for e in result.orphans]}
     if result.level != 'gate':
         data['reported'] = {kind: number for kind, number in sorted(reported_counts(result).items())}
         data['expired'] = [{'places': [place_json(result, Place(file, 0, 0)) for file in entry.files],
@@ -1899,7 +2020,7 @@ ISSUE_TOP = 10
 STATE_RE = re.compile(r'<!-- dup:state (\{.*?\}) -->')
 # The gate's counts a comment reports on; the share changes too often to be news. On main, compared with
 # itself, a copy that two merged changes left without its entry is out of date.
-STATE_COUNTS = ('groups', 'baseline', 'existing', 'new', 'grown', 'stale', 'out_of_date')
+STATE_COUNTS = ('groups', 'baseline', 'existing', 'new', 'grown', 'changed', 'stale', 'out_of_date', 'orphans')
 ISSUE_INTRO = ('Duplication reports from `.github/workflows/dup.yml` '
                '([design §8](../blob/main/plans/code_duplication/design.md#8-scheduled-runs-d-11-d-26-d-27-d-28)). '
                'Each level\'s run on `main` rewrites its own section. A comment is added only when the gate\'s '
@@ -1948,8 +2069,9 @@ def expired_text(entry):
 def gate_text(gate):
     share = f', {gate["percentage"]:.1f}% of scanned lines' if 'percentage' in gate else ''
     return (f'Gate: {gate["groups"]} copy groups{share}; {gate["baseline"]} baseline entries, {gate["existing"]} '
-            f'still `existing`; {gate["new"]} new, {gate["grown"]} grown, {gate["stale"]} stale, '
-            f'{gate["out_of_date"]} out of date.')
+            f'still `existing`; {gate["new"]} new, {gate["grown"]} grown, {gate["changed"]} '
+            f'changed, {gate["stale"]} stale, {gate["out_of_date"]} out of date; {gate["orphans"]} entries without a '
+            'copy.')
 
 
 def component_table(groups, kinds):
@@ -2217,6 +2339,8 @@ def main(argv=None, out=None):
                 entries = [entry_of(found.group) for found in result.matches if found.group.kind in GATE_KINDS]
                 notes = []
             else:
+                if not result.based and result.failed:   # it would drop the entries of edited copies
+                    raise DupError(NO_BASE)
                 entries, notes = refreshed(result.entries, result.matches, result.stale, result.orphans)
             save_baseline(paths, entries)
             for note in notes:

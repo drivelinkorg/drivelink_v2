@@ -288,7 +288,8 @@ class HistoryTest(Folder):
 
 
 def report(level, new=0, expired=(), trend=None):
-    gate = {'groups': 4, 'baseline': 4, 'existing': 3, 'new': new, 'grown': 0, 'stale': 0, 'out_of_date': 1,
+    gate = {'groups': 4, 'baseline': 4, 'existing': 3, 'new': new, 'grown': 0, 'changed': 0, 'stale': 0, 'out_of_date': 1,
+            'orphans': 0,
             'percentage': 7.9, 'scanned_lines': 1000}
     place = {'file': 'fw/a.cpp', 'lines': [1, 20], 'component': 'fw/a'}
     other = {'file': 'host/b.cpp', 'lines': [5, 24], 'component': 'host/b'}

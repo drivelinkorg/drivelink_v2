@@ -18,6 +18,7 @@
   "changed": 1,
   "stale": 1,
   "out_of_date": 0,
+  "orphans": 0,
   "percentage": 13.44,
   "scanned_lines": 625
  },
@@ -294,5 +295,6 @@
    "kind": "renamed",
    "category": "existing"
   }
- ]
+ ],
+ "orphans": []
 }

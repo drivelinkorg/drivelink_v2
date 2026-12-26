@@ -2,6 +2,7 @@
 import dataclasses
 import datetime
 import io
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -26,6 +27,10 @@ class Folder(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
+        environ = mock.patch.dict(os.environ)   # CI names the base commit of the repo's own gate
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop(dup.BASE_VARIABLE, None)
         self.dir = Path(temporary.name)
         shutil.copy(DATA / 'components.yaml', self.dir / dup.COMPONENTS)
         (self.dir / dup.CONFIG).write_text('{"ignore": ["out/**"]}', encoding='utf-8')
@@ -307,12 +312,128 @@ class MatchTest(MatchBase):
         self.assertTrue(result.failed)
         self.assertIn('note: no base commit', '\n'.join(dup.gate_lines(result)))
 
+    def test_an_explicit_base_outside_git_is_an_error(self):
+        self.assertIsNone(dup.base_commit(self.dir))
+        with self.assertRaisesRegex(dup.DupError, 'no base commit HEAD'):
+            dup.base_commit(self.dir, 'HEAD')
+
     def test_update_leaves_new_and_grown_copies_for_accept(self):
         pairs = self.changed('2222bbbb2222bbbb', tokens=95) + \
             [dup.Pair('exact', 60, P('tools/p.py', 1, 9), P('tools/q.py', 1, 9), '7777')]
         result = self.evaluate(pairs, self.entries)
         entries, _ = self.update(result)
         self.assertEqual(dup.dump_baseline(entries), dup.dump_baseline(self.entries))
+
+
+class BaseTest(MatchBase):
+    """What the base commit decides: dropped entries, drift, and which copy a changed one was."""
+
+    AB = (P('a.c', 10, 20), P('b.c', 30, 40))
+
+    def group(self, key, *places, tokens=80):
+        return dup.Group(sorted(places), [(key, 0, 1)], 'exact', tokens)
+
+    def entry_for(self, group, reason='two parsers'):
+        return dup.entry_of(group, 'coincidental', reason)
+
+    def compare(self, groups, entries, base):
+        matches, stale, orphans = dup.compare(groups, entries, base)
+        return [found.state for found in matches], len(stale), len(orphans)
+
+    def test_an_entry_this_change_took_out_fails_and_update_restores_it(self):
+        entries = [dataclasses.replace(entry, category='coincidental', reason='two parsers') for entry in self.entries]
+        self.base = self.commit(self.pairs, entries)
+        for left in (entries[1:], []):   # a bad merge of the file, and no file
+            with self.subTest(left=len(left)):
+                result = self.evaluate(self.pairs, left)
+                self.assertEqual(result.counts()['changed'], 4 - len(left))
+                self.assertTrue(result.failed)
+                self.assertIn('this change took out the entry of a known copy', '\n'.join(dup.gate_lines(result)))
+                self.assertEqual(dup.dump_baseline(self.update(result, left)[0]), dup.dump_baseline(entries))
+        edited = self.changed('4444dddd4444dddd', key='9999ffff9999ffff')   # edited and taken out
+        left = [entry for entry in entries if 'tools/w.py' not in entry.files]
+        result = self.evaluate(edited, left)
+        self.assertEqual(result.counts()['changed'], 1)
+        self.assertEqual(self.entry(self.update(result, left)[0], 'tools/w.py', 'tools/x.py').reason, 'two parsers')
+
+    def test_a_new_copy_at_the_old_lines_of_a_known_one_is_new(self):
+        old = self.group('K1', *self.AB)
+        entries = [self.entry_for(old)]
+        above = self.group('K7', P('a.c', 9, 19), P('b.c', 28, 38), tokens=60)
+        down = self.group('K1', P('a.c', 21, 31), P('b.c', 41, 51))
+        diff = {'a.c': ('a.c', [(8, 0, 9, 11)]), 'b.c': ('b.c', [(27, 0, 28, 11)])}
+        self.assertEqual(self.compare([above, down], entries, dup.Base([old], entries, diff)), (['new', 'known'], 0, 0))
+
+    def test_one_old_place_does_not_vouch_for_a_copy_of_other_code(self):
+        # a ~ b is pasted into z.c, over lines of y ~ z.
+        ab, yz = self.group('K1', *self.AB), self.group('K2', P('y.c', 1, 9), P('z.c', 1, 9))
+        entries = [self.entry_for(ab), self.entry_for(yz, 'other')]
+        pasted = dup.Group([*self.AB, P('z.c', 1, 11)], [('K1', 0, 1), ('K3', 0, 2)], 'renamed', 80)
+        diff = {'z.c': ('z.c', [(1, 1, 1, 12)])}
+        states, _, _ = self.compare([pasted], entries, dup.Base([ab, yz], entries, diff))
+        self.assertEqual(states, ['new'])
+
+    def test_a_known_text_in_other_files_is_new(self):
+        old, other = self.group('K1', *self.AB), self.group('K1', P('c.c', 1, 9), P('d.c', 1, 9))
+        entries = [self.entry_for(old)]
+        self.assertEqual(self.compare([other], entries, dup.Base([], entries)), (['new'], 0, 1))   # an orphan's text
+        self.assertEqual(self.compare([old, other], [], dup.Base([old], [])), (['out of date', 'new'], 0, 0))
+
+    def test_copies_moved_and_edited_in_one_file_keep_their_own_reasons(self):
+        old = [self.group(f'K{n}', P('t.c', 10 * n, 10 * n + 5), P('t.c', 10 * n + 100, 10 * n + 105)) for n in (1, 2)]
+        entries = [self.entry_for(group, f'case {n}') for n, group in enumerate(old, 1)]
+        moved = [self.group(f'N{n}', P('t.c', 10 * n + 300, 10 * n + 305), P('t.c', 10 * n + 400, 10 * n + 405))
+                 for n in (1, 2)]
+        base = dup.Base(old, entries, {'t.c': ('t.c', [(0, 0, 1, 300), (12, 1, 312, 1), (22, 1, 322, 1)])})
+        matches, stale, orphans = dup.compare(moved, entries, base)
+        self.assertEqual([found.state for found in matches], ['changed', 'changed'])
+        refreshed, _ = dup.refreshed(entries, matches, stale, orphans)
+        self.assertEqual({entry.keys[0]: entry.reason for entry in refreshed}, {'N1': 'case 1', 'N2': 'case 2'})
+
+    def test_a_dropped_review_is_printed(self):
+        # Cut from its lines, edited and pasted elsewhere, and longer now: update can't tell it is the same copy.
+        old = self.group('K1', *self.AB)
+        entries = [self.entry_for(old)]
+        base = dup.Base([old], entries, {'a.c': ('a.c', [(10, 11, 9, 0)]), 'b.c': ('b.c', [(30, 11, 29, 0)])})
+        matches, stale, orphans = dup.compare([self.group('N1', P('a.c', 70, 81), P('b.c', 90, 101), tokens=81)],
+                                              entries, base)
+        self.assertEqual((matches[0].state, len(stale)), ('new', 1))
+        refreshed, notes = dup.refreshed(entries, matches, stale, orphans)
+        self.assertEqual(refreshed, [])
+        self.assertEqual(notes, ['dropped the coincidental entry of a.c ~ b.c, which no copy matches: "two parsers"'])
+
+    def test_leftovers_on_the_base_do_not_fail_this_change(self):
+        ab = self.group('K1', *self.AB)
+        good = self.entry_for(ab)
+        three = dup.Entry(['a.c', 'b.c', 'x.c'], ['K1', 'K1'], 'exact', 80, 'coincidental', 'three')
+        short = dataclasses.replace(good, tokens=70)
+        cd = self.group('K1', P('c.c', 1, 9), P('d.c', 1, 9))
+        for name, groups, entries, expected in (
+                ('a leftover entry', [ab], [good, three], (['known'], 0, 1)),
+                ('the same entry twice', [ab], [good, self.entry_for(ab, 'other')], (['known'], 0, 1)),
+                ('a shared key', [ab, cd], [good], (['known', 'out of date'], 0, 0)),
+                ('too few tokens', [ab], [short], (['out of date'], 0, 0))):
+            with self.subTest(name):
+                self.assertEqual(self.compare(groups, entries, dup.Base(groups, entries)), expected)
+        self.assertEqual(self.compare([ab], [good, three], dup.Base([ab], [good])), (['known'], 1, 0))   # this change's
+
+    def test_lines_follow_the_diff(self):
+        diff = dup.read_diff('\n'.join((
+            'diff --git a/a.c b/a2.c', 'rename from a.c', 'rename to a2.c', '--- a/a.c', '+++ b/a2.c',
+            '@@ -4,0 +5,3 @@', '+one', '+++ b/not a header', '+three', '@@ -12 +15,2 @@ f()', '--- a/nor this',
+            '+x', '+y', '@@ -20,3 +23,0 @@', '-a', '-b', '-c',
+            'diff --git a/gone.c b/gone.c', '--- a/gone.c', '+++ /dev/null', '@@ -1,9 +0,0 @@', *['-x'] * 9,
+            'diff --git a/m.c b/n.c', 'similarity index 100%', 'rename from m.c', 'rename to n.c', '')))
+        base = dup.Base([], [], diff)
+        for place, now in ((P('a.c', 1, 4), P('a2.c', 1, 4)),         # above every change
+                           (P('a.c', 5, 9), P('a2.c', 8, 12)),        # moved down
+                           (P('a.c', 10, 14), P('a2.c', 13, 18)),     # an edit inside it
+                           (P('a.c', 12, 14), P('a2.c', 15, 18)),     # an edit of its first line
+                           (P('a.c', 19, 21), P('a2.c', 23, 23)),     # its end is gone
+                           (P('a.c', 20, 22), None), (P('a.c', 30, 35), P('a2.c', 31, 36)),
+                           (P('gone.c', 1, 9), None), (P('m.c', 3, 9), P('n.c', 3, 9)), (P('z.c', 3, 9), P('z.c', 3, 9))):
+            with self.subTest(str(place)):
+                self.assertEqual(base.now(place), now)
 
 
 class AcceptTest(MatchBase):
@@ -457,6 +578,16 @@ class CommandTest(Folder):
         self.assertEqual(code, 2)
         self.assertIn('update --init records only the first baseline', text)
         self.assertEqual((self.dir / dup.BASELINE).read_text(encoding='utf-8'), before)
+
+    def test_update_without_a_base_commit_drops_nothing(self):
+        self.run_main('update', '--init')
+        path = self.dir / dup.BASELINE
+        text = path.read_text(encoding='utf-8').replace('4444dddd4444dddd', '9999ffff9999ffff')   # an edited copy
+        path.write_text(text, encoding='utf-8')
+        code, printed = self.run_main('update')
+        self.assertEqual(code, 2)
+        self.assertIn('no base commit to compare with', printed)
+        self.assertEqual(path.read_text(encoding='utf-8'), text)
 
     def test_nightly_reports_and_never_fails(self):
         code, text = self.run_main('nightly')

@@ -69,18 +69,22 @@ and two pull requests rarely edit the same part (code_duplication/D-62). The gat
 gets the lines from a second scan, of the commit the change starts from.
 
 - **known:** the baseline has an entry with the group's files, keys and tokens.
-- Any other group is traced back to the base commit's groups, place by place: a
-  place comes from one with its file and lines, from one whose pair has the same
-  key (the copy moved, or its file was renamed), or from one in its file that its
-  lines overlap (the copy was edited). Then it is:
+- **out of date** (passes): a copy this change left alone that has no such entry,
+  and had none on the base commit either, so it isn't this change's to fix.
+- Any other group is traced back to the base commit's groups that this change
+  touched, place by place. git's diff says where the old lines are now: a place
+  comes from one that is still there, from one its lines overlap (the copy was
+  edited), or from one that is gone and whose pair has the same key (the copy
+  moved). Each needs an old place of its own, and an old group counts only when two
+  of its copies are found. Then it is:
   - **new** (fails): a place comes from nowhere. One more copy of the same text
     is new too, though it shares the entry's key;
   - **grown** (fails): more tokens than on the base commit and in the entry;
   - **changed** (fails): the same copies, edited or renamed. `update` gives the
     entry its new key and files and keeps the category and reason. Without that
-    the reason would lose its copy once the change is merged;
-  - **out of date** (passes): the entry was already behind or missing on the base
-    commit, so it isn't this change's to fix.
+    the reason would lose its copy once the change is merged. A copy whose entry
+    this change took out of the file (a bad merge, say) is changed too, and
+    `update` puts the entry back;
 - **stale** (fails): an entry, or one of its copies, that this change removed;
   `update` drops it.
 
@@ -92,7 +96,8 @@ entries with different reviewed reasons. An entry that nothing links to its copy
 any more (it was accepted and then edited in one change, or two merged changes
 crossed) goes to the only unrecorded group in the same files, when there is
 exactly one of each. `update` prints a note then: check that the reason still
-holds.
+holds. When it drops a reviewed entry whose copy may still be there, it prints the
+category and the reason, so that `accept` can record them again.
 
 ### The base commit
 
@@ -101,7 +106,8 @@ goes into; the nightly and deep runs on `main` compare it with itself), else
 where the branch left `origin/main`. Its scanned files are written to a temporary
 folder and scanned with that commit's own settings; `build/dup/base/` keeps the
 result until the commit changes. Without a base commit only the baseline counts,
-so an edited copy shows as new and stale, and the gate says why.
+so an edited copy shows as new and stale. The gate says why, and `update` refuses to
+run then, since it would drop the entries of edited copies.
 
 ### After a merge conflict
 

@@ -139,6 +139,24 @@ class RealJscpdTest(unittest.TestCase):
                          {'', 'two unrelated scalers'})
         self.commit()
 
+        # The base scan is kept, and made again for another commit (DRIVELINK_DUP_BASE names it as CI does).
+        kept = self.root / dup.OUT_DIR / 'base/base.txt'
+        self.base = ()
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')   # the default: where the branch left origin/main
+        first = kept.read_text(encoding='utf-8')
+        with mock.patch.object(dup, 'write_tree', side_effect=dup.write_tree) as written:
+            with mock.patch.dict(os.environ, {dup.BASE_VARIABLE: 'HEAD^1'}):   # the runs above scanned it
+                self.assertEqual(self.run_dup('gate')[0], 0)
+            self.assertEqual((written.call_count, kept.read_text(encoding='utf-8')), (0, first))
+            self.assertEqual(self.run_dup('gate')[0], 0)
+            self.assertEqual(self.run_dup('gate')[0], 0)
+            self.assertEqual(written.call_count, 1)
+        self.assertNotEqual(kept.read_text(encoding='utf-8'), first)
+        code, text = self.run_dup('gate', '--base', 'nowhere')
+        self.assertEqual(code, 2)
+        self.assertIn('no base commit nowhere', text)
+        self.base = ('--base', 'HEAD')
+
         # So does a renamed file.
         (self.root / 'src/beta/filter_copy.cpp').rename(self.root / 'src/beta/filter_moved.cpp')
         code, text = self.run_dup('gate')
