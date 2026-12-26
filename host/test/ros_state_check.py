@@ -176,7 +176,7 @@ def mock_cli(cli, endpoint, *command, code=0):
     try:
         envelope = json.loads(run.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise Fail(f'cli {command}: no JSON on stdout (exit {run.returncode}): {run.stderr}')
+        raise Fail(f'cli {command}: no JSON on stdout (exit {run.returncode}): {run.stderr}') from None
     if run.returncode != code or envelope.get('ok') != (code == 0):
         raise Fail(f'cli {command}: exit {run.returncode}: {run.stdout} {run.stderr}')
     return envelope.get('data', envelope)
@@ -194,7 +194,7 @@ def mock_reboot(cli, endpoint):
             return mock_cli(cli, endpoint, 'info')
         except Fail:
             if time.monotonic() > deadline:
-                raise Fail('the vdev did not come back after the reboot')
+                raise Fail('the vdev did not come back after the reboot') from None
 
 
 def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True,
@@ -228,7 +228,7 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True,
                       for kind, t, label in (('act', act, f'{side}_act'), ('fb', fb, f'{side}_enc'))}
         made[side]['pid'] = mock_cli(args.cli, endpoint, 'add', pid, side, control['id'])['instance']
     sets = []
-    for side, m in made.items():
+    for m in made.values():
         sets += [f'{fb}:{m["fb"]}:1={(act << 8) | m["act"]}',
                  f'{pid}:{m["pid"]}:1={(act << 8) | m["act"]}', f'{pid}:{m["pid"]}:2={(fb << 8) | m["fb"]}']
         if gains:

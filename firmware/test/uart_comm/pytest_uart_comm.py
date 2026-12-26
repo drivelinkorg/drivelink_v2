@@ -59,7 +59,6 @@ idle log on the USB-Serial-JTAG console prints the RX/TX task stack marks.
 import struct
 import time
 
-import pytest
 
 from protocol import (
     MAX_PAYLOAD,

@@ -9,7 +9,8 @@ each with the exact fix. Toolchain locations come from
 tools/validation/workspace.py, as tools/validate.py finds them; the template
 for the local file is docs/workspace.example.toml.
 
-  --for quick   Python packages and jscpd (what `validate.py quick` needs; it compiles nothing)
+  --for quick   Python packages, jscpd and the lint tools (what `validate.py quick` needs; it
+                compiles nothing)
   --for fw      ESP-IDF v5.5.2 and its tools folder (the fw-s3 checks)
   --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
                 Windows, the Linux packages elsewhere
@@ -51,24 +52,24 @@ if __name__ == '__main__' and too_old(sys.version_info):
     sys.stderr.write(too_old(sys.version_info))
     sys.exit(2)
 
-import argparse  # noqa: E402
-import dataclasses  # noqa: E402
-import importlib.util  # noqa: E402
-import json  # noqa: E402
-import os  # noqa: E402
-from pathlib import Path  # noqa: E402
-import platform  # noqa: E402
-import re  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-import types  # noqa: E402
+import argparse
+import dataclasses
+import importlib.util
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import types
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-import bench_port  # noqa: E402
-import github_rest  # noqa: E402
-import jtag  # noqa: E402
-from validation import config, containers, toolchains, workspace  # noqa: E402
+import bench_port
+import github_rest
+import jtag
+from validation import config, containers, toolchains, workspace
 
 GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'guide', 'cloud', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
@@ -158,6 +159,21 @@ def jscpd_line(settings):
         return Line(item.what, 'ok', where(found))
     return Line(item.what, 'wrong', f'{found.path.as_posix()} reports {version or "no version"}',
                 f'{item.install}, or point dup.jscpd or {item.variable} at jscpd {workspace.JSCPD_VERSION}')
+
+
+def lint_lines(settings):
+    """The lint tools at the versions of tools/requirements-lint.txt, for the lint check."""
+    lines = []
+    for key, pin in workspace.lint_versions().items():
+        found, problem = resolved(key, settings)
+        if problem:
+            lines.append(problem)
+            continue
+        item, version = found.item, workspace.program_version(found.path)
+        lines.append(Line(item.what, 'ok', f'{pin}, {where(found)}') if version == pin else
+                     Line(item.what, 'wrong', f'{found.path.as_posix()} reports {version or "no version"}, not {pin}',
+                          f'{item.install}, or point {key} or {item.variable} at version {pin}'))
+    return lines
 
 
 def path_tools_lines(names, what, fix):
@@ -297,7 +313,7 @@ def idf_tools_line(settings):
     lines = [f'[esp_idf] tools_path = "{(with_env or homes[0]).as_posix()}"']
     if pythons:
         lines.append(f'python = "{pythons[-1].as_posix()}"')
-    fix = (f'add to the machine config: ' + '; '.join(lines)
+    fix = ('add to the machine config: ' + '; '.join(lines)
            + ('' if with_env else ' (after running ESP-IDF\'s install.ps1 esp32s3)'))
     if os.environ.get('IDF_TOOLS_PATH'):  # the variable comes before the local file
         named = Path(os.environ['IDF_TOOLS_PATH']).as_posix()
@@ -566,7 +582,7 @@ def goal_lines(goal, settings):
     windows = config.WINDOWS
     lines = []
     if goal in ('setup', 'quick', 'cloud', 'all'):
-        lines += [packages_line(), jscpd_line(settings)]
+        lines += [packages_line(), jscpd_line(settings), *lint_lines(settings)]
     if goal in ('setup', 'all'):
         if windows:
             lines += qt_tools_lines(settings)
@@ -678,7 +694,7 @@ def jtag_gdb_line(root=None):
         data = read_vscode_settings(path)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         return Line(what, 'wrong', f'{VSCODE_SETTINGS}: {error}',
-                    f'fix the JSON or run python tools/doctor.py --write-jtag')
+                    'fix the JSON or run python tools/doctor.py --write-jtag')
     value = data.get(JTAG_GDB_SETTING)
     if value is None or value == '':
         return Line(what, 'info', f'not set in {VSCODE_SETTINGS} (needed only for VS Code JTAG)',

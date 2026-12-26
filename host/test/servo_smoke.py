@@ -338,7 +338,7 @@ def run_functional(cli, args, trace):
                 break
             time.sleep(.02)
         assert abs(slew_positions[-1] - 0.8) < 1e-3, ('slew did not converge', slew_positions[-5:])
-        assert all(b >= a - 1e-4 for a, b in zip(slew_positions, slew_positions[1:])), (
+        assert all(b >= a - 1e-4 for a, b in zip(slew_positions, slew_positions[1:], strict=False)), (
             'slew not monotonic', slew_positions)
         assert any(-0.75 < p < 0.75 for p in slew_positions), (
             'expected intermediate slew samples', slew_positions)
@@ -451,7 +451,7 @@ def run_functional(cli, args, trace):
                 break
             time.sleep(.02)
         assert abs(hp_positions[-1] - 0.5) < 1e-3, ('hold_park slew did not converge', hp_positions[-5:])
-        assert all(b >= a - 1e-4 for a, b in zip(hp_positions, hp_positions[1:])), (
+        assert all(b >= a - 1e-4 for a, b in zip(hp_positions, hp_positions[1:], strict=False)), (
             'hold_park slew not monotonic', hp_positions)
         assert any(-0.45 < p < 0.45 for p in hp_positions), (
             'expected smooth slew out of hold_park', hp_positions)

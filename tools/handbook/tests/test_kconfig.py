@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from handbook import kconfig  # noqa: E402
+from handbook import kconfig
 
 
 class KconfigTests(unittest.TestCase):

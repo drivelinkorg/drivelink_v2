@@ -41,7 +41,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from installed_packages_smoke import ENV, Fail, expect, find, relabel, sh  # noqa: E402
+from installed_packages_smoke import ENV, Fail, expect, find, relabel, sh
 
 CONF = Path('/etc/drivelink')
 TRANSPORTS = {'uart': 1, 'usb_cdc': 2}  # hwcaps LinkTransport, GET_INFO's link_transport

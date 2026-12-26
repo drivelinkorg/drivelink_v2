@@ -14,7 +14,6 @@ app (aux_controller 10a, aux_controller/D-30), whose bootloader checks the descr
 import argparse
 import hashlib
 from pathlib import Path
-import sys
 
 
 MAGIC = b'DLAPP\0\r\n'

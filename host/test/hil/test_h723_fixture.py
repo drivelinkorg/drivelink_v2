@@ -29,7 +29,7 @@ UART_COMM_DIR = Path(__file__).resolve().parents[3] / 'firmware' / 'test' / 'uar
 if str(UART_COMM_DIR) not in sys.path:
     sys.path.insert(0, str(UART_COMM_DIR))
 
-from protocol import CORE_PROTOCOL_VERSION, UartCommProto, command_group_payload, decode_time_reply, time_ping_payload  # noqa: E402
+from protocol import CORE_PROTOCOL_VERSION, UartCommProto, command_group_payload, decode_time_reply, time_ping_payload
 
 if TYPE_CHECKING:
     from smoke_core_firmware import Client

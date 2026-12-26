@@ -132,7 +132,7 @@ def drive(probe):
     stream(probe, seconds=0.5)
     after_odom, after_wheels = probe.odom.pose.pose.position, probe.wheels('position')
     distance = math.hypot(after_odom.x - before_odom.x, after_odom.y - before_odom.y)
-    steps = [after - before for before, after in zip(before_wheels, after_wheels)]
+    steps = [after - before for before, after in zip(before_wheels, after_wheels, strict=True)]
     require(distance > 0.04 and all(step > 0.4 for step in steps),
             f'forward command produced {distance:.3f} m and wheel changes {steps} rad')
     return distance

@@ -18,16 +18,16 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from hil._conformance import CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite  # noqa: E402
-from bench import Device, as_endpoint  # noqa: E402
-from bench.lock import BenchLock, require_recovered  # noqa: E402
-from bench.safety import checked_board  # noqa: E402
+from hil._conformance import CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite
+from bench import Device, as_endpoint
+from bench.lock import BenchLock, require_recovered
+from bench.safety import checked_board
 
 # Only after `hil` is imported: tools/hil.py, a regular module, would win over
 # the hil namespace package.
 sys.path.append(str(HERE.parents[2] / 'tools'))
-from bench_fw import h723_cli, h723_lock_path  # noqa: E402  (the one H723 lock, multi_controller/D-53)
-from validation.config import Unavailable  # noqa: E402
+from bench_fw import h723_cli, h723_lock_path  # the one H723 lock, multi_controller/D-53
+from validation.config import Unavailable
 
 
 def main(argv=None):

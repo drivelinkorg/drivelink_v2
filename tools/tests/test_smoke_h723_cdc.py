@@ -10,8 +10,8 @@ if str(UART_COMM) not in sys.path:
     sys.path.insert(0, str(UART_COMM))
 if 'serial' not in sys.modules:
     try:
-        import serial  # noqa: F401
-        from serial.tools import list_ports  # noqa: F401
+        import serial  # noqa: F401  (only whether it is there)
+        from serial.tools import list_ports  # noqa: F401  (only whether it is there)
     except ImportError:  # The smoke only needs pyserial at run time.
         stub = types.ModuleType('serial')
         stub.Serial = object
@@ -21,8 +21,8 @@ if 'serial' not in sys.modules:
         sys.modules.update({'serial': stub, 'serial.tools': stub.tools,
                             'serial.tools.list_ports': stub.tools.list_ports})
 
-import smoke_h723_cdc as smoke  # noqa: E402
-from protocol import CORE_PROTOCOL_VERSION, UartCommProto, _FakeSerial, decode_task_stats, encode_frame  # noqa: E402
+import smoke_h723_cdc as smoke
+from protocol import CORE_PROTOCOL_VERSION, UartCommProto, _FakeSerial, decode_task_stats, encode_frame
 
 
 def status(arm_state=0):
@@ -41,7 +41,7 @@ def time_reply(ident):
 
 class SmokeFramesTest(unittest.TestCase):
     def proto(self, data):
-        return UartCommProto(_FakeSerial(data))  # type: ignore[arg-type]
+        return UartCommProto(_FakeSerial(data))
 
     def test_status_and_diag_before_traffic_are_decoded_not_stale(self):
         seen = smoke.Unsolicited()

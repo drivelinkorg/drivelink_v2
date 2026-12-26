@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 import bench.layout
 from bench.cli import CliError
-from bench.layout import Snapshot, layout_keys
+from bench.layout import Snapshot
 from bench.lock import LOCK_ENV
 from hil import _conformance as conf
 

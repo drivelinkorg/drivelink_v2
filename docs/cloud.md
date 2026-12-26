@@ -23,7 +23,7 @@ guide's tools.
 ## Setup
 
 A SessionStart hook in `.claude/settings.json` runs `tools/cloud_setup.sh`, which
-installs jscpd and pyserial and prints one line (ci_gate/D-30). Its log is
+installs jscpd, pyserial and the lint tools and prints one line (ci_gate/D-30). Its log is
 `/tmp/drivelink_cloud_setup.log`. Outside a cloud session the hook does nothing.
 If the line is missing, run `sh tools/cloud_setup.sh`: the session then started on
 a branch without the hook.
