@@ -23,7 +23,4 @@ struct SemaphoreState {
     SemaphoreHandle_t handle;
 };
 
-using MutexState = SemaphoreState;
-using EventState = SemaphoreState;
-
 } // namespace core_os::detail

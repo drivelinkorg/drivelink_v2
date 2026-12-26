@@ -50,7 +50,8 @@ else()
     endif()
     add_library(drivelink_core STATIC ${core_sources})
     target_include_directories(drivelink_core PUBLIC "include" PRIVATE "priv_include")
-    target_link_libraries(drivelink_core PUBLIC drivelink_core_os drivelink::protocol drivelink::hwcaps drivelink_pin_drive)
+    target_link_libraries(drivelink_core PUBLIC drivelink_core_os drivelink::protocol drivelink::hwcaps drivelink_pin_drive
+        PRIVATE drivelink_diag)
     target_compile_features(drivelink_core PUBLIC cxx_std_23)
     drivelink_warnings(drivelink_core)
     # A FreeRTOS target outside IDF (the H723) adds CoreLink. It links link,

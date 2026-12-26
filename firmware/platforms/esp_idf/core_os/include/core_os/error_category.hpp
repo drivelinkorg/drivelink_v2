@@ -3,8 +3,9 @@
 #include "drivelink/protocol/gen/registry.hpp"
 #include "esp_err.h"
 
-namespace diag {
+namespace core_os {
 
+/// The wire's category of an ESP-IDF error.
 inline drivelink::protocol::defs::ErrorCategory errorCategory(esp_err_t error)
 {
     using Category = drivelink::protocol::defs::ErrorCategory;
@@ -23,4 +24,4 @@ inline drivelink::protocol::defs::ErrorCategory errorCategory(esp_err_t error)
     }
 }
 
-} // namespace diag
+} // namespace core_os

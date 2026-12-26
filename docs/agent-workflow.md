@@ -230,7 +230,7 @@ CI is the only gate. The rules are in the root `CLAUDE.md` and
 - **While building,** run the one test closest to the change
   ([single tests](development.md#single-tests)), not a suite.
 - **Before a push,** `python tools/validate.py quick`: generated files, docs,
-  copies and lint, about a minute, no compiling. `affected` and `full` are optional.
+  copies, lint and firmware layers, about a minute, no compiling. `affected` and `full` are optional.
 - **After a push,** turn on Auto-fix for the PR where the app has it (in the
   Claude desktop app, the `ccd_pr` tools), watch CI and fix the failures. Auto-fix
   wakes the session, so don't poll as well. Where it is missing or blocked, watch

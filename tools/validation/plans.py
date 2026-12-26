@@ -161,6 +161,17 @@ def plan_lint(_jobs):
     return [config.Step('lint', [config.python(), 'tools/lint.py'], env=env)]
 
 
+def plan_layers(_jobs):
+    """The tests of tools/layers.py, then the firmware against its table."""
+    toolchains.need_yaml()
+    py = config.python()
+    return [
+        config.Step('layer tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_layers.py'],
+                    env=unit_test_env()),
+        config.Step('firmware layers and banned calls', [py, 'tools/layers.py']),
+    ]
+
+
 def plan_gen(jobs):
     toolchains.need_yaml()
     py = config.python()

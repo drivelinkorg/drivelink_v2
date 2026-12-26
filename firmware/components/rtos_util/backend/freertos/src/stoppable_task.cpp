@@ -3,11 +3,12 @@
 #include <utility>
 
 #include "task_platform.hpp"
+#include "tick_util.hpp"
 
 namespace rtos_util {
 
 namespace {
-constexpr TickType_t kJoinWarnInterval = pdMS_TO_TICKS(1000);
+constexpr TickType_t kJoinWarnInterval = msToTicksCeil(1000);
 } // namespace
 
 StoppableTask::StoppableTask()
@@ -113,8 +114,7 @@ bool StoppableTask::sleepFor(Tick ticks)
 
 bool StoppableTask::sleepUntil(Tick& last_wake, Tick period)
 {
-    // A period that rounded down to 0 ticks (pdMS_TO_TICKS of a value below
-    // one tick) would return immediately every time and spin the caller.
+    // A period of 0 ticks would return immediately every time and spin the caller.
     if (period == 0) {
         period = 1;
     }

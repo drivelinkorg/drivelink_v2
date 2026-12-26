@@ -1,7 +1,7 @@
 #include "core_os/ota.hpp"
 #include "core_os/diag_sink.hpp"
+#include "core_os/error_category.hpp"
 #include "app_descriptor_idf.hpp"
-#include "diag_error_category.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "esp_ota_ops.h"
@@ -14,7 +14,7 @@
 #endif
 
 namespace core_os {
-drivelink::protocol::defs::ErrorCategory otaErrorCategory(Err error) { return diag::errorCategory(error); }
+drivelink::protocol::defs::ErrorCategory otaErrorCategory(Err error) { return errorCategory(error); }
 struct Ota::Impl {
     const esp_partition_t *target = nullptr;
     esp_ota_handle_t handle = 0;

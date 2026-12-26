@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include "core_os/atomics.hpp"
+
 namespace stm32_usb {
 
 enum class LifecycleState : uint8_t {
@@ -56,7 +58,7 @@ public:
     void completeRestart(bool success) noexcept;
 
 private:
-    static_assert(std::atomic<uint32_t>::is_always_lock_free);
+    static_assert(core_os::lockFreeAtomic<uint32_t>());
 
     uint32_t word() const noexcept;
     /// The state word from `old` to `next`; false with the current word in `old` when it had changed.

@@ -8,7 +8,7 @@ board and the platform adapters, and wires the parts together in its `main`.
 | Build | Gets |
 |---|---|
 | ESP-IDF | This directory is the `runtime` component |
-| An STM32 target that sets `DRIVELINK_AUX_RUNTIME_PLATFORM=stm32` before adding it | Also `drivelink_aux_runtime_stm32`: the tasks and the STM32 adapters, on the target's FreeRTOS, `rtos_util`, `core_os` and the IWDG helper |
+| An STM32 target that sets `DRIVELINK_AUX_RUNTIME_PLATFORM=stm32` before adding it | Also `drivelink_aux_runtime_stm32`: the tasks and the STM32 adapters, on the target's FreeRTOS, `rtos_util`, `os_base` and the IWDG helper |
 | Elsewhere | A plain CMake library of its pure parts, for the native tests |
 
 ## Source map

@@ -23,8 +23,8 @@ Build/test commands, ESP-IDF setup, build traps and hardware commands are in
 - Use `rtos_util::StoppableTask`, never bare task create/delete. Bound waits;
   stop/join before freeing task state. Use `TaskTimer` for fixed-rate loops;
   serialize timer operations and fence `destroy()` before stopping the task.
-- FreeRTOS ticks are 10 ms. Use `msToTicksCeil` for small/configurable delays;
-  add one tick where a delay must be a minimum (sensor settling).
+- FreeRTOS ticks are 10 ms. Convert with `msToTicksCeil`, never
+  `pdMS_TO_TICKS`; add one tick where a delay must be a minimum (sensor settling).
 - Link registrations are RAII: reset them first in destructors, before
   releasing callback state or the `Link`. Callbacks hand off work without
   blocking. Open stream slots at setup; `sendData` stays nonblocking and

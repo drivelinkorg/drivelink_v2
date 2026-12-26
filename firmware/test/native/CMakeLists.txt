@@ -263,12 +263,14 @@ add_test(NAME host_allocation_tests COMMAND host_allocation_tests)
 # Keep the shim include paths private to this test executable.
 add_executable(stm32_timer_service_tests
     tests/test_stm32_timer_service.cpp
+    tests/test_tick_util.cpp
     ${STM32_PLATFORM_DIR}/core_os/src/timer_service.cpp
 )
 target_include_directories(stm32_timer_service_tests PRIVATE
     tests/stm32_timer_shim
     ${STM32_PLATFORM_DIR}/core_os/include
-    ${COMPONENTS_DIR}/core_os/include
+    ${COMPONENTS_DIR}/rtos_util/backend/freertos/include
+    ${COMPONENTS_DIR}/os_base/include
 )
 target_include_directories(stm32_timer_service_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_timer_service_tests PRIVATE Threads::Threads)

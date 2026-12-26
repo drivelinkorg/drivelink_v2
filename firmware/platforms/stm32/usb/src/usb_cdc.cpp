@@ -15,6 +15,7 @@
 #include "rtos_sync.hpp"
 #include "stm32_device.h"
 #include "stoppable_task.hpp"
+#include "tick_util.hpp"
 #include "tusb.h"
 #include "usb_family.hpp"
 
@@ -289,7 +290,7 @@ void UsbCdc::performRestart()
     if (reset_ok && m_recovery_progress.creditAttempt(disc_start)) {
         m_progress.fetch_add(1, std::memory_order_relaxed);
     }
-    vTaskDelay(pdMS_TO_TICKS(30) + 1);
+    vTaskDelay(rtos_util::msToTicksCeil(30) + 1);
     while (!m_task.stopRequested() && (core_os::nowUs() - disc_start) < kDisconnectMinUs) {
         vTaskDelay(1);
     }
@@ -324,7 +325,7 @@ void UsbCdc::performRestart()
     if (!init_ok) {
         m_restarts_failed.fetch_add(1u, std::memory_order_relaxed);
         m_lifecycle.completeRestart(false);
-        vTaskDelay(pdMS_TO_TICKS(50));
+        vTaskDelay(rtos_util::msToTicksCeil(50));
         wakeFromEvent(false);
         return;
     }
@@ -339,7 +340,7 @@ void UsbCdc::run()
 {
     uint32_t last_seen_gen = m_lifecycle.generation();
     while (!m_task.stopRequested()) {
-        (void)xSemaphoreTake(m_usb_event, pdMS_TO_TICKS(20));
+        (void)xSemaphoreTake(m_usb_event, rtos_util::msToTicksCeil(20));
         if (!m_io.tryLock(kIoWait)) {
             continue;
         }
@@ -374,7 +375,7 @@ void UsbCdc::run()
 
 ReceiveEvent UsbCdc::waitForReceive(uint32_t timeout_ms)
 {
-    (void)xSemaphoreTake(m_rx_event, pdMS_TO_TICKS(timeout_ms));
+    (void)xSemaphoreTake(m_rx_event, rtos_util::msToTicksCeil(timeout_ms));
     return ReceiveEvent::Wake;
 }
 
@@ -432,7 +433,7 @@ Result UsbCdc::drain(uint32_t timeout_ms)
                 return Result::Ok;
             }
         }
-        if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(timeout_ms)) {
+        if (xTaskGetTickCount() - start >= rtos_util::msToTicksCeil(timeout_ms)) {
             return Result::Timeout;
         }
         vTaskDelay(1);

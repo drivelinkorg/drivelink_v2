@@ -49,6 +49,7 @@ exempt:
   firmware/platforms/esp_idf/core: ESP-IDF backend of components/core, described in firmware/platforms/esp_idf/README.md
   firmware/platforms/esp_idf/core_os: ESP-IDF backend of components/core_os, described in firmware/platforms/esp_idf/README.md
   firmware/platforms/esp_idf/diag: ESP-IDF backend of components/diag, described in firmware/platforms/esp_idf/README.md
+  firmware/platforms/esp_idf/os_base: ESP-IDF backend of components/os_base, described in firmware/platforms/esp_idf/README.md
   firmware/platforms/esp_idf/rtos_util: ESP-IDF backend of components/rtos_util, described in firmware/platforms/esp_idf/README.md
   firmware/platforms/stm32/cmake: CMake helpers of the STM32 builds, described in firmware/platforms/stm32/README.md
   firmware/platforms/stm32/config: board configuration headers of the STM32 builds

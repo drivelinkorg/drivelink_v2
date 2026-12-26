@@ -20,6 +20,7 @@ set(EXTRA_COMPONENT_DIRS
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/motor_hal"
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/rotary_encoder_hal"
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/servo_hal"
+    "${DRIVELINK_ROOT}/firmware/components/os_base"
     "${DRIVELINK_ROOT}/firmware/components/rtos_util"
 )
 # Build only main, its REQUIRES chain, and esp_driver_usb_serial_jtag. Including

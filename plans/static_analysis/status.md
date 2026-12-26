@@ -19,7 +19,7 @@ and importance ratings (1–10) of the agent workflow.
 | Q2a | One warning policy for all C++; `[[nodiscard]]` | Q0 | 5 | 8 | in progress | |
 | Q2b | The stack-frame limit on every microcontroller build | Q2a | 6 | 8 | planned | |
 | Q3 | Nightly sanitizers | Q0 | 5 | 7 | planned | |
-| Q4 | Firmware layers and banned calls | Q0 | 7 | 9 | planned | |
+| Q4 | Firmware layers and banned calls | Q0 | 7 | 9 | in progress | |
 | Q5a | clang-tidy: firmware, aux and shared libraries | Q2a, Q4 | 6 | 7 | planned | |
 | Q5b | clang-tidy: host library, CLI, vdev, agent and GUI | Q5a | 5 | 6 | planned | |
 | Q6a | CodeQL; qmllint for the style module | Q1 | 4 | 5 | planned | |

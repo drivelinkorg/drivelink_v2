@@ -24,7 +24,7 @@ groups:
     tokens: 67
     places:
       - {file: aux_controller/runtime/include/drivelink/aux_runtime/port.hpp, lines: [23, 34]}
-      - {file: firmware/components/core_os/include/core_os/mutex.hpp, lines: [29, 41]}
+      - {file: firmware/components/os_base/include/core_os/mutex.hpp, lines: [29, 41]}
     keys:
       - {key: "2185bc2f714cdc7b", places: [0, 1]}
     category: coincidental
@@ -588,7 +588,7 @@ groups:
     tokens: 53
     places:
       - {file: firmware/components/core/src/loop.cpp, lines: [178, 182]}
-      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [445, 449]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [446, 450]}
     keys:
       - {key: "8e9d560fd53be76b", places: [0, 1]}
     category: coincidental
@@ -684,15 +684,6 @@ groups:
     category: independent-implementation
     reason: "The test mounts the image with its own littlefs configuration, outside the adapter, to plant a directory layout the adapter must refuse; it must not reuse the adapter's setup it is checking (X4)."
   - kind: renamed
-    tokens: 63
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [376, 381]}
-      - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
-    keys:
-      - {key: "00a5580fc8e6f5ca", places: [0, 1]}
-    category: independent-implementation
-    reason: "The native diagnostic sink provides an independent test backend with its own observer lifecycle."
-  - kind: renamed
     tokens: 51
     places:
       - {file: firmware/components/core_os/backend/native/src/native_file.cpp, lines: [4, 15]}
@@ -710,6 +701,15 @@ groups:
       - {key: "1e77d0d6a05dcff4", places: [0, 1]}
     category: disproportionate-cost
     reason: "Reporting and raising keep different queue and latched-state effects around the same safety overflow check."
+  - kind: renamed
+    tokens: 63
+    places:
+      - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
+      - {file: firmware/components/diag/backend/native/src/diag_sink_native.cpp, lines: [92, 97]}
+    keys:
+      - {key: "00a5580fc8e6f5ca", places: [0, 1]}
+    category: independent-implementation
+    reason: "The native diagnostic sink provides an independent test backend with its own observer lifecycle."
   - kind: renamed
     tokens: 69
     places:
@@ -885,7 +885,7 @@ groups:
     tokens: 85
     places:
       - {file: firmware/components/link/src/link.cpp, lines: [67, 74]}
-      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [116, 123]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [117, 124]}
     keys:
       - {key: "450eef9d9e0e59c1", places: [0, 1]}
     category: coincidental
@@ -903,7 +903,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/components/link/src/link.cpp, lines: [73, 78]}
-      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [119, 124]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [120, 125]}
     keys:
       - {key: "5013451a65787e2e", places: [0, 1]}
     category: coincidental
@@ -1442,8 +1442,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/platforms/esp_idf/diag/include/diag_error_category.hpp, lines: [12, 19]}
-      - {file: firmware/platforms/esp_idf/diag/include/diag_error_category.hpp, lines: [13, 20]}
+      - {file: firmware/platforms/esp_idf/core_os/include/core_os/error_category.hpp, lines: [13, 20]}
+      - {file: firmware/platforms/esp_idf/core_os/include/core_os/error_category.hpp, lines: [14, 21]}
     keys:
       - {key: "40069b5eef189dba", places: [0, 1]}
     category: coincidental
@@ -1621,7 +1621,7 @@ groups:
     places:
       - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [59, 67]}
       - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [60, 68]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [578, 586]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [579, 587]}
     keys:
       - {key: "a52d00098cc2b7f3", places: [0, 1]}
       - {key: "d90d4210118f933b", places: [1, 2]}
@@ -2041,8 +2041,8 @@ groups:
   - kind: renamed
     tokens: 96
     places:
-      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [446, 453]}
       - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [447, 454]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [448, 455]}
     keys:
       - {key: "b786a1390622a911", places: [0, 1]}
     category: coincidental
@@ -2050,8 +2050,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [520, 537]}
-      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [534, 551]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [521, 538]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [535, 552]}
     keys:
       - {key: "66bede343fa8e17b", places: [0, 1]}
     category: coincidental
@@ -2077,8 +2077,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [672, 680]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [676, 682]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [673, 681]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [677, 683]}
     keys:
       - {key: "faf4cd3c46d6796b", places: [0, 1]}
     category: coincidental
@@ -8570,7 +8570,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [340, 346]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1401, 1407]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1402, 1408]}
     keys:
       - {key: "716dcb37b277796e", places: [0, 1]}
     category: existing
@@ -8579,7 +8579,7 @@ groups:
     tokens: 76
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [372, 377]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1441, 1446]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1442, 1447]}
     keys:
       - {key: "2eb0bbcef768109b", places: [0, 1]}
     category: existing
@@ -8588,7 +8588,7 @@ groups:
     tokens: 57
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [377, 381]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1447, 1451]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1448, 1452]}
     keys:
       - {key: "561e28f3754edcb8", places: [0, 1]}
     category: existing
@@ -8786,8 +8786,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [272, 281]}
-      - {file: tools/validation/checks.py, lines: [40, 50]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [293, 302]}
+      - {file: tools/validation/checks.py, lines: [42, 52]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
     category: independent-implementation
@@ -8795,8 +8795,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [644, 648]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [687, 691]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [677, 681]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [721, 725]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
