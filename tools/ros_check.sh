@@ -19,7 +19,7 @@ root=$(pwd)
 
 distro=${ROS_DISTRO:-}
 if [ -z "$distro" ]; then
-    # shellcheck source=/dev/null
+    # shellcheck disable=SC1091 # the system's file, not in the repo
     case "$(. /etc/os-release && echo "${VERSION_CODENAME:-}")" in
         resolute) distro=lyrical ;;
         noble) distro=jazzy ;;

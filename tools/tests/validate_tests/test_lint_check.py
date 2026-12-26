@@ -68,6 +68,13 @@ class LintCheckTest(unittest.TestCase):
         needs = re.search(r'\n  ci-passed:\n.*?needs: \[(.*?)\]', text, re.S).group(1)
         self.assertIn('lint', re.split(r'[,\s]+', needs))
 
+    def test_only_the_lint_job_installs_the_tools(self):
+        # requirements-dev.txt brings them to a PC. actionlint-py has no wheel, so a job would build it.
+        installs = {(path.name, name) for path in (config.ROOT / '.github/workflows').glob('*.yml')
+                    for name in re.findall(r'pip install .*-r tools/requirements-(\w+)\.txt',
+                                           path.read_text(encoding='utf-8'))}
+        self.assertEqual(installs, {('ci.yml', 'lint')})
+
 
 if __name__ == '__main__':
     unittest.main()

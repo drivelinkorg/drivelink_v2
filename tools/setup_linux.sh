@@ -57,7 +57,7 @@ qml6-module-qtquick-dialogs qml6-module-qttest"
 
 # The ROS distribution for this Ubuntu release (only these two are supported).
 ros_distro() {
-    # shellcheck source=/dev/null
+    # shellcheck disable=SC1091 # the system's file, not in the repo
     codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
     case "$codename" in
         resolute) echo lyrical ;;
@@ -200,7 +200,7 @@ if { [ "$profile" = ros ] || [ "$profile" = ros-deb ]; } &&
     fi
     gpg --dearmor --yes -o "$ros_key" "$tmp"
     rm -f "$tmp"
-    # shellcheck source=/dev/null
+    # shellcheck disable=SC1091 # the system's file, not in the repo
     codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
     cat > /etc/apt/sources.list.d/ros2.sources <<EOF
 Types: deb

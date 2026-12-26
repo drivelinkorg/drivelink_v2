@@ -57,7 +57,7 @@ class DupCheckTest(unittest.TestCase):
         text = (config.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         job = re.search(r'\n  dup:\n(.*?)(?=\n  [a-z][\w-]*:\n|\Z)', text, re.S).group(1)
         self.assertIn("jobs['dup']", job)
-        self.assertIn('python -m pip install -r tools/requirements-dev.txt', job)
+        self.assertIn('pip install PyYAML==6.0.3 "$(grep \'^jscpd==\' tools/requirements-dev.txt)"', job)
         self.assertIn('python tools/validate.py --only dup', job)
         self.assertIn('build/dup/gate/summary.md >> "$GITHUB_STEP_SUMMARY"', job)
         self.assertIn('actions/upload-artifact', job)

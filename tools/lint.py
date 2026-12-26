@@ -90,7 +90,7 @@ def listed_files(root):
 
 
 def is_shell_script(path):
-    """Whether a file without a known suffix starts with an sh or bash line."""
+    """Whether a file whose suffix says nothing starts with an sh or bash line."""
     try:
         with open(path, 'rb') as stream:
             return bool(SHEBANG.match(stream.read(80)))
@@ -108,7 +108,7 @@ def language(root, name):
                            ('qml', QML_SUFFIXES), ('yaml', YAML_SUFFIXES)):
         if suffix in suffixes:
             return kind
-    return 'shell' if not suffix and is_shell_script(root / name) else None
+    return 'shell' if is_shell_script(root / name) else None
 
 
 def select(root, names, only=()):
@@ -174,7 +174,9 @@ FLAKE8 = re.compile(r'#\s*flake8\s*[:=]\s*noqa\b', re.IGNORECASE)
 RUFF = re.compile(r'#\s*ruff\s*:\s*(?P<kind>noqa|file-ignore|disable|enable|ignore)\b(?:\s*\[(?P<rules>[^\]]*)\])?',
                   re.IGNORECASE)
 TYPE_IGNORE = re.compile(r'#\s*type\s*:\s*ignore\b(?:\s*\[(?P<rules>[^\]]*)\])?')
-SHELLCHECK = re.compile(r'^\s*#\s*shellcheck\s+(?:(?!disable=)[\w-]+=\S+\s+)*disable=(?P<rules>\S*)')
+# shellcheck obeys a directive on its own line, and where a command can start: after `then`, `{`, `(`, `a)` or `;`.
+SHELLCHECK = re.compile(r'(?:^|[;&()`]|(?:^|\s)(?:if|elif|then|else|while|until|do|\{)\s)\s*'
+                        r'#\s*shellcheck\s+(?P<directives>(?:[\w-]+=\S*\s*)+)')
 ZIZMOR = re.compile(r'#\s*zizmor\s*:\s*ignore\b(?:\s*\[(?P<rules>[^\]]*)\])?')
 # clang-tidy looks for the word anywhere in a line, so a comment that only mentions it suppresses too.
 CLANG_TIDY = re.compile(r'\bNOLINT(?P<kind>NEXTLINE|BEGIN|END)?\b(?:\((?P<rules>[^)]*)\))?')
@@ -240,12 +242,18 @@ def shellcheck_markers(lines, whole_files=True):
     """shellcheck's directives. One above a script's first command covers the script."""
     started = not whole_files
     for number, line in enumerate(lines, 1):
-        match = SHELLCHECK.match(line)
-        if match:
-            yield Marker(number, 'shellcheck disable', split_rules(match['rules']), reason_after(line[match.end():]),
+        comment = line.lstrip().startswith('#')
+        started = started or bool(line.strip()) and not comment
+        match = SHELLCHECK.match(line) if comment else SHELLCHECK.search(line)
+        if not match:
+            continue
+        directives = [item.partition('=')[::2] for item in match['directives'].split()]
+        rules = [value for key, value in directives if key == 'disable']
+        if rules:
+            yield Marker(number, 'shellcheck disable', split_rules(','.join(rules)), reason_after(line[match.end():]),
                          whole_file=not started)
-        elif line.strip() and not line.lstrip().startswith('#'):
-            started = True
+        if ('source', '/dev/null') in directives:   # it hides SC1091 without naming it
+            yield Marker(number, 'shellcheck source=/dev/null')
 
 
 def yaml_markers(lines):
@@ -431,7 +439,7 @@ def script_line(root, name, run_line, line_in_script):
 
 def parse_actionlint(root, data):
     findings = []
-    for item in data or ():
+    for item in data:
         name = repo_path(root, item['filepath'])
         match = IN_SCRIPT.fullmatch(item['message'])
         if match:

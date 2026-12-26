@@ -57,7 +57,7 @@ class ParserTest(unittest.TestCase):
         finding, = lint.parse_actionlint(ROOT, [item])
         self.assertEqual((finding.file, finding.line, finding.rule, finding.message),
                          ('.github/workflows/ci.yml', 9, 'actionlint/expression', 'undefined variable "envv"'))
-        self.assertEqual(lint.parse_actionlint(ROOT, None), [])   # Go's empty list
+        self.assertEqual(lint.parse_actionlint(ROOT, []), [])
 
     def test_actionlint_shellcheck_finding_points_at_the_line_of_the_script(self):
         message = 'shellcheck reported issue in this script: SC2086:info:2:6: Double quote to prevent globbing'
@@ -82,6 +82,8 @@ class ParserTest(unittest.TestCase):
         for tool, parse, text in (('ruff', lint.parse_ruff, 'thread panicked'), ('ruff', lint.parse_ruff, ''),
                                   ('ruff', lint.parse_ruff, '[{"code": "F401"}]'),
                                   ('shellcheck', lint.parse_shellcheck, '[]'),
+                                  ('actionlint', lint.parse_actionlint, ''),
+                                  ('actionlint', lint.parse_actionlint, 'null'),
                                   ('zizmor', lint.parse_zizmor, '{"version": 2}')):
             with self.subTest(tool=tool, text=text), self.assertRaisesRegex(lint.LintError, f'{tool} gave output'):
                 lint.parsed(tool, parse, ROOT, 0, text)
@@ -186,18 +188,22 @@ class SelectionTest(unittest.TestCase):
         self.write('deploy/postinst', '#!/bin/sh\n')
         self.write('deploy/bash_env', '#!/usr/bin/env bash\n')
         self.write('deploy/python', '#!/usr/bin/env python3\n')
+        self.write('deploy/agent.postinst', '#!/bin/sh\n')
+        self.write('deploy/x.bash', '#!/bin/bash\n')
+        self.write('deploy/x.service')
         self.write('LICENSE')
         names = sorted(path.relative_to(self.root).as_posix() for path in self.root.rglob('*') if path.is_file())
         files = lint.select(self.root, names)
         self.assertEqual(files.python, ('a.py',))
-        self.assertEqual(files.shell, ('b.sh', 'deploy/bash_env', 'deploy/postinst'))
+        self.assertEqual(files.shell, ('b.sh', 'deploy/agent.postinst', 'deploy/bash_env', 'deploy/postinst',
+                                       'deploy/x.bash'))
         self.assertEqual(files.workflows, ('.github/workflows/ci.yml',))
         self.assertEqual(files.ci, ('.github/actions/x/action.yml', '.github/dependabot.yml',
                                     '.github/workflows/ci.yml'))
         self.assertEqual(files.scanned, ('.github/actions/x/action.yml', '.github/dependabot.yml',
                                          '.github/workflows/ci.yml', '.github/zizmor.yml', 'a.py', 'b.sh', 'c.cpp',
-                                         'd.qml', 'defs/x.yaml', 'deploy/bash_env', 'deploy/postinst',
-                                         'version.hpp.in'))
+                                         'd.qml', 'defs/x.yaml', 'deploy/agent.postinst', 'deploy/bash_env',
+                                         'deploy/postinst', 'deploy/x.bash', 'version.hpp.in'))
 
     def test_only_some_paths(self):
         names = [self.write(name) for name in ('tools/a.py', 'tools/sub/b.py', 'tools2/c.py', 'd.py')]
@@ -256,6 +262,8 @@ class SuppressionTest(unittest.TestCase):
             ('python', 'x = y  # type: ignore[arg-type]  # noqa: F821 a fake port\n'),   # one reason for both
             ('shell', 'set -e\n# shellcheck disable=SC2086 # a word list\necho $a\n'),
             ('shell', 'set -e\n# shellcheck disable=SC2086,SC1090 # a word list\n. $a\n'),
+            ('shell', 'set -e\n# shellcheck disable=SC1090 disable=SC2086 # a word list\n. $a\n'),
+            ('shell', 'if x; then # shellcheck disable=SC2086 # a word list\n  echo $a\nfi\n'),
             ('yaml', '- run: |\n    # shellcheck disable=SC2016 # the shell in the container expands it\n    x\n'),
             ('yaml', '- uses: a/b@v1 # zizmor: ignore[unpinned-uses] our own action\n'),
             ('c', 'f(x);  // NOLINT(bugprone-use-after-move): moved back above\n'),
@@ -277,7 +285,14 @@ class SuppressionTest(unittest.TestCase):
             ('python', 'import os  # ruff: ignore[F401]\n'),
             ('python', 'x = y  # type: ignore[arg-type]\n'),
             ('shell', 'set -e\n# shellcheck disable=SC2086\necho $a\n'),
+            ('shell', 'set -e\n# shellcheck disable=SC1090 disable=SC2086\n. $a\n'),
+            ('shell', 'set -e\n# shellcheck disable=SC2086 shell=sh\necho $a\n'),
+            *(('shell', f'{start} # shellcheck disable=SC2086\n  echo $a\n') for start in (
+                'if', 'if x; then', 'elif', 'else', 'while', 'until', 'while x; do', 'f() {', '(', 'x=$(', 'a)',
+                'true;', 'true &', 'x=`')),
+            ('shell', 'true;# shellcheck disable=SC2086\necho $a\n'),
             ('yaml', '- run: |\n    # shellcheck disable=SC2016\n    x\n'),
+            ('yaml', '- run: |\n    if x; then # shellcheck disable=SC2016\n      y\n    fi\n'),
             ('yaml', '- uses: a/b@v1 # zizmor: ignore[unpinned-uses]\n'),
             ('c', 'f(x);  // NOLINT(bugprone-use-after-move)\n'),
             ('c', '/* NOLINT(bugprone-use-after-move) */ call_with_a_name(x);\n'),
@@ -301,6 +316,7 @@ class SuppressionTest(unittest.TestCase):
             ('python', 'x = y  # type: ignore  # a fake port\n'),
             ('shell', 'set -e\n# shellcheck disable=all # a word list\n'),
             ('shell', 'set -e\n# shellcheck disable=SC2000-SC2999 # a word list\n'),
+            ('shell', 'set -e\n# shellcheck source=/dev/null # not in the repo\n. /etc/os-release\n'),
             ('yaml', '- uses: a/b@v1 # zizmor: ignore our own action\n'),
             ('c', 'f(x);  // NOLINT moved back above\n'),
             ('c', 'f(x);  // NOLINT() moved back above\n'),
@@ -334,7 +350,8 @@ class SuppressionTest(unittest.TestCase):
             ('python', '"""Write # noqa: F401 there."""\nx = "# type: ignore"\ny = "# ruff: noqa"\n'),
             ('python', '# a noqa marker needs a reason, and ruff: too\n'),
             ('shell', 'echo "add # shellcheck disable=SC2086 above it"\n'),
-            ('shell', 'set -e\n# shellcheck source=/dev/null\n. /etc/os-release\n'),
+            ('shell', 'set -e\n# see above; # shellcheck disable=SC2086 is not needed\n'),
+            ('shell', 'set -e\n# shellcheck source=tools/common.sh\n. "$common"\n'),
             ('yaml', '# zizmor finds it, and shellcheck reads the script\n'),
             ('c', '// cppcheck finds this; see cppcheck-suppress in its manual\n'),
             ('qml', '// qmllint warns here\n'),

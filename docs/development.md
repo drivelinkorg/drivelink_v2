@@ -1081,7 +1081,7 @@ doesn't ignore, without `vendor/` and `firmware/test/native/third_party/`:
 | Tool | Reads | Settings |
 |---|---|---|
 | ruff | Every `.py` | `ruff.toml`: pyflakes, syntax errors, likely bugs and unused `noqa` markers, no style (static_analysis/D-28) |
-| shellcheck | Every `.sh`, and scripts without a suffix that start with an `sh` or `bash` line | None |
+| shellcheck | Every `.sh`, and every other file that starts with an `sh` or `bash` line, whatever its suffix | None |
 | actionlint | `.github/workflows/`, with shellcheck for the `run:` blocks | None |
 | zizmor | The workflows, `.github/actions/` and `dependabot.yml` | `.github/zizmor.yml`; offline, so a result depends on the commit alone (static_analysis/D-29) |
 | `suppressions` | Every source file | [The rule below](#suppressing-a-finding) |
@@ -1112,7 +1112,7 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 | Tool | On the line |
 |---|---|
 | ruff | `import hil  # noqa: F401  (puts host/test on the path)` |
-| shellcheck | `# shellcheck disable=SC2086 # a word list`, above the command |
+| shellcheck | `# shellcheck disable=SC2086 # a word list`, above the command. Not `source=/dev/null`, which hides SC1091 without naming it |
 | zizmor | `run: \|  # zizmor: ignore[github-env] writes a fixed text` |
 | mypy | `# type: ignore[arg-type]  # a fake port` |
 | clang-tidy | `// NOLINT(bugprone-use-after-move): moved back above`, also `NOLINTNEXTLINE`, `NOLINTBEGIN` and `NOLINTEND` |
@@ -1354,7 +1354,7 @@ list.
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
-| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
+| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
