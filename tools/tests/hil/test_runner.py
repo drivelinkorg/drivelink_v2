@@ -1122,10 +1122,11 @@ class HilTest(unittest.TestCase):
         for path in ('firmware/components/link/src/link.cpp',
                      'firmware/platforms/esp_idf/uart_comm/src/uart_transport.cpp',
                      'firmware/components/rtos_util/include/rtos_sync.hpp',
-                     'firmware/components/core_os/backend/freertos/src/rtos_sync.cpp',
+                     'firmware/components/rtos_util/backend/freertos/src/rtos_sync.cpp',
                      'firmware/platforms/esp_idf/rtos_util/src/task_platform.cpp',
-                     'firmware/components/core_os/include/core_os/clock.hpp',
-                     'firmware/platforms/esp_idf/core_os/src/clock.cpp'):
+                     'firmware/components/os_base/include/core_os/clock.hpp',
+                     'firmware/components/os_base/backend/freertos/src/sync.cpp',
+                     'firmware/platforms/esp_idf/os_base/src/clock.cpp'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])
                 self.assertEqual((selected['suite'], selected['only']), ('nightly', None))

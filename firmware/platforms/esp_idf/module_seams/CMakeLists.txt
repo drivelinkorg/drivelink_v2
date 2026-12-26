@@ -10,5 +10,6 @@ idf_component_register(
                  "${components_dir}/mod_aux_link/include"
                  "${components_dir}/pin_drive/include"
                  "${components_dir}/core_os/include"
+                 "${components_dir}/os_base/include"
     REQUIRES hwcaps
 )

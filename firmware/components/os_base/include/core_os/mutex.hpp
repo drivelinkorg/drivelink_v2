@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core_os/detail/backend_types.hpp"
+#include "core_os/detail/sync_types.hpp"
 
 namespace core_os {
 

@@ -1324,8 +1324,8 @@ jobs:
     name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
-            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, native-tests, tools-linux,
-            tools-windows, docs]
+            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, layers, native-tests,
+            tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1595,6 +1595,22 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install PyYAML==6.0.3
       - run: python tools/validate.py --only docs
+
+  layers:
+    name: Firmware layers and banned calls
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['layers']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - run: python tools/validate.py --only layers
 
   dup:
     name: Duplication gate

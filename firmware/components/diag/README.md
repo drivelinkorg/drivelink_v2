@@ -10,6 +10,19 @@ The [code registry](../../../protocol/defs/diag_codes.yaml) defines each diagnos
 | Counter | Add one or more occurrences. The reporter publishes counter deltas periodically. | Real-time safe. |
 | Latched condition | Raise a condition or clear it on recovery if the code permits clearing. | Both transitions are real-time safe. Atomic dirty bits signal pending changes to the reporter. |
 
+## The core_os sink
+
+core_os and the layers above it report through
+[`core_os/diag_sink.hpp`](../core_os/include/core_os/diag_sink.hpp). diag
+depends on core_os and implements it, never the other way round:
+
+- **FreeRTOS** ([diag_sink_freertos.cpp](backend/freertos/src/diag_sink_freertos.cpp)):
+  each call forwards to the functions of [diag.hpp](include/diag.hpp).
+- **Native** ([diag_sink_native.cpp](backend/native/src/diag_sink_native.cpp)):
+  the same slot table and disarm observer, with the calls recorded for the
+  tests or handed to the vdev's bounded sinks
+  ([native_diag.hpp](backend/native/include/core_os/native_diag.hpp)).
+
 ## Reporter and backpressure
 
 The [reporter](backend/freertos/src/diag_reporter.cpp), shared FreeRTOS code behind [platform hooks](backend/freertos/include/diag_platform.hpp) (multi_controller/D-118), sends startup and diagnostic events, answers host queries, and folds UART error counters into periodic updates. Message formats and query semantics live in the [diagnostic wire contract](../../../docs/protocol/diag.md).

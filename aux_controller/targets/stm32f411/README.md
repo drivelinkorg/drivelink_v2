@@ -81,8 +81,8 @@ limits the STM32 TIM driver serves.
   (`memory.cpp`, `syscalls.cpp`), and `flash/` and `cortex_m/` (the bootloader);
 - the image's link driver (`spi_v1_slave/` or `i2c_v1_slave/`, each with its
   `units_f411.cpp`);
-- the `fw_update`, `link` and `rtos_util` components, and the vendored F4 CMSIS, LL
-  RCC, FreeRTOS and tinyusb.
+- the `fw_update`, `link`, `os_base` and `rtos_util` components, and the vendored F4
+  CMSIS, LL RCC, FreeRTOS and tinyusb.
 
 ## Clocks and memory
 

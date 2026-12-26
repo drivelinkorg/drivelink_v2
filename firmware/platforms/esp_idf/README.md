@@ -28,12 +28,13 @@ ESP-IDF, so a new source goes into that component's `CMakeLists.txt`:
 | Folder | Compiled by | Implements |
 |---|---|---|
 | [`core/`](#core) | [core](../../components/core/README.md) | `CoreConfig` from Kconfig and the CoreLink hooks |
-| [`core_os/`](#core_os) | [core_os](../../components/core_os/README.md) | Storage, boot state, timers, watchdog, memory, OTA, crash capture |
-| [`diag/`](#diag) | [diag](../../components/diag/README.md) | The reporter's hooks and the `esp_err_t` categories |
-| [`rtos_util/`](#rtos_util) | [rtos_util](../../components/rtos_util/README.md) | Task creation, `TaskTimer`, the HALs' pool mutex |
+| [`core_os/`](#core_os) | [core_os](../../components/core_os/README.md) | Storage, boot state, timers, watchdog, memory, OTA, crash capture, the `esp_err_t` categories |
+| [`diag/`](#diag) | [diag](../../components/diag/README.md) | The reporter's hooks |
+| [`os_base/`](#os_base) | [os_base](../../components/os_base/README.md) | The clock and `TaskTimer` |
+| [`rtos_util/`](#rtos_util) | [rtos_util](../../components/rtos_util/README.md) | Task creation, the HALs' pool mutex |
 
-The shared FreeRTOS code these build on is in `core_os`'s, `core`'s and
-`diag`'s `backend/freertos/`; the STM32 counterpart of this layer is
+The shared FreeRTOS code these build on is in each component's
+`backend/freertos/`; the STM32 counterpart of this layer is
 [platforms/stm32](../stm32/README.md).
 
 ## core
@@ -97,6 +98,10 @@ ESP-IDF side adds.
 - **Identity** ([`device_identity.cpp`](core_os/src/device_identity.cpp)): the
   factory MAC, and the version, image name and build ID from the running
   image's app descriptor.
+- **Error categories**:
+  [`errorCategory()`](core_os/include/core_os/error_category.hpp) maps an
+  `esp_err_t` to the wire's error category, for OTA and for the diag
+  reporter; an error it doesn't name is `Fail`.
 
 ## diag
 
@@ -105,16 +110,19 @@ reporter its clock, reset reason and firmware version, and
 [`diag_platform_config.hpp`](diag/include/diag_platform_config.hpp) its queue
 depths, stack and priority from diag's
 [Kconfig](../../components/diag/Kconfig).
-[`errorCategory()`](diag/include/diag_error_category.hpp) maps an `esp_err_t`
-to the wire's error category; an error it doesn't name is `Fail`.
+Its error categories come from core_os's `errorCategory()`.
+
+## os_base
+
+- [`clock.cpp`](os_base/src/clock.cpp): `core_os::nowUs()` from `esp_timer`.
+- [`task_timer.hpp`](os_base/include/task_timer.hpp): `TaskTimer` over
+  `esp_timer`. Its contract is in the
+  [os_base README](../../components/os_base/README.md#tasktimer-task_timerhpp).
 
 ## rtos_util
 
 - [`task_platform.cpp`](rtos_util/src/task_platform.cpp): pinned task
   creation (core -1 is no affinity) and the free stack in bytes.
-- [`task_timer.hpp`](rtos_util/include/task_timer.hpp): `TaskTimer` over
-  `esp_timer`. Its contract is in the
-  [rtos_util README](../../components/rtos_util/README.md#tasktimer-task_timerhpp).
 - [`pool_mutex.hpp`](rtos_util/include/pool_mutex.hpp): `poolMutex<Pool>()`,
   one mutex for each HAL's peripheral pool.
 

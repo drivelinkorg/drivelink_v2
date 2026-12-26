@@ -7,6 +7,7 @@ add_library(drivelink_stm32_usb STATIC
 
 target_include_directories(drivelink_stm32_usb PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/include
+    ${CMAKE_CURRENT_LIST_DIR}/../../../components/core_os/include # core_os/atomics.hpp
 )
 
 target_compile_features(drivelink_stm32_usb PUBLIC cxx_std_20)
@@ -35,5 +36,5 @@ if(DRIVELINK_STM32_USB_TINYUSB)
     drivelink_warnings(drivelink_stm32_usb_cdc)
     target_link_libraries(drivelink_stm32_usb_cdc
         PUBLIC drivelink_stm32_usb drivelink_link
-        PRIVATE drivelink_stm32_cmsis drivelink_rtos_util ${DRIVELINK_STM32_USB_TINYUSB})
+        PRIVATE drivelink_stm32_cmsis drivelink_core_os drivelink_os_base drivelink_rtos_util ${DRIVELINK_STM32_USB_TINYUSB})
 endif()

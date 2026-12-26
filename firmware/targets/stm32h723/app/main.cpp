@@ -49,6 +49,7 @@
 #include "stm32_usart/usart.hpp"
 #include "stm32_usb/usb_cdc.hpp"
 #include "stoppable_task.hpp"
+#include "tick_util.hpp"
 #include "uart_link.hpp"
 #include "clocks.hpp"
 #include "drivelink/hwcaps/registry.hpp"
@@ -432,7 +433,7 @@ void AppRuntime::run() {
 #if defined(DRIVELINK_H723_BENCH_LATE_START)
     // Complete setup after the supervisor's software deadline and while
     // IWDG is still counting. The loader should hold on the third attempt.
-    vTaskDelay(pdMS_TO_TICKS(6000));
+    vTaskDelay(rtos_util::msToTicksCeil(6000));
 #endif
     const auto rx_watch = os::watch("link_rx", kWorkerLimitUs);
     const auto tx_watch = os::watch("link_tx", kWorkerLimitUs);
@@ -503,7 +504,7 @@ void AppRuntime::run() {
             break;
         }
         // The slowest supported loop runs at 1 Hz.
-        if (xTaskGetTickCount() - workers_started >= pdMS_TO_TICKS(2000)) { break; }
+        if (xTaskGetTickCount() - workers_started >= rtos_util::msToTicksCeil(2000)) { break; }
         vTaskDelay(1);
     }
     if (!startup_healthy) {
@@ -627,7 +628,7 @@ void AppRuntime::run() {
         }
         os::beat(main_watch);
         elapsed_ms += kTickPeriodMs;
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(kTickPeriodMs));
+        vTaskDelayUntil(&last_wake, rtos_util::msToTicksCeil(kTickPeriodMs));
     }
 
     // The core and its link are never torn down; the task stops only in tests.
