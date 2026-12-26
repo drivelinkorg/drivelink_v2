@@ -281,10 +281,11 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 
 ## 8. Trend (Q6b)
 
-A nightly workflow builds the images of `main` (D-60). A script reads the flash, static RAM and
-largest frames of each from its `.bin`, ELF, map and `-fstack-usage` files and writes them to one
-tracking issue that stays open. A value that grew by more than a set share of its limit gets a
-mark (D-61) and a comment (D-62). The limits that fail a build stay as they are.
+A nightly workflow, `size-trend.yml`, builds the 12 images of `main` (D-60). `tools/size_trend.py`
+reads the flash, static RAM and largest frames of each from its `.bin`, ELF, map and `-fstack-usage`
+files and writes them to one tracking issue that stays open and holds the history. A value that
+grew by more than a set share of its limit gets a mark (D-61) and a comment (D-62). The limits
+that fail a build stay as they are.
 
 ## 9. Tools not used
 
