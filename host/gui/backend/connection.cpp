@@ -7,7 +7,6 @@
 #include <drivelink/protocol/link.hpp>
 #include <QCoreApplication>
 #include <QFile>
-#include <QSaveFile>
 #include <QStringDecoder>
 #include <QUrl>
 #include <QPointer>
@@ -1106,40 +1105,56 @@ void LocalConnection::finishClose(bool lost) {
     if(actionInFlight && c) {emit notification(tr("The connection closed while an action was running; it may have run. It was not retried."),2);}
     emit changed();emit liveChanged();if(c) {emit disconnected();}
 }
-namespace {
-// A path or a local file:// URL; empty for any other URL.
-QString panelFilePath(const QString &fileOrUrl) {
-    if(!fileOrUrl.contains(QLatin1String("://"))) {return fileOrUrl;}
-    const QUrl url(fileOrUrl);
-    return url.isLocalFile()?url.toLocalFile():QString();
-}
-}
-QVariantMap Connection::readTextFile(const QString &fileOrUrl) const {
-    const auto fail=[](const QString &why) {return QVariantMap{{"ok",false},{"error",why}};};
-    const auto path=panelFilePath(fileOrUrl);
-    if(path.isEmpty()) {return fail(tr("Only local files can be read"));}
-    QFile file(path);
-    if(!file.open(QIODevice::ReadOnly)) {return fail(tr("Cannot open %1: %2").arg(path,file.errorString()));}
-    if(file.size()>kPanelFileBytes) {return fail(tr("The file is larger than %1 KiB").arg(kPanelFileBytes/1024));}
-    const auto bytes=file.read(kPanelFileBytes+1);
-    if(bytes.size()>kPanelFileBytes) {return fail(tr("The file is larger than %1 KiB").arg(kPanelFileBytes/1024));}
-    QStringDecoder decode(QStringDecoder::Utf8);
-    const QString text=decode(bytes);
-    if(decode.hasError()) {return fail(tr("The file is not UTF-8 text"));}
-    return {{"ok",true},{"text",text},{"path",path}};
-}
-QVariantMap Connection::writeTextFile(const QString &fileOrUrl,const QString &text) const {
-    const auto fail=[](const QString &why) {return QVariantMap{{"ok",false},{"error",why}};};
-    const auto path=panelFilePath(fileOrUrl);
-    if(path.isEmpty()) {return fail(tr("Only local files can be written"));}
-    const auto bytes=text.toUtf8();
-    if(bytes.size()>kPanelFileBytes) {return fail(tr("The text is larger than %1 KiB").arg(kPanelFileBytes/1024));}
-    // Written to a temporary file and renamed: never a half-written file.
-    QSaveFile file(path);
-    if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) {
-        return fail(tr("Cannot write %1: %2").arg(path,file.errorString()));
+int Connection::startTextFile(FileJobs::Kind kind,const QString &path,QString refusal,
+                              std::function<QVariantMap(const picker::Stopped &)> work) {
+    const int job=++m_lastTextFile;
+    if(refusal.isEmpty()) {
+        if(const auto why=m_files.blocked(path);!why.isEmpty()) {refusal=tr("Cannot use %1: %2").arg(path,why);}
     }
-    return {{"ok",true},{"path",path}};
+    const auto done=[this,job](const QVariantMap &result) {
+        if(m_textFiles.remove(job)) {emit textFileFinished(job,result);}
+    };
+    // A refused one has no path here: cancelling it stops no other job.
+    m_textFiles[job]=refusal.isEmpty()?path:QString();
+    if(refusal.isEmpty()) {
+        m_files.start(kind,path,std::move(work),done);
+    } else {
+        QMetaObject::invokeMethod(this,[done,path,refusal] {
+            done({{"ok",false},{"error",refusal},{"path",path}});
+        },Qt::QueuedConnection);
+    }
+    return job;
+}
+int Connection::readTextFile(const QString &fileOrUrl) {
+    const auto path=chosenPath(fileOrUrl);
+    return startTextFile(FileJobs::Read,path,path.isEmpty()?tr("Only local files can be read"):QString(),[path](const picker::Stopped &) {
+        const auto fail=[&](const QString &why) {return QVariantMap{{"ok",false},{"error",why},{"path",path}};};
+        const auto large=[&] {return fail(tr("The file is larger than %1 KiB").arg(kPanelFileBytes/1024));};
+        QFile file(path);
+        if(!file.open(QIODevice::ReadOnly)) {return fail(tr("Cannot open %1: %2").arg(path,file.errorString()));}
+        if(file.size()>kPanelFileBytes) {return large();}
+        const auto bytes=file.read(kPanelFileBytes+1);
+        if(file.error()!=QFileDevice::NoError) {return fail(tr("Cannot read %1: %2").arg(path,file.errorString()));}
+        if(bytes.size()>kPanelFileBytes) {return large();}
+        QStringDecoder decode(QStringDecoder::Utf8);
+        const QString text=decode(bytes);
+        if(decode.hasError()) {return fail(tr("The file is not UTF-8 text"));}
+        return QVariantMap{{"ok",true},{"text",text},{"path",path}};
+    });
+}
+int Connection::writeTextFile(const QString &fileOrUrl,const QString &text,const QVariant &target) {
+    const auto path=chosenPath(fileOrUrl);
+    const auto bytes=text.toUtf8();
+    const auto refusal=path.isEmpty()?tr("Only local files can be written")
+        :bytes.size()>kPanelFileBytes?tr("The text is larger than %1 KiB").arg(kPanelFileBytes/1024):QString();
+    return startTextFile(FileJobs::Write,path,refusal,[path,bytes,expected=checkedTarget(target)](const picker::Stopped &stopped) {
+        const auto error=writeAtomically(path,bytes,expected,stopped);
+        if(error.isEmpty()) {return QVariantMap{{"ok",true},{"path",path}};}
+        return QVariantMap{{"ok",false},{"error",tr("Cannot write %1: %2").arg(path,error)},{"path",path}};
+    });
+}
+void Connection::cancelTextFile(int job) {
+    if(const auto path=m_textFiles.take(job);!path.isEmpty()) {m_files.stop(path);}
 }
 QString Connection::nameProblem(const QString &name) const {
     const auto bytes=name.toUtf8();

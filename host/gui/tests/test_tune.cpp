@@ -171,6 +171,8 @@ QString describeFits(const IdentifyResult &r) {
     }
     return out.join(QStringLiteral(" | "));
 }
+// The save, open or restore in progress has ended.
+bool fileDone(const TuneView &view) {return waitFor([&]{return view.session()["fileBusy"].toString().isEmpty();});}
 QString readText(const QString &path) {
     QFile f(path);
     return f.open(QIODevice::ReadOnly)?QString::fromUtf8(f.readAll()):QString();
@@ -663,11 +665,16 @@ private slots:
         view.exitCompare();QVERIFY(!view.compare()["active"].toBool() && !view.compare()["picking"].toBool());
 
         // Files: save, export, and the recovery file of an unsaved session.
+        QStringList notes;
+        connect(&view,&TuneView::notification,&view,[&](const QString &text) {notes<<text;});
+        const auto save=[&](const QString &path) {return view.saveSession(path).isEmpty() && fileDone(view);};
+        const auto open=[&](const QString &path) {return view.openSession(path).isEmpty() && fileDone(view);};
         const auto file=dir.filePath("left");
-        QCOMPARE(view.saveSession(QUrl::fromLocalFile(file).toString()),QString());
+        QVERIFY(save(QUrl::fromLocalFile(file).toString()));
         QVERIFY(QFile::exists(file+".tune.json"));QVERIFY(!view.unsaved());
         QCOMPARE(view.session()["file"].toString(),QString("left.tune.json"));QCOMPARE(view.session()["name"].toString(),QString("left"));
         QCOMPARE(view.exportRun(1,dir.filePath("run1")),QString());
+        QVERIFY(waitFor([&]{return notes==QStringList{"Run 1 exported to run1.csv"};}));
         QVERIFY(readText(dir.filePath("run1.csv")).startsWith("# DriveLink tune run 1"));
         QVERIFY(!view.exportRun(42,dir.filePath("x")).isEmpty());
         view.pinRun(1,true);QVERIFY(view.unsaved());
@@ -677,7 +684,7 @@ private slots:
         QCOMPARE(view.runCount(),0);QCOMPARE(view.historyCount(),1);QVERIFY(!view.recovery()["available"].toBool());
         QVERIFY(QFile::exists(dir.filePath("recovery/dev.tune.json")));
         // Open the saved file here: runs from another device; Restore by name.
-        QCOMPARE(view.openSession(file+".tune.json"),QString());
+        QVERIFY(open(file+".tune.json"));
         QCOMPARE(view.runCount(),3);QVERIFY(view.runList().front().foreign);QVERIFY(!view.unsaved());
         QVERIFY(view.historyCount()>=6);
         QVERIFY(rows->data(rows->index(1,0),HistoryRows::Foreign).toBool());
@@ -687,8 +694,8 @@ private slots:
         // Opening a session ends Auto re-run's permission: it may bring another signal.
         view.startRun();QVERIFY(view.autoRerun()["allowed"].toBool());
         // Saved here, the runs keep the device they were recorded on.
-        QCOMPARE(view.saveSession(dir.filePath("mixed")),QString());
-        QCOMPARE(view.openSession(dir.filePath("mixed.tune.json")),QString());
+        QVERIFY(save(dir.filePath("mixed")));
+        QVERIFY(open(dir.filePath("mixed.tune.json")));
         QVERIFY(!view.autoRerun()["allowed"].toBool());
         QFile mixed(dir.filePath("mixed.tune.json"));QVERIFY(mixed.open(QIODevice::ReadOnly));
         const auto reread=readSession(mixed.readAll());
@@ -702,15 +709,166 @@ private slots:
         QCOMPARE(view.gainText("32:0:32","0.9"),QString());writes.back().done({});
         QTest::qWait(1800);
         QVERIFY(view.recovery()["available"].toBool());QCOMPARE(readText(dir.filePath("recovery/dev.tune.json")),recovered);
-        view.restoreRecovery();
+        view.restoreRecovery();QVERIFY(fileDone(view));
         QCOMPARE(view.runCount(),3);QVERIFY(view.runList().front().pinned);QVERIFY(!view.runList().front().foreign);
         QVERIFY(view.unsaved());QVERIFY(!view.recovery()["available"].toBool());
         // Saved: the recovery file goes.
-        QCOMPARE(view.saveSession(file),QString());
+        QVERIFY(save(file));
         QVERIFY(!QFile::exists(dir.filePath("recovery/dev.tune.json")));
         // A bad file is refused and changes nothing.
         QFile bad(dir.filePath("bad.tune.json"));QVERIFY(bad.open(QIODevice::WriteOnly));bad.write("{}");bad.close();
-        QVERIFY(view.openSession(bad.fileName()).contains("Not a DriveLink"));QCOMPARE(view.runCount(),3);
+        QVERIFY(open(bad.fileName()));QVERIFY(notes.last().contains("Not a DriveLink"));QCOMPARE(view.runCount(),3);
+    }
+
+    // The session's files off the GUI thread (gui_file_picker/D-10, gui_file_picker/D-11): what
+    // happens while a slow save, open, restore or export runs.
+    void tuneFileJobs() {
+        QtCoreFaultGuard guard; // file workers end cleanly too (issue 130)
+        QTemporaryDir dir;QStringList notes;
+        const auto device=std::make_shared<const DeviceSnapshot>(sample(1));
+        const auto recovery=dir.filePath("recovery/dev.tune.json");
+        const auto a=dir.filePath("a.tune.json"),b=dir.filePath("b.tune.json");
+        auto view=std::make_unique<TuneView>();
+        const auto setUp=[&] {
+            view->setRecoveryFolder(dir.filePath("recovery"));
+            connect(view.get(),&TuneView::notification,view.get(),[&](const QString &text) {notes<<text;});
+            view->setSnapshot(device,"dev");
+        };
+        const auto addRun=[&] {view->addRun(stepRun(*device,0.1),*view->runSetup());};
+        const auto noted=[&](const QString &text) {return waitFor([&]{return !notes.filter(text).isEmpty();});};
+        const auto revision=[&] {return view->session()["revision"].toInt();};
+        // Waits for another version of the recovery file without opening it: an
+        // open file can't be replaced on Windows.
+        const auto written=[&] {return QFileInfo(recovery).lastModified();};
+        const auto rewritten=[&](const QDateTime &before) {return waitFor([&]{return QFile::exists(recovery) && written()!=before;});};
+        const auto runsIn=[](const QString &path) {const auto d=readSession(readFile(path));return d?int(d->runs.size()):-1;};
+        setUp();addRun();
+
+        // A slow save: one session file at a time, and a change made meanwhile
+        // stays unsaved and recoverable.
+        QVERIFY(waitFor([&]{return QFile::exists(recovery);}));
+        auto last=written();
+        {
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(a));
+            QCOMPARE(view->saveSession(a),QString());
+            QCOMPARE(view->session()["fileBusy"].toString(),QString("Saving a.tune.json"));
+            QVERIFY(!view->session()["canSave"].toBool() && !view->session()["canOpen"].toBool());
+            QVERIFY(!view->saveSession(b).isEmpty() && !view->openSession(b).isEmpty());
+            QVERIFY(!QFile::exists(a));
+            addRun();slow.unblock();QVERIFY(fileDone(*view));
+            view->files().setBeforeIoForTest({});
+        }
+        QCOMPARE(runsIn(a),1);QCOMPARE(view->session()["file"].toString(),QString("a.tune.json"));
+        QVERIFY(view->unsaved());
+        QVERIFY(rewritten(last));QCOMPARE(runsIn(recovery),2);
+        QVERIFY(view->saveSession(a).isEmpty() && fileDone(*view));
+        QCOMPARE(runsIn(a),2);QVERIFY(!view->unsaved());
+        QVERIFY(waitFor([&]{return !QFile::exists(recovery);}));
+
+        // A destination that isn't as the picker showed it is left alone.
+        view->pinRun(1,true);
+        const auto shown=QVariant::fromValue(picker::checkSave(dir.path(),"b.tune.json").destination);
+        QVERIFY(writeFile(b,"somebody else's"));
+        QVERIFY(view->saveSession(b,shown).isEmpty() && fileDone(*view));
+        QCOMPARE(readFile(b),QByteArray("somebody else's"));
+        QVERIFY(noted("Nothing was overwritten"));QVERIFY(view->unsaved());
+        QCOMPARE(view->session()["file"].toString(),QString("a.tune.json"));
+        const auto csv=dir.filePath("run.csv");
+        const auto noCsv=QVariant::fromValue(picker::checkSave(dir.path(),"run.csv").destination);
+        QVERIFY(writeFile(csv,"mine"));notes.clear();
+        QCOMPARE(view->exportRun(1,csv,noCsv),QString());
+        QVERIFY(noted("Could not export"));QCOMPARE(readFile(csv),QByteArray("mine"));
+
+        // Stop waiting: the session is free again, the path once the job ended.
+        {
+            BlockedIo slow;const auto c=dir.filePath("c.tune.json");
+            view->files().setBeforeIoForTest(slow.hook(c));notes.clear();
+            QCOMPARE(view->saveSession(c),QString());QVERIFY(waitFor([&]{return slow.started();}));
+            view->stopWaiting();
+            QVERIFY(view->session()["canSave"].toBool());QVERIFY(view->unsaved());
+            QVERIFY(view->saveSession(c).contains("has not finished"));
+            slow.unblock();
+            QVERIFY(noted("stopped before the file was written"));
+            QVERIFY(!QFile::exists(c));QVERIFY(view->unsaved());
+        }
+
+        // Open replaces the session the user saw, or nothing.
+        const int seen=revision();
+        view->pinRun(1,false);
+        QVERIFY(view->openSession(a,seen).contains("changed"));
+        {
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(a));notes.clear();
+            QCOMPARE(view->openSession(a,revision()),QString());
+            addRun();slow.unblock();QVERIFY(fileDone(*view));
+            QVERIFY(noted("was not opened"));QCOMPARE(view->runCount(),3);
+        }
+        {
+            // The connection closes: the read is dropped.
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(a));notes.clear();
+            QCOMPARE(view->openSession(a),QString());view->reset();
+            QVERIFY(noted("the connection closed"));QVERIFY(view->session()["fileBusy"].toString().isEmpty());
+            slow.unblock();QVERIFY(waitFor([&]{return !view->files().holds(a);}));
+            QCOMPARE(view->runCount(),3);
+            view->files().setBeforeIoForTest({});view->setSnapshot(device,"dev");
+        }
+
+        // Another device: a save goes on, and only tells.
+        {
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(a));notes.clear();
+            QCOMPARE(view->saveSession(a),QString());
+            const int id=view->session()["id"].toInt();
+            view->setSnapshot(device,"other");
+            QVERIFY(view->session()["id"].toInt()!=id);QVERIFY(view->session()["fileBusy"].toString().isEmpty());
+            slow.unblock();QVERIFY(noted("Saved"));
+            QCOMPARE(runsIn(a),3);QVERIFY(view->session()["file"].toString().isEmpty());QCOMPARE(view->runCount(),0);
+            view->files().setBeforeIoForTest({});
+        }
+
+        // Restore: a run recorded while the file is read replaces the offer.
+        view->setSnapshot(device,"dev");QVERIFY(view->recovery()["available"].toBool());
+        {
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(recovery));notes.clear();
+            view->restoreRecovery();QVERIFY(waitFor([&]{return slow.started();}));
+            view->discardRecovery();QVERIFY(QFile::exists(recovery)); // it is being read
+            addRun();QTest::qWait(1200);QCOMPARE(runsIn(recovery),3); // and so not replaced yet
+            last=written();slow.unblock();QVERIFY(noted("was not restored"));
+            QCOMPARE(view->runCount(),1);
+            view->files().setBeforeIoForTest({});
+            QVERIFY(rewritten(last));QCOMPARE(runsIn(recovery),1);
+        }
+        // Another device during that read: the new runs are written all the same.
+        view->setSnapshot(device,"other");view->setSnapshot(device,"dev");
+        {
+            BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(recovery));
+            view->restoreRecovery();QVERIFY(waitFor([&]{return slow.started();}));
+            addRun();addRun();
+            const std::unique_ptr<QThread> later(QThread::create([barrier=slow.barrier] {QThread::msleep(200);barrier->release.release();}));
+            later->start();view->setSnapshot(device,"other");later->wait();
+            QCOMPARE(runsIn(recovery),2);
+            view->files().setBeforeIoForTest({});view->setSnapshot(device,"dev");
+            QVERIFY(waitFor([&]{return !view->files().holds(recovery);}));
+            view->restoreRecovery();QVERIFY(fileDone(*view));QCOMPARE(view->runCount(),2);
+        }
+
+        // Exports to a drive that hangs leave room for the session's files.
+        {
+            BlockedIo slow,also;const auto one=dir.filePath("1.csv"),two=dir.filePath("2.csv");
+            view->files().setBeforeIoForTest(slow.hook(one));QCOMPARE(view->exportRun(1,one),QString());
+            view->files().setBeforeIoForTest(also.hook(two));QCOMPARE(view->exportRun(1,two),QString());
+            QVERIFY(view->exportRun(1,dir.filePath("3.csv")).contains("earlier exports"));
+            QVERIFY(view->saveSession(a).isEmpty() && fileDone(*view));QVERIFY(!view->unsaved());
+            slow.unblock();also.unblock();
+            QVERIFY(waitFor([&]{return QFile::exists(one) && QFile::exists(two);}));
+            view->files().setBeforeIoForTest({});view->pinRun(1,true);
+        }
+
+        // Closing the app waits for the write; the saved session needs no recovery.
+        BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(b));
+        QCOMPARE(view->saveSession(b),QString());
+        const std::unique_ptr<QThread> release(QThread::create([barrier=slow.barrier] {QThread::msleep(200);barrier->release.release();}));
+        release->start();view.reset();release->wait();
+        QCOMPARE(runsIn(b),2);QVERIFY(!QFile::exists(recovery));
+        QCoreApplication::processEvents();QCOMPARE(guard.faults(),0);
     }
 
     // A step run on vdev: left_drive (cascade_pid in velocity mode) on a mock
@@ -1519,6 +1677,124 @@ private slots:
         QVERIFY(waitFor([&]{return prompt->property("opened").toBool();}));
         QMetaObject::invokeMethod(prompt,"reject");
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
+    }
+
+    // The page's file actions through the embedded picker while armed: Escape
+    // inside and outside it, DISARM during a slow write, the locks around it,
+    // another session, and the fresh Run after an open.
+    void tuneFilesInShell() {
+        initShellResources();
+        Fixture fixture;
+        uint8_t drive=0;
+        fixture.configureAndReboot([&](Client &cl) {
+            drive=addPlant(cl).drive;setParams(cl,{{{32,drive,pid::kMode},1}});at100Hz(cl);
+        });
+        ShellWindow shell;ConnectionFailureLog log(shell.connection);
+        QVERIFY(shell.showConnected(fixture.endpoint,{32,drive}));
+        auto &c=shell.connection;auto *window=shell.window;auto &tv=c.tuneView();
+        auto *picker=shellPicker(window);QVERIFY(picker);
+        const auto shown=[&](const QString &name) {return shownItem(window,name);};
+        // Opens the picker with the keyboard, as the focus shows afterwards.
+        const auto press=[&](const char *name) {
+            auto *button=shown(name);
+            if(!button || !button->isEnabled()) {return false;}
+            button->forceActiveFocus(Qt::TabFocusReason);QTest::keyClick(window,Qt::Key_Space);
+            return waitFor([&]{return picker->active() && !picker->loading();});
+        };
+        window->setProperty("page",2);
+        QVERIFY(waitFor([&]{return shown("tunePage") && shown("tuneSave");}));
+        QVERIFY(!shown("tuneSave")->isEnabled() && !shown("tuneExportCsv")->isEnabled());
+        tv.setTarget(itemKey(32,drive,pid::kVelocitySp));QVERIFY(tv.setSignalField("duration","0.3").isEmpty());
+        QVERIFY(armAndWait(c,[&]{return tv.run()["canRun"].toBool();}));
+        tv.startRun();QVERIFY(waitFor([&]{return tv.runCount()==1 && !c.tuneRunning();},10000));
+        QVERIFY(tv.autoRerun()["allowed"].toBool());
+        const auto disarms=fixture.disarms();
+
+        // Save while armed; Escape inside cancels only the picker.
+        const auto file=shell.dir.filePath("session.tune.json");
+        const auto windows=QGuiApplication::topLevelWindows().size();
+        QVERIFY(press("tuneSave"));
+        QCOMPARE(picker->mode(),int(FilePicker::SaveFile));QVERIFY(picker->name().endsWith(".tune.json"));
+        QCOMPARE(QGuiApplication::topLevelWindows().size(),windows);
+        QVERIFY(shown("tunePage")->property("blocked").toBool());
+        QTest::keyClick(window,Qt::Key_F5);QVERIFY(!c.tuneRunning());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return !picker->active() && shown("tuneSave")->hasActiveFocus();}));
+        QVERIFY(tv.session()["fileBusy"].toString().isEmpty());QCOMPARE(c.armState(),1);
+        // Over an existing file: the replacement is asked for, then done.
+        QVERIFY(writeFile(file,"old"));
+        QVERIFY(press("tuneSave"));QVERIFY(pickFile(*picker,file));QVERIFY(fileDone(tv));
+        QVERIFY2(!tv.unsaved(),qPrintable(log.toasts.join("; ")));QVERIFY(readSession(readFile(file)));
+        QCOMPARE(tv.session()["file"].toString(),QString("session.tune.json"));
+
+        // Open: the next Run is the user's again. The folder is the session's.
+        QVERIFY(press("tuneOpen"));QCOMPARE(picker->folder(),picker::parentPath(file));
+        QVERIFY(pickFile(*picker,file));QVERIFY(fileDone(tv));
+        QCOMPARE(tv.runCount(),1);QCOMPARE(c.armState(),1);
+        QVERIFY(!tv.autoRerun()["allowed"].toBool());
+        QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKp),"0.06"),QString());
+        QVERIFY(waitFor([&]{return tv.unsaved();}));QTest::qWait(300);
+        QVERIFY(!c.tuneRunning());QCOMPARE(tv.runCount(),1);
+
+        // Unsaved now: Open asks first, and a change behind the picker refuses it.
+        QVERIFY(waitFor([&]{return shown("tuneOpen")->isEnabled();}));
+        QVERIFY(QMetaObject::invokeMethod(shown("tuneOpen"),"click"));
+        QVERIFY(!picker->active());QVERIFY(waitFor([&]{return shown("tuneOpenAnyway")!=nullptr;}));
+        QVERIFY(press("tuneOpenAnyway"));
+        tv.pinRun(1,true);log.toasts.clear();
+        QVERIFY(pickFile(*picker,file));
+        QVERIFY(waitFor([&]{return !log.toasts.filter("changed after you chose").isEmpty();}));
+        QVERIFY(tv.runList().front().pinned);
+
+        // CSV from the newest run's button and from a run's menu.
+        const auto newest=shell.dir.filePath("newest.csv"),chosen=shell.dir.filePath("chosen.csv");
+        QVERIFY(press("tuneExportCsv"));QVERIFY(picker->name().endsWith("run 1.csv"));
+        QVERIFY(pickFile(*picker,newest));
+        QVERIFY(waitFor([&]{return readFile(newest).startsWith("# DriveLink tune run 1");}));
+        auto *menuButton=shown("tuneRunMenu_1");QVERIFY(menuButton);
+        QVERIFY(QMetaObject::invokeMethod(menuButton,"click"));
+        QVERIFY(waitFor([&]{return shown("tuneExport_1")!=nullptr;}));
+        QVERIFY(QMetaObject::invokeMethod(shown("tuneExport_1"),"click"));
+        QVERIFY(waitFor([&]{return picker->active() && !picker->loading();}));
+        QVERIFY(waitFor([&]{return shown("embeddedFilePicker")->hasActiveFocus();}));
+        QTest::qWait(200);QVERIFY(shown("embeddedFilePicker")->hasActiveFocus()); // the menu closed behind it
+        QVERIFY(pickFile(*picker,chosen));
+        QVERIFY(waitFor([&]{return readFile(chosen).startsWith("# DriveLink tune run 1");}));
+        // Another session while the picker is open: its run 1 is another run.
+        QVERIFY(press("tuneExportCsv"));
+        QCOMPARE(tv.openSession(file),QString());
+        QVERIFY(waitFor([&]{return !picker->active();}));QVERIFY(fileDone(tv));
+        QCOMPARE(c.armState(),1);QCOMPARE(fixture.disarms(),disarms);
+
+        // A file that appears after the picker checked is left alone.
+        tv.pinRun(1,true);
+        for(const auto &[button,path]:{std::pair{"tuneSave",shell.dir.filePath("late.tune.json")},std::pair{"tuneExportCsv",shell.dir.filePath("late.csv")}}) {
+            BlockedIo late;tv.files().setBeforeIoForTest(late.hook(path));log.toasts.clear();
+            QVERIFY(press(button));QVERIFY(pickFile(*picker,path));
+            QVERIFY(waitFor([&]{return late.started();}));
+            QVERIFY(writeFile(path,"somebody else's"));late.unblock();
+            QVERIFY(waitFor([&]{return !log.toasts.filter("Nothing was overwritten").isEmpty();}));
+            QCOMPARE(readFile(path),QByteArray("somebody else's"));QVERIFY(tv.unsaved());
+        }
+
+        // A slow drive: the page shows it, and DISARM works by mouse.
+        BlockedIo slow;tv.files().setBeforeIoForTest(slow.hook(file));
+        QVERIFY(press("tuneSave"));QVERIFY(pickFile(*picker,file));
+        QVERIFY(waitFor([&]{return slow.started() && shown("tuneFileBusy") && shown("tuneStopWaiting");}));
+        QVERIFY(!shown("tuneSave")->isEnabled() && !shown("tuneOpen")->isEnabled());
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shown("disarmButton")));
+        QVERIFY(waitFor([&]{return c.armState()==0;}));
+        QVERIFY(shown("tuneFileBusy"));QVERIFY(tv.unsaved());
+        slow.unblock();QVERIFY(fileDone(tv));QVERIFY(!tv.unsaved());
+        tv.files().setBeforeIoForTest({});QVERIFY(waitFor([&]{return !shown("tuneStopWaiting");}));
+
+        // Escape with the focus outside the picker disarms and ends the request.
+        QVERIFY(waitFor([&]{return c.armEnabled();}));QVERIFY(armAndWait(c));
+        QVERIFY(press("tuneExportCsv"));
+        shown("disarmButton")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return c.armState()==0 && !picker->active();}));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
 
     // A Tune run on a device. Env: DRIVELINK_GUI_BENCH_ENDPOINT, and either

@@ -18,6 +18,7 @@ qt_add_library(drivelink_gui_backend STATIC
   backend/connection_tune.cpp backend/identify_model.cpp backend/identify_model.hpp backend/identify_view.cpp backend/identify_view.hpp backend/tune_model.cpp backend/tune_model.hpp backend/tune_session.cpp backend/tune_session.hpp backend/tune_view.cpp backend/tune_view.hpp
   backend/models.cpp backend/models.hpp backend/rows.hpp backend/snapshot_util.hpp backend/ota_model.cpp backend/ota_model.hpp
   backend/safety_keys.cpp backend/safety_keys.hpp backend/app_settings.cpp backend/app_settings.hpp
+  backend/file_jobs.cpp backend/file_jobs.hpp backend/picker_filesystem.cpp backend/picker_filesystem.hpp
   backend/connection_remote.cpp backend/remote_model.cpp backend/remote_model.hpp)
 target_include_directories(drivelink_gui_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/backend)
 drivelink_warnings(drivelink_gui_backend)
