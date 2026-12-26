@@ -85,7 +85,7 @@ DUP_INPUTS = (
 # VENDORED), the documents and the formats lint has no rule for.
 LINT_INPUTS = (
     '.', ':(exclude)vendor', ':(exclude)firmware/test/native/third_party',
-    *(f':(exclude,glob)**/*{suffix}' for suffix in ('.md', '.mdx', '.json', '.csv', '.xml', '.astro', '.ts', '.css',
+    *(f':(exclude,glob)**/*{suffix}' for suffix in ('.md', '.mdx', '.json', '.csv', '.xml', '.astro', '.css',
                                                     '.svg', '.png', '.ttf')),
 )
 
