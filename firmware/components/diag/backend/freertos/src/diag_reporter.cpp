@@ -295,7 +295,7 @@ void Reporter::Impl::drainLatched() {
         // raise and recovery happen before the reporter wakes (watchdog).
         for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
             if (!(dirty & bit)) { continue; }
-            size_t len;
+            size_t len = 0;
             if (bit == 1) {
                 protocol::RecordEvent ev{}; ev.timestamp_us = now_us;
                 ev.severity = static_cast<uint8_t>(code.severity); ev.source = static_cast<uint8_t>(code.source);

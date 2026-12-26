@@ -63,6 +63,7 @@ uint32_t dutyToCompare(float duty, uint32_t period) noexcept
     if (!std::isfinite(duty)) { return 0; }
     double magnitude = std::fabs(static_cast<double>(duty));
     if (magnitude > 1.0) { magnitude = 1.0; }
+    // NOLINTNEXTLINE(bugprone-incorrect-roundings): never negative, and std::lround would change the timer code
     const auto compare = static_cast<uint32_t>(magnitude * period + 0.5);
     return compare > period ? period : compare;
 }
