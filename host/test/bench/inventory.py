@@ -243,13 +243,42 @@ def _parse_port_spec(raw: object, default_role: str, ctx: str) -> PortSpec:
     return PortSpec(role=role, usb_serial=usb_serial, port=port)
 
 
+def load_notes(path: Path | str) -> dict[str, tuple[str, str | None]]:
+    """Every board the inventory names, `aux` and `fixture` included: {name: (kind, note)}.
+
+    A `note` says what the board can't report itself: its wiring, and what a run left on it.
+    """
+    data = tomllib.loads(Path(path).read_text(encoding='utf-8'))
+    tables = dict(_require_table(data, 'boards', str(path)))
+    if 'fixture' in data:
+        tables['fixture'] = data['fixture']
+    found = {}
+    for name, table in tables.items():
+        note = table.get('note')
+        if note is not None:
+            note = _require_nonempty_str(note, f'{name}.note')
+        found[name] = (table.get('kind', {'main': 'esp32s3'}.get(name, name)), note)
+    return found
+
+
+def _without_notes(data: dict) -> dict:
+    """The inventory without its notes, which change no wiring a run depends on."""
+    def strip(table):
+        return {key: value for key, value in table.items() if key != 'note'} if isinstance(table, dict) else table
+
+    data = {key: strip(value) if key == 'fixture' else value for key, value in data.items()}
+    return dict(data, boards={name: strip(table) for name, table in data['boards'].items()})
+
+
 def _selected_digest(data: dict, main_board: MainBoard) -> str:
     """SHA-256 of the selected board's effective inventory, so editing one board leaves the other's unchanged.
 
     The S3 covers every table except other main boards. The H723 and the F411 cover `[bench]` and their own
     entry; the H723 also `[fixture]` when its entry binds the fixture (M9c) and `[boards.aux]` when it declares
     an aux harness (M11), with the F411 entry `[boards.aux] board` names (aux_controller 9c).
+    Notes don't count.
     """
+    data = _without_notes(data)
     boards = data['boards']
     if main_board.kind in ('h723', 'f411'):
         selected = {'bench': data['bench'], 'boards': {main_board.name: boards[main_board.name]}}

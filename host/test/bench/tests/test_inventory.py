@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, load_inventory
+from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, load_inventory, load_notes
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
@@ -250,6 +250,20 @@ class InventoryTest(unittest.TestCase):
         reformatted = '# reviewed\n' + base.replace('kind = "h723"', 'kind  =  "h723"')
         self.assertEqual({board: load_inventory(self.write_toml(reformatted), board).sha256
                           for board in original}, original)
+
+    def test_notes_describe_every_board_and_stay_out_of_the_digest(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        noted = base
+        for table in ('[boards.main]', '[boards.h723]', '[boards.aux]', '[fixture]'):
+            noted = noted.replace(f'\n{table}\n', f'\n{table}\nnote = "on {table[1:-1]}"\n')
+        path = self.write_toml(noted)
+        self.assertEqual(load_notes(path), {
+            'main': ('esp32s3', 'on boards.main'), 'h723': ('h723', 'on boards.h723'), 'f411': ('f411', None),
+            'aux': ('aux', 'on boards.aux'), 'fixture': ('fixture', 'on fixture')})
+        for board in ('main', 'h723', 'f411'):
+            self.assertEqual(load_inventory(path, board).sha256, load_inventory(EXAMPLE_TOML, board).sha256)
+        with self.assertRaisesRegex(ValueError, 'main.note'):
+            load_notes(self.write_toml(noted.replace('"on boards.main"', '""')))
 
     def test_refuses_h723_mismatched_identity_flash_and_wiring(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')

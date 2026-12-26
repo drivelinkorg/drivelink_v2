@@ -978,6 +978,53 @@ class HilTest(unittest.TestCase):
                                   Snapshot('0123456789ab', [], [], []), {}, recovery_root=self.run)
         flash.write.assert_not_called()
 
+    def test_status_all_reads_each_connected_board_and_prints_its_note(self):
+        text = self.inventory.path.read_text(encoding='utf-8').replace(
+            '\n[boards.aux]\n', '\n[boards.aux]\nnote = "left on the 100 kHz image"\n')
+        path = self.run / 'bench.toml'
+        path.write_text(text, encoding='utf-8')
+        answers = {'status': {'arm_state': 0, 'flags': 8}, 'ota-status': {'running_slot': 1, 'pending_confirm': True},
+                   'instances': [{'type': 5, 'instance': 0, 'label': 'control'}, {'type': 33, 'instance': 0, 'label': 'left'}]}
+        board = Mock(side_effect=lambda op: answers[op])
+        board.connect.return_value = dict(
+            device_id='02444c010203', firmware_version='0.3.2', image='esp32s3-r8-xip', build_id='ab12', protocol_version=15,
+            flags=5, loops=[{'name': 'control', 'rate_hz': 1000}])
+        ports = {'main': 'COM3', 'f411': 'COM13', 'aux-console': 'COM5'}
+
+        def resolve(spec):
+            if spec.role not in ports:
+                raise RuntimeError('not found')
+            return ports[spec.role]
+
+        out = io.StringIO()
+        with patch('bench.inventory.PortSpec.resolve', autospec=True, side_effect=resolve), \
+                patch.object(hil, 'device_for', return_value=board), patch.object(hil, 'cli_defaults', return_value=('cli', {})), \
+                patch.object(hil, 'board_lock_path', side_effect=lambda kind: self.run / f'{kind}.lock'), \
+                patch.object(hil, 'require_recovered'), \
+                patch.object(hil, 'capture', return_value='x\naux boot board=blackpill transport=i2c\n'), redirect_stdout(out):
+            self.assertEqual(hil.main(['status', '--all', '--inventory', str(path)]), 0)
+        self.assertEqual({call.args[0] for call in board.call_args_list}, {'status', 'ota-status', 'instances'})  # reads only
+        for line in ('main (esp32s3): COM3', 'esp32s3-r8-xip 0.3.2, build ab12, protocol v15, slot 1',
+                     'disarmed, pending reboot, unsaved settings, update waits for confirmation',
+                     'loops: control 1000 Hz; modules: 33:0 left', 'h723: absent', 'f411: COM13',
+                     'board=blackpill transport=i2c', 'aux: COM5', 'note: left on the 100 kHz image', 'fixture: absent'):
+            self.assertIn(line, out.getvalue())
+
+    def test_status_all_reports_a_busy_board_and_goes_on(self):
+        out = io.StringIO()
+        with patch('bench.inventory.PortSpec.resolve', autospec=True, return_value='COM3'), \
+                patch('bench.inventory.FixtureSpec.resolve_port', autospec=True, return_value='COM4'), \
+                patch.object(hil, 'board_lock_path', side_effect=lambda kind: self.run / f'{kind}.lock'), \
+                patch.object(hil, 'cli_defaults', side_effect=ValueError('host CLI missing')), \
+                patch.object(hil, 'capture', return_value=''), \
+                BenchLock(self.run / 'esp32s3.lock'), redirect_stdout(out):
+            self.assertEqual(hil.main(['status', '--all', '--inventory', str(self.inventory.path)]), 0)
+        for line in ('busy: ', 'not read: host CLI missing', 'its console sent no boot line',
+                     'connected; it reports nothing here'):
+            self.assertIn(line, out.getvalue())
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            hil.main(['status', '--all', '--board', 'h723'])
+
     def test_run_folders_sit_beside_the_shared_lock(self):
         self.assertEqual(hil.runs_root(self.args.lock_path), self.run)
         self.assertEqual(hil.run_directory('20261208-000000-abcdef0', self.args.lock_path),
