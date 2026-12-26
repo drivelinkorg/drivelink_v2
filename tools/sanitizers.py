@@ -33,11 +33,11 @@ OPTIONS = {
 START = re.compile(
     r'(?P<file>(?:[A-Za-z]:)?[^\s:][^:\n]*):(?P<line>\d+):\d+: runtime error: (?P<undefined>.*)'
     r'|==\d+==\s*ERROR: AddressSanitizer: (?P<address>.*)'
-    r'|(?P<leak>Direct leak of .*?)(?: allocated from:)?$'
+    r'|(?P<leak>(?:Direct|Indirect) leak of .*?)(?: allocated from:)?$'
     r'|WARNING: ThreadSanitizer: (?P<thread>.*?)(?: \(pid=\d+\))?$')
 FRAME = re.compile(r'^\s*#\d+ .*?((?:\b[A-Za-z]:)?/[^\s:()]+):(\d+)')
-# The leak checker could not stop a thread to look at it, as on GitHub's runners. No bug by itself:
-# the leaks it finds are reported all the same.
+# The leak checker could not stop a thread to look at it, as on GitHub's runners. No bug by itself,
+# but it may miss a leak of that process, so the run counts them.
 NOTICE = re.compile(r'==.*==\d+==Unable to get registers from thread \d+\.$')
 VALUES = re.compile(r'0x[0-9a-f]+|\bT\d+\b')
 TEXT_LINES = 60  # of one printed report
@@ -103,6 +103,13 @@ def read(folder):
                                  file.name.removeprefix('report.').rpartition('.')[0])]
 
 
+def unread_threads(folder):
+    """How many threads the leak checker could not read, and in how many processes."""
+    counts = [sum(map(bool, map(NOTICE.match, file.read_text(encoding='utf-8', errors='replace').splitlines())))
+              for file in folder.iterdir() if file.is_file()]
+    return sum(counts), sum(map(bool, counts))
+
+
 def show(findings):
     """Print each different finding once; returns how many there are."""
     groups = {}
@@ -161,6 +168,9 @@ def run(build, parallel, arguments):
     done = subprocess.run(['ctest', '--test-dir', build, '--output-on-failure', '--no-tests=error',
                            '--parallel', str(parallel), *arguments], env=environment(tests), check=False)
     count = show(read(tests))
+    threads, processes = unread_threads(tests)
+    if threads:
+        print(f'\nThe leak checker could not read {threads} threads of {processes} processes: it may have missed leaks there')
     result = 'passed' if done.returncode == 0 else f'failed (ctest exit code {done.returncode})'
     print(f'\nTests {result}; {count} different sanitizer reports', flush=True)
     return 1 if count or done.returncode else 0

@@ -50,11 +50,14 @@ jobs:
           set -eu
           images=$(python3 tools/validate.py --ci-images --owner "$REPO_OWNER" --check-ghcr \
             --jobs-json '{"jobs": {"native-tests": true, "host-linux-tests": true}, "arches": ["amd64"]}')
-          {
-            echo "image-base=$(echo "$images" | python3 -c 'import json, sys; print(json.load(sys.stdin)["images"]["image-base"])')"
-            echo "image-host=$(echo "$images" | python3 -c 'import json, sys; print(json.load(sys.stdin)["images"]["image-host"])')"
-            echo "deps_key=$(python3 tools/validate.py --deps-key)"
-          } >> "$GITHUB_OUTPUT"
+          deps_key=$(python3 tools/validate.py --deps-key)
+          echo "deps_key=$deps_key" >> "$GITHUB_OUTPUT"
+          IMAGE_JSON="$images" python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          images = json.loads(os.environ['IMAGE_JSON'])['images']
+          for key in ('image-base', 'image-host'):
+              print(f'{key}={images[key]}')
+          PY
 
   sanitize:
     name: ${{ matrix.name }}
@@ -108,6 +111,7 @@ jobs:
       - name: Open, edit or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
         run: >-
           python3 tools/ci_result.py nightly-issue "$GITHUB_RUN_ID"
           --label nightly-sanitizers --name 'The nightly sanitizer run'

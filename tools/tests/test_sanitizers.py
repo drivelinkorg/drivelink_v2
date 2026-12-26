@@ -65,6 +65,10 @@ class ParseTest(unittest.TestCase):
             ('host/vdev/src/main.cpp:5', 'leak', 'Direct leak of 8 byte(s) in 1 object(s)'),
             ('host/vdev/src/main.cpp:9', 'leak', 'Direct leak of 4 byte(s) in 1 object(s)')])
 
+    def test_a_leak_with_only_indirect_parts_has_a_place(self):
+        self.assertEqual(findings(LEAKS.replace('Direct', 'Indirect'))[0],
+                         ('host/vdev/src/main.cpp:5', 'leak', 'Indirect leak of 8 byte(s) in 1 object(s)'))
+
     def test_several_reports_of_one_process(self):
         self.assertEqual([rule for _, rule, _ in findings(UNDEFINED + ADDRESS + THREAD)],
                          ['undefined-behaviour', 'address', 'thread'])
@@ -119,6 +123,13 @@ class RunTest(unittest.TestCase):
         with mock.patch.object(sanitizers.subprocess, 'run', self.fake_run), contextlib.redirect_stdout(out):
             code = sanitizers.main([str(self.build), *arguments])
         return code, out.getvalue()
+
+    def test_unread_threads_are_counted_and_pass(self):
+        notice = '==vdev==7==Unable to get registers from thread 9.\n'
+        self.reports = {'report.vdev.7': notice * 2, 'report.vdev.8': notice}
+        code, out = self.run_tool()
+        self.assertEqual(code, 0)
+        self.assertIn('could not read 3 threads of 2 processes', out)
 
     def test_a_clean_run_passes(self):
         code, out = self.run_tool('--parallel', '2', '--', '-L', 'agent')

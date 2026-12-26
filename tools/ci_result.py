@@ -2,7 +2,7 @@
 
     python tools/ci_result.py gate               # the job `CI passed`; reads NEEDS, SELECTED and DRAFT
     python tools/ci_result.py main-issue RUN_ID  # after a run of main
-    python tools/ci_result.py nightly-issue RUN_ID --label LABEL --name NAME  # after a nightly run
+    python tools/ci_result.py nightly-issue RUN_ID --label LABEL --name NAME  # after a nightly run; reads NEEDS
 
 `gate` fails unless every job that --affected selected succeeded: GitHub counts a
 skipped job as passed, also when it was skipped because a job it needs failed. A
@@ -13,8 +13,9 @@ main (ci_gate/D-11). A cancelled run, or one whose commit is no longer the head 
 main, changes nothing: a newer run reports.
 
 `nightly-issue` does the same for another workflow under a label of its own: the issue is
-open while a job of its latest run failed. It names the jobs, not what they found, because
-issues are public. Standard library only.
+open while a job of its latest run failed. NEEDS says whether one did. An older run that is run
+again changes nothing. The issue names the jobs, not what they found, because issues are
+public. Standard library only.
 """
 import argparse
 import dataclasses
@@ -87,17 +88,17 @@ def commit_and_run(github, sha, run_id):
 
 def issue_body(github, tracked, sha, run_id, failed, since):
     lines = [f'{tracked.name} fails on `main` at {commit_and_run(github, sha, run_id)}.', '', 'Failed jobs:']
-    lines += [f"- [{job['name']}]({job['html_url']})" for job in failed]
+    lines += [f"- [{job['name']}]({job['html_url']})" for job in failed] or ['- none is named: see the run']
     lines += ['', f'The first red run was at {commit_and_run(github, *since)}.', '',
               f'{tracked.name} edits this issue after each run on `main` and closes it when it passes '
               '(`tools/ci_result.py`).', '', f'<!-- red since {since[0]} {since[1]} -->']
     return '\n'.join(lines)
 
 
-def update_issue(github, tracked, sha, run_id, failed):
-    """Open, edit or close the issue after a run with these failed jobs; returns what was done."""
+def update_issue(github, tracked, sha, run_id, passed, failed):
+    """Open, edit or close the issue after a run; returns what was done. `failed` are the jobs to name."""
     issue = github.open_issue(tracked.label)
-    if not failed:
+    if passed:
         if issue is None:
             return 'the run passed and no issue is open'
         number = issue['number']
@@ -129,14 +130,22 @@ def main_issue(github, run_id):
     failed = [job for job in jobs if job['conclusion'] in BAD and job['name'] != GATE]
     passed = not failed and any(job['conclusion'] == 'success' for job in gate)
     # The gate repeats what the others say, unless it failed alone.
-    return update_issue(github, MAIN, sha, run_id, [] if passed else failed or gate)
+    return update_issue(github, MAIN, sha, run_id, passed, failed or gate)
 
 
-def nightly_issue(github, run_id, tracked):
-    """The issue of a nightly workflow after this run, whose last job this is; returns what was done."""
-    # This job has no conclusion yet. A skipped one didn't check anything.
+def nightly_issue(github, run_id, tracked, needs):
+    """The issue of a nightly workflow after this run; returns what was done. `needs` is GitHub's
+    needs context of the job that runs this, which needs every other job."""
+    run = github.get(f'actions/runs/{run_id}').data
+    # A cancelled run reports nothing, so it is no newer result. A fork's branch can be called main too.
+    runs = github.get(f"actions/workflows/{run['workflow_id']}/runs", {'branch': 'main', 'per_page': PER_PAGE}).data
+    if any(other['id'] > run_id and other['event'] != 'pull_request' and other['conclusion'] != 'cancelled'
+           for other in runs['workflow_runs']):
+        return 'a newer run reports'
+    # A skipped job didn't check anything.
+    passed = bool(needs) and all(need['result'] == 'success' for need in needs.values())
     failed = [job for job in run_jobs(github, run_id) if job['conclusion'] not in ('success', None)]
-    return update_issue(github, tracked, github.get(f'actions/runs/{run_id}').data['head_sha'], run_id, failed)
+    return update_issue(github, tracked, run['head_sha'], run_id, passed, failed)
 
 
 def main(argv=None, github=None):
@@ -155,7 +164,7 @@ def main(argv=None, github=None):
     try:
         github = github or GitHub()
         print(main_issue(github, args.run_id) if args.command == 'main-issue'
-              else nightly_issue(github, args.run_id, Tracked(args.label, args.name)))
+              else nightly_issue(github, args.run_id, Tracked(args.label, args.name), json.loads(os.environ['NEEDS'])))
     except GitHubError as error:
         print(f'::error::{error}')
         return 1

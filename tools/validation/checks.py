@@ -326,7 +326,7 @@ CHECKS = [
     config.Check('san-native', 'native and aux native tests with the address and undefined-behaviour sanitizers '
                  '(through WSL on Windows)', plans.plan_san_native, nightly=True,
                  inputs=('firmware', 'aux_controller', 'fixture', 'protocol', 'hwcaps', 'host/libdrivelink', 'host/test',
-                         'vendor', 'tools/gen', 'tools/genlib', 'VERSION', *SANITIZER_INPUTS)),
+                         'vendor', 'tools/gen', 'tools/hwcaps', 'tools/genlib', 'VERSION', *SANITIZER_INPUTS)),
     config.Check('san-host', 'host and agent tests with the address and undefined-behaviour sanitizers '
                  '(through WSL on Windows)', plans.plan_san_host, nightly=True,
                  inputs=(*HOST_COMMON_INPUTS, 'host/agent', 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),

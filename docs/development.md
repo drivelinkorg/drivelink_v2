@@ -1544,13 +1544,18 @@ python tools/validate.py --only san-native   # needs WSL on Windows
   when every test passed. Each different report is printed once, as
   `file:line: rule: message` with the programs it came from and its text. The raw files are in
   `sanitizer-reports/` of the build folder.
+- **Leaks** are looked for only when a program exits normally. The tests end each vdev that way,
+  but one they kill or restart on purpose, and most agents of `agent-integration`, only report
+  memory errors and undefined behaviour. The run says how many threads the leak checker could not
+  read, as on GitHub's runners: it may miss leaks there.
 - **The control:** first `sanitizer_control` runs one planted bug of each kind
   (`cmake/sanitizer_control.cpp`). One that goes unreported fails the run, because such a build
   would call every test clean.
 - **One test again:** `python3 tools/sanitizers.py <build folder> -- -R '^host-unit$'`, in WSL
   on Windows.
 - **The issue:** while the latest run on `main` fails, one issue labelled `nightly-sanitizers` is
-  open. It names the failed jobs and the first red run; the next green run closes it. Its code,
+  open. It names the failed jobs and the first red run; the next green run closes it. An older run that
+  is run again changes nothing. Its code,
   `ci_result.py nightly-issue`, serves any nightly workflow under a label of its own. Results
   are never retried.
 - **On a pull request** the workflow runs only when the sanitizer files change, and posts nothing
