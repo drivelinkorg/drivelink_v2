@@ -40,7 +40,7 @@ EXTRAS = {
     ('aux_controller/test/native/CMakeLists.txt', '-pedantic-errors'): 'hwcaps is strict C++20',
     ('host/ros/drivelink_hardware/CMakeLists.txt', '-Wpedantic'): "ROS 2's usual set",
     ('host/ros/drivelink_bringup/CMakeLists.txt', '-Wpedantic'): "ROS 2's usual set",
-    ('host/test/CMakeLists.txt', '-Wno-tsan'): 'ThreadSanitizer does not know atomic_thread_fence (its own build)',
+    ('cmake/DriveLinkSanitize.cmake', '-Wno-tsan'): 'ThreadSanitizer does not know atomic_thread_fence (its own build)',
     ('fixture/CMakeLists.txt', '-w'): 'TinyUSB',
     **{(file, flag): C_ONLY for file in ('firmware/components/imu_fusion/CMakeLists.txt', 'fixture/CMakeLists.txt')
        for flag in ('-Wall', '-Wextra', '-Werror')},
@@ -143,7 +143,10 @@ def wrapper_problems(files, wrappers=WRAPPERS):
 
 def helper_problems(text):
     """A helper that sets something else than the shared flags."""
-    flags = FLAG.findall(blank(text, r'#[^\n]*'))
+    text = blank(text, r'#[^\n]*')
+    # The one exception: a sanitizer build has no -Werror (static_analysis/D-42).
+    text = re.sub(r'if\(DRIVELINK_SANITIZE\)\s*list\(REMOVE_ITEM _flags -Werror\)\s*endif\(\)', '', text)
+    flags = FLAG.findall(text)
     return [] if flags == SHARED_FLAGS else [f'{HELPER}: sets {flags}, not {SHARED_FLAGS}']
 
 
@@ -205,7 +208,8 @@ class CMakeWarningsTest(unittest.TestCase):
 
     def test_a_weaker_helper_fails(self):
         helper = self.files[HELPER]
-        for old, new in ((' -Wshadow', ''), ('-Wsign-compare', '-Wno-sign-compare'), ('-Werror', '')):
+        for old, new in ((' -Wshadow', ''), ('-Wsign-compare', '-Wno-sign-compare'), ('-Wextra -Werror', '-Wextra'),
+                         ('if(DRIVELINK_SANITIZE)', 'if(TRUE)'), ('_flags -Werror)', '_flags -Werror -Wshadow)')):
             with self.subTest(old):
                 self.assertIn(old, helper)
                 self.assertEqual(len(helper_problems(helper.replace(old, new))), 1)

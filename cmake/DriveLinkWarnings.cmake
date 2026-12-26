@@ -26,5 +26,9 @@ function(drivelink_warnings target)
     # -Wextra don't undo.
     set(_flags -Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
         -Wsign-compare -Wunused-parameter ${ARGN})
+    # A sanitizer's instrumentation gives false warnings (static_analysis/D-42).
+    if(DRIVELINK_SANITIZE)
+        list(REMOVE_ITEM _flags -Werror)
+    endif()
     target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${_flags}>")
 endfunction()

@@ -16,6 +16,7 @@ project(drivelink_aux_native_tests LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkSanitize.cmake)
 
 set(REPO_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
