@@ -173,6 +173,8 @@ QString describeFits(const IdentifyResult &r) {
 }
 // The save, open or restore in progress has ended.
 bool fileDone(const TuneView &view) {return waitFor([&]{return view.session()["fileBusy"].toString().isEmpty();});}
+// The runs in a session file; -1: not a session.
+int runsIn(const QString &path) {const auto d=readSession(readFile(path));return d?int(d->runs.size()):-1;}
 QString readText(const QString &path) {
     QFile f(path);
     return f.open(QIODevice::ReadOnly)?QString::fromUtf8(f.readAll()):QString();
@@ -741,7 +743,6 @@ private slots:
         // open file can't be replaced on Windows.
         const auto written=[&] {return QFileInfo(recovery).lastModified();};
         const auto rewritten=[&](const QDateTime &before) {return waitFor([&]{return QFile::exists(recovery) && written()!=before;});};
-        const auto runsIn=[](const QString &path) {const auto d=readSession(readFile(path));return d?int(d->runs.size()):-1;};
         setUp();addRun();
 
         // A slow save: one session file at a time, and a change made meanwhile
@@ -869,6 +870,62 @@ private slots:
         release->start();view.reset();release->wait();
         QCOMPARE(runsIn(b),2);QVERIFY(!QFile::exists(recovery));
         QCoreApplication::processEvents();QCOMPARE(guard.faults(),0);
+    }
+
+    // An offered recovery file goes only with Discard, a recorded run or the
+    // save of the restored session (issue 483).
+    void tuneRecoveryOffer() {
+        QTemporaryDir dir;QStringList notes;
+        const auto device=std::make_shared<const DeviceSnapshot>(sample(1));
+        const auto recovery=dir.filePath("recovery/dev.tune.json");
+        const auto a=dir.filePath("a.tune.json"),b=dir.filePath("b.tune.json");
+        TuneView view;
+        view.setRecoveryFolder(dir.filePath("recovery"));
+        connect(&view,&TuneView::notification,&view,[&](const QString &text) {notes<<text;});
+        const auto addRun=[&] {view.addRun(stepRun(*device,0.1),*view.runSetup());};
+        const auto save=[&](const QString &path) {return view.saveSession(path).isEmpty() && fileDone(view);};
+        const auto open=[&](const QString &path) {return view.openSession(path).isEmpty() && fileDone(view);};
+        const auto offered=[&] {return view.recovery()["available"].toBool();};
+        // The device goes and comes back, as after the app was closed.
+        const auto comeBack=[&] {view.setSnapshot(device,"other");view.setSnapshot(device,"dev");};
+        view.setSnapshot(device,"dev");
+        addRun();QVERIFY(save(a));
+        addRun();comeBack();
+        QVERIFY(offered());QCOMPARE(runsIn(recovery),2);
+
+        // Neither opening nor saving another session answers the offer.
+        QVERIFY(open(a));
+        QCOMPARE(view.runCount(),1);QVERIFY(!view.unsaved());
+        QVERIFY(offered());QCOMPARE(runsIn(recovery),2);
+        QVERIFY(save(b));
+        QVERIFY(offered());QCOMPARE(runsIn(recovery),2);
+        view.restoreRecovery();QVERIFY(fileDone(view));
+        QCOMPARE(view.runCount(),2);QVERIFY(view.unsaved());QVERIFY(!offered());
+        QCOMPARE(runsIn(recovery),2);
+
+        // A file that can't be read stays, and can be tried again.
+        comeBack();QVERIFY(offered());
+        const auto kept=readFile(recovery);
+        QVERIFY(writeFile(recovery,"{}"));notes.clear();
+        view.restoreRecovery();QVERIFY(fileDone(view));
+        QCOMPARE(notes.filter("could not be read").size(),1);
+        QVERIFY(offered());QCOMPARE(readFile(recovery),QByteArray("{}"));
+        QVERIFY(writeFile(recovery,kept));
+        view.restoreRecovery();QVERIFY(fileDone(view));
+        QCOMPARE(view.runCount(),2);QVERIFY(!offered());
+
+        // The autosaved copies are no place for the user's own file: a save
+        // there would be removed as no longer needed.
+        QVERIFY(view.saveSession(recovery).contains("autosaved"));
+        QVERIFY(view.saveSession(dir.filePath("recovery/../recovery/mine")).contains("autosaved"));
+        QVERIFY(view.openSession(recovery).contains("autosaved"));
+        QVERIFY(view.unsaved());QCOMPARE(runsIn(recovery),2);
+
+        // Discard and a recorded run still end the offer.
+        comeBack();QVERIFY(offered());
+        addRun();QVERIFY(!offered());
+        comeBack();QVERIFY(offered());QCOMPARE(runsIn(recovery),1);
+        view.discardRecovery();QVERIFY(!offered());QVERIFY(!QFile::exists(recovery));
     }
 
     // A step run on vdev: left_drive (cascade_pid in velocity mode) on a mock

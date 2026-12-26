@@ -380,6 +380,7 @@ private:
     void writeSet(const ResolvedGains &, HistorySource, const QString &note);
     void markDirty();
     QString recoveryPath() const;
+    bool inRecoveryFolder(const QString &path) const;
     // `now`: write on this thread (closing, another device); else on a worker.
     void writeAutosave(bool now);
     void autosaveDone();

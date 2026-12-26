@@ -404,9 +404,12 @@ both themes.
 - **Recovery** autosaves a copy after one second of changes and writes
   immediately on device change or close. A recovered file stays available until
   the operator chooses Restore or Discard, except that a newly recorded run can
-  replace it. Explicit save, open and discard fence pending writes before
-  removing the recovery file. A save removes it only when it cleared the unsaved
-  mark.
+  replace it. Opening or saving another session leaves the offer and its file,
+  and so does a Restore that can't read the file. Without an offer, explicit save
+  and open fence pending writes before removing the recovery file, as Discard
+  does. A save removes it only when it cleared the unsaved mark. The recovery
+  folder is the GUI's own: a session can't be saved there, and this device's file
+  there is opened only through Restore.
 
 ## Plant identification
 
