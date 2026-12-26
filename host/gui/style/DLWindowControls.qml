@@ -23,6 +23,7 @@ Row {
     component ControlButton: T.AbstractButton {
         id: button
         property string iconName
+        required property int iconInkWidth
         property bool hot: hovered
         property bool held: down
 
@@ -42,6 +43,9 @@ Row {
                 DLIcon {
                     anchors.centerIn: parent
                     name: button.iconName
+                    // Lucide's 24-unit viewBoxes have different amounts of padding.
+                    // Fit the drawn width to three quarters of the small icon token.
+                    size: Math.round(Theme.sizeIconSm * 18 / button.iconInkWidth)
                     color: button.hot ? Theme.textPrimary : Theme.textSecondary
                 }
             }
@@ -52,6 +56,7 @@ Row {
         objectName: "windowMinimize"
         text: qsTr("Minimize")
         iconName: "minus"
+        iconInkWidth: 16
         onClicked: controls.minimizeRequested()
     }
     ControlButton {
@@ -59,6 +64,7 @@ Row {
         objectName: "windowMaximize"
         text: controls.maximized ? qsTr("Restore") : qsTr("Maximize")
         iconName: controls.maximized ? "copy" : "square"
+        iconInkWidth: controls.maximized ? 22 : 20
         hot: hovered || controls.maximizeHovered
         held: down || controls.maximizePressed
         onClicked: controls.maximizeRequested()
@@ -67,6 +73,7 @@ Row {
         objectName: "windowClose"
         text: qsTr("Close")
         iconName: "x"
+        iconInkWidth: 14
         onClicked: controls.closeRequested()
     }
 }
