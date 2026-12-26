@@ -260,10 +260,11 @@ def main():
 
             settings = work / 'gui.ini'
             for entry in SCREENS:
-                screen, options = entry[0], [o.format(**ids) for o in entry[1]]
+                screen = entry[0]
                 name = entry[2] if len(entry) > 2 else screen
-                if name in VDEV_ONLY and not args.vdev:
+                if name in VDEV_ONLY and not args.vdev:  # their options need what only vdev gets
                     continue
+                options = [o.format(**ids) for o in entry[1]]
                 render(gui, args.out, screen, options, endpoint, settings, name)
                 if screen != 'connect':
                     cli.connected()  # the device is still there after the GUI let go

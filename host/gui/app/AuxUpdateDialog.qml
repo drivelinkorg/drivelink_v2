@@ -17,7 +17,9 @@ UpdateDialog {
     // It goes on with the unfinished update on the device.
     readonly property bool resuming: (choice.resume || "").length > 0
     update: backend.auxUpdate
-    chooseTitle: resuming ? qsTr("Continue the update of %1").arg(choice.label || "") : qsTr("Update %1").arg(choice.label || "")
+    // By the row, so that the title names the aux also while its image is read or when it was refused.
+    readonly property string label: ((card.rows || []).find(row => row.key === node) || choice).label || ""
+    chooseTitle: resuming || unfinished ? qsTr("Continue the update of %1").arg(label) : qsTr("Update %1").arg(label)
     measuredPhase: "receiving"
     installBlocked: (resuming ? card.actionBlocked : card.updateBlocked)
         || (choice.mismatch === true && !mismatch.checked ? qsTr("Allow the version difference to install this image") : "")

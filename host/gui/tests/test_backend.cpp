@@ -1845,6 +1845,11 @@ private slots:
             QVERIFY(c.inspectImage("https://example.com/first.bin")["problem"].toString().contains("local"));
             QVERIFY(c.inspectImage("https://example.com/first.bin")["reading"].isNull());
 
+            // Larger than the slot: described, but not kept.
+            const auto large=inspected(c,writeImage(dir,"large.bin",40,"4.0.0",size_t(4)<<20));
+            QVERIFY(!large["ok"].toBool());QVERIFY(large["problem"].toString().contains("exceeds"));QVERIFY(notKept());
+            results.clear();
+
             // Cancelled, and the file is still held: it can't be read twice.
             BlockedIo cancelled;QVERIFY(hold(cancelled,first));c.cancelInspection();
             QVERIFY(c.inspectImage(first)["problem"].toString().contains("has not finished"));
@@ -1923,7 +1928,7 @@ private slots:
         QVERIFY(waitFor(idle));QVERIFY(chooseAnother(image,"4.3.0"));
         QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(dialog->isVisible() && !dialog->isEnabled());
         QVERIFY(pickerBlocksArm(window,c));disarms=fixture.disarms();
-        QVERIFY(escapeCancelsPicker(window));QCOMPARE(fixture.disarms(),disarms);
+        QVERIFY(escapeCancelsPicker(window));QVERIFY(waitFor(idle));QCOMPARE(fixture.disarms(),disarms);
         QVERIFY(waitFor([&]{return enabled("otaInstall") && shown("otaChooseAnother")->hasActiveFocus();}));
         QCOMPARE(choice()["version"].toString(),QString("4.3.0"));QVERIFY(chooseAnother(other,"4.4.0"));
         QVERIFY(c.ota().isEmpty());QVERIFY(fixture.stats().contains("reboots 0\n"));

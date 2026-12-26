@@ -390,6 +390,8 @@ private slots:
             QVERIFY(opensPicker(window,"auxContinueButton"));QVERIFY(window->property("imagePickerOpen").toBool());
             QVERIFY(pickFile(picker,write(shell.dir,"wrong.bin",fixture.image(4001))));
             QVERIFY(waitFor([&]{return shownItem(window,"auxUpdateProblem")!=nullptr;}));QVERIFY(!enabled("auxUpdateInstall"));
+            const auto label=unfinished(c)["label"].toString();QVERIFY(!label.isEmpty());
+            QCOMPARE(dialog->property("chooseTitle").toString(),"Continue the update of "+label); // also for a refused image
             QVERIFY(opensPicker(window,"auxUpdateChooseAnother"));QVERIFY(pickFile(picker,shell.dir.filePath("same.bin")));
             QVERIFY(waitFor([&]{return enabled("auxUpdateInstall");}));QVERIFY(dialog->property("resuming").toBool());
             QVERIFY(!unfinished(c).isEmpty() && c.auxUpdate().isEmpty());
