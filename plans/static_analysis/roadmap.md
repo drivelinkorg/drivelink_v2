@@ -91,7 +91,9 @@ changes (D-18). The diag and aux link code goes to Q8's checklist rows.
   tests, and the existing thread build.
 - What they find, fixed. A product bug is shown to the user first.
 
-**Size:** about 500 to 1000 lines, uncertain until the first runs.
+**Plan:** [phase-q3.md](phase-q3.md)
+
+**Size:** about 500 to 700 lines. The first runs found nothing to fix.
 
 **Depends on:** Q0.
 
