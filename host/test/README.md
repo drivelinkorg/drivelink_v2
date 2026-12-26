@@ -61,7 +61,7 @@ runs them as the gate does.
 - **Environment.** [TestEnv.cmake](../cmake/TestEnv.cmake) sets the vdev
   variables for every test here: no fsync, a trace file for each run and, on
   Windows, a raised priority.
-- **Helpers.** `ota_fixture.py` builds the non-executable OTA images for vdev;
+- **Helpers.** `ota_fixture.py` builds the non-executable OTA and aux images for vdev;
   never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
   frame proxy in front of vdev to lose replies.
 - **Generated.** `tools/handbook/catalog.py` writes

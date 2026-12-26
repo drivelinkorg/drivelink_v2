@@ -1694,13 +1694,7 @@ private slots:
         auto &c=shell.connection;auto *window=shell.window;auto &tv=c.tuneView();
         auto *picker=shellPicker(window);QVERIFY(picker);
         const auto shown=[&](const QString &name) {return shownItem(window,name);};
-        // Opens the picker with the keyboard, as the focus shows afterwards.
-        const auto press=[&](const char *name) {
-            auto *button=shown(name);
-            if(!button || !button->isEnabled()) {return false;}
-            button->forceActiveFocus(Qt::TabFocusReason);QTest::keyClick(window,Qt::Key_Space);
-            return waitFor([&]{return picker->active() && !picker->loading();});
-        };
+        const auto press=[&](const char *name) {return opensPicker(window,name);};
         window->setProperty("page",2);
         QVERIFY(waitFor([&]{return shown("tunePage") && shown("tuneSave");}));
         QVERIFY(!shown("tuneSave")->isEnabled() && !shown("tuneExportCsv")->isEnabled());
