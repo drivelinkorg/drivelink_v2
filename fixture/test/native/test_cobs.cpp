@@ -74,14 +74,14 @@ TEST_CASE("fixture COBS encode and decode round-trips")
 
     SUBCASE("malformed COBS inputs return zero")
     {
-        const uint8_t truncated[2] = {0x05, 0x11};
-        CHECK(cobsDecode(truncated, sizeof(truncated), dec.data(), dec.size()) == 0);
-
-        const uint8_t embedded_zero[2] = {0x02, 0x00};
-        CHECK(cobsDecode(embedded_zero, sizeof(embedded_zero), dec.data(), dec.size()) == 0);
-
-        const uint8_t zero_code[2] = {0x00, 0x11};
-        CHECK(cobsDecode(zero_code, sizeof(zero_code), dec.data(), dec.size()) == 0);
+        using Bytes = std::array<uint8_t, 2>;
+        const Bytes truncated = {0x05, 0x11};
+        const Bytes embedded_zero = {0x02, 0x00};
+        const Bytes zero_code = {0x00, 0x11};
+        for (const Bytes &bad : {truncated, embedded_zero, zero_code}) {
+            CAPTURE(bad[0]);
+            CHECK(cobsDecode(bad.data(), bad.size(), dec.data(), dec.size()) == 0);
+        }
 
         const uint8_t ok[2] = {0x02, 0x42};
         CHECK(cobsDecode(ok, sizeof(ok), dec.data(), 0) == 0);

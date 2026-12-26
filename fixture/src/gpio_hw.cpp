@@ -15,6 +15,17 @@ void releasePinHiZ(uint8_t gpio)
     gpio_set_dir(gpio, GPIO_IN);
 }
 
+/// Every pin a host may configure: not the reserved ones, and not the reset lines, which
+/// reset_lines.cpp owns.
+void releaseUserPins()
+{
+    for (uint8_t gpio = 0; gpio <= 28U; ++gpio) {
+        if (pinPolicy(gpio) != PinPolicy::Reserved && pinPolicy(gpio) != PinPolicy::ResetOnly) {
+            releasePinHiZ(gpio);
+        }
+    }
+}
+
 } // namespace
 
 PinGuard &pinGuard()
@@ -25,20 +36,12 @@ PinGuard &pinGuard()
 void gpioInitSafe()
 {
     g_pin_guard.reset();
-    for (uint8_t gpio = 0; gpio <= 28U; ++gpio) {
-        if (pinPolicy(gpio) != PinPolicy::Reserved && pinPolicy(gpio) != PinPolicy::ResetOnly) {
-            releasePinHiZ(gpio);
-        }
-    }
+    releaseUserPins();
 }
 
 void gpioReleaseAll()
 {
-    for (uint8_t gpio = 0; gpio <= 28U; ++gpio) {
-        if (pinPolicy(gpio) != PinPolicy::Reserved && pinPolicy(gpio) != PinPolicy::ResetOnly) {
-            releasePinHiZ(gpio);
-        }
-    }
+    releaseUserPins();
     g_pin_guard.releaseAllGpioOutputs();
 }
 

@@ -51,30 +51,39 @@ inline constexpr uint32_t kCapabilities =
     CapCapture | CapGpio | CapQuadrature | CapClock |
     CapH723Reset | CapH723Signals;
 
-inline constexpr std::array<ChannelEntry, 23> kChannelMap = {{
-    {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx0, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::LoopTx1), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx1, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::LoopRx0), static_cast<uint8_t>(ChannelKind::SelfQualRx), kLoopRx0, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::LoopRx1), static_cast<uint8_t>(ChannelKind::SelfQualRx), kLoopRx1, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::MainEn), static_cast<uint8_t>(ChannelKind::ResetOd), kMainEn, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::MainBoot), static_cast<uint8_t>(ChannelKind::ResetOd), kMainBoot, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::AuxEn), static_cast<uint8_t>(ChannelKind::ResetOd), kAuxEn, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::AuxBoot), static_cast<uint8_t>(ChannelKind::ResetOd), kAuxBoot, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::PwmCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kPwmCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::DirCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kDirCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::ServoCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kServoCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::QuadA), static_cast<uint8_t>(ChannelKind::QuadOut), kQuadA, kQuadB},
-    {static_cast<uint8_t>(ChannelRole::ImuSda), static_cast<uint8_t>(ChannelKind::I2cTarget), kI2cSda, kI2cScl},
-    {static_cast<uint8_t>(ChannelRole::UartTx), static_cast<uint8_t>(ChannelKind::Uart), kUartTx, kUartRx},
-    {static_cast<uint8_t>(ChannelRole::UartRx), static_cast<uint8_t>(ChannelKind::Uart), kUartRx, kUartTx},
-    {static_cast<uint8_t>(ChannelRole::H723Nrst), static_cast<uint8_t>(ChannelKind::ResetOd), kH723Nrst, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), kH723Led, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::H723PwmCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723PwmCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::H723DirCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723DirCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::H723ServoCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723ServoCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::H723PwmBCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723PwmBCap, 0xFF},
-    {static_cast<uint8_t>(ChannelRole::H723QuadA), static_cast<uint8_t>(ChannelKind::QuadOut), kH723QuadA, kH723QuadB},
-    {static_cast<uint8_t>(ChannelRole::H723QuadB), static_cast<uint8_t>(ChannelKind::QuadOut), kH723QuadB, kH723QuadA},
-}};
+constexpr ChannelEntry channel(ChannelRole role, ChannelKind kind, uint8_t pin_a, uint8_t pin_b = 0xFF)
+{
+    return {static_cast<uint8_t>(role), static_cast<uint8_t>(kind), pin_a, pin_b};
+}
+
+inline constexpr auto kChannelMap = [] {
+    using enum ChannelRole;
+    using enum ChannelKind;
+    return std::array<ChannelEntry, 23>{{
+        channel(LoopTx0, SelfQualTx, kLoopTx0),
+        channel(LoopTx1, SelfQualTx, kLoopTx1),
+        channel(LoopRx0, SelfQualRx, kLoopRx0),
+        channel(LoopRx1, SelfQualRx, kLoopRx1),
+        channel(MainEn, ResetOd, kMainEn),
+        channel(MainBoot, ResetOd, kMainBoot),
+        channel(AuxEn, ResetOd, kAuxEn),
+        channel(AuxBoot, ResetOd, kAuxBoot),
+        channel(PwmCap, CaptureIn, kPwmCap),
+        channel(DirCap, CaptureIn, kDirCap),
+        channel(ServoCap, CaptureIn, kServoCap),
+        channel(QuadA, QuadOut, kQuadA, kQuadB),
+        channel(ImuSda, I2cTarget, kI2cSda, kI2cScl),
+        channel(UartTx, Uart, kUartTx, kUartRx),
+        channel(UartRx, Uart, kUartRx, kUartTx),
+        channel(H723Nrst, ResetOd, kH723Nrst),
+        channel(H723Led, SenseIn, kH723Led),
+        channel(H723PwmCap, CaptureIn, kH723PwmCap),
+        channel(H723DirCap, CaptureIn, kH723DirCap),
+        channel(H723ServoCap, CaptureIn, kH723ServoCap),
+        channel(H723PwmBCap, CaptureIn, kH723PwmBCap),
+        channel(H723QuadA, QuadOut, kH723QuadA, kH723QuadB),
+        channel(H723QuadB, QuadOut, kH723QuadB, kH723QuadA),
+    }};
+}();
 
 } // namespace drivelink::fixture::pins

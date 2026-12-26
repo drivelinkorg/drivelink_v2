@@ -193,6 +193,11 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   `imu.i2c` run on vdev over it. I5 retired `imu.mock`. D2's fixture
   register model and tests should target `imu.i2c` and may reuse those
   models ([imu_i2c design](../imu_i2c/design.md) §8).
+- From code_duplication X8: a fixture message is now a payload struct whose
+  members are in wire order, its bytes in `test_codec.cpp`, and one
+  `answer<Request>()` line in `main.cpp`
+  ([Adding a message](../../fixture/README.md#adding-a-message)). A stream
+  message is sent like `trySendBulkFrame()`.
 
 ## Phase E — Aux bus tap and fault injection (F8)
 
@@ -215,6 +220,13 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   rows passing in the nightly, and a log entry.
 
 **Depends on:** C2, and the aux Phase 7 harness.
+
+**Notes from earlier phases:**
+- From code_duplication X8: a fixture message is now a payload struct whose
+  members are in wire order, its bytes in `test_codec.cpp`, and one
+  `answer<Request>()` line in `main.cpp`
+  ([Adding a message](../../fixture/README.md#adding-a-message)). A stream
+  message is sent like `trySendBulkFrame()`.
 
 ## Promote
 
