@@ -69,17 +69,20 @@ any other goes to Q8's checklist rows.
 
 **Scope:** design §3.
 - Frames measured on the S3, S3 aux, F411 app and bootloaders, and the fixture.
-- Every frame over 1,024 bytes reduced (D-8): six on the H723, the others to be counted.
+- Every frame over 1,024 bytes reduced (D-8): eight functions, among them `main` of the F411
+  bootloaders (D-36, D-37).
 - The limit in the shared helper for all microcontroller builds, and the step in
   `docs/adding-a-target.md`.
 
-**Size:** about 500 to 1200 lines.
+**Plan:** [phase-q2b.md](phase-q2b.md)
+
+**Size:** about 500 to 700 lines.
 
 **Depends on:** Q2a.
 
 **Gate:** `ci:full`. A table of the frames before and after. A bench run of the H723's
 update and rollback for the change to `runBoot`, and of any other boot or update code it
-changes (D-18). The diag and aux link code goes to Q8's checklist rows.
+changes (D-18): the F411 bootloader. The diag and aux link code goes to Q8's hardware checks.
 
 ---
 

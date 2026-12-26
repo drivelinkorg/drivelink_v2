@@ -4,7 +4,8 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-18 were taken with the user in the audit
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
-planning Q1, and D-32 to D-35 while planning Q2a. The evidence is in [design.md](design.md).
+planning Q1, D-32 to D-35 while planning Q2a, and D-36 to D-38 while
+planning Q2b. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -43,3 +44,6 @@ planning Q1, and D-32 to D-35 while planning Q2a. The evidence is in [design.md]
 | D-33 | 2026-12-25 | Dropped results | What a host `Client` call returns isn't marked: `Client` throws when the device refuses, so about 110 `(void)` casts would say nothing. Host results that report a failure by value are marked. |
 | D-34 | 2026-12-25 | Proof of unchanged firmware | A fix that must not change behaviour is checked by comparing the machine code per function before and after, with `tools/compare_code.py`. A difference in boot, update or safety code gets its bench run in the phase; any other gets a checklist row for Q8. Chosen over an extra bench run in every case and over comparing image sizes only. |
 | D-35 | 2026-12-25 | Compiler policy | The flags are applied per target by one CMake function, never to a whole ESP-IDF project, whose own components don't pass them. A test fails for a target without it, for a warning flag elsewhere and for an unmarked `Err` function. |
+| D-36 | 2026-12-26 | Aux link decoders | `decodeState` and `decodeReply` decode into the caller's state, which is unspecified after a refused frame. The versions that decode into a copy on the stack are removed: only tests called them. Chosen over a scratch parameter. |
+| D-37 | 2026-12-26 | F411 bootloader | The objects of its `main` become static and its main stack shrinks from 24 KB to 8 KB. Chosen over keeping 24 KB, which costs 17 KB of SRAM, and over a limit of its own, which D-8 rules out. |
+| D-38 | 2026-12-26 | Stack frames | The shared CMake function sets the limit on every build that isn't for a desktop operating system, so a new microcontroller has it without a step of its own. |
