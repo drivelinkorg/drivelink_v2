@@ -105,7 +105,8 @@ class AffectedTest(unittest.TestCase):
                                   if pathspecs.matches(f'.github/workflows/{name}', checks.check_pathspec(check))}, readers)
 
     def test_what_reads_the_plans_and_logs_selects_the_docs_check(self):
-        for name in ('tools/decisions.py', 'tools/phases.py', 'tools/tests/repo/records/test_records.py'):
+        for name in ('tools/decisions.py', 'tools/phases.py', 'tools/hwchecks.py',
+                     'plans/hardware-checks/servo-motion.md', 'tools/tests/repo/records/test_records.py'):
             with self.subTest(name=name):
                 selected_checks, jobs, _ = self.change(name)
                 self.assertIn('docs', selected_checks)

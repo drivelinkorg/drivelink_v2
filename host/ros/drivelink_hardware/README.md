@@ -128,7 +128,7 @@ hardware and controllers
 |---|---|
 | Pure mapping and configuration validation | [test_mapping.cpp](test/test_mapping.cpp) |
 | Plugin lifecycle and command switching through the agent | [test_integration.cpp](test/test_integration.cpp), enabled by `DRIVELINK_HW_INTEGRATION`. Run `python tools/validate.py --only ros` or `--only ros-jazzy` from the repository root |
-| Physical state and command checks | [State check](../../test/ros_state_check.py) and [command check](../../test/ros_command_check.py), with the commands, equipment and pass criteria of the [hardware checklist](../../../plans/hardware-checklist.md#ros-robot-on-stands-and-floor). Both scripts support `--mock` for vdev |
+| Physical state and command checks | [State check](../../test/ros_state_check.py) and [command check](../../test/ros_command_check.py), with the commands, equipment and pass criteria of the open checks [ros-state-on-stands](../../../plans/hardware-checks/ros-state-on-stands.md) and [ros-commands-on-stands](../../../plans/hardware-checks/ros-commands-on-stands.md). Both scripts support `--mock` for vdev |
 
 The [validation matrix](../../../docs/development.md#validation-toolsvalidatepy)
 has the ROS prerequisites and container setup.

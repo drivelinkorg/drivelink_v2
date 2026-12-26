@@ -518,6 +518,7 @@ def plan_docs(_jobs):
     return [
         config.Step('agent docs: links, AGENTS.md symlinks, component READMEs, index, decision IDs',
                     [py, 'tools/agent_docs.py', 'check']),
+        config.Step('open hardware checks', [py, 'tools/hwchecks.py', 'check']),
         config.Step('plans, decision logs, skills and agent configs',
                     [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/records'], env=unit_test_env()),
     ]

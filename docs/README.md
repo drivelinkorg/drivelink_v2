@@ -324,8 +324,8 @@ over all of them.
 
 ## Plans
 
-- [plans/hardware-checklist.md](../plans/hardware-checklist.md): deferred
-  hardware checks, pass criteria and the board state.
+- [plans/hardware-checks/](../plans/hardware-checks/): one file per
+  deferred hardware check, with its equipment and pass criteria.
 - [plans/hardware-log.md](../plans/hardware-log.md): one row per hardware
   run.
 - [plans/hil_automation/](../plans/hil_automation/): HIL automation.

@@ -129,8 +129,8 @@ never renumber or reuse it. Removing a whole type lists its id and name in
 - [ ] On a bare board, an instance can be added, configured, saved and
       reloaded, and a missing device fails cleanly (`InitFailed`, ARM refused).
 - [ ] Checks that need the real hardware get a script with a mock mode and,
-      until they have run, an entry in the
-      [hardware checklist](../plans/hardware-checklist.md) with their pass
+      until they have run, a file in
+      [plans/hardware-checks](../plans/hardware-checks/README.md) with their pass
       criteria.
 - [ ] Measure the loop's longest tick and the stack marks if the type adds
       real-time work or a task.

@@ -63,9 +63,9 @@ what this initiative adds.
 ## Bench
 
 - The bench runs are in Q8 (D-18). A phase before it that changes device behaviour,
-  stack use or the file layout of a target adds a row to the
-  [hardware checklist](../hardware-checklist.md) naming Q8, with what changed and
-  the pass criteria. This takes the place of the bare-board run that the root
+  stack use or the file layout of a target adds a check to
+  [plans/hardware-checks](../hardware-checks/README.md) naming Q8, with what changed
+  and the pass criteria. This takes the place of the bare-board run that the root
   `CLAUDE.md` asks of such a PR (D-27).
 - A change to boot, update or safety code isn't postponed: its bench run is part of that
   phase's gate. Known today: Q2b (`runBoot`), Q4 (the diag sink and OTA, D-35) and Q7c

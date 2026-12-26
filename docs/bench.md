@@ -2,8 +2,9 @@
 
 Bench setup, rules, procedures and recovery.
 
-- What is on the bench now: [board state](../plans/hardware-checklist.md#board-state).
-- Open checks and pass criteria: [hardware checklist](../plans/hardware-checklist.md).
+- What is on the bench now: [board state](#board-state).
+- Open checks and pass criteria: [plans/hardware-checks](../plans/hardware-checks/README.md)
+  (`python tools/hwchecks.py list`).
 - Past runs: [run log](../plans/hardware-log.md).
 - Build, flash and bench-build commands: [development guide](development.md).
 
@@ -22,9 +23,26 @@ Bench setup, rules, procedures and recovery.
 ESP32-S3 (QFN56 rev 0.2, 8 MB PSRAM, 16 MB flash) with the dual-slot OTA
 partition table. Every image uses the 4 MB table (two 0x1F0000 slots). A board
 still on the older 16 MB table keeps it through OTA until a USB flash of
-`bench_fw.py normal` writes the new one. Check the
-[board state](../plans/hardware-checklist.md#board-state) before using the
-bench.
+`bench_fw.py normal` writes the new one.
+
+## Board state
+
+`python tools/hil.py status --all` asks every board of the inventory, with
+read-only requests under each board's lock. No file in the repository records it.
+Run it before using the bench.
+
+| Board | Shows |
+|---|---|
+| S3 and H723 mains | Port, firmware version and build, protocol, slot, armed state, running loops and modules. No settings |
+| F411 aux | Port and the boot line of its console |
+| S3 aux and fixture | Connected or absent |
+
+A board that another run holds is reported as busy, and one that doesn't answer
+with the reason. A board held in its loader or in ROM DFU has no port and shows as
+absent. Below each board stands its `note` from the local inventory
+([template](bench.example.toml)): the wiring, supplies and leftovers that the
+board can't report. **After a bench session, update the notes of the boards it
+touched.** Notes don't change the inventory hash that runs record.
 
 ## Ports on this PC
 
@@ -134,9 +152,9 @@ bound to `127.0.0.1`, as above, never does.
   fix for [issue 444](https://github.com/drivelinkorg/drivelink_v2/issues/444)
   reports a timeout or "no device answered at any baud rate" instead; only its
   `disarm` recognizes the refusal. Before calling
-  the board unresponsive, compare the protocol version in its last
-  [board state](../plans/hardware-checklist.md#board-state), which can be out of
-  date, with `kVersion` in
+  the board unresponsive, compare the protocol version that the error names, or
+  that of the board's last run in the [run log](../plans/hardware-log.md), with
+  `kVersion` in
   `protocol/include/drivelink/protocol/core_codec.hpp`. Flashing the checkout's
   firmware fixes it (`python tools/bench_fw.py normal` on the S3); ask first.
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
@@ -352,7 +370,10 @@ suite on the S3 and `nightly-recovery` on the H723.
 guarded S3 builds report stack marks through `task-stats`. Commit both maps in
 the HIL stack baseline with their run IDs in the hardware log. An empty map
 allows baseline collection and still applies the absolute floor. A seeded map
-additionally allows a decrease of up to 256 bytes.
+additionally allows a decrease of up to 256 bytes. On the H723, the boot that
+confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
+allowance: reboot before reading its marks. The stack case fails its first attempt
+then and passes on the rerun.
 
 ### Recovery record
 
@@ -533,7 +554,7 @@ adding a task or a large buffer. `app_main`'s locals are large, so look at
 
 <a id="auxiliary-controller-phase-7"></a>
 
-The [checklist](../plans/hardware-checklist.md#aux-bus-bring-up-phase-5c-and-7)
+The [open check](../plans/hardware-checks/s3-main-aux-pair.md) of this pair
 uses two S3 devkits and jumpers: the normal DriveLink image on COM3 and the
 [S3 aux image](../aux_controller/targets/esp32s3/README.md) on COM5. Record the
 main and aux builds and the wiring. **Obtain approval for the outputs before
@@ -610,24 +631,25 @@ directories.
   window of at least 10,000 exchanges at zero duty.
 - Use a normal DriveLink image. The runner reads main task stacks through
   `cli task-stats` and records COM5 timing while COM3 carries the test
-  protocol. The link loop needs more than 1 KiB free.
+  protocol. The link loop needs more than 1 KiB free. The aux's control ticks
+  advance in the clean window with no new misses or timer errors.
 - The runner restores the saved layout. Back up and restore the firmware
   images.
 
 ### Equipment-dependent aux checks
 
 - **Digital fixture:** follow the
-  [fixture checklist](../plans/hardware-checklist.md#three-microcontroller-digital-fixture-phase-12)
+  [fixture check](../plans/hardware-checks/aux-fixture-timing.md)
   for raw capture and controlled faults. Capture cyclic and packed frames and
   the complete I2C HELLO, safe output and watchdog timing, the lost-zero
   reversal, clear clocks and STOP under each I2C fault, and a malformed reply
   before a healthy peer reply. Verify the fixture's timing and clean
   pass-through before fault injection.
 - **400 kHz I2C retest**
-  ([checklist](../plans/hardware-checklist.md#aux-equipment-dependent-follow-up)):
+  ([check](../plans/hardware-checks/s3-main-aux-i2c-400khz.md)):
   use external pull-ups.
 - **Powered motor or ROS**
-  ([powered gate](../plans/hardware-checklist.md#powered-closed-loop-acceptance-phase-12)):
+  ([powered check](../plans/hardware-checks/aux-powered-closed-loop.md)):
   use a current-limited supply, a secured unloaded motor and a hardware cutoff.
   Supply `--motor-settings <json>` with measured `counts_per_rev` after 4×
   decoding, `gear_ratio` and commissioned `vel_kp`, `vel_ki` and `pos_kp`. The
@@ -668,7 +690,7 @@ For the WeAct MiniSTM32H723 V1.2
 supply off, hold `bench-h723.lock` (`bench_fw.py` and the runner take it), and
 record the layout, params and build. **Afterwards:** restore the normal image,
 the original layout, params and the disarmed state, confirm `info` reports the
-normal build, and log the run and the board state.
+normal build, log the run and update the board's [`note`](#board-state).
 
 ### Flashing and ROM DFU
 
@@ -849,10 +871,10 @@ it rolls back.
   holds at 2 blinks. Hold K1 for two seconds to enter ROM DFU and flash A with
   `--app-only --erase --start`. The loader adopts a DFU-flashed app without a
   rollback.
-- **Loader checks still open:** the 3-fault and 3-hang holds, standalone BOOT0
+- **Loader checks still open:** standalone BOOT0
   recovery, `late-start` and `tim5-stall`, a reset during the NOR scratch
   erase, the NCS, WP# and HOLD# checks and a littlefs compaction run
-  ([checklist](../plans/hardware-checklist.md#m9a-h723-loader-and-ota)).
+  ([check](../plans/hardware-checks/h723-loader-hardware.md)).
 
 ### Package, reconnect window and recover while pending
 
@@ -929,7 +951,8 @@ in order, then the bare H723 cases:
   no blink code and gets no pulse.
 - **By hand:** a real USB power cut during an install (the brown-out case),
   standalone BOOT0 recovery, the K1 hold into ROM DFU, and the open loader
-  checks in the hardware checklist.
+  checks ([power cut](../plans/hardware-checks/h723-install-power-cut.md),
+  [loader](../plans/hardware-checks/h723-loader-hardware.md)).
 
 ## STM32F411 aux Black Pill
 
@@ -1067,7 +1090,7 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
 | `reset`, `reject` | both | `--baseline <hello run>` |
 | `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | I2C | |
 | `peer` | I2C | `--node <strap address>`; the F411 needs `--skip-malformed` |
-| `closed-loop` | SPI, or I2C with `--i2c-hz 100000` | `--stack-bytes 4096` (default) or `3072`; [motor roles](#motor-roles) wired. Follows the [disarmed procedure](#disarmed-closed-loop) and its [pass criteria](../plans/hardware-checklist.md#closed-loop-disarmed-follow-up-phase-8c) |
+| `closed-loop` | SPI, or I2C with `--i2c-hz 100000` | `--stack-bytes 4096` (default) or `3072`; [motor roles](#motor-roles) wired. Follows the [disarmed procedure](#disarmed-closed-loop) and its pass criteria |
 | `motor` | SPI | `--motor-settings <settings.json>`; motor roles wired |
 | `boot`, `hold` | both | F411 aux: [bootloader cases](#f411-bootloader-cases) |
 | `update` | both | F411 aux: `--image <app .bin>`; see the [update case](#f411-update-case) |
@@ -1173,8 +1196,9 @@ With the F411 named, `aux_hil_bench.py --main h723`:
   `dma_err`, `spi_err`, `no_edge` and `reply_busy`. It has no `stale_reply`: the
   F411 swaps the newest reply in between exchanges (aux_controller/D-17).
 
-`reject`, `request-cut` and `motor` on the F411 are deferred
-([hardware checklist](../plans/hardware-checklist.md)).
+`reject`, `request-cut` ([check](../plans/hardware-checks/f411-aux-timing.md)) and
+`motor` ([check](../plans/hardware-checks/aux-powered-closed-loop.md)) on the F411
+are deferred.
 
 ### With the F411 aux on I2C
 
@@ -1355,7 +1379,7 @@ In order, it checks:
    to cyclic with no malformed reply over the next 500 exchanges each.
 
 A captured mid-reply cut needs the
-[digital fixture](../plans/hardware-checklist.md#three-microcontroller-digital-fixture-phase-12).
+[digital fixture](../plans/hardware-checks/f411-aux-timing.md).
 
 ## H723 UART host link
 
