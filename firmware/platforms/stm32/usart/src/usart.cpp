@@ -205,8 +205,3 @@ void irq(uint8_t unit) noexcept
 }
 
 } // namespace stm32_usart
-
-namespace {
-// Planted for the gate of static_analysis Q5a; the next commit removes it.
-[[maybe_unused]] long long plantedFinding(unsigned count) { return 4U * count; }
-} // namespace
