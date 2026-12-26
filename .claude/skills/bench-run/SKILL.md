@@ -1,6 +1,6 @@
 ---
 name: bench-run
-description: Run a DriveLink PR's bench steps on the bench PC (a phase's Part 2, B0, B1 ...), push the fixes they need, and record the results in the PR, the hardware log and the board state. Use when the user says to run the bench part, Part 2 or the hardware checks of a PR, or invokes /bench-run. Argument is the PR number; without one, use the PR of the current branch.
+description: Run a DriveLink PR's bench steps on the bench PC (a phase's Part 2, B0, B1 ...), push the fixes they need, and record the results in the PR, the hardware log and the open hardware checks. Use when the user says to run the bench part, Part 2 or the hardware checks of a PR, or invokes /bench-run. Argument is the PR number; without one, use the PR of the current branch.
 ---
 
 # Run a PR's bench steps
@@ -20,12 +20,13 @@ Hard rules). The code and the
    names it) and pull. If the session sits on unrelated uncommitted work, stop.
 2. Read the PR description (the Part 2 steps and what Part 1 left), the plan
    (`phase-<id>.md`, its bench section and exit criteria), the initiative's
-   `workflow.md` (Bench, Extra rules), `docs/bench.md`, and the board state
-   and deferred checks for this phase in `plans/hardware-checklist.md`. List
-   the open feedback for the paths under test:
+   `workflow.md` (Bench, Extra rules), `docs/bench.md`, and the deferred
+   checks for this phase (`python tools/hwchecks.py list --phase
+   <initiative>:<id>`). List the open feedback for the paths under test:
    `python tools/feedback.py list --path <path>`.
 3. Run `python tools/doctor.py --for bench` and confirm
-   the inventory, the ports and the lock with `python tools/hil.py status`.
+   the inventory, the ports and the lock with `python tools/hil.py status`. Record
+   the state to restore from `python tools/hil.py status --all`.
    If a board or port is missing, stop the hardware work, report the
    blocker and which steps are pending, and continue with what doesn't need
    it.
@@ -43,24 +44,27 @@ Hard rules). The code and the
   the closest test for it (docs/agent-workflow.md, Checks). Rerun the
   steps the fix can affect.
 - After the last step, restore the configuration: the images, layouts and
-  settings the board state names, disarmed, jumpers removed, local bench
+  settings of the first `status --all`, disarmed, jumpers removed, local bench
   config reverted.
 
 ## 3. Record
 
 1. One short row per actual run at the top of `plans/hardware-log.md`
-   (`python tools/hil.py log RUN --write` for HIL runs). Update the board
-   state and the checklist verdicts in `plans/hardware-checklist.md`. These
-   go in the same push as the last fix, or alone if there is none.
-2. The PR description: tick the bench steps, add a results table (step,
+   (`python tools/hil.py log RUN --write` for HIL runs). Delete the
+   file of each check in `plans/hardware-checks/` that passed (or the part that
+   passed), and add a file for each new deferred one
+   ([rules](../../../plans/hardware-checks/README.md)). These go in the same push as the last fix, or alone if there is none.
+2. Update the `note` of each board you used in the local inventory: wiring,
+   supplies and leftovers. Check it with `python tools/hil.py status --all`.
+3. The PR description: tick the bench steps, add a results table (step,
    verdict, measurements, evidence path), the bench fixes with their
    tests, and the deferred checks. File the problems you noticed outside the
    PR and add them to its `Feedback:` line, in place of `none`
    (docs/agent-workflow.md, Feedback).
-3. Push, then watch CI and fix failures as in docs/agent-workflow.md, Checks.
-4. If a fix changed device behaviour, ask the user which review to run on
+4. Push, then watch CI and fix failures as in docs/agent-workflow.md, Checks.
+5. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.
-5. If every required step passed, `python tools/pr.py ready <n>`, which runs CI on
+6. If every required step passed, `python tools/pr.py ready <n>`, which runs CI on
    everything the change affects. Tell the user the
    results, what is deferred and the PR link. Then stop.

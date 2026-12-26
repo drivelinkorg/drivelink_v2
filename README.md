@@ -4,7 +4,7 @@ DriveLink is a robot motion stack for the ESP32-S3 and the STM32H723. The firmwa
 
 To install a release and operate a device, start with the [user guide](https://drivelinkorg.github.io/drivelink_v2/). Releases have firmware packages for the ESP32-S3; the STM32H723 is built from source. To build or test from source, [set up a PC](docs/setup.md), then use the [development guide](docs/development.md).
 
-**Hardware status.** The [hardware checklist](plans/hardware-checklist.md) tracks the motor, IMU, Pi and robot verification that remains. The [hardware log](plans/hardware-log.md) records completed runs.
+**Hardware status.** The [open hardware checks](plans/hardware-checks/README.md) are the motor, IMU, Pi and robot verification that remains. The [hardware log](plans/hardware-log.md) records completed runs.
 
 ## Repository map
 

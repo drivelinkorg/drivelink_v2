@@ -1,8 +1,9 @@
 # Repository rules
 
 DriveLink is an ESP32-S3 motion stack with a self-describing device and generic
-host. Read the [hardware checklist](plans/hardware-checklist.md) when the task
-depends on bench state or deferred hardware checks. The Pages website
+host. When the task depends on the bench, `python tools/hil.py status --all` shows
+the state of the boards and `python tools/hwchecks.py list` the deferred hardware
+checks. The Pages website
 (`guide/`) is updated only through the `/guide` skill in its own session,
 under the [guide rules](guide/CLAUDE.md); implementation work doesn't edit
 its pages.
@@ -136,7 +137,9 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
   An initiative's `workflow.md` may postpone bare-board checks to a named later
   phase where a recorded user decision says so, but not for a change to boot,
   update or safety code.
-- Keep deferred checks and pass criteria in the [hardware checklist](plans/hardware-checklist.md).
+- A deferred check is one file with its pass criteria in
+  [plans/hardware-checks](plans/hardware-checks/README.md), added in the PR that
+  defers it and deleted in the PR that logs its pass.
   Log each actual run as one short row in [the hardware log](plans/hardware-log.md)
   (date, step, what ran, verdict, evidence path); the numbers go in the PR
   description. Read the log only when the work needs bench history.

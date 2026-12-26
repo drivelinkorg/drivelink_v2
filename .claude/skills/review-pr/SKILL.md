@@ -66,8 +66,8 @@ a finding you can't show.
   category. Entries that only `update` refreshed (lines, files, hashes)
   need no comment.
 - **Bench.** Runs logged in `plans/hardware-log.md` with evidence paths.
-  Deferred checks in the hardware checklist with pass criteria and a named
-  phase. Board state left current. Fixes after the bench are named as not
+  Deferred checks as files in `plans/hardware-checks/` with pass criteria and,
+  if one will run them, a named phase; the file of a passed check deleted. Fixes after the bench are named as not
   rerun.
 - **Feedback.** The description has the `Feedback:` line
   (docs/agent-workflow.md, Feedback); a missing one is a should-fix. So is

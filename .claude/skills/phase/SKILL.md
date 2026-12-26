@@ -49,8 +49,9 @@ the guide's human content: the code and the
    - the code, docs, READMEs and `CLAUDE.md` files of the areas in scope,
      enough to plan concretely (paths, tests, generators, the checks in
      `docs/development.md`);
-   - for a bench phase, `docs/bench.md`, the board state and the deferred
-     checks naming this phase in `plans/hardware-checklist.md`; the
+   - for a bench phase, `docs/bench.md`, the board state (`python
+     tools/hil.py status --all`) and the deferred checks naming this phase
+     (`python tools/hwchecks.py list --phase <initiative>:<id>`); the
      hardware log only for the rows it needs;
    - the facts workflow.md says to check: verify them against primary
      sources and say in the plan what was checked;
@@ -100,7 +101,7 @@ the guide's human content: the code and the
    push, watch CI and fix failures as that section says.
 2. Bench runs as in docs/agent-workflow.md, Bench, and workflow.md's Bench
    and Extra rules. A required check that is blocked gets reported; a
-   deferred one goes into the hardware checklist with a named later phase.
+   deferred one becomes a file in `plans/hardware-checks/` with a named later phase.
 
 ## 5. Finish
 

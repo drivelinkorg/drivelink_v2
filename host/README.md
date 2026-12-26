@@ -310,7 +310,7 @@ It checks the device's SPI and I2C masters without a connected aux.
   retained record. Use `--restore <record>` after regaining protocol access,
   including when the board is in safe mode.
 
-See the [hardware checklist](../plans/hardware-checklist.md#aux-bus-bring-up-phase-5c-and-7).
+See the [open check](../plans/hardware-checks/s3-main-aux-pair.md) of the wired pair.
 
 ### Capture smoke
 
@@ -355,7 +355,7 @@ First-run procedure: wheels raised, a current-limited supply, a low duty cap and
 a hand on the power switch. A positive step response is required before the
 chirp.
 
-See the [hardware checklist](../plans/hardware-checklist.md) for outstanding
+See the [open hardware checks](../plans/hardware-checks/README.md) for outstanding
 checks and the
 [XiP measurements](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md)
 for the bench campaign.

@@ -206,9 +206,9 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   allows.
 - From M11, run the deferred H723 teardown and restart checks and the
   `sda-held`, `sda-release`, `scl-held` and `request-cut` cases on the
-  M11 aux harness with per-run approval. Use the
-  [hardware checklist](../hardware-checklist.md#m11-h723-buses-with-the-s3-aux)
-  for pass criteria.
+  M11 aux harness with per-run approval. The pass
+  criteria are in the checks that name this phase
+  (`python tools/hwchecks.py list --phase hil_automation:E`).
 - The RP2350 replaces the STM32H723 in the aux Phase 12 plan (decided
   2026-12-10, recorded in both plans and design §12.5).
 - Gate: fixture qualification at 10 MHz SPI and 100/400 kHz I2C, the four

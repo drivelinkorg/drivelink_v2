@@ -337,14 +337,17 @@ Bench work follows [docs/bench.md](bench.md) and the root `CLAUDE.md`:
 approvals before driving outputs (or a qualified standing approval), locks
 held, the configuration restored afterwards.
 
-- A check the bench can't run yet is deferred: it goes into the
-  [hardware checklist](../plans/hardware-checklist.md) with its pass
-  criteria and a named later phase. A missing board does not block a PR.
+- A check the bench can't run yet is deferred: it becomes a file in
+  [plans/hardware-checks](../plans/hardware-checks/README.md) with its pass
+  criteria and, if one will run it, a named later phase. A missing board does
+  not block a PR.
+- The PR that logs the pass of a deferred check deletes its file.
 - Each actual run gets one short row at the top of the
   [hardware log](../plans/hardware-log.md) (`python tools/hil.py log RUN
   --write` for HIL runs). The numbers go in the PR description.
-- Leave the [board state](../plans/hardware-checklist.md#board-state)
-  current.
+- What was left on the bench that the boards can't report (wiring, supplies)
+  goes in the `note` of each board in the local inventory
+  ([board state](bench.md#board-state)).
 
 **Part 2.** When the session that writes the code can't reach the bench
 (a cloud session, or the hardware is busy), the plan splits the phase into
@@ -418,7 +421,7 @@ Part 2 (bench, <where>):            <!-- only when the phase has one -->
 
 ## Validation
 Local (at <sha>): <quick, and the single tests that ran>. CI: <run link and result, or running>. ci:full: <yes/no>.
-Bench: <runs, results, evidence paths>. Deferred: <checklist entries>.
+Bench: <runs, results, evidence paths>. Deferred: <files in plans/hardware-checks>. Closed: <files deleted>.
 
 ## Review
 <mode: none / subagent / other agent>. Findings: <n>, fixed in <sha>: <list>. Not rerun on the bench: <...>.
