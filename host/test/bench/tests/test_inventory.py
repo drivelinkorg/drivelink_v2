@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, load_inventory
+from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, list_boards, load_inventory
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
@@ -250,6 +250,31 @@ class InventoryTest(unittest.TestCase):
         reformatted = '# reviewed\n' + base.replace('kind = "h723"', 'kind  =  "h723"')
         self.assertEqual({board: load_inventory(self.write_toml(reformatted), board).sha256
                           for board in original}, original)
+
+    def test_notes_describe_every_board_and_stay_out_of_the_digest(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        noted = base
+        for table in ('[boards.main]', '[boards.h723]', '[boards.aux]', '[fixture]'):
+            noted = noted.replace(f'\n{table}\n', f'\n{table}\nnote = "on {table[1:-1]}"\n')
+        path = self.write_toml(noted)
+        self.assertEqual({entry.name: (entry.kind, entry.note, entry.port.role) for entry in list_boards(path)}, {
+            'main': ('esp32s3', 'on boards.main', 'main'), 'h723': ('h723', 'on boards.h723', 'h723'),
+            'f411': ('f411', None, 'f411'), 'aux': ('s3-aux', 'on boards.aux', 'aux-console'),
+            'fixture': ('fixture', 'on fixture', 'fixture')})
+        for board in ('main', 'h723', 'f411'):
+            self.assertEqual(load_inventory(path, board).sha256, load_inventory(EXAMPLE_TOML, board).sha256)
+        with self.assertRaisesRegex(ValueError, 'main.note'):
+            list_boards(self.write_toml(noted.replace('"on boards.main"', '""')))
+        with self.assertRaisesRegex(ValueError, 'expected .extra. table'):
+            list_boards(self.write_toml(base.replace('[boards.main]', '[boards]\nextra = 1\n[boards.main]', 1)))
+
+    def test_an_f411_aux_is_its_own_entry_with_the_s3_aux_beside_it(self):
+        text = EXAMPLE_TOML.read_text(encoding='utf-8').replace(
+            'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n',
+            'board = "f411"\npeer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }\npeer_node = 0x28\n')
+        entries = {entry.name: entry for entry in list_boards(self.write_toml(text))}
+        self.assertEqual((entries['aux'].kind, entries['aux'].port), ('f411', None))
+        self.assertEqual(entries['aux peer'].port.usb_serial, '5A7B000002')
 
     def test_refuses_h723_mismatched_identity_flash_and_wiring(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')

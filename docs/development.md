@@ -394,7 +394,7 @@ on `PATH`. The writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   ros-deb-install` installs from a test-signed repository and tests the launch
   and recovery with vdev behind the installed agent on both Jazzy and Lyrical.
   The Pi UART and floor runs are deferred in the
-  [hardware checklist](../plans/hardware-checklist.md).
+  [open hardware checks](../plans/hardware-checks/README.md).
 - **CI previews** use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
 
@@ -518,7 +518,9 @@ local only: CI builds the images in `fw-s3-package`.
 
 #### The `docs` check
 
-`tools/agent_docs.py check`, and the tests of the plans' and skills' own content
+`tools/agent_docs.py check`, `tools/hwchecks.py check` (the files of the
+[open hardware checks](../plans/hardware-checks/README.md) are complete and name a
+real phase), and the tests of the plans' and skills' own content
 (`tools/tests/repo/records`): the initiatives and decision logs parse, and each
 skill has its stub.
 
@@ -849,8 +851,8 @@ an optional `--only` run.
   the device changes, not for comments, docs or a new descriptor hash alone.
   Follow the standing approval and per-run approval conditions in the
   [bench rules](bench.md#hil-pin-approval), restore the configuration, and log
-  the run. Without the board, motor or sensor the check becomes a deferred item
-  in the [hardware checklist](../plans/hardware-checklist.md) and does not block
+  the run. Without the board, motor or sensor the check becomes a file
+  in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
   the PR.
 - **The PR says** which tests ran locally, at which commit, and whether it carries
   `ci:full`.
@@ -867,6 +869,7 @@ untracked `bench.local.toml` from [the inventory template](bench.example.toml).
 Verify the selected board's identity, ports and unloaded wiring before starting.
 
     python tools/hil.py status
+    python tools/hil.py status --all
     python tools/hil.py affected origin/main --json
     python tools/hil.py run --suite bare-bench
     python tools/hil.py status --board h723
@@ -1552,7 +1555,7 @@ fields.
 
 Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
 Read the [bench ports and traps](bench.md) and check the
-[board state](../plans/hardware-checklist.md#board-state) before a run.
+[board state](bench.md#board-state) before a run.
 
 - The helper exports IDF. The ESP32-S3 flashing modes default to `--port auto`.
 - `--dry-run` after a subcommand prints its commands without exporting IDF,

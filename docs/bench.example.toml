@@ -8,6 +8,10 @@ name = "desk-1"
 [boards.main]
 kind = "esp32s3"
 flash = "esptool"
+# Optional on every board, the aux and [fixture]: what the board can't report itself
+# (wiring, supplies, leftovers). `hil.py status --all` prints it; update it after a
+# bench session. It is not part of the inventory hash.
+# note = "bare, no jumpers"
 # 12-hex device_id reported by `drivelink-cli info`; preflight refuses another board.
 device_id = "02444c010203"
 # USB serial numbers resolve ports dynamically via pyserial; `port = "COM3"` may

@@ -208,5 +208,5 @@ that [bench.md](../../docs/bench.md) requires.
 **Depends on:** P1, P2, P3, P4.
 
 **Gate:** its bench steps pass, or are deferred to the
-[hardware checklist](../hardware-checklist.md) with pass criteria. The F411
+[open hardware checks](../hardware-checks/README.md) with pass criteria. The F411
 was not connected on 2026-12-23.
