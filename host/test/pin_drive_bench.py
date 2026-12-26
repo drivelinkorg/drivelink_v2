@@ -12,7 +12,7 @@ saved layout and settings on exit. See plans/pin_drive/phase-p5.md.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
@@ -161,12 +161,14 @@ class Stm32SwdReader:
     """Read live STM32H723 or STM32F411 registers over ST-Link SWD hot-plug."""
 
     def __init__(self, mcu: str, programmer: str | None = None, *, sn: str | None = None,
-                 freq_khz: int = 25, runner=subprocess.run):
+                 freq_khz: int = 25, confirm_reads: int = 2, runner=subprocess.run):
         assert mcu in ('h723', 'f411'), mcu
+        assert confirm_reads >= 1, confirm_reads
         self.mcu = mcu
         self.programmer = resolve_programmer(programmer) if runner is subprocess.run else (programmer or 'cli')
         self.sn = sn
         self.freq_khz = freq_khz
+        self.confirm_reads = confirm_reads
         self._run = runner
 
     def _read_once(self, unique: list[int]) -> dict[int, int] | None:
@@ -190,14 +192,16 @@ class Stm32SwdReader:
         unique = list(dict.fromkeys(addrs))
         self._last_err = ''
         prev: dict[int, int] | None = None
+        matches = 0
         # Require two agreeing reads to reject occasional ST-Link V2 clone +4 word shifts.
         for attempt in range(6):
             sample = self._read_once(unique)
             if sample is not None:
-                if self._run is not subprocess.run or sample == prev:
-                    return sample
+                matches = matches + 1 if sample == prev else 1
                 prev = sample
-            elif attempt < 5:
+                if matches >= self.confirm_reads:
+                    return sample
+            elif attempt < 5 and self._run is subprocess.run:
                 time.sleep(0.5)
         raise RuntimeError(f'SWD read {[hex(a) for a in unique]} failed: {self._last_err}')
 
@@ -295,6 +299,32 @@ class Esp32JtagReader:
         return {label: decode_s3_drive(pins[label], word) for label, word in zip(labels, words, strict=True)}
 
 
+def assert_h723_compensation(comp: dict[str, dict[str, int]]) -> None:
+    cccsr = comp['cccsr']
+    rcc = comp['rcc_cr']
+    assert cccsr['en'] == 1 and cccsr['cs'] == 0 and cccsr['ready'] == 1 and cccsr['hslv'] == 0, comp
+    assert rcc['csion'] == 1 and rcc['csirdy'] == 1, comp
+
+
+@contextmanager
+def report_session(out: Path, report: dict, *, after_note: str | None = None):
+    try:
+        yield
+    except Exception as exc:
+        report['error'] = str(exc)
+        raise
+    finally:
+        write_json(out / 'report.json', report)
+        if after_note:
+            print(after_note, file=sys.stderr, flush=True)
+
+
+def require_confirm_pins(args) -> None:
+    if not getattr(args, 'confirm_pins', False):
+        raise SystemExit('refusing to drive pins or arm without --confirm-pins '
+                         '(confirm outputs/buses are safe and unloaded per docs/bench.md)')
+
+
 def expect_regs(actual: dict[str, int], expected: dict[str, int], stage: str) -> None:
     mismatches = {k: (actual.get(k), v) for k, v in expected.items() if actual.get(k) != v}
     if mismatches:
@@ -384,6 +414,7 @@ def main_bare_layout(board: str, inventory) -> dict:
 
 
 def run_main_bare(args) -> dict:
+    require_confirm_pins(args)
     inventory = load_inventory(args.inventory, 'main' if args.board == 's3' else 'h723')
     cfg = main_bare_layout(args.board, inventory)
     lock_name = 'bench' if args.board == 's3' else 'h723'
@@ -399,7 +430,7 @@ def run_main_bare(args) -> dict:
         reader = None if args.skip_regs else Stm32SwdReader('h723', args.programmer, sn=args.stlink_sn)
 
     report = {'mode': 'main-bare', 'board': args.board, 'verdict': 'fail', 'checks': {}}
-    with BenchLock(lock_path, command=f'pin_drive_bench main-bare {args.board}'):
+    with report_session(args.out, report), BenchLock(lock_path, command=f'pin_drive_bench main-bare {args.board}'):
         info, snapshot = preflight(cli)
         # Note: boot0 can only be on one bus at a time (pin conflict if shared on H723), so put boot0 on SPI only.
         i2c_params = {k: v for k, v in cfg['i2c'].items() if k != 'boot0'}
@@ -484,9 +515,7 @@ def run_main_bare(args) -> dict:
                 if reader is not None:
                     comp = reader.read_compensation()
                     report['checks']['h723_compensation'] = comp
-                    assert comp['cccsr']['en'] == 1, comp
-                    assert comp['cccsr']['cs'] == 0, comp
-                    assert comp['cccsr']['hslv'] == 0, comp
+                    assert_h723_compensation(comp)
                 # Persist overrides (with motor.pwm at high) across SAVE + reboot -> exercises QSPI NOR with cell on.
                 overrides_reg['motor.pwm'] = LEVEL_REG['high']
                 cli('save')
@@ -497,10 +526,7 @@ def run_main_bare(args) -> dict:
                     expect_regs(regs_post_reboot, overrides_reg, 'post-reboot')
                     comp_post = reader.read_compensation()
                     report['checks']['h723_compensation_post_reboot'] = comp_post
-                    assert comp_post['cccsr']['en'] == 1, comp_post
-                    assert comp_post['cccsr']['cs'] == 0, comp_post
-                    assert comp_post['cccsr']['ready'] == 1, comp_post
-                    assert comp_post['cccsr']['hslv'] == 0, comp_post
+                    assert_h723_compensation(comp_post)
             else:
                 cli('save')
                 cli.reboot()
@@ -527,7 +553,6 @@ def run_main_bare(args) -> dict:
             finally:
                 cli('cmd-clear', 0)
             report['verdict'] = 'pass'
-    write_json(args.out / 'report.json', report)
     print(f"PASS pin_drive_bench main-bare ({args.board})", flush=True)
     return report
 
@@ -560,8 +585,10 @@ def h723_aux_setup(args, *, aux: str, clock_hz: int | None = None):
 
 
 def run_aux_drive(args) -> dict:
+    require_confirm_pins(args)
     (lock_path, cli, is_spi, bus_type, loop_id, loop_rate,
      node_id, nrst_code, bus_cfg, main_bus_pins) = h723_aux_setup(args, aux=args.aux, clock_hz=args.clock_hz)
+    aux_lock_path = resource_lock_path('aux-peer')
     main_reader = None if args.skip_main_regs else Stm32SwdReader('h723', args.programmer, sn=args.main_stlink_sn)
     if args.skip_aux_regs:
         aux_reader = None
@@ -588,8 +615,13 @@ def run_aux_drive(args) -> dict:
     all_aux_pins = {**aux_link_pins, **aux_pins}
 
     report = {'mode': 'aux-drive', 'aux': args.aux, 'transport': args.transport, 'verdict': 'fail', 'checks': {}}
+    jtag_note = ('NOTE: S3 aux was halted over JTAG; reset/reboot the S3 aux before arming so its watchdogs re-enable.'
+                 if isinstance(aux_reader, Esp32JtagReader) else None)
     with ExitStack() as stack:
-        stack.enter_context(BenchLock(lock_path, command=f'pin_drive_bench aux-drive {args.aux} {args.transport}'))
+        stack.enter_context(report_session(args.out, report, after_note=jtag_note))
+        cmd_label = f'pin_drive_bench aux-drive {args.aux} {args.transport}'
+        stack.enter_context(BenchLock(lock_path, command=cmd_label))
+        stack.enter_context(BenchLock(aux_lock_path, command=cmd_label))
         if isinstance(aux_reader, Esp32JtagReader):
             stack.enter_context(aux_reader)
         info, snapshot = preflight(cli)
@@ -690,20 +722,24 @@ def run_aux_drive(args) -> dict:
                 expect_regs(regs, expected_aux_ov, 'post save+reboot')
 
             report['verdict'] = 'pass'
-    write_json(args.out / 'report.json', report)
     print(f"PASS pin_drive_bench aux-drive ({args.aux} {args.transport})", flush=True)
     return report
 
 
 def run_f411_boot(args) -> dict:
+    require_confirm_pins(args)
     (lock_path, cli, is_spi, bus_type, loop_id, loop_rate,
      node_id, nrst_code, bus_cfg, _) = h723_aux_setup(args, aux='f411')
+    aux_lock_path = resource_lock_path('aux-peer')
     drive_cfg = ({'miso.drive': LEVELS[args.level]} if is_spi
                  else {'sda.drive': LEVELS[args.level], 'scl.drive': LEVELS[args.level]})
 
     report = {'mode': 'f411-boot', 'transport': args.transport, 'level': args.level,
               'pre_pin_drive': bool(args.pre_pin_drive), 'verdict': 'fail', 'checks': {}}
-    with BenchLock(lock_path, command=f'pin_drive_bench f411-boot {args.transport}'):
+    cmd_label = f'pin_drive_bench f411-boot {args.transport}'
+    with (report_session(args.out, report),
+          BenchLock(lock_path, command=cmd_label),
+          BenchLock(aux_lock_path, command=cmd_label)):
         info, snapshot = preflight(cli)
         snapshot.temporary = [(bus_type, 'pd_bus'), (LINK, 'pd_aux')]
         with preserve_layout(cli, info, snapshot):
@@ -725,23 +761,26 @@ def run_f411_boot(args) -> dict:
             if args.pre_pin_drive:
                 assert state & DIAG_OCCURRED, ('expected DriveNotApplied on pre-PIN_DRIVE bootloader', state)
             else:
-                assert not (state & DIAG_ACTIVE), ('unexpected active DriveNotApplied', state)
+                assert state == 0, ('expected DriveNotApplied never raised on current bootloader', state)
             report['checks']['after_update'] = wait_cyclic(cli, lnk_i, loop_id)
             report['verdict'] = 'pass'
-    write_json(args.out / 'report.json', report)
     print(f"PASS pin_drive_bench f411-boot ({args.transport}, pre_pin_drive={args.pre_pin_drive})", flush=True)
     return report
 
 
 def run_read_regs(args) -> dict:
-    if args.mcu == 's3':
-        reader = Esp32JtagReader(elf=args.elf)
-        pins = {p: int(p) for p in args.pins}
-        out = {'mcu': 's3', 'pins': reader.read_pins(pins)}
-    else:
-        reader = Stm32SwdReader(args.mcu, args.programmer, sn=args.stlink_sn)
-        pins = {p: p for p in args.pins}
-        out = {'mcu': args.mcu, 'pins': reader.read_pins(pins), 'compensation': reader.read_compensation()}
+    lock_name = {'s3': 'bench', 'h723': 'h723', 'f411': 'f411'}[args.mcu]
+    with BenchLock(resource_lock_path(lock_name), command=f'pin_drive_bench read-regs {args.mcu}'):
+        if args.mcu == 's3':
+            reader = Esp32JtagReader(elf=args.elf)
+            pins = {p: int(p) for p in args.pins}
+            out = {'mcu': 's3', 'pins': reader.read_pins(pins)}
+            print('NOTE: ESP32-S3 was halted over JTAG; reset/reboot it before arming so its watchdogs re-enable.',
+                  file=sys.stderr, flush=True)
+        else:
+            reader = Stm32SwdReader(args.mcu, args.programmer, sn=args.stlink_sn)
+            pins = {p: p for p in args.pins}
+            out = {'mcu': args.mcu, 'pins': reader.read_pins(pins), 'compensation': reader.read_compensation()}
     print(json.dumps(out, indent=2), flush=True)
     return out
 
@@ -760,6 +799,8 @@ def main(argv=None) -> int:
     p_main.add_argument('--stlink-sn')
     p_main.add_argument('--elf')
     p_main.add_argument('--skip-regs', action='store_true')
+    p_main.add_argument('--confirm-pins', action='store_true',
+                        help='confirm outputs/buses are safe to drive and arm')
 
     p_aux = sub.add_parser('aux-drive', help='Wired H723 + aux register & live-change check')
     p_aux.add_argument('--aux', choices=('s3', 'f411'), required=True)
@@ -776,6 +817,8 @@ def main(argv=None) -> int:
     p_aux.add_argument('--skip-aux-regs', action='store_true')
     p_aux.add_argument('--prompt-i2c-reopen', action='store_true')
     p_aux.add_argument('--prompt-aux-reset', action='store_true')
+    p_aux.add_argument('--confirm-pins', action='store_true',
+                       help='confirm wired aux bus and channel pins are safe to drive')
 
     p_boot = sub.add_parser('f411-boot', help='F411 bootloader update check (changed level / pre-PIN_DRIVE)')
     p_boot.add_argument('--transport', choices=('spi', 'i2c'), required=True)
@@ -785,6 +828,8 @@ def main(argv=None) -> int:
     p_boot.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH)
     p_boot.add_argument('--level', choices=('low', 'medium', 'high', 'very_high'), default='low')
     p_boot.add_argument('--pre-pin-drive', action='store_true')
+    p_boot.add_argument('--confirm-pins', action='store_true',
+                        help='confirm F411 bus wiring is safe to drive and update')
 
     p_reg = sub.add_parser('read-regs', help='One-shot hardware register read')
     p_reg.add_argument('--mcu', choices=('h723', 'f411', 's3'), required=True)
