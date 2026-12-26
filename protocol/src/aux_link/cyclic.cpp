@@ -243,34 +243,36 @@ FrameError decodeState(const Layout &layout, uint8_t node_id, const uint8_t *dat
     return FrameError::None;
 }
 
-FrameError decodeRequest(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
-                         CyclicCommand &command, Image &image)
+/// Decode with `layout`, then as the empty image. When neither fits, the error is the one of `layout`.
+template <typename Decode>
+FrameError decodeEitherImage(const Layout &layout, Image &image, Decode decode)
 {
-    const FrameError error = decodeCommand(layout, node_id, data, len, header, command);
+    const FrameError error = decode(layout);
     if (error == FrameError::None) {
         image = Image::Configured;
         return error;
     }
-    if (!layout.empty() && decodeCommand(Layout{}, node_id, data, len, header, command) == FrameError::None) {
+    if (!layout.empty() && decode(Layout{}) == FrameError::None) {
         image = Image::Empty;
         return FrameError::None;
     }
     return error;
 }
 
+FrameError decodeRequest(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
+                         CyclicCommand &command, Image &image)
+{
+    return decodeEitherImage(layout, image, [&](const Layout &tried) {
+        return decodeCommand(tried, node_id, data, len, header, command);
+    });
+}
+
 FrameError decodeReply(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                        CyclicState &state, Image &image)
 {
-    const FrameError error = decodeState(layout, node_id, data, len, header, state);
-    if (error == FrameError::None) {
-        image = Image::Configured;
-        return error;
-    }
-    if (!layout.empty() && decodeState(Layout{}, node_id, data, len, header, state) == FrameError::None) {
-        image = Image::Empty;
-        return FrameError::None;
-    }
-    return error;
+    return decodeEitherImage(layout, image, [&](const Layout &tried) {
+        return decodeState(tried, node_id, data, len, header, state);
+    });
 }
 
 } // namespace drivelink::protocol::aux_link

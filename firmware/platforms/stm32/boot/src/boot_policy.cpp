@@ -1,6 +1,18 @@
 #include "stm32_boot/boot_policy.hpp"
 
 namespace stm32_boot {
+namespace {
+
+// No failed start counted, none under way, and this boot not crashed. The
+// caller refreshes the CRC. evaluateEarlyBoot() runs before .data and .bss are
+// set up, so nothing here may use static state.
+void resetStartupGuard(HandoffBlock& block) {
+    block.early_pending = 0u;
+    block.early_failures = 0u;
+    block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+}
+
+}  // namespace
 
 EarlyBootAction evaluateEarlyBoot(
     HandoffBlock& block,
@@ -26,26 +38,14 @@ EarlyBootAction evaluateEarlyBoot(
     block.boot_flags &= ~kBootFlagDfuWindow;
     block.reset_flags = cause.raw_rsr;
 
-    if (entered_without_reset) {
+    if (entered_without_reset || dfu_requested || window_reset) {
         block.boot_flags &= ~kBootFlagLoaderHold;
         block.dfu_request = 0u;
-        block.early_pending = 0u;
-        block.early_failures = 0u;
-        block.boot_flags &= ~kBootFlagCurrentBootCrashed;
-        block.reset_intent = static_cast<uint32_t>(ResetIntent::RomGoNormalize);
+        resetStartupGuard(block);
+        block.reset_intent = static_cast<uint32_t>(
+            entered_without_reset ? ResetIntent::RomGoNormalize : ResetIntent::None);
         refreshHandoffCrc(block);
-        return EarlyBootAction::NormalizeReset;
-    }
-
-    if (dfu_requested || window_reset) {
-        block.boot_flags &= ~kBootFlagLoaderHold;
-        block.dfu_request = 0u;
-        block.early_pending = 0u;
-        block.early_failures = 0u;
-        block.boot_flags &= ~kBootFlagCurrentBootCrashed;
-        block.reset_intent = static_cast<uint32_t>(ResetIntent::None);
-        refreshHandoffCrc(block);
-        return EarlyBootAction::EnterRomDfu;
+        return entered_without_reset ? EarlyBootAction::NormalizeReset : EarlyBootAction::EnterRomDfu;
     }
 
     refreshHandoffCrc(block);
@@ -69,9 +69,7 @@ LoaderDecision evaluateLoaderBoot(
     block.boot_flags &= ~kBootFlagNamedWatchdog;
 
     if (cause.por_or_bor) {
-        block.early_failures = 0u;
-        block.early_pending = 0u;
-        block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+        resetStartupGuard(block);
     } else if (cause.watchdog_reset) {
         block.boot_flags |= kBootFlagCurrentBootCrashed;
         if (block.early_pending != 0u && block.early_failures < kEarlyFailureLimit) {
@@ -90,9 +88,7 @@ LoaderDecision evaluateLoaderBoot(
             recordCrash(block, {.reason = CrashReason::Watchdog});
         }
     } else if (cause.software_reset && intent == ResetIntent::RomGoNormalize) {
-        block.early_failures = 0u;
-        block.early_pending = 0u;
-        block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+        resetStartupGuard(block);
     } else if (cause.software_reset &&
                (intent == ResetIntent::IntentionalRebootClearGuard ||
                 intent == ResetIntent::IntentionalRebootPreserveGuard)) {
@@ -119,9 +115,7 @@ LoaderDecision evaluateLoaderBoot(
     } else {
         // Physical NRST or other non-crash hardware reset clears the failure guard
         // while preserving any historical crash record for diagnostics.
-        block.early_failures = 0u;
-        block.early_pending = 0u;
-        block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+        resetStartupGuard(block);
     }
 
     refreshHandoffCrc(block);
@@ -228,9 +222,8 @@ LedCode appBootLedCode(const HandoffBlock& block) {
 
 void prepareDfuRequest(HandoffBlock& block) {
     upgradeHandoffToBootPolicy(block);
-    block.early_pending = 0u;
-    block.early_failures = 0u;
-    block.boot_flags &= ~(kBootFlagCurrentBootCrashed | kBootFlagLoaderHold | kBootFlagDfuWindow);
+    resetStartupGuard(block);
+    block.boot_flags &= ~(kBootFlagLoaderHold | kBootFlagDfuWindow);
     block.dfu_request = kDfuRequestMagic;
     block.reset_intent = static_cast<uint32_t>(ResetIntent::DfuRequest);
     refreshHandoffCrc(block);
@@ -238,9 +231,7 @@ void prepareDfuRequest(HandoffBlock& block) {
 
 void clearStartupGuard(HandoffBlock& block) {
     upgradeHandoffToBootPolicy(block);
-    block.early_pending = 0u;
-    block.early_failures = 0u;
-    block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+    resetStartupGuard(block);
     refreshHandoffCrc(block);
 }
 
