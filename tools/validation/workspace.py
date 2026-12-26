@@ -35,6 +35,13 @@ UCRT_GCC_MAJOR = 16
 IDF_VERSION = '5.5.2'
 JSCPD_VERSION = '5.4.4'  # the pin in tools/requirements-dev.txt and tools/setup_linux.sh dup
 
+# The lint tools' pins are in this file alone (static_analysis/D-30): item -> its package there.
+LINT_REQUIREMENTS = 'tools/requirements-lint.txt'
+LINT_PACKAGES = {'lint.ruff': 'ruff', 'lint.shellcheck': 'shellcheck-py', 'lint.actionlint': 'actionlint-py',
+                 'lint.zizmor': 'zizmor'}
+LINT_INSTALL = (f'install it: python -m pip install -r {LINT_REQUIREMENTS} on Windows, '
+                'sudo sh tools/setup_linux.sh lint on Linux')
+
 # Standard Qt installer locations.
 PRESET_QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
 PRESET_QT_TOOLS = Path('C:/Qt/Tools')
@@ -122,6 +129,10 @@ ITEMS = {item.key: item for item in (
     Item('dup.jscpd', 'DRIVELINK_JSCPD', f'jscpd {JSCPD_VERSION}',
          f'install it: python -m pip install jscpd=={JSCPD_VERSION} on Windows (tools/requirements-dev.txt), '
          'sudo sh tools/setup_linux.sh dup on Linux', kind='file'),
+    Item('lint.ruff', 'DRIVELINK_RUFF', 'ruff (Python lint)', LINT_INSTALL, kind='file'),
+    Item('lint.shellcheck', 'DRIVELINK_SHELLCHECK', 'shellcheck (shell lint)', LINT_INSTALL, kind='file'),
+    Item('lint.actionlint', 'DRIVELINK_ACTIONLINT', 'actionlint (workflow lint)', LINT_INSTALL, kind='file'),
+    Item('lint.zizmor', 'DRIVELINK_ZIZMOR', 'zizmor (workflow security lint)', LINT_INSTALL, kind='file'),
     Item('debug.probe_serial', 'DRIVELINK_DEBUG_PROBE_SERIAL', 'Arm probe serial',
          'set the serial for your probe', optional=True, kind='name'),
 )}
@@ -379,6 +390,11 @@ def candidates(key, env, settings, *, windows=None):
         # pipx (setup_linux.sh dup) installs to /usr/local/bin; pip to this Python's scripts folder.
         exe = 'jscpd.exe' if windows else 'jscpd'
         return path_program('jscpd', env) + [folder / exe for folder in python_scripts()]
+    if key in LINT_PACKAGES:
+        # The same places, this Python's first: Ubuntu and CI's runners have an older shellcheck on PATH.
+        name = key.partition('.')[2]
+        return ([folder / (f'{name}.exe' if windows else name) for folder in python_scripts()] +
+                path_program(name, env))
     return []
 
 
@@ -519,10 +535,39 @@ def qt_version(root, env=None):
     return tool_output([Path(root) / 'bin' / 'qmake.exe', '-query', 'QT_VERSION'], env)
 
 
-def jscpd_version(program, env=None):
-    """jscpd's version from `jscpd --version` ("jscpd 5.4.4"), or None."""
+def program_version(program, env=None):
+    """The first x.y.z that `<program> --version` prints ("jscpd 5.4.4"), or None."""
     match = re.search(r'(\d+\.\d+\.\d+)', tool_output([program, '--version'], env) or '')
     return match[1] if match else None
+
+
+def jscpd_version(program, env=None):
+    return program_version(program, env)
+
+
+def lint_versions(root=None):
+    """{item: x.y.z} of the lint tools, from their one pin file.
+
+    A package that wraps a program adds a number of its own: shellcheck-py 0.12.0.1 is shellcheck 0.12.0.
+    """
+    text = (Path(root or config.ROOT) / LINT_REQUIREMENTS).read_text(encoding='utf-8')
+    pins = dict(re.findall(r'^([\w-]+)==(\d+\.\d+\.\d+)(?:\.\d+)?\s*(?:#.*)?$', text, re.MULTILINE))
+    missing = [package for package in LINT_PACKAGES.values() if package not in pins]
+    if missing:
+        raise WorkspaceError(f'{LINT_REQUIREMENTS} has no pin for {", ".join(missing)}')
+    return {key: pins[package] for key, package in LINT_PACKAGES.items()}
+
+
+def lint_program(key, env=None, settings=None):
+    """A lint tool at its pinned version, or WorkspaceError with the fix line."""
+    found = resolve(key, env, settings)
+    if not found.ok:
+        raise failure(found)
+    version, pin = program_version(found.path, env), lint_versions()[key]
+    if version != pin:
+        raise WorkspaceError(f'{found.path.as_posix()} reports {version or "no version"}, not {key.partition(".")[2]} '
+                             f'{pin}; {found.item.install}, or point {key} or {found.item.variable} at that version')
+    return found.path
 
 
 def major(version):

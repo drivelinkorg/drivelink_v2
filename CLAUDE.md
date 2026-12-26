@@ -42,6 +42,7 @@ the repository root through the file's containing directory.
 | New module type | [docs/adding-a-module.md](docs/adding-a-module.md) |
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
 | Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
+| Embedded GUI file picker | [GUI file picker initiative](plans/gui_file_picker/) |
 | An initiative's work: [HIL automation](plans/hil_automation/) (bench harness, runner, fixture), [code duplication](plans/code_duplication/) (the `dup` check and reductions), [IMU I2C](plans/imu_i2c/) (MPU6050 and the combined `imu.i2c` type), [aux controller](plans/aux_controller/), [pin drive](plans/pin_drive/) (drive settings for output pins), [CI gate](plans/ci_gate/) (validation speed, CI stages, cloud sessions), [agent feedback](plans/agent_feedback/) (reports of problems outside a task, triage), [static analysis](plans/static_analysis/) (warnings, sanitizers, firmware layers, clang-tidy, lint) | Its folder: `status.md`, `workflow.md`, `design.md`, `roadmap.md` (`implementation.md` for the aux controller), `decisions.md` |
 
 ## Plans and phase records
@@ -90,7 +91,7 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
     `python tools/dev.py native|aux-native|host test "<filter>"`, or
     `python tools/unit_tests.py <file>` for the tools. Not a suite.
   - Before a push, `python tools/validate.py quick` (generated files, docs,
-    copies, firmware layers; about a minute, no compiling).
+    copies, lint, firmware layers; about a minute, no compiling).
   - After a push, turn on Auto-fix for the PR, watch CI and fix the failures.
     Where Auto-fix is missing or blocked, watch with one background loop over
     `python tools/pr.py checks <n>` (see Long-running jobs).

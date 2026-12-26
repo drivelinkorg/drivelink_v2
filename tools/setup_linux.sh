@@ -3,8 +3,8 @@
 # (Ubuntu 26.04: the WSL distro, the ubuntu:26.04 CI containers; the `agent`
 # profile also on Ubuntu 24.04, where CI builds the packages without the GUI).
 #
-#   sudo sh tools/setup_linux.sh [base|agent|host|ros|ros-deb|guide|arm|dup] (default: host)
-#   sh tools/setup_linux.sh --check [base|agent|host|ros|ros-deb|guide|arm|dup] report missing packages
+#   sudo sh tools/setup_linux.sh [base|agent|host|ros|ros-deb|guide|arm|dup|lint] (default: host)
+#   sh tools/setup_linux.sh --check [base|agent|host|ros|ros-deb|guide|arm|dup|lint] report missing packages
 #
 #   base  compilers, CMake, Ninja, ccache, Python 3 and PyYAML: the generator and
 #         firmware native tests (CI job native-tests)
@@ -31,6 +31,10 @@
 #   dup   pipx and the pinned jscpd 5.4.4 for the duplication gate
 #         (validate.py dup, tools/dup.py): pipx installs it for every user,
 #         in /opt/pipx with the program in /usr/local/bin.
+#   lint  pipx and the lint tools at the versions of tools/requirements-lint.txt
+#         (ruff, shellcheck, actionlint and zizmor for validate.py lint),
+#         installed as for dup. actionlint, and shellcheck on arm64, are
+#         downloaded from GitHub by their packages, which check the hash.
 #
 # Packages already installed are skipped; nothing is removed or upgraded.
 # ci.yml holds no package list; tools/ci.Dockerfile and tools/ros.Dockerfile
@@ -53,6 +57,7 @@ qml6-module-qtquick-dialogs qml6-module-qttest"
 
 # The ROS distribution for this Ubuntu release (only these two are supported).
 ros_distro() {
+    # shellcheck disable=SC1091 # the system's file, not in the repo
     codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
     case "$codename" in
         resolute) echo lyrical ;;
@@ -89,7 +94,12 @@ libfontconfig1 libfreetype6 fonts-liberation"
         ;;
     arm) wanted="$base curl xz-utils" ;;
     dup) wanted="python3 pipx ca-certificates" ;;
-    *) echo "usage: $0 [base|agent|host|ros|ros-deb|guide|arm|dup]" >&2; exit 2 ;;
+    lint)
+        wanted="python3 pipx ca-certificates"
+        lint_file=$(dirname "$0")/requirements-lint.txt
+        [ -f "$lint_file" ] || { echo "setup_linux.sh: $lint_file not found" >&2; exit 2; }
+        ;;
+    *) echo "usage: $0 [base|agent|host|ros|ros-deb|guide|arm|dup|lint]" >&2; exit 2 ;;
 esac
 
 arm_version="14.3.rel1"
@@ -121,6 +131,16 @@ jscpd_ok() {
     [ "$("$jscpd_bin" --version 2>/dev/null)" = "jscpd $jscpd_version" ]
 }
 
+# The pins of requirements-lint.txt that are not at /usr/local/bin. shellcheck-py 0.12.0.1
+# brings the program shellcheck, version 0.12.0.
+lint_missing() {
+    sed -n 's/^\([a-z-]*==[0-9.]*\).*/\1/p' "$lint_file" | while read -r pin; do
+        package=${pin%%==*}
+        version=$(echo "${pin##*==}" | cut -d. -f1-3)
+        "/usr/local/bin/${package%-py}" --version 2>/dev/null </dev/null | grep -Fwq "$version" || echo "$pin"
+    done
+}
+
 missing=""
 for package in $wanted; do
     if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
@@ -139,6 +159,12 @@ if [ -z "$missing" ]; then
         if [ "$check" -eq 1 ] || [ "$(id -u)" -ne 0 ]; then
             echo "setup_linux.sh: missing jscpd $jscpd_version at $jscpd_bin" >&2
             echo "setup_linux.sh: run as root: sudo sh tools/setup_linux.sh dup" >&2
+            exit 1
+        fi
+    elif [ "$profile" = lint ] && [ -n "$(lint_missing)" ]; then
+        if [ "$check" -eq 1 ] || [ "$(id -u)" -ne 0 ]; then
+            echo "setup_linux.sh: missing in /usr/local/bin: $(lint_missing | xargs)" >&2
+            echo "setup_linux.sh: run as root: sudo sh tools/setup_linux.sh lint" >&2
             exit 1
         fi
     else
@@ -174,6 +200,7 @@ if { [ "$profile" = ros ] || [ "$profile" = ros-deb ]; } &&
     fi
     gpg --dearmor --yes -o "$ros_key" "$tmp"
     rm -f "$tmp"
+    # shellcheck disable=SC1091 # the system's file, not in the repo
     codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
     cat > /etc/apt/sources.list.d/ros2.sources <<EOF
 Types: deb
@@ -252,6 +279,17 @@ if [ "$profile" = dup ] && ! jscpd_ok; then
         exit 1
     fi
     echo "setup_linux.sh: installed jscpd $jscpd_version at $jscpd_bin"
+fi
+
+if [ "$profile" = lint ]; then
+    for pin in $(lint_missing); do
+        PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --force "$pin"
+        echo "setup_linux.sh: installed $pin in /usr/local/bin"
+    done
+    if [ -n "$(lint_missing)" ]; then
+        echo "setup_linux.sh: still missing in /usr/local/bin: $(lint_missing | xargs)" >&2
+        exit 1
+    fi
 fi
 
 if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then

@@ -29,8 +29,39 @@ workflows.
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
 | Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU panels](modules/imu.i2c/README.md) | `gui-panels` |
+| Embedded file picker | [Picker surface](app/FilePickerSurface.qml) and [shell](app/Shell.qml) | [Requests and model](backend/file_picker.hpp), [filesystem operations](backend/picker_filesystem.hpp) | `gui-file-picker`, `gui-picker-gallery` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test, [simulated aux](tests/aux_fixture.hpp) for the aux ones |
+
+## Embedded file picker
+
+`Shell.openFilePicker(options, owner, launcher)` returns a request ID, or zero
+if it couldn't open the picker. Pass a live `owner`, a focusable `launcher`
+(or null), and `filePickerOptions` with the mode, title, optional action
+label, filters (`label` and `patterns`), initial folder URL, suggested name,
+save suffix policy and stable settings key. Connect to `fileSelection.finished`
+and match the ID and the requesting context before consuming the result.
+An empty URL means cancellation. An accepted URL is absolute on the GUI PC.
+There is no device action or content I/O in the picker.
+
+Open, Save and Select Folder share one in-window surface. Activating a file row
+or dropping a file only sets the candidate; the primary action accepts it
+([design](../../plans/gui_file_picker/design.md#presentation-and-interaction)).
+Places and filesystem probes run on bounded workers. Obsolete jobs cannot
+publish or persist paths. An accepted folder is remembered per settings key
+in the app's INI file (`--settings` isolates it; screenshot mode doesn't
+persist). Save applies the suffix before confirming Replace and checks the
+destination again after confirmation. Preflight is advisory; callers own
+their writes, including shared suffix rules and any recheck before writing.
+
+The shell scrim blocks the page and its shortcuts below the status bar.
+`SafetyKeys` consumes a physical Escape only when its active focus item is
+inside the picker; Escape elsewhere still takes the ordinary shell route.
+The red DISARM control stays reachable. The current production dialogs
+remain in place until their workflows adopt this interface.
+
+Run `drivelink-style-gallery --picker` to exercise all three modes, or add
+`--size 1920x1080 --out shots/` to render light and dark PNGs without a display.
 
 ## Window frame
 

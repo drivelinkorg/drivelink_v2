@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install what a Claude cloud session lacks for this repo (docs/cloud.md): jscpd for
-# the `dup` check and pyserial. The SessionStart hook in .claude/settings.json runs it
+# the `dup` check, pyserial and the tools of the `lint` check. The SessionStart hook in .claude/settings.json runs it
 # at the start of every cloud session; when all is there it takes under a second.
 # What it prints becomes part of the session's context, so it prints one line.
 # It never fails: a session must start without a package, and the check that needs
@@ -20,6 +20,10 @@ if ! sh tools/setup_linux.sh --check dup >> "$log" 2>&1; then
 fi
 if ! python3 -c 'import serial' >> "$log" 2>&1; then
     python3 -m pip install --quiet "$(grep '^pyserial==' tools/requirements-dev.txt)" >> "$log" 2>&1 || failed="$failed pyserial"
+fi
+pinned='import sys; sys.path.insert(0, "tools"); from validation import workspace as w; [w.lint_program(t) for t in w.LINT_PACKAGES]'
+if ! python3 -c "$pinned" >> "$log" 2>&1; then
+    python3 -m pip install --quiet -r tools/requirements-lint.txt >> "$log" 2>&1 || failed="$failed the lint tools"
 fi
 
 if [ -n "$failed" ]; then

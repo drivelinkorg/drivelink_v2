@@ -107,7 +107,7 @@ def run(cli_path, endpoint):
 
         def up():
             for node in link, other:
-                wait_until(lambda: not diag_active(cli, LINK, LINK_DOWN, node), 'the link to come up')
+                wait_until(lambda node=node: not diag_active(cli, LINK, LINK_DOWN, node), 'the link to come up')
 
         def fw_version():
             return cli('sub-stream', 0)['typed_values'][0]

@@ -427,7 +427,7 @@ class FixtureClientTest(unittest.TestCase):
         )
         for payload, error in cases:
             with self.subTest(error=error):
-                def handler(frame):
+                def handler(frame, payload=payload):
                     if frame.msg_type == MsgType.CAPTURE_START_REQ:
                         return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', 0, 1, 23, 0))
                     self.assertEqual(frame.msg_type, MsgType.CAPTURE_STOP_REQ)

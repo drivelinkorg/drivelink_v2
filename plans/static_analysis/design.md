@@ -56,7 +56,8 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
   that explains the rule, in its `build/validate/<check>.log`. An agent then needs no
   tool-specific knowledge.
 - **Tools are pinned** where the CI images and the setup scripts pin theirs, found
-  through `tools/validation/workspace.py`, and reported by `doctor.py`.
+  through `tools/validation/workspace.py`, and reported by `doctor.py`. The lint tools
+  come from pip and need no CI image (D-30).
 
 ## 3. Compiler policy (Q2a, Q2b)
 
@@ -253,11 +254,13 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 ## 7. Lint, CodeQL and QML (Q1, Q6a)
 
 - **`lint`:** ruff, shellcheck, actionlint and zizmor. ruff uses its error and bug rules
-  (`F`, `E9`, `B`), not style; that is about 200 findings in 268 files. shellcheck and
-  actionlint report next to nothing. zizmor's results are handled under the
+  (`F`, `E9`, `B`), not style, and `RUF100`, which finds markers that suppress nothing
+  (D-28); that is about 300 findings in 268 files. shellcheck and
+  actionlint report next to nothing. zizmor runs offline, without its `self-repository`
+  rule (D-29), and its results are handled under the
   [feedback rules](../../docs/agent-workflow.md#feedback).
 - **A bare `NOLINT`,** or one without a reason, fails `lint` (D-3), as do the same markers
-  of the other tools.
+  of the other tools (D-31).
 - **CodeQL:** Python, JavaScript and workflows on pull requests, C++ weekly without a
   build.
 - **qmllint:** the GUI's style module, with Qt's generated target; about 60 findings.

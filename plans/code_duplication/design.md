@@ -88,7 +88,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 
 | Level | Runs | Clone kinds | Effect |
 |---|---|---|---|
-| PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. SARIF annotations and a job summary |
+| PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. A job summary |
 | Nightly | `main`, `dup.yml` | Adds near-miss: similar functions (`similarity` 0.8, 50 tokens or more; D-29) | Reports only; lists expired temporary entries |
 | Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, a priority score per group (D-30, D-31), and an update to the tracking issue |
 
@@ -147,8 +147,8 @@ keeps its own baseline instead.
 - **CI**: the `dup` check is registered in `tools/validation/checks.py`
   with every scanned path, `tools/dup*` and the pin as inputs, so
   `--affected` selects it for any code change. Its own CI job installs the
-  pin with `pip`, runs the check, uploads the SARIF to GitHub code scanning
-  and writes the job summary (D-19).
+  pin with `pip`, runs the check, uploads its reports as an artifact and
+  writes the job summary (D-19).
 
 ## 6. Acceptable duplication (D-6)
 
@@ -187,8 +187,6 @@ CI artifacts.
   date, with its category). Agents read the text first and query the JSON
   for details.
 - **For the user**:
-  - SARIF annotations on the PR diff (GitHub code scanning; the repo is
-    public, so it is free), from the gate only (D-26);
   - a Markdown job summary per run: copies and duplicated percentage per
     component, and the change against the baseline or the last run;
   - jscpd's HTML report with side-by-side fragments (nightly and deep);
@@ -212,9 +210,8 @@ GitHub dispatches only workflows already on `main`, so the pull-request
 trigger is what tests a new or changed `dup.yml` before it merges (D-26).
 
 - **Reports**: each level's files (§7) and jscpd's HTML report are an
-  artifact, and `summary.md` is the job summary. These runs upload no SARIF
-  to code scanning: their copies are never gated and would stay open as
-  alerts (D-26).
+  artifact, and `summary.md` is the job summary. No run uploads SARIF to
+  code scanning (static_analysis/D-17).
 - **The model** (D-28): the deep level needs the 548 MB embedding model.
   `tools/dup.py deep` downloads it when it is missing. CI caches
   `JSCPD_CACHE_DIR` (the model and the vectors jscpd keeps per project)

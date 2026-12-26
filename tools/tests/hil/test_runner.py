@@ -462,7 +462,7 @@ class HilTest(unittest.TestCase):
         for slot in (0, 1):
             with self.subTest(slot=slot):
                 ota = dict(state=0, pending_confirm=0, running_slot=slot, boot_slot=slot, capacity=917504)
-                device = Mock(side_effect=lambda op, *args, **kwargs: ota if op == 'ota-status' else answers[op])
+                device = Mock(side_effect=lambda op, *args, ota=ota, **kwargs: ota if op == 'ota-status' else answers[op])
                 device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4,
                                                    flags=4, link_trial_ms=0)
                 self.assertEqual(checked_board(device, uid, 'h723')[2]['running_slot'], slot)

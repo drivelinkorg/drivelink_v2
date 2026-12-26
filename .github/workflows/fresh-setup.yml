@@ -15,6 +15,7 @@ on:
       - docs/setup.md
       - tools/setup_steps.py
       - tools/requirements-dev.txt
+      - tools/requirements-lint.txt
       - tools/setup_linux.sh
       - .github/workflows/fresh-setup.yml
 
@@ -36,9 +37,11 @@ jobs:
     steps:
       - name: Symlinks on (setup.md step 1, before the checkout)
         run: git config --global core.symlinks true
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Python 3.12 (setup.md step 1)
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Install Qt, MSYS2 and ESP-IDF, write workspace.local.toml (setup.md steps 3 to 7)
@@ -78,7 +81,7 @@ jobs:
           & $script
       - name: Upload validation diagnostics
         if: always() && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fresh-setup-windows-validation
           path: build/validate/
@@ -97,7 +100,9 @@ jobs:
     steps:
       - name: Git, sudo and Python for the checkout and the guide's script (setup.md step 1)
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates sudo python3
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Own the checkout (the container's user differs from the checkout's)
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install packages and ESP-IDF (setup.md steps 2 and 3)
@@ -116,7 +121,7 @@ jobs:
           bash "$RUNNER_TEMP/validate.sh"
       - name: Upload validation diagnostics
         if: always() && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fresh-setup-linux-validation
           path: build/validate/

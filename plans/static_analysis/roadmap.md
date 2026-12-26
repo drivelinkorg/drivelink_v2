@@ -26,17 +26,21 @@ CMake files, so expect a small conflict in whichever merges second.
 
 **Scope:** design §7.
 - The `lint` check with ruff, shellcheck, actionlint and zizmor, its CI job, the pinned
-  tools in the setup scripts, the CI image and `doctor.py`, and its place in `quick`.
+  tools in the setup scripts and `doctor.py` (D-30), and its place in `quick`.
 - Every finding of the chosen rules fixed, or suppressed with a reason.
 - The rule on bare suppressions, for all tools.
 - The jscpd upload to code scanning removed (D-17), with its write permission, and the
-  old results deleted from GitHub if the user agrees.
+  old results deleted from GitHub after the merge.
 
-**Size:** about 1000 to 1500 lines, most of them small edits.
+**Plan:** [phase-q1.md](phase-q1.md)
+
+**Size:** about 1000 to 1300 lines, most of them small edits.
 
 **Depends on:** Q0.
 
-**Gate:** the PR selects every job. It records what `quick` takes before and after.
+**Gate:** the PR selects every job. It records what `quick` takes before and after. Part 2 on
+the bench PC checks `lint` on Windows and runs the S3's bare HIL suite, for the changed
+bench scripts.
 
 ---
 
@@ -167,7 +171,8 @@ The GUI is measured in full first, its complexity included, and Q7a's list is up
 
 **Size:** about 300 to 800 lines.
 
-**Depends on:** Q1, which clears the old results from code scanning.
+**Depends on:** Q1, which clears the old results from code scanning. That happens after
+Q1's merge ([M1](phase-q1.md#after-the-merge--the-bench-pc)): check that it was done.
 
 **Gate:** the affected checks, and one weekly C++ run started by hand.
 

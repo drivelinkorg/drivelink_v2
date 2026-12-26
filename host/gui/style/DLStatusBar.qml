@@ -53,6 +53,7 @@ Rectangle {
     property bool pendingReboot: false
 
     readonly property bool linkUp: mode !== DLStatusBar.NoDevice && mode !== DLStatusBar.LinkLost
+    property bool disarmEscapeHint: true
     readonly property int chipStatus: [DLStateChip.Offline, DLStateChip.Connecting, DLStateChip.Disarmed,
                                        DLStateChip.Arming, DLStateChip.Armed, DLStateChip.Fault,
                                        DLStateChip.SafeMode, DLStateChip.Offline][mode]
@@ -347,6 +348,7 @@ Rectangle {
         anchors.rightMargin: Theme.space16
         anchors.verticalCenter: parent.verticalCenter
         mode: DLArmButton.Disarm
+        showEscapeHint: bar.disarmEscapeHint
         enabled: bar.linkUp
         onDisarmRequested: bar.disarmRequested()
     }

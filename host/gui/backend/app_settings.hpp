@@ -1,6 +1,8 @@
 #pragma once
+#include <QHash>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 namespace drivelink::gui {
 
@@ -41,6 +43,8 @@ public:
     QString path() const {return m_path;}
     // Screenshot mode switches themes without saving them.
     void setPersistent(bool persistent) {m_persistent=persistent;}
+    QUrl pickerFolder(const QString &key) const {return m_pickerFolders.value(key);}
+    void rememberPickerFolder(const QString &key,const QUrl &folder);
     Q_INVOKABLE void copyText(const QString &text) const;
     static bool validTheme(const QString &theme);
     // Testing seam: what "system" resolves to; unset follows the OS.
@@ -50,6 +54,7 @@ signals:
     void discoverAgentsChanged();
 private:
     QString m_path,m_theme;
+    QHash<QString,QUrl> m_pickerFolders;
     int m_systemOverride=-1;
     bool m_persistent=true;
     bool m_discoverAgents=true;

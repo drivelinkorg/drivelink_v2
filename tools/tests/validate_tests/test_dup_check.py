@@ -57,14 +57,16 @@ class DupCheckTest(unittest.TestCase):
         text = (config.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         job = re.search(r'\n  dup:\n(.*?)(?=\n  [a-z][\w-]*:\n|\Z)', text, re.S).group(1)
         self.assertIn("jobs['dup']", job)
-        self.assertIn('python -m pip install -r tools/requirements-dev.txt', job)
+        self.assertIn('pip install PyYAML==6.0.3 "$(grep \'^jscpd==\' tools/requirements-dev.txt)"', job)
         self.assertIn('python tools/validate.py --only dup', job)
         self.assertIn('build/dup/gate/summary.md >> "$GITHUB_STEP_SUMMARY"', job)
-        self.assertIn('github/codeql-action/upload-sarif', job)
         self.assertIn('actions/upload-artifact', job)
-        # Only this job may write code scanning results.
-        self.assertEqual(text.count('security-events: write'), 1)
-        self.assertIn('security-events: write', job)
+
+    def test_no_job_writes_code_scanning_results(self):
+        for path in (config.ROOT / '.github/workflows').glob('*.yml'):   # static_analysis/D-17
+            text = path.read_text(encoding='utf-8')
+            self.assertNotIn('security-events: write', text, path.name)
+            self.assertNotIn('upload-sarif', text, path.name)
 
 
 if __name__ == '__main__':

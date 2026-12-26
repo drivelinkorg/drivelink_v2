@@ -248,7 +248,7 @@ class Components:
             if len(parts) <= len(folders):
                 continue
             star = None
-            for want, have in zip(folders, parts):
+            for want, have in zip(folders, parts, strict=False):
                 if want == '*':
                     star = have
                 elif want != have:
@@ -783,7 +783,7 @@ def load_baseline(paths):
         raise DupError(f'{where}: expected version: 1 and a groups list')
     entries = []
     for number, raw in enumerate(data.get('groups') or []):
-        def bad(message):
+        def bad(message, number=number):
             return DupError(f'{where}: groups[{number}]: {message}')
         if not isinstance(raw, dict):
             raise bad('not a mapping')
@@ -870,7 +870,7 @@ class Match:
 
     @property
     def new_places(self):
-        return [place for place, known in zip(self.group.places, self.known) if not known]
+        return [place for place, known in zip(self.group.places, self.known, strict=True) if not known]
 
 
 @dataclasses.dataclass
@@ -1044,7 +1044,7 @@ def add_cochanges(root, groups, jobs=None):
         return 'the checkout\'s history is shallow'
     places = sorted({place for group in groups for place in group.places})
     with ThreadPoolExecutor(jobs or os.cpu_count() or 4) as pool:
-        commits = dict(zip(places, pool.map(lambda place: place_commits(root, place), places)))
+        commits = dict(zip(places, pool.map(lambda place: place_commits(root, place), places), strict=True))
     for group in groups:
         group.cochanges = cochange_count(group, commits)
     return ''

@@ -340,3 +340,5 @@ over all of them.
   outside their task, and triage.
 - [plans/static_analysis/](../plans/static_analysis/): compiler warnings, stack
   frames, sanitizers, firmware layers, clang-tidy and lint.
+- [plans/gui_file_picker/](../plans/gui_file_picker/): shared embedded file picker
+  and migration of the GUI file workflows.

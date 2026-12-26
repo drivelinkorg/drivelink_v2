@@ -47,10 +47,10 @@ import time
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench import DEFAULT_INVENTORY_PATH, as_endpoint, h723_pins, load_inventory  # noqa: E402
-from bench.endpoints import LINK_BAUD_RATES  # noqa: E402
-from bench.inventory import PortUnavailable  # noqa: E402
-from bench.stacks import require_free  # noqa: E402
+from bench import DEFAULT_INVENTORY_PATH, as_endpoint, h723_pins, load_inventory
+from bench.endpoints import LINK_BAUD_RATES
+from bench.inventory import PortUnavailable
+from bench.stacks import require_free
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'host' / 'superbuild' / 'build' / 'windows-mingw'
@@ -317,7 +317,7 @@ def park(bench, ask=input):
     try:
         to_usb(bench)
         return True
-    except Exception as error:  # noqa: BLE001 - whatever failed, PD8 may still be driven
+    except Exception as error:  # whatever failed, PD8 may still be driven
         print(f'h723_uart_bench: the H723 may still drive PD8 ({error!r})', file=sys.stderr)
         bench.report['park_failure'] = repr(error)
     try:
@@ -398,7 +398,7 @@ def main(argv=None):
                 to_uart(bench)
             for step in steps:
                 RUNS[step](bench)
-        except Exception as failure:  # noqa: BLE001 - any failure still ends in park() and a report
+        except Exception as failure:  # any failure still ends in park() and a report
             failed(failure)
         finally:
             # Leaving the stack releases EN, so first make PD8 safe for it.
@@ -411,7 +411,7 @@ def main(argv=None):
                 fixture.reset_target(fixture._reset_target_id, ResetAction.RELEASE)
                 s3 = s3_after_release(bench, as_endpoint(uart_spec.resolve()), main_inventory.main.device_id)
                 bench.report['steps']['b8']['s3'] = s3
-            except Exception as failure:  # noqa: BLE001
+            except Exception as failure:
                 failed(failure)
         bench.env = None
     (Path(args.out) / 'h723-uart-bench.json').write_text(json.dumps(bench.report, indent=2), encoding='utf-8')

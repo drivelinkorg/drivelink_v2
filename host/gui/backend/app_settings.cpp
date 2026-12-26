@@ -11,6 +11,7 @@ namespace drivelink::gui {
 namespace {
 const QString kThemeKey=QStringLiteral("appearance/theme");
 const QString kDiscoverKey=QStringLiteral("connection/discoverAgents");
+const QString kPickerGroup=QStringLiteral("filePicker");
 
 // LF only: a Windows checkout (core.autocrlf) embeds CRLF, and the About
 // text, the copied text and Qt's text areas must all agree.
@@ -23,10 +24,12 @@ QString resourceText(const QString &path) {
 
 AppSettings::AppSettings(QString path, QObject *parent)
     :QObject(parent),m_path(path.isEmpty()?RecentDevices().path():std::move(path)) {
-    const QSettings file(m_path,QSettings::IniFormat);
+    QSettings file(m_path,QSettings::IniFormat);
     const auto saved=file.value(kThemeKey).toString();
     m_theme=validTheme(saved)?saved:QStringLiteral("dark");
     m_discoverAgents=file.value(kDiscoverKey,true).toBool();
+    file.beginGroup(kPickerGroup);
+    for(const auto &key:file.childKeys()) {m_pickerFolders.insert(key,file.value(key).toUrl());}
     if(auto *hints=QGuiApplication::styleHints()) {
         connect(hints,&QStyleHints::colorSchemeChanged,this,[this] {if(m_theme==QLatin1String("system")) {emit themeChanged();}});
     }
@@ -48,6 +51,12 @@ void AppSettings::setDiscoverAgents(bool enabled) {
     m_discoverAgents=enabled;
     if(m_persistent) {QSettings(m_path,QSettings::IniFormat).setValue(kDiscoverKey,m_discoverAgents);}
     emit discoverAgentsChanged();
+}
+
+void AppSettings::rememberPickerFolder(const QString &key,const QUrl &folder) {
+    if(key.isEmpty() || key.contains(u'/') || key.contains(u'\\') || m_pickerFolders.value(key)==folder) {return;}
+    m_pickerFolders.insert(key,folder);
+    if(m_persistent) {QSettings(m_path,QSettings::IniFormat).setValue(kPickerGroup+u'/'+key,folder);}
 }
 
 bool AppSettings::dark() const {

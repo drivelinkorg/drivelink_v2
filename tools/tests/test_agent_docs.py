@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent_docs  # noqa: E402
-import decisions  # noqa: E402
+import agent_docs
+import decisions
 
 CONFIG = {
     'index': 'docs/README.md',

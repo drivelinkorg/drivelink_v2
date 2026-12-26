@@ -164,7 +164,7 @@ class PrTest(unittest.TestCase):
         for answers in ([(0, text, '')], [refusal, (0, text, '')]):
             with self.subTest(calls=len(answers)):
                 github, calls = FakeGitHub(), []
-                github.run = lambda args: (calls.append(args), answers[len(calls) - 1])[1]
+                github.run = lambda args, calls=calls, answers=answers: (calls.append(args), answers[len(calls) - 1])[1]
                 self.assertEqual(self.main(github, 'log', '5', '--lines', '2'), (0, 'two\nthree\n'))
                 self.assertEqual(calls[0], ['api', 'repos/o/r/actions/jobs/5/logs'])
         github.run = lambda args: (1, '', 'HTTP 404')

@@ -12,8 +12,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import dup  # noqa: E402
-from test_dup import P, Folder, canned_pairs  # noqa: E402
+import dup
+from test_dup import P, Folder, canned_pairs
 
 GOLDEN = Path(__file__).resolve().parent / 'data' / 'basic' / 'golden'
 LINES = {'fw/core/a.cpp': 120, 'fw/core/b.cpp': 80, 'fw/core/c.cpp': 40, 'fw/drv/d.cpp': 50, 'fw/drv/g.cpp': 60,

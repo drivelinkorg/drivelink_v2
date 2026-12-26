@@ -109,7 +109,7 @@ class CloudSetupTest(unittest.TestCase):
 
     def setup(self, jscpd_there, installs):
         """Run the real script on a machine with fake installers."""
-        for name in ('tools/cloud_setup.sh', 'tools/requirements-dev.txt'):
+        for name in ('tools/cloud_setup.sh', 'tools/requirements-dev.txt', 'tools/requirements-lint.txt'):
             self.write(name, (ROOT / name).read_text(encoding='utf-8'))
         self.write('tools/setup_linux.sh', f'echo "setup $*" >> calls\n[ "$1" != --check ] || exit {int(not jscpd_there)}\n'
                                            f'exit {int(not installs)}\n')
@@ -125,14 +125,18 @@ class CloudSetupTest(unittest.TestCase):
         self.assertIn('is done', out)
         self.assertEqual(calls[1], 'setup dup')
         self.assertRegex(calls[3], r'^python3 -m pip install --quiet pyserial==[\d.]+$')
+        self.assertIn('lint_program', calls[4])
+        self.assertEqual(calls[5], 'python3 -m pip install --quiet -r tools/requirements-lint.txt')
 
     def test_it_installs_nothing_twice(self):
         _, calls = self.setup(jscpd_there=True, installs=False)
-        self.assertEqual(calls, ['setup --check dup', 'python3 -c import serial'])
+        self.assertEqual(calls[:2], ['setup --check dup', 'python3 -c import serial'])
+        self.assertIn('python3 -c import sys', calls[2])
+        self.assertEqual(len(calls), 3)
 
     def test_a_failure_is_named_and_does_not_stop_the_session(self):
         out, _ = self.setup(jscpd_there=False, installs=False)
-        self.assertIn('could not install: jscpd pyserial', out)
+        self.assertIn('could not install: jscpd pyserial the lint tools', out)
 
 
 if __name__ == '__main__':
