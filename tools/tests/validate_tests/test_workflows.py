@@ -164,7 +164,7 @@ class WorkflowCacheTest(unittest.TestCase):
     def test_ccache_action_exports_settings_and_disables_on_tags(self):
         steps = self.action['runs']['steps']
         tag_steps = [s for s in steps if "startsWith(github.ref, 'refs/tags/v')" in s.get('if', '')
-                     and not s['if'].lstrip('${{ ').startswith('!')]
+                     and not s['if'].removeprefix('${{').lstrip().startswith('!')]
         self.assertEqual(len(tag_steps), 2)
         for step in tag_steps:
             self.assertIn('CCACHE_DISABLE=1', step['run'])

@@ -12,8 +12,8 @@ from hil._helpers import UART_COMM_DIR
 if str(UART_COMM_DIR) not in sys.path:
     sys.path.insert(0, str(UART_COMM_DIR))
 
-from protocol import UartCommProto  # noqa: E402
-import pytest_uart_comm as _uart_comm  # noqa: E402
+from protocol import UartCommProto
+import pytest_uart_comm as _uart_comm
 
 
 @pytest.fixture(scope='module')

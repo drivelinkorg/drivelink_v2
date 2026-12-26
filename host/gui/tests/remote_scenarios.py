@@ -24,8 +24,8 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / 'agent' / 'test'))
-import scenarios as local          # noqa: E402  the vdev provisioning helpers
-import agent_integration as ai     # noqa: E402  RawClient and the agent helpers
+import scenarios as local          # the vdev provisioning helpers
+import agent_integration as ai     # RawClient and the agent helpers
 
 ALIAS = 'base'
 OFFLINE_ALIAS = 'arm'

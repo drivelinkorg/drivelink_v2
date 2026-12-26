@@ -3,6 +3,7 @@
 // objectName, the Shell window, an isolated vdev with a scenario control
 // file, and the layouts the cases build on it.
 #include "connection.hpp"
+#include "file_picker.hpp"
 #include "register.hpp"
 #include "safety_keys.hpp"
 #include "style.hpp"
@@ -18,6 +19,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <array>
@@ -189,6 +191,53 @@ struct ShellWindow {
         return waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains(instance);},15000);
     }
 };
+inline bool writeFile(const QString &path, QByteArrayView contents = "example")
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(contents.data(), contents.size()) == contents.size();
+}
+inline QByteArray readFile(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();
+}
+// Holds the file work on one path at its start (a drive that hangs), up to 15 s.
+struct BlockedIo {
+    struct Barrier {
+        QSemaphore release;
+        std::atomic<bool> entered = false;
+    };
+    std::shared_ptr<Barrier> barrier = std::make_shared<Barrier>();
+
+    ~BlockedIo() { unblock(); }
+    void unblock() { barrier->release.release(); }
+    bool started() const { return barrier->entered.load(); }
+    auto hook(const QString &target) const {
+        return [target, barrier = barrier](const QString &path) {
+            if (path == target) {
+                barrier->entered = true;
+                barrier->release.tryAcquire(1, 15000);
+            }
+        };
+    }
+};
+inline FilePicker *shellPicker(QQuickWindow *window)
+{
+    return window->property("fileSelection").value<FilePicker *>();
+}
+// Chooses this file in the open picker, over an existing one too.
+inline bool pickFile(FilePicker &picker,const QString &path) {
+    const auto folder=picker::parentPath(path);
+    if(!waitFor([&]{return picker.active() && !picker.loading();})) {return false;}
+    picker.navigate(folder);
+    if(!waitFor([&]{return !picker.loading() && picker.folder()==folder;})) {return false;}
+    picker.setName(picker::leafName(path));
+    if(!waitFor([&]{return picker.canAccept();})) {return false;}
+    picker.accept();
+    return waitFor([&]{
+        if(!picker.overwritePath().isEmpty() && !picker.checking()) {picker.replace();}
+        return !picker.active();
+    });
+}
 // One SET of the given parameters.
 inline void setParams(Client &c,std::initializer_list<std::pair<Ref,uint32_t>> params) {
     std::vector<Ref> refs;std::vector<uint32_t> values;

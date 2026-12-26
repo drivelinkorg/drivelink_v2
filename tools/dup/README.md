@@ -36,7 +36,7 @@ Each level writes under `build/dup/<level>/`:
 | `dup-report.txt` | One line per copy group, grouped by component, cross-component groups first, with state and category: read this first |
 | `dup-report.json` | Every group: kind, tokens, places (file, lines, component), components, cross-component flag, state and category (near-miss and semantic groups add similarity and method), the stale baseline entries and the gate's counts; nightly and deep add the reported counts and expired entries, deep each group's co-change count (`cochanges`), priority `score` and `reasons`, and the trend |
 | `summary.md` | Per component: groups, duplicated lines, `existing` entries, and the change against the baseline; nightly and deep add near-miss and semantic groups per component, deep the highest priority groups and the trend (the CI job summary) |
-| `jscpd-report.json`, `jscpd-report.sarif` | jscpd's own reports of the level's run; CI uploads the gate's SARIF to code scanning |
+| `jscpd-report.json`, `jscpd-report.sarif` | jscpd's own reports of the level's run; `dup.py` reads each copy's key from the SARIF |
 | `jscpd-gate.json`, `jscpd-gate.sarif` | Nightly and deep: jscpd's reports of the gate's settings, where the baseline state comes from (the near-miss run merges some exact and renamed copies into bigger similar ones) |
 | `html/index.html` | Nightly and deep: jscpd's HTML report |
 | `jscpd-history.json` | Deep: the gate's settings over the last 30 commits (`--history`), the trend in the reports; missing without git history |

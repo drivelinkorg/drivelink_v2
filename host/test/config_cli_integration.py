@@ -251,7 +251,7 @@ def pin_drive(run, root, process):
     assert setting(run, drive) == 0 and not lines(), lines()
     for value, name in ((1, 'low'), (4, 'very_high'), (0, 'high')):
         run('set', f'{drive}={value}')
-        wait_until(lambda: lines()[-1:] == [f'vdev: pin 8 drive {name}'], f'pin 8 at {name}', timeout=5)
+        wait_until(lambda name=name: lines()[-1:] == [f'vdev: pin 8 drive {name}'], f'pin 8 at {name}', timeout=5)
     assert len(lines()) == 3, lines()
 
 

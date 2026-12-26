@@ -14,6 +14,7 @@
 // with base64 columns (little-endian i64 µs and f64 values) for the series.
 #include "tune_model.hpp"
 #include <QByteArray>
+#include <QStringList>
 #include <expected>
 #include <map>
 #include <optional>
@@ -115,7 +116,12 @@ std::expected<SessionData,QString> readSession(const QByteArray &);
 // signal, "name (unit)".
 QString runCsv(const RunRecord &);
 
-// File names: the suffix added when the name has none.
-QString sessionFilePath(QString path);
-QString csvFilePath(QString path);
+// How a kind of file is named: `suffix` is added to a name that has neither
+// it nor one of `accepted`. The save picker gets the same values, so that it
+// checks the name that is written.
+struct FileNaming { QString suffix; QStringList accepted; };
+const FileNaming &sessionNaming();
+const FileNaming &csvNaming();
+QString sessionFilePath(const QString &path);
+QString csvFilePath(const QString &path);
 } // namespace drivelink::gui

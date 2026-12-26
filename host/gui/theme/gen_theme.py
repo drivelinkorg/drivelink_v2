@@ -270,7 +270,7 @@ def render_css(tokens):
         values = re.findall(r'"(#[0-9a-f]+)"', expression)
         css_name = re.sub(r'(?<!^)([A-Z])', r'-\1', name).lower()
 
-        def declaration(value):
+        def declaration(value, css_name=css_name):
             # QML writes eight-digit colours as AARRGGBB. CSS uses RRGGBBAA.
             if len(value) == 9:
                 value = f'#{value[3:]}{value[1:3]}'

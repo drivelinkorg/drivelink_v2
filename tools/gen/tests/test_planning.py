@@ -1,5 +1,4 @@
 import json
-import unittest
 
 from test_gen import TempCase
 import descriptor_hash

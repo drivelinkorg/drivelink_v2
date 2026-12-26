@@ -1,5 +1,6 @@
 #include "tune_session.hpp"
 #include "command_model.hpp"
+#include "picker_filesystem.hpp"
 #include "snapshot_util.hpp"
 #include <drivelink/protocol/defs.hpp>
 #include <QCoreApplication>
@@ -485,12 +486,14 @@ QString runCsv(const RunRecord &r) {
     return out;
 }
 
-QString sessionFilePath(QString path) {
-    if(!path.endsWith(QLatin1String(".json"),Qt::CaseInsensitive)) {path+=QLatin1String(".tune.json");}
-    return path;
+const FileNaming &sessionNaming() {
+    static const FileNaming naming{QStringLiteral(".tune.json"),{QStringLiteral(".json")}};
+    return naming;
 }
-QString csvFilePath(QString path) {
-    if(!path.endsWith(QLatin1String(".csv"),Qt::CaseInsensitive)) {path+=QLatin1String(".csv");}
-    return path;
+const FileNaming &csvNaming() {
+    static const FileNaming naming{QStringLiteral(".csv"),{}};
+    return naming;
 }
+QString sessionFilePath(const QString &path) {return picker::withSuffix(path,sessionNaming().suffix,sessionNaming().accepted);}
+QString csvFilePath(const QString &path) {return picker::withSuffix(path,csvNaming().suffix,csvNaming().accepted);}
 } // namespace drivelink::gui

@@ -222,7 +222,7 @@ class PackageRunTest(unittest.TestCase):
             expected_files = {'drivelink-merged.bin', 'bootloader.bin', 'partition-table.bin', 'ota_data_initial.bin',
                               'drivelink-app.bin', 'drivelink.elf', 'flash_args.json', 'README.txt', 'LICENSE.txt',
                               'NOTICE.txt', 'THIRD_PARTY_NOTICES.txt', 'SHA256SUMS'}
-            for image, name in zip(s3_images.IMAGES, names):
+            for image, name in zip(s3_images.IMAGES, names, strict=True):
                 with self.subTest(image=image):
                     folder = out / f'drivelink-firmware-0.4.0-{name}'
                     self.assertEqual({p.name for p in folder.iterdir()}, expected_files)

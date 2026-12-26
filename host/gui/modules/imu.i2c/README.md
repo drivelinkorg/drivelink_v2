@@ -101,9 +101,14 @@ Levels show only in a mode with calibration status (`available` bit 8).
 - **Memory.** The imported file, the last read and the last operation are kept
   per device ID and instance while the GUI runs, so they survive reselection and
   reconnects; nothing is ever re-sent from them.
-- **File dialogs** are the panel's own non-modal native dialogs, allowed while
-  armed; DISARM stays clickable. The backend refuses files over 64 KiB
+- **Files** are chosen in the shell's
+  [embedded picker](../../README.md#embedded-file-picker), also while armed. The
+  backend reads and writes them in the background and refuses more than 64 KiB
   (`kPanelFileBytes` in [`connection.hpp`](../../backend/connection.hpp)).
+  - Import, Read, Export, Discard and Apply wait while a file is read or
+    written. Stop waiting for the file frees them.
+  - Selecting another instance drops an import (nothing was sent) and records an
+    export as uncertain: the file may have been written.
 
 ## Calibration file (version 1)
 
@@ -159,5 +164,6 @@ CTest `gui-panels` (`gui_panel_tests` in
 | The MPU6050's capture logic | `gyroBiasLogic` |
 | The singleton | `calibrationQml` |
 | The panel against vdev, on a `bus.i2c` and `imu.i2c` layout over the simulated BNO055 | `calibrationPanel` |
+| Import and Export through the embedded picker while armed: Escape, DISARM during a slow read, Stop waiting, another instance | `calibrationFiles` |
 | The MPU6050 panel against vdev's simulated MPU6050: a capture at rest, in a slow turn and refused in a fast one, Cancel, and unloading mid-capture | `gyroBiasPanel` |
 | A real sensor, by hand | `benchCalibration` ([bench cases](../../README.md#tests)) |

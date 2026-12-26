@@ -15,6 +15,7 @@ on:
       - docs/setup.md
       - tools/setup_steps.py
       - tools/requirements-dev.txt
+      - tools/requirements-lint.txt
       - tools/setup_linux.sh
       - .github/workflows/fresh-setup.yml
 
@@ -37,6 +38,8 @@ jobs:
       - name: Symlinks on (setup.md step 1, before the checkout)
         run: git config --global core.symlinks true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Python 3.12 (setup.md step 1)
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -98,6 +101,8 @@ jobs:
       - name: Git, sudo and Python for the checkout and the guide's script (setup.md step 1)
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates sudo python3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Own the checkout (the container's user differs from the checkout's)
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install packages and ESP-IDF (setup.md steps 2 and 3)

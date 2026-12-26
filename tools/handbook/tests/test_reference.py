@@ -9,8 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from handbook import catalog, markdown, platforms, reference  # noqa: E402
-from handbook.kconfig import ReferenceError, read_fragment  # noqa: E402
+from handbook import catalog, markdown, platforms, reference
+from handbook.kconfig import ReferenceError, read_fragment
 
 
 class ReferenceTests(unittest.TestCase):

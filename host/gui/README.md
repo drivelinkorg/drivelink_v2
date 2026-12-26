@@ -27,10 +27,54 @@ workflows.
 | Drive settings | [Param row](style/DLParamRow.qml) | [Drive model](backend/drive_model.cpp) | `gui-drive` |
 | Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
-| Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
+| Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session codec](backend/tune_session.cpp), [session and file work](backend/tune_view.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU panels](modules/imu.i2c/README.md) | `gui-panels` |
+| Embedded file picker | [Picker surface](app/FilePickerSurface.qml), [a caller's request](app/FileRequest.qml) and [shell](app/Shell.qml) | [Requests and model](backend/file_picker.hpp), [filesystem operations](backend/picker_filesystem.hpp), [background reads and writes](backend/file_jobs.hpp) | `gui-file-picker`, `gui-picker-gallery` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test, [simulated aux](tests/aux_fixture.hpp) for the aux ones |
+
+## Embedded file picker
+
+A workflow declares a [`FileRequest`](app/FileRequest.qml) with the shell as its
+`host` and the session or instance the file is for as its `context`.
+`open(options, launcher, payload)` shows the picker; `chosen(file, payload,
+target)` follows only for an accepted file, and a changed context cancels the
+request. Tune, and Layout for its module panels, get the shell as `pickerHost`.
+
+Underneath, `Shell.openFilePicker(options, owner, launcher)` returns a request ID, or zero
+if it couldn't open the picker. Pass a live `owner`, a focusable `launcher`
+(or null), and `filePickerOptions` with the mode, title, optional action
+label, filters (`label` and `patterns`), initial folder URL, suggested name,
+save suffix policy and stable settings key. Connect to `fileSelection.finished`
+and match the ID and the requesting context before consuming the result.
+An empty URL means cancellation. An accepted URL is absolute on the GUI PC.
+There is no device action or content I/O in the picker.
+
+Open, Save and Select Folder share one in-window surface. Activating a file row
+or dropping a file only sets the candidate; the primary action accepts it
+([design](../../plans/gui_file_picker/design.md#presentation-and-interaction)).
+Places and filesystem probes run on bounded workers. Obsolete jobs cannot
+publish or persist paths. An accepted folder is remembered per settings key
+in the app's INI file (`--settings` isolates it; screenshot mode doesn't
+persist). Save applies the suffix before confirming Replace and checks the
+destination again after confirmation. Preflight is advisory; callers own
+their writes and share their suffix rules with the picker.
+
+Callers read and write through [`FileJobs`](backend/file_jobs.hpp), one
+background thread per file. It refuses a path that an unfinished job still
+holds. `writeAtomically` compares the destination with the checked one
+(`target`) right before the rename and leaves a file alone that appeared or
+changed since ([gui_file_picker/D-10](../../plans/gui_file_picker/decisions.md)). Closing the app
+waits at most five seconds for each owner's writes.
+
+The shell scrim blocks the page and its shortcuts below the status bar.
+`SafetyKeys` consumes a physical Escape only when its active focus item is
+inside the picker; Escape elsewhere still takes the ordinary shell route.
+The red DISARM control stays reachable. The firmware and aux image choosers
+still use native dialogs.
+
+Run `drivelink-style-gallery --picker` to exercise all three modes, or add
+`--size 1920x1080 --out shots/` to render light and dark PNGs without a display.
 
 ## Window frame
 
@@ -338,12 +382,23 @@ both themes.
   Auto re-run. Restore matches controller type, label and gain names, then
   checks value types and ranges.
 - **Files** ([session codec](backend/tune_session.cpp)) use versioned JSON with
-  validated input, and imported strings render as plain text.
+  validated input, and imported strings render as plain text. Save, Open and
+  CSV export use the [embedded picker](#embedded-file-picker), also while armed,
+  and work in the background.
+- **One session file at a time.** While a save, open or restore runs, the
+  Session card names it and offers Stop waiting; tuning goes on. A stopped open
+  is dropped; a stopped save that still reached the disk is reported.
+  - A save clears the unsaved mark only if nothing changed since it started.
+  - An open is refused if the session changed after the user chose to replace
+    it, or if a run, a gain write or a closed connection stands in the way when
+    the file is ready.
+  - After a device change a save only reports its result.
 - **Recovery** autosaves a copy after one second of changes and writes
   immediately on device change or close. A recovered file stays available until
   the operator chooses Restore or Discard, except that a newly recorded run can
   replace it. Explicit save, open and discard fence pending writes before
-  removing the recovery file.
+  removing the recovery file. A save removes it only when it cleared the unsaved
+  mark.
 
 ## Plant identification
 
