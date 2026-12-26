@@ -44,7 +44,7 @@ runs:
     - name: Disable ccache on release tag builds (Windows)
       if: ${{ startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows' }}
       shell: pwsh
-      run: |
+      run: |  # zizmor: ignore[github-env] writes a fixed text
         'CCACHE_DISABLE=1' | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         Write-Host 'Tag build: ccache disabled to build from clean'
 

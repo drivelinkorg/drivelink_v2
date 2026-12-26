@@ -3,7 +3,6 @@ import dataclasses
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import s3_images
@@ -152,6 +151,14 @@ def plan_dup(_jobs):
         config.Step('duplication tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/dup'], env=env),
         config.Step('duplication gate', [py, 'tools/dup.py', 'gate', '--jscpd', str(program)]),
     ]
+
+
+def plan_lint(_jobs):
+    """ruff, shellcheck, actionlint and zizmor at their pins, and the rule on suppressions (tools/lint.py)."""
+    env = dict(os.environ)
+    for key in workspace.LINT_PACKAGES:
+        env[workspace.ITEMS[key].variable] = str(workspace.lint_program(key))
+    return [config.Step('lint', [config.python(), 'tools/lint.py'], env=env)]
 
 
 def plan_gen(jobs):

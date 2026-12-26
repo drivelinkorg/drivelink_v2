@@ -83,7 +83,7 @@ def field(label, value, indent='   '):
 
 def table(rows):
     widths = [max(len(row[col]) for row in rows) for col in range(3)]
-    return [('  '.join(cell.ljust(width) for cell, width in zip(row, widths))).rstrip()
+    return [('  '.join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))).rstrip()
             for row in rows]
 
 

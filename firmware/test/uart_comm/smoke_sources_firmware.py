@@ -125,7 +125,7 @@ def main():
         for linked in (False, True):
             if linked:
                 set_sources([(consumer,item,(113<<24)|(producer<<16)|signal)
-                             for producer,consumer in zip(producers,consumers)
+                             for producer,consumer in zip(producers,consumers, strict=True)
                              for item,signal in ((1,256),(2,257))])
             c.request(1,5); c.reboot()
             epoch, channel = subscribe(control,[(5,control,259),(5,control,257),(5,control,256)])

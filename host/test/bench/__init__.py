@@ -23,3 +23,22 @@ from .lock import (BenchLock, BenchLockError, DEFAULT_LOCK_PATH, FIXTURE_LOCK_EN
 from .stacks import STACK_MIN, parse, require_free
 from .vdev import Vdev
 from .wait import sustained, wait_until, wait_watchdog
+
+__all__ = [
+    'as_endpoint', 'AuxBoard', 'BenchLock', 'BenchLockError', 'BulkEdgeChunk', 'BulkEdgeFlag', 'Capability',
+    'capture', 'CAPTURE_CYCLES_PER_TICK', 'CapturedEdge', 'CaptureFlag', 'CaptureReadResult', 'CaptureStartResult',
+    'CaptureStopResult', 'ChannelKind', 'ChannelRole', 'ChannelSummary', 'check_disarm_to_safe',
+    'check_reversal_rule', 'CliError', 'ClockReading', 'DecodedFrame', 'DEFAULT_INVENTORY_PATH',
+    'DEFAULT_LOCK_PATH', 'Device', 'Equipment', 'find_fixture_port', 'find_port', 'FIXTURE_LOCK_ENV',
+    'fixture_lock_path', 'FIXTURE_OWNER_ENV', 'FIXTURE_USB_PID', 'FIXTURE_USB_VID', 'FixtureChannel',
+    'FixtureClient', 'FixtureError', 'FixtureHello', 'FixtureSpec', 'GpioConfigResult', 'GpioMode',
+    'GpioReadResult', 'GpioWriteResult', 'Harness', 'Inventory', 'is_serial', 'is_vdev', 'KNOWN_TAGS',
+    'layout_keys', 'load_inventory', 'LockInfo', 'MainBoard', 'MAX_BULK_EDGE_WORDS', 'MAX_CAPTURE_CHANNELS',
+    'measure_watchdog_active_window', 'MsgType', 'open_console', 'open_fixture_for_reset', 'parse', 'PortSpec',
+    'preflight', 'preserve_layout', 'PROTO_VERSION', 'PwmQualMeasurement', 'QuadGlitchResult',
+    'QuadQualMeasurement', 'QuadStartResult', 'QuadStatusResult', 'QuadStopResult', 'read_json', 'read_lock',
+    'recovery_instruction', 'require_bench_access', 'require_fixture_access', 'require_free',
+    'require_saved_layout', 'ResetAction', 'ResetTargetResult', 'resource_lock_path', 'restore',
+    'retryable_rejection', 'run_json', 'save_recovery', 'SelfQualResult', 'Snapshot', 'STACK_MIN', 'Status',
+    'summarize_edges', 'sustained', 'Vdev', 'verify_host_clock', 'wait_until', 'wait_watchdog', 'write_json',
+]

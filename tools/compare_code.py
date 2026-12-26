@@ -129,7 +129,7 @@ def data_sections(text):
     """({section: size} of the loaded sections with contents and without, code left out)."""
     filled, empty = {}, {}
     lines = text.splitlines()
-    for line, flags in zip(lines, lines[1:]):
+    for line, flags in zip(lines, lines[1:], strict=False):
         match = SECTION.match(line)
         if not match or 'ALLOC' not in flags or not int(match[2], 16):
             continue
@@ -269,13 +269,13 @@ def demangled(names, objdump):
     """{name: its C++ form}, with the c++filt beside objdump; the name itself without one."""
     path = Path(objdump)
     if 'objdump' not in path.name:
-        return dict(zip(names, names))
+        return dict(zip(names, names, strict=True))
     tool = shutil.which(path.name.replace('objdump', 'c++filt'), path=str(path.parent)) if names else None
     if not tool:
-        return dict(zip(names, names))
+        return dict(zip(names, names, strict=True))
     done = subprocess.run([tool], input='\n'.join(names), capture_output=True, text=True, encoding='utf-8')
     lines = done.stdout.splitlines()
-    return dict(zip(names, lines if len(lines) == len(names) else names))
+    return dict(zip(names, lines if len(lines) == len(names) else names, strict=True))
 
 
 def show(difference, titles):

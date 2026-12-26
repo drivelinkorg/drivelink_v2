@@ -555,15 +555,15 @@ def verify(repo, pubkey, host_arch=None):
             else:
                 print(f'SKIP {suite}: the host is not {suite} {host_arch} with the CLI and agent', flush=True)
 
-        def other_key(copy):
+        def other_key(copy, suite=suite):
             with Gpg() as other:
                 other.sign(other.generate('DriveLink other key'), copy / 'dists' / suite / 'Release')
 
-        def unsigned(copy):
+        def unsigned(copy, suite=suite):
             for name in ('InRelease', 'Release.gpg'):
                 (copy / 'dists' / suite / name).unlink()
 
-        def tampered(copy):
+        def tampered(copy, suite=suite):
             folder = copy / 'dists' / suite / COMPONENT / f'binary-{host_arch}'
             data = (folder / 'Packages').read_bytes() + b'\n'
             (folder / 'Packages').write_bytes(data)

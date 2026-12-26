@@ -43,7 +43,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from installed_packages_smoke import (Fail, expect, sh, apt, stub_on, stub_off, calls, service_calls,  # noqa: E402
+from installed_packages_smoke import (Fail, expect, sh, apt, stub_on, stub_off, calls, service_calls,
                                       installed_version)
 
 KEYRING_NAME = 'drivelink-archive-keyring.asc'

@@ -18,8 +18,8 @@ else:
     import stm32_xml
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the protocol generator)
-from genlib.drive_levels import AUTO, FIXED_LEVELS  # noqa: E402
-from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
+from genlib.drive_levels import AUTO, FIXED_LEVELS
+from genlib.unique_yaml import UniqueKeyLoader
 
 SNAKE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 PERIPHERALS = ("gpio", "timer", "mcpwm", "pcnt", "ledc", "i2c", "spi", "uart", "pwm_slice", "pio", "hrtim", "octospi")
@@ -251,7 +251,7 @@ def _load_drive(where: str, raw: Any, pins: list[dict[str, Any]]) -> dict[str, A
         fail(where, "two levels have the same 'register' value")
     for key in ("rated_mhz", "current_ma"):
         values = [lv[key] for lv in levels]
-        if any(values) and (not all(values) or any(a >= b for a, b in zip(values, values[1:]))):
+        if any(values) and (not all(values) or any(a >= b for a, b in zip(values, values[1:], strict=False))):
             fail(where, f"'{key}' must be on every level or on none, and rise with the level")
 
     names = [lv["name"] for lv in levels]

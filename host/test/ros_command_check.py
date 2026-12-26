@@ -111,7 +111,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The sibling H4a script owns the shared plumbing (child processes with
 # process-group teardown, PASS/FAIL printing, the vdev CLI helper, the
 # "component active" wait); this script adds the command path.
-from ros_state_check import (RESULTS, Fail, HW_NAME, PLUGIN, Proc, have_ros,  # noqa: E402
+from ros_state_check import (RESULTS, Fail, HW_NAME, PLUGIN, Proc, have_ros,
                              mean, mock_cli, mock_reboot, parse_pair, report, stop_all, xml_escape)
 
 COMMAND_KINDS = ('velocity', 'position', 'duty')   # URDF order
@@ -166,7 +166,7 @@ def start_mock(args, tmp, token):
                       for kind, t, label in (('act', act, f'{side}_act'), ('fb', fb, f'{side}_enc'))}
         made[side]['pid'] = mock_cli(args.cli, endpoint, 'add', pid, side, control['id'])['instance']
     sets = []
-    for side, m in made.items():
+    for m in made.values():
         sets += [f'{fb}:{m["fb"]}:1={(act << 8) | m["act"]}',
                  f'{pid}:{m["pid"]}:1={(act << 8) | m["act"]}', f'{pid}:{m["pid"]}:2={(fb << 8) | m["fb"]}']
         sets += [f'{pid}:{m["pid"]}:{item}={gain}' for item, gain in MOCK_GAINS.items()]
@@ -206,12 +206,12 @@ class Observer:
             run = subprocess.run(self.argv(*command, device=device), capture_output=True, text=True,
                                  timeout=timeout, env=self.env)
         except subprocess.TimeoutExpired:
-            raise Fail(f'drivelink-cli {" ".join(map(str, command))}: no answer within {timeout} s')
+            raise Fail(f'drivelink-cli {" ".join(map(str, command))}: no answer within {timeout} s') from None
         try:
             envelope = json.loads(run.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
             raise Fail(f'drivelink-cli {" ".join(map(str, command))}: no JSON on stdout (exit {run.returncode}): '
-                       f'{run.stderr.strip()}')
+                       f'{run.stderr.strip()}') from None
         if run.returncode != code or envelope.get('ok') != (code == 0):
             raise Fail(f'drivelink-cli {" ".join(map(str, command))}: exit {run.returncode}: '
                        f'{run.stdout.strip()} {run.stderr.strip()}')
@@ -225,7 +225,7 @@ class Observer:
                 return self.call('info')
             except Fail as e:
                 if time.monotonic() > deadline:
-                    raise Fail(f'the device did not come online through the agent within {timeout} s: {e}')
+                    raise Fail(f'the device did not come online through the agent within {timeout} s: {e}') from None
                 time.sleep(0.3)
 
     def arm_state(self):
@@ -295,7 +295,7 @@ class Observer:
     def ensure_disarmed(self):
         """Last resort: DISARM (any client may) until the status says disarmed. Returns (ok, text)."""
         last = 'no reading'
-        for attempt in range(3):
+        for _attempt in range(3):
             try:
                 self.call('disarm', timeout=10)
                 reached, took, state = self.wait_arm(0, 3.0)
@@ -953,7 +953,7 @@ def run(args, tmp, ctx):
                 token = Path(args.token_file).read_text(encoding='utf-8').splitlines()[0].strip()
             except (OSError, IndexError) as e:
                 raise Fail(f'cannot read the agent token from {args.token_file}: {e} '
-                           f'(--token, or add the user to the drivelink group)')
+                           f'(--token, or add the user to the drivelink group)') from None
     ctx.obs = Observer(args.cli, args.agent, args.device, token)
     ctx.obs.wait_online()
     if args.mock:

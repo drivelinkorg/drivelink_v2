@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import compare_code  # noqa: E402
+import compare_code
 
 ARM, XTENSA = 0x28, 0x5E
 

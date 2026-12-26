@@ -4,7 +4,7 @@ import s3_images
 from handbook.settings import KCONFIG_TARGETS
 import version
 
-from . import config, plans
+from . import config, plans, workspace
 
 VALIDATE_INPUTS = ('tools/validate.py', 'tools/validation')
 
@@ -76,6 +76,15 @@ DUP_INPUTS = (
     *(f':(exclude){folder}' for folder in dup.ignored_folders() if not folder.startswith(DUP_OWN_INPUTS)),
 )
 
+# What lint reads: every source file, for the suppressions, and the scripts without a suffix. A
+# pathspec can't name those, so this is the whole tree less the vendored code (tools/lint.py,
+# VENDORED), the documents and the formats lint has no rule for.
+LINT_INPUTS = (
+    '.', ':(exclude)vendor', ':(exclude)firmware/test/native/third_party',
+    *(f':(exclude,glob)**/*{suffix}' for suffix in ('.md', '.mdx', '.json', '.csv', '.xml', '.astro', '.ts', '.css',
+                                                    '.svg', '.png', '.ttf')),
+)
+
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
 HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or GNU ld
@@ -131,6 +140,10 @@ CHECKS = [
     # Its component test reads the scanned files of every folder, docs and .github included.
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
+    config.Check('lint', 'Python, shell and workflow lint (ruff, shellcheck, actionlint, zizmor), and suppressions '
+                 'without a rule or a reason', plans.plan_lint,
+                 reads_docs=True, reads_also=config.NOT_CODE, inputs=LINT_INPUTS,
+                 toolchain=tuple(workspace.LINT_PACKAGES)),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
@@ -304,7 +317,7 @@ CHECKS = [
 
 
 # The check before a push (ci_gate/D-2): about a minute, on every OS, with no compiler.
-QUICK = ('gen', 'dup', 'docs')
+QUICK = ('gen', 'dup', 'lint', 'docs')
 
 
 def check_pathspec(check):

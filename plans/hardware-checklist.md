@@ -667,6 +667,17 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-26, `static_analysis` Phase Q1 Part 2 (PR #473,
+`static_analysis-phase-q1`, `efc048d2`) left the bench as follows
+(`bench.local.toml` not edited):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
+  (`0.3.2+gefc048d`, build `9b1fe31450e5251c`, slot `0`, protocol `v15`,
+  `descriptor_hash 2709918128`), saved `1000/100 Hz` loops-only layout
+  (`control`, `sensor`), disarmed, `bench-crash` refused.
+- WeAct MiniSTM32H723 (`COM10`) and Black Pill F411 (`COM13`): connected, not
+  used. S3 aux (`COM5`) and Pico 2 (`COM11`): absent. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-25, `imu_i2c` Phase I7 Part 2 (PR #404, `imu_i2c-phase-i7`,
 `7f0d8b6d`) left the bench as follows (`bench.local.toml` not edited):
 - Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
@@ -1928,3 +1939,9 @@ Phase 11's wired harness ruled out or its cases didn't cover:
 |---|---|---|
 | H723 bare-board checks: `aux_hil_bench.py --main h723 --case bare`, which includes the missing `imu.i2c` | Aux Phase 12, before its wiring (`PB8`/`PB9` unconnected) | SPI and I2C bare layouts pass: overload raises and clears, `LinkDown` alone blocks ARM, the missing `imu.i2c` ends in `InitFailed` with ARM refused, and every task keeps over 1 KiB of free stack. The layout is restored, disarmed. |
 | F411 I2C at 400 kHz: `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | Aux Phase 12 | Each case passes as in [Phase 9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus): the held lines raise and clear `BusFault`, and cyclic traffic resumes. Record `UnitResets` and `Timeouts` before and after. |
+
+## Static analysis (deferred to Q8)
+
+| Phase | What changed | Pass criteria |
+|---|---|---|
+| Q1 (PR #473) | Lint fixes in hardware-only script paths not exercised by S3 `bare`: `firmware/test/uart_comm/pytest_uart_comm.py`, `host/test/hil/test_uart_comm.py`, `host/test/hil/test_fixture.py`, `host/test/hil/test_h723_fixture.py`, `host/test/hil/h723_conformance.py`, `host/test/bench/fixture.py`, `host/test/bench/h723_led.py`, `host/test/h723_uart_bench.py`, `host/test/aux_hil_bench.py`, `host/test/deploy_check.py`, and the powered/sensor `real` paths of `host/test/motor_smoke.py`, `servo_smoke.py`, `imu_smoke.py`, and `testgen_smoke.py` | Each script runs in its suite (S3 `hil-app`/fixture, H723 `bare`/fixture/UART, wired aux, powered motor/servo/IMU, and Pi deploy) without a Python error. |

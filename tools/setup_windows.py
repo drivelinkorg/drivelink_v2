@@ -22,7 +22,7 @@ import zipfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from validation import config, toolchains  # noqa: E402
+from validation import config, toolchains
 
 
 class SetupError(Exception):

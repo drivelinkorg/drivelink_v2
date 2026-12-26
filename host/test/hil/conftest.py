@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import os
 from pathlib import Path
 import re
 import sys
@@ -17,7 +16,7 @@ _TESTS_DIR = (HIL_DIR / 'tests').resolve()
 if str(HOST_TEST_DIR) not in sys.path:
     sys.path.insert(0, str(HOST_TEST_DIR))
 
-from bench import (  # noqa: E402
+from bench import (
     BenchLock,
     BenchLockError,
     Device,
