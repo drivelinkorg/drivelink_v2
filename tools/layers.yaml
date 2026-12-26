@@ -14,8 +14,8 @@ layers:
 # Every folder has a row (static_analysis/D-11). A row is one of
 #   layer            a component; `kind` marks a target or an adapter of the aux runtime
 #   backend_of       the backend of a component in a platform folder: layer 6, but the same as its
-#                    component in the search for cycles (static_analysis/D-33), and it uses no
-#                    component above its own (static_analysis/D-36)
+#                    component in the search for cycles (static_analysis/D-37), and it uses no
+#                    component above its own (static_analysis/D-40)
 #   parts            a platform folder with files of several backends
 #   not_a_component  the reason
 # `include` names its include folders beside include/ and priv_include/.
@@ -531,6 +531,7 @@ cmake:
   # The CMake modules that include() may name without being read.
   includes:
     - cmake/DriveLinkVersion.cmake
+    - cmake/DriveLinkWarnings.cmake
     - $ENV{IDF_PATH}/tools/cmake/project.cmake
     - CMakePackageConfigHelpers
     - GNUInstallDirs
@@ -569,7 +570,7 @@ cmake:
     - nvs_flash
     - xtensa
 
-# Calls that a text search can decide (static_analysis/D-34). Comments and strings don't count.
+# Calls that a text search can decide (static_analysis/D-38). Comments and strings don't count.
 banned_calls:
   - pattern: '\b(xTaskCreate|vTaskDelete)\w*'
     where: [firmware, aux_controller]

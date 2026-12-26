@@ -14,6 +14,6 @@ namespace pin_drive {
 /// A short register write without a wait or an allocation, so a loop may call it in its
 /// tick. Safe from any task: the write is atomic against the port's other pins, so only an
 /// edge on this pin at that moment can see either level.
-core_os::Err set(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level);
+[[nodiscard]] core_os::Err set(uint8_t pin, const drivelink::hwcaps::DriveLevelDesc &level);
 
 } // namespace pin_drive

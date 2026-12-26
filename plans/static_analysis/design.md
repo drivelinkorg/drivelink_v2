@@ -66,14 +66,16 @@ libraries, host, fixture and tests. It replaces the copies in the CMake files. V
 code keeps its own flags.
 
 - **Warnings:** `-Wall -Wextra -Werror -Wconversion -Wshadow -Wdouble-promotion
-  -Wsign-compare`. `-Wno-sign-compare` goes. `-Wno-unused-parameter` goes too if the
-  number of findings allows it; Q2a measures that.
-- **Measured** with the extra flags: 32 findings in the native firmware build (149
-  files) and 46 in the Windows host build (188 files, one not compiled by the trial).
-  Tests, the agent, ROS and the Arm and Xtensa compilers are not measured.
-- **`[[nodiscard]]`** on `core::Status`, `link::Result`, `fw_update::Result`,
-  `stm32_nor::Result` and other first-party result types. A trial on 105 files found
-  one dropped result (`core/backend/freertos/src/core_link.cpp`). An intended discard is
+  -Wsign-compare -Wunused-parameter`. The last two by name, since ESP-IDF switches them off.
+  `-Wno-sign-compare` and `-Wno-unused-parameter` go: our code has no unused parameter.
+- **Per target** (D-35). Under ESP-IDF the helper is called for each of our components, since
+  ESP-IDF's own don't pass these flags. A test keeps every target on the helper.
+- **Measured** for [Q2a](phase-q2a.md#what-was-measured) on every compiler, tests included:
+  147 findings in 67 files, `[[nodiscard]]` included.
+- **`[[nodiscard]]`** (D-32) on `core::Status`, `link::Result`, `fw_update::UpdateStatus`,
+  `stm32_nor::Result` and other first-party result types, and on every function that returns
+  `core_os::Err` or `esp_err_t`. Not on what a host `Client` call returns (D-33). An intended
+  discard is
   `(void)`. It is no suppression in the sense of D-3 and needs a comment only where the
   reason isn't plain.
 - **Frames:** `-Wstack-usage=1024` (D-8) on the S3, S3 aux, H723 app and loader, F411 app
@@ -145,7 +147,7 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 4. **No cycles** (D-13). The check builds the graph from every real dependency, exceptions
    included, and refuses any cycle. A backend in a platform folder ranks as layer 6, because
    it uses that platform's drivers, but counts with its component when the check looks for
-   cycles (D-33). It uses no component above its own component's layer (D-36).
+   cycles (D-37). It uses no component above its own component's layer (D-40).
 5. **Platforms are separate** (D-14). Code in one platform folder never includes or links
    another's. The rule compares folder names, so a third platform is covered from its
    first file. The table refuses an exception for it. The same holds between targets
@@ -181,7 +183,7 @@ files. The interfaces that device code uses keep their names and include paths.
 A new component, `os_base`, sits in layer 2 between `rtos_util` and `core_os` (D-26). It
 holds the clock, mutex, event and `TaskTimer`, which on STM32 need `rtos_util`'s tasks.
 It also holds what those need: `core_os/types.hpp`, the state of the mutex and event in a
-header of their own, and the real-time guard that the native ones report to (D-32).
+header of their own, and the real-time guard that the native ones report to (D-36).
 Every image can link it. The aux S3 image gets its clock only through `rtos_util` today
 and can't link `core_os`, which brings OTA, NVS and PSRAM.
 
@@ -219,7 +221,7 @@ where it applies, the replacement and the document.
 | No `ESP_ERROR_CHECK` | All firmware |
 | No `ESP_LOG*` or `LINK_LOG*` | Main firmware |
 | `core_os::lockFreeAtomic<T>()`, not `is_always_lock_free` | Main firmware |
-| `msToTicksCeil`, not `pdMS_TO_TICKS` (D-34) | All firmware |
+| `msToTicksCeil`, not `pdMS_TO_TICKS` (D-38) | All firmware |
 
 Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 `is_always_lock_free`, and every `pdMS_TO_TICKS`.

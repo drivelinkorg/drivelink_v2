@@ -28,7 +28,7 @@ public:
     /// to analog. Call first thing at boot, before LinkSlave::init().
     void init();
 
-    core_os::Err setDriverEnable(bool on) override;
+    [[nodiscard]] core_os::Err setDriverEnable(bool on) override;
     /// The levels init() read.
     uint8_t readStraps() override { return m_straps; }
     /// Analog, no pull: the STM32 reset state (aux_controller/D-11).

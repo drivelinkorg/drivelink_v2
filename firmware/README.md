@@ -64,8 +64,8 @@ python tools/layers.py --pairs    # the dependencies inside one layer
 - **A row for every folder** (static_analysis/D-11): a layer, the component it is
   a backend of, or the reason why it is not a component. A platform backend uses
   that platform's drivers from layer 6 but counts with its component in the
-  search for cycles (static_analysis/D-33), and it uses no component above its own
-  (static_analysis/D-36).
+  search for cycles (static_analysis/D-37), and it uses no component above its own
+  (static_analysis/D-40).
 - **Inside one layer** a dependency needs an entry under `exceptions` with its
   headers and a reason (static_analysis/D-12). An unused entry or header fails.
 - **Never allowed,** also not by an entry: a dependency on a higher layer, a cycle
@@ -83,7 +83,7 @@ python tools/layers.py --pairs    # the dependencies inside one layer
   explains the names it can't work out.
 - **Nothing unused in the table:** an unknown key, or a header pattern or CMake name
   that no file needs, is a finding.
-- **Banned calls** (static_analysis/D-34): bare FreeRTOS task create and delete,
+- **Banned calls** (static_analysis/D-38): bare FreeRTOS task create and delete,
   `ESP_ERROR_CHECK`, `ESP_LOG*` and `LINK_LOG*`, `is_always_lock_free` and
   `pdMS_TO_TICKS`. Each finding names the replacement.
 

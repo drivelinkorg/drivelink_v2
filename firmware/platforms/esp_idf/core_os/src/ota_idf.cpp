@@ -51,8 +51,8 @@ Err Ota::info(OtaBootInfo &out) {
     if (state!=ESP_OTA_IMG_VALID && state!=ESP_OTA_IMG_PENDING_VERIFY && state!=ESP_OTA_IMG_UNDEFINED) {
         return ESP_ERR_INVALID_STATE;
     }
-    out.running=running->subtype-ESP_PARTITION_SUBTYPE_APP_OTA_0;
-    out.selected=selected->subtype-ESP_PARTITION_SUBTYPE_APP_OTA_0;
+    out.running=static_cast<uint8_t>(running->subtype-ESP_PARTITION_SUBTYPE_APP_OTA_0);
+    out.selected=static_cast<uint8_t>(selected->subtype-ESP_PARTITION_SUBTYPE_APP_OTA_0);
     out.pending=state==ESP_OTA_IMG_PENDING_VERIFY;
     out.capacity=next->size;
     drivelink::protocol::AppDescriptor descriptor;

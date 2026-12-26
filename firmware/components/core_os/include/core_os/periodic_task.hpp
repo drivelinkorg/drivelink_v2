@@ -28,14 +28,14 @@ public:
     /// `kNoAffinity`, and `priority` a FreeRTOS priority (ignored natively).
     /// @return kOk, or an error (already running, a zero period or a null
     ///         `fn`, or the task or timer could not be created).
-    Err start(const char *name, uint32_t stack_bytes, uint8_t priority, int8_t core, uint32_t period_us, TickFn fn,
+    [[nodiscard]] Err start(const char *name, uint32_t stack_bytes, uint8_t priority, int8_t core, uint32_t period_us, TickFn fn,
               void *ctx, bool realtime = false);
 
     /// Change the period. While running, the timer restarts at the new
     /// period; otherwise the next `start()` uses it. On an error the old
     /// period stays. @return kOk, or an error (a zero period, or the timer
     /// could not be restarted).
-    Err setPeriod(uint32_t period_us);
+    [[nodiscard]] Err setPeriod(uint32_t period_us);
 
     /// Stop the timer, then wait for the body to return. Idempotent.
     void stop();

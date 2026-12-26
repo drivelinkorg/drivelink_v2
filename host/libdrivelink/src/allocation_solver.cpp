@@ -291,8 +291,8 @@ bool match(const hw::Board &board, std::span<Variable *const> rows, const hw::Pi
 class Search
 {
 public:
-    Search(AllocationDomain &domain, AllocationBudget &budget)
-        : domain(domain), budget(budget), mcu(*domain.board.mcu),
+    Search(AllocationDomain &search_domain, AllocationBudget &search_budget)
+        : domain(search_domain), budget(search_budget), mcu(*domain.board.mcu),
           options{.extra_reserved_pins = domain.reserved, .closed_groups = domain.closed_groups,
                   .require_explicit_units = true} {}
 

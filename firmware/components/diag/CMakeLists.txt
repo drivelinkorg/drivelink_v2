@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+
 set(diag_sources "src/diag_protocol.cpp" "src/diag_table.cpp")
 
 # diag implements core_os's sink (core_os/diag_sink.hpp) in each backend:
@@ -19,11 +21,13 @@ if(ESP_PLATFORM)
         PRIV_INCLUDE_DIRS "priv_include" "backend/freertos/include" "backend/freertos/src"
         REQUIRES protocol
         PRIV_REQUIRES core_os freertos link rtos_util esp_timer esp_system esp_app_format)
+    drivelink_warnings(${COMPONENT_LIB})
 else()
     add_library(drivelink_diag STATIC ${diag_sources})
     target_include_directories(drivelink_diag PUBLIC "include" PRIVATE "priv_include")
     target_link_libraries(drivelink_diag PUBLIC drivelink_core_os drivelink::protocol)
     target_compile_features(drivelink_diag PUBLIC cxx_std_23)
+    drivelink_warnings(drivelink_diag)
     # A FreeRTOS target outside IDF (the H723) adds the shared backend. It
     # links FreeRTOS, link and rtos_util, and supplies the hooks and
     # diag_platform_config.hpp (multi_controller/D-118).

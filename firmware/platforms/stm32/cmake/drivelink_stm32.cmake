@@ -4,6 +4,7 @@
 # calls the functions below; it keeps its own memory map, linker scripts,
 # executables and bench modes. The family is "h7" or "f4" and picks the
 # vendored ST CMSIS device and LL directories (README "Families").
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
 
 include_guard(GLOBAL)
 
@@ -109,7 +110,7 @@ function(drivelink_stm32_rtos_util_library)
         "${_stm32_core_os}/src/task_platform.cpp"
     )
     target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
-    target_compile_options(drivelink_rtos_util PRIVATE -Wall -Wextra -Werror)
+    drivelink_warnings(drivelink_rtos_util)
     target_include_directories(drivelink_rtos_util PUBLIC
         "${_rtos_util}/include"
         "${_rtos_util}/backend/freertos/include"
@@ -137,7 +138,7 @@ function(drivelink_stm32_os_base_library)
         "${_stm32_core_os}/src/task_timer.cpp"
     )
     target_compile_features(drivelink_os_base PUBLIC cxx_std_20)
-    target_compile_options(drivelink_os_base PRIVATE -Wall -Wextra -Werror)
+    drivelink_warnings(drivelink_os_base)
     target_include_directories(drivelink_os_base PUBLIC
         "${_os_base}/include"
         "${_os_base}/backend/freertos/include"
@@ -171,8 +172,8 @@ endfunction()
 
 # drivelink_stm32_finalize_elf(<target> LINKER_SCRIPT <script>
 #     [LINK_DIR <dir>] [LINK_DEPENDS <file>...])
-# Names the executable <target>.elf, builds it as C++20 with warnings as
-# errors, links it with the script (LINK_DIR on the search path for the
+# Names the executable <target>.elf, builds it as C++20 with the shared
+# warnings, links it with the script (LINK_DIR on the search path for the
 # scripts it includes) and writes <target>.map, then <target>.bin and
 # <target>.hex next to it and reports its size.
 function(drivelink_stm32_finalize_elf target_name)
@@ -187,9 +188,7 @@ function(drivelink_stm32_finalize_elf target_name)
         LINK_DEPENDS "${ARG_LINKER_SCRIPT};${ARG_LINK_DEPENDS}"
     )
     target_compile_features(${target_name} PRIVATE cxx_std_20)
-    target_compile_options(${target_name} PRIVATE
-        $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror>
-    )
+    drivelink_warnings(${target_name})
     if(ARG_LINK_DIR)
         target_link_options(${target_name} PRIVATE "-L${ARG_LINK_DIR}")
     endif()

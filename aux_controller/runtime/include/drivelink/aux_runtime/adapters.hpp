@@ -38,13 +38,13 @@ protected:
 class WakeTimer : public Adapter {
 public:
     /// The stopped timer, waking `task`. `task` and `name` outlive it.
-    virtual core_os::Err create(rtos_util::StoppableTask &task, const char *name) = 0;
+    [[nodiscard]] virtual core_os::Err create(rtos_util::StoppableTask &task, const char *name) = 0;
     /// Wake every `period_us` (> 0), restarting if it runs.
-    virtual core_os::Err startPeriodic(uint32_t period_us) = 0;
+    [[nodiscard]] virtual core_os::Err startPeriodic(uint32_t period_us) = 0;
     /// One wake after `delay_us`, replacing any scheduled wake.
-    virtual core_os::Err startOnce(uint32_t delay_us) = 0;
+    [[nodiscard]] virtual core_os::Err startOnce(uint32_t delay_us) = 0;
     /// Stop waking. Idempotent.
-    virtual core_os::Err stop() = 0;
+    [[nodiscard]] virtual core_os::Err stop() = 0;
     /// Stop, wait out an in-flight callback and delete the timer. Idempotent,
     /// also when create() never ran or failed. Call it before the task it
     /// wakes goes away.

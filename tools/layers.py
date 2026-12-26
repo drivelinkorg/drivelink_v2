@@ -7,7 +7,7 @@
 It reads the table and the sources: the tracked files and the new ones that git
 doesn't ignore. It needs no compiler. The rules are in firmware/README.md
 ("Layers") and the decisions in static_analysis/D-9 to static_analysis/D-15,
-static_analysis/D-33, static_analysis/D-34 and static_analysis/D-36.
+static_analysis/D-37, static_analysis/D-38 and static_analysis/D-40.
 
 A finding is `file:line: rule: message`. Needs PyYAML.
 """
@@ -88,7 +88,7 @@ class Node:
     """One place in the graph: a component, or a component's backend in a platform folder."""
     name: str
     layer: int
-    component: str               # what it counts as in the search for cycles (static_analysis/D-33)
+    component: str               # what it counts as in the search for cycles (static_analysis/D-37)
     platform: str | None = None  # the platform folder it lies in
     kind: str = 'component'      # component, backend, target or adapter
 
@@ -384,7 +384,8 @@ _IDF_KEYS = {'SRCS', 'SRC_DIRS', 'EXCLUDE_SRCS', 'INCLUDE_DIRS', 'PRIV_INCLUDE_D
              'KCONFIG_PROJBUILD', 'WHOLE_ARCHIVE'}
 MAX_VALUES = 64
 # The commands that declare no dependency. One that is neither here nor in CMakeFile.one() is a finding.
-_HARMLESS = {'add_custom_command', 'cmake_minimum_required', 'cmake_parse_arguments', 'configure_file', 'else',
+_HARMLESS = {'add_custom_command', 'cmake_minimum_required', 'cmake_parse_arguments', 'configure_file',
+             'drivelink_warnings', 'else',
              'elseif', 'find_package', 'include_guard', 'install', 'message', 'option', 'project', 'return',
              'target_compile_definitions', 'target_compile_features', 'write_basic_package_version_file'}
 # Where the commands that compute a value name the variable they set; None: they set none.

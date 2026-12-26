@@ -1,4 +1,6 @@
 # Select a backend by source and include directory.
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+
 if(NOT ESP_PLATFORM)
     add_library(drivelink_core_os STATIC
         "backend/native/src/core_os_native.cpp"
@@ -10,6 +12,7 @@ if(NOT ESP_PLATFORM)
     find_package(Threads REQUIRED)
     target_link_libraries(drivelink_core_os PUBLIC drivelink_os_base drivelink::protocol Threads::Threads)
     target_compile_features(drivelink_core_os PUBLIC cxx_std_23)
+    drivelink_warnings(drivelink_core_os)
     return()
 endif()
 
@@ -29,3 +32,4 @@ idf_component_register(
     # build (COMPONENTS main ...) builds it and loads its SPIRAM Kconfig.
     PRIV_REQUIRES nvs_flash esp_system esp_psram app_update esp_app_format esp_hw_support bootloader_support xtensa
 )
+drivelink_warnings(${COMPONENT_LIB})

@@ -1,5 +1,7 @@
 #include "doctest.h"
 
+#include <initializer_list>
+
 #include "drivelink/fixture/pin_policy.hpp"
 
 using namespace drivelink::fixture;
@@ -8,19 +10,19 @@ TEST_CASE("fixture firmware pin safety policy classification")
 {
     // Capture inputs (S3 GP6..8, H723 GP4/5/11/27, self-qual RX on GP2..3, and
     // H723 LED sense on GP26) are ReadOnly.
-    for (uint8_t pin : {2U, 3U, 4U, 5U, 6U, 7U, 8U, 11U, 26U, 27U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{2U, 3U, 4U, 5U, 6U, 7U, 8U, 11U, 26U, 27U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadOnly);
     }
     // Open-drain reset lines, including the H723 NRST on GP22 (v3), are ResetOnly.
-    for (uint8_t pin : {18U, 19U, 20U, 21U, 22U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{18U, 19U, 20U, 21U, 22U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ResetOnly);
     }
     // Quadrature outputs (S3 GP9/10, H723 GP14/15), self-qual TX (GP0/1), and spare GP28 are ReadWrite.
-    for (uint8_t pin : {0U, 1U, 9U, 10U, 14U, 15U, 28U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{0U, 1U, 9U, 10U, 14U, 15U, 28U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadWrite);
     }
     // D2/D3 bus pins, onboard LED GP25, and nonexistent/invalid pins are Reserved.
-    for (uint8_t pin : {12U, 13U, 16U, 17U, 23U, 24U, 25U, 29U, 40U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{12U, 13U, 16U, 17U, 23U, 24U, 25U, 29U, 40U}) {
         CHECK(pinPolicy(pin) == PinPolicy::Reserved);
     }
 }
@@ -48,7 +50,7 @@ TEST_CASE("fixture PinGuard enforces ReadOnly, ResetOnly, and busy ownership")
     CHECK(guard.checkGpioWrite(26) == Status::ErrBadArg);
 
     // H723 capture pins (GP4, GP5, GP11, GP27) reject GPIO output config/write.
-    for (uint8_t pin : {4U, 5U, 11U, 27U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{4U, 5U, 11U, 27U}) {
         CHECK(guard.checkGpioConfig(pin, GpioMode::Output) == Status::ErrBadArg);
         CHECK(guard.checkGpioConfig(pin, GpioMode::InputHiZ) == Status::Ok);
         CHECK(guard.checkGpioWrite(pin) == Status::ErrBadArg);

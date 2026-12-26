@@ -3,7 +3,7 @@
 The plan for phase Q4 of [Static analysis](roadmap.md#q4--firmware-layers-and-banned-calls),
 agreed with the user on 2026-12-25. Progress, results and the handoff are in the PR
 description. It implements [design §5](design.md#5-firmware-layers-q4) with D-9 to D-15,
-D-26 and D-32 to D-35.
+D-26 and D-36 to D-39.
 
 **Goal:** the component cycles are gone, and `tools/layers.py` fails a pull request that
 brings one back, breaks a layer or uses a banned call.
@@ -23,11 +23,11 @@ cycle once these are done as well:
 
 | Finding | Consequence |
 |---|---|
-| `core_os/mutex.hpp` and `event.hpp` get their state from `core_os/detail/backend_types.hpp`, which also holds the state of `PeriodicTask`, the timers and `KvStore` | The mutex and event state gets its own header in `os_base` (D-32) |
-| The STM32 `task_timer.hpp` and `timer_service.hpp`, the seams, `bus_master` and `pin_drive` need `core_os/types.hpp` | `types.hpp` moves to `os_base`, same include path (D-32) |
-| The native `Mutex` and `Event` call `recordRealtimeViolation()`, which `core_os` holds | The real-time guard moves to `os_base` too (D-32) |
+| `core_os/mutex.hpp` and `event.hpp` get their state from `core_os/detail/backend_types.hpp`, which also holds the state of `PeriodicTask`, the timers and `KvStore` | The mutex and event state gets its own header in `os_base` (D-36) |
+| The STM32 `task_timer.hpp` and `timer_service.hpp`, the seams, `bus_master` and `pin_drive` need `core_os/types.hpp` | `types.hpp` moves to `os_base`, same include path (D-36) |
+| The native `Mutex` and `Event` call `recordRealtimeViolation()`, which `core_os` holds | The real-time guard moves to `os_base` too (D-36) |
 | The native `skipTime()` and `resetBootClock()` change the offset that `nowUs()` reads | They go to `os_base` with the clock |
-| `stm32/core_os` uses `stm32/boot`, `cortex_m7`, `iwdg` and `nor` | A platform backend ranks as layer 6 and counts with its component for cycles (D-33) |
+| `stm32/core_os` uses `stm32/boot`, `cortex_m7`, `iwdg` and `nor` | A platform backend ranks as layer 6 and counts with its component for cycles (D-37) |
 | The STM32 `task_platform.cpp` includes `core_os/types.hpp` for `kOk` only | It returns 0 without the include |
 | `diag_observer.hpp` has its own copy of the lock-free test, because "diag cannot depend on core_os" | It can now: it uses `core_os::lockFreeAtomic<T>()` |
 | Four header names exist in two components (`app_descriptor.hpp`, `clocks.hpp`, `core_config.hpp`, `diag_codes.hpp`) | The tool resolves an include as the compiler does, not by its name alone (step 4) |
@@ -100,7 +100,7 @@ ignores moves (`git diff --color-moved`).
   same name, stack bytes and priority, before the scheduler, as `h723_main` does. It feeds
   the watchdog: a failed start still ends in `auxF411Fault()`.
 - **Atomics:** `diag_observer.hpp` and `usb_lifecycle.hpp` use `lockFreeAtomic<T>()`.
-- **Ticks (D-34):** every `pdMS_TO_TICKS` becomes `msToTicksCeil`. For a multiple of 10 ms
+- **Ticks (D-38):** every `pdMS_TO_TICKS` becomes `msToTicksCeil`. For a multiple of 10 ms
   the value is the same: all fixed delays, and the link worker's 100 ms wait. The timeouts
   of the two `drain()` implementations come from the caller and now round up. List each
   changed line with its value before and after in the PR.
@@ -128,8 +128,8 @@ Python with PyYAML, as `gen` uses. It reads the tracked and the untracked files
   include paths into another component. A path to a folder whose files are split over
   components (`stm32/core_os`) is no dependency on its own; the includes decide.
   A CMake construct the tool can't read is an error, not a skip.
-- **Cycles** are looked for with each backend merged into its component (D-33).
-- **Banned calls** are those of design §5 with D-34. Tests, `fixture/` and `host/vdev/`
+- **Cycles** are looked for with each backend merged into its component (D-37).
+- **Banned calls** are those of design §5 with D-38. Tests, `fixture/` and `host/vdev/`
   are not scanned.
 - **Output:** `file:line: rule: message`, the fix or document, all findings in one run.
   Exit code 1 on a finding.
@@ -191,7 +191,7 @@ A path that is left out makes a stale pass count, so search for each old path.
 
 ## Part 2 (bench PC, `/bench-run`)
 
-Bare boards, no motor and no driver supply (D-35). Run from the PR's branch with a clean
+Bare boards, no motor and no driver supply (D-39). Run from the PR's branch with a clean
 checkout. Fixes go to the same branch.
 
 - **B0. Windows.** `python tools/dev.py native test` and `aux-native test` for the clock,

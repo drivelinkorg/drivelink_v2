@@ -90,7 +90,7 @@ public:
 
     // ---- The claimant (the loop) ----
 
-    virtual core_os::Err setBoot0(bool high) = 0;
+    [[nodiscard]] virtual core_os::Err setBoot0(bool high) = 0;
     /// Start one ROM transfer. SPI: full duplex, `tx.size() == rx_len`, any
     /// length, slow enough for the ROM. I2C: a write (`rx_len` 0) or a read
     /// (`tx` empty) at the ROM's address. False when none can start now.

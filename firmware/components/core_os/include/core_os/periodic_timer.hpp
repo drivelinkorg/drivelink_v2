@@ -8,7 +8,7 @@ class PeriodicTimer : NonCopyable {
 public:
     PeriodicTimer() = default;
     ~PeriodicTimer();
-    Err start(const char *name, uint32_t period_us, OneShotFn fn, void *ctx);
+    [[nodiscard]] Err start(const char *name, uint32_t period_us, OneShotFn fn, void *ctx);
     void stop();
 private:
     detail::PeriodicTimerState m_state;

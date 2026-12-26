@@ -22,6 +22,7 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
   components. Keep hardware access, IDF/RTOS headers, `sdkconfig.h`, `CONFIG_*`
   and `esp_err_t` in the platform layer. Pass Kconfig settings to core through
   `CoreConfig` and use `core_os::Err` for cross-platform errors.
+- Mark every function that returns `Err` or `esp_err_t` `[[nodiscard]]`; `tools` checks the headers.
 - Pure core reports through the `core_os` diagnostic sink, which `diag` implements;
   `core_os` never depends on `diag`. HALs, `rtos_util`
   and `pid` return errors without depending on `diag`; their caller reports.

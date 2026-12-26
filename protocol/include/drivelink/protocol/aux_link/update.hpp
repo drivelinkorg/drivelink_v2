@@ -39,7 +39,7 @@ constexpr bool isProgramRequest(uint8_t id) { return id >= kEnterBootloaderReque
 } // namespace msg
 
 /// The first byte of every update answer. Wire values; never renumber.
-enum class UpdateStatus : uint8_t {
+enum class [[nodiscard]] UpdateStatus : uint8_t {
     Accepted = 0, ///< done, or the work started (UPDATE_STATUS reports it)
     Busy = 1,     ///< earlier work still runs: poll UPDATE_STATUS and send it again
     Offset = 2,   ///< not at next_offset, or past the image's size (the answer carries next_offset)

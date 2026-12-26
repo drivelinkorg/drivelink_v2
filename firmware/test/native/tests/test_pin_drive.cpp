@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <initializer_list>
 #include <optional>
 #include <vector>
 
@@ -293,7 +294,7 @@ TEST_CASE("Pin drive: a layout saved without the settings gives every pin its le
             CAPTURE(type);
             REQUIRE(rig.running(type));
         }
-        for (const uint8_t pin : {6, 8, 4, 5, 16, 21}) {
+        for (const uint8_t pin : std::initializer_list<uint8_t>{6, 8, 4, 5, 16, 21}) {
             CAPTURE(pin);
             CHECK(level(pin) == DriveLevel::High);
         }

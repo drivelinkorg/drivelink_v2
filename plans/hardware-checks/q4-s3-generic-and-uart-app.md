@@ -5,7 +5,7 @@ phase: static_analysis:Q8
 ---
 
 From [Q4](../static_analysis/phase-q4.md), which moved the clock, mutex, event, timer
-and diagnostic sink between components (static_analysis/D-35).
+and diagnostic sink between components (static_analysis/D-39).
 The UART app links `link`, `rtos_util` and `os_base` without the core, so it tests the
 shared clock and `rtos_util`'s mutexes and queues alone.
 

@@ -44,7 +44,7 @@ public:
     ///         ESP_ERR_INVALID_STATE when the channel is taken or the timer
     ///         runs at another frequency, or the driver error. Partial
     ///         resources are rolled back on failure.
-    static esp_err_t allocate(gpio_num_t pwm_gpio, uint8_t channel, uint8_t timer, uint16_t pwm_freq_hz,
+    [[nodiscard]] static esp_err_t allocate(gpio_num_t pwm_gpio, uint8_t channel, uint8_t timer, uint16_t pwm_freq_hz,
                               LedcChannel &out);
 
     /// Force the channel output low, reset the GPIO to pulled-down idle, free

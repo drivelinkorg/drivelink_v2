@@ -24,7 +24,7 @@ size_t cobsDecode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_c
 template <size_t MaxEncoded>
 class CobsStreamCollector {
 public:
-    enum class FeedResult : uint8_t {
+    enum class [[nodiscard]] FeedResult : uint8_t {
         NeedMore = 0,
         FrameReady = 1,
         Overflow = 2,

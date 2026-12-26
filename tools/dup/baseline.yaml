@@ -12,12 +12,12 @@ groups:
     category: disproportionate-cost
     reason: "processCyclic()'s two decodes of the empty image: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started and always keeps it. A helper would need a flag for that difference and an out-parameter for the match, more than the four lines it would replace (X4)."
   - kind: renamed
-    tokens: 78
+    tokens: 98
     places:
       - {file: aux_controller/runtime/idf/include/drivelink/aux_runtime/idf_adapters.hpp, lines: [7, 18]}
       - {file: aux_controller/runtime/stm32/include/drivelink/aux_runtime/stm32_adapters.hpp, lines: [19, 36]}
     keys:
-      - {key: "6ff9768196e1d0dd", places: [0, 1]}
+      - {key: "755d227a597e4535", places: [0, 1]}
     category: independent-implementation
     reason: "The ESP-IDF and STM32 implementations of the runtime's adapter interfaces (adapters.hpp): their override lists match by design, the bodies are each platform's."
   - kind: renamed
@@ -111,12 +111,12 @@ groups:
     category: independent-implementation
     reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
   - kind: renamed
-    tokens: 96
+    tokens: 101
     places:
       - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [60, 69]}
       - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [37, 46]}
     keys:
-      - {key: "99d3beacd7dbdabb", places: [0, 1]}
+      - {key: "a9d9fa4329dba40a", places: [0, 1]}
     category: coincidental
     reason: "Both drivers declare the same aux_runtime::Transport overrides; the declarations are the interface, the implementations differ"
   - kind: renamed
@@ -147,12 +147,12 @@ groups:
     category: coincidental
     reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
-    tokens: 60
+    tokens: 65
     places:
       - {file: aux_controller/targets/stm32f411/src/f411_board_io.hpp, lines: [31, 37]}
       - {file: aux_controller/test/support/include/aux_test/fake_seams.hpp, lines: [48, 52]}
     keys:
-      - {key: "725ca1f7adc62189", places: [0, 1]}
+      - {key: "30c43219a4978d93", places: [0, 1]}
     category: independent-implementation
     reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
   - kind: renamed
@@ -276,7 +276,7 @@ groups:
     tokens: 73
     places:
       - {file: aux_controller/test/native/tests/test_f411_target.cpp, lines: [151, 156]}
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [90, 95]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [91, 96]}
     keys:
       - {key: "e45739f12ef65bef", places: [0, 1]}
     category: test-arrange
@@ -320,8 +320,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [204, 209]}
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [220, 224]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [205, 210]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [221, 225]}
     keys:
       - {key: "76002999f9b8ff3b", places: [0, 1]}
     category: test-arrange
@@ -675,12 +675,12 @@ groups:
     category: coincidental
     reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
-    tokens: 72
+    tokens: 53
     places:
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [140, 149]}
-      - {file: firmware/test/native/tests/test_lfs_kv.cpp, lines: [205, 214]}
+      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [146, 153]}
+      - {file: firmware/test/native/tests/test_lfs_kv.cpp, lines: [205, 212]}
     keys:
-      - {key: "3892d1dd00f08d05", places: [0, 1]}
+      - {key: "c2ffb1876e1d56f8", places: [0, 1]}
     category: independent-implementation
     reason: "The test mounts the image with its own littlefs configuration, outside the adapter, to plant a directory layout the adapter must refuse; it must not reuse the adapter's setup it is checking (X4)."
   - kind: renamed
@@ -716,7 +716,7 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
       - {file: host/vdev/src/main.cpp, lines: [733, 738]}
     keys:
-      - {key: "57caf0422beef9c2", places: [0, 1]}
+      - {key: "537618283900a32e", places: [0, 1]}
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -725,7 +725,7 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [414, 421]}
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [415, 422]}
     keys:
-      - {key: "06735f5cab169138", places: [0, 1]}
+      - {key: "17438fceaaad8476", places: [0, 1]}
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
@@ -751,12 +751,10 @@ groups:
     places:
       - {file: firmware/components/diag/include/diag_reporter.hpp, lines: [55, 64]}
       - {file: firmware/components/rtos_util/include/stoppable_task.hpp, lines: [33, 46]}
-      - {file: firmware/platforms/esp_idf/os_base/include/task_timer.hpp, lines: [32, 43]}
     keys:
-      - {key: "e75565ae1c8ed088", places: [0, 2]}
       - {key: "f4305dba48ee3123", places: [0, 1]}
     category: coincidental
-    reason: "Deleted copy and move members mark different task, timer and reporter owners."
+    reason: "Deleted copy and move members mark different owners: a task and the diag reporter."
   - kind: renamed
     tokens: 51
     places:
@@ -955,6 +953,15 @@ groups:
       - {key: "ed1088e6393ad97c", places: [0, 1]}
     category: coincidental
     reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp, lines: [64, 74]}
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp, lines: [90, 102]}
+    keys:
+      - {key: "7c533bcbdb02c4aa", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Aux backends report rejection beside the distinct motor, encoder and servo state each owns; the declarations are each interface's overrides."
   - kind: renamed
     tokens: 89
     places:
@@ -1470,6 +1477,15 @@ groups:
       - {key: "bd687d2aef2f8ceb", places: [0, 1]}
     category: disproportionate-cost
     reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
+  - kind: exact
+    tokens: 52
+    places:
+      - {file: firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp, lines: [68, 85]}
+      - {file: firmware/platforms/esp_idf/servo_hal/include/esp_servo.hpp, lines: [61, 81]}
+    keys:
+      - {key: "8b8aa8473528e586", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The state, validity and deleter declarations of two ESP-IDF HALs (MCPWM motor, LEDC servo): each documents its own errors and returns its own unit to its own pool. A shared base would tie the two drivers together for a few declarations."
   - kind: renamed
     tokens: 61
     places:
@@ -1949,12 +1965,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 79
+    tokens: 73
     places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [39, 53]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [51, 65]}
+      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [39, 49]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [51, 62]}
     keys:
-      - {key: "bb05252a0ad2ebe6", places: [0, 1]}
+      - {key: "61b0aaadb9e69925", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -1972,7 +1988,7 @@ groups:
     tokens: 102
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [58, 79]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [92, 115]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [98, 121]}
     keys:
       - {key: "5dc0294d0291d30c", places: [0, 1]}
     category: existing
@@ -1999,7 +2015,7 @@ groups:
     tokens: 50
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [112, 120]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [161, 169]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [167, 175]}
     keys:
       - {key: "3f3bbbe7d72666e6", places: [0, 1]}
     category: existing
@@ -2070,7 +2086,7 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [115, 120]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [121, 126]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [69, 74]}
     keys:
       - {key: "7b22152f7c539f0b", places: [0, 1]}
@@ -2079,7 +2095,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [120, 128]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [126, 134]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [74, 82]}
     keys:
       - {key: "ba02ca37bae3a224", places: [0, 1]}
@@ -2088,19 +2104,19 @@ groups:
   - kind: exact
     tokens: 56
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [140, 149]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [146, 155]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [94, 103]}
     keys:
       - {key: "376401aecd99785c", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 70
+    tokens: 64
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [373, 380]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [382, 389]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [379, 386]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [388, 395]}
     keys:
-      - {key: "759cfdc9f3a6a59d", places: [0, 1]}
+      - {key: "e2d5f0185329c421", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -2714,7 +2730,7 @@ groups:
     tokens: 62
     places:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [47, 53]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [38, 44]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 45]}
     keys:
       - {key: "c0dad1e50565f8c2", places: [0, 1]}
     category: coincidental
@@ -2732,7 +2748,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [50, 57]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 46]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [40, 47]}
     keys:
       - {key: "64f1500449ea7058", places: [0, 1]}
     category: coincidental
@@ -2866,8 +2882,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [424, 429]}
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [429, 434]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [425, 430]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [430, 435]}
     keys:
       - {key: "5c9cdf2ee617b0db", places: [0, 1]}
     category: test-arrange
@@ -3292,8 +3308,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [236, 240]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [276, 279]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [237, 241]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [277, 280]}
     keys:
       - {key: "c442c0c97bf02e28", places: [0, 1]}
     category: test-arrange
@@ -3301,8 +3317,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [431, 435]}
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [432, 436]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [433, 437]}
     keys:
       - {key: "e3019f6e4659afca", places: [0, 1]}
     category: test-arrange
@@ -3310,8 +3326,8 @@ groups:
   - kind: renamed
     tokens: 85
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [691, 696]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [755, 760]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [692, 697]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [756, 761]}
     keys:
       - {key: "1fbd784b87cd6153", places: [0, 1]}
     category: test-arrange
@@ -3319,8 +3335,8 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [766, 771]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [781, 785]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [767, 772]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [782, 786]}
     keys:
       - {key: "c425dbba70f87fb6", places: [0, 1]}
     category: test-arrange
@@ -3341,7 +3357,7 @@ groups:
     tokens: 87
     places:
       - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [56, 60]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 152]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [149, 153]}
     keys:
       - {key: "b1c25c7a6f13f535", places: [0, 1]}
     category: test-arrange
@@ -3349,8 +3365,8 @@ groups:
   - kind: renamed
     tokens: 152
     places:
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [196, 205]}
       - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [197, 206]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [198, 207]}
     keys:
       - {key: "296541aa803a5a05", places: [0, 1]}
     category: test-arrange
@@ -3412,7 +3428,7 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [59, 64]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [60, 65]}
       - {file: hwcaps/test/test_drive.cpp, lines: [81, 86]}
     keys:
       - {key: "49e928c3097ca3c1", places: [0, 1]}
@@ -3421,8 +3437,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [224, 228]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [278, 281]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [225, 229]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [279, 282]}
     keys:
       - {key: "00ddcbd842b21b6c", places: [0, 1]}
     category: test-arrange
@@ -4469,7 +4485,7 @@ groups:
     places:
       - {file: fixture/test/native/test_cobs.cpp, lines: [98, 103]}
       - {file: fixture/test/native/test_cobs.cpp, lines: [115, 120]}
-      - {file: fixture/test/native/test_pin_policy.cpp, lines: [94, 99]}
+      - {file: fixture/test/native/test_pin_policy.cpp, lines: [96, 101]}
     keys:
       - {key: "417e6da277e6eda9", places: [0, 2]}
       - {key: "bb1a40f79c53d3ea", places: [0, 1]}
@@ -5378,7 +5394,7 @@ groups:
       - {file: host/gui/backend/connection_tune.cpp, lines: [521, 526]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [719, 727]}
     keys:
-      - {key: "1d23397959d000cd", places: [0, 1]}
+      - {key: "f69d2aa4ad7074f4", places: [0, 1]}
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
@@ -6156,13 +6172,13 @@ groups:
       - {key: "c49b76f6d360e93d", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: exact
+  - kind: renamed
     tokens: 114
     places:
       - {file: host/gui/tests/test_tune.cpp, lines: [113, 119]}
       - {file: host/gui/tests/test_tune.cpp, lines: [294, 302]}
     keys:
-      - {key: "740c46e57413c542", places: [0, 1]}
+      - {key: "dc95b1485199a18f", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
@@ -6171,7 +6187,7 @@ groups:
       - {file: host/gui/tests/test_tune.cpp, lines: [119, 123]}
       - {file: host/gui/tests/test_tune.cpp, lines: [302, 306]}
     keys:
-      - {key: "490f6b70df0ac441", places: [0, 1]}
+      - {key: "543a443419d7dd64", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
@@ -6461,7 +6477,7 @@ groups:
       - {file: host/libdrivelink/src/session.cpp, lines: [168, 172]}
       - {file: host/libdrivelink/src/session.cpp, lines: [518, 521]}
     keys:
-      - {key: "4afb64d706460da0", places: [0, 1]}
+      - {key: "8f3a9e59d3533a3d", places: [0, 1]}
     category: disproportionate-cost
     reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
@@ -8048,8 +8064,8 @@ groups:
   - kind: renamed
     tokens: 85
     places:
-      - {file: hwcaps/test/test_boards.cpp, lines: [13, 24]}
-      - {file: hwcaps/test/test_boards.cpp, lines: [24, 35]}
+      - {file: hwcaps/test/test_boards.cpp, lines: [14, 25]}
+      - {file: hwcaps/test/test_boards.cpp, lines: [25, 36]}
     keys:
       - {key: "aa80834b963f0904", places: [0, 1]}
     category: existing
@@ -8057,9 +8073,9 @@ groups:
   - kind: renamed
     tokens: 99
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [219, 225]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [276, 282]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [290, 296]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [220, 226]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [277, 283]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [291, 297]}
     keys:
       - {key: "1805f20d077da08d", places: [0, 2]}
       - {key: "896e9d5e0dae4bf1", places: [0, 1]}
@@ -8068,8 +8084,8 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [234, 239]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [265, 270]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [235, 240]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [266, 271]}
     keys:
       - {key: "42e8b2aa7bf29d8a", places: [0, 1]}
     category: existing
@@ -8077,8 +8093,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [279, 287]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [293, 301]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [280, 288]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [294, 302]}
     keys:
       - {key: "7bf49ff443c5060d", places: [0, 1]}
     category: existing
@@ -8158,12 +8174,12 @@ groups:
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
-    tokens: 83
+    tokens: 80
     places:
-      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [39, 61]}
-      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [52, 75]}
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [42, 61]}
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [55, 75]}
     keys:
-      - {key: "c3e715960e9da99e", places: [0, 1]}
+      - {key: "081df92885b27a16", places: [0, 1]}
     category: coincidental
     reason: "Wire enums and their range checks: each names different values (aux link v4)."
   - kind: renamed
@@ -8978,8 +8994,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: tools/tests/test_package_ros.py, lines: [48, 52]}
-      - {file: tools/tests/test_package_ros.py, lines: [52, 56]}
+      - {file: tools/tests/test_package_ros.py, lines: [61, 65]}
+      - {file: tools/tests/test_package_ros.py, lines: [65, 69]}
     keys:
       - {key: "80971a0c75a65265", places: [0, 1]}
     category: existing
@@ -9056,8 +9072,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [665, 669]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [709, 713]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [677, 681]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [721, 725]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing

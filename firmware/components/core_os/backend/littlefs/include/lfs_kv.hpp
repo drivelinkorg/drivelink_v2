@@ -27,7 +27,7 @@ struct BlockDevice {
     int (*verify_blank_device)(void*) = nullptr;
 };
 
-struct InitResult {
+struct [[nodiscard]] InitResult {
     int error;
     int first_error;
     bool erased;

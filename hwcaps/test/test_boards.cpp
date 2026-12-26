@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include <cstring>
+#include <initializer_list>
 #include <set>
 
 #include "drivelink/hwcaps/checker.hpp"
@@ -80,7 +81,7 @@ TEST_CASE("hwcaps boards: the S3 devkit keeps the gpio_policy pin sets")
     CHECK_FALSE(offersTransport(b, LinkTransport::UsbCdc));
 
     std::set<uint8_t> link = range(0U, 48U);
-    for (uint8_t c : {19U, 20U, 22U, 23U, 24U, 25U}) {
+    for (uint8_t c : std::initializer_list<uint8_t>{19U, 20U, 22U, 23U, 24U, 25U}) {
         link.erase(c);
     }
     for (uint8_t c = 26U; c <= 37U; ++c) {
@@ -152,7 +153,7 @@ TEST_CASE("hwcaps boards: only the main S3 devkit has pin groups")
         CHECK(modulePins(*b, pin_group::kNone) == modulePins(*b));
     }
     // The aux S3 board files keep the PSRAM pins reserved.
-    for (uint8_t c : {26U, 33U, 34U, 35U, 36U, 37U}) {
+    for (uint8_t c : std::initializer_list<uint8_t>{26U, 33U, 34U, 35U, 36U, 37U}) {
         CHECK_FALSE(isModulePinAllowed(kBoardEsp32s3AuxDevkitSpi, c, pin_group::kNone));
         CHECK_FALSE(isModulePinAllowed(kBoardEsp32s3AuxDevkitI2c, c, pin_group::kNone));
     }
@@ -165,15 +166,15 @@ TEST_CASE("hwcaps boards: the S3 aux devkits keep both buses, straps and enable 
     CHECK(modulePins(kBoardEsp32s3AuxDevkitI2c) == expected);
     CHECK(kBoardEsp32s3AuxDevkitSpi.link_transport == LinkTransport::SpiSlave);
     CHECK(kBoardEsp32s3AuxDevkitI2c.link_transport == LinkTransport::I2cSlave);
-    for (uint8_t c : {10U, 11U, 12U, 13U}) {
+    for (uint8_t c : std::initializer_list<uint8_t>{10U, 11U, 12U, 13U}) {
         CHECK((pinFlags(kBoardEsp32s3AuxDevkitSpi, c) & pin_flag::kLinkOnly) != 0U);
         CHECK_FALSE(isLinkPinAllowed(kBoardEsp32s3AuxDevkitI2c, c));
     }
-    for (uint8_t c : {4U, 5U}) {
+    for (uint8_t c : std::initializer_list<uint8_t>{4U, 5U}) {
         CHECK((pinFlags(kBoardEsp32s3AuxDevkitI2c, c) & pin_flag::kLinkOnly) != 0U);
         CHECK_FALSE(isLinkPinAllowed(kBoardEsp32s3AuxDevkitSpi, c));
     }
-    for (uint8_t c : {0U, 3U, 45U, 46U}) {
+    for (uint8_t c : std::initializer_list<uint8_t>{0U, 3U, 45U, 46U}) {
         CHECK((pinFlags(kBoardEsp32s3AuxDevkitSpi, c) & pin_flag::kUnsafeAtReset) != 0U);
     }
     CHECK_FALSE(offersUartLink(kBoardEsp32s3AuxDevkitSpi));

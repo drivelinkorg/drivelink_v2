@@ -3,9 +3,9 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-18 were taken with the user in the audit
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
-plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while planning
-Q1, D-32 to D-35 while planning Q4, and D-36 after its review. The evidence is in
-[design.md](design.md).
+plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
+planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, and D-40 after
+Q4's review. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -40,8 +40,12 @@ Q1, D-32 to D-35 while planning Q4, and D-36 after its review. The evidence is i
 | D-29 | 2026-12-25 | Workflow lint | zizmor runs with its regular rules and offline, so a result depends on the commit alone and needs no token. Its `self-repository` rule is off: it asks for `uses: $/...`, which actionlint 1.7.12 refuses. It comes back when actionlint accepts the syntax. Chosen over a minimum severity and over the online rules. |
 | D-30 | 2026-12-25 | Lint tools | The four tools come from pip, with their pins in `tools/requirements-lint.txt`, on Windows, in cloud sessions and in CI, and through pipx on a Linux PC. The CI job runs on a plain runner, as `dup` does. No CI image holds them, as the roadmap had planned. |
 | D-31 | 2026-12-25 | Suppressions | The rule of D-3 is checked by `tools/lint.py` for the markers of every tool in all first-party source files, before the tools of later phases exist. |
-| D-32 | 2026-12-25 | Layers | `os_base` also holds `core_os/types.hpp`, the state of the mutex and event in a header of its own (`core_os/detail/sync_types.hpp`), and the real-time guard (`core_os/realtime.hpp`). Without them `os_base` would depend on `core_os`. Include paths stay. |
-| D-33 | 2026-12-25 | Layers | A component's backend in a platform folder ranks as layer 6 but counts with its component when the check looks for cycles. Ranked with its component it couldn't use the platform's drivers; counted alone it would hide the cycles that ran through backends. |
-| D-34 | 2026-12-25 | Banned calls | `pdMS_TO_TICKS` is banned in all firmware, not only for small or configurable delays. A text search can't decide those, and `msToTicksCeil` gives the same value for a multiple of 10 ms. Chosen over allowing literals of whole ticks. |
-| D-35 | 2026-12-25 | Bench | Q4 gets a Part 2 on the bench PC: the S3's `bare-bench` suite with OTA, the H723's `bare` suite with the bus bench, and the F411 on USB alone. It moves safety and update code (D-18) and the timing code under every loop. The wired aux, generic-image and fixture runs stay in Q8. Chosen over the safety and update cases alone and over adding the wired aux runs. |
-| D-36 | 2026-12-26 | Layers | A backend in a platform folder may not use a component above its own component's layer, so `core_os`'s backends can't use `pin_drive` or `bus_master`. Extends D-33, under which only a cycle would show such a dependency. A dependency on its own platform's folders keeps D-33's rule. |
+| D-32 | 2026-12-25 | Dropped results | `[[nodiscard]]` goes on the firmware's result types and on every function that returns `core_os::Err` or `esp_err_t`. `Err` is an `int32_t`, so a mark on a type can't cover it: 144 functions, with four dropped results today. Chosen over the types alone and over making `Err` a type of its own. |
+| D-33 | 2026-12-25 | Dropped results | What a host `Client` call returns isn't marked: `Client` throws when the device refuses, so about 110 `(void)` casts would say nothing. Host results that report a failure by value are marked. |
+| D-34 | 2026-12-25 | Proof of unchanged firmware | A fix that must not change behaviour is checked by comparing the machine code per function before and after, with `tools/compare_code.py`. A difference in boot, update or safety code gets its bench run in the phase; any other gets a checklist row for Q8. Chosen over an extra bench run in every case and over comparing image sizes only. |
+| D-35 | 2026-12-25 | Compiler policy | The flags are applied per target by one CMake function, never to a whole ESP-IDF project, whose own components don't pass them. A test fails for a target without it, for a warning flag elsewhere and for an unmarked `Err` function. |
+| D-36 | 2026-12-25 | Layers | `os_base` also holds `core_os/types.hpp`, the state of the mutex and event in a header of its own (`core_os/detail/sync_types.hpp`), and the real-time guard (`core_os/realtime.hpp`). Without them `os_base` would depend on `core_os`. Include paths stay. |
+| D-37 | 2026-12-25 | Layers | A component's backend in a platform folder ranks as layer 6 but counts with its component when the check looks for cycles. Ranked with its component it couldn't use the platform's drivers; counted alone it would hide the cycles that ran through backends. |
+| D-38 | 2026-12-25 | Banned calls | `pdMS_TO_TICKS` is banned in all firmware, not only for small or configurable delays. A text search can't decide those, and `msToTicksCeil` gives the same value for a multiple of 10 ms. Chosen over allowing literals of whole ticks. |
+| D-39 | 2026-12-25 | Bench | Q4 gets a Part 2 on the bench PC: the S3's `bare-bench` suite with OTA, the H723's `bare` suite with the bus bench, and the F411 on USB alone. It moves safety and update code (D-18) and the timing code under every loop. The wired aux, generic-image and fixture runs stay in Q8. Chosen over the safety and update cases alone and over adding the wired aux runs. |
+| D-40 | 2026-12-26 | Layers | A backend in a platform folder may not use a component above its own component's layer, so `core_os`'s backends can't use `pin_drive` or `bus_master`. Extends D-37, under which only a cycle would show such a dependency. A dependency on its own platform's folders keeps D-37's rule. |

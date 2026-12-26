@@ -1,5 +1,5 @@
 // rtos_util::msToTicksCeil() at the firmware's 100 Hz tick
-// (static_analysis/D-34).
+// (static_analysis/D-38).
 
 #include "doctest.h"
 

@@ -31,31 +31,24 @@ set(FIXTURE_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../fixture)
 set(HOST_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../host)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 
 find_package(Threads REQUIRED)
 
-# The pure wire library, built as the ordinary host library. Warnings are
-# errors here, like for the firmware sources below.
+# The pure wire library, built as the ordinary host library.
 add_subdirectory(${PROTOCOL_DIR} ${CMAKE_CURRENT_BINARY_DIR}/protocol)
-target_compile_options(drivelink_protocol PRIVATE -Werror)
 
 # Pure C++20 hardware capabilities library.
 add_subdirectory(${HWCAPS_DIR} ${CMAKE_CURRENT_BINARY_DIR}/hwcaps)
-target_compile_options(drivelink_hwcaps PRIVATE -Werror)
 
 # The aux firmware's common code and its test support (FakeBus, FakeHal, the
 # test boards): DriveLink's aux link node runs against the real aux side.
 # bus.sim hosts aux_common too.
 set(AUX_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../aux_controller)
 add_subdirectory(${AUX_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/aux_common)
-target_compile_options(drivelink_aux_common PRIVATE -Werror)
 add_subdirectory(${AUX_DIR}/test/support ${CMAKE_CURRENT_BINARY_DIR}/aux_test_support)
-target_compile_options(drivelink_aux_test_support PRIVATE -Werror)
 
 include(${COMPONENTS_DIR}/native.cmake)
-foreach(library IN LISTS DRIVELINK_NATIVE_FIRMWARE_TARGETS)
-    target_compile_options(${library} PRIVATE -Wall -Wextra -Werror)
-endforeach()
 
 # Generator fixtures: the generator runs on tools/gen/tests/fixtures at build
 # time. test_defs.cpp includes the type headers it writes, and the core tests
@@ -193,7 +186,6 @@ set(TEST_SOURCES
 set(STM32_PLATFORM_DIR ${CMAKE_CURRENT_LIST_DIR}/../../platforms/stm32)
 add_subdirectory(${COMPONENTS_DIR}/fw_update ${CMAKE_CURRENT_BINARY_DIR}/fw_update)
 add_subdirectory(${AUX_DIR}/bootloader ${CMAKE_CURRENT_BINARY_DIR}/aux_bootloader)
-target_compile_options(drivelink_aux_bootloader PRIVATE -Werror)
 add_subdirectory(${STM32_PLATFORM_DIR}/boot ${CMAKE_CURRENT_BINARY_DIR}/stm32_boot)
 add_subdirectory(${STM32_PLATFORM_DIR}/nor ${CMAKE_CURRENT_BINARY_DIR}/stm32_nor)
 add_subdirectory(${STM32_PLATFORM_DIR}/usb ${CMAKE_CURRENT_BINARY_DIR}/stm32_usb)
@@ -208,9 +200,7 @@ add_subdirectory(${STM32_PLATFORM_DIR}/usart ${CMAKE_CURRENT_BINARY_DIR}/stm32_u
 
 add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
 add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINARY_DIR}/lfs_kv)
-target_compile_options(drivelink_rtos_util PRIVATE -Wall -Wextra -Werror)
 add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
-target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_common)
 
 # The production CoreLink (shared FreeRTOS code) on the native Link and
@@ -248,10 +238,7 @@ target_include_directories(native_tests SYSTEM PRIVATE
     third_party/doctest
 )
 
-# Same warning set as the IDF build, and warnings are errors.
-target_compile_options(native_tests PRIVATE
-    -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Werror
-)
+drivelink_warnings(native_tests)
 
 target_link_options(native_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
 
@@ -268,7 +255,7 @@ target_include_directories(host_allocation_tests PRIVATE
     ${HOST_DIR}/libdrivelink/include ${HOST_DIR}/libdrivelink/src)
 target_include_directories(host_allocation_tests SYSTEM PRIVATE third_party/doctest)
 target_compile_definitions(host_allocation_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
-target_compile_options(host_allocation_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(host_allocation_tests)
 add_test(NAME host_allocation_tests COMMAND host_allocation_tests)
 
 # Exercise the H723 delivery code with a model of TIM5 and FreeRTOS calls.
@@ -286,7 +273,7 @@ target_include_directories(stm32_timer_service_tests PRIVATE
 )
 target_include_directories(stm32_timer_service_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_timer_service_tests PRIVATE Threads::Threads)
-target_compile_options(stm32_timer_service_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_timer_service_tests)
 add_test(NAME stm32_timer_service_tests COMMAND stm32_timer_service_tests)
 set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
 
@@ -309,7 +296,7 @@ target_include_directories(stm32_tim_driver_tests PRIVATE
 )
 target_include_directories(stm32_tim_driver_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math drivelink_pin_drive)
-target_compile_options(stm32_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_tim_driver_tests)
 add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
 
 # The same GPIO helper and TIM driver on the F4 register layout: ST's
@@ -331,7 +318,7 @@ target_include_directories(stm32_f4_tim_driver_tests PRIVATE
 target_include_directories(stm32_f4_tim_driver_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
 target_compile_definitions(stm32_f4_tim_driver_tests PRIVATE STM32F411xE)
 target_link_libraries(stm32_f4_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
-target_compile_options(stm32_f4_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_f4_tim_driver_tests)
 add_test(NAME stm32_f4_tim_driver_tests COMMAND stm32_f4_tim_driver_tests)
 
 # The F411 unit table against the hwcaps stm32f411ceux pins.
@@ -350,7 +337,7 @@ target_include_directories(stm32_f411_tim_units_tests PRIVATE
 target_include_directories(stm32_f411_tim_units_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
 target_compile_definitions(stm32_f411_tim_units_tests PRIVATE STM32F411xE)
 target_link_libraries(stm32_f411_tim_units_tests PRIVATE drivelink_stm32_tim_math drivelink::hwcaps)
-target_compile_options(stm32_f411_tim_units_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_f411_tim_units_tests)
 add_test(NAME stm32_f411_tim_units_tests COMMAND stm32_f411_tim_units_tests)
 
 # The STM32 SPI v1 slave (the F411 aux's SPI2, aux_controller/D-15) and the GPIO helper on
@@ -369,7 +356,7 @@ target_include_directories(stm32_f4_spi_slave_tests PRIVATE
 target_include_directories(stm32_f4_spi_slave_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
 target_compile_definitions(stm32_f4_spi_slave_tests PRIVATE STM32F411xE)
 target_link_libraries(stm32_f4_spi_slave_tests PRIVATE drivelink_stm32_slave_buffers)
-target_compile_options(stm32_f4_spi_slave_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_f4_spi_slave_tests)
 add_test(NAME stm32_f4_spi_slave_tests COMMAND stm32_f4_spi_slave_tests)
 
 # The STM32 I2C v1 target (the F411 aux's I2C2, aux_controller/D-18, aux_controller/D-19) on a register
@@ -391,7 +378,7 @@ target_include_directories(stm32_f4_i2c_slave_tests PRIVATE
 target_include_directories(stm32_f4_i2c_slave_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
 target_compile_definitions(stm32_f4_i2c_slave_tests PRIVATE STM32F411xE)
 target_link_libraries(stm32_f4_i2c_slave_tests PRIVATE drivelink_stm32_slave_buffers)
-target_compile_options(stm32_f4_i2c_slave_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_f4_i2c_slave_tests)
 add_test(NAME stm32_f4_i2c_slave_tests COMMAND stm32_f4_i2c_slave_tests)
 
 # The STM32 I2C v2 master on its own register and bus model (M11).
@@ -406,7 +393,7 @@ target_include_directories(stm32_i2c_driver_tests PRIVATE
 )
 target_include_directories(stm32_i2c_driver_tests SYSTEM PRIVATE third_party/doctest)
 target_compile_features(stm32_i2c_driver_tests PRIVATE cxx_std_20)
-target_compile_options(stm32_i2c_driver_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_i2c_driver_tests)
 add_test(NAME stm32_i2c_driver_tests COMMAND stm32_i2c_driver_tests)
 
 # The STM32 SPI DMA master and the GPIO helper on their register model (M11).
@@ -423,7 +410,7 @@ target_include_directories(stm32_spi_driver_tests PRIVATE
 )
 target_include_directories(stm32_spi_driver_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_spi_driver_tests PRIVATE drivelink_stm32_spi_math)
-target_compile_options(stm32_spi_driver_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_spi_driver_tests)
 add_test(NAME stm32_spi_driver_tests COMMAND stm32_spi_driver_tests)
 
 # The STM32 USART byte driver on its register and line model (M14).
@@ -437,5 +424,5 @@ target_include_directories(stm32_usart_driver_tests PRIVATE
 )
 target_include_directories(stm32_usart_driver_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_usart_driver_tests PRIVATE drivelink_stm32_usart_math)
-target_compile_options(stm32_usart_driver_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(stm32_usart_driver_tests)
 add_test(NAME stm32_usart_driver_tests COMMAND stm32_usart_driver_tests)

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
 #include "core/core.hpp"
@@ -544,7 +545,7 @@ TEST_CASE("Layout validation: when the S3 probe finds no PSRAM, octal pins still
 {
     const auto &s3 = hw::kBoardEsp32s3Devkit;
     const auto closed = core::closedPinGroups(core_os::PsramMode::NotFound);
-    for (uint8_t pin : {33U, 34U, 35U, 36U, 37U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{33U, 34U, 35U, 36U, 37U}) {
         CAPTURE(pin);
         CHECK(detailsOn(s3, {motor(pin, 5, 0)}, {}, closed) == std::vector{Detail::None});
     }

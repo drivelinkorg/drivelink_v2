@@ -4,7 +4,7 @@ The clock, mutex, event, `TaskTimer` and real-time guard that every image can
 link: the ones with [core_os](../core_os/README.md), and the aux images and the
 UART HIL app, which leave out its storage, OTA and PSRAM. It sits between
 [rtos_util](../rtos_util/README.md), whose tasks it uses, and `core_os`, and
-depends on nothing above it (static_analysis/D-26, static_analysis/D-32). The
+depends on nothing above it (static_analysis/D-26, static_analysis/D-36). The
 [public headers](include/core_os/) keep their `core_os/` include path and
 namespace.
 

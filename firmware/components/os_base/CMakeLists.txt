@@ -2,6 +2,8 @@
 # below core_os so that every image can link them (README.md). Select a backend
 # by source and include directory. An STM32 target builds it with
 # drivelink_stm32_os_base_library() instead (platforms/stm32/cmake).
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+
 if(NOT ESP_PLATFORM)
     # realtime_native.cpp replaces operator new and defines the --wrap hooks of
     # malloc: a program that links this library also passes
@@ -16,6 +18,7 @@ if(NOT ESP_PLATFORM)
     find_package(Threads REQUIRED)
     target_link_libraries(drivelink_os_base PUBLIC Threads::Threads)
     target_compile_features(drivelink_os_base PUBLIC cxx_std_20)
+    drivelink_warnings(drivelink_os_base)
     return()
 endif()
 
@@ -28,3 +31,4 @@ idf_component_register(
     INCLUDE_DIRS "include" "backend/freertos/include" "${idf_backend}/include"
     REQUIRES rtos_util freertos esp_timer
 )
+drivelink_warnings(${COMPONENT_LIB})

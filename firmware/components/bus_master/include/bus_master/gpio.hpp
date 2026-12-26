@@ -6,8 +6,8 @@ namespace bus_master {
 
 bool validInputPin(uint8_t pin);
 bool validOutputPin(uint8_t pin);
-core_os::Err invalidPinError();
-core_os::Err unavailablePortError();
+[[nodiscard]] core_os::Err invalidPinError();
+[[nodiscard]] core_os::Err unavailablePortError();
 
 /// Block the calling task for at least `ms` (rounded up to whole ticks, plus
 /// one); 0 returns at once. For a non-real-time module's start, tick or
@@ -24,8 +24,8 @@ public:
     Boot0 &operator=(const Boot0 &) = delete;
 
     /// Drive `pin` low from now on.
-    core_os::Err open(uint8_t pin);
-    core_os::Err set(bool high);
+    [[nodiscard]] core_os::Err open(uint8_t pin);
+    [[nodiscard]] core_os::Err set(bool high);
     /// Release the pin (high-Z).
     void reset();
 

@@ -354,7 +354,7 @@ TEST_CASE("aux types: servo output and its watchdog fallback reach the aux")
         CHECK(f.sim(kServoCh).servo_pulse_us == (mode == 1U ? 1500U : 0U));
         f.arm();
         REQUIRE(f.send(0, 0, 0, .5F));
-        const auto expected = static_cast<int>(std::lround(1500.0 + .5 / (kTwoPi / 4.0) * 500.0));
+        const auto expected = static_cast<int>(std::lround(1500.0 + .5 / (static_cast<double>(kTwoPi) / 4.0) * 500.0));
         REQUIRE(f.tickUntil([&] { return std::abs(f.sim(kServoCh).servo_pulse_us - expected) <= 1; }, 10));
         // No frame reaches the aux any more: past its 200 ms watchdog it
         // falls back to the park pulse (hold_park) or stops (stop_pwm).
@@ -506,10 +506,10 @@ TEST_CASE("aux types: cascade_pid closes a velocity loop through the aux on a pl
         const int64_t now = core_os::nowUs();
         const double dt = static_cast<double>(now - last) * 1e-6;
         last = now;
-        velocity += (10.0 * f.simDuty() - velocity) * std::min(dt / .1, 1.0);
+        velocity += (10.0 * static_cast<double>(f.simDuty()) - velocity) * std::min(dt / .1, 1.0);
         position += velocity * dt;
         REQUIRE(mod_bus::sim::setSimEncoder(f.node_id, kEncoderCh,
-                                            static_cast<int32_t>(std::lround(position * 1440.0 / kTwoPi))));
+                                            static_cast<int32_t>(std::lround(position * 1440.0 / static_cast<double>(kTwoPi)))));
         REQUIRE(f.send(0, 2.F));
         f.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));

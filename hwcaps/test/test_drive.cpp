@@ -217,7 +217,7 @@ TEST_CASE("hwcaps drive: a fixed setting is that level, whatever the function an
 TEST_CASE("hwcaps drive: the STM32 backup-domain pins take low only")
 {
     for (const Mcu *mcu : {&kMcuStm32h723vgtx, &kMcuStm32f411ceux}) {
-        for (uint8_t number : {13U, 14U, 15U}) {
+        for (uint8_t number : std::initializer_list<uint8_t>{13U, 14U, 15U}) {
             const uint8_t pin = stm32Pin('C', number);
             CAPTURE(number);
             CHECK(driveLimit(*mcu, pin) == DriveLevel::Low);
@@ -266,7 +266,7 @@ TEST_CASE("hwcaps drive: no level for unknown pins, values and chips")
     CHECK(resolveDrive(kMcuEsp32s3, kNoPin, PinFunction::GpioOut, DriveLevel::Auto, 0U) == nullptr);
 
     // A byte from a param or the wire that names no level.
-    for (uint8_t raw : {5U, 6U, 127U, 255U}) {
+    for (uint8_t raw : std::initializer_list<uint8_t>{5U, 6U, 127U, 255U}) {
         CAPTURE(raw);
         const auto setting = static_cast<DriveLevel>(raw);
         CHECK(findDriveLevel(kMcuEsp32s3, setting) == nullptr);

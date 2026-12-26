@@ -7,6 +7,7 @@ cmake_minimum_required(VERSION 3.20)
 
 get_filename_component(DRIVELINK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 include(${DRIVELINK_ROOT}/cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 
 project(drivelink_stm32f411
     VERSION ${DRIVELINK_VERSION}
@@ -166,7 +167,6 @@ add_subdirectory("${_platform}/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
 drivelink_stm32_rtos_util_library(FREERTOS stm32f411_freertos)
 drivelink_stm32_os_base_library(FAMILY ${DRIVELINK_STM32_FAMILY} FREERTOS stm32f411_freertos)
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
-target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 add_subdirectory("${_platform}/gpio" "${CMAKE_CURRENT_BINARY_DIR}/stm32_gpio")
 add_subdirectory("${_platform}/iwdg" "${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg")
 drivelink_stm32_tinyusb_library(stm32f411_tinyusb FREERTOS stm32f411_freertos)
@@ -192,17 +192,13 @@ add_subdirectory("${_platform}/module_adapters" "${CMAKE_CURRENT_BINARY_DIR}/stm
 # The aux link: aux_common (pure) and the runtime's pure parts, tasks and
 # STM32 adapters (runtime/stm32/).
 add_subdirectory("${DRIVELINK_ROOT}/aux_controller/common" "${CMAKE_CURRENT_BINARY_DIR}/aux_common")
-target_compile_options(drivelink_aux_common PRIVATE -Werror)
-target_compile_options(drivelink_motor_control PRIVATE -Wall -Wextra -Werror)
 set(DRIVELINK_STM32_SPI_SLAVE_UNITS "${_platform}/spi_v1_slave/src/units_f411.cpp")
 add_subdirectory("${_platform}/spi_v1_slave" "${CMAKE_CURRENT_BINARY_DIR}/stm32_spi_slave")
 set(DRIVELINK_STM32_I2C_SLAVE_UNITS "${_platform}/i2c_v1_slave/src/units_f411.cpp")
 add_subdirectory("${_platform}/i2c_v1_slave" "${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c_slave")
 add_subdirectory("${DRIVELINK_ROOT}/aux_controller/bootloader" "${CMAKE_CURRENT_BINARY_DIR}/aux_bootloader")
-target_compile_options(drivelink_aux_bootloader PRIVATE -Werror)
 set(DRIVELINK_AUX_RUNTIME_PLATFORM stm32)
 add_subdirectory("${DRIVELINK_ROOT}/aux_controller/runtime" "${CMAKE_CURRENT_BINARY_DIR}/aux_runtime")
-target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
 
 add_executable(drivelink_f411_app
     src/startup.s
@@ -220,7 +216,6 @@ add_executable(drivelink_f411_app
     "${_platform}/core_os/src/syscalls.cpp"
 )
 target_include_directories(drivelink_f411_app PRIVATE src include .)
-target_compile_options(drivelink_f411_app PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(drivelink_f411_app PRIVATE
     drivelink_aux_bootloader
     drivelink_aux_runtime_stm32
@@ -339,8 +334,7 @@ if(NOT MM_BOOT_STACK_BYTES GREATER 4096)
     message(FATAL_ERROR "memory_map.json: main_stack.boot_bytes (${MM_BOOT_STACK_BYTES}) must exceed 4096 B")
 endif()
 math(EXPR _f411_boot_stack_limit "${MM_BOOT_STACK_BYTES} - 4096")
-target_compile_options(${_f411_boot} PRIVATE
-    $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror;-Wstack-usage=${_f411_boot_stack_limit}>)
+drivelink_warnings(${_f411_boot} -Wstack-usage=${_f411_boot_stack_limit})
 drivelink_stm32_finalize_elf(${_f411_boot}
     LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/linker/boot.ld" LINK_DIR "${_gen_dir}" LINK_DEPENDS "${_gen_ld}")
 set_property(TARGET ${_f411_boot} APPEND PROPERTY LINK_DEPENDS "${_descriptor_stamper}")

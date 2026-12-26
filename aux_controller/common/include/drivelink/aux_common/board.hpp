@@ -48,7 +48,7 @@ struct Board {
 };
 
 /// What checkBoard() finds wrong, in the order it checks.
-enum class BoardError : uint8_t {
+enum class [[nodiscard]] BoardError : uint8_t {
     None = 0,
     MaxChannels,    ///< 0 or more than link::kMaxChannels
     Straps,         ///< more than kMaxStraps

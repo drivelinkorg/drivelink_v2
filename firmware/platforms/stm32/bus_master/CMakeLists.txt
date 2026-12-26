@@ -3,6 +3,8 @@
 # after the module sources that call it, with drivelink_os_base,
 # drivelink_rtos_util, the bus drivers and the module adapters (the pin table
 # set by setMcu) already defined.
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
+
 set(_stm32_bus_components "${CMAKE_CURRENT_LIST_DIR}/../../../components")
 if(NOT TARGET drivelink_bus_master)
     add_subdirectory("${_stm32_bus_components}/bus_master" "${CMAKE_CURRENT_BINARY_DIR}/bus_master_api")
@@ -16,7 +18,7 @@ add_library(drivelink_stm32_bus_master STATIC
 target_include_directories(drivelink_stm32_bus_master PRIVATE src)
 target_compile_features(drivelink_stm32_bus_master PUBLIC cxx_std_20)
 set_target_properties(drivelink_stm32_bus_master PROPERTIES CXX_EXTENSIONS OFF)
-target_compile_options(drivelink_stm32_bus_master PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(drivelink_stm32_bus_master)
 target_link_libraries(drivelink_stm32_bus_master
     PUBLIC drivelink_bus_master
     PRIVATE

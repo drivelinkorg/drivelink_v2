@@ -68,7 +68,7 @@ what this initiative adds.
   and the pass criteria. This takes the place of the bare-board run that the root
   `CLAUDE.md` asks of such a PR (D-27).
 - A change to boot, update or safety code isn't postponed: its bench run is part of that
-  phase's gate. Known today: Q2b (`runBoot`), Q4 (the diag sink and OTA, D-35) and Q7c
+  phase's gate. Known today: Q2b (`runBoot`), Q4 (the diag sink and OTA, D-39) and Q7c
   (`boot`).
 - Q8 asks before driving outputs, as [docs/bench.md](../../docs/bench.md) says.
 
