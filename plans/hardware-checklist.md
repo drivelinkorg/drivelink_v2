@@ -667,22 +667,6 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
-On 2026-12-26, `pin_drive` Phase P5 (PR #477, `pin_drive-phase-p5`) left the
-bench as follows (`bench.local.toml` not edited, no locks or recovery pending):
-- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
-  `stm32h723` (`0.3.2+g6223f87`, build `5b34efd6cd1dd5b9`, protocol `v15`,
-  `descriptor_hash 2709918128`), saved `1000/100 Hz` loops-only layout
-  (`control`, `sensor`), disarmed.
-- S3 aux (`5B5E080134`, `COM5` + `COM14` USB-JTAG): `aux-i2c` (`400 kHz`,
-  `0x28`, `CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y`, hard-reset after flash so
-  watchdogs are active).
-- Black Pill STM32F411 (`4a0026000c51343530373435`, `COM13`, unplugged):
-  current `boot_spi` + `spi` app (`0.3.2+g13e0c0a.dirty`).
-- Main ESP32-S3 (`1cdbd446ff38`, `COM3`, unplugged): confirmed normal
-  `esp32s3-r8-xip` (`0.3.2+gefc048d`, build `9b1fe31450e5251c`, saved
-  `1000/100 Hz` loops-only layout, disarmed, left by Q1 B1). Pico 2 (`COM11`):
-  absent. See the [hardware log](hardware-log.md).
-
 On 2026-12-26, `static_analysis` Phase Q1 Part 2 (PR #473,
 `static_analysis-phase-q1`, `efc048d2`) left the bench as follows
 (`bench.local.toml` not edited):
@@ -1961,37 +1945,3 @@ Phase 11's wired harness ruled out or its cases didn't cover:
 | Phase | What changed | Pass criteria |
 |---|---|---|
 | Q1 (PR #473) | Lint fixes in hardware-only script paths not exercised by S3 `bare`: `firmware/test/uart_comm/pytest_uart_comm.py`, `host/test/hil/test_uart_comm.py`, `host/test/hil/test_fixture.py`, `host/test/hil/test_h723_fixture.py`, `host/test/hil/h723_conformance.py`, `host/test/bench/fixture.py`, `host/test/bench/h723_led.py`, `host/test/h723_uart_bench.py`, `host/test/aux_hil_bench.py`, `host/test/deploy_check.py`, and the powered/sensor `real` paths of `host/test/motor_smoke.py`, `servo_smoke.py`, `imu_smoke.py`, and `testgen_smoke.py` | Each script runs in its suite (S3 `hil-app`/fixture, H723 `bare`/fixture/UART, wired aux, powered motor/servo/IMU, and Pi deploy) without a Python error. |
-
-## Pin drive P5 (bench)
-
-[Phase P5](pin_drive/phase-p5.md) (PR #477) ran on 2026-12-25 and 2026-12-26 on
-`desk-1` across all four boards: S3 main and H723 at `6223f87`, S3 aux with the
-`aux-s3` USB-JTAG fix (`41f57474`), and F411 at `0.3.2+g13e0c0a.dirty` (plus
-pre-PIN_DRIVE `boot_i2c` from `f96830e8`). Evidence is in
-`C:\hil\state\pin-drive-p5\` and the two HIL run folders; full measurements and
-scoped sub-matrix deviations are recorded in PR #477 and the
-[hardware log](hardware-log.md).
-
-- **B0 regressions:** PASS on both H723 (`bare` + `aux_bus_bench`) and S3 main
-  (`bare-bench`, `test_ota_bench` deferred as usual).
-- **B1 S3 main & B2 H723 main + GUI:** PASS — all configurable pins confirmed
-  via JTAG/SWD at `auto`, live override, and post-`SAVE`+reboot; H723
-  compensation cell (`SYSCFG_CCCSR` `READY=1`, `HSLV=0`, CSI ready) confirmed
-  live and across QSPI NOR `SAVE`+reboot; `LockedWhileArmed` confirmed;
-  `benchDrive` (10 MHz Aux warning; 20 MHz Layout + Aux warnings) and live
-  `drivelink-gui.exe` visual check passed.
-- **B3 H723 + S3 aux:** PASS — SPI (`2 MHz`, plus RTS restart) and I2C
-  (`400 kHz`, `0x28`) register/live/persistence checks passed. At `10 MHz` on
-  the current jumper harness, `main=auto` (`medium` 60 MHz edges) failed
-  (`LinkDown`), while changing only H723 `sclk/mosi/cs0` to `low` (`12 MHz`
-  edges) ran `CYCLIC` (`4,370` good, `1` lost), isolating jumper-wire ringing
-  rather than a firmware regression.
-- **B4 H723 + F411 & B5 F411 bootloader:** PASS — I2C and SPI register,
-  `SYSCFG_CMPCR` `READY=1`, SDA-held reopen, SPI restart, 20 MHz `low`
-  `LinkDown` (`pin_drive/D-18`) + recovery, pre-PIN_DRIVE `boot_i2c`
-  (`DriveNotApplied` raised/cleared), and current `boot_i2c`/`boot_spi`
-  updates at `low` all passed.
-- **Bench fixes:** kept built-in USB-Serial-JTAG enabled on `aux-s3`
-  (`41f57474`), and hardened `host/test/pin_drive_bench.py` (+ CTest
-  `host-pin-drive-bench-script`). See [Board state](#board-state) for the
-  restored bench state; no deferred P5 checks remain.
