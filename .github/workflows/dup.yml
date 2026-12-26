@@ -54,10 +54,12 @@ jobs:
       issues: write   # the tracking issue (main only)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: python -m pip install -r tools/requirements-dev.txt
+      - run: python -m pip install PyYAML==6.0.3 "$(grep '^jscpd==' tools/requirements-dev.txt)"
       # GitHub drops a cache nobody reads for 7 days, and the deep level reads
       # its vectors once a week; restoring them here keeps them, so the weekly
       # run doesn't embed every function again (about 70 min).
@@ -123,11 +125,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0   # the trend and co-change counts (code_duplication/D-30) need full history
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: python -m pip install -r tools/requirements-dev.txt
+      - run: python -m pip install PyYAML==6.0.3 "$(grep '^jscpd==' tools/requirements-dev.txt)"
       # The model never changes for one jscpd pin; the vectors change with the
       # code, so each run saves them anew and restores the newest.
       - name: Embedding model cache

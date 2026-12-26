@@ -44,7 +44,7 @@ design system and the screens, and
 | Colour language | State colours are for state only: Disarmed neutral grey, Armed amber, Fault red, Pending violet, Unsaved yellow dot, Locked grey with a lock, ok/applied green. The accent (focus, selection, primary button) is blue. The DISARM button is always red |
 | Plot series 2 | Its orange is close to Armed amber, so it never sits next to the arm state |
 | Density | 32 px controls and table rows, 14 px body text, 4 px spacing grid |
-| Icons | Lucide (ISC), bundled as SVG; 16 and 20 px, 2 px stroke scaled, one stroke colour |
+| Icons | Bundled Lucide SVGs (ISC), typically at 16 or 20 px with a scaled 2 px stroke in one colour. Title-bar buttons size each glyph to a consistent visible width |
 
 ## Shell and safety
 

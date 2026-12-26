@@ -19,8 +19,8 @@ from typing import Any
 import yaml
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the hwcaps generator)
-from genlib.drive_levels import AUTO, DRIVE_LEVELS  # noqa: E402
-from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
+from genlib.drive_levels import AUTO, DRIVE_LEVELS
+from genlib.unique_yaml import UniqueKeyLoader
 
 REGISTRY_FILE = "registry.yaml"
 DIAG_FILE = "diag_codes.yaml"

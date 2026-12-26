@@ -130,7 +130,7 @@ def _classify(on_ms: float, off_ms: float, slack_ms: float) -> str | None:
 
 
 def _slack_ms(samples: Sequence[tuple[int, int]]) -> float:
-    gaps = sorted(b[0] - a[0] for a, b in zip(samples, samples[1:]))
+    gaps = sorted(b[0] - a[0] for a, b in zip(samples, samples[1:], strict=False))
     if not gaps:
         return 10.0
     return max(10.0, gaps[len(gaps) // 2] / 1000.0)

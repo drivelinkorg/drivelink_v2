@@ -247,7 +247,7 @@ def main():
         finally:
             for type_, instance in reversed(created):
                 cli('remove', type_, instance)
-            cli('set', *(f'{ref}={value}' for ref, value in zip(RATE_REFS, rates)))
+            cli('set', *(f'{ref}={value}' for ref, value in zip(RATE_REFS, rates, strict=True)))
             cli('save')
             cli.reboot()
         restored = cli('instances')

@@ -42,9 +42,9 @@ import zipfile
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
-import s3_images  # noqa: E402
-import version  # noqa: E402
-from package_common import Failure, Unavailable, run_logged, say  # noqa: E402
+import s3_images
+import version
+from package_common import Failure, Unavailable, run_logged, say
 
 TARGET = ROOT / 'firmware/targets/esp32s3'
 PROJECT = 'drivelink_v2'
@@ -204,7 +204,7 @@ def main(argv=None):
     out_root = args.out.resolve()
     try:
         try:
-            import esptool  # noqa: F401
+            import esptool  # noqa: F401  (only whether it is there)
         except ImportError as error:
             raise Unavailable('esptool not importable: run in the exported ESP-IDF environment') from error
         flasher = build / 'flasher_args.json'

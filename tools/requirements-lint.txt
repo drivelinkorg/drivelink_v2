@@ -1,0 +1,7 @@
+# The tools of the `lint` check (tools/lint.py) and their only pins: requirements-dev.txt,
+# CI, tools/cloud_setup.sh, tools/setup_linux.sh and tools/doctor.py read them here
+# (static_analysis/D-30). shellcheck-py and actionlint-py bring the programs of these names.
+actionlint-py==1.7.12.25
+ruff==0.17.8
+shellcheck-py==0.12.0.1
+zizmor==1.33.1

@@ -23,7 +23,10 @@ repo=${DRIVELINK_REPO:-drivelinkorg/drivelink_v2}
 here=packaging/apt
 [ -f "$here/create_signing_key.sh" ] || { echo "run from the repository root" >&2; exit 2; }
 [ ! -e "$backup" ] || { echo "$backup exists; choose a new file" >&2; exit 2; }
-command -v gpg >/dev/null && command -v gh >/dev/null || { echo "needs gpg and gh" >&2; exit 2; }
+if ! command -v gpg >/dev/null || ! command -v gh >/dev/null; then
+    echo "needs gpg and gh" >&2
+    exit 2
+fi
 
 GNUPGHOME=$(mktemp -d)
 export GNUPGHOME

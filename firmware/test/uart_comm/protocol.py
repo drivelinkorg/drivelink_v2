@@ -336,7 +336,7 @@ class _FakeSerial:
 
 
 def _frames(data: bytes, count: int) -> list[tuple[int, bytes]]:
-    proto = UartCommProto(_FakeSerial(data))  # type: ignore[arg-type]
+    proto = UartCommProto(_FakeSerial(data))
     return [proto.read_frame(timeout=0.2) for _ in range(count)]
 
 

@@ -134,13 +134,13 @@ def read_devices(ctx):
     try:
         code, out, err = capture([ctx.usbipd, 'state'])
     except OSError as error:
-        raise ToolError(f'cannot run usbipd ({error}); install usbipd-win or pass --usbipd')
+        raise ToolError(f'cannot run usbipd ({error}); install usbipd-win or pass --usbipd') from None
     if code:
         raise ToolError(f'usbipd state failed: {err.strip() or out.strip()}', FAILED)
     try:
         return parse_state(out)
     except ValueError as error:  # includes json.JSONDecodeError
-        raise ToolError(f'cannot parse usbipd state output: {error}', FAILED)
+        raise ToolError(f'cannot parse usbipd state output: {error}', FAILED) from None
 
 
 def locate(ctx, prefer_attached=False):
@@ -205,7 +205,7 @@ def attach_device(ctx, dev):
         try:
             code, out, err = capture(argv)
         except OSError as error:
-            raise ToolError(f'cannot run usbipd: {error}', FAILED)
+            raise ToolError(f'cannot run usbipd: {error}', FAILED) from None
         if code:
             raise ToolError(f'usbipd attach failed ({code}): {err.strip() or out.strip()}', FAILED)
     tty = poll(lambda: next(iter(sorted(set(wsl_ttys(ctx)) - before)), None), ctx.timeout)
