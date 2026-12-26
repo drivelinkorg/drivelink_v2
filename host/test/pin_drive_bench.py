@@ -281,7 +281,7 @@ class Esp32JtagReader:
                          for label in labels]
             finally:
                 jtag.tcl('drivelink_release')
-            return {label: decode_s3_drive(pins[label], word) for label, word in zip(labels, words)}
+            return {label: decode_s3_drive(pins[label], word) for label, word in zip(labels, words, strict=True)}
         exprs = [f'*(unsigned int*)0x{s3_iomux_addr(pins[label]):08x}' for label in labels]
         argv = [sys.executable, str(ROOT / 'tools' / 'jtag.py'), 'print']
         if self.elf:
@@ -292,7 +292,7 @@ class Esp32JtagReader:
             raise RuntimeError(f'jtag.py print failed ({done.returncode}):\n'
                                f'{done.stdout[-400:]}\n{done.stderr[-400:]}')
         words = parse_gdb_prints(done.stdout, len(labels))
-        return {label: decode_s3_drive(pins[label], word) for label, word in zip(labels, words)}
+        return {label: decode_s3_drive(pins[label], word) for label, word in zip(labels, words, strict=True)}
 
 
 def expect_regs(actual: dict[str, int], expected: dict[str, int], stage: str) -> None:
