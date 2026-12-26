@@ -81,6 +81,12 @@ class ParseTest(unittest.TestCase):
                          [('unknown:0', 'sanitizer', 'a report of an unknown kind')])
         self.assertEqual(findings('\n'), [])
 
+    def test_a_thread_the_leak_checker_could_not_read_is_no_finding(self):
+        notice = '==link_probe==7==Unable to get registers from thread 9.\n'
+        self.assertEqual(findings(notice * 2), [])
+        self.assertEqual(findings(notice + LEAKS), findings(LEAKS))
+        self.assertEqual(len(findings(notice + 'something else\n')), 1)
+
 
 class RunTest(unittest.TestCase):
     def setUp(self):

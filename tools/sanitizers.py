@@ -36,6 +36,9 @@ START = re.compile(
     r'|(?P<leak>Direct leak of .*?)(?: allocated from:)?$'
     r'|WARNING: ThreadSanitizer: (?P<thread>.*?)(?: \(pid=\d+\))?$')
 FRAME = re.compile(r'^\s*#\d+ .*?((?:\b[A-Za-z]:)?/[^\s:()]+):(\d+)')
+# The leak checker could not stop a thread to look at it, as on GitHub's runners. No bug by itself:
+# the leaks it finds are reported all the same.
+NOTICE = re.compile(r'==.*==\d+==Unable to get registers from thread \d+\.$')
 VALUES = re.compile(r'0x[0-9a-f]+|\bT\d+\b')
 TEXT_LINES = 60  # of one printed report
 
@@ -75,10 +78,10 @@ def place_of(lines):
 
 def parse(text, program):
     """The findings in what one process wrote. A text without a known report is a finding too."""
-    lines = text.splitlines()
+    lines = [line for line in text.splitlines() if not NOTICE.match(line)]
     starts = [(index, match) for index, match in enumerate(map(START.search, lines)) if match]
     if not starts:
-        return [Finding('unknown:0', 'sanitizer', 'a report of an unknown kind', program, text)] if text.strip() else []
+        return [Finding('unknown:0', 'sanitizer', 'a report of an unknown kind', program, text)] if any(map(str.strip, lines)) else []
     findings = []
     for (index, match), end in zip(starts, [index for index, _ in starts[1:]] + [len(lines)], strict=True):
         block = lines[index:end]
