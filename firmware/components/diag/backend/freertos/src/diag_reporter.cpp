@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <variant>
 
 #include "diag.hpp"
 #include "diag_internal.hpp"
@@ -32,9 +33,17 @@ static_assert(kMaxPayload >= protocol::kMaxInfoResponseSize,
 static_assert(detail::kRuntimeSlots < protocol::kNoNextPage, "slot indices must stay below the GetEntries end marker");
 
 // Never more entries than slots: with 1024-byte frames a page could list 127
-// entries, but only detail::kRuntimeSlots exist (and the arrays live on the task stack).
+// entries, but only detail::kRuntimeSlots exist.
 constexpr size_t kMaxCounterEntries = std::min(protocol::maxCounterEntries(kMaxPayload), detail::kRuntimeSlots);
 constexpr size_t kMaxPageEntries = std::min(protocol::maxEntriesPerPage(kMaxPayload), detail::kRuntimeSlots);
+/// The entries of one GetEntries page.
+using EntryPage = std::array<protocol::EntryState, kMaxPageEntries>;
+/// One CounterDelta event: its entries and the slot of each.
+struct CounterPage {
+    std::array<protocol::CounterEntry, kMaxCounterEntries> entries{};
+    std::array<uint8_t, kMaxCounterEntries> slots{};
+};
+
 constexpr size_t kMaxResponseBody = kMaxPayload - protocol::kQueryResponseHeaderSize;
 
 /// After a failed event send (UART TX queue full), wait this long before
@@ -75,6 +84,9 @@ struct Reporter::Impl {
     QueryFrame query_frame{};
     std::array<uint8_t, kMaxResponseBody> resp_body{};
     std::array<uint8_t, kMaxPayload> tx_buf{};
+    // The entries being collected, up to 1.8 KB. A page and an event are never built at the same
+    // time, so they share the memory; each use starts with emplace(), which clears it.
+    std::variant<EntryPage, CounterPage> page{};
 
     void onQueryFrame(const link::RxFrame &frame);
     void taskLoop();
@@ -381,7 +393,7 @@ size_t Reporter::Impl::encodeEntriesPage(uint8_t start, uint8_t *out, size_t cap
         snaps[slot] = table.read(slot);
     }
 
-    std::array<protocol::EntryState, kMaxPageEntries> entries{};
+    EntryPage &entries = page.emplace<EntryPage>();
     uint8_t total = 0;
     uint8_t next = protocol::kNoNextPage;
     const size_t n = detail::collectEntries(kCodeTable.data(), snaps.data(), detail::kRuntimeSlots, start, entries.data(),
@@ -432,8 +444,7 @@ void Reporter::Impl::sendCounterDeltas()
 
     size_t cursor = 0;
     for (;;) {
-        std::array<protocol::CounterEntry, kMaxCounterEntries> entries{};
-        std::array<uint8_t, kMaxCounterEntries> slots{};
+        auto &[entries, slots] = page.emplace<CounterPage>();
         const size_t n = detail::collectCounterDeltas(kCodeTable.data(), now.data(), last_sent.data(), detail::kRuntimeSlots,
                                                       cursor, entries.data(), slots.data(), entries.size(), &table);
         if (n == 0U) {

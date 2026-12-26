@@ -190,8 +190,8 @@ size_t encodeState(const Layout &layout, uint8_t node_id, uint8_t seq, const Cyc
     return sealFrame(out, capacity, {Kind::CyclicReply, node_id, seq}, payload);
 }
 
-static FrameError decodeStateIntoScratch(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len,
-                                         FrameHeader &header, CyclicState &s)
+FrameError decodeState(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
+                       CyclicState &s)
 {
     const size_t payload = layout.statePayloadBytes();
     if (frameBytes(payload) > kMaxStateFrameBytes) {
@@ -259,26 +259,6 @@ FrameError decodeEitherImage(const Layout &layout, Image &image, Decode decode)
     return error;
 }
 
-/// Decode into a scratch state, so that a refused frame leaves `state` as it was.
-template <typename Decode>
-FrameError decodeThenCopy(CyclicState &state, Decode decode)
-{
-    CyclicState scratch;
-    const FrameError error = decode(scratch);
-    if (error == FrameError::None) {
-        state = scratch;
-    }
-    return error;
-}
-
-FrameError decodeState(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
-                       CyclicState &state)
-{
-    return decodeThenCopy(state, [&](CyclicState &scratch) {
-        return decodeStateIntoScratch(layout, node_id, data, len, header, scratch);
-    });
-}
-
 FrameError decodeRequest(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                          CyclicCommand &command, Image &image)
 {
@@ -290,16 +270,8 @@ FrameError decodeRequest(const Layout &layout, uint8_t node_id, const uint8_t *d
 FrameError decodeReply(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                        CyclicState &state, Image &image)
 {
-    return decodeThenCopy(state, [&](CyclicState &scratch) {
-        return decodeReplyIntoScratch(layout, node_id, data, len, header, scratch, image);
-    });
-}
-
-FrameError decodeReplyIntoScratch(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len,
-                                  FrameHeader &header, CyclicState &scratch, Image &image)
-{
     return decodeEitherImage(layout, image, [&](const Layout &tried) {
-        return decodeStateIntoScratch(tried, node_id, data, len, header, scratch);
+        return decodeState(tried, node_id, data, len, header, state);
     });
 }
 

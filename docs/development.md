@@ -1204,6 +1204,16 @@ an unused variable or function a warning.
 - **No other CMake file sets a warning flag.** What one target needs beyond the shared set
   is an extra flag of its call.
 - **The flags apply to C++.** Vendored C keeps its own.
+- **A microcontroller build refuses a stack frame over 1,024 bytes** (`-Wstack-usage`,
+  static_analysis/D-8, static_analysis/D-47), and one whose size the compiler can't tell. Any
+  build that isn't for Linux, Windows or macOS has the limit, and no target has an exception.
+  - Let the caller pass the buffer in, or use storage its owner already has. A buffer that
+    becomes `static` or a member must have one user at a time.
+  - Where several steps are inlined into one frame, keep them functions of their own
+    (`[[gnu::noinline]]`), as `runBoot()` in `fw_update` does.
+  - `-fstack-usage` as an extra flag writes each function's frame to a `.su` file beside its
+    object file. The limit says nothing about the sum over a call chain: the stack marks on
+    the bench do.
 - **A header of others that warns inside our code** gets a wrapper with
   `#pragma GCC system_header`, such as `i2c_ll_system.hpp` of the ESP32-S3 aux. Don't
   suppress a warning in our own code: fix it.

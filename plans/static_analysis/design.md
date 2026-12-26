@@ -78,21 +78,26 @@ code keeps its own flags.
   discard is
   `(void)`. It is no suppression in the sense of D-3 and needs a comment only where the
   reason isn't plain.
-- **Frames:** `-Wstack-usage=1024` (D-8) on the S3, S3 aux, H723 app and loader, F411 app
-  and bootloaders, and the fixture. The bootloaders' own larger limit goes.
+- **Frames:** `-Wstack-usage=1024` (D-8) on every build that isn't for a desktop operating
+  system (D-47): the S3, S3 aux, H723 app and loader, F411 app and bootloaders, and the
+  fixture. The bootloaders' own larger limit goes.
 
-The H723 has 1,357 functions, of which 6 are over the limit:
+Eight functions were over the limit ([Q2b](phase-q2b.md#what-was-measured) measured every
+image):
 
 | Function | Bytes |
 |---|---|
-| `checkLayout` in `hwcaps/src/checker.cpp` | 2,344 |
-| `encodeEntriesPage` in the diag reporter | 1,880 |
-| `sendCounterDeltas` in the diag reporter | 1,512 |
+| `main` of the F411 bootloaders | 18,152 |
+| `checkLayout` in `hwcaps/src/checker.cpp` | 2,368 |
+| `encodeEntriesPage` in the diag reporter | 1,888 |
+| `sendCounterDeltas` in the diag reporter | 1,520 |
 | `runBoot` in `fw_update` | 1,400 |
-| `decodeReply` in the aux link codec | 1,136 |
-| `decodeState` in the aux link codec | 1,128 |
+| `decodeReply` in the aux link codec | 1,152 |
+| `decodeState` in the aux link codec | 1,136 |
+| `buildCyclicReply` in the aux link slave | 1,136 |
 
-A frame shrinks by passing a buffer in, or by using storage the owner already has.
+A frame shrinks by passing a buffer in, by using storage the owner already has, or by keeping
+steps that would be inlined functions of their own.
 Moving a buffer to `static` needs a look at reentrancy. The limit is per function; the
 sum over a call chain stays with the bench's stack marks.
 

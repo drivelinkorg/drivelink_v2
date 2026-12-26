@@ -738,7 +738,8 @@ void LinkSlave::dropConfig()
 
 void LinkSlave::buildCyclicReply(TimeUs now)
 {
-    link::CyclicState state;
+    // Every field is set or cleared here: the state still holds the last reply.
+    link::CyclicState &state = m_scratch_state;
     state.session_id = m_identity.session_id;
     state.epoch = m_wire_epoch;
 
@@ -753,6 +754,8 @@ void LinkSlave::buildCyclicReply(TimeUs now)
         status = static_cast<uint8_t>(status | link::status_flag::kMailboxPending);
     }
     state.status = status;
+    state.fault_mask = 0;
+    state.channels.fill(link::ChannelState{});
 
     // While a switch is pending the wire layout's channels are closed (or it
     // is empty): their fields and fault bits read 0, and DriveLink ignores

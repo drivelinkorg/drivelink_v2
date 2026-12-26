@@ -35,7 +35,7 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
   - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`, `DriveLevel` and the `DriveTable` types.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
   - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, `LinkPin`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`), and the host link helpers `offersUartLink()` and `offersTransport()`.
-  - `checker.hpp`: the incremental `LayoutChecker` (multi_controller/D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
+  - `checker.hpp`: the incremental `LayoutChecker` (multi_controller/D-88), `checkLayout()`, which runs one over a whole layout, and the bounded stack-only `checkInstance()` and `isValidUartLink()`.
   - `claims.hpp`: `claimsFor()`, which turns a type's pin needs and its param values into `PinClaimRequest`s.
   - `drive.hpp`: `resolveDrive()`, `findDriveLevel()` and `driveLimit()` ([drive levels](#drive-levels)).
   - `pin_set.hpp`: `PinSet`, a fixed 256-bit set of pin codes.
@@ -137,8 +137,8 @@ instances.
   `check(instance)` per instance and `commit()` for the ones the caller keeps; a
   check that is not committed reserves nothing. It holds about 2.3 KB (the
   committed state and one instance's delta), so the device keeps one in
-  setup-time storage instead of on a task stack. `checkLayout()` runs one on the
-  stack.
+  setup-time storage instead of on a task stack. `checkLayout()` takes the caller's
+  one, since no function of a microcontroller build may have a frame over 1 KB.
 - **Claims from needs:** `claimsFor(needs, frequency_param_id, value, out)` takes
   any needs table shaped like `protocol::defs::PinNeed` (multi_controller/D-96):
   the pin, unit and sub-unit come from the named params (`kNoParamId` for none),

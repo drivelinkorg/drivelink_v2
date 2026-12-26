@@ -5,7 +5,8 @@ the old one "superseded by D-n". D-1 to D-18 were taken with the user in the aud
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
-Q4's review, D-41 to D-44 while planning Q3, and D-49 to D-54 while planning Q6a. The evidence is in [design.md](design.md).
+Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
+Q2b's review, and D-49 to D-54 while planning Q6a. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -53,6 +54,10 @@ Q4's review, D-41 to D-44 while planning Q3, and D-49 to D-54 while planning Q6a
 | D-42 | 2026-12-26 | Sanitizers | Warnings aren't errors in a sanitizer build. Its instrumentation gives false ones, two of them in GCC's own headers, and every pull request compiles the same files with the full policy (D-35). Chosen over exceptions for single warnings. |
 | D-43 | 2026-12-26 | Sanitizers | The runs are checks of `tools/validation/` marked nightly: only `--only` and the nightly workflow run them, never `quick`, `affected`, `full` or a job of `ci.yml`. Chosen over commands in the workflow file alone, which departs from D-20 and leaves no local command. |
 | D-44 | 2026-12-26 | Sanitizers | A pull request that changes the sanitizer workflow, its tool or its CMake files runs the workflow and posts nothing, as `dup.yml` does. Others never run it, so D-7 holds. Chosen over a first run after the merge. |
+| D-45 | 2026-12-26 | Aux link decoders | `decodeState` and `decodeReply` decode into the caller's state, which is unspecified after a refused frame. The versions that decode into a copy on the stack are removed: only tests called them. Chosen over a scratch parameter. |
+| D-46 | 2026-12-26 | F411 bootloader | The objects of its `main` become static and its main stack shrinks from 24 KB to 8 KB. Chosen over keeping 24 KB, which costs 17 KB of SRAM, and over a limit of its own, which D-8 rules out. |
+| D-47 | 2026-12-26 | Stack frames | The shared CMake function sets the limit on every build that isn't for a desktop operating system, so a new microcontroller has it without a step of its own. |
+| D-48 | 2026-12-26 | Diag task stack | The diag reporter's task stack shrinks from 4,096 to 2,288 bytes on the S3 and the H723: the 1,808 bytes its object gained in Q2b, so the RAM estimate stays the same. Chosen by the user over a stricter estimate. The marks measured on both boards in Q2b's Part 2 confirm the size, or it changes there. |
 | D-49 | 2026-12-26 | CodeQL | The rule set is `security-extended`. Quality stays with ruff, qmllint and the compilers (D-22): of the 28 errors and warnings that the wider set has on Python, none is a bug, and 24 are quality rules. Chosen over that set and over GitHub's default one, which leaves out the rules of medium precision. |
 | D-50 | 2026-12-26 | CodeQL | It is a check of `tools/validation/` that runs CodeQL's command line through `tools/codeql.py`, with read permission and no upload on a pull request. Chosen over GitHub's action, which can't run on a PC, and over its alerts on the pull request, a second gate beside `CI passed`. |
 | D-51 | 2026-12-26 | CodeQL | The version is pinned with a hash per language and downloaded by CI and a PC alike, so a result depends on the commit alone. Chosen over the copy on GitHub's runners, whose version changes without a commit. |

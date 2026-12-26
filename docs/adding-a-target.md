@@ -52,7 +52,8 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Isolate vendored C sources in their own CMake targets without the shared
       warnings, mark vendor include directories as `SYSTEM`, and call
       [`drivelink_warnings()`](development.md#compiler-warnings-cmakedrivelinkwarningscmake)
-      on every first-party target. The build output has no warning.
+      on every first-party target. The build output has no warning. The call also limits
+      each stack frame to 1,024 bytes; check once that the new compiler refuses a larger one.
 - [ ] Mark every function that returns `core_os::Err`, and every result type that
       reports a failure, `[[nodiscard]]`.
 - [ ] Add `firmware/targets/<target>/README.md` documenting the flash/RAM

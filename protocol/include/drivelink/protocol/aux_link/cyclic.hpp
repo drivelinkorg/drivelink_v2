@@ -162,6 +162,8 @@ size_t encodeState(const Layout &layout, uint8_t node_id, uint8_t seq, const Cyc
 /// Decode a cyclic reply from `node_id` with `layout`. Malformed: reserved
 /// status bits, a fault bit past the last channel, an epoch that breaks the
 /// empty-image rule, or "unconfigured" not set exactly when the epoch is 0.
+/// It decodes into `state` itself, without a copy on the stack: on failure
+/// `header` is unchanged and `state` is unspecified.
 FrameError decodeState(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                        CyclicState &state);
 
@@ -171,13 +173,9 @@ FrameError decodeRequest(const Layout &layout, uint8_t node_id, const uint8_t *d
                          CyclicCommand &command, Image &image);
 
 /// DriveLink's decoder: `layout`, then the empty image. Returns the error of
-/// the `layout` attempt when both fail.
+/// the `layout` attempt when both fail. On failure `header` and `image` are
+/// unchanged and `state` is unspecified.
 FrameError decodeReply(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                        CyclicState &state, Image &image);
-
-/// Like decodeReply, using caller-owned scratch, which may be modified on failure.
-/// Inspect scratch only after success. Header and image are unchanged on failure.
-FrameError decodeReplyIntoScratch(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len,
-                                  FrameHeader &header, CyclicState &scratch, Image &image);
 
 } // namespace drivelink::protocol::aux_link

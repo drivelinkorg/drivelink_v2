@@ -301,15 +301,16 @@ int main()
     stm32_gpio::setOutput(kLed, !kLedOn);
     startTime();
 
-    // main() never returns: its objects live on the main stack (24 KB,
-    // memory_map.json; ~17.4 KB frame), with no destructor registered.
-    stm32_flash::f4::F4Flash app_flash(kAppSectors, true);
-    stm32_flash::f4::F4Flash record_flash(kRecordSectors, true);
-    Actions actions;
+    // The objects are static, about 19 KB that the main stack (8 KB,
+    // memory_map.json) doesn't have to hold. Each is constructed here, in
+    // this order. main() never returns, so none is destroyed.
+    static stm32_flash::f4::F4Flash app_flash(kAppSectors, true);
+    static stm32_flash::f4::F4Flash record_flash(kRecordSectors, true);
+    static Actions actions;
     const boot::UpdaterConfig config{
         static_cast<uint8_t>(hw::McuKind::Stm32f411),
         static_cast<uint16_t>(kSpi ? hw::BoardId::WeactBlackpillF411AuxSpi : hw::BoardId::WeactBlackpillF411AuxI2c)};
-    boot::Updater updater(app_flash, record_flash, config, actions);
+    static boot::Updater updater(app_flash, record_flash, config, actions);
 
     const int64_t check_start = nowUs();
     const link::HoldReason image = updater.checkImage();
@@ -328,16 +329,16 @@ int main()
         launchApp(earlier);
     }
 
-    BootHal hal(straps);
+    static BootHal hal(straps);
     const ac::SlaveIdentity identity = makeIdentity(clock_cycles);
-    ac::LinkSlave slave(board().board, identity, hal, &updater);
+    static ac::LinkSlave slave(board().board, identity, hal, &updater);
     if (slave.init(linkNow()) != ac::BoardError::None) {
         auxF411Fault(); // a board file the link refuses: no bootloader can run
     }
 #if DRIVELINK_F411_LINK_IMAGE == 0
-    aux_f411::SpiTransport transport(board().spi);
+    static aux_f411::SpiTransport transport(board().spi);
 #else
-    aux_f411::I2cTransport transport(board().i2c, aux_f411::kClocks.pclk1_hz);
+    static aux_f411::I2cTransport transport(board().i2c, aux_f411::kClocks.pclk1_hz);
 #endif
     // The loop polls the transport, so its interrupt wakes nothing.
     if (transport.start(slave, aux_f411::LinkHooks{nowUs, nullptr, nullptr}) != 0) {
