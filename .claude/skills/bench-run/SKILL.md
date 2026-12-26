@@ -50,21 +50,31 @@ Hard rules). The code and the
 ## 3. Record
 
 1. One short row per actual run at the top of `plans/hardware-log.md`
-   (`python tools/hil.py log RUN --write` for HIL runs). Delete the
-   file of each check in `plans/hardware-checks/` that passed (or the part that
-   passed), and add a file for each new deferred one
-   ([rules](../../../plans/hardware-checks/README.md)). These go in the same push as the last fix, or alone if there is none.
-2. Update the `note` of each board you used in the local inventory: wiring,
+   (`python tools/hil.py log RUN --write` for HIL runs). Add a file
+   in `plans/hardware-checks/` for each new deferred check
+   ([rules](../../../plans/hardware-checks/README.md)).
+2. Close the open checks that the runs proved, whatever their phase. Run
+   `python tools/hwchecks.py list --board <board>` for each board you used and
+   read each check that the runs could have covered.
+   - Delete a file only if the evidence meets every line of its Pass section.
+     If it meets some, delete those lines and their steps and keep the rest.
+   - The evidence is a logged run on the boards and equipment that the check
+     names, not a mock run or a similar board.
+   - When unsure, keep the file and say so in the PR.
+
+   Steps 1 and 2 go in the same push as the last fix, or alone if there is none.
+3. Update the `note` of each board you used in the local inventory: wiring,
    supplies and leftovers. Check it with `python tools/hil.py status --all`.
-3. The PR description: tick the bench steps, add a results table (step,
+4. The PR description: tick the bench steps, add a results table (step,
    verdict, measurements, evidence path), the bench fixes with their
-   tests, and the deferred checks. File the problems you noticed outside the
+   tests, the deferred checks, and each closed check with the run that proved
+   it. File the problems you noticed outside the
    PR and add them to its `Feedback:` line, in place of `none`
    (docs/agent-workflow.md, Feedback).
-4. Push, then watch CI and fix failures as in docs/agent-workflow.md, Checks.
-5. If a fix changed device behaviour, ask the user which review to run on
+5. Push, then watch CI and fix failures as in docs/agent-workflow.md, Checks.
+6. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.
-6. If every required step passed, `python tools/pr.py ready <n>`, which runs CI on
+7. If every required step passed, `python tools/pr.py ready <n>`, which runs CI on
    everything the change affects. Tell the user the
    results, what is deferred and the PR link. Then stop.

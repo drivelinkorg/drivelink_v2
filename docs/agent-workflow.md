@@ -341,7 +341,10 @@ held, the configuration restored afterwards.
   [plans/hardware-checks](../plans/hardware-checks/README.md) with its pass
   criteria and, if one will run it, a named later phase. A missing board does
   not block a PR.
-- The PR that logs the pass of a deferred check deletes its file.
+- The PR that logs the pass of a deferred check deletes its file. After any bench
+  run, look for open checks that it also proved, whatever their phase
+  (`python tools/hwchecks.py list --board <board>`), and close them as
+  [`/bench-run`](../.claude/skills/bench-run/SKILL.md) step 3.2 says.
 - Each actual run gets one short row at the top of the
   [hardware log](../plans/hardware-log.md) (`python tools/hil.py log RUN
   --write` for HIL runs). The numbers go in the PR description.
@@ -421,7 +424,7 @@ Part 2 (bench, <where>):            <!-- only when the phase has one -->
 
 ## Validation
 Local (at <sha>): <quick, and the single tests that ran>. CI: <run link and result, or running>. ci:full: <yes/no>.
-Bench: <runs, results, evidence paths>. Deferred: <files in plans/hardware-checks>. Closed: <files deleted>.
+Bench: <runs, results, evidence paths>. Deferred: <files in plans/hardware-checks>. Closed: <files deleted, each with the run that proved it>.
 
 ## Review
 <mode: none / subagent / other agent>. Findings: <n>, fixed in <sha>: <list>. Not rerun on the bench: <...>.
