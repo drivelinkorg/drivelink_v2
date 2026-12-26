@@ -9,7 +9,10 @@ import pin_drive_bench as pdb
 
 class RegisterDecodeTest(unittest.TestCase):
     def test_stm32_ospeedr_addresses_and_decoding(self):
+        self.assertEqual(pdb.pin_code('PB13'), 0x1D)
+        self.assertEqual(pdb.pin_code(0x1D), 0x1D)
         self.assertEqual(pdb.stm32_ospeedr_addr('h723', 'PB13'), (0x58020408, 26))
+        self.assertEqual(pdb.stm32_ospeedr_addr('h723', 0x1D), (0x58020408, 26))
         self.assertEqual(pdb.stm32_ospeedr_addr('h723', 'PD10'), (0x58020C08, 20))
         self.assertEqual(pdb.stm32_ospeedr_addr('f411', 'PA6'), (0x40020008, 12))
         self.assertEqual(pdb.stm32_ospeedr_addr('f411', 'PB14'), (0x40020408, 28))
@@ -39,8 +42,9 @@ class RegisterDecodeTest(unittest.TestCase):
         self.assertEqual((pdb.s3_default_reg(12), pdb.s3_default_reg(17), pdb.s3_default_reg(19)), (2, 1, 3))
 
     def test_parsers_and_readers(self):
-        sample = 'Reading 32-bit memory content\n  Size          : 4 Bytes\n  Address:      : 0x58020408\n\n0x58020408 : 01050000 \n'
+        sample = 'Reading 32-bit memory content\n  Size          : 4 Bytes\n  Address:      : 0x58020408\n\n0x58020408 : 01050000 \n0x58020C08 : 00000000 \n'
         self.assertEqual(pdb.parse_r32(sample), 0x01050000)
+        self.assertEqual(pdb.parse_r32_map(sample), {0x58020408: 0x01050000, 0x58020C08: 0x00000000})
         with self.assertRaises(RuntimeError):
             pdb.parse_r32('no register here')
 

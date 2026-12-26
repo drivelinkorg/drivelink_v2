@@ -23,8 +23,8 @@ import time
 
 from aux_bus_bench import I2C, SPI, assignments
 from aux_smoke import CYCLIC, LINK, LINK_DOWN, MOTOR as AUX_MOTOR, SERVO as AUX_SERVO, diag_active, wiring
-from bench import (DEFAULT_INVENTORY_PATH, Device, h723_pins, load_inventory, preflight, preserve_layout,
-                   wait_until, write_json)
+from bench import (DEFAULT_INVENTORY_PATH, Device, as_endpoint, h723_pins, load_inventory, preflight,
+                   preserve_layout, wait_until, write_json)
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, require_recovered, resource_lock_path
 
@@ -64,13 +64,17 @@ S3_FUN_DRV_SHIFT = 10
 S3_FUN_DRV_MASK = 0x3
 S3_DEFAULTS = {17: 1, 18: 1, 19: 3, 20: 3}  # default=2 (high) for all other pins
 
-R32_RE = re.compile(r'0x[0-9a-fA-F]{8}\s*:\s*(?:0x)?([0-9a-fA-F]{8})')
+R32_RE = re.compile(r'0x([0-9a-fA-F]{8})\s*:\s*(?:0x)?([0-9a-fA-F]{8})')
 GDB_VAL_RE = re.compile(r'^\$\d+\s*=\s*(0x[0-9a-fA-F]+|\d+)', re.MULTILINE)
+
+
+def pin_code(pin: int | str) -> int:
+    return pin if isinstance(pin, int) else h723_pins.code(pin)
 
 
 def stm32_ospeedr_addr(mcu: str, pin: int | str) -> tuple[int, int]:
     """Return (OSPEEDR address, bit shift) for an STM32 pin name ('PB13') or hwcaps code."""
-    code = h723_pins.code(pin) if isinstance(pin, str) else int(pin)
+    code = pin_code(pin)
     base = {'h723': H723_GPIO_BASE, 'f411': F411_GPIO_BASE}[mcu]
     port, bit = code >> 4, code & 0xF
     return base + port * STM32_GPIO_STRIDE + STM32_OSPEEDR_OFFSET, bit * 2
@@ -120,11 +124,15 @@ def s3_default_reg(gpio: int) -> int:
     return S3_DEFAULTS.get(int(gpio), 2)
 
 
-def parse_r32(text: str) -> int:
-    match = R32_RE.search(text)
-    if not match:
+def parse_r32_map(text: str) -> dict[int, int]:
+    found = {int(addr, 16): int(val, 16) for addr, val in R32_RE.findall(text)}
+    if not found:
         raise RuntimeError(f'could not parse -r32 output:\n{text[-500:]}')
-    return int(match.group(1), 16)
+    return found
+
+
+def parse_r32(text: str) -> int:
+    return next(iter(parse_r32_map(text).values()))
 
 
 def parse_gdb_prints(text: str, count: int) -> list[int]:
@@ -153,52 +161,127 @@ class Stm32SwdReader:
     """Read live STM32H723 or STM32F411 registers over ST-Link SWD hot-plug."""
 
     def __init__(self, mcu: str, programmer: str | None = None, *, sn: str | None = None,
-                 runner=subprocess.run):
+                 freq_khz: int = 25, runner=subprocess.run):
         assert mcu in ('h723', 'f411'), mcu
         self.mcu = mcu
         self.programmer = resolve_programmer(programmer) if runner is subprocess.run else (programmer or 'cli')
         self.sn = sn
+        self.freq_khz = freq_khz
         self._run = runner
 
-    def read32(self, addr: int) -> int:
-        conn = ['port=SWD', 'mode=HOTPLUG']
+    def _read_once(self, unique: list[int]) -> dict[int, int] | None:
+        conn = ['port=SWD', f'freq={self.freq_khz}', 'mode=HOTPLUG']
         if self.sn:
             conn.append(f'sn={self.sn}')
-        argv = [self.programmer, '-c', *conn, '-r32', f'0x{addr:08x}', '4']
+        argv = [self.programmer, '-c', *conn]
+        for addr in unique:
+            argv += ['-r32', f'0x{addr:08x}', '4']
         done = self._run(argv, capture_output=True, text=True, timeout=30)
         if done.returncode != 0:
-            raise RuntimeError(f'SWD read 0x{addr:08x} failed ({done.returncode}):\n'
-                               f'{done.stdout[-400:]}\n{done.stderr[-400:]}')
-        return parse_r32(done.stdout)
+            self._last_err = f'rc={done.returncode}: {done.stdout[-400:]}\n{done.stderr[-400:]}'
+            return None
+        found = parse_r32_map(done.stdout)
+        if not all(a in found for a in unique):
+            self._last_err = f'missing addresses in output: {done.stdout[-400:]}'
+            return None
+        return {a: found[a] for a in unique}
+
+    def read_many(self, addrs: list[int]) -> dict[int, int]:
+        unique = list(dict.fromkeys(addrs))
+        self._last_err = ''
+        prev: dict[int, int] | None = None
+        # Require two agreeing reads to reject occasional ST-Link V2 clone +4 word shifts.
+        for attempt in range(6):
+            sample = self._read_once(unique)
+            if sample is not None:
+                if self._run is not subprocess.run or sample == prev:
+                    return sample
+                prev = sample
+            elif attempt < 5:
+                time.sleep(0.5)
+        raise RuntimeError(f'SWD read {[hex(a) for a in unique]} failed: {self._last_err}')
+
+    def read32(self, addr: int) -> int:
+        return self.read_many([addr])[addr]
 
     def read_pins(self, pins: dict[str, int | str]) -> dict[str, int]:
-        by_addr: dict[int, int] = {}
-        result: dict[str, int] = {}
-        for label, pin in pins.items():
-            addr, shift = stm32_ospeedr_addr(self.mcu, pin)
-            if addr not in by_addr:
-                by_addr[addr] = self.read32(addr)
-            result[label] = decode_stm32_speed(by_addr[addr], shift)
-        return result
+        locs = {label: stm32_ospeedr_addr(self.mcu, pin) for label, pin in pins.items()}
+        words = self.read_many([addr for addr, _ in locs.values()])
+        return {label: decode_stm32_speed(words[addr], shift) for label, (addr, shift) in locs.items()}
 
     def read_compensation(self) -> dict[str, dict[str, int]]:
         if self.mcu == 'h723':
+            words = self.read_many([H723_SYSCFG_CCCSR, H723_RCC_CR])
             return {
-                'cccsr': decode_h723_cccsr(self.read32(H723_SYSCFG_CCCSR)),
-                'rcc_cr': decode_h723_rcc_cr(self.read32(H723_RCC_CR)),
+                'cccsr': decode_h723_cccsr(words[H723_SYSCFG_CCCSR]),
+                'rcc_cr': decode_h723_rcc_cr(words[H723_RCC_CR]),
             }
         return {'cmpcr': decode_f411_cmpcr(self.read32(F411_SYSCFG_CMPCR))}
 
 
 class Esp32JtagReader:
-    """Read live ESP32-S3 IO_MUX drive bits in one tools/jtag.py print call."""
+    """Read live ESP32-S3 IO_MUX drive bits via tools/jtag.py.
 
-    def __init__(self, *, elf: str | None = None, runner=subprocess.run):
+    With use_server=True (used for an S3 aux on an active I2C/SPI link), starts
+    one tools/jtag.py server and reads IO_MUX over OpenOCD TCL in a single ~5 ms
+    halt so the link master does not start a new session (resetting link pins to
+    default for HELLO under pin_drive/D-22) between jtag.py's prime() and print halts.
+    """
+
+    def __init__(self, *, elf: str | None = None, runner=subprocess.run, use_server: bool = False):
         self.elf = elf
         self._run = runner
+        self._use_server = use_server
+        self._server: subprocess.Popen | None = None
+
+    def __enter__(self):
+        if self._use_server and self._run is subprocess.run:
+            argv = [sys.executable, str(ROOT / 'tools' / 'jtag.py'), 'server']
+            if self.elf:
+                argv += ['--elf', self.elf]
+            self._server = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            deadline = time.monotonic() + 30.0
+            lines = []
+            while time.monotonic() < deadline:
+                line = self._server.stdout.readline() if self._server.stdout else ''
+                if line:
+                    lines.append(line)
+                    if 'READY:' in line:
+                        return self
+                elif self._server.poll() is not None:
+                    raise RuntimeError('jtag.py server exited early:\n' + ''.join(lines)[-500:])
+                else:
+                    time.sleep(0.05)
+            self.__exit__(None, None, None)
+            raise RuntimeError('jtag.py server timed out:\n' + ''.join(lines)[-500:])
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._server is not None:
+            try:
+                subprocess.run([sys.executable, str(ROOT / 'tools' / 'jtag.py'), 'stop'],
+                               capture_output=True, text=True, timeout=15)
+            finally:
+                try:
+                    self._server.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self._server.kill()
+                    self._server.wait()
+                self._server = None
 
     def read_pins(self, pins: dict[str, int]) -> dict[str, int]:
         labels = list(pins.keys())
+        if self._server is not None:
+            if TOOLS not in sys.path:
+                sys.path.append(TOOLS)
+            import jtag
+            jtag.tcl('halt 1000')
+            try:
+                words = [int(jtag.tcl(f'read_memory 0x{s3_iomux_addr(pins[label]):08x} 32 1').strip(), 0)
+                         for label in labels]
+            finally:
+                jtag.tcl('drivelink_release')
+            return {label: decode_s3_drive(pins[label], word) for label, word in zip(labels, words)}
         exprs = [f'*(unsigned int*)0x{s3_iomux_addr(pins[label]):08x}' for label in labels]
         argv = [sys.executable, str(ROOT / 'tools' / 'jtag.py'), 'print']
         if self.elf:
@@ -234,16 +317,31 @@ def diag_count(cli: Device, source: int, code: int, instance: int) -> int:
     return 0
 
 
-def wait_cyclic(cli: Device, link: int, *, min_good_delta: int = 20, timeout_s: float = 15.0) -> dict:
+def read_signals(cli: Device, loop: int, *refs: str, group: int = 0, rate: int = 50) -> list:
+    cli('sub-config', group, loop, rate, *refs)
+    try:
+        return cli('sub-stream', group)['typed_values']
+    finally:
+        cli('sub-clear', group)
+
+
+def wait_cyclic(cli: Device, link: int, loop: int, *, min_good_delta: int = 20, timeout_s: float = 15.0) -> dict:
     wait_until(lambda: not diag_active(cli, LINK, LINK_DOWN, link), 'LinkDown to clear', timeout=timeout_s)
-    start_good = int(cli('get', f'{LINK}:{link}:{LINK_GOOD_CYCLES}')['typed_values'][0])
-    wait_until(lambda: (
-        int(cli('get', f'{LINK}:{link}:{LINK_STATE}')['typed_values'][0]) == CYCLIC
-        and int(cli('get', f'{LINK}:{link}:{LINK_GOOD_CYCLES}')['typed_values'][0]) >= start_good + min_good_delta
-    ), 'cyclic exchanges advancing', timeout=timeout_s)
-    vals = cli('get', f'{LINK}:{link}:{LINK_STATE}', f'{LINK}:{link}:{LINK_GOOD_CYCLES}',
-               f'{LINK}:{link}:{LINK_RESETS}')['typed_values']
-    return {'state': int(vals[0]), 'good_cycles': int(vals[1]), 'resets': int(vals[2])}
+    refs = (f'{LINK}:{link}:{LINK_STATE}', f'{LINK}:{link}:{LINK_GOOD_CYCLES}', f'{LINK}:{link}:{LINK_RESETS}')
+    cli('sub-config', 0, loop, 50, *refs)
+    try:
+        start_good = int(cli('sub-stream', 0)['typed_values'][1])
+        latest = [0, start_good, 0]
+
+        def ready():
+            nonlocal latest
+            latest = cli('sub-stream', 0)['typed_values']
+            return int(latest[0]) == CYCLIC and int(latest[1]) >= start_good + min_good_delta
+
+        wait_until(ready, 'cyclic exchanges advancing', timeout=timeout_s)
+        return {'state': int(latest[0]), 'good_cycles': int(latest[1]), 'resets': int(latest[2])}
+    finally:
+        cli('sub-clear', 0)
 
 
 def main_bare_layout(board: str, inventory) -> dict:
@@ -263,7 +361,7 @@ def main_bare_layout(board: str, inventory) -> dict:
             'nrst': nrst,
             'expected_spi_hz': None,
         }
-    h = inventory.boards['h723'].harness
+    h = inventory.harness
     aux = h.aux_roles or h723_pins.AUX_HARNESS
     roles = h.roles
     boot0 = h723_pins.code('PD5')
@@ -271,37 +369,37 @@ def main_bare_layout(board: str, inventory) -> dict:
     i2c_unit = h723_pins.bus_unit('i2c', sda=aux['aux_sda'], scl=aux['aux_scl'])
     return {
         'mcu': 'h723',
-        'spi': dict(sclk=h723_pins.code(aux['aux_sclk']), mosi=h723_pins.code(aux['aux_mosi']),
-                    miso=h723_pins.code(aux['aux_miso']), cs0=h723_pins.code(aux['aux_cs0']),
+        'spi': dict(sclk=pin_code(aux['aux_sclk']), mosi=pin_code(aux['aux_mosi']),
+                    miso=pin_code(aux['aux_miso']), cs0=pin_code(aux['aux_cs0']),
                     boot0=boot0, unit=spi_unit, clock_hz=15_000_000),
-        'i2c': dict(sda=h723_pins.code(aux['aux_sda']), scl=h723_pins.code(aux['aux_scl']),
+        'i2c': dict(sda=pin_code(aux['aux_sda']), scl=pin_code(aux['aux_scl']),
                     boot0=boot0, unit=i2c_unit, clock_hz=400_000),
-        'motor': dict(pwm_pin=h723_pins.code(roles['pwm']), dir_pin=h723_pins.code(roles['dir']),
+        'motor': dict(pwm_pin=pin_code(roles['pwm']), dir_pin=pin_code(roles['dir']),
                       unit=h723_pins.pwm_timer(roles['pwm'])),
-        'servo': dict(pwm_pin=h723_pins.code(roles['servo']), unit=h723_pins.pwm_timer(roles['servo']),
+        'servo': dict(pwm_pin=pin_code(roles['servo']), unit=h723_pins.pwm_timer(roles['servo']),
                       ledc_timer=0xFF),
-        'nrst': h723_pins.code(aux['aux_nrst']),
+        'nrst': pin_code(aux['aux_nrst']),
         'expected_spi_hz': 10_000_000,  # 80 MHz / 8 (15 MHz requested rounds down)
     }
 
 
 def run_main_bare(args) -> dict:
-    inventory = load_inventory(args.inventory)
+    inventory = load_inventory(args.inventory, 'main' if args.board == 's3' else 'h723')
     cfg = main_bare_layout(args.board, inventory)
     lock_name = 'bench' if args.board == 's3' else 'h723'
     lock_path = resource_lock_path(lock_name)
     require_recovered(lock_path, 'esp32s3' if args.board == 's3' else 'h723')
     if args.board == 's3':
-        endpoint = args.endpoint or inventory.boards['main'].protocol.endpoint()
+        endpoint = args.endpoint or as_endpoint(inventory.main.protocol.resolve())
         cli = Device(args.cli, endpoint, transcript=args.out / 'cli.jsonl')
         reader = None if args.skip_regs else Esp32JtagReader(elf=args.elf)
     else:
-        b = inventory.boards['h723']
-        cli = CdcDevice(args.cli, b.protocol, b.device_id, transcript=args.out / 'cli.jsonl')
+        b = inventory.main
+        cli = CdcDevice(args.cli, b.protocol, transcript=args.out / 'cli.jsonl')
         reader = None if args.skip_regs else Stm32SwdReader('h723', args.programmer, sn=args.stlink_sn)
 
     report = {'mode': 'main-bare', 'board': args.board, 'verdict': 'fail', 'checks': {}}
-    with BenchLock(lock_path, f'pin_drive_bench main-bare {args.board}'):
+    with BenchLock(lock_path, command=f'pin_drive_bench main-bare {args.board}'):
         info, snapshot = preflight(cli)
         # Note: boot0 can only be on one bus at a time (pin conflict if shared on H723), so put boot0 on SPI only.
         i2c_params = {k: v for k, v in cfg['i2c'].items() if k != 'boot0'}
@@ -323,7 +421,7 @@ def run_main_bare(args) -> dict:
                 *assignments(cli, LINK, lnk_i, bus=wiring(SPI, spi_i), node_id=0, nrst=cfg['nrst']))
             cli.reboot()
 
-            actual_hz = int(cli('get', f'{SPI}:{spi_i}:{SPI_ACTUAL_CLOCK_HZ}')['typed_values'][0])
+            actual_hz = int(read_signals(cli, 0, f'{SPI}:{spi_i}:{SPI_ACTUAL_CLOCK_HZ}')[0])
             report['checks']['actual_clock_hz'] = actual_hz
             if cfg['expected_spi_hz'] is not None:
                 assert actual_hz == cfg['expected_spi_hz'], (actual_hz, cfg['expected_spi_hz'])
@@ -353,27 +451,27 @@ def run_main_bare(args) -> dict:
                 report['checks']['regs_auto'] = regs_auto
                 expect_regs(regs_auto, defaults, 'auto')
 
-            # Live-apply overrides while disarmed.
-            set_overrides = [
+            # Live-apply overrides while disarmed (one SET batch per loop).
+            cli('set',
                 *assignments(cli, SPI, spi_i, **{
                     'sclk.drive': LEVELS[overrides_level['spi.sclk']],
                     'mosi.drive': LEVELS[overrides_level['spi.mosi']],
                     'cs0.drive': LEVELS[overrides_level['spi.cs0']],
                     'boot0.drive': LEVELS[overrides_level['spi.boot0']],
                 }),
+                *assignments(cli, MOTOR, mot_i, **{
+                    'pwm_pin.drive': LEVELS[overrides_level['motor.pwm']],
+                    'dir_pin.drive': LEVELS[overrides_level['motor.dir']],
+                }),
+                *assignments(cli, LINK, lnk_i, **{'nrst.drive': LEVELS[overrides_level['link.nrst']]}))
+            cli('set',
                 *assignments(cli, I2C, i2c_i, **{
                     'sda.drive': LEVELS[overrides_level['i2c.sda']],
                     'scl.drive': LEVELS[overrides_level['i2c.scl']],
                     **({'boot0.drive': LEVELS[overrides_level['i2c.boot0']]} if args.board == 's3' else {}),
                 }),
-                *assignments(cli, MOTOR, mot_i, **{
-                    'pwm_pin.drive': LEVELS[overrides_level['motor.pwm']],
-                    'dir_pin.drive': LEVELS[overrides_level['motor.dir']],
-                }),
-                *assignments(cli, SERVO, srv_i, **{'pwm_pin.drive': LEVELS[overrides_level['servo.pwm']]}),
-                *assignments(cli, LINK, lnk_i, **{'nrst.drive': LEVELS[overrides_level['link.nrst']]}),
-            ]
-            cli('set', *set_overrides)
+                *assignments(cli, SERVO, srv_i, **{'pwm_pin.drive': LEVELS[overrides_level['servo.pwm']]}))
+            time.sleep(0.05)  # allow the 100 Hz loop (10 ms period) to tick and apply live drive callbacks
             if reader is not None:
                 regs_live = reader.read_pins(pin_map)
                 report['checks']['regs_live_override'] = regs_live
@@ -397,7 +495,12 @@ def run_main_bare(args) -> dict:
                     regs_post_reboot = reader.read_pins(pin_map)
                     report['checks']['regs_post_reboot'] = regs_post_reboot
                     expect_regs(regs_post_reboot, overrides_reg, 'post-reboot')
-                    report['checks']['h723_compensation_post_reboot'] = reader.read_compensation()
+                    comp_post = reader.read_compensation()
+                    report['checks']['h723_compensation_post_reboot'] = comp_post
+                    assert comp_post['cccsr']['en'] == 1, comp_post
+                    assert comp_post['cccsr']['cs'] == 0, comp_post
+                    assert comp_post['cccsr']['ready'] == 1, comp_post
+                    assert comp_post['cccsr']['hslv'] == 0, comp_post
             else:
                 cli('save')
                 cli.reboot()
@@ -410,14 +513,19 @@ def run_main_bare(args) -> dict:
             cli('remove', LINK, lnk_i)
             cli('save')
             cli.reboot()
-            cli('arm')
+            cli('set', '0:0:4=2000')
+            cli('cmd-config', 0, 1, f'{SERVO}:{srv_i}:512')
             try:
-                ref = assignments(cli, MOTOR, mot_i, **{'pwm_pin.drive': LEVELS['medium']})[0]
-                res = cli('set', ref, code=5)
-                assert res['detail'] == LOCKED_WHILE_ARMED, res
-                report['checks']['locked_while_armed'] = {'detail': res['detail']}
+                cli('arm')
+                try:
+                    ref = assignments(cli, MOTOR, mot_i, **{'pwm_pin.drive': LEVELS['medium']})[0]
+                    res = cli('set', ref, code=5)
+                    assert res['detail'] == LOCKED_WHILE_ARMED, res
+                    report['checks']['locked_while_armed'] = {'detail': res['detail']}
+                finally:
+                    cli('disarm')
             finally:
-                cli('disarm')
+                cli('cmd-clear', 0)
             report['verdict'] = 'pass'
     write_json(args.out / 'report.json', report)
     print(f"PASS pin_drive_bench main-bare ({args.board})", flush=True)
@@ -425,26 +533,26 @@ def run_main_bare(args) -> dict:
 
 
 def h723_aux_setup(args, *, aux: str, clock_hz: int | None = None):
-    inventory = load_inventory(args.inventory)
-    b = inventory.boards['h723']
-    aux_roles = b.harness.aux_roles or h723_pins.AUX_HARNESS
+    inventory = load_inventory(args.inventory, 'h723')
+    b = inventory.main
+    aux_roles = inventory.harness.aux_roles or h723_pins.AUX_HARNESS
     lock_path = resource_lock_path('h723')
     require_recovered(lock_path, 'h723')
-    cli = CdcDevice(args.cli, b.protocol, b.device_id, transcript=args.out / 'cli.jsonl')
+    cli = CdcDevice(args.cli, b.protocol, transcript=args.out / 'cli.jsonl')
     is_spi = args.transport == 'spi'
     bus_type = SPI if is_spi else I2C
     loop_id, loop_rate = (0, 1000) if is_spi else (1, 100)
     node_id = 0 if is_spi else (0x30 if aux == 'f411' else 0x28)
-    nrst_code = h723_pins.code(aux_roles['aux_nrst'])
+    nrst_code = pin_code(aux_roles['aux_nrst'])
     if is_spi:
-        bus_cfg = dict(sclk=h723_pins.code(aux_roles['aux_sclk']), mosi=h723_pins.code(aux_roles['aux_mosi']),
-                       miso=h723_pins.code(aux_roles['aux_miso']), cs0=h723_pins.code(aux_roles['aux_cs0']),
+        bus_cfg = dict(sclk=pin_code(aux_roles['aux_sclk']), mosi=pin_code(aux_roles['aux_mosi']),
+                       miso=pin_code(aux_roles['aux_miso']), cs0=pin_code(aux_roles['aux_cs0']),
                        unit=h723_pins.bus_unit('spi', sclk=aux_roles['aux_sclk'],
                                                mosi=aux_roles['aux_mosi'], miso=aux_roles['aux_miso']),
                        clock_hz=clock_hz or 10_000_000)
         main_bus_pins = {'sclk': bus_cfg['sclk'], 'mosi': bus_cfg['mosi'], 'cs0': bus_cfg['cs0']}
     else:
-        bus_cfg = dict(sda=h723_pins.code(aux_roles['aux_sda']), scl=h723_pins.code(aux_roles['aux_scl']),
+        bus_cfg = dict(sda=pin_code(aux_roles['aux_sda']), scl=pin_code(aux_roles['aux_scl']),
                        unit=h723_pins.bus_unit('i2c', sda=aux_roles['aux_sda'], scl=aux_roles['aux_scl']),
                        clock_hz=clock_hz or 400_000)
         main_bus_pins = {'sda': bus_cfg['sda'], 'scl': bus_cfg['scl']}
@@ -460,40 +568,50 @@ def run_aux_drive(args) -> dict:
     elif args.aux == 'f411':
         aux_reader = Stm32SwdReader('f411', args.programmer, sn=args.aux_stlink_sn)
     else:
-        aux_reader = Esp32JtagReader(elf=args.aux_elf)
+        aux_reader = Esp32JtagReader(elf=args.aux_elf, use_server=True)
 
     if args.aux == 'f411':
-        aux_pins = {'motor.pwm': h723_pins.code('PA6'), 'motor.dir': h723_pins.code('PA5'),
-                    'servo.pwm': h723_pins.code('PA8')}
+        aux_pins = {'servo.pwm': h723_pins.code('PA8')}
+        if is_spi:
+            aux_pins.update({'motor.pwm': h723_pins.code('PA6'), 'motor.dir': h723_pins.code('PA5')})
         aux_link_pins = {'miso': h723_pins.code('PB14')} if is_spi else {
             'sda': h723_pins.code('PB3'), 'scl': h723_pins.code('PB10')}
-        aux_motor_cfg = dict(pwm_pin=aux_pins['motor.pwm'], dir_pin=aux_pins['motor.dir'], unit=3)
+        aux_motor_cfg = dict(pwm_pin=h723_pins.code('PA6'), dir_pin=h723_pins.code('PA5'), unit=3)
         aux_servo_cfg = dict(pwm_pin=aux_pins['servo.pwm'], unit=1, ledc_timer=0xFF)
     else:
-        aux_pins = {'motor.pwm': 1, 'motor.dir': 2, 'servo.pwm': 8}
+        aux_pins = {'servo.pwm': 8}
+        if is_spi:
+            aux_pins.update({'motor.pwm': 1, 'motor.dir': 2})
         aux_link_pins = {'miso': 13} if is_spi else {'sda': 4, 'scl': 5}
         aux_motor_cfg = dict(pwm_pin=1, dir_pin=2, unit=0)
         aux_servo_cfg = dict(pwm_pin=8, unit=0, ledc_timer=0)
     all_aux_pins = {**aux_link_pins, **aux_pins}
 
     report = {'mode': 'aux-drive', 'aux': args.aux, 'transport': args.transport, 'verdict': 'fail', 'checks': {}}
-    with BenchLock(lock_path, f'pin_drive_bench aux-drive {args.aux} {args.transport}'):
+    with ExitStack() as stack:
+        stack.enter_context(BenchLock(lock_path, command=f'pin_drive_bench aux-drive {args.aux} {args.transport}'))
+        if isinstance(aux_reader, Esp32JtagReader):
+            stack.enter_context(aux_reader)
         info, snapshot = preflight(cli)
-        snapshot.temporary = [(bus_type, 'pd_bus'), (LINK, 'pd_aux'),
-                              (AUX_MOTOR, 'pd_amot'), (AUX_SERVO, 'pd_asrv')]
+        snapshot.temporary = [(bus_type, 'pd_bus'), (LINK, 'pd_aux'), (AUX_SERVO, 'pd_asrv')]
+        if is_spi:
+            snapshot.temporary.append((AUX_MOTOR, 'pd_amot'))
         with preserve_layout(cli, info, snapshot):
             bus_i = cli('add', bus_type, 'pd_bus', loop_id)['instance']
             lnk_i = cli('add', LINK, 'pd_aux', loop_id)['instance']
-            mot_i = cli('add', AUX_MOTOR, 'pd_amot', loop_id)['instance']
             srv_i = cli('add', AUX_SERVO, 'pd_asrv', loop_id)['instance']
-            cli('set',
+            mot_i = cli('add', AUX_MOTOR, 'pd_amot', loop_id)['instance'] if is_spi else None
+            setup_sets = [
                 *assignments(cli, bus_type, bus_i, **bus_cfg),
                 *assignments(cli, LINK, lnk_i, bus=wiring(bus_type, bus_i), node_id=node_id, nrst=nrst_code),
-                *assignments(cli, AUX_MOTOR, mot_i, node=wiring(LINK, lnk_i), **aux_motor_cfg),
-                *assignments(cli, AUX_SERVO, srv_i, node=wiring(LINK, lnk_i), **aux_servo_cfg))
+                *assignments(cli, AUX_SERVO, srv_i, node=wiring(LINK, lnk_i), **aux_servo_cfg),
+            ]
+            if is_spi:
+                setup_sets += assignments(cli, AUX_MOTOR, mot_i, node=wiring(LINK, lnk_i), **aux_motor_cfg)
+            cli('set', *setup_sets)
             cli('set', f'5:{loop_id}:1={loop_rate}')
             cli.reboot()
-            report['checks']['initial_cyclic'] = wait_cyclic(cli, lnk_i)
+            report['checks']['initial_cyclic'] = wait_cyclic(cli, lnk_i, loop_id)
 
             aux_defaults = {k: (s3_default_reg(p) if args.aux == 's3' else 1) for k, p in all_aux_pins.items()}
             main_defaults = {**{k: 1 for k in main_bus_pins}, 'nrst': 0}
@@ -510,13 +628,20 @@ def run_aux_drive(args) -> dict:
             main_ov = 'low'
             aux_link_ov = 'low'
             aux_chan_ov = 'high' if args.aux == 'f411' else 'low'
-            cli('set',
+            live_sets = [
                 *assignments(cli, bus_type, bus_i, **{f'{k}.drive': LEVELS[main_ov] for k in main_bus_pins}),
                 *assignments(cli, LINK, lnk_i, **{f'{k}.drive': LEVELS[aux_link_ov] for k in aux_link_pins}),
-                *assignments(cli, AUX_MOTOR, mot_i,
-                             **{'pwm_pin.drive': LEVELS[aux_chan_ov], 'dir_pin.drive': LEVELS['low']}),
-                *assignments(cli, AUX_SERVO, srv_i, **{'pwm_pin.drive': LEVELS['low']}))
-            report['checks']['after_live_change'] = wait_cyclic(cli, lnk_i)
+                *assignments(cli, AUX_SERVO, srv_i, **{'pwm_pin.drive': LEVELS[aux_chan_ov]}),
+            ]
+            expected_aux_ov = {**{k: LEVEL_REG[aux_link_ov] for k in aux_link_pins},
+                               'servo.pwm': LEVEL_REG[aux_chan_ov]}
+            if is_spi:
+                live_sets += assignments(cli, AUX_MOTOR, mot_i,
+                                         **{'pwm_pin.drive': LEVELS[aux_chan_ov], 'dir_pin.drive': LEVELS['low']})
+                expected_aux_ov.update({'motor.pwm': LEVEL_REG[aux_chan_ov], 'motor.dir': LEVEL_REG['low']})
+            cli('set', *live_sets)
+            time.sleep(0.05)
+            report['checks']['after_live_change'] = wait_cyclic(cli, lnk_i, loop_id)
             assert not diag_active(cli, LINK, DRIVE_NOT_APPLIED, lnk_i), 'unexpected DriveNotApplied'
 
             if main_reader is not None:
@@ -526,9 +651,7 @@ def run_aux_drive(args) -> dict:
             if aux_reader is not None:
                 regs = aux_reader.read_pins(all_aux_pins)
                 report['checks']['aux_regs_override'] = regs
-                expect_regs(regs, {**{k: LEVEL_REG[aux_link_ov] for k in aux_link_pins},
-                                   'motor.pwm': LEVEL_REG[aux_chan_ov], 'motor.dir': LEVEL_REG['low'],
-                                   'servo.pwm': LEVEL_REG['low']}, 'aux override')
+                expect_regs(regs, expected_aux_ov, 'aux override')
                 if args.aux == 'f411':
                     comp = aux_reader.read_compensation()
                     report['checks']['f411_compensation'] = comp
@@ -539,7 +662,7 @@ def run_aux_drive(args) -> dict:
                 before_rec = diag_count(cli, I2C, I2C_RECOVERIES, bus_i)
                 input('Hold I2C SDA low for ~1 s, release, then press Enter... ')
                 wait_until(lambda: diag_count(cli, I2C, I2C_RECOVERIES, bus_i) > before_rec, 'I2C recovery count')
-                report['checks']['after_i2c_reopen'] = wait_cyclic(cli, lnk_i)
+                report['checks']['after_i2c_reopen'] = wait_cyclic(cli, lnk_i, loop_id)
                 if main_reader is not None:
                     regs = main_reader.read_pins(main_bus_pins)
                     report['checks']['main_regs_after_i2c_reopen'] = regs
@@ -547,28 +670,24 @@ def run_aux_drive(args) -> dict:
 
             # Optional aux restart check: reset aux, confirm session restarts and re-applies override.
             if args.prompt_aux_reset:
-                before_resets = int(cli('get', f'{LINK}:{lnk_i}:{LINK_RESETS}')['typed_values'][0])
+                before_resets = int(read_signals(cli, loop_id, f'{LINK}:{lnk_i}:{LINK_RESETS}')[0])
                 input(f'Press and release {args.aux.upper()} reset button, then press Enter... ')
-                wait_until(lambda: int(cli('get', f'{LINK}:{lnk_i}:{LINK_RESETS}')['typed_values'][0]) > before_resets,
+                wait_until(lambda: int(read_signals(cli, loop_id, f'{LINK}:{lnk_i}:{LINK_RESETS}')[0]) > before_resets,
                            'aux reset count')
-                report['checks']['after_aux_reset'] = wait_cyclic(cli, lnk_i)
+                report['checks']['after_aux_reset'] = wait_cyclic(cli, lnk_i, loop_id)
                 if aux_reader is not None:
                     regs = aux_reader.read_pins(all_aux_pins)
                     report['checks']['aux_regs_after_reset'] = regs
-                    expect_regs(regs, {**{k: LEVEL_REG[aux_link_ov] for k in aux_link_pins},
-                                       'motor.pwm': LEVEL_REG[aux_chan_ov], 'motor.dir': LEVEL_REG['low'],
-                                       'servo.pwm': LEVEL_REG['low']}, 'after aux reset')
+                    expect_regs(regs, expected_aux_ov, 'after aux reset')
 
             # SAVE + reboot persistence.
             cli('save')
             cli.reboot()
-            report['checks']['after_save_reboot'] = wait_cyclic(cli, lnk_i)
+            report['checks']['after_save_reboot'] = wait_cyclic(cli, lnk_i, loop_id)
             if aux_reader is not None:
                 regs = aux_reader.read_pins(all_aux_pins)
                 report['checks']['aux_regs_post_reboot'] = regs
-                expect_regs(regs, {**{k: LEVEL_REG[aux_link_ov] for k in aux_link_pins},
-                                   'motor.pwm': LEVEL_REG[aux_chan_ov], 'motor.dir': LEVEL_REG['low'],
-                                   'servo.pwm': LEVEL_REG['low']}, 'post save+reboot')
+                expect_regs(regs, expected_aux_ov, 'post save+reboot')
 
             report['verdict'] = 'pass'
     write_json(args.out / 'report.json', report)
@@ -584,7 +703,7 @@ def run_f411_boot(args) -> dict:
 
     report = {'mode': 'f411-boot', 'transport': args.transport, 'level': args.level,
               'pre_pin_drive': bool(args.pre_pin_drive), 'verdict': 'fail', 'checks': {}}
-    with BenchLock(lock_path, f'pin_drive_bench f411-boot {args.transport}'):
+    with BenchLock(lock_path, command=f'pin_drive_bench f411-boot {args.transport}'):
         info, snapshot = preflight(cli)
         snapshot.temporary = [(bus_type, 'pd_bus'), (LINK, 'pd_aux')]
         with preserve_layout(cli, info, snapshot):
@@ -597,7 +716,7 @@ def run_f411_boot(args) -> dict:
             cli('set', f'5:{loop_id}:1={loop_rate}')
             cli.reboot()
             if not args.pre_pin_drive:
-                report['checks']['before_update'] = wait_cyclic(cli, lnk_i)
+                report['checks']['before_update'] = wait_cyclic(cli, lnk_i, loop_id)
 
             update = cli('aux-update', f'{LINK}:{lnk_i}', str(args.image), timeout=180)
             report['checks']['update'] = update
@@ -607,7 +726,7 @@ def run_f411_boot(args) -> dict:
                 assert state & DIAG_OCCURRED, ('expected DriveNotApplied on pre-PIN_DRIVE bootloader', state)
             else:
                 assert not (state & DIAG_ACTIVE), ('unexpected active DriveNotApplied', state)
-            report['checks']['after_update'] = wait_cyclic(cli, lnk_i)
+            report['checks']['after_update'] = wait_cyclic(cli, lnk_i, loop_id)
             report['verdict'] = 'pass'
     write_json(args.out / 'report.json', report)
     print(f"PASS pin_drive_bench f411-boot ({args.transport}, pre_pin_drive={args.pre_pin_drive})", flush=True)

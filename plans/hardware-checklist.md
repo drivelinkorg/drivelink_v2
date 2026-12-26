@@ -1928,3 +1928,56 @@ Phase 11's wired harness ruled out or its cases didn't cover:
 |---|---|---|
 | H723 bare-board checks: `aux_hil_bench.py --main h723 --case bare`, which includes the missing `imu.i2c` | Aux Phase 12, before its wiring (`PB8`/`PB9` unconnected) | SPI and I2C bare layouts pass: overload raises and clears, `LinkDown` alone blocks ARM, the missing `imu.i2c` ends in `InitFailed` with ARM refused, and every task keeps over 1 KiB of free stack. The layout is restored, disarmed. |
 | F411 I2C at 400 kHz: `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | Aux Phase 12 | Each case passes as in [Phase 9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus): the held lines raise and clear `BusFault`, and cyclic traffic resumes. Record `UnitResets` and `Timeouts` before and after. |
+
+## Pin drive P5 (bench)
+
+[Phase P5](pin_drive/phase-p5.md) (PR #477) ran on 2026-12-25 and 2026-12-26 on
+`desk-1` at `6223f87` across all four boards (S3 main, WeAct STM32H723, S3 aux
+and WeAct STM32F411); evidence in `C:\hil\state\pin-drive-p5\` and the two HIL
+run folders ([hardware log](hardware-log.md)). All steps B0–B5 **passed** with
+no deferred checks:
+
+- **B0 regressions:** H723 `hil.py run --board h723 --suite bare` (`7/7`,
+  `20261225-165340-6223f87`) + `aux_bus_bench.py --main h723` PASS; S3
+  `hil.py run --suite bare-bench` (`27/27`, 1 deferred `test_ota_bench`,
+  `20261225-170915-6223f87`) PASS.
+- **B1 S3 main (`COM3`, JTAG):** `actual_clock_hz = 10 MHz`; all 11 output/bus
+  pins confirmed at `auto` (`2`), live override (`0`), and post-`SAVE`+reboot
+  (`0`); `LockedWhileArmed` (`detail=8`).
+- **B2 H723 main (`COM10`, ST-Link SWD) + GUI:** `actual_clock_hz = 10 MHz`
+  (15 MHz requested); all 10 output/bus pins confirmed at `auto`, live override,
+  and post-`SAVE`+reboot; **H723 compensation cell** `SYSCFG_CCCSR = 0x101`
+  (`en=1, cs=0, ready=1, hslv=0`) and `RCC_CR = 0x0F03C1A5` (`csion=1,
+  csirdy=1`) confirmed live and post-reboot with QSPI NOR `SAVE` unaffected;
+  `LockedWhileArmed` (`detail=8`). `gui_drive_tests.exe benchDrive` passed at
+  15→10 MHz and 20→20 MHz, and live `drivelink-gui.exe` visual check on
+  H723 + F411 20 MHz SPI passed.
+- **B3 H723 + S3 aux (`COM5`, JTAG):** SPI (`2 MHz`, `miso/servo/motor` `2→0`
+  live, RTS restart `resets=1`, and post-`SAVE`+reboot) and I2C (`400 kHz`,
+  `0x28`, `sda/scl/servo` `2→0` live and post-`SAVE`+reboot, plus pin_drive/D-22
+  default-during-HELLO observed in GDB) all passed.
+- **B4 H723 + F411 (ST-Link SWD):** I2C main-side (`PB9/PB8` `1→0` kept across
+  SDA-held reopen `recoveries=87, recreated=1`) and aux-side (`PB3/PB10/PA8`
+  `1/1/1→0/0/2`, `SYSCFG_CMPCR=0x101`); SPI aux-side (`PB14/PA8/PA6/PA5`
+  `1/1/1/1→0/2/2/0`, `SYSCFG_CMPCR=0x101`), restart (`resets=1`), 10 MHz
+  4-level sweep (`medium` 0 lost, `high` +258, `very_high` +735), and 20 MHz
+  SPI `auto` step-up (`PB14=2`), `low` (`PB14=0`) `LinkDown` without fallback
+  (`pin_drive/D-18`), and recovery to `auto`.
+- **B5 F411 bootloader:** pre-PIN_DRIVE `boot_i2c` (`f96830e8`, `78,392 B` in
+  `41.3 s`, `DriveNotApplied` raised against old bootloader and cleared on new
+  app); current `boot_i2c` (`low`, mid-update SWD `PB3/PB10=0`, `41.2 s`,
+  `DriveNotApplied=0`); current `boot_spi` (`low`, `79,024 B` in `6.1 s`,
+  `DriveNotApplied=0`).
+- **Bench fixes:** enabled `esp_driver_usb_serial_jtag` and
+  `CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y` in `aux_controller/targets/esp32s3`
+  (matching main S3 M5 `24f42cb4`) so normal S3 aux images keep USB-JTAG
+  powered on boot; hardened `host/test/pin_drive_bench.py` (2-agreeing-reads
+  SWD filter for ST-Link V2 clone `+4` word shifts, single-halt OpenOCD TCL
+  reads via `jtag.py server` for live S3 aux links, per-loop `SET` batches).
+- **Final board state:** H723 (`COM10`) on normal `stm32h723` (`6223f87`,
+  `5b34efd6cd1dd5b9`), disarmed `1000/100 Hz` loops-only; S3 aux (`COM5`,
+  `5B5E080134`) on `aux-i2c` (`400 kHz`, `0x28`, USJ enabled, cleanly reset
+  after JTAG); F411 (`COM13`, unplugged) on current `boot_spi` + `spi`; S3 main
+  (`COM3`, unplugged) restored disarmed loops-only (`0.3.2+gefc048d` after the
+  overnight 04:17 IST nightly HIL run). `C:\hil\bench.local.toml` untouched, no
+  locks or recovery files pending.
