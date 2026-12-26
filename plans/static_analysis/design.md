@@ -18,7 +18,7 @@ From an audit of `74691afc` on 2026-12-25.
 | Stack | A frame limit in the F411 bootloaders; stack marks on the bench | A compile-time limit elsewhere |
 | Results | `[[nodiscard]]` on one function | `core::Status`, `link::Result` and the update results can be dropped silently |
 | C++ analysis | None | clang-tidy, complexity |
-| Sanitizers | A ThreadSanitizer build of the host tests, run by hand | Address and undefined behaviour; any of them in CI |
+| Sanitizers | Until Q3, a ThreadSanitizer build of the host tests, run by hand | Address and undefined behaviour; any of them in CI |
 | Layers | Rules in the `CLAUDE.md` files | A check |
 | Python, shell, workflows | Unit tests | Lint |
 | QML | Import rules, GUI tests | qmllint |
@@ -98,22 +98,25 @@ sum over a call chain stays with the bench's stack marks.
 
 ## 4. Sanitizers (Q3)
 
-A nightly workflow, run by hand too:
+A nightly workflow, run by hand too ([how to run it](../../docs/development.md#sanitizers-githubworkflowssanitizersyml)).
+Address and undefined behaviour share one build (D-41):
 
 | Suite | Undefined behaviour | Address | Thread |
 |---|---|---|---|
 | `native`, `aux-native` | Yes | Yes | No |
-| Host library, CLI, agent | Yes | Yes | The host library and its concurrency tests only: the existing `DRIVELINK_TSAN` build |
+| Host library, CLI, agent | Yes | Yes | The host unit and concurrency tests only |
 
-- The undefined-behaviour build of `native` needs no code change: all 11 programs pass
-  with GCC 15 on Linux, without a report.
-- The IMU stall sweep alone takes 141 s with it, so the native cases run in parallel
-  parts.
+- **Measured** with GCC 15.2 at `-O1` on 16 threads: `native` and `aux-native` about 1 min, the
+  host and agent tests about 5 min, the thread build's tests under 2 min. The IMU stall sweep
+  takes 44 s of the first, so CTest runs the native parts beside each other.
+- **A control** runs before the tests, with one planted bug of each kind. It found that with
+  GCC's shared runtimes the undefined-behaviour reports of a process went to its stderr, not to
+  the report files, and a test that starts a vdev can drop them. The build links both runtimes
+  statically.
+- **Warnings** don't fail these builds (D-42).
 - A failure opens or updates one tracking issue, as the red `main` issue does
   (ci_gate/D-11), and closes it when the run passes. Results are never retried
   (ci_gate/D-7).
-- Address and thread runs are not measured. Q3 fixes what they find, or agrees a
-  follow-up with the user when a finding is a product bug.
 
 ## 5. Firmware layers (Q4)
 

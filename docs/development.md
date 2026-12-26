@@ -477,7 +477,7 @@ board or opens a serial port. How the code is laid out:
 |---|---|
 | `quick` (the default) | `gen`, `dup`, `lint`, `layers` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
 | `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
-| `full` | Optional. Every check; with nothing left out it is the full gate |
+| `full` | Optional. Every check but the [nightly ones](#sanitizers-githubworkflowssanitizersyml); with nothing left out it is the full gate |
 
 `--only` and `--skip` pick by name. The summary names the checks a run left out.
 
@@ -514,6 +514,7 @@ board or opens a serial port. How the code is laid out:
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
 | `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
+| `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
 
 Every firmware build fails on any `warning:`. `fw-s3` and the two XiP checks are
 local only: CI builds the images in `fw-s3-package`.
@@ -1519,6 +1520,42 @@ Every day at 04:11 UTC, and by hand from `main`, it runs
 On a pull request that changes the workflow or the code behind the report it prints
 the summary in the job summary and posts nothing.
 
+## Sanitizers (`.github/workflows/sanitizers.yml`)
+
+The tests built with GCC's sanitizers, each night on `main` at 03:17 UTC
+(static_analysis/D-7). No pull request waits for them.
+
+| Check | Runs | Finds |
+|---|---|---|
+| `san-native` | Every test of `native` and `aux-native` | Memory errors, leaks and undefined behaviour |
+| `san-host` | Every host and agent test but the GUI's, with the vdevs, CLIs and probes they start | The same |
+| `san-thread` | `host-unit` and `host-concurrency` | Data races |
+
+```sh
+python tools/validate.py --only san-native   # needs WSL on Windows
+```
+
+- **The build** is `-DDRIVELINK_SANITIZE=address` (with undefined behaviour) or `=thread`, from
+  `cmake/DriveLinkSanitize.cmake`. It uses `-O1`, has three times the time limits of the host
+  tests and doesn't fail on warnings, because GCC reports false ones there
+  (static_analysis/D-42). The folder is `build/san-<name>`, or
+  `~/.cache/drivelink/<worktree>/san-<name>` in WSL.
+- **The run** is `tools/sanitizers.py <build folder>`. A report of any process fails it, also
+  when every test passed. Each different report is printed once, as
+  `file:line: rule: message` with the programs it came from and its text. The raw files are in
+  `sanitizer-reports/` of the build folder.
+- **The control:** first `sanitizer_control` runs one planted bug of each kind
+  (`cmake/sanitizer_control.cpp`). One that goes unreported fails the run, because such a build
+  would call every test clean.
+- **One test again:** `python3 tools/sanitizers.py <build folder> -- -R '^host-unit$'`, in WSL
+  on Windows.
+- **The issue:** while the latest run on `main` fails, one issue labelled `nightly-sanitizers` is
+  open. It names the failed jobs and the first red run; the next green run closes it. Its code,
+  `ci_result.py nightly-issue`, serves any nightly workflow under a label of its own. Results
+  are never retried.
+- **On a pull request** the workflow runs only when the sanitizer files change, and posts nothing
+  (static_analysis/D-44). By hand: *Run workflow*.
+
 ## Host concurrency and time checks
 
 ### GUI shell checks
@@ -1572,18 +1609,8 @@ They run beside the unit, model, CLI replay, integration and install tests.
 - **`time_smoke.py`** checks the production mapped-time fields and the held-out
   residual and drift gates. Run it idle and with `--traffic` for the CH343.
 
-For a focused Linux GNU ThreadSanitizer run, use a separate build directory:
-
-```sh
-cmake -S host/superbuild -B ~/.cache/drivelink/tsan -G Ninja -DDRIVELINK_TSAN=ON
-cmake --build ~/.cache/drivelink/tsan --target host_concurrency_tests host_tests --parallel
-TSAN_OPTIONS=halt_on_error=1 ~/.cache/drivelink/tsan/test/host_concurrency_tests
-TSAN_OPTIONS=halt_on_error=1 ~/.cache/drivelink/tsan/test/host_tests --test-case='*model*,*snapshot*'
-```
-
-This instruments the host library and selected concurrency and model cases; it is
-not a firmware sanitizer campaign. Normal host checks keep their regular
-toolchains. Run builds and tests one at a time, including this optional run.
+`python tools/validate.py --only san-thread` runs `host-unit` and `host-concurrency` with
+the [thread sanitizer](#sanitizers-githubworkflowssanitizersyml).
 
 ### Loop-affinity checks
 

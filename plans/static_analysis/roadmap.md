@@ -163,6 +163,9 @@ and fixture runs go to Q8's checklist rows.
 **Notes from earlier phases:**
 - (Q2a) Check a fix that must not change behaviour with
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy): a cast, a rename or a `const` gives the same code.
+- (Q3) The nightly full run can be a check with `nightly=True`, and its issue
+  `tools/ci_result.py nightly-issue` with a label of its own
+  ([sanitizers.yml](../../.github/workflows/sanitizers.yml) does both).
 
 ---
 
@@ -204,6 +207,10 @@ Q1's merge ([M1](phase-q1.md#after-the-merge--the-bench-pc)): check that it was 
 **Depends on:** Q2b.
 
 **Gate:** one nightly run that writes the issue.
+
+**Notes from earlier phases:**
+- (Q3) `update_issue` in `tools/ci_result.py` opens, edits and closes one issue per label for
+  runs that pass or fail. A trend that is always open needs its own body.
 
 ---
 
