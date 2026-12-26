@@ -16,7 +16,7 @@ Shared by the main targets, and most of them by the
 |---|---|
 | [core](components/core/README.md) | Module lifecycle, loop execution, device configuration, safety and device services. |
 | [core_os](components/core_os/README.md) | Platform interfaces: periodic work, storage, boot state, memory, OTA, and their native backends. |
-| [os_base](components/os_base/README.md) | The clock, mutex, event, `TaskTimer` and real-time guard that every image links. |
+| [os_base](components/os_base/README.md) | The clock, mutex, event, `TaskTimer` and real-time guard, which every image can link. |
 | [link](components/link/README.md) | RX dispatch, command buffers and TX stream slots. Shared codecs and frame scanning live in [protocol](../protocol/README.md). |
 | [diag](components/diag/README.md) | Diagnostic records, counters and reporting to the host. |
 | [pin_drive](components/pin_drive/README.md) | The call that sets an output pin's drive, implemented per platform. |
@@ -64,7 +64,8 @@ python tools/layers.py --pairs    # the dependencies inside one layer
 - **A row for every folder** (static_analysis/D-11): a layer, the component it is
   a backend of, or the reason why it is not a component. A platform backend uses
   that platform's drivers from layer 6 but counts with its component in the
-  search for cycles (static_analysis/D-33).
+  search for cycles (static_analysis/D-33), and it uses no component above its own
+  (static_analysis/D-36).
 - **Inside one layer** a dependency needs an entry under `exceptions` with its
   headers and a reason (static_analysis/D-12). An unused entry or header fails.
 - **Never allowed,** also not by an entry: a dependency on a higher layer, a cycle
@@ -77,13 +78,17 @@ python tools/layers.py --pairs    # the dependencies inside one layer
   `diag_platform_config.hpp`) is listed with its owner and its providers.
   Including it is a dependency on the owner only.
 - **CMake counts too:** `REQUIRES`, `target_link_libraries` and a path into
-  another component. The tool fails on a construct that it can't read; the `cmake`
-  part of the table explains the names it can't work out.
+  another component. A command, property or variable that the tool doesn't know is a
+  finding. Write it another way, or teach the tool; the `cmake` part of the table
+  explains the names it can't work out.
+- **Nothing unused in the table:** an unknown key, or a header pattern or CMake name
+  that no file needs, is a finding.
 - **Banned calls** (static_analysis/D-34): bare FreeRTOS task create and delete,
   `ESP_ERROR_CHECK`, `ESP_LOG*` and `LINK_LOG*`, `is_always_lock_free` and
   `pdMS_TO_TICKS`. Each finding names the replacement.
 
-Tests, the vdev and `fixture/` are not checked.
+Not checked: tests (a component's own `test/` folder and the two test trees), the vdev and
+`fixture/`.
 
 When a finding needs a dependency upwards, move the shared part down or let the
 lower component call an interface that the upper one implements, as `core_os` does

@@ -46,6 +46,7 @@ exceptions:
 cmake:
   read: [firmware/platforms/arm/cmake]
   functions: {arm_os_library: arm/os}
+  targets: {aux_controller/runtime: {runtime_arm: aux_controller/runtime/arm}}
   variables: {ARG_KERNEL: kernel}
   outside: [kernel, freertos, 'esp_*']
 banned_calls:
@@ -62,6 +63,7 @@ banned_calls:
 
 FILES = {
     'protocol/include/protocol/wire.hpp': '#include <cstdint>\n',
+    'protocol/CMakeLists.txt': 'idf_component_register(INCLUDE_DIRS "include")\n',
     f'{C}/pure/include/pure/math.hpp': '#include <math.h>\n#include <cstdint>\n',
     f'{C}/pure/CMakeLists.txt': 'add_library(pure STATIC src/a.cpp)\n',
     f'{C}/os/include/os/os.hpp': '#include "os_state.hpp"\n#include "protocol/wire.hpp"\n',
@@ -72,14 +74,15 @@ FILES = {
         if(ESP_PLATFORM)
             set(backend "../../platforms/idf/os")
             idf_component_register(SRCS "${backend}/src/os.cpp" INCLUDE_DIRS "include" "${backend}/include"
-                                   REQUIRES pure freertos)
+                                   REQUIRES protocol freertos)
             return()
         endif()
         add_library(os STATIC src/os.cpp)
         target_link_libraries(os PUBLIC pure)
         ''',
     f'{C}/link/include/link/link.hpp': '#include "os/os.hpp"\n',
-    f'{C}/link/CMakeLists.txt': 'add_library(link STATIC src/link.cpp)\ntarget_link_libraries(link PRIVATE os)\n',
+    f'{C}/link/CMakeLists.txt': 'idf_component_register(REQUIRES os)\nadd_library(link STATIC src/link.cpp)\n'
+                                'target_link_libraries(link PRIVATE os)\n',
     f'{C}/diag/include/diag.hpp': '#include "link/link.hpp"\n',
     f'{C}/diag/CMakeLists.txt': 'add_library(diag STATIC src/diag.cpp)\n',
     f'{P}/idf/os/include/os_state.hpp': '#include "esp_timer.h"\n',
@@ -163,7 +166,7 @@ class LayersTest(unittest.TestCase):
 
     def test_a_folder_without_a_row(self):
         for folder in (f'{C}/new', f'{P}/arm/new', f'{P}/third/tim', f'{T}/f4', 'aux_controller/new',
-                       'aux_controller/targets/f4'):
+                       'aux_controller/targets/f4', 'firmware/extra'):
             with self.subTest(folder):
                 self.only([f'{folder}/a.cpp:1: assignment: {folder} has no row'], files={f'{folder}/a.cpp': ''})
 
@@ -199,6 +202,18 @@ class LayersTest(unittest.TestCase):
         self.one([f'{C}/pure/CMakeLists.txt:3: direction: pure (layer 1) uses {C}/link/include'],
                  files={f'{C}/pure/CMakeLists.txt': 'set(dir ../link)\nadd_library(pure a.cpp)\n'
                                                     'target_include_directories(pure PUBLIC ${dir}/include)\n'})
+
+    def test_a_backend_uses_no_component_above_its_own(self):
+        # Nothing below uart.hpp's layer uses diag, so there is no cycle that would show it.
+        top = {f'{C}/top/include/top.hpp': ''}
+        table = self.table('  firmware/platforms/idf/os:', '  firmware/components/top: {layer: 3}\n'
+                                                           '  firmware/platforms/idf/os:')
+        self.assertEqual(self.run_check(files=top, table=table), [])
+        self.only([f'{P}/idf/os/src/os.cpp:1: direction: idf/os is the backend of os (layer 2) and includes top.hpp'],
+                  files={**top, f'{P}/idf/os/src/os.cpp': '#include "top.hpp"\n'}, table=table)
+        # The layer of its own component is fine.
+        self.assertEqual(self.run_check(files={**top, f'{P}/idf/os/src/os.cpp': '#include "top.hpp"\n'},
+                                        table=table.replace('/top: {layer: 3}', '/top: {layer: 2}')), [])
 
     # Exceptions.
 
@@ -246,7 +261,7 @@ class LayersTest(unittest.TestCase):
 
     def test_a_cycle_through_a_platform_backend(self):
         # link is above os, and os's backend, which ranks above link, uses link.
-        self.only([': cycle: link -> os -> link'], files={f'{P}/idf/os/src/os.cpp': '#include "link/link.hpp"\n'})
+        self.one([': cycle: link -> os -> link'], files={f'{P}/idf/os/src/os.cpp': '#include "link/link.hpp"\n'})
 
     # Platforms.
 
@@ -268,6 +283,7 @@ class LayersTest(unittest.TestCase):
                   files={f'{P}/idf/uart/src/uart.cpp': '#include "board.h"\n'})
         self.only(['platform: idf/uart links arm_tim'],
                   files={f'{P}/idf/uart/CMakeLists.txt':
+                         'idf_component_register(REQUIRES link esp_timer)\n'
                          'add_library(uart uart.cpp)\ntarget_link_libraries(uart arm_tim)\n'})
 
     def test_targets_and_adapters_are_separate(self):
@@ -370,6 +386,38 @@ class LayersTest(unittest.TestCase):
 
     def test_the_tests_of_a_component_are_not_read(self):
         self.assertEqual(self.run_check(files={'protocol/test/a.cpp': '#include "doctest.h"\n'}), [])
+        self.only([f'{C}/link/src/test/a.cpp:1: banned call'],
+                  files={f'{C}/link/src/test/a.cpp': 'pdMS_TO_TICKS(1);\n'})
+
+    def test_every_way_to_name_a_banned_call(self):
+        table = layers.Table(layers.ROOT / layers.TABLE)
+        for code in ('vTaskDeleteWithCaps(t)', 'xTaskCreateStatic(f)', 'auto make = xTaskCreate;', '(vTaskDelete)(t)',
+                     '&vTaskDelete', '#define MAKE xTaskCreate'):
+            with self.subTest(code):
+                self.assertTrue(any(layers.re.search(ban['pattern'], code) for ban in table.banned))
+        self.assertFalse(any(layers.re.search(ban['pattern'], '#define INCLUDE_vTaskDelete 1')
+                             for ban in table.banned))
+
+    def test_every_source_is_read(self):
+        for name in ('a.cxx', 'a.inc', 'a.ipp', 'a.S'):
+            with self.subTest(name):
+                self.only([f'{C}/link/src/{name}:1: banned call'],
+                          files={f'{C}/link/src/{name}': 'pdMS_TO_TICKS(1);\n'})
+        self.only([f'{C}/link/src/a.cpp:1: include: codes.def has an unknown extension'],
+                  files={f'{C}/link/src/a.cpp': '#include "codes.def"\n', f'{C}/link/src/codes.def': ''})
+
+    def test_every_form_of_an_include(self):
+        for line in ('#include_next "link/link.hpp"', '#import "link/link.hpp"', '%:include "link/link.hpp"',
+                     '# \\\n include \\\n "link/link.hpp"'):
+            with self.subTest(line):
+                self.one(['direction: os (layer 2) includes link/link.hpp'], files={f'{C}/os/src/a.cpp': f'{line}\n'})
+
+    def test_an_sdk_wrapper_is_checked_too(self):
+        path = f'{P}/arm/os/include/freertos/FreeRTOS.h'
+        self.only([f'{path}:2: include: link/link.hpp is no SDK header'],
+                  files={path: '#include <FreeRTOS.h>\n#include "link/link.hpp"\n'})
+        self.only([f'{path}:2: banned call: pdMS_TO_TICKS'],
+                  files={path: '#include <FreeRTOS.h>\n#define WAIT pdMS_TO_TICKS(1)\n'})
 
     # CMake.
 
@@ -405,7 +453,101 @@ class LayersTest(unittest.TestCase):
             with self.subTest(text):
                 self.one(['direction: pure (layer 1) uses firmware/components/link'], files={path: text})
 
+    def test_a_file_that_gives_a_dependency_to_another_file_s_target(self):
+        self.one([f'{C}/diag/CMakeLists.txt:2: direction: os (layer 2) links diag (diag, layer 3)'],
+                 files={f'{C}/diag/CMakeLists.txt': 'add_library(diag src/diag.cpp)\n'
+                                                    'target_link_libraries(os PUBLIC diag)\n'})
+
+    def test_a_target_that_stands_in_for_a_component(self):
+        lists = FILES[f'{T}/h7/CMakeLists.txt'].rstrip(' ')
+        files = {f'{T}/h7/CMakeLists.txt': lists + '        add_library(os INTERFACE)\n'
+                                                   '        target_link_libraries(os INTERFACE link)\n'}
+        self.assertEqual(self.run_check(files=files), [])
+        table = self.table('  targets: {', '  targets: {firmware/targets/h7: {os: os}, ')
+        self.one([f'{T}/h7/CMakeLists.txt:7: direction: os (layer 2) links link'], files=files, table=table)
+        self.only(['unused: no CMake file needs', "'os'", 'under cmake.targets'], table=table)
+
+    def test_the_shared_runtime_links_no_platform(self):
+        path = 'aux_controller/runtime/CMakeLists.txt'
+        both = FILES[path] + 'target_link_libraries({} PUBLIC arm_tim)\n'
+        self.assertEqual(self.run_check(files={path: both.format('runtime_arm')}), [])
+        self.only([f'{path}:3: platform header: aux_controller/runtime links arm_tim (arm/tim)'],
+                  files={path: both.format('runtime')})
+        self.only([f'{path}:3: same layer: aux_controller/runtime uses aux_controller/runtime/arm/include'],
+                  files={path: FILES[path] + 'target_include_directories(runtime PUBLIC arm/include)\n'})
+
+    def test_a_cmake_command_that_it_does_not_know(self):
+        path = f'{C}/pure/CMakeLists.txt'
+        for text, message in (
+                ('idf_component_optional_requires(PRIVATE link)', "can't read idf_component_optional_requires()"),
+                ('link_libraries(link)', "can't read link_libraries()"),
+                ('target_precompile_headers(pure PRIVATE ../link/link.hpp)', "can't read target_precompile_headers()"),
+                ('cmake_language(CALL target_link_libraries pure link)', "can't read cmake_language()"),
+                ('set_property(TARGET pure PROPERTY LINK_LIBRARIES link)', "can't read the property LINK_LIBRARIES"),
+                ('set_target_properties(pure PROPERTIES SUFFIX .a INTERFACE_INCLUDE_DIRECTORIES ../link/include)',
+                 "can't read the property INTERFACE_INCLUDE_DIRECTORIES"),
+                ('target_compile_options(pure PRIVATE -I../link/include)', 'the option -I../link/include adds'),
+                ('add_compile_options("SHELL:-include ../link/include/link/link.hpp")', 'the option SHELL:-include'),
+                ('target_link_options(pure PRIVATE -Wl,-llink)', 'the option -Wl,-llink adds'),
+                ('target_link_libraries(pure -llink)', 'the option -llink adds'),
+                ('set(CMAKE_CXX_FLAGS "-Os -I../link/include")', 'the option -Os -I../link/include adds'),
+                ('set(COMPONENT_REQUIRES link)', "can't read a dependency from COMPONENT_REQUIRES"),
+                ('list(APPEND COMPONENT_REQUIRES link)', "can't read a dependency from COMPONENT_REQUIRES"),
+                ('include(../link/link.cmake)', 'includes ../link/link.cmake, which is not read'),
+                ('file(GLOB found ../link/src/*.cpp)\ntarget_sources(pure PRIVATE ${found})',
+                 "can't tell what ${found} holds"),
+                ('set(lib os)\nstring(REPLACE os link lib ${lib})\n', "can't read string(REPLACE)"),
+                ('set(lib os)\nlist(TRANSFORM lib REPLACE os link)\ntarget_link_libraries(pure ${lib})',
+                 "can't tell what ${lib} links"),
+                ('target_include_directories(pure PUBLIC $ENV{LINK}/include)',
+                 "can't tell which path $ENV{LINK}/include"),
+                ('target_include_directories(pure PUBLIC $<$<BOOL:1>:../link/include>)', "can't tell which path"),
+                ('function(join one)\ntarget_link_libraries(${one} PUBLIC link)\nendfunction()\njoin(pure)',
+                 'join() links link; name the component it builds')):
+            with self.subTest(text):
+                self.one([path, f'cmake: {message}'],
+                         files={path: f'add_library(pure a.cpp)\n{text}\n'})
+
+    def test_a_cmake_file_that_another_one_includes(self):
+        path = f'{C}/pure/CMakeLists.txt'
+        self.one([f'{path}:2: direction: pure (layer 1) uses firmware/components/link/parts.cmake'],
+                 files={path: 'add_library(pure a.cpp)\ninclude(../link/parts.cmake)\n', f'{C}/link/parts.cmake': ''})
+        shared = {f'{C}/native.cmake': 'add_subdirectory(pure)\ntarget_link_libraries(pure PUBLIC link)\n'}
+        self.only([f'{C}/native.cmake:1: cmake: no folder of tools/layers.yaml holds it'], files=shared)
+        self.one([f'{C}/native.cmake:2: direction: pure (layer 1) links link'], files=shared,
+                 table=self.table('read: [', f'read: [{C}/native.cmake, '))
+
+    def test_a_function_of_ours_counts_what_it_is_given(self):
+        lists = FILES[f'{T}/h7/CMakeLists.txt'].rstrip(' ')
+        self.only([f'{T}/h7/CMakeLists.txt:6: same layer: arm/os gives arm_os_library() arm_tim'],
+                  files={f'{T}/h7/CMakeLists.txt': lists + '        arm_os_library(KERNEL arm_tim)\n'})
+
+    def test_an_idf_requirement_is_no_folder_of_another_platform(self):
+        # ESP-IDF has a component named like arm's folder.
+        lists = {f'{P}/idf/uart/CMakeLists.txt': 'idf_component_register(REQUIRES link tim esp_timer)\n'}
+        self.only(['1: cmake: requires tim, which is no component here'], files=lists)
+        self.assertEqual(self.run_check(files=lists, table=self.table('outside: [', 'outside: [tim, ')), [])
+
     # The table and the command.
+
+    def test_a_table_entry_that_nothing_needs(self):
+        for old, new, name in (('headers: [math.h]', 'headers: [math.h, gone.h]', 'needs gone.h of C library'),
+                               ('outside: [', 'outside: [gone, ', 'gone under cmake.outside'),
+                               ('{ARG_KERNEL: kernel}', '{ARG_KERNEL: kernel, GONE: 1}', 'GONE under cmake.variables'),
+                               ('read: [', 'read: [firmware/gone, ', 'firmware/gone under cmake.read')):
+            with self.subTest(name):
+                self.only(['unused: ', name], table=self.table(old, new))
+
+    def test_an_unknown_key_in_the_table(self):
+        for old, new in (('allowed: {firmware', 'alowed: {firmware'), ('  functions: {', '  function: {'),
+                         ('allowed_in: [firmware', 'alowed_in: [firmware'), ('exceptions:', 'exception:')):
+            with self.subTest(new):
+                self.one(['table: ', f'has an unknown key: {new.split(":")[0].strip()}'], table=self.table(old, new))
+        with self.assertRaisesRegex(layers.TableError, 'needs where'):
+            self.run_check(table=self.table('    where: [firmware]\n    instead: use ceil\n', '    instead: ceil\n'))
+        for wide in ("'*'", "['*']"):
+            self.one(['table: cmake.outside is no list of names'],
+                     table=self.table("outside: [kernel, freertos, 'esp_*']", f'outside: {wide}'))
 
     def test_a_table_that_makes_no_sense(self):
         self.one(['table: firmware/components/pure names layer 9'],

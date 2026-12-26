@@ -1958,7 +1958,7 @@ than 256 bytes worse than its last logged one.
 | Deferred check | Equipment and pass evidence |
 |---|---|
 | ESP32-S3 generic image: `python tools/hil.py run --suite bare --generic` | The S3 bench board. Every bare case passes on generic, and the r8-xip image is restored. |
-| UART HIL app: `python tools/hil.py run --suite nightly --only test_uart_comm` | The S3 bench board. Every case passes. The app links `link`, `rtos_util` and `os_base` without the core, so it tests the shared clock and mutex alone. |
+| UART HIL app: `python tools/hil.py run --suite nightly --only test_uart_comm` | The S3 bench board. Every case passes. The app links `link`, `rtos_util` and `os_base` without the core, so it tests the shared clock and `rtos_util`'s mutexes and queues alone. |
 | S3 fixture cases: `python tools/hil.py run --suite fixture` | The S3 bench board with the RP2350 fixture. Every case passes, the watchdog and stall cases included. |
 | H723 fixture and recovery cases: `python tools/hil.py run --board h723 --suite nightly-recovery --confirm-pins` | The H723 with the RP2350 fixture, and pin approval for the run. Every case passes; the update and rollback restore the normal image. |
 | H723 with the F411 aux: `aux_hil_bench.py --main h723` on SPI and on I2C at 400 kHz, cases `steady`, `hello`, `reset` and `watchdog` | The wired pair without driver supply. `steady` loses no cycle in 10,000 and shows no loop overrun; the other cases meet the criteria of [9c](#aux-controller-9c-f411-on-spi) and [9d](#aux-controller-9d-f411-on-i2c-two-aux-on-one-bus). The console answers and beats each second throughout. |

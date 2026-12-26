@@ -381,7 +381,7 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['aux-s3'])
 
     def test_os_base_selects_every_image_that_links_it(self):
-        # Its clock, mutex and event are in the UART HIL app and both aux images too.
+        # The UART HIL app and both aux images link it too.
         shared = ('fw-s3', 'fw-s3-hil-app', 'aux-s3', 'fw-s3-package')
         cases = {'firmware/components/os_base/backend/freertos/src/sync.cpp':
                  (*shared, 'native', 'fw-h723', 'aux-f411'),

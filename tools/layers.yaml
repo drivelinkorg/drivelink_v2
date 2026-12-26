@@ -14,7 +14,8 @@ layers:
 # Every folder has a row (static_analysis/D-11). A row is one of
 #   layer            a component; `kind` marks a target or an adapter of the aux runtime
 #   backend_of       the backend of a component in a platform folder: layer 6, but the same as its
-#                    component in the search for cycles (static_analysis/D-33)
+#                    component in the search for cycles (static_analysis/D-33), and it uses no
+#                    component above its own (static_analysis/D-36)
 #   parts            a platform folder with files of several backends
 #   not_a_component  the reason
 # `include` names its include folders beside include/ and priv_include/.
@@ -118,6 +119,7 @@ folders:
 
   firmware/targets/esp32s3: {layer: 7, kind: target, include: [main]}
   firmware/targets/stm32h723: {layer: 7, kind: target, include: [app, bootloader, config, src]}
+  firmware/test: {not_a_component: The firmware's native tests and the UART HIL app}
 
   aux_controller/common: {layer: 1}
   aux_controller/bootloader: {layer: 1}
@@ -169,14 +171,14 @@ supplied_headers:
 # shared part of the aux runtime) outside the files listed there.
 outside_headers:
   ESP-IDF:
-    headers: [sdkconfig.h, esp_*.h, esp_private/*.h, driver/*.h, hal/*.h, soc/*.h, nvs*.h, xtensa_context.h,
+    headers: [sdkconfig.h, esp_*.h, driver/*.h, hal/*.h, soc/*.h, nvs*.h, xtensa_context.h,
               freertos/idf_additions.h]
     allowed_in: []
   ST HAL and CMSIS:
-    headers: [stm32h7xx*.h, stm32f4xx*.h, core_cm*.h]
+    headers: [stm32h7xx*.h, stm32f4xx*.h]
     allowed_in: []
   FreeRTOS:
-    headers: [FreeRTOS.h, task.h, queue.h, semphr.h, timers.h, freertos/*.h]
+    headers: [FreeRTOS.h, task.h, queue.h, semphr.h, freertos/*.h]
     allowed_in: [firmware/components/*/backend/freertos/*, aux_controller/runtime/*]
   tinyusb:
     headers: [tusb.h, device/*.h]
@@ -184,7 +186,7 @@ outside_headers:
   vendored libraries:
     headers: [lfs.h, FusionAhrs.h]
   C library and operating system:
-    headers: [errno.h, fcntl.h, io.h, malloc.h, math.h, stddef.h, stdint.h, sys/stat.h, unistd.h, windows.h]
+    headers: [errno.h, fcntl.h, io.h, malloc.h, math.h, stddef.h, sys/stat.h, unistd.h, windows.h]
 
 # The dependencies inside one layer (static_analysis/D-12): one entry for each pair, for one
 # direction and the headers it lists. `build_only` marks a pair that only the CMake files
@@ -521,11 +523,27 @@ exceptions:
     to: aux_controller/runtime/stm32
     headers: [drivelink/aux_runtime/stm32_adapters.hpp]
     reason: The target gives the runtime its STM32 adapter
-# What the CMake files name that is no component here. A CMake construct that the tool can't
-# read is a finding, never skipped.
+# What the CMake files name that is no component here. A command, property or variable that
+# the tool doesn't know is a finding, and so is an entry here that no file needs.
 cmake:
-  # Folders that are no component and whose CMake files are read.
-  read: [firmware/platforms/stm32/cmake]
+  # Folders that are no component and whose CMake files are read, and files outside every folder.
+  read: [firmware/platforms/stm32/cmake, firmware/components/native.cmake]
+  # The CMake modules that include() may name without being read.
+  includes:
+    - cmake/DriveLinkVersion.cmake
+    - $ENV{IDF_PATH}/tools/cmake/project.cmake
+    - CMakePackageConfigHelpers
+    - GNUInstallDirs
+  # The targets that a file defines for another place than its own folder's. COMPONENT_LIB is
+  # the ESP-IDF component that the file registers.
+  targets:
+    # They stand in for core_os on STM32; the H723's also carries the backend's headers.
+    firmware/targets/stm32h723: {drivelink_core_os: stm32/core_os}
+    aux_controller/targets/stm32f411: {drivelink_core_os: core_os}
+    # The shared runtime builds with one adapter.
+    aux_controller/runtime:
+      COMPONENT_LIB: aux_controller/runtime/idf
+      drivelink_aux_runtime_stm32: aux_controller/runtime/stm32
   # The functions that build a component: they may compile only its files.
   functions:
     drivelink_stm32_rtos_util_library: stm32/rtos_util
@@ -553,7 +571,7 @@ cmake:
 
 # Calls that a text search can decide (static_analysis/D-34). Comments and strings don't count.
 banned_calls:
-  - pattern: '\b(xTaskCreate\w*|vTaskDelete)\s*\('
+  - pattern: '\b(xTaskCreate|vTaskDelete)\w*'
     where: [firmware, aux_controller]
     instead: use rtos_util::StoppableTask
     document: firmware/CLAUDE.md

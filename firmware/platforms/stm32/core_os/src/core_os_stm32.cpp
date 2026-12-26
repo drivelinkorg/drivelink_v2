@@ -1,5 +1,5 @@
 // The H723's core_os boot info, capture memory and system diagnostics
-// (multi_controller/D-115, multi_controller/D-120). The diag sink is backend/freertos's.
+// (multi_controller/D-115, multi_controller/D-120). The sink is diag's.
 
 #include <algorithm>
 #include <array>

@@ -132,7 +132,7 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 ### Rules
 
 1. **Downward only.** A component includes and links lower layers (D-9).
-2. **Everything is assigned** (D-11). Every folder under `firmware/components/`,
+2. **Everything is assigned** (D-11). Every folder under `firmware/`, `firmware/components/`,
    `firmware/platforms/<platform>/`, `firmware/targets/` and `aux_controller/`, and the
    two shared libraries, has a row of one of three kinds: a component with its layer,
    the backend of a named component, or "not a component" with a reason (such as
@@ -145,7 +145,7 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 4. **No cycles** (D-13). The check builds the graph from every real dependency, exceptions
    included, and refuses any cycle. A backend in a platform folder ranks as layer 6, because
    it uses that platform's drivers, but counts with its component when the check looks for
-   cycles (D-33).
+   cycles (D-33). It uses no component above its own component's layer (D-36).
 5. **Platforms are separate** (D-14). Code in one platform folder never includes or links
    another's. The rule compares folder names, so a third platform is covered from its
    first file. The table refuses an exception for it. The same holds between targets
@@ -167,7 +167,9 @@ firmware, aux, `protocol/`, `hwcaps/`, `cmake/`, the table, the tool or its test
 9. **CMake counts too.** `REQUIRES`, `target_link_libraries` and paths into another
    component's folder are dependencies as an include is. A target that a platform
    function defines, such as `drivelink_stm32_rtos_util_library()`, has a row that names
-   its component, and may compile only that component's files.
+   its component, and may compile only that component's files. So does a target that a
+   file defines for another component, as the STM32 targets' `drivelink_core_os`. A CMake
+   command, property or variable that the tool doesn't know fails.
 
 Tests, simulators in `host/vdev/` and `fixture/` are not in the graph.
 

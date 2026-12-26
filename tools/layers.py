@@ -7,7 +7,7 @@
 It reads the table and the sources: the tracked files and the new ones that git
 doesn't ignore. It needs no compiler. The rules are in firmware/README.md
 ("Layers") and the decisions in static_analysis/D-9 to static_analysis/D-15,
-static_analysis/D-33 and static_analysis/D-34.
+static_analysis/D-33, static_analysis/D-34 and static_analysis/D-36.
 
 A finding is `file:line: rule: message`. Needs PyYAML.
 """
@@ -29,16 +29,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = 'tools/layers.yaml'
 DOC = 'firmware/README.md#layers'
-SOURCES = ('.c', '.cc', '.cpp', '.h', '.hpp')
-HEADERS = ('.h', '.hpp')
+HEADERS = ('.h', '.hh', '.hpp', '.hxx', '.inc', '.inl', '.ipp', '.tpp')
+SOURCES = ('.c', '.cc', '.cpp', '.cxx', '.s', '.S', *HEADERS)
 # Every folder directly below one of these has a row, whatever its name. `*` is one folder.
-ROW_PARENTS = ('firmware/components', 'firmware/platforms/*', 'firmware/targets', 'aux_controller',
+ROW_PARENTS = ('firmware', 'firmware/components', 'firmware/platforms/*', 'firmware/targets', 'aux_controller',
                'aux_controller/targets')
 SHARED_LIBRARIES = ('protocol', 'hwcaps')
 PLATFORMS = 'firmware/platforms/'
 PLATFORM_LAYER = 6
 INCLUDE_FOLDERS = ('include', 'priv_include')
-TESTS = 'test'  # a folder of tests inside a component; it is not in the graph
+TESTS = 'test'  # the folder of a component's own tests; it is not in the graph
 
 
 @dataclass(frozen=True, order=True)
@@ -143,10 +143,37 @@ class Table:
                     self.nodes[node.name] = node
         self.supplied = {name: entry for name, entry in _items(data.get('supplied_headers'))}
         self.outside = {group: entry for group, entry in _items(data.get('outside_headers'))}
+        self.matched = set()  # the patterns of outside_headers that some header matched
         self.exceptions = data.get('exceptions') or []
         self.cmake = data.get('cmake') or {}
         self.banned = data.get('banned_calls') or []
+        self._keys(data)
         self._check()
+
+    def _keys(self, data):
+        """An unknown key is a finding: a misspelled one would switch its rule off without a word."""
+        self._known(data, 'the table', ('layers', 'folders'),
+                    ('supplied_headers', 'outside_headers', 'exceptions', 'cmake', 'banned_calls'))
+        for name, entry in self.supplied.items():
+            self._known(entry, f'the supplied header {name}', ('owner', 'providers'), ('generated',))
+        for group, entry in self.outside.items():
+            self._known(entry, f'the outside group {group}', ('headers',), ('allowed_in',))
+        for entry in self.exceptions:
+            self._known(entry, f'the exception {entry.get("from")} -> {entry.get("to")}', ('from', 'to'),
+                        ('headers', 'build_only', 'reason'))
+        self._known(self.cmake, 'cmake', (), ('read', 'includes', 'functions', 'targets', 'variables', 'outside'))
+        for ban in self.banned:
+            self._known(ban, f'the banned call {ban.get("pattern")}', ('pattern', 'where', 'instead', 'document'),
+                        ('allowed',))
+
+    def _known(self, entry, what, needed, optional):
+        keys = {key for key, _ in _items(entry)}
+        line = entry.get('__line__', 1)
+        if set(needed) - keys:
+            raise TableError(f'{TABLE}:{line}: table: {what} needs {", ".join(sorted(set(needed) - keys))}')
+        unknown = keys - set(needed) - set(optional)
+        if unknown:
+            self.problem(line, f'{what} has an unknown key: {", ".join(sorted(map(str, unknown)))}')
 
     def problem(self, line, message):
         self.findings.append(Finding(TABLE, line, 'table', message))
@@ -172,6 +199,8 @@ class Table:
         elif kinds == ['backend_of']:
             row.node = self._backend(row, entry['backend_of'])
         elif kinds == ['parts']:
+            for part in entry['parts']:
+                self._known(part, f'a part of {folder}', ('backend_of', 'files'), ())
             row.parts = [(self._backend(row, part['backend_of']), list(part['files'])) for part in entry['parts']]
         elif not str(entry['not_a_component'] or '').strip():
             self.problem(line, f'{folder} needs the reason why it is not a component')
@@ -234,8 +263,10 @@ class Table:
 
     def group_of(self, header):
         for group, entry in self.outside.items():
-            if any(fnmatchcase(header, pattern) for pattern in entry['headers']):
-                return group
+            for pattern in entry.get('headers') or []:
+                if fnmatchcase(header, pattern):
+                    self.matched.add((group, pattern))
+                    return group
         return None
 
 
@@ -260,7 +291,10 @@ _TOKENS = re.compile(r'''
   | \b\d(?:'?[\w.])*
   | (?:\b(?:u8|[uUL]))?'(?:\\.|[^'\\\n])+'
 ''', re.VERBOSE | re.DOTALL)
-_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include\b[ \t]*(.*)$', re.MULTILINE)
+_GAP = r'(?:[ \t]|\\\r?\n)*'  # a backslash joins the next line
+_INCLUDE = re.compile(rf'^[ \t]*(?:\#|%:){_GAP}(?:include(?:_next)?|import)\b{_GAP}(.*)$', re.MULTILINE)
+
+_STANDARD = re.compile(r'[a-z_]+')  # a header of the C++ standard library
 
 
 def blank(text):
@@ -344,10 +378,29 @@ _CMAKE = re.compile(r'''
 _VARIABLE = re.compile(r'\$\{([\w.-]+)\}')
 _SCOPE = {'PUBLIC', 'PRIVATE', 'INTERFACE', 'STATIC', 'SHARED', 'OBJECT', 'MODULE', 'SYSTEM', 'BEFORE', 'AFTER',
           'EXCLUDE_FROM_ALL', 'IMPORTED', 'GLOBAL', 'LINK_PUBLIC', 'LINK_PRIVATE', 'WHOLE_ARCHIVE'}
+THIS_COMPONENT = '<this component>'
 _IDF_KEYS = {'SRCS', 'SRC_DIRS', 'EXCLUDE_SRCS', 'INCLUDE_DIRS', 'PRIV_INCLUDE_DIRS', 'LDFRAGMENTS', 'REQUIRES',
              'PRIV_REQUIRES', 'REQUIRED_IDF_TARGETS', 'EMBED_FILES', 'EMBED_TXTFILES', 'KCONFIG',
              'KCONFIG_PROJBUILD', 'WHOLE_ARCHIVE'}
 MAX_VALUES = 64
+# The commands that declare no dependency. One that is neither here nor in CMakeFile.one() is a finding.
+_HARMLESS = {'add_custom_command', 'cmake_minimum_required', 'cmake_parse_arguments', 'configure_file', 'else',
+             'elseif', 'find_package', 'include_guard', 'install', 'message', 'option', 'project', 'return',
+             'target_compile_definitions', 'target_compile_features', 'write_basic_package_version_file'}
+# Where the commands that compute a value name the variable they set; None: they set none.
+_RESULT = {'file': {'READ': 2, 'STRINGS': 2, 'SHA256': 2, 'GLOB': 1, 'GLOB_RECURSE': 1, 'WRITE': None},
+           'string': {'APPEND': 1, 'JSON': 1, 'LENGTH': 2, 'REGEX MATCH': 3, 'REGEX REPLACE': 4, 'TOLOWER': 2,
+                      'TOUPPER': 2},
+           'list': {'FILTER': 1, 'GET': -1, 'JOIN': -1, 'LENGTH': 2, 'REMOVE_DUPLICATES': 1, 'REMOVE_ITEM': 1,
+                    'SORT': 1, 'TRANSFORM': 1},
+           'math': {'EXPR': 1}}
+_OPTIONS = {'add_compile_options', 'add_link_options', 'target_compile_options', 'target_link_options'}
+# An option that adds an include folder, a header or a library.
+_DEPENDS_OPTION = re.compile(r'(?:^|[\s;:,])-(?:I|l|i(?:dirafter|macros|nclude|prefix|quote|system))|\.a(?:$|[\s;>])')
+_PROPERTIES = {'CMAKE_CONFIGURE_DEPENDS', 'COMPILE_DEFINITIONS', 'CXX_EXTENSIONS', 'EXPORT_NAME', 'LINK_DEPENDS',
+               'OUTPUT_NAME', 'POSITION_INDEPENDENT_CODE', 'STRINGS', 'SUFFIX'}
+# Variables that CMake or ESP-IDF turns into dependencies by itself.
+_DEPENDS_VARIABLE = re.compile(r'COMPONENT_\w+|(?:CMAKE_)?\w*(?:_LIBRARIES|INCLUDE_DIRECTORIES|INCLUDE_CURRENT_DIR)')
 
 
 @dataclass
@@ -399,7 +452,8 @@ class CMakeFile:
     """The dependencies one CMake file declares: links, requirements and paths.
 
     Every branch of an if() counts. A variable that a branch changes keeps each of its
-    values. One that the file doesn't set must be in the table's `cmake.variables`.
+    values. One that the file doesn't set must be in the table's `cmake.variables`. A
+    command, a property or a value that this class doesn't know is a finding.
     """
 
     def __init__(self, checker, path):
@@ -407,10 +461,10 @@ class CMakeFile:
         self.table = checker.table
         self.folder = posixpath.dirname(path)
         self.row = self.table.row_of(path)
-        self.local = set()       # the targets this file defines
+        self.local = checker.defined.get(path, {})  # the targets this file defines -> their places
         self.values = {'CMAKE_CURRENT_LIST_DIR': [[self.folder]], 'CMAKE_CURRENT_SOURCE_DIR': [[self.folder]],
                        'CMAKE_CURRENT_BINARY_DIR': [['<build>']], 'CMAKE_BINARY_DIR': [['<build>']],
-                       'COMPONENT_LIB': [['<this component>']], 'DRIVELINK_ROOT': [['.']]}
+                       'COMPONENT_LIB': [[THIS_COMPONENT]], 'DRIVELINK_ROOT': [['.']]}
         self.depth = 0
         self.function = None
 
@@ -430,6 +484,7 @@ class CMakeFile:
             values = self.values.get(name)
             if values is None:
                 if name in self.checker.variables:
+                    self.checker.used_names['variables'].add(name)
                     values = [self.checker.variables[name]]
                 elif name in self.checker.shared:
                     values = self.checker.shared[name]
@@ -442,6 +497,8 @@ class CMakeFile:
             results = [f'{start}{word[position:match.start()]}{text}' for start in results for text in sorted(texts)]
             position = match.end()
         results = [start + word[position:] for start in results]
+        if len(results) > MAX_VALUES:
+            self.fail(line, f'{word} has more than {MAX_VALUES} values')
         return [item for result in results[:MAX_VALUES] for item in result.split(';') if item]
 
     def words(self, command, partial=False):
@@ -453,11 +510,8 @@ class CMakeFile:
         except ValueError as error:
             self.fail(error.args[0], f"can't read {error.args[1]}")
             return
-        for command in commands:
-            if command.name in ('add_library', 'add_executable') and command.words:
-                self.local.add(command.words[0])
         self.block(commands)
-        if self.row.node and self.row.node.kind == 'target':
+        if self.row and self.row.node and self.row.node.kind == 'target':
             for name, values in self.values.items():
                 known = self.checker.shared.setdefault(name, [])
                 known += [value for value in values if value not in known]
@@ -520,15 +574,23 @@ class CMakeFile:
 
     def one(self, command):
         words = command.words
+        if command.name in ('set', 'list') and words and not self.settable(command):
+            return
         if command.name == 'set' and words:
             value = list(itertools.takewhile(lambda word: word not in ('CACHE', 'PARENT_SCOPE'), words[1:]))
             self.assign(words[0], [item for word in value for item in self.expand(word, command.line, partial=True)])
         elif command.name == 'list' and len(words) > 1 and words[0] in ('APPEND', 'PREPEND'):
             added = [item for word in words[2:] for item in self.expand(word, command.line, partial=True)]
             self.values[words[1]] = [*self.values.get(words[1], []), added]
+        elif command.name in _RESULT and words:
+            self.computed(command)
+        elif command.name in ('find_program', 'idf_build_get_property') and words:
+            self.assign(words[0], [f'<{words[0]}>'])
         elif command.name == 'get_filename_component' and len(words) > 2:
             if words[2] in ('ABSOLUTE', 'REALPATH'):
                 self.assign(words[0], [self.place(item) for item in self.expand(words[1], command.line, partial=True)])
+            else:
+                self.assign(words[0], [f'<{words[0]}>'])
         elif command.name == 'idf_component_register':
             self.idf_component(command)
         elif command.name in ('add_library', 'add_executable', 'target_sources'):
@@ -536,30 +598,122 @@ class CMakeFile:
                 self.sources(command)
         elif command.name in ('target_include_directories', 'include_directories'):
             start = 1 if command.name.startswith('target') else 0
-            source = self.owner(words[0], command.line) if start else self.default()
+            sources = self.owners(words[0], command.line) if start else [self.default()]
             for item in self.words(Command(command.name, command.line, words[start:]), partial=True):
-                if item not in _SCOPE:
+                for source in sources if item not in _SCOPE else ():
                     self.path_to(source, item, command.line)
         elif command.name == 'add_subdirectory' and words:
             for item in self.expand(words[0], command.line, partial=True):
-                self.path_to(self.default(), item, command.line)
+                self.adds(item, command.line)
+        elif command.name == 'include' and words:
+            self.include(command)
         elif command.name == 'target_link_libraries' and words:
             self.links(command)
+        elif command.name in _OPTIONS:
+            for item in self.words(command, partial=True):
+                self.option(item, command.line)
+        elif command.name in ('set_property', 'set_source_files_properties', 'set_target_properties'):
+            self.properties(command)
+        elif command.name in self.checker.functions:
+            self.call(command)
+        elif command.name not in _HARMLESS:
+            self.fail(command.line, f"can't read {command.name}(); write it another way, or teach it to "
+                                    'tools/layers.py')
+
+    def settable(self, command):
+        """False for a variable that is a dependency by itself; set() and list() alike."""
+        name = command.words[0] if command.name == 'set' else command.words[1] if len(command.words) > 1 else ''
+        if _DEPENDS_VARIABLE.fullmatch(name):
+            self.fail(command.line, f"can't read a dependency from {name}; name it in the command that has the target")
+            return False
+        if name.startswith('CMAKE_'):
+            for item in self.words(command, partial=True):
+                self.option(item, command.line)
+        return True
+
+    def computed(self, command):
+        """A command that computes a variable: its value is unknown from here on."""
+        words = command.words
+        mode = ' '.join(words[:2]) if words[0] == 'REGEX' else words[0]
+        if mode not in _RESULT[command.name]:
+            self.fail(command.line, f"can't read {command.name}({mode}); teach it to tools/layers.py")
+            return
+        at = _RESULT[command.name][mode]
+        if at is not None and at < len(words):
+            self.values[words[at]] = [[f'<{words[at]}>']]
+
+    def option(self, item, line):
+        if _DEPENDS_OPTION.search(item):
+            self.fail(line, f'the option {item} adds a header or a library; use target_include_directories or '
+                            'target_link_libraries')
+
+    def properties(self, command):
+        words = command.words
+        if command.name == 'set_property':
+            names = words[words.index('PROPERTY') + 1:][:1] if 'PROPERTY' in words else []
+        else:
+            names = words[words.index('PROPERTIES') + 1::2] if 'PROPERTIES' in words else []
+        for name in names:
+            if name not in _PROPERTIES:
+                self.fail(command.line, f"can't read the property {name}; use the command for it, or teach it to "
+                                        'tools/layers.py')
+
+    def include(self, command):
+        for item in self.expand(command.words[0], command.line, partial=True):
+            place = self.place(item)
+            if self.checker.listed('includes', item) or self.checker.listed('includes', place):
+                continue
+            if place in self.checker.tree.known and self.checker.has_layers(place):
+                self.adds(place, command.line)
+            else:
+                self.fail(command.line, f'includes {item}, which is not read; list it under cmake.includes in {TABLE}')
+
+    def adds(self, path, line):
+        """Another folder or CMake file: it is read by itself, and this file depends on its place."""
+        place = self.place(path)
+        lists = f'{place}/CMakeLists.txt'
+        if lists in self.checker.tree.known and not self.checker.has_layers(lists):
+            self.fail(line, f'adds {place}, which is not read; list it under cmake.read in {TABLE}')
+        elif self.row or self.function:
+            self.path_to(self.default(), place, line)
+
+    def call(self, command):
+        """A call of a function of ours: a target that it is given counts for what the function builds."""
+        component = self.checker.functions[command.name]
+        source = self.table.nodes.get(component) if component else self.default()
+        for item in self.words(command, partial=True):
+            target = self.checker.targets.get(item)
+            if target and source:
+                self.checker.depends(source, target, self.path, command.line, None, f'gives {command.name}() {item}')
 
     # What a file means by itself, by one of its targets, and by the target of another file.
 
     def default(self):
         """The place that owns this file, or the function it is in."""
-        if self.function:
-            component = (self.table.cmake.get('functions') or {}).get(self.function)
-            return self.table.nodes.get(component)
-        return self.row.node if self.row else None
+        component = self.checker.functions.get(self.function) if self.function else None
+        return self.table.nodes.get(component) if component else self.row.node if self.row else None
 
-    def owner(self, target, line):
-        names = self.expand(target, line)
-        if not names or names[0] in self.local or names[0].startswith('<') or target in self.local:
-            return self.default()
-        return self.checker.targets.get(names[0]) or self.default()
+    def owners(self, target, line):
+        """The places of the targets that a word names; [None] when only the caller knows."""
+        owners = []
+        for name in self.expand(target, line):
+            if name in self.local:
+                owners.append(self.local[name])
+            elif target in self.local:
+                owners.append(self.default())  # add_library(${name} ...) in this file
+            elif name == THIS_COMPONENT:
+                owners.append(self.this_component())
+            elif name.startswith('<'):
+                owners.append(self.table.nodes.get(self.checker.functions.get(self.function)))
+            elif name in self.checker.targets:
+                owners.append(self.checker.targets[name])
+            elif not self.checker.listed('outside', name):
+                self.fail(line, f'{name} is a target that no CMake file of the table defines')
+        return owners
+
+    def this_component(self):
+        """The place of the ESP-IDF component that this file registers."""
+        return self.checker.target_place(self.path, 'COMPONENT_LIB') or self.default()
 
     def place(self, path):
         """A path relative to the repository; one in the build folder or outside starts with `<`."""
@@ -570,7 +724,7 @@ class CMakeFile:
         return posixpath.normpath(inside)
 
     def idf_component(self, command):
-        key, source = None, self.default()
+        key, source = None, self.this_component()
         for word in command.words:
             for item in self.expand(word, command.line, partial=True):
                 if item in _IDF_KEYS:
@@ -586,16 +740,16 @@ class CMakeFile:
         target = self.checker.idf_components.get(name)
         if target:
             self.checker.depends(source, target, self.path, line, None, f'requires {name}')
-        elif not self.checker.is_library(name):
+        elif not self.checker.listed('outside', name):
             self.fail(line, f'requires {name}, which is no component here; an ESP-IDF one goes under '
                             f'cmake.outside in {TABLE}')
 
     def sources(self, command):
         items = self.words(Command(command.name, command.line, command.words[1:]), partial=True)
-        source = self.owner(command.words[0], command.line)
-        for item in items:
-            if item not in _SCOPE:
-                self.path_to(source, item, command.line, compiles=True)
+        for source in self.owners(command.words[0], command.line):
+            for item in items:
+                if item not in _SCOPE:
+                    self.path_to(source, item, command.line, compiles=True)
 
     def path_to(self, source, path, line, compiles=False):
         generator = re.fullmatch(r'\$<(\w+):(.*)>', path)
@@ -603,6 +757,9 @@ class CMakeFile:
             if generator.group(1) == 'INSTALL_INTERFACE':
                 return
             path = generator.group(2)
+        if '$' in path:
+            self.fail(line, f"can't tell which path {path} is")
+            return
         place = self.place(path)
         if place.startswith('<') or place.split('/')[0] in ('vendor', 'build'):
             unknown = re.match(r'<([A-Za-z_]\w*)>', place)
@@ -621,8 +778,7 @@ class CMakeFile:
             # A folder that several components share: a file says which one, a folder doesn't.
             node = row.node_of(place) if place in self.checker.tree.known else None
         if source is None and node:
-            self.fail(line, f'{self.function}() uses {place}; name the component it builds under cmake.functions '
-                            f'in {TABLE}')
+            self.nameless(line, f'uses {place}')
             return
         if node is None or source is None:
             self.checker.crosses(self.row, row, self.path, line, place)
@@ -630,21 +786,34 @@ class CMakeFile:
         if compiles and self.function and node.component != source.component:
             self.fail(line, f'{self.function}() builds {source.component} and compiles {place}, which is '
                             f"{node.component}'s")
-        if node.kind in ('backend', 'adapter') and (node.component == source.component or
-                                                    row.folder.startswith(f'{self.folder}/')):
-            return  # a component builds its own backends and adapters
+        if node.kind == 'backend' and node.component == source.component:
+            return  # a component builds its own backends
         self.checker.depends(source, node, self.path, line, None, f'uses {place}')
+
+    def nameless(self, line, what):
+        self.fail(line, f'{self.function}() {what}; name the component it builds under cmake.functions in {TABLE}'
+                  if self.function else f'{what} for a target that no folder owns')
 
     def links(self, command):
         words = self.words(Command(command.name, command.line, command.words[1:]))
-        source = self.owner(command.words[0], command.line)
+        sources = self.owners(command.words[0], command.line)
         for item in words:
-            if item in _SCOPE or item.startswith(('-', '<')) or item in self.local:
+            if item in _SCOPE:
+                continue
+            if item.startswith('-'):
+                self.option(item, command.line)
                 continue
             target = self.checker.targets.get(item)
             if target:
-                self.checker.depends(source, target, self.path, command.line, None, f'links {item}')
-            elif not self.checker.is_library(item):
+                for source in sources:
+                    if source:
+                        self.checker.depends(source, target, self.path, command.line, None, f'links {item}')
+                    else:
+                        self.nameless(command.line, f'links {item}')
+            elif item.startswith('<'):
+                self.fail(command.line, f"can't tell what ${{{item[1:-1]}}} links; list it under cmake.variables in "
+                                        f'{TABLE}')
+            elif not self.checker.listed('outside', item):
                 self.fail(command.line, f'links {item}, which no CMake file of the table defines; an outside library '
                                         f'goes under cmake.outside in {TABLE}')
 
@@ -661,14 +830,30 @@ class Checker:
         self.used = defaultdict(set)  # exception (from, to) -> the headers seen, None for CMake
         self.top = {path.split('/')[0] for path in self.tree.files} | {'vendor', 'cmake', 'tools', 'host', 'fixture'}
         cmake = table.cmake
-        self.libraries = list(cmake.get('outside') or [])
         self.variables = {name: [str(item) for item in (value if isinstance(value, list) else [value])]
                           for name, value in _items(cmake.get('variables'))}
+        self.lists = {}  # what the CMake files may name from outside: its patterns, by the key in the table
+        for key in ('includes', 'outside'):
+            self.lists[key] = cmake.get(key) or []
+            if not isinstance(self.lists[key], list) or not all(re.search(r'\w', str(one)) for one in self.lists[key]):
+                self.found(TABLE, cmake['__line__'], 'table', f'cmake.{key} is no list of names; `*` alone allows all')
+        self.functions = {}    # the CMake functions that the files define -> the component each builds, or None
+        self.defined = {}      # CMake file -> {target: its place}
+        self.used_names = defaultdict(set)  # the entries of the table's cmake section that a file needed
         self.targets, self.idf_components = {}, {}
         self.shared = {}  # the variables that the firmware targets set for the components they add
 
-    def is_library(self, name):
-        return any(fnmatchcase(name, pattern) for pattern in self.libraries)
+    def listed(self, key, name):
+        matches = [pattern for pattern in self.lists[key] if fnmatchcase(name, pattern)]
+        self.used_names[key].update(matches)
+        return bool(matches)
+
+    def target_place(self, path, name):
+        """The place that cmake.targets gives a target of this file, or None."""
+        place = ((self.table.cmake.get('targets') or {}).get(posixpath.dirname(path)) or {}).get(name)
+        if place:
+            self.used_names['targets'].add((posixpath.dirname(path), name))
+        return self.table.nodes.get(place)
 
     def found(self, file, line, rule, message):
         self.findings.append(Finding(file, line, rule, message))
@@ -684,6 +869,7 @@ class Checker:
         self.exceptions()
         self.cycles()
         self.stale_bans()
+        self.unused()
         return sorted(set(self.findings))
 
     # Rule 2: everything is assigned.
@@ -700,7 +886,8 @@ class Checker:
                 elif len(parts) == depth + 1 and path.endswith(SOURCES) and \
                         fnmatchcase('/'.join(parts[:depth]), parent):
                     self.found(path, 1, 'assignment', f'a source outside the folders of {TABLE}')
-        folders.discard('aux_controller/targets')
+        folders = {folder for folder in folders
+                   if not any(fnmatchcase(parent, f'{folder}*') for parent in ROW_PARENTS)}
         folders |= {name for name in SHARED_LIBRARIES if any(path.startswith(f'{name}/') for path in self.tree.files)}
         for folder in sorted(folders - set(table.rows)):
             first = next(path for path in self.tree.files if path.startswith(f'{folder}/'))
@@ -752,17 +939,20 @@ class Checker:
 
     def source(self, path):
         row = self.table.row_of(path)
-        if row is None or (row.node is None and not row.parts) or self.is_sdk(row, path):
+        if row is None or (row.node is None and not row.parts):
             return
-        if TESTS in path[len(row.folder) + 1:].split('/'):
+        if path[len(row.folder) + 1:].split('/')[0] == TESTS:
             return
-        node = row.node_of(path)
-        if node is None:
+        node, sdk = row.node_of(path), self.is_sdk(row, path)
+        if node is None and not sdk:
             return  # assignment() reported it
         text = self.tree.read(path)
         code = blank(text)
         for line, header, quoted in includes(text, code):
-            if header is None:
+            if sdk and header:
+                if not self.table.group_of(header) and not _STANDARD.fullmatch(header):
+                    self.found(path, line, 'include', f'{header} is no SDK header, and this file stands in for one')
+            elif header is None:
                 self.found(path, line, 'include', "can't tell which header a macro names")
             else:
                 self.include(path, row, node, line, header, quoted)
@@ -784,6 +974,10 @@ class Checker:
             return
         if quoted:
             beside = posixpath.normpath(posixpath.join(posixpath.dirname(path), header))
+            if beside in self.tree.known and not beside.endswith(SOURCES):
+                self.found(path, line, 'include', f'{header} has an unknown extension, so nothing checks it; add it to '
+                                                  'tools/layers.py')
+                return
             if beside in self.tree.known:
                 self.depends_on_file(node, beside, path, line, header)
                 return
@@ -796,7 +990,7 @@ class Checker:
         if group:
             self.outside(node, path, line, header, group)
             return
-        if not offers and not quoted and re.fullmatch(r'[a-z_]+', header):
+        if not offers and not quoted and _STANDARD.fullmatch(header):
             return  # the C++ standard library
         if not offers:
             self.found(path, line, 'include', f'{header} is no header of the table; an SDK or generated one goes '
@@ -853,9 +1047,15 @@ class Checker:
         if apart:
             rule = 'platform' if source.platform and target.platform else 'separate'
             self.found(file, line, rule, f'{source.name} {text}: {apart}, which never depend on each other ({DOC})')
-        elif header and target.platform and source.layer > PLATFORM_LAYER and source.kind == 'component':
+        elif target.platform and source.layer > PLATFORM_LAYER and source.kind == 'component':
             self.found(file, line, 'platform header', f'{source.name} {text} ({target.name}); shared code goes through '
                                                       f'an adapter ({DOC})')
+        elif source.kind == 'backend' and target.kind == 'component' and not target.platform and \
+                self.table.nodes[source.component].layer < target.layer:
+            own = self.table.nodes[source.component].layer
+            self.found(file, line, 'direction', f'{source.name} is the backend of {source.component} (layer {own}) and '
+                                                f'{text} ({target.name}, layer {target.layer}); a backend uses no '
+                                                f'component above its own ({DOC})')
         elif source.layer < target.layer:
             self.found(file, line, 'direction', f'{source.name} (layer {source.layer}) {text} ({target.name}, layer '
                                                 f'{target.layer}); a component uses lower layers only ({DOC})')
@@ -894,52 +1094,81 @@ class Checker:
     def cmake(self):
         table = self.table
         functions = dict(_items(table.cmake.get('functions')))
-        files = [path for path in self.tree.files
-                 if (path.endswith('/CMakeLists.txt') or path.endswith('.cmake')) and self.has_layers(path)]
-        defined = set()
-        for folder, row in table.rows.items():
-            for node in [row.node] if row.node else []:
-                if node.kind in ('component', 'adapter'):
-                    self.idf_components.setdefault(posixpath.basename(folder), node)
-        for path in files:
-            row = table.row_of(path)
-            function = None
-            try:
-                commands = cmake_commands(self.tree.read(path))
-            except ValueError:
-                continue  # run() reports it
-            for command in commands:
-                if command.name == 'function':
-                    function = command.words[0]
-                    defined.add(function)
-                elif command.name == 'endfunction':
-                    function = None
-                elif command.name in ('add_library', 'add_executable') and command.words:
-                    if function:
-                        node = table.nodes.get(functions.get(function))
-                    elif 'ALIAS' in command.words:
-                        node = self.targets.get(command.words[-1])
-                    else:
-                        node = row.node
-                    # A target that a component defines wins over a stand-in that a firmware target defines.
-                    known = self.targets.get(command.words[0])
-                    if node and (known is None or known.layer > node.layer):
-                        self.targets[command.words[0]] = node
+        files = {}
+        for path in self.tree.files:
+            if not (path.endswith('/CMakeLists.txt') or path.endswith('.cmake')):
+                continue
+            if self.has_layers(path):
+                try:
+                    files[path] = cmake_commands(self.tree.read(path))
+                except ValueError:
+                    files[path] = []  # run() reports it
+            elif table.row_of(path) is None:
+                self.found(path, 1, 'cmake', f'no folder of {TABLE} holds it; list it under cmake.read')
+        for path, commands in files.items():
+            self.define(path, commands, functions)
         for name, component in functions.items():
-            if name not in defined:
+            if name not in self.functions:
                 self.found(TABLE, table.cmake['functions']['__line__'], 'cmake', f'no CMake file defines {name}()')
             if component not in table.nodes:
                 self.found(TABLE, table.cmake['functions']['__line__'], 'cmake',
                            f'{name}() builds {component}, which has no row')
         # The firmware targets first: they set variables for the components they add.
-        for path in sorted(files, key=lambda path: (table.row_of(path).node or _NO_NODE).kind != 'target'):
+        for path in sorted(files, key=lambda path: getattr(self.place_of(path), 'kind', None) != 'target'):
             CMakeFile(self, path).run()
         self.one_platform()
 
     def has_layers(self, path):
         row = self.table.row_of(path)
-        return row is not None and (row.node is not None or bool(row.parts) or
-                                    any(row.folder == folder for folder in self.table.cmake.get('read') or []))
+        listed = {path, row.folder if row else None} & set(self.table.cmake.get('read') or [])
+        self.used_names['read'] |= listed
+        return bool(listed) or (row is not None and (row.node is not None or bool(row.parts)))
+
+    def place_of(self, path):
+        row = self.table.row_of(path)
+        return row.node if row else None
+
+    def define(self, path, commands, functions):
+        """The targets and the functions of one CMake file, and the ESP-IDF component it registers."""
+        place, local, function = self.place_of(path), self.defined.setdefault(path, {}), None
+        for command in commands:
+            if command.name in ('function', 'macro') and command.words:
+                function = command.words[0].lower()
+                self.functions[function] = functions.get(function)
+            elif command.name in ('endfunction', 'endmacro'):
+                function = None
+            elif command.name == 'idf_component_register' and place:
+                folder = posixpath.dirname(path)
+                if folder in self.table.rows:
+                    self.idf_components.setdefault(posixpath.basename(folder), place)
+            elif command.name in ('add_library', 'add_executable') and command.words:
+                name = command.words[0]
+                if 'ALIAS' in command.words:
+                    node = local.get(command.words[-1]) or self.targets.get(command.words[-1])
+                else:
+                    node = self.target_place(path, name) or self.table.nodes.get(self.functions.get(function)) or place
+                local[name] = node
+                if node is None or '$' in name:
+                    continue  # only this file can name it, with the same variable
+                # A target that a component defines wins over a stand-in that a firmware target defines.
+                known = self.targets.get(name)
+                if known is None or known.layer > node.layer:
+                    self.targets[name] = node
+
+    def unused(self):
+        """An entry that nothing needs goes: it would hide the day when something does."""
+        table, line = self.table, self.table.cmake.get('__line__', 1)
+        for group, entry in table.outside.items():
+            for pattern in entry['headers']:
+                if (group, pattern) not in table.matched:
+                    self.found(TABLE, entry['__line__'], 'unused', f'no include needs {pattern} of {group}')
+        listed = {**self.lists, 'read': table.cmake.get('read') or [], 'variables': self.variables,
+                  'targets': [(folder, name) for folder, names in _items(table.cmake.get('targets'))
+                              for name, _ in _items(names)]}
+        for key, names in listed.items():
+            for name in names:
+                if name not in self.used_names[key]:
+                    self.found(TABLE, line, 'unused', f'no CMake file needs {name} under cmake.{key}')
 
     def one_platform(self):
         """Rule 5: a target, or an adapter, uses one platform."""
@@ -989,8 +1218,6 @@ class Checker:
                 if not str(reason or '').strip():
                     self.found(TABLE, ban['__line__'], 'banned call', f'{path} is allowed without a reason')
 
-
-_NO_NODE = Node('', 0, '')
 
 
 def _strongly_connected(edges):
