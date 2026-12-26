@@ -404,6 +404,7 @@ class SharedPassesTest(unittest.TestCase):
         # A process that locks the file just after creating it leaves it empty.
         # Another one must wait for it: on Windows, writing to it is refused.
         lock_path = self.wt1 / 'held.lock'
+        # codeql[py/overly-permissive-file] an empty lock file; the umask applies, as with open()
         holder = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
         try:
             self.assertTrue(slots._try_lock(holder))
