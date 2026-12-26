@@ -528,11 +528,16 @@ def lint(root, files, names):
     return sorted(findings), errors
 
 
-def main(argv=None, root=ROOT):
+def command_line(description):
+    """An argument parser with this help text, and output in UTF-8 also on Windows."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(encoding='utf-8', errors='replace')
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    return argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
+
+
+def main(argv=None, root=ROOT):
+    parser = command_line(__doc__)
     parser.add_argument('paths', nargs='*', help='files or folders to look at (default: the whole repository)')
     parser.add_argument('--only', action='append', choices=TOOLS, metavar='TOOL',
                         help=f'run one of: {", ".join(TOOLS)}; can repeat')

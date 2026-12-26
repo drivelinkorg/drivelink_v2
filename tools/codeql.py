@@ -12,7 +12,8 @@ It analyses the files git tracks and the new ones it doesn't ignore, with CodeQL
 read where C++ includes it, and its findings are left out.
 
 A comment on the line above a finding suppresses it: `codeql[py/some-rule] the reason`.
-One that matches no finding is a finding itself (static_analysis/D-54).
+One that matches no finding is a finding itself, but for the C++ only a note
+(static_analysis/D-54).
 
 The version and the hash of each language's download are in tools/codeql.json
 (static_analysis/D-51). `install` unpacks them in ~/.cache/drivelink/codeql. Linux on
@@ -21,7 +22,6 @@ x86-64 only; on Windows tools/validate.py runs it in WSL. Standard library only.
 Exit 0 with no finding, 1 with findings, 2 when CodeQL is missing, crashes or leaves
 out a file it should read.
 """
-import argparse
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
 import hashlib
@@ -39,7 +39,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from lint import VENDORED, Finding, LintError, listed_files
+from lint import VENDORED, Finding, LintError, command_line, listed_files
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = Path(__file__).resolve().with_name('codeql.json')
@@ -63,7 +63,8 @@ class Language:
     folders: tuple = ('',)     # only below these
     vendored: tuple = ()       # vendored files that ours need, by suffix
     options: tuple = ()        # of `codeql database create`
-    every_file: bool = True    # a file it can't read is an error
+    exact: bool = True         # it reads every file, and two runs agree; if not, neither a file
+                               # left out nor an unused suppression is an error
 
 
 LANGUAGES = {
@@ -72,9 +73,10 @@ LANGUAGES = {
                            also=('package.json', 'tsconfig.json')),
     'actions': Language(('.yml', '.yaml'), 'actions', folders=('.github/workflows/', '.github/actions/')),
     # Without a build CodeQL guesses the compiler's options. A file of one microcontroller, whose SDK isn't
-    # here, can be beyond it, so the run says how many it read.
+    # here, can be beyond it, so the run says how many it read. A header can get lost in one run and not in
+    # the next, and findings with it.
     'cpp': Language(('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx'), 'cpp',
-                    vendored=('.h', '.hpp'), options=('--build-mode=none',), every_file=False),
+                    vendored=('.h', '.hpp'), options=('--build-mode=none',), exact=False),
 }
 PULL_REQUEST = ('python', 'javascript', 'actions')   # the default: what blocks a pull request
 
@@ -275,7 +277,8 @@ def analyse(name, root, names, scratch, threads, memory):
 @dataclasses.dataclass(frozen=True)
 class Report:
     findings: list      # after the suppressions
-    unused: list        # suppressions that match nothing
+    unused: list        # suppressions that match nothing, where that is a finding
+    notes: list         # the same where it isn't
     summary: str
     sarif: dict
 
@@ -284,11 +287,12 @@ def report(name, sarif, texts):
     findings, read = parse(name, sarif)
     given = set(texts)
     unread = sorted(given - read)
-    if len(unread) == len(given) or unread and LANGUAGES[name].every_file:
+    if len(unread) == len(given) or unread and LANGUAGES[name].exact:
         raise CodeqlError(f'{name}: CodeQL did not read {len(unread)} of {len(given)} files: {", ".join(unread[:5])}')
     findings = sorted({finding for finding in findings if not finding.file.startswith(NOT_OURS)})
     left, unused, suppressed = suppress(findings, texts)
-    return Report(left, sorted(unused),
+    exact = LANGUAGES[name].exact
+    return Report(left, sorted(unused) if exact else [], [] if exact else sorted(unused),
                   f'{len(left) or "no"} finding{"" if len(left) == 1 else "s"} in {len(given) - len(unread)} of '
                   f'{len(given)} files, {suppressed} suppressed', keep(sarif, left))
 
@@ -315,6 +319,8 @@ def run(names, root, files, count_only=False, sarif_folder=None):
                 continue
             for finding in (*(() if count_only else result.findings), *result.unused):
                 print(finding)
+            for note in result.notes:
+                print(f'note: {note.file}:{note.line}: {note.message}, in this run')
             print(f'codeql: {name}: {result.summary} ({seconds:.0f} s)', flush=True)
             found = found or bool(result.findings or result.unused)
             if sarif_folder:
@@ -326,10 +332,7 @@ def run(names, root, files, count_only=False, sarif_folder=None):
 # --- The command -------------------------------------------------------------
 
 def main(argv=None, root=ROOT):
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(encoding='utf-8', errors='replace')
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = command_line(__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
 
     def command(name, about):

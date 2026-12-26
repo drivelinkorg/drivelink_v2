@@ -115,6 +115,11 @@ class SuppressionTest(unittest.TestCase):
         done = self.report(f'x\n# codeql[{RULE}] fixed\nopen(x)\n')
         self.assertEqual([(item.file, item.line, item.rule) for item in done.unused], [('a.py', 2, 'unused-suppression')])
 
+    def test_in_the_cpp_it_is_a_note(self):
+        # Without a build, two runs can differ by a finding.
+        done = codeql.report('cpp', sarif(read=['a.cpp']), {'a.cpp': '// codeql[cpp/some-rule] fixed\nopen(x);\n'})
+        self.assertEqual((done.findings, done.unused, len(done.notes)), ([], [], 1))
+
 
 class RunTest(unittest.TestCase):
     def main(self, *argv, reports=(), missing=()):
@@ -138,6 +143,11 @@ class RunTest(unittest.TestCase):
         self.assertEqual((code, 'no findings in 1 of 1 files' in out), (0, True))
         code, out, _ = self.main('run', 'python', reports={'python': bad})
         self.assertEqual((code, f'a.py:1: {RULE}: ' in out), (1, True))
+
+    def test_a_note_does_not_fail_the_run(self):
+        text = '// codeql[cpp/some-rule] fixed\nopen(x);\n'
+        code, out, _ = self.main('run', 'cpp', reports={'cpp': (sarif(read=['a.cpp']), {'a.cpp': text})})
+        self.assertEqual((code, 'note: a.cpp:1: ' in out), (0, True), out)
 
     def test_only_the_count_is_public(self):
         with tempfile.TemporaryDirectory() as folder:
