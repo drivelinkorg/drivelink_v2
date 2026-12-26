@@ -24,7 +24,7 @@ QVariantMap unfinished(LocalConnection &c) {return c.auxControllers()["unfinishe
 bool startAndHold(AuxFixture &fixture,AuxClient &client) {
     auto &[dir,c]=client;
     c.connectTo(fixture.endpoint);
-    if(!settled(c) || !c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000)))["ok"].toBool()) {return false;}
+    if(!settled(c) || !inspectedAux(c,fixture.key,write(dir,"new.bin",fixture.image(5000)))["ok"].toBool()) {return false;}
     c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);
     return waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs);
 }
@@ -148,16 +148,16 @@ private slots:
         c.connectTo(fixture.endpoint);QVERIFY(settled(c));
         const auto card=c.auxControllers();QCOMPARE(card["rows"].toList().size(),1);
         QCOMPARE(card["rows"].toList()[0].toMap()["key"].toString(),fixture.key);
-        QVERIFY(!c.inspectAuxImage(fixture.key,dir.filePath("missing.bin"))["ok"].toBool());
-        QVERIFY(!c.inspectAuxImage("1:1",write(dir,"x.bin",fixture.image(3000)))["ok"].toBool());
+        QVERIFY(!inspectedAux(c,fixture.key,dir.filePath("missing.bin"))["ok"].toBool());
+        QVERIFY(!inspectedAux(c,"1:1",write(dir,"x.bin",fixture.image(3000)))["ok"].toBool());
         c.startAuxUpdate(false);QVERIFY(c.auxUpdate().isEmpty()); // no image chosen
 
         // Another version needs the explicit choice.
-        QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"old.bin",imageBytes(3000,"9.8.7")))["mismatch"].toBool());
+        QVERIFY(inspectedAux(c,fixture.key,write(dir,"old.bin",imageBytes(3000,"9.8.7")))["mismatch"].toBool());
         c.startAuxUpdate(false);QVERIFY(c.auxUpdate().isEmpty());QVERIFY(c.lastError()["text"].toString().contains("version differs"));
 
         const auto image=write(dir,"new.bin",fixture.image(5000));
-        const auto view=c.inspectAuxImage(fixture.key,QUrl::fromLocalFile(image).toString());
+        const auto view=inspectedAux(c,fixture.key,QUrl::fromLocalFile(image).toString());
         QVERIFY2(view["ok"].toBool() && !view["mismatch"].toBool(),qPrintable(view["problem"].toString()));
         c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);
         QVERIFY(c.auxUpdate()["active"].toBool());QVERIFY(!c.armEnabled());QVERIFY(c.armBlockedReason().contains("aux controller update"));
@@ -192,7 +192,7 @@ private slots:
         AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
         c.connectTo(fixture.endpoint);QVERIFY(settled(c));
         const auto bytes=imageBytes(3000,fixture.version.c_str(),"sim_spi",kSimMcu,kSimSpiBoard+1);
-        QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"other.bin",bytes))["ok"].toBool());c.startAuxUpdate(false);
+        QVERIFY(inspectedAux(c,fixture.key,write(dir,"other.bin",bytes))["ok"].toBool());c.startAuxUpdate(false);
         QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="failed";},kUpdateMs),qPrintable(describeJob(c)));
         const auto note=c.auxUpdate()["note"].toString();
         QVERIFY2(note.contains("another MCU or board") && note.contains("as it was before"),qPrintable(note));
@@ -214,9 +214,9 @@ private slots:
         QVERIFY(c.updateBlocked().contains("unfinished"));QVERIFY(c.layoutBlocked().contains("unfinished"));
         QVERIFY(waitFor([&]{return c.auxControllers()["actionBlocked"].toString().isEmpty();}));
         QVERIFY(!c.auxControllers()["updateBlocked"].toString().isEmpty());
-        QVERIFY(!c.inspectAuxImage(fixture.key,write(dir,"other.bin",fixture.image(4001)))["ok"].toBool());
+        QVERIFY(!inspectedAux(c,fixture.key,write(dir,"other.bin",fixture.image(4001)))["ok"].toBool());
         if(goOn) {
-            const auto view=c.inspectAuxImage(fixture.key,write(dir,"same.bin",bytes));
+            const auto view=inspectedAux(c,fixture.key,write(dir,"same.bin",bytes));
             QVERIFY2(view["ok"].toBool() && !view["resume"].toString().isEmpty(),qPrintable(view["problem"].toString()));
             int first=-1;connect(&c,&Connection::changed,this,[&] {
                 const auto job=c.auxUpdate();
@@ -306,33 +306,40 @@ private slots:
         QVERIFY(!shownItem(window,"navAuxControllers"));
         c.connectTo(fixture.endpoint);QVERIFY(settled(c));
         const auto enabled=[&](const char *name) {auto *item=shownItem(window,name);return item && item->isEnabled();};
-        const auto click=[&](const char *name) {
-            if(!waitFor([&]{return enabled(name);})) {return false;}
-            QTest::qWait(50); // positioners lay out on polish
-            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,name)));
-            return true;
-        };
+        const auto click=[&](const char *name) {return clickItem(window,name);};
         QVERIFY(click("navAuxControllers"));QVERIFY(waitFor([&]{return shownItem(window,"auxControllersPage")!=nullptr;}));
         QVERIFY(waitFor([&]{return enabled("auxUpdateButton");}));QVERIFY(!shownItem(window,"auxUnfinished"));
         auto *dialog=window->property("auxUpdateDialog").value<QQuickItem *>();QVERIFY(dialog && !dialog->isVisible());
 
-        QVERIFY(pickerBlocksArm(window,c,"auxImagePicker"));
+        // Cancelling the picker disarms nothing; ARM is off just while it is open.
+        auto &picker=*shellPicker(window);
+        QVERIFY(opensPicker(window,"auxUpdateButton"));QVERIFY(pickerBlocksArm(window,c));
+        auto before=fixture.disarms();QVERIFY(escapeCancelsPicker(window));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));QCOMPARE(fixture.disarms(),before);QVERIFY(!dialog->isVisible());
 
         // Another version installs only with the checkbox; Esc closes the choice.
-        dialog->setProperty("choice",c.inspectAuxImage(fixture.key,write(dir,"old.bin",imageBytes(3000,"9.8.7"))));
+        QVERIFY(opensPicker(window,"auxUpdateButton"));QVERIFY(pickFile(picker,write(dir,"old.bin",imageBytes(3000,"9.8.7"))));
         QVERIFY(waitFor([&]{return shownItem(window,"auxUpdateInstall")!=nullptr;}));QVERIFY(!enabled("auxUpdateInstall"));
         QVERIFY(window->property("modalOpen").toBool());
         QVERIFY(click("auxUpdateMismatch"));QVERIFY(waitFor([&]{return enabled("auxUpdateInstall");}));
         QTest::keyClick(window,Qt::Key_Escape);QVERIFY(waitFor([&]{return !dialog->isVisible();}));QVERIFY(c.auxUpdate().isEmpty());
 
-        dialog->setProperty("choice",c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000))));
-        QVERIFY(!shownItem(window,"auxUpdateMismatch"));
+        // Another image from the review: cancelled it stays, chosen it is replaced.
+        const auto name=[&]{return dialog->property("choice").toMap()["fileName"].toString();};
+        QVERIFY(opensPicker(window,"auxUpdateButton"));QVERIFY(pickFile(picker,dir.filePath("old.bin")));
+        QVERIFY(waitFor([&]{return enabled("auxUpdateChooseAnother") && shownItem(window,"auxUpdateMismatch");}));
+        QVERIFY(opensPicker(window,"auxUpdateChooseAnother"));QVERIFY(pickerBlocksArm(window,c));
+        QVERIFY(dialog->isVisible() && !dialog->isEnabled());
+        QVERIFY(escapeCancelsPicker(window));QVERIFY(dialog->isVisible());QCOMPARE(name(),QString("old.bin"));
+        QVERIFY(opensPicker(window,"auxUpdateChooseAnother"));QVERIFY(pickFile(picker,write(dir,"new.bin",fixture.image(5000))));
+        QVERIFY(waitFor([&]{return enabled("auxUpdateInstall");}));QCOMPARE(name(),QString("new.bin"));
+        QVERIFY(!shownItem(window,"auxUpdateMismatch"));QVERIFY(c.auxUpdate().isEmpty());
         c.setAuxUpdatePauseAt(20);QVERIFY(click("auxUpdateInstall"));
         QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
         QVERIFY(shownItem(window,"auxUpdateProgress") && shownItem(window,"auxUpdateAbort") && !shownItem(window,"auxUpdateClose"));
         // Esc goes to the device and leaves the update running. The hold also
         // holds back its confirmation, so the button is pressed under the next one.
-        auto before=fixture.disarms();QTest::keyClick(window,Qt::Key_Escape);
+        before=fixture.disarms();QTest::keyClick(window,Qt::Key_Escape);
         QVERIFY(waitFor([&]{return fixture.disarms()>before;}));QVERIFY(c.auxUpdate()["active"].toBool() && dialog->isVisible());
         // Closing the window asks first.
         window->close();auto *ask=window->findChild<QObject *>("disconnectDialog");QVERIFY(ask);
@@ -376,7 +383,18 @@ private slots:
         QVERIFY(waitFor([&]{return enabled("auxDiscardButton") && (recovery || enabled("auxContinueButton"));}));
         QCOMPARE(shownItem(window,"auxContinueButton")==nullptr,recovery);
         QCOMPARE(shownItem(window,"auxUnfinishedNote")->property("text").toString().contains("aux-recover"),recovery);
-        QCOMPARE(c.inspectAuxImage(fixture.key,write(shell.dir,"same.bin",bytes))["ok"].toBool(),!recovery);
+        QCOMPARE(inspectedAux(c,fixture.key,write(shell.dir,"same.bin",bytes))["ok"].toBool(),!recovery);
+        if(!recovery) {
+            // Continue takes only the image of this update, and begins nothing by itself.
+            auto &picker=*shellPicker(window);auto *dialog=window->property("auxUpdateDialog").value<QQuickItem *>();
+            QVERIFY(opensPicker(window,"auxContinueButton"));QVERIFY(window->property("imagePickerOpen").toBool());
+            QVERIFY(pickFile(picker,write(shell.dir,"wrong.bin",fixture.image(4001))));
+            QVERIFY(waitFor([&]{return shownItem(window,"auxUpdateProblem")!=nullptr;}));QVERIFY(!enabled("auxUpdateInstall"));
+            QVERIFY(opensPicker(window,"auxUpdateChooseAnother"));QVERIFY(pickFile(picker,shell.dir.filePath("same.bin")));
+            QVERIFY(waitFor([&]{return enabled("auxUpdateInstall");}));QVERIFY(dialog->property("resuming").toBool());
+            QVERIFY(!unfinished(c).isEmpty() && c.auxUpdate().isEmpty());
+            QVERIFY(clickItem(window,"auxUpdateCancel"));QVERIFY(waitFor([&]{return !dialog->isVisible();}));
+        }
         if(recovery) {c.startAuxUpdate(false);QVERIFY(c.auxUpdate().isEmpty());}
         QVERIFY(!enabled("auxUpdateButton"));QTest::qWait(50);
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,"auxDiscardButton")));

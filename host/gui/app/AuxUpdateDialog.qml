@@ -10,6 +10,10 @@ UpdateDialog {
     prefix: "auxUpdate"
     property string node
     readonly property var card: backend.auxControllers
+    // Its unfinished update goes on with a new choice of the same image, so
+    // that one doesn't block it.
+    readonly property bool unfinished: node.length > 0 && (card.unfinished || {}).key === node && card.unfinished.recovery !== true
+    chooseBlocked: (unfinished ? card.actionBlocked : card.updateBlocked) || ""
     // It goes on with the unfinished update on the device.
     readonly property bool resuming: (choice.resume || "").length > 0
     update: backend.auxUpdate

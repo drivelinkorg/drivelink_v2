@@ -11,7 +11,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPointer>
-#include <QUrl>
 
 namespace drivelink::gui {
 using Phase=OtaJob::Phase;
@@ -62,11 +61,9 @@ QString LocalConnection::updateBlocked() const {
 }
 
 QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
-    const QUrl url(fileOrUrl);
-    const QString path=url.isLocalFile()?url.toLocalFile():fileOrUrl;
     m_chosenImage.reset();m_chosenFile.clear();
-    try {
-        auto image=std::make_shared<const OtaImage>(loadOtaImage(path.toUtf8().toStdString()));
+    return readImage<OtaImage>(fileOrUrl,&loadOtaImage,[this] {return updateBlocked();},
+        [this](std::shared_ptr<const OtaImage> image,const QString &path) -> QVariantMap {
         m_chosenImage=image;m_chosenFile=QFileInfo(path).fileName();
         const auto running=m_snapshot?QString::fromStdString(m_snapshot->info.firmware_version):QString();
         const auto build=QString::fromStdString(image->buildId());
@@ -91,9 +88,11 @@ QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
             {"image",QString::fromStdString(image->image)},
             {"imageWarning",imageWarning},
             {"sameBuild",same}};
-    } catch(const Error &e) {
-        return {{"ok",false},{"problem",errorText(e)},{"fileName",QFileInfo(path).fileName()},{"path",path}};
-    }
+    },&Connection::imageInspected);
+}
+void LocalConnection::cancelInspection() {
+    ++m_inspection;
+    if(!m_inspectionPath.isEmpty()) {m_imageFiles.stop(std::exchange(m_inspectionPath,{}));}
 }
 
 void LocalConnection::readOtaStatus() {

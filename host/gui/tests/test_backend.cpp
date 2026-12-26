@@ -1490,7 +1490,7 @@ private slots:
         Fixture fixture(false,true);QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
         const auto start=c.otaStatus()->running_slot;
-        c.inspectImage(writeImage(dir,"p.bin",71,"7.0.0"));c.startUpdate(true);
+        inspected(c,writeImage(dir,"p.bin",71,"7.0.0"));c.startUpdate(true);
         bool reconnected=false;
         QVERIFY2(waitFor([&]{reconnected|=c.reconnecting();return c.ota()["phase"]=="confirmed";},30000),qPrintable(otaText(c)));
         QVERIFY(!reconnected);QVERIFY(c.otaStatus()->running_slot!=start);QVERIFY(!c.otaStatus()->pending_confirm);
@@ -1554,13 +1554,13 @@ private slots:
         Fixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
         const auto start=*c.otaStatus();QCOMPARE(start.state,uint8_t(0));QVERIFY(!start.pending_confirm);
-        QVERIFY(!c.inspectImage(dir.filePath("missing.bin"))["ok"].toBool());
+        QVERIFY(!inspected(c,dir.filePath("missing.bin"))["ok"].toBool());
         // Another image's file is offered with a warning (vdev runs esp32s3).
-        const auto other=c.inspectImage(writeImage(dir,"r2.bin",20,"2.0.9",4096,"esp32s3-r2-xip"));
+        const auto other=inspected(c,writeImage(dir,"r2.bin",20,"2.0.9",4096,"esp32s3-r2-xip"));
         QVERIFY(other["ok"].toBool());QCOMPARE(other["image"].toString(),QString("esp32s3-r2-xip"));
         QVERIFY(other["imageWarning"].toString().contains("esp32s3-r2-xip"));
         const auto a=writeImage(dir,"a.bin",21,"2.1.0");
-        const auto info=c.inspectImage(QUrl::fromLocalFile(a).toString());
+        const auto info=inspected(c,QUrl::fromLocalFile(a).toString());
         QVERIFY2(info["ok"].toBool(),qPrintable(info["problem"].toString()));QCOMPARE(info["version"].toString(),QString("2.1.0"));
         QCOMPARE(info["image"].toString(),QString("esp32s3"));QVERIFY(info["imageWarning"].toString().isEmpty());
         c.startUpdate(true);
@@ -1578,7 +1578,7 @@ private slots:
         // Installed without confirming: pending, ARM refused by the device;
         // the user's Confirm sends it once after the identity check.
         const auto confirmedSlot=c.otaStatus()->running_slot;
-        c.inspectImage(writeImage(dir,"b.bin",22,"2.2.0"));c.startUpdate(false);
+        inspected(c,writeImage(dir,"b.bin",22,"2.2.0"));c.startUpdate(false);
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="unconfirmed";},30000),qPrintable(otaText(c)));
         QVERIFY(c.otaStatus()->pending_confirm);QVERIFY(c.firmware()["canConfirm"].toBool());
         QVERIFY(waitFor([&]{return !c.armEnabled();}));QVERIFY(fixture.stats().contains("reboots 2\n"));
@@ -1589,7 +1589,7 @@ private slots:
         c.closeUpdate();c.dismissRebootNotice();QVERIFY(waitFor([&]{return c.armEnabled();}));
         // Installed without confirming, then rolled back with one REBOOT.
         const auto keptSlot=c.otaStatus()->running_slot;const auto keptBuild=c.snapshot()->info.build_id;
-        c.inspectImage(writeImage(dir,"c.bin",23,"9.9.9"));c.startUpdate(false);
+        inspected(c,writeImage(dir,"c.bin",23,"9.9.9"));c.startUpdate(false);
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="unconfirmed";},30000),qPrintable(otaText(c)));
         c.rollBackFirmware();
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="rolledBack";},30000),qPrintable(otaText(c)));
@@ -1605,7 +1605,7 @@ private slots:
     void firmwareUpdateAbortAndLostReboot() {
         Fixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
-        c.inspectImage(writeImage(dir,"big.bin",31,"3.0.0",256*1024));c.setOtaPauseAt(40);c.startUpdate(true);
+        inspected(c,writeImage(dir,"big.bin",31,"3.0.0",256*1024));c.setOtaPauseAt(40);c.startUpdate(true);
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="writing" && c.ota()["percent"].toInt()>=40;},15000),qPrintable(otaText(c)));
         QVERIFY(c.ota()["active"].toBool());QVERIFY(!c.reason().startsWith("Firmware update"));
         const auto disarms=fixture.disarms();c.disarm();
@@ -1620,7 +1620,7 @@ private slots:
         QVERIFY(fixture.stats().contains("reboots 0\n"));
         // No reply and no reboot: wait out the window; REBOOT is not sent again.
         c.setReconnectWindow(3000);fixture.command("drop-reboot 1");
-        c.inspectImage(writeImage(dir,"small.bin",32,"3.0.1"));c.startUpdate(true);
+        inspected(c,writeImage(dir,"small.bin",32,"3.0.1"));c.startUpdate(true);
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="failed";},20000),qPrintable(otaText(c)));
         QVERIFY(c.ota()["note"].toString().contains("did not reboot"));
         QVERIFY(fixture.stats().contains("reboots 1\n"));
@@ -1638,7 +1638,7 @@ private slots:
     void firmwareUpdateDisconnectWhileReconnecting() {
         Fixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
-        c.inspectImage(writeImage(dir,"r.bin",61,"6.0.0"));c.startUpdate(true);
+        inspected(c,writeImage(dir,"r.bin",61,"6.0.0"));c.startUpdate(true);
         QVERIFY2(waitFor([&]{return c.reconnecting();},15000),qPrintable(otaText(c)));
         fixture.process.kill();fixture.process.waitForFinished(5000);
         QVERIFY(waitFor([&]{return c.reconnecting() && !c.linked();}));
@@ -1694,7 +1694,7 @@ private slots:
         const auto name=c.deviceName();const auto layout=c.snapshot()->configured.size();
         auto install=[&](const QString &path) {
             const auto before=*c.otaStatus();
-            const auto info=c.inspectImage(path);
+            const auto info=inspected(c,path);
             QVERIFY2(info["ok"].toBool(),qPrintable(info["problem"].toString()));
             qInfo("bench OTA: %s %s build %s from slot %d",qPrintable(info["fileName"].toString()),qPrintable(info["version"].toString()),
                   qPrintable(info["buildId"].toString()),before.running_slot);
@@ -1816,6 +1816,131 @@ private slots:
         Session s(endpoint.toStdString());Client raw(s);QCOMPARE(QString::fromStdString(raw.info().name),original);
         for(const auto &g:raw.groups().groups) {QVERIFY(!g.configured);}
     }
+    // An image is read in a job. Its result counts only for the choice, the
+    // connection and the disarmed state it was made for, and is never installed.
+    void imageInspection() {
+        Fixture fixture;QTemporaryDir dir;
+        const auto first=writeImage(dir,"first.bin",41,"4.1.0"),second=writeImage(dir,"second.bin",42,"4.2.0");
+        BlockedIo leftover;
+        {
+            LocalConnection c;ConnectionFailureLog log(c);c.setSettingsPath(dir.filePath("gui.ini"));
+            const auto idle=[&]{return c.armEnabled() && c.updateBlocked().isEmpty();};
+            QSignalSpy results(&c,&Connection::imageInspected);
+            const auto last=[&]{return results.last().first().toMap();};
+            const auto notKept=[&] {c.startUpdate();return c.ota().isEmpty();};
+            const auto hold=[&](BlockedIo &io,const QString &path) {
+                c.imageFiles().setBeforeIoForTest(io.hook(path));
+                const auto view=c.inspectImage(path);
+                c.imageFiles().setBeforeIoForTest({});
+                return view["reading"].toBool() && !view["ok"].toBool() && waitFor([&]{return io.started();});
+            };
+            // Finishes the held read and lets a wrong result arrive.
+            const auto release=[&](BlockedIo &io,const QString &path) {
+                io.unblock();const bool ended=waitFor([&]{return !c.imageFiles().holds(path);});
+                QCoreApplication::processEvents();return ended;
+            };
+            QVERIFY(inspected(c,first)["problem"].toString().contains("not kept")); // no device
+            c.connectTo(fixture.endpoint);QVERIFY(waitFor(idle));
+            results.clear();
+            QVERIFY(c.inspectImage("https://example.com/first.bin")["problem"].toString().contains("local"));
+            QVERIFY(c.inspectImage("https://example.com/first.bin")["reading"].isNull());
+
+            // Cancelled, and the file is still held: it can't be read twice.
+            BlockedIo cancelled;QVERIFY(hold(cancelled,first));c.cancelInspection();
+            QVERIFY(c.inspectImage(first)["problem"].toString().contains("has not finished"));
+            QVERIFY(release(cancelled,first));QCOMPARE(results.size(),0);QVERIFY(notKept());
+
+            // Another image chosen meanwhile: only that one counts.
+            BlockedIo replaced;QVERIFY(hold(replaced,first));
+            QCOMPARE(inspected(c,second)["version"].toString(),QString("4.2.0"));
+            QVERIFY(release(replaced,first));QCOMPARE(results.size(),1);QVERIFY(last()["ok"].toBool());
+
+            // Armed while it was read (nothing stops that): refused.
+            BlockedIo armed;QVERIFY(hold(armed,first));QVERIFY(armAndWait(c));QVERIFY(release(armed,first));
+            QVERIFY(!last()["ok"].toBool());QVERIFY2(last()["problem"].toString().contains("armed"),qPrintable(last()["problem"].toString()));
+            c.disarm();QVERIFY(waitFor(idle));QVERIFY(notKept());
+
+            // The same device after a new connection: not the state it was chosen in.
+            BlockedIo stale;QVERIFY(hold(stale,first));
+            c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
+            c.connectTo(fixture.endpoint);QVERIFY2(waitFor(idle,15000),qPrintable(c.updateBlocked()));
+            QVERIFY(release(stale,first));
+            QVERIFY(!last()["ok"].toBool());QVERIFY2(last()["problem"].toString().contains("reconnected"),qPrintable(last()["problem"].toString()));
+            QVERIFY(notKept());QVERIFY(fixture.stats().contains("reboots 0\n"));
+            QVERIFY(hold(leftover,first)); // the connection goes away under a read
+        }
+        leftover.unblock();QTest::qWait(50);
+    }
+    // The firmware picker in the shell: cancelling, replacing, a slow drive,
+    // blocked ARM, clickable DISARM and a lost link. Nothing is installed.
+    void firmwarePickerInShell() {
+        initShellResources();
+        Fixture fixture;ShellWindow shell;auto &c=shell.connection;ConnectionFailureLog log(c);
+        QVERIFY(shell.show(1920,1080));auto *window=shell.window;auto &picker=*shellPicker(window);
+        const auto image=writeImage(shell.dir,"first.bin",43,"4.3.0"),other=writeImage(shell.dir,"other.bin",44,"4.4.0");
+        c.connectTo(fixture.endpoint);
+        const auto idle=[&]{return c.armEnabled() && c.updateBlocked().isEmpty();};
+        QVERIFY(waitFor(idle));
+        auto *dialog=window->property("otaDialog").value<QQuickItem *>();QVERIFY(dialog);
+        const auto choice=[&]{return dialog->property("choice").toMap();};
+        const auto shown=[&](const char *name) {return shownItem(window,name);};
+        const auto enabled=[&](const char *name) {auto *item=shown(name);return item && item->isEnabled();};
+
+        // Escape in the picker cancels only the picker; ARM is off just while it is open.
+        const auto windows=QGuiApplication::topLevelWindows().size();
+        QVERIFY(opensPicker(window,"chooseImageButton"));QCOMPARE(picker.mode(),int(FilePicker::OpenFile));
+        QCOMPARE(QGuiApplication::topLevelWindows().size(),windows);
+        QVERIFY(pickerBlocksArm(window,c));
+        auto disarms=fixture.disarms();
+        QVERIFY(clickItem(window,"disarmButton"));QVERIFY(waitFor([&]{return fixture.disarms()>disarms;}));
+        QVERIFY(picker.active());QVERIFY(waitFor([&]{return pickerBlocksArm(window,c);}));
+        disarms=fixture.disarms();
+        QVERIFY(escapeCancelsPicker(window));QVERIFY(waitFor(idle));QVERIFY(!dialog->isVisible());
+        QVERIFY(shown("chooseImageButton")->hasActiveFocus());QCOMPARE(fixture.disarms(),disarms);
+
+        // A slow drive: the review says so, and DISARM works. ARM is free again,
+        // so an armed device refuses the image that then arrives.
+        BlockedIo slow;c.imageFiles().setBeforeIoForTest(slow.hook(image));
+        QVERIFY(opensPicker(window,"chooseImageButton"));QVERIFY(pickFile(picker,image));
+        QVERIFY(waitFor([&]{return slow.started() && shown("otaReading");}));c.imageFiles().setBeforeIoForTest({});
+        QVERIFY(!enabled("otaInstall") && !shown("otaProblem"));QVERIFY(waitFor([&]{return c.armEnabled();}));
+        QVERIFY(armAndWait(c));QVERIFY(waitFor([&]{return !enabled("otaChooseAnother");}));
+        slow.unblock();QVERIFY(waitFor([&]{return shown("otaProblem") && !shown("otaReading");}));
+        QVERIFY2(choice()["problem"].toString().contains("armed"),qPrintable(choice()["problem"].toString()));
+        disarms=fixture.disarms();QVERIFY(clickItem(window,"disarmButton"));
+        QVERIFY(waitFor([&]{return c.armState()==0 && fixture.disarms()>disarms;}));
+        QVERIFY(dialog->isVisible());QVERIFY(waitFor([&]{return enabled("otaChooseAnother");}));QVERIFY(!enabled("otaInstall"));
+
+        // Choose another: the review waits under the picker, and stays when it is cancelled.
+        QVERIFY(waitFor(idle));QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(pickFile(picker,image));
+        QVERIFY(waitFor([&]{return enabled("otaInstall");}));QCOMPARE(choice()["version"].toString(),QString("4.3.0"));
+        QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(dialog->isVisible() && !dialog->isEnabled());
+        QVERIFY(pickerBlocksArm(window,c));disarms=fixture.disarms();
+        QVERIFY(escapeCancelsPicker(window));QCOMPARE(fixture.disarms(),disarms);
+        QVERIFY(waitFor([&]{return enabled("otaInstall") && shown("otaChooseAnother")->hasActiveFocus();}));
+        QCOMPARE(choice()["version"].toString(),QString("4.3.0"));
+        QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(pickFile(picker,other));
+        QVERIFY(waitFor([&]{return choice()["version"].toString()=="4.4.0";}));
+        QVERIFY(c.ota().isEmpty());QVERIFY(fixture.stats().contains("reboots 0\n"));
+
+        // Escape with the focus outside the picker disarms and closes both.
+        QVERIFY(opensPicker(window,"otaChooseAnother"));disarms=fixture.disarms();
+        shown("disarmButton")->forceActiveFocus(Qt::TabFocusReason);QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return fixture.disarms()>disarms;}));
+        QVERIFY(!picker.active() && !dialog->isVisible());QVERIFY(waitFor(idle));
+
+        // The link is lost: the picker closes, and so does a review still reading.
+        BlockedIo lost;c.imageFiles().setBeforeIoForTest(lost.hook(other));
+        QVERIFY(opensPicker(window,"chooseImageButton"));QVERIFY(pickFile(picker,other));
+        QVERIFY(waitFor([&]{return lost.started() && shown("otaReading");}));
+        QVERIFY(opensPicker(window,"otaChooseAnother"));
+        fixture.process.kill();QVERIFY(waitFor([&]{return c.linkLost();},20000));
+        QVERIFY(waitFor([&]{return !picker.active() && !dialog->isVisible() && shown("linkLostOverlay");}));
+        QVERIFY(!window->property("imagePickerOpen").toBool());
+        lost.unblock();QVERIFY(waitFor([&]{return !c.imageFiles().holds(other);}));
+        QCoreApplication::processEvents();QVERIFY(!dialog->isVisible());
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
     // The OTA dialog in the real shell: it blocks the page like a dialog,
     // Install starts the update, DISARM in the status bar stays clickable.
     void otaDialogInShell() {
@@ -1826,27 +1951,16 @@ private slots:
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.firmware()["known"].toBool();}));
         auto *card=window->findChild<QQuickItem *>("chooseImageButton");QVERIFY(card);QVERIFY(card->isEnabled());
         auto *dialog=window->property("otaDialog").value<QQuickItem *>();QVERIFY(dialog);QVERIFY(!dialog->isVisible());
-        QVERIFY(pickerBlocksArm(window,connection,"imagePicker"));
-        dialog->setProperty("choice",connection.inspectImage(writeImage(dir,"s.bin",51,"5.0.0")));
+        dialog->setProperty("choice",inspected(connection,writeImage(dir,"s.bin",51,"5.0.0")));
         QVERIFY(waitFor([&]{return dialog->isVisible() && window->property("modalOpen").toBool();}));
         auto *scrim=window->findChild<QQuickItem *>("pageScrim");auto *bar=window->findChild<QQuickItem *>("statusBar");
         QVERIFY(scrim && bar && scrim->isVisible());QCOMPARE(scrim->mapToScene({0,0}).y(),bar->height());
         // Esc closes the choice (and disarms); nothing was started.
         QTest::keyClick(window,Qt::Key_Escape);QVERIFY(waitFor([&]{return !dialog->isVisible();}));
         QVERIFY(connection.ota().isEmpty());
-        dialog->setProperty("choice",connection.inspectImage(writeImage(dir,"s.bin",51,"5.0.0")));
+        dialog->setProperty("choice",inspected(connection,writeImage(dir,"s.bin",51,"5.0.0")));
         QVERIFY(waitFor([&]{return dialog->isVisible();}));
-        // Wait until the control can be clicked, then click it once.
-        auto clickable=[&](const char *name) {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible() && item->isEnabled()?item:nullptr;
-        };
-        auto click=[&](const char *name) {
-            if(!waitFor([&]{return clickable(name)!=nullptr;})) {return false;}
-            auto *item=clickable(name);QTest::qWait(50); // positioners lay out on polish
-            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,item->mapToScene({item->width()/2,item->height()/2}).toPoint());
-            return true;
-        };
+        const auto click=[&](const char *name) {return clickItem(window,name);};
         connection.setOtaPauseAt(20);QVERIFY(click("otaInstall")); // held, so the link is up for the DISARM
         QVERIFY(waitFor([&]{return connection.ota()["percent"].toInt()>=20;}));
         const auto before=fixture.disarms();

@@ -12,6 +12,7 @@ UpdateDialog {
     chooseTitle: qsTr("Update firmware")
     measuredPhase: "writing"
     installBlocked: backend.firmware.updateBlocked || ""
+    chooseBlocked: installBlocked
     closeIsPrimary: ota.canConfirm !== true
     rows: choosing ? [
         {label: qsTr("Image"), value: choice.fileName + (choice.size ? " · " + choice.size : "")},
