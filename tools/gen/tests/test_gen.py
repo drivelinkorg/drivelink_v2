@@ -19,9 +19,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-import descriptor_hash  # noqa: E402
-import gen  # noqa: E402
-import model  # noqa: E402
+import descriptor_hash
+import gen
+import model
 
 FIXTURES = HERE / "fixtures"
 GEN_DIR = "protocol/include/drivelink/protocol/gen"

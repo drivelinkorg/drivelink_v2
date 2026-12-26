@@ -145,7 +145,7 @@ def parse_log(initiative: str, path: str, text: str, frozen: bool) -> Log:
         if not columns or not cells or not ROW_ID.fullmatch(cells[0]):
             continue
 
-        def cell(name):
+        def cell(name, columns=columns, cells=cells):
             index = columns.get(name)
             return cells[index] if index is not None and index < len(cells) else ''
 

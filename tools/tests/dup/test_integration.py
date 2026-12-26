@@ -15,8 +15,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import dup  # noqa: E402
-from validation import workspace  # noqa: E402
+import dup
+from validation import workspace
 
 TREE = Path(__file__).resolve().parent / 'data' / 'tree'
 CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))

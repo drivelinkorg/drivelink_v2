@@ -844,7 +844,7 @@ def scenario_10_hello_edge_cases(ctx):
         c = RawClient('t10c', device)
         try:
             seq = c.send_hello(device=device)
-            reply = c.take(T_AGENT_RESPONSE, 3, lambda f: f[1] == seq)
+            reply = c.take(T_AGENT_RESPONSE, 3, lambda f, seq=seq: f[1] == seq)
             expect(list(reply) == [AGENT_VERSION, seq, 1, R_INVALID, D_WRONG_STATE],
                    f'second Hello on a {"device" if device else "lobby"} connection', reply=reply.hex())
             result, detail, body = c.agent_request(2)

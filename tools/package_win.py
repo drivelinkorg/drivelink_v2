@@ -22,9 +22,9 @@ import sys
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
-import version  # noqa: E402
-from package_common import Failure, Unavailable, run, say, smoke as smoke_programs  # noqa: E402
-from validation import toolchains, workspace  # noqa: E402
+import version
+from package_common import Failure, Unavailable, run, say, smoke as smoke_programs
+from validation import toolchains, workspace
 
 MINGW_RUNTIME = ['libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll']
 PRESET = 'windows-mingw-release'

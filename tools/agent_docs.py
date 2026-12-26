@@ -564,7 +564,7 @@ def compare(root: Path, config: dict, rev: str, paths=()) -> list:
     totals = [0, 0]
     for doc in selected:
         counts = [len(text.get(doc, '').split()) for text in (old, new)]
-        totals = [total + count for total, count in zip(totals, counts)]
+        totals = [total + count for total, count in zip(totals, counts, strict=True)]
         lines.append(f'{counts[0]:>7} {counts[1]:>7}  {doc}')
     lines.append(f'{totals[0]:>7} {totals[1]:>7}  total')
     for doc in selected:

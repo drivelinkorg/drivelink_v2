@@ -345,7 +345,7 @@ def mpu6050_orientation(cli, ref, action, stream):
     def settled():
         values = stream(names)
         gravity, accel = values[5:8], values[8:11]
-        cosine = (sum(g * a for g, a in zip(gravity, accel)) /
+        cosine = (sum(g * a for g, a in zip(gravity, accel, strict=True)) /
                   max(1e-9, math.hypot(*gravity) * math.hypot(*accel)))
         tilt = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
         return (values, tilt) if values[0] and tilt < 2.0 else None
@@ -389,7 +389,7 @@ def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_reco
     read = cli('get', *refs)['typed_values']
     expected = [value for _, value in MPU6050_PARAMS.values()]
     assert all(v in (text, value) or (isinstance(v, (int, float)) and math.isclose(v, value, rel_tol=1e-6))
-               for v, (text, value) in zip(read, MPU6050_PARAMS.values())), (read, expected)
+               for v, (text, value) in zip(read, MPU6050_PARAMS.values(), strict=True)), (read, expected)
     assert stream(['valid'])[0], 'MPU6050 samples after the reboot'
     print('PASS MPU6050 params saved, rebooted and read back; samples valid with them')
     if recovery:
@@ -422,12 +422,13 @@ def sim_faults(cli, bus, instance, stream, scenario, unit, address):
         """Each expected (source, instance, code, name, exact): the count grows, by `exact` if given."""
         before = [diag_entry(cli, *e[:3])['count'] for e in expected]
         scenario(action)
-        for (source, inst, code, name, exact), count in zip(expected, before):
-            wait_until(lambda: diag_entry(cli, source, inst, code)['count'] >= count + (exact or 1),
+        for (source, inst, code, name, exact), count in zip(expected, before, strict=True):
+            wait_until(lambda source=source, inst=inst, code=code, exact=exact, count=count:
+                       diag_entry(cli, source, inst, code)['count'] >= count + (exact or 1),
                        f'{name} after {action}', timeout=15)
         wait_recovered(cli, instance, stream, action, timeout=15)
         assert not diag_entry(cli, I2C, bus, BUS_FAULT)['state'] & ACTIVE, ('BusFault still active', action)
-        for (source, inst, code, name, exact), count in zip(expected, before):
+        for (source, inst, code, name, exact), count in zip(expected, before, strict=True):
             grown = diag_entry(cli, source, inst, code)['count'] - count
             assert exact is None or grown == exact, (name, action, grown)
 
@@ -437,7 +438,7 @@ def sim_faults(cli, bus, instance, stream, scenario, unit, address):
     # instead, which reinitializes without Stalled (imu_i2c/D-34). Every reset
     # must reinitialize and recover; repeat it until one is seen as a stall.
     stalls = diag_entry(cli, 48, instance, STALLED)['count']
-    for resets in range(1, RESET_TRIES + 1):
+    for resets in range(1, RESET_TRIES + 1):  # noqa: B007  (the PASS line below prints it)
         check(f'imu-reset {unit} {address:#x}', (48, instance, REINIT, 'Reinit', None))
         if diag_entry(cli, 48, instance, STALLED)['count'] > stalls:
             break

@@ -92,7 +92,7 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
             ticks = [r[5] for r in rows]
             if endpoint.startswith('serial://') and not info['firmware_version'].endswith('-vdev'):
                 assert not done['irregular'], done
-                assert all(b - a == 1 for a, b in zip(ticks, ticks[1:])), 'missing device tick'
+                assert all(b - a == 1 for a, b in zip(ticks, ticks[1:], strict=False)), 'missing device tick'
                 assert rows[-1][7] == rows[0][7], 'control-loop overruns'
                 assert max(r[6] for r in rows[1:]) < done['period_us'], 'tick exceeded budget'
             result = {'waveform': waveform, 'samples': samples, 'trigger': trigger,

@@ -15,7 +15,7 @@ EXAMPLE_TOML = REPO_ROOT / 'docs' / 'bench.example.toml'
 if str(HOST_TEST_DIR) not in sys.path:
     sys.path.insert(0, str(HOST_TEST_DIR))
 
-from bench import BenchLock  # noqa: E402
+from bench import BenchLock
 
 
 def _write_temp_suite(tmp_path: Path, test_code: str, inventory_text: str | None = None) -> tuple[Path, Path]:

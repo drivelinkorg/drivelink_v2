@@ -11,9 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools" / "hwcaps"))
-import gen  # noqa: E402
-import model  # noqa: E402
-import stm32_xml  # noqa: E402
+import gen
+import model
+import stm32_xml
 
 
 class RealDefsAndXmlTest(unittest.TestCase):

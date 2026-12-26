@@ -808,7 +808,7 @@ def _check_pwm_cadence(rises: Sequence[int], tick_hz: int, pwm_hz: float) -> flo
     if not math.isfinite(pwm_hz) or pwm_hz <= 0.0:
         raise ValueError('expected PWM frequency must be positive')
     period = tick_hz / pwm_hz
-    if len(rises) < 4 or any(abs(b - a - period) > period * 0.01 for a, b in zip(rises, rises[1:])):
+    if len(rises) < 4 or any(abs(b - a - period) > period * 0.01 for a, b in zip(rises, rises[1:], strict=False)):
         raise FixtureError(f'expected a sustained {pwm_hz:g} Hz PWM train')
     return period
 
@@ -1019,7 +1019,7 @@ class FixtureClient:
         if self._opened:
             return self
         if self._stream is None:
-            import serial  # type: ignore
+            import serial
 
             ser = serial.Serial()
             ser.port = self.port

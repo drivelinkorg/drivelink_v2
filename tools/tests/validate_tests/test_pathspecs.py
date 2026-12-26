@@ -1,7 +1,7 @@
 """Tests for pathspecs.py, the git pathspec matching behind --affected."""
 import unittest
 
-from ._helpers import TOOLS_DIR  # noqa: F401
+from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
 from validation import pathspecs
 
 

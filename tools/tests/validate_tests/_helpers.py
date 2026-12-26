@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 from unittest import mock
@@ -13,7 +14,7 @@ for _path in (str(TESTS_DIR), str(TOOLS_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from validation import checks, cli, config, runner, slots, state, workspace  # noqa: E402
+from validation import checks, cli, config, runner, slots, state, workspace
 
 # The fake build steps here never wait for this PC's real build slots
 # (test_slots.py tests them in temporary folders).
@@ -57,6 +58,10 @@ def parse_yaml_subset(text):
             return val[1:-1]
         return val
 
+    def value(val):
+        val = val.strip()   # a block's header can have a comment: `run: |  # why`
+        return val.split(' ', 1)[0] if re.match(r'[|>]-?\s+#', val) else val
+
     for raw in text.splitlines():
         if block is not None:
             stripped = raw.strip()
@@ -91,7 +96,7 @@ def parse_yaml_subset(text):
             if isinstance(parent, list):
                 parent.append(item)
             key, _, val = rest.partition(':')
-            key, val = key.strip(), val.strip()
+            key, val = key.strip(), value(val)
             if val in ('|', '|-', '>', '>-'):
                 item[key] = ''
                 block = (indent, item, key, [])
@@ -107,7 +112,7 @@ def parse_yaml_subset(text):
 
         if ':' in stripped and isinstance(parent, dict):
             key, _, val = stripped.partition(':')
-            key, val = key.strip(), val.strip()
+            key, val = key.strip(), value(val)
             if val in ('|', '|-', '>', '>-'):
                 parent[key] = ''
                 block = (indent, parent, key, [])

@@ -35,9 +35,9 @@ import sys
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
-import version  # noqa: E402
-from package_common import Failure, Unavailable, say  # noqa: E402
-from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION  # noqa: E402
+import version
+from package_common import Failure, Unavailable, say
+from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
 
 TARGET = ROOT / 'firmware/targets/stm32h723'
 BUILD = TARGET / 'build'
