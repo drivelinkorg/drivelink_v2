@@ -35,6 +35,7 @@ Basic.ApplicationWindow {
     readonly property FilePicker fileSelection: filePicker
 
     function openFilePicker(options: filePickerOptions, owner: QtObject, launcher: Item): int {
+        if (imagePickerOpen) notify(qsTr("Close the image file dialog first"), 2)
         if (otherDialogOpen || pickerInterrupted || imagePickerOpen) return 0
         return filePicker.begin(options, owner, launcher)
     }
@@ -389,6 +390,7 @@ Basic.ApplicationWindow {
                     dialogParent: body
                     visible: shell.page === 1
                     backend: shell.backend
+                    pickerHost: shell
                     onAddInstanceRequested: layoutDialogs.openAddInstance()
                     onAddLoopRequested: layoutDialogs.openAddLoop()
                     onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
@@ -414,6 +416,7 @@ Basic.ApplicationWindow {
                     anchors.fill: parent
                     visible: shell.page === 2
                     backend: shell.backend
+                    pickerHost: shell
                     blocked: shell.modalOpen || shell.drawerOpen || shell.armPopoverOpen || shell.reviewOpen
                 }
             }

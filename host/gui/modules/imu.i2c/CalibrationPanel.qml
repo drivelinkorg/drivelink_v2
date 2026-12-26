@@ -1,12 +1,11 @@
 import QtQuick
-import QtCore
-import QtQuick.Dialogs
+import DriveLink.Shell
 import DriveLink.Style
 import DriveLink.Modules.ImuI2c
 
 // The imu.i2c calibration panel (G7, H2f) for model bno055, or no model param
-// (Panel.qml picks it). Panel.qml gives it `backend`, `nodeKey` and
-// `dialogParent`; `dialogOpen` dims the page while its Apply review is open.
+// (Panel.qml picks it). Panel.qml gives it `backend`, `nodeKey`,
+// `dialogParent` and `pickerHost`; `dialogOpen` dims the page while its Apply review is open.
 //
 // This file holds the state and every device call; the cards only draw it
 // and call the functions below. Contract for the cards (all read-only):
@@ -20,10 +19,11 @@ import DriveLink.Modules.ImuI2c
 //   operation     {title, state: ok | running | refused | uncertain | info,
 //                 text, steps: [{title, state, text}]} or null: Last operation
 //   applyReason   why Apply is disabled ("" when enabled)
-//   applying      an Apply or Read is in flight (buttons wait)
+//   applying      an Apply, a Read or a file operation is in flight (buttons wait)
+//   fileStep      {job, name, write} while a file is read or written, or null
 //   target        {deviceId, deviceName, instance, type}
 //   content       ImuCalibration.panelContent(type, model): {calibration, note}
-// Functions: openImport(), openExport(), read(), requestApply() (opens the
+// Functions: openImport(launcher), openExport(launcher), stopWaiting(), read(), requestApply() (opens the
 // review), confirmApply(), cancelApply(), discardImport().
 Item {
     id: panel
@@ -32,6 +32,7 @@ Item {
     property alias backend: device.backend
     property alias nodeKey: device.nodeKey
     property Item dialogParent
+    property var pickerHost
     readonly property bool dialogOpen: applyDialog.visible
 
     readonly property var sensor: device.sensor
@@ -64,7 +65,9 @@ Item {
     property string importError: ""
     property var sequence: null      // the Apply in flight or last finished
     property var readStep: null      // {key, read (provenance)} while Read runs
-    readonly property bool applying: ImuCalibration.busy(sequence) || readStep !== null
+    property var fileStep: null
+    readonly property bool sent: ImuCalibration.busy(sequence) || readStep !== null
+    readonly property bool applying: sent || fileStep !== null
     readonly property string readReason: contentReason ? contentReason
                                        : applying ? qsTr("Wait for the current operation")
                                                   : ImuCalibration.readBlock(sensor, device.blockOf(ImuCalibration.actionRead))
@@ -79,27 +82,71 @@ Item {
 
     // An operation in flight when the instance changes or the panel unloads.
     function interrupt() {
-        if (applying) device.recordInterrupted()
+        if (sent) device.recordInterrupted()
+        else if (fileStep) endFileStep()
         sequence = null
         readStep = null
     }
     Component.onDestruction: interrupt()
 
-    // ---- Import -----------------------------------------------------------
-    FileDialog {
-        id: importDialog
-        title: qsTr("Import an IMU calibration file")
-        fileMode: FileDialog.OpenFile
-        modality: Qt.NonModal
-        nameFilters: [qsTr("IMU calibration (*%1 *.json)").arg(ImuCalibration.fileSuffix), qsTr("All files (*)")]
-        onAccepted: panel.importFile(selectedFile.toString())
+    // ---- Files (on this PC only) -------------------------------------------
+    // The backend reads and writes off the GUI thread and answers with the
+    // job's number. Nothing else starts meanwhile, so that a review, a Read or
+    // an Apply never sees the imported file change.
+    function startFileStep(title, name, write, job) {
+        fileStep = {job: job, name: name, write: write}
+        device.operation = {title: title, state: "running", text: write ? qsTr("Writing %1").arg(name) : qsTr("Reading %1").arg(name), steps: []}
     }
-    function openImport() { importDialog.open() }
+    // Stop waiting, another instance, or the panel unloads. An import is
+    // dropped; an export may still reach the disk.
+    function endFileStep() {
+        var step = fileStep
+        fileStep = null
+        if (!step.write && backend) backend.cancelTextFile(step.job)
+        device.setOperation(step.write
+            ? {title: qsTr("Export"), state: "uncertain", text: qsTr("Not waited for: %1 may have been written. Check the file.").arg(step.name), steps: []}
+            : {title: qsTr("Import"), state: "info", text: qsTr("%1 was not imported; nothing was sent").arg(step.name), steps: []})
+    }
+    function stopWaiting() {
+        if (!fileStep) return
+        backend.cancelTextFile(fileStep.job) // an export too, if it can still be stopped
+        endFileStep()
+    }
+    Connections {
+        target: panel.backend
+        ignoreUnknownSignals: true
+        function onTextFileFinished(job, result) {
+            var step = panel.fileStep
+            if (!step || step.job !== job) return
+            panel.fileStep = null
+            var name = panel.fileName(result.path) || step.name
+            if (step.write) panel.exported(result, name); else panel.imports(result, name)
+        }
+    }
+    // A chosen file belongs to the instance shown when the picker opened.
+    component InstanceRequest: FileRequest { host: panel.pickerHost; context: device.storeKey }
     function fileName(path) { return String(path).replace(/\\/g, "/").split("/").pop() }
-    // Validates locally; sends nothing.
+
+    // ---- Import -----------------------------------------------------------
+    InstanceRequest {
+        id: importRequest
+        onChosen: function(file) { panel.importFile(file.toString()) }
+    }
+    function openImport(launcher) {
+        if (applying) return
+        importRequest.open({
+            mode: FilePicker.OpenFile, title: qsTr("Import an IMU calibration file"),
+            filters: [{label: qsTr("IMU calibration"), patterns: ["*" + ImuCalibration.fileSuffix, "*.json"]}],
+            settingsKey: "imu-calibration"
+        }, launcher)
+    }
     function importFile(url) {
-        var file = backend.readTextFile(url)
-        if (!file.ok) { rejectImport(fileName(url), file.error); return }
+        if (applying) return
+        startFileStep(qsTr("Import"), fileName(url), false, backend.readTextFile(url))
+    }
+    // Validates locally; sends nothing.
+    function imports(file, name) {
+        if (!file.ok) { rejectImport(name, file.error); return }
         var parsed = ImuCalibration.parseFile(file.text, target)
         if (!parsed.ok) { rejectImport(fileName(file.path), parsed.error); return }
         imported = {fileName: fileName(file.path), path: file.path, cal: parsed.cal, source: parsed.source, warnings: parsed.warnings}
@@ -155,27 +202,29 @@ Item {
                       text: qsTr("Read; the profile is also staged on the device (Unsaved). Export saves it on this PC."), steps: []})
     }
 
-    FileDialog {
-        id: exportDialog
-        title: qsTr("Export the IMU calibration")
-        fileMode: FileDialog.SaveFile
-        modality: Qt.NonModal
-        defaultSuffix: "json"
-        nameFilters: [qsTr("IMU calibration (*%1)").arg(ImuCalibration.fileSuffix), qsTr("All files (*)")]
-        onAccepted: panel.exportFile(selectedFile.toString())
-    }
     property string exportNote: ""
-    function openExport() {
-        if (!lastRead) return
-        var folder = exportDialog.currentFolder.toString() || StandardPaths.writableLocation(StandardPaths.DocumentsLocation).toString()
-        exportDialog.selectedFile = folder.replace(/\/$/, "") + "/" + ImuCalibration.suggestedName(lastRead.read)
-        exportDialog.open()
+    InstanceRequest {
+        id: exportRequest
+        onChosen: function(file, text, target) { panel.writeExport(file.toString(), text, target) }
     }
-    function exportFile(url) {
-        if (!lastRead) return
-        var written = backend.writeTextFile(url, ImuCalibration.buildFile(lastRead.cal, lastRead.read, exportNote))
+    function exportText() { return ImuCalibration.buildFile(lastRead.cal, lastRead.read, exportNote) }
+    function openExport(launcher) {
+        if (!lastRead || applying) return
+        exportRequest.open({
+            mode: FilePicker.SaveFile, title: qsTr("Export the IMU calibration"),
+            filters: [{label: qsTr("IMU calibration"), patterns: ["*" + ImuCalibration.fileSuffix]}],
+            suggestedName: ImuCalibration.suggestedName(lastRead.read), defaultSuffix: ".json",
+            settingsKey: "imu-calibration"
+        }, launcher, exportText())
+    }
+    function exportFile(url) { if (lastRead) writeExport(url, exportText()) }
+    function writeExport(url, text, target) {
+        if (applying) return
+        startFileStep(qsTr("Export"), fileName(url), true, backend.writeTextFile(url, text, target))
+    }
+    function exported(written, name) {
         device.setOperation(written.ok
-            ? {title: qsTr("Export"), state: "ok", text: qsTr("Saved %1 on this PC").arg(fileName(written.path)), steps: []}
+            ? {title: qsTr("Export"), state: "ok", text: qsTr("Saved %1 on this PC").arg(name), steps: []}
             : {title: qsTr("Export"), state: "refused", text: written.error, steps: []})
     }
 

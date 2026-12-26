@@ -2,6 +2,7 @@
 #include "command_view.hpp"
 #include "device_models.hpp"
 #include "drive_model.hpp"
+#include "file_jobs.hpp"
 #include "layout_hardware.hpp"
 #include "layout_model.hpp"
 #include "live_model.hpp"
@@ -332,14 +333,21 @@ public:
     Q_INVOKABLE virtual void discardAuxUpdate()=0;
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     // A custom panel's small UTF-8 text files (calibration files): a path or
-    // a file:// URL, at most kPanelFileBytes. {ok, text} or {ok: false, error}.
+    // a file:// URL, at most kPanelFileBytes. Off the GUI thread
+    // (gui_file_picker/D-8): the returned job number comes back once with
+    // textFileFinished(), a refusal too, unless it was cancelled. `target`: the
+    // destination the picker checked. A cancelled write may still land.
     static constexpr qint64 kPanelFileBytes=64*1024;
-    Q_INVOKABLE QVariantMap readTextFile(const QString &fileOrUrl) const;
-    Q_INVOKABLE QVariantMap writeTextFile(const QString &fileOrUrl,const QString &text) const;
+    Q_INVOKABLE int readTextFile(const QString &fileOrUrl);
+    Q_INVOKABLE int writeTextFile(const QString &fileOrUrl,const QString &text,const QVariant &target={});
+    Q_INVOKABLE void cancelTextFile(int job);
+    FileJobs &panelFiles() {return m_files;}
     // Empty when the device would accept the name (SET_NAME rules).
     Q_INVOKABLE QString nameProblem(const QString &name) const;
 signals:
     void changed();
+    // {ok, text (of a read), path} or {ok: false, error, path}.
+    void textFileFinished(int job,QVariantMap result);
     void systemDiagnosticsRead(QVariantList tasks, QString crash);
     void notification(QString text,int tone);
     void disconnected();
@@ -354,6 +362,12 @@ signals:
     // This window lost the lease to another client's Take (the agent
     // disarmed the device): by is the new holder's name when known.
     void leaseRevoked(QString by);
+private:
+    int startTextFile(FileJobs::Kind kind,const QString &path,QString refusal,
+                      std::function<QVariantMap(const picker::Stopped &)> work);
+    QHash<int,QString> m_textFiles; // unfinished job -> its path
+    int m_lastTextFile=0;
+    FileJobs m_files; // last: its results use the members above
 };
 
 class LocalConnection final : public Connection {
