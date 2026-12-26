@@ -199,7 +199,7 @@ Read from today's includes and CMake files; Q4 settles the final list with its r
 | Layer | From → to |
 |---|---|
 | 7 | An aux target → the aux runtime and its own adapter; an adapter → the aux runtime |
-| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 7 on ESP-IDF and 22 on STM32, each with its own entry |
+| 6 | Pairs within one platform, such as `stm32/tim` → `stm32/gpio`: 8 on ESP-IDF and 22 on STM32, each with its own entry. The eighth, `esp_idf/diag` → `esp_idf/core_os`, comes from the move of the `esp_err_t` mapping above |
 | 5 | `mod_imu_i2c` → `mod_bus`; `mod_aux_link` → `mod_bus`, `mod_motor`, `mod_servo`; `mod_mock` → `mod_motor`; `module_catalog` → each module |
 | 3 | `diag` → `link` |
 | 2 | `os_base` → `rtos_util`; `core_os` → `os_base`, `rtos_util` |
