@@ -2,7 +2,7 @@
 
 The plan for phase Q6b of [Static analysis](roadmap.md#q6b--size-and-stack-trend), planned with
 the user on 2026-12-26. Progress, results and the handoff are in the PR description. It
-implements design §8, with D-1, D-6, D-43, D-44 and D-55 to D-57.
+implements design §8, with D-1, D-6, D-43, D-44 and D-60 to D-62.
 
 **Goal:** one open issue shows the flash, the static RAM and the largest stack frames of every
 firmware image, brought up to date each night. A value that grew by more than its step gets a
@@ -32,6 +32,12 @@ On ELF, map and `.su` files of builds from 2026-12-26 on the PC:
   images were not tried.
 - **CI builds all of this in 1 to 3 minutes per job** with its caches.
 
+## Order with other PRs
+
+Q5a ([PR 500](https://github.com/drivelinkorg/drivelink_v2/pull/500)) is open at the same time and takes
+D-55 to D-59, so this phase's decisions start at D-60. Both change `docs/development.md` and this folder.
+Whichever merges second takes `main` in and runs `python tools/decisions.py`.
+
 ## Steps
 
 1. **The files to read.** `drivelink_warnings()` adds `-fstack-usage` next to the limit, so every
@@ -58,9 +64,9 @@ On ELF, map and `.su` files of builds from 2026-12-26 on the PC:
      last run and in 30 days, and the mark. Then the largest frames, the commit with the run, the
      range since the last run as a compare link, and what the marks mean. Values above 90 % of
      their limit are listed.
-   - **Marks** (D-56): over 1 % of the limit since the last run, or over 3 % in 30 days; for the
+   - **Marks** (D-61): over 1 % of the limit since the last run, or over 3 % in 30 days; for the
      largest frame over 64 bytes since either.
-   - **Comment** (D-57): only for a mark that the last text didn't have.
+   - **Comment** (D-62): only for a mark that the last text didn't have.
    - **History:** in the issue itself, in a hidden block of JSON: a point per commit for 35 days,
      then one per month for a year. It stays below GitHub's limit of 65,536 characters by dropping
      the oldest months. A block that can't be read starts a new history and says so in the text.

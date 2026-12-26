@@ -281,10 +281,10 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 
 ## 8. Trend (Q6b)
 
-A nightly workflow builds the images of `main` (D-55). A script reads the flash, static RAM and
+A nightly workflow builds the images of `main` (D-60). A script reads the flash, static RAM and
 largest frames of each from its `.bin`, ELF, map and `-fstack-usage` files and writes them to one
 tracking issue that stays open. A value that grew by more than a set share of its limit gets a
-mark (D-56) and a comment (D-57). The limits that fail a build stay as they are.
+mark (D-61) and a comment (D-62). The limits that fail a build stay as they are.
 
 ## 9. Tools not used
 
