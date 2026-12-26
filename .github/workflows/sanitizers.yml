@@ -1,0 +1,113 @@
+name: Nightly sanitizers
+
+# The tests with GCC's address, undefined-behaviour and thread sanitizers (static_analysis/D-7,
+# static_analysis/D-41). Each job runs one nightly check of tools/validate.py, which also runs
+# on a PC. While the latest run of main fails, one issue labelled nightly-sanitizers is open.
+# A pull request runs this only when it changes the files below, and posts nothing
+# (static_analysis/D-44). Results are never retried.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/sanitizers.yml'
+      - 'cmake/DriveLinkSanitize.cmake'
+      - 'cmake/sanitizer_control.cpp'
+      - 'tools/sanitizers.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: Find the CI images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image-base: ${{ steps.find.outputs.image-base }}
+      image-host: ${{ steps.find.outputs.image-host }}
+      deps_key: ${{ steps.find.outputs.deps_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without this month's image it is Ubuntu's own, and the job installs the packages.
+      - name: Image refs and dependency cache key
+        id: find
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          images=$(python3 tools/validate.py --ci-images --owner "$REPO_OWNER" --check-ghcr \
+            --jobs-json '{"jobs": {"native-tests": true, "host-linux-tests": true}, "arches": ["amd64"]}')
+          {
+            echo "image-base=$(echo "$images" | python3 -c 'import json, sys; print(json.load(sys.stdin)["images"]["image-base"])')"
+            echo "image-host=$(echo "$images" | python3 -c 'import json, sys; print(json.load(sys.stdin)["images"]["image-host"])')"
+            echo "deps_key=$(python3 tools/validate.py --deps-key)"
+          } >> "$GITHUB_OUTPUT"
+
+  sanitize:
+    name: ${{ matrix.name }}
+    needs: images
+    runs-on: ubuntu-latest
+    container: ${{ needs.images.outputs[matrix.image] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the images job picks its tag
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {check: san-native, name: 'Native tests, address and undefined behaviour', image: image-base, profile: base}
+          - {check: san-host, name: 'Host and agent tests, address and undefined behaviour', image: image-host, profile: host}
+          - {check: san-thread, name: 'Host library, thread', image: image-base, profile: base}
+    steps:
+      - name: Bootstrap git for the checkout
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install the packages
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: sh tools/setup_linux.sh --check "$PROFILE" || sh tools/setup_linux.sh "$PROFILE"
+      - name: Restore FetchContent cache
+        if: matrix.check != 'san-native'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-ubuntu-26.04-amd64-${{ needs.images.outputs.deps_key }}
+      - name: Build and test
+        env:
+          CHECK: ${{ matrix.check }}
+          DRIVELINK_DEPS_CACHE: ${{ runner.temp }}/drivelink-deps
+        run: python3 tools/validate.py --only "$CHECK"
+
+  issue:
+    name: Tracking issue
+    needs: [images, sanitize]
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, edit or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 tools/ci_result.py nightly-issue "$GITHUB_RUN_ID"
+          --label nightly-sanitizers --name 'The nightly sanitizer run'

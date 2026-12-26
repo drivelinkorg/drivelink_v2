@@ -67,7 +67,8 @@ class FakeGitHub:
     repo = 'o/r'
     open_issue = GitHub.open_issue  # over the pages() below
 
-    def __init__(self, jobs, issues=(), conclusion=None, head=NEW):
+    def __init__(self, jobs, issues=(), conclusion=None, head=NEW, label='main-broken'):
+        self.label = label
         self.jobs = [{'name': name, 'conclusion': result, 'html_url': f'https://github.com/o/r/job/{name}'}
                      for name, result in jobs]
         self.issues = list(issues)
@@ -84,7 +85,7 @@ class FakeGitHub:
         return Response(200, {}, self.run)
 
     def pages(self, path, params):
-        assert (path, params) == ('issues', {'labels': 'main-broken', 'state': 'open'})
+        assert (path, params) == ('issues', {'labels': self.label, 'state': 'open'})
         return iter(self.issues)
 
     def post(self, path, body):
@@ -151,6 +152,31 @@ class MainIssueTest(unittest.TestCase):
                 github = FakeGitHub(jobs, [{'number': 7, 'body': ''}], **state)
                 ci_result.main_issue(github, 50)
                 self.assertEqual(github.writes, [])
+
+    def test_the_issue_of_a_nightly_run(self):
+        nightly = ['nightly-issue', '50', '--label', 'nightly-x', '--name', 'The nightly X run']
+        green = [('images', 'success'), ('Native', 'success'), ('Issue', None)]
+        issue = {'number': 7, 'body': f'text\n<!-- red since {OLD} 40 -->'}
+
+        def run(jobs, *issues, **state):
+            github = FakeGitHub(jobs, issues, label='nightly-x', **state)
+            with mock.patch('sys.stdout', io.StringIO()):
+                self.assertEqual(ci_result.main(nightly, github), 0)
+            return github.writes
+
+        for result in ('failure', 'timed_out', 'cancelled', 'skipped'):  # a skipped job checked nothing
+            red = [*green[:1], ('Native', result), ('Issue', None)]
+            [(method, path, body)] = run(red, head=OLD)  # main may have moved on: the night's result stands
+            self.assertEqual((method, path, body['title'], body['labels']),
+                             ('POST', 'issues', 'The nightly X run fails on main', ['nightly-x']))
+            self.assertIn('- [Native](', body['body'])
+            self.assertNotIn('[images]', body['body'])
+            [(method, path, body)] = run(red, issue)
+            self.assertEqual((method, path), ('PATCH', 'issues/7'))
+            self.assertIn(f'<!-- red since {OLD} 40 -->', body['body'])
+        self.assertEqual(run(green), [])
+        self.assertEqual([(method, path) for method, path, _ in run(green, issue)],
+                         [('POST', 'issues/7/comments'), ('PATCH', 'issues/7')])
 
     def test_a_refusal_is_a_message(self):
         github = mock.Mock()
