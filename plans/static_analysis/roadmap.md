@@ -182,6 +182,11 @@ a CI job of its own, which analyses everything whenever a file it reads changes 
 
 **Gate:** the affected checks.
 
+**Notes from earlier phases:**
+- (Q5a) `tools/tidy.py` holds the builds, the folders and the ESP-IDF list as constants; a second job needs
+  a choice between two such sets. The rule on uninitialised members wants a default for each
+  member, but GCC refuses an incomplete brace list only for members without one: check that before adding one to a table.
+
 ---
 
 ## Q6a — CodeQL and QML style module
@@ -265,6 +270,7 @@ changed dispatch code goes to Q8's checklist rows.
 **Notes from earlier phases:**
 - (Q2a) A split changes the code of the function it splits.
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
+- (Q5a) `tools/tidy.py` lists the functions above the limit. `REPORTED_ONLY` there keeps them from failing the check.
 
 ---
 
