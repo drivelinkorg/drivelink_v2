@@ -100,8 +100,16 @@ class HwChecksTest(unittest.TestCase):
         self.assertEqual(self.names(phase='demo:x1'), ['motor-smoke', 'pair'])
         self.assertEqual(self.names(have=['esp32s3']), ['bare-boot'])
         self.assertEqual(self.names(have=['esp32s3', 'motor', 'scope']), ['bare-boot', 'motor-smoke'])
-        self.assertEqual(self.names(board='h723', have=['fixture']), [])
+        self.assertEqual(self.names(have=['h723', 's3-aux']), [])  # no fixture
         self.assertEqual(self.names(board='h723', have=['fixture', 's3-aux']), ['pair'])
+
+    def test_have_lists_a_check_that_misses_a_board_last_and_names_it(self):
+        self.write('either.md', GOOD.replace('esp32s3', 'esp32s3, h723').replace('motor, scope', 'fixture'))
+        self.write('whole.md', GOOD.replace('motor, scope', 'fixture'))
+        self.assertEqual(self.names(have=['esp32s3', 'fixture']), ['whole', 'either'])
+        _, out = self.run_main('list', '--board', 'esp32s3', '--have', 'fixture')
+        self.assertRegex(out, r'either +h723 +esp32s3, h723')
+        self.assertNotIn('missing', self.run_main('list')[1])
 
     def test_list_flags_a_merged_phase_and_skips_incomplete_files(self):
         self.write('motor-smoke.md', GOOD.replace('X1', 'X0'))

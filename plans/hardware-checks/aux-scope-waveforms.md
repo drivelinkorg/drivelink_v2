@@ -4,7 +4,8 @@ boards: h723, s3-aux, f411
 needs: scope
 ---
 
-The device checks of these cases passed; only the waveforms are missing. Captures from a new run count.
+The device checks of these cases passed; only the waveforms and
+two H723 timings are missing. Captures from a new run count.
 
 ## Run
 
@@ -18,3 +19,7 @@ it with `aux_hil_bench.py --review <run>`
 
 `--review` accepts each run. For `hello` on SPI: `cyclic_us < packed_us < 1000`,
 `hello_us > 0`, and the packed exchange fits within `effective_timeout_ms`.
+
+On the H723 also: after an SPI RX-drain error, the EOT interrupt's duration leaves
+the following exchange inside its loop budget, and the I2C call-to-START time stays
+within the 5 µs `kI2cCallToRequestUs`.

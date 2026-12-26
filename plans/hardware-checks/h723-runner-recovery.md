@@ -5,8 +5,8 @@ boards: h723
 
 ## Run
 
-With approval, unloaded and pinless, the H723 lock held. Remove the inventory's
-fixture binding, so `hil.py recover` can't send the double NRST itself.
+With approval, unloaded and pinless, the H723 lock held. Remove the H723's
+`fixture` table and `fixture` tag from the inventory, so `hil.py recover` can't send the double NRST itself.
 
 1. Flash a startup-test image so that a run must reflash `normal`, stop the runner
    during `flash-app` and power-cycle the board. Run `hil.py recover`, press K1,

@@ -26,7 +26,9 @@ Hard rules). The code and the
    `python tools/feedback.py list --path <path>`.
 3. Run `python tools/doctor.py --for bench` and confirm
    the inventory, the ports and the lock with `python tools/hil.py status`. Record
-   the state to restore from `python tools/hil.py status --all`.
+   the state to restore: `python tools/hil.py status --all`, and before the first
+   change `drivelink-cli instances` and the values (`get`) of the settings that the
+   steps change. The S3 aux doesn't report its image; its `note` names it.
    If a board or port is missing, stop the hardware work, report the
    blocker and which steps are pending, and continue with what doesn't need
    it.
@@ -44,7 +46,7 @@ Hard rules). The code and the
   the closest test for it (docs/agent-workflow.md, Checks). Rerun the
   steps the fix can affect.
 - After the last step, restore the configuration: the images, layouts and
-  settings of the first `status --all`, disarmed, jumpers removed, local bench
+  settings recorded in step 1.3, disarmed, jumpers removed, local bench
   config reverted.
 
 ## 3. Record

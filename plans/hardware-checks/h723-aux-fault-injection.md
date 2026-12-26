@@ -12,7 +12,8 @@ The held-line cases passed their device checks with the F411; the waveforms and 
 With per-run approval, on the
 [H723 aux harness](../../docs/bench.md#h723-main-with-an-aux): `sda-held`,
 `sda-release`, `scl-held` and `request-cut` (on SPI and on I2C) of
-`aux_hil_bench.py --main h723`, and the `steady` cases. Remove `bus.spi` and
+`aux_hil_bench.py --main h723`, and the `steady` cases, recording the
+driver counters. Remove `bus.spi` and
 `bus.i2c` on the bare board first, before wiring.
 
 ## Pass
@@ -33,6 +34,3 @@ With per-run approval, on the
 - **Teardown:** removing `bus.spi` returns its CS pins to high impedance. I2C
   switches to open-drain AF before the unit is enabled, on startup and after
   recovery.
-- **With an instrument:** the SPI RX-drain error path's EOT interrupt duration,
-  the following exchange inside its loop budget, and the I2C call-to-START time
-  against the 5 µs `kI2cCallToRequestUs`.

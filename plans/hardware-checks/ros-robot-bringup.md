@@ -4,7 +4,9 @@ boards: esp32s3
 needs: pi, robot, motor, bno055
 ---
 
-Needs a release with the arm64 Lyrical packages, a GUI client, a clear floor and the stands.
+The last of the [robot checks](README.md#robot-with-ros): both checks on stands pass
+first. Needs a release with the arm64 Lyrical packages, a calibrated IMU, a GUI
+client, a clear floor and the stands.
 
 ## Run
 

@@ -23,13 +23,11 @@ SPI at 10 MHz and 1 kHz, and on I2C at 100 kHz and 50 Hz: `steady`, `reset`,
 - **Steady:** 10,000 clean exchanges on each bus with zero unexpected losses and
   overruns. Each aux reports the matching board ID and table CRC-32 and starts
   the requested units.
-- **Reset and watchdog:** a disarmed reset recovers cyclic; the watchdog latches;
-  the unloaded pads show the expected servo pulses.
+- **Reset and watchdog:** a disarmed reset recovers cyclic; the watchdog latches.
 - **Absent peer:** its aborts count while a healthy peer keeps exchanging without
   losses. Clear and reopen counts don't change.
 - **Held lines:** each raises the bus fault and bounded clear attempts. After
   release the controller reopens, takes its peers back and resumes cyclic.
 - **SPI teardown** with a transfer pending: the bus starts and exchanges again.
-  With the fixture, each reported CS timestamp matches its falling edge.
 - **Stacks and time:** both aux tasks keep more than 1 KiB free, and the link
   task's longest service at `-Os` is no longer than at `-Og`.

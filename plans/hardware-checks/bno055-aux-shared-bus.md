@@ -4,7 +4,7 @@ boards: esp32s3, h723, s3-aux
 needs: bno055
 ---
 
-The aux-only check on the H723 never reached cyclic on 2026-12-17: check the aux link before adding the sensor.
+Check that the aux link alone runs cyclic before adding the sensor.
 
 ## Run
 

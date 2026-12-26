@@ -33,12 +33,13 @@ Run it before using the bench.
 
 | Board | Shows |
 |---|---|
-| S3 and H723 mains | Port, firmware version and build, protocol, slot, armed state, saved loops and modules |
+| S3 and H723 mains | Port, firmware version and build, protocol, slot, armed state, running loops and modules. No settings |
 | F411 aux | Port and the boot line of its console |
 | S3 aux and fixture | Connected or absent |
 
 A board that another run holds is reported as busy, and one that doesn't answer
-with the reason. Each line ends with the board's `note` from the local inventory
+with the reason. A board held in its loader or in ROM DFU has no port and shows as
+absent. Below each board stands its `note` from the local inventory
 ([template](bench.example.toml)): the wiring, supplies and leftovers that the
 board can't report. **After a bench session, update the notes of the boards it
 touched.** Notes don't change the inventory hash that runs record.
@@ -369,7 +370,10 @@ suite on the S3 and `nightly-recovery` on the H723.
 guarded S3 builds report stack marks through `task-stats`. Commit both maps in
 the HIL stack baseline with their run IDs in the hardware log. An empty map
 allows baseline collection and still applies the absolute floor. A seeded map
-additionally allows a decrease of up to 256 bytes.
+additionally allows a decrease of up to 256 bytes. On the H723, the boot that
+confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
+allowance: reboot before reading its marks. The stack case fails its first attempt
+then and passes on the rerun.
 
 ### Recovery record
 
@@ -686,7 +690,7 @@ For the WeAct MiniSTM32H723 V1.2
 supply off, hold `bench-h723.lock` (`bench_fw.py` and the runner take it), and
 record the layout, params and build. **Afterwards:** restore the normal image,
 the original layout, params and the disarmed state, confirm `info` reports the
-normal build, and log the run and the board state.
+normal build, log the run and update the board's [`note`](#board-state).
 
 ### Flashing and ROM DFU
 
@@ -867,7 +871,7 @@ it rolls back.
   holds at 2 blinks. Hold K1 for two seconds to enter ROM DFU and flash A with
   `--app-only --erase --start`. The loader adopts a DFU-flashed app without a
   rollback.
-- **Loader checks still open:** the 3-fault and 3-hang holds, standalone BOOT0
+- **Loader checks still open:** standalone BOOT0
   recovery, `late-start` and `tim5-stall`, a reset during the NOR scratch
   erase, the NCS, WP# and HOLD# checks and a littlefs compaction run
   ([check](../plans/hardware-checks/h723-loader-hardware.md)).

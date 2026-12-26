@@ -16,8 +16,9 @@ resolution. [Cases](../../docs/bench.md#aux-bench-on-the-s3-main).
 - **Wire timing and watchdog:** cyclic and packed transfers decoded on both buses,
   the I2C HELLO duration measured, and the last valid request timed to safe
   outputs and to the watchdog flag. SPI may show one stale reply after the trip.
+  Each CS timestamp that the main reports matches its falling edge.
 - **PWM and reversal:** unloaded servo command, stop and park timing on both
-  buses. On SPI, the aux missed the selected zero-duty frame, and at least one
+  buses, at the expected pulse widths. On SPI, the aux missed the selected zero-duty frame, and at least one
   full PWM period at zero is captured before DIR changes. Enable and the
   watchdog-forced interval are captured through an explicit re-arm.
 - **I2C recovery:** SDA held, SDA released during the clear, SCL held, and an

@@ -5,7 +5,8 @@ needs: uart-adapter
 phase: hil_automation:D
 ---
 
-Use one jumper-wired adapter for all three client paths and restore the original
+Disconnect the CH343's TX drive first, so the adapter and the CH343 never drive
+the same pin (or use a board with alternate UART headers). Use one jumper-wired adapter for all three client paths and restore the original
 link between them. [Link recovery](../../docs/bench.md#link-trial).
 
 ## Run

@@ -94,8 +94,8 @@ port, harness (`roles` and optional `fixture_roles`) and equipment. See the
   an optional `dfu_serial` and bare, unpowered equipment. The HIL runner refuses
   it.
 
-`load_notes(path)` returns the kind and `note` of every board, the aux and the
-fixture. Notes stay out of the hash.
+`list_boards(path)` returns every board of the inventory, the aux and the fixture
+included, with its kind, port and `note`. Notes stay out of the hash.
 
 `board_lock_path` resolves a board's lock across worktrees, independent of the
 inventory label. It refuses an override that names another board's lock or

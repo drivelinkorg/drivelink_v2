@@ -41,8 +41,10 @@ What must be true.
 ```
 
 `boards` and `title` are required. `boards` and `needs` take the words in
-`tools/hwchecks.py` (`BOARDS`, `NEEDS`); without `needs` the bare boards are
-enough. `phase` is `<initiative>:<id>` from a `status.md`. The `docs` check runs
+`tools/hwchecks.py` (`BOARDS`, `NEEDS`). `boards` names every board that any part of
+the check uses, together or in turn; without `needs` the boards and jumper wires are
+enough. `list --have` shows the checks whose equipment is all on hand, with the
+boards that are missing. `phase` is `<initiative>:<id>` from a `status.md`. The `docs` check runs
 `python tools/hwchecks.py check`.
 
 ## Shared setups
@@ -73,3 +75,13 @@ Pi's serial console. The packages come from the
 3. Run the remove phase of `pi-package-deploy`, then
    [pi-apt-upgrade](pi-apt-upgrade.md) on the clean system. Keep that installation
    for the ROS checks and the later upgrade.
+
+### Robot with ROS
+
+Use the same Pi and installed agent, and a calibrated IMU
+([bno055-calibration](bno055-calibration.md)) for orientation and yaw. The robot
+stays on the stands until the first two pass:
+
+1. [ros-state-on-stands](ros-state-on-stands.md), read-only.
+2. [ros-commands-on-stands](ros-commands-on-stands.md), controlled motion.
+3. [ros-robot-bringup](ros-robot-bringup.md), on stands and then on the floor.

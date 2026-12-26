@@ -4,6 +4,8 @@ boards: esp32s3
 needs: bno055
 ---
 
+Wire the sensor to SDA 41 and SCL 42 with I2C pull-ups.
+
 Without calibration (`--skip-calibration`) the real sensor passed. Open: all four
 levels at 3, which stayed at 0/3/3/3 in the last attempt and in a separate sensor
 app, and the exact profile readback.

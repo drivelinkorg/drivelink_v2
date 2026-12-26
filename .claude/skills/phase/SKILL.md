@@ -101,7 +101,8 @@ the guide's human content: the code and the
    push, watch CI and fix failures as that section says.
 2. Bench runs as in docs/agent-workflow.md, Bench, and workflow.md's Bench
    and Extra rules. A required check that is blocked gets reported; a
-   deferred one becomes a file in `plans/hardware-checks/` with a named later phase.
+   deferred one becomes a file in `plans/hardware-checks/`, with a named later phase if one
+   will run it.
 
 ## 5. Finish
 

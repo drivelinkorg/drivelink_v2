@@ -17,7 +17,10 @@ matching `--i2c-hz`, with the fixture capturing.
   [aux-fixture-timing](aux-fixture-timing.md) for the HELLO duration, the last
   valid request to safe outputs and the watchdog flag, and the servo's stop or
   park.
-- **SPI `reject` and `request-cut`:** as in
+- **SPI `reject`:** the reserved pin refusal reports the rejected channel and
+  reason and blocks ARM. Device-side ticks stay in budget against the matching
+  `hello` baseline, with at most one record per code per second.
+- **SPI `request-cut`:** as in
   [h723-aux-fault-injection](h723-aux-fault-injection.md).
 - **Malformed peer reply** at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed
   part).

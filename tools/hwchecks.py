@@ -3,7 +3,7 @@
 
     python tools/hwchecks.py list                          # every open check
     python tools/hwchecks.py list --needs motor            # the ones that need a motor
-    python tools/hwchecks.py list --board h723 --have fixture,s3-aux  # what this bench can run now
+    python tools/hwchecks.py list --board h723 --have fixture  # what this bench can run, in part too
     python tools/hwchecks.py list --phase hil_automation:E # the ones a phase will run
     python tools/hwchecks.py check                         # every file is complete (part of the docs check)
 
@@ -135,15 +135,18 @@ def problems(root=ROOT):
 
 
 def select(checks, *, needs=(), have=None, board=None, phase=None):
-    """The checks with every one of `needs`, runnable with only `have`, for `board` and `phase`."""
-    return [check for check in checks
-            if set(needs) <= set(check.needs)
-            and (have is None or set(check.needs) | set(check.boards) <= set(have) | ({board} if board else set()))
-            and (not board or board in check.boards)
-            and (not phase or check.phase.lower() == phase.lower())]
+    """The checks with every one of `needs`, for `board` and `phase`. With `have`, those whose equipment is all on
+    hand and at least one of their boards, the complete ones first: a check may run on its boards in turn."""
+    hand = None if have is None else {*have, *([board] if board else [])}
+    found = [check for check in checks
+             if set(needs) <= set(check.needs)
+             and (hand is None or (set(check.needs) <= hand and set(check.boards) & hand))
+             and (not board or board in check.boards)
+             and (not phase or check.phase.lower() == phase.lower())]
+    return found if hand is None else sorted(found, key=lambda check: not set(check.boards) <= hand)
 
 
-def show(checks, phase_state):
+def show(checks, phase_state, hand=None):
     if not checks:
         print('no open hardware check matches')
         return
@@ -152,9 +155,10 @@ def show(checks, phase_state):
         phase = check.phase or '-'
         if check.phase and phase_state(check.phase) == 'merged':
             phase += ' (merged: name another phase)'
-        rows.append((check.name, ', '.join(check.boards), ', '.join(check.needs) or '-', phase,
+        absent = [] if hand is None else [', '.join(board for board in check.boards if board not in hand) or '-']
+        rows.append((check.name, *absent, ', '.join(check.boards), ', '.join(check.needs) or '-', phase,
                      check.settings['title']))
-    header = ('check', 'boards', 'needs', 'phase', 'title')
+    header = ('check', *([] if hand is None else ['missing']), 'boards', 'needs', 'phase', 'title')
     widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header) - 1)]
     for row in [header, *rows]:
         print('  '.join([*(cell.ljust(width) for cell, width in zip(row[:-1], widths, strict=True)), row[-1]]))
@@ -166,7 +170,8 @@ def main(argv=None, root=ROOT):
     listing = commands.add_parser('list', help='the open checks')
     listing.add_argument('--needs', type=words, default=[], metavar='WORD[,WORD]', help='only checks that need all of these')
     listing.add_argument('--have', type=words, metavar='WORD[,WORD]',
-                         help='only checks whose boards and equipment are all in this list (and --board)')
+                         help='only checks whose equipment and at least one board are in this list (and --board); '
+                              'shows the missing boards')
     listing.add_argument('--board', choices=BOARDS)
     listing.add_argument('--phase', metavar='INITIATIVE:ID')
     commands.add_parser('check', help='report incomplete files; exit 1 if any')
@@ -187,7 +192,7 @@ def main(argv=None, root=ROOT):
     broken = {name for name, _ in found}
     checks = [parse(path) for path in files(root) if path.name not in broken]
     show(select(checks, needs=args.needs, have=args.have, board=args.board, phase=args.phase),
-         phases.other_state(root))
+         phases.other_state(root), None if args.have is None else {*args.have, args.board})
     return 0
 
 

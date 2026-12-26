@@ -4,9 +4,11 @@ boards: esp32s3
 needs: pi, robot, bno055
 ---
 
+The first of the [robot checks](README.md#robot-with-ros). The IMU is calibrated.
+
 ## Run
 
-On the Pi 5 with the packaged agent and the real ESP (robot on stands with wheels free) for a read-only check. Build the [ROS workspace](../../host/ros/drivelink_bringup/README.md) with `colcon build --packages-up-to drivelink_hardware` and source it, then `python3 host/test/ros_state_check.py --device <alias> --token-file /etc/drivelink/token --joint left_wheel=<left label> --joint right_wheel=<right label> --imu imu=<imu label> --state-rate 100 --report ros-state-check.json` (the ROS user in the `drivelink` group). behind the agent, checks 1, 2 and 5 PASS, 3 and 4 SKIPPED
+On the Pi 5 with the packaged agent and the real ESP (robot on stands with wheels free) for a read-only check. Build the [ROS workspace](../../host/ros/drivelink_bringup/README.md) with `colcon build --packages-up-to drivelink_hardware` and source it, then `python3 host/test/ros_state_check.py --device <alias> --token-file /etc/drivelink/token --joint left_wheel=<left label> --joint right_wheel=<right label> --imu imu=<imu label> --state-rate 100 --report ros-state-check.json` (the ROS user in the `drivelink` group).
 
 Run `ros2_control_node` with the plugin, `joint_state_broadcaster` and `imu_sensor_broadcaster`. Check `/joint_states` and IMU data at the state rate, with the IMU at rest, after turning each wheel one revolution forward by hand, and when tilting the robot nose up.
 

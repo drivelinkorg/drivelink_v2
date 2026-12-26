@@ -30,9 +30,10 @@ from bench import (Device, Snapshot, as_endpoint, load_inventory, read_json, res
                    wait_until, write_json)
 from bench.cli import CdcDevice
 from bench.console import capture
-from bench.inventory import load_notes
+from bench.inventory import list_boards
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
-                        bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path, require_recovered)
+                        bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
+                        require_recovered, resource_lock_path)
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
 
@@ -392,32 +393,21 @@ def test_row(case, reasons, image=None):
                 attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False)
 
 
-def available_ports(inventory):
+def connected_port(resolve):
+    """The port that `resolve` returns, or None if it isn't there now (an explicit port may not exist)."""
     from serial.tools.list_ports import comports
 
-    present = {port.device.casefold() for port in comports()}
+    try:
+        port = resolve()
+    except RuntimeError:
+        return None
+    return port if port.casefold() in {found.device.casefold() for found in comports()} else None
 
-    def resolve(spec):
-        if not spec:
-            return None
-        try:
-            port = spec.resolve()
-        except RuntimeError:
-            return None
-        return port if port.casefold() in present else None
 
-    def resolve_fixture(spec):
-        if not spec:
-            return None
-        try:
-            port = spec.resolve_port()
-        except RuntimeError:
-            return None
-        return port if port.casefold() in present else None
-
-    return {'main': resolve(inventory.main.protocol),
-            'aux_console': resolve(inventory.aux.console) if inventory.aux else None,
-            'fixture': resolve_fixture(inventory.fixture) if inventory.fixture else None}
+def available_ports(inventory):
+    return {'main': connected_port(inventory.main.protocol.resolve) if inventory.main.protocol else None,
+            'aux_console': connected_port(inventory.aux.console.resolve) if inventory.aux else None,
+            'fixture': connected_port(inventory.fixture.resolve_port) if inventory.fixture else None}
 
 
 def cli_defaults(args):
@@ -1289,40 +1279,37 @@ def describe_f411(port):
     return [found[-1].strip()] if found else ['its console sent no boot line']
 
 
+def describe_entry(entry, port, args):
+    """What a connected board reports, read under its lock."""
+    if entry.main is None:
+        return ['connected; it reports nothing here']
+    try:
+        with ExitStack() as locks:
+            lock_path = board_lock_path(entry.kind)
+            locks.enter_context(BenchLock(lock_path))
+            if entry.kind == 'f411':
+                locks.enter_context(BenchLock(resource_lock_path('aux-peer')))  # aux_hil_bench.py reads its console
+                return describe_f411(port)
+            require_recovered(lock_path, entry.kind)
+            cli, _ = cli_defaults(args)
+            return describe_board(device_for(entry.main, cli, port, None), entry.main.device_id, entry.kind)
+    except BenchLockError as exc:
+        return [f'busy: {exc}']
+
+
 def status_all(args):
     """One paragraph per inventory board: what it reports now and its note."""
-    path = workspace.inventory_path(args.inventory)
-    notes = load_notes(path)
-    first = next((name for name, (kind, _) in notes.items() if kind in ('esp32s3', 'h723', 'f411')), None)
-    if first is None:
-        raise ValueError(f'{path} names no main board')
-    for name, (kind, note) in notes.items():
-        main_board = name not in ('aux', 'fixture')
-        inventory = load_inventory(path, name if main_board else first)
-        spec = inventory.main.protocol if main_board else inventory.aux.console if name == 'aux' else inventory.fixture
-        try:
-            port = spec.resolve_port() if name == 'fixture' else spec.resolve()
-        except RuntimeError:
-            port = None
-        lines = []
-        if port and main_board:
+    for entry in list_boards(workspace.inventory_path(args.inventory)):
+        port, lines = None, []
+        if entry.port is not None:
             try:
-                lock_path = board_lock_path(kind)
-                with BenchLock(lock_path):
-                    if kind == 'f411':
-                        lines = describe_f411(port)
-                    else:
-                        require_recovered(lock_path, kind)
-                        cli, _ = cli_defaults(args)
-                        lines = describe_board(device_for(inventory.main, cli, port, None), inventory.main.device_id, kind)
-            except BenchLockError as exc:
-                lines = [f'busy: {exc}']
-            except (OSError, ValueError, RuntimeError, AssertionError, KeyError) as exc:
-                lines = [f'not read: {exc}']
-        elif port:
-            lines = ['connected; it reports nothing here']
-        print(f'{name}{"" if kind == name else f" ({kind})"}: {port or "absent"}')
-        for line in [*lines, *([f'note: {note}'] if note else [])]:
+                port = connected_port(entry.port.resolve)
+                lines = describe_entry(entry, port, args) if port else []
+            except (OSError, ValueError, RuntimeError, AssertionError, KeyError, SystemExit) as exc:
+                port, lines = port or 'not found', [f'not read: {exc}']
+        state = f'the {entry.kind} entry' if entry.port is None else port or 'absent'
+        print(f'{entry.name}{"" if entry.port is None or entry.kind == entry.name else f" ({entry.kind})"}: {state}')
+        for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
             print(f'  {line}')
     return 0
 
