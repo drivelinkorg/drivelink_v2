@@ -32,6 +32,7 @@ set(HOST_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../host)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkVersion.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkSanitize.cmake)
 
 find_package(Threads REQUIRED)
 

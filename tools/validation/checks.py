@@ -25,6 +25,8 @@ IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
 # What vdev and the native tests build beside firmware/components: bus.sim's simulated aux and
 # the fusion library.
 SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_INPUTS)
+# How the sanitizer builds are made and run.
+SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
     'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
@@ -320,6 +322,17 @@ CHECKS = [
                          'vendor/tinyusb', 'cmake',
                          'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
+    # The nightly checks (.github/workflows/sanitizers.yml).
+    config.Check('san-native', 'native and aux native tests with the address and undefined-behaviour sanitizers '
+                 '(through WSL on Windows)', plans.plan_san_native, nightly=True,
+                 inputs=('firmware', 'aux_controller', 'fixture', 'protocol', 'hwcaps', 'host/libdrivelink', 'host/test',
+                         'vendor', 'tools/gen', 'tools/hwcaps', 'tools/genlib', 'VERSION', *SANITIZER_INPUTS)),
+    config.Check('san-host', 'host and agent tests with the address and undefined-behaviour sanitizers '
+                 '(through WSL on Windows)', plans.plan_san_host, nightly=True,
+                 inputs=(*HOST_COMMON_INPUTS, 'host/agent', 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
+    config.Check('san-thread', 'host library unit and concurrency tests with the thread sanitizer '
+                 '(through WSL on Windows)', plans.plan_san_thread, nightly=True,
+                 inputs=(*HOST_COMMON_INPUTS, 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
 ]
 
 
@@ -336,13 +349,14 @@ def check_pathspec(check):
 
 
 def select(mode, only, skip, windows=None):
-    """The names to run, in order, and the names left out of a full run."""
+    """The names to run, in order, and the names left out of a full run (the nightly checks aren't part of one)."""
     if windows is None:
         windows = config.WINDOWS
     here = [c.name for c in CHECKS if windows or not c.windows_only]
     unknown = [name for name in [*(only or []), *(skip or [])] if name not in here]
     if unknown:
         raise SystemExit(f"unknown check on this OS: {', '.join(unknown)} (have: {', '.join(here)})")
-    wanted = only or (QUICK if mode == 'quick' else here)
+    nightly = {c.name for c in CHECKS if c.nightly}
+    wanted = only or (QUICK if mode == 'quick' else [name for name in here if name not in nightly])
     chosen = [name for name in here if name in wanted and name not in (skip or [])]
-    return chosen, [name for name in here if name not in chosen]
+    return chosen, [name for name in here if name not in chosen and name not in nightly]
