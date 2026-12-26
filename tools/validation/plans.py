@@ -323,10 +323,18 @@ def plan_installer(jobs):
     ]
 
 
+# Qt's qmllint on the module DriveLink.Style; host/gui/.qmllint.ini makes a warning an error.
+QMLLINT_TARGET = 'drivelink_gui_style_qmllint'
+
+
 def plan_host_linux(jobs):
     probe = toolchains.linux_probe()
     if probe is None:
-        return plan_host('linux', 'linux', jobs, env=toolchains.ccache_env())
+        env = toolchains.ccache_env()
+        steps = plan_host('linux', 'linux', jobs, env=env)
+        lint = config.Step('qmllint', ['cmake', '--build', '--preset', 'linux', '--target', QMLLINT_TARGET],
+                           config.ROOT / 'host/superbuild', env, kind='test')
+        return [*steps[:2], lint, *steps[2:]]
     # From Windows the Linux build runs in WSL. Both the `src` symlink and the
     # build dir live under ~/.cache/drivelink/<worktree_key>/ (Linux fs, outside
     # /tmp), so CCACHE_BASEDIR shares hits across worktrees with no rename locks.
@@ -343,6 +351,7 @@ def plan_host_linux(jobs):
         inside('configure', superbuild, 'cmake', '--preset', 'linux', '-S', f'{src}/host/superbuild',
                '-B', build, f'-DFETCHCONTENT_BASE_DIR={deps}', kind='build'),
         inside('build', superbuild, 'cmake', '--build', build, '--parallel', jobs, kind='build'),
+        inside('qmllint', superbuild, 'cmake', '--build', build, '--target', QMLLINT_TARGET),
         inside('test', superbuild, 'ctest', '--test-dir', build, '--output-on-failure',
                '--parallel', toolchains.ctest_jobs(jobs), '-LE', 'agent', '--no-tests=error', kind='test'),
         inside('installed packages', config.ROOT, 'python3', 'host/test/install_smoke.py', '--build', build, kind='test'),

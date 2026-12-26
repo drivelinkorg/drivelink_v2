@@ -40,7 +40,7 @@ Card {
             width: Math.min(400, Math.max(260, parent.width * 0.5))
             height: parent.height
             axes: ImuCalibration.axes(card.sensor.quat)
-            state: card.previewState
+            dataState: card.previewState
             caption: card.previewCaption
         }
         Column {
