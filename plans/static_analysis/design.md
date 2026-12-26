@@ -38,7 +38,7 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
 | `quick` | `layers`, `lint` | Yes, in CI |
 | Pull request | The same, clang-tidy, qmllint, CodeQL for Python, JavaScript and workflows | Yes |
 | Nightly | Sanitizers; clang-tidy on everything; the size and stack trend | No. A sanitizer failure or a clang-tidy finding opens a tracking issue |
-| Weekly | CodeQL for C++ | No |
+| Weekly | CodeQL for C++ | No. A finding opens a tracking issue and goes to code scanning (D-52, D-53) |
 
 - **One system** (D-20). Each check is one `plan_*`, one `Check` and one CI job entry in
   `tools/validation/`. `CI passed` stays the only gate.
@@ -274,8 +274,10 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 - **A bare `NOLINT`,** or one without a reason, fails `lint` (D-3), as do the same markers
   of the other tools (D-31).
 - **CodeQL:** Python, JavaScript and workflows on pull requests, C++ weekly without a
-  build.
-- **qmllint:** the GUI's style module, with Qt's generated target; about 60 findings.
+  build. The extended security rules (D-49), in a check of our own from a pinned download
+  (D-50, D-51), with suppressions in the source (D-54).
+- **qmllint:** the GUI's style module, with Qt's generated target in `host-linux`, where
+  one warning fails it. The rest of the GUI is out of scope (D-1).
 
 ## 8. Trend (Q6b)
 

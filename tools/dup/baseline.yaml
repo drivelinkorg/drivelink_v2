@@ -8688,6 +8688,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 51
+    places:
+      - {file: tools/tests/test_codeql.py, lines: [3, 15]}
+      - {file: tools/tests/test_dev.py, lines: [2, 14]}
+    keys:
+      - {key: "2f0cf6838ac57851", places: [0, 1]}
+    category: coincidental
+    reason: "File preambles: the imports of two test files."
+  - kind: renamed
     tokens: 52
     places:
       - {file: tools/tests/test_doctor.py, lines: [571, 581]}

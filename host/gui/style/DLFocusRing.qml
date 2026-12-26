@@ -7,7 +7,7 @@ Rectangle {
     objectName: "focusRing"
     anchors.fill: parent
     anchors.margins: -Theme.borderFocusWidth
-    radius: parent.radius + Theme.borderFocusWidth
+    radius: ((parent as Rectangle)?.radius ?? 0) + Theme.borderFocusWidth
     color: "transparent"
     border.width: Theme.borderFocusWidth
     border.color: Theme.borderFocus

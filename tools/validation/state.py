@@ -95,6 +95,7 @@ def lock_file(lock_path, timeout=30.0):
     locked = False
     try:
         lock_path.parent.mkdir(parents=True, exist_ok=True)
+        # codeql[py/overly-permissive-file] an empty lock file; the umask applies, as with open()
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
         if os.name == 'nt':
             import msvcrt

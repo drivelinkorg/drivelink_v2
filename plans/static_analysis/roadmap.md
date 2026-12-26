@@ -192,12 +192,15 @@ The GUI is measured in full first, its complexity included, and Q7a's list is up
 - Every finding fixed or suppressed with a reason before it blocks.
 - qmllint for the style module in the Linux host job.
 
-**Size:** about 300 to 800 lines.
+**Plan:** [phase-q6a.md](phase-q6a.md)
+
+**Size:** about 1,000 lines.
 
 **Depends on:** Q1, which clears the old results from code scanning. That happens after
 Q1's merge ([M1](phase-q1.md#after-the-merge--the-bench-pc)): check that it was done.
 
-**Gate:** the affected checks, and one weekly C++ run started by hand.
+**Gate:** the affected checks, one run of the weekly workflow on the PR, and one started by hand
+after the merge.
 
 ---
 

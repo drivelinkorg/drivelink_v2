@@ -43,6 +43,7 @@ CI_JOBS = {
     'hil-unit': config.CiJob(('hil-unit',)),
     'dup': config.CiJob(('dup',)),
     'lint': config.CiJob(('lint',)),
+    'codeql': config.CiJob(('codeql',)),
     'layers': config.CiJob(('layers',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
     'tools-linux': config.CiJob(('tools',)),

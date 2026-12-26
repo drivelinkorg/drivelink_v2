@@ -123,7 +123,7 @@ class Check:
     about: str
     plan: object                 # (jobs) -> [Step]; raises Unavailable
     windows_only: bool = False
-    nightly: bool = False        # only --only and a nightly workflow run it (static_analysis/D-43)
+    nightly: bool = False        # only --only and a nightly or weekly workflow run it (static_analysis/D-43)
     reads_docs: bool = False
     reads_also: tuple = ()       # the NOT_CODE folders it does read
     build_dir: Path = None       # removed before a run that follows a warning
