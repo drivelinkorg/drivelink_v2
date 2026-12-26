@@ -3810,8 +3810,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [74, 88]}
-      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [75, 90]}
+      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [73, 87]}
+      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [74, 89]}
       - {file: host/test/bench/fixture.py, lines: [60, 74]}
     keys:
       - {key: "1527be9a8812722d", places: [0, 1]}
@@ -3821,7 +3821,7 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [74, 90]}
+      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [73, 89]}
       - {file: host/test/bench/fixture.py, lines: [41, 55]}
       - {file: host/test/bench/fixture.py, lines: [43, 58]}
       - {file: host/test/bench/fixture.py, lines: [45, 60]}
@@ -3846,8 +3846,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [405, 411]}
-      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [507, 513]}
+      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [404, 410]}
+      - {file: firmware/test/uart_comm/pytest_uart_comm.py, lines: [506, 512]}
     keys:
       - {key: "6ba7249e02b8d5f9", places: [0, 1]}
     category: test-arrange
@@ -5857,7 +5857,7 @@ groups:
     tokens: 103
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1018, 1027]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2088, 2099]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2093, 2104]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -5939,7 +5939,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1673, 1685]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1726, 1737]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2227, 2237]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2232, 2242]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [948, 964]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
@@ -5964,7 +5964,7 @@ groups:
     tokens: 59
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1680, 1685]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2796, 2801]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2801, 2806]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -5973,7 +5973,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1733, 1738]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2797, 2802]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2802, 2807]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -5982,7 +5982,7 @@ groups:
     tokens: 66
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1733, 1739]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2233, 2239]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2238, 2244]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [960, 966]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -6010,8 +6010,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2196, 2200]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2204, 2207]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2201, 2205]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2209, 2212]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -6019,8 +6019,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2812, 2817]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2821, 2826]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2817, 2822]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2826, 2831]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -6884,7 +6884,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1559, 1566]}
+      - {file: host/test/aux_hil_bench.py, lines: [1560, 1567]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -6892,7 +6892,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/aux_smoke.py, lines: [151, 155]}
+      - {file: host/test/aux_smoke.py, lines: [150, 154]}
       - {file: host/test/motor_smoke.py, lines: [268, 272]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
@@ -6946,12 +6946,12 @@ groups:
     category: existing
     reason: ""
   - kind: exact
-    tokens: 58
+    tokens: 52
     places:
-      - {file: host/test/bench/tests/test_fixture.py, lines: [429, 434]}
-      - {file: host/test/bench/tests/test_fixture.py, lines: [446, 451]}
+      - {file: host/test/bench/tests/test_fixture.py, lines: [430, 434]}
+      - {file: host/test/bench/tests/test_fixture.py, lines: [447, 451]}
     keys:
-      - {key: "1bb0e9603e4c086a", places: [0, 1]}
+      - {key: "fd5b8160f30c382f", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -6966,8 +6966,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [260, 266]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [291, 298]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [261, 267]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [292, 299]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -6987,23 +6987,23 @@ groups:
       - {file: host/test/deploy_check.py, lines: [34, 44]}
       - {file: host/test/h723_uart_bench.py, lines: [40, 50]}
     keys:
-      - {key: "70ca0a9bcdb0d531", places: [0, 1]}
+      - {key: "e40ac4321f48b1f4", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 68
+    tokens: 72
     places:
       - {file: host/test/hil/_conformance.py, lines: [651, 657]}
       - {file: host/test/hil/_conformance.py, lines: [668, 674]}
     keys:
-      - {key: "242f1a874f1471c4", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "3df2b224f94e8ee9", places: [0, 1]}
+    category: test-arrange
+    reason: "The sweeps below the minimum and above the maximum are written alike on purpose, so each can be read on its own; Q1's strict=True made both 4 tokens longer."
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/hil/conftest.py, lines: [440, 447]}
-      - {file: host/test/hil/conftest.py, lines: [488, 495]}
+      - {file: host/test/hil/conftest.py, lines: [439, 446]}
+      - {file: host/test/hil/conftest.py, lines: [487, 494]}
     keys:
       - {key: "22233b9316456709", places: [0, 1]}
     category: existing
@@ -7018,18 +7018,18 @@ groups:
     category: test-arrange
     reason: "Each HIL test declares its own marker and calls its own smoke script."
   - kind: renamed
-    tokens: 94
+    tokens: 92
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [13, 32]}
-      - {file: host/test/hil/test_h723_fixture.py, lines: [18, 37]}
+      - {file: host/test/hil/test_fixture.py, lines: [13, 31]}
+      - {file: host/test/hil/test_h723_fixture.py, lines: [19, 37]}
     keys:
-      - {key: "57f00951ae881881", places: [0, 1]}
+      - {key: "5cddbe6f9db0eeb7", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 119
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [38, 57]}
+      - {file: host/test/hil/test_fixture.py, lines: [37, 56]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [70, 89]}
     keys:
       - {key: "9e23a36d4615166a", places: [0, 1]}
@@ -7038,7 +7038,7 @@ groups:
   - kind: renamed
     tokens: 120
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [54, 68]}
+      - {file: host/test/hil/test_fixture.py, lines: [53, 67]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [128, 142]}
     keys:
       - {key: "482dc41c9fd9035e", places: [0, 1]}
@@ -7047,7 +7047,7 @@ groups:
   - kind: renamed
     tokens: 138
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [95, 110]}
+      - {file: host/test/hil/test_fixture.py, lines: [94, 109]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [113, 128]}
     keys:
       - {key: "4f665d58cea28a43", places: [0, 1]}
@@ -7056,7 +7056,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [125, 131]}
+      - {file: host/test/hil/test_fixture.py, lines: [124, 130]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [165, 171]}
     keys:
       - {key: "fd8f1eccdbe94ea3", places: [0, 1]}
@@ -7065,7 +7065,7 @@ groups:
   - kind: exact
     tokens: 59
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [157, 169]}
+      - {file: host/test/hil/test_fixture.py, lines: [156, 168]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [201, 215]}
     keys:
       - {key: "65934272af86f175", places: [0, 1]}
@@ -7074,7 +7074,7 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [174, 178]}
+      - {file: host/test/hil/test_fixture.py, lines: [173, 177]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [233, 237]}
     keys:
       - {key: "9139a036b608431e", places: [0, 1]}
@@ -7083,7 +7083,7 @@ groups:
   - kind: renamed
     tokens: 133
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [174, 183]}
+      - {file: host/test/hil/test_fixture.py, lines: [173, 182]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [221, 230]}
     keys:
       - {key: "cefa70888b71f13a", places: [0, 1]}
@@ -7092,7 +7092,7 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [183, 187]}
+      - {file: host/test/hil/test_fixture.py, lines: [182, 186]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [230, 234]}
     keys:
       - {key: "4253dbdd138b33e5", places: [0, 1]}
@@ -7101,7 +7101,7 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [189, 201]}
+      - {file: host/test/hil/test_fixture.py, lines: [188, 200]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [239, 251]}
     keys:
       - {key: "4e4f9944f8dbab2e", places: [0, 1]}
@@ -7110,7 +7110,7 @@ groups:
   - kind: renamed
     tokens: 124
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [227, 241]}
+      - {file: host/test/hil/test_fixture.py, lines: [226, 240]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [281, 295]}
     keys:
       - {key: "2c0fb796b3060db3", places: [0, 1]}
@@ -7119,7 +7119,7 @@ groups:
   - kind: exact
     tokens: 193
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [243, 261]}
+      - {file: host/test/hil/test_fixture.py, lines: [242, 260]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [297, 314]}
     keys:
       - {key: "6a4f2d34d3f283b2", places: [0, 1]}
@@ -7128,7 +7128,7 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [261, 268]}
+      - {file: host/test/hil/test_fixture.py, lines: [260, 267]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [314, 321]}
     keys:
       - {key: "16bfcc51d438ac64", places: [0, 1]}
@@ -7137,7 +7137,7 @@ groups:
   - kind: renamed
     tokens: 154
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [278, 296]}
+      - {file: host/test/hil/test_fixture.py, lines: [277, 295]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [331, 349]}
     keys:
       - {key: "09bf9a52a4fe783b", places: [0, 1]}
@@ -7146,8 +7146,8 @@ groups:
   - kind: renamed
     tokens: 74
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [324, 328]}
-      - {file: host/test/hil/test_fixture.py, lines: [391, 395]}
+      - {file: host/test/hil/test_fixture.py, lines: [323, 327]}
+      - {file: host/test/hil/test_fixture.py, lines: [390, 394]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [510, 514]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [579, 583]}
     keys:
@@ -7159,7 +7159,7 @@ groups:
   - kind: renamed
     tokens: 76
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [328, 334]}
+      - {file: host/test/hil/test_fixture.py, lines: [327, 333]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [514, 520]}
     keys:
       - {key: "ec0911fb9942a31f", places: [0, 1]}
@@ -7168,7 +7168,7 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [335, 343]}
+      - {file: host/test/hil/test_fixture.py, lines: [334, 342]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [521, 529]}
     keys:
       - {key: "468e1a1f6055a184", places: [0, 1]}
@@ -7177,8 +7177,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [361, 369]}
-      - {file: host/test/hil/test_fixture.py, lines: [439, 447]}
+      - {file: host/test/hil/test_fixture.py, lines: [360, 368]}
+      - {file: host/test/hil/test_fixture.py, lines: [438, 446]}
     keys:
       - {key: "9838ffc0df8ffda9", places: [0, 1]}
     category: existing
@@ -7186,8 +7186,8 @@ groups:
   - kind: renamed
     tokens: 83
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [384, 392]}
-      - {file: host/test/hil/test_fixture.py, lines: [462, 470]}
+      - {file: host/test/hil/test_fixture.py, lines: [383, 391]}
+      - {file: host/test/hil/test_fixture.py, lines: [461, 469]}
     keys:
       - {key: "98564d771433c890", places: [0, 1]}
     category: existing
@@ -7195,7 +7195,7 @@ groups:
   - kind: renamed
     tokens: 82
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [390, 395]}
+      - {file: host/test/hil/test_fixture.py, lines: [389, 394]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [578, 583]}
     keys:
       - {key: "b466612a3c30bc91", places: [0, 1]}
@@ -7204,7 +7204,7 @@ groups:
   - kind: renamed
     tokens: 163
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [395, 413]}
+      - {file: host/test/hil/test_fixture.py, lines: [394, 412]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [583, 601]}
     keys:
       - {key: "4d0d5b15b6f00055", places: [0, 1]}
@@ -7213,7 +7213,7 @@ groups:
   - kind: exact
     tokens: 145
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [413, 429]}
+      - {file: host/test/hil/test_fixture.py, lines: [412, 428]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [601, 617]}
     keys:
       - {key: "9b05d45403ce9584", places: [0, 1]}
@@ -7222,7 +7222,7 @@ groups:
   - kind: exact
     tokens: 71
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [473, 479]}
+      - {file: host/test/hil/test_fixture.py, lines: [472, 478]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [663, 669]}
     keys:
       - {key: "24a34eff6c3b16c4", places: [0, 1]}
@@ -7231,7 +7231,7 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [480, 491]}
+      - {file: host/test/hil/test_fixture.py, lines: [479, 490]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [672, 683]}
     keys:
       - {key: "e61eafad7439d1fb", places: [0, 1]}
@@ -7240,7 +7240,7 @@ groups:
   - kind: renamed
     tokens: 67
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [491, 496]}
+      - {file: host/test/hil/test_fixture.py, lines: [490, 495]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [683, 688]}
     keys:
       - {key: "287543248d0cd3ef", places: [0, 1]}
@@ -7249,7 +7249,7 @@ groups:
   - kind: exact
     tokens: 53
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [551, 555]}
+      - {file: host/test/hil/test_fixture.py, lines: [550, 554]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [755, 759]}
     keys:
       - {key: "a5a1873025c40fef", places: [0, 1]}
@@ -7258,7 +7258,7 @@ groups:
   - kind: exact
     tokens: 97
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [565, 575]}
+      - {file: host/test/hil/test_fixture.py, lines: [564, 574]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [777, 787]}
     keys:
       - {key: "00159652a882e56b", places: [0, 1]}
@@ -7267,7 +7267,7 @@ groups:
   - kind: renamed
     tokens: 74
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [656, 670]}
+      - {file: host/test/hil/test_fixture.py, lines: [655, 669]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [887, 901]}
     keys:
       - {key: "826ca608f5ad72d3", places: [0, 1]}
@@ -7276,7 +7276,7 @@ groups:
   - kind: renamed
     tokens: 116
     places:
-      - {file: host/test/hil/test_fixture.py, lines: [676, 685]}
+      - {file: host/test/hil/test_fixture.py, lines: [675, 684]}
       - {file: host/test/hil/test_h723_fixture.py, lines: [908, 917]}
     keys:
       - {key: "c9c37f8eb5f59e01", places: [0, 1]}
@@ -7341,8 +7341,8 @@ groups:
   - kind: exact
     tokens: 59
     places:
-      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [81, 85]}
-      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [454, 460]}
+      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [80, 84]}
+      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [453, 459]}
     keys:
       - {key: "7d77e1eb33534194", places: [0, 1]}
     category: existing
@@ -7350,8 +7350,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [592, 599]}
-      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [602, 608]}
+      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [591, 598]}
+      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [601, 607]}
     keys:
       - {key: "c1a41d3032c31715", places: [0, 1]}
     category: existing
@@ -7402,12 +7402,12 @@ groups:
     category: existing
     reason: ""
   - kind: exact
-    tokens: 94
+    tokens: 92
     places:
       - {file: host/test/ros_command_check.py, lines: [165, 171]}
       - {file: host/test/ros_state_check.py, lines: [227, 233]}
     keys:
-      - {key: "bce817dbf62ef05a", places: [0, 1]}
+      - {key: "7b1f800ce07ab29f", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
@@ -8776,8 +8776,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: tools/doctor.py, lines: [152, 159]}
-      - {file: tools/doctor.py, lines: [249, 256]}
+      - {file: tools/doctor.py, lines: [153, 160]}
+      - {file: tools/doctor.py, lines: [265, 272]}
     keys:
       - {key: "454d9f54f638de7a", places: [0, 1]}
     category: coincidental
@@ -8824,7 +8824,7 @@ groups:
       - {file: tools/package_h723.py, lines: [28, 39]}
       - {file: tools/package_win.py, lines: [15, 26]}
     keys:
-      - {key: "ca0de16f5b06c08f", places: [0, 1]}
+      - {key: "c81401b930302157", places: [0, 1]}
     category: coincidental
     reason: "The import header of two packaging scripts run on their own (tools/ on sys.path, version and package_common); each imports what it uses."
   - kind: renamed
@@ -8861,15 +8861,6 @@ groups:
       - {file: tools/tests/hil/test_runner.py, lines: [1368, 1372]}
     keys:
       - {key: "561e28f3754edcb8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 65
-    places:
-      - {file: tools/tests/hil/test_runner.py, lines: [464, 468]}
-      - {file: tools/tests/hil/test_runner.py, lines: [469, 473]}
-    keys:
-      - {key: "acd3c5b8f518bbb7", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -8978,7 +8969,7 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: tools/tests/test_doctor.py, lines: [523, 533]}
+      - {file: tools/tests/test_doctor.py, lines: [571, 581]}
       - {file: tools/tests/validate_tests/test_slots.py, lines: [32, 42]}
     keys:
       - {key: "1be01bd317b26852", places: [0, 1]}
@@ -9012,18 +9003,18 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 80
+    tokens: 79
     places:
-      - {file: tools/tests/validate_tests/_helpers.py, lines: [93, 101]}
-      - {file: tools/tests/validate_tests/_helpers.py, lines: [109, 117]}
+      - {file: tools/tests/validate_tests/_helpers.py, lines: [98, 106]}
+      - {file: tools/tests/validate_tests/_helpers.py, lines: [114, 122]}
     keys:
-      - {key: "ec9e855e71cbd86d", places: [0, 1]}
+      - {key: "5f7a225dad5d3fda", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/validate_tests/_helpers.py, lines: [148, 152]}
+      - {file: tools/tests/validate_tests/_helpers.py, lines: [153, 157]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [128, 133]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [228, 233]}
     keys:
@@ -9034,7 +9025,7 @@ groups:
   - kind: exact
     tokens: 71
     places:
-      - {file: tools/tests/validate_tests/_helpers.py, lines: [149, 153]}
+      - {file: tools/tests/validate_tests/_helpers.py, lines: [154, 158]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [92, 96]}
     keys:
       - {key: "87325a2ea1b7a3d5", places: [0, 1]}
@@ -9043,7 +9034,7 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: tools/tests/validate_tests/_helpers.py, lines: [152, 157]}
+      - {file: tools/tests/validate_tests/_helpers.py, lines: [157, 162]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [270, 275]}
     keys:
       - {key: "ac0b9a141d3d694b", places: [0, 1]}
@@ -9052,7 +9043,7 @@ groups:
   - kind: renamed
     tokens: 95
     places:
-      - {file: tools/tests/validate_tests/_helpers.py, lines: [153, 158]}
+      - {file: tools/tests/validate_tests/_helpers.py, lines: [158, 163]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [96, 101]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [134, 139]}
       - {file: tools/tests/validate_tests/test_scheduler_deps.py, lines: [234, 239]}
@@ -9065,7 +9056,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [256, 265]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [271, 280]}
       - {file: tools/validation/checks.py, lines: [40, 50]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
@@ -9074,8 +9065,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [616, 620]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [659, 663]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [631, 635]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [674, 678]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
@@ -9229,8 +9220,8 @@ groups:
   - kind: renamed
     tokens: 65
     places:
-      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [181, 185]}
-      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [196, 200]}
+      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [182, 186]}
+      - {file: tools/tests/validate_tests/test_toolchains.py, lines: [197, 201]}
     keys:
       - {key: "7f0b9a5d97f21caa", places: [0, 1]}
     category: existing

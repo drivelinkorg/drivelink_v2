@@ -41,8 +41,8 @@ import time
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
-import version  # noqa: E402
-from package_common import Failure, Unavailable, read_lines, run, run_logged, say, smoke, start_vdev, stop  # noqa: E402
+import version
+from package_common import Failure, Unavailable, read_lines, run, run_logged, say, smoke, start_vdev, stop
 
 SUPERBUILD = ROOT / 'host/superbuild'
 DEPLOY = ROOT / 'host/agent/deploy'

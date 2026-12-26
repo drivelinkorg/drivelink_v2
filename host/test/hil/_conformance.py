@@ -636,14 +636,14 @@ def _assert_sweep(cli, type_id: int, inst: int, params: list[dict], enums_map: d
     # 1. Default values
     defaults = [(f"{type_id}:{inst}:{p['id']}", format_cli_value(p['value_type'], p['default_bits'])) for p in sweepable]
     got = chunked_set(cli, defaults)
-    for p, actual in zip(sweepable, got):
+    for p, actual in zip(sweepable, got, strict=True):
         assert actual == (p['default_bits'] & 0xFFFFFFFF), (type_id, p['name'], actual, p['default_bits'])
 
     # 2. Min and below-min clamping
     min_params = [p for p in sweepable if p.get('has_min')]
     if min_params:
         got = chunked_set(cli, [(f"{type_id}:{inst}:{p['id']}", format_cli_value(p['value_type'], p['min_bits'])) for p in min_params])
-        for p, actual in zip(min_params, got):
+        for p, actual in zip(min_params, got, strict=True):
             assert actual == (p['min_bits'] & 0xFFFFFFFF), (type_id, p['name'], 'min', actual, p['min_bits'])
 
         below_pairs = []
@@ -653,14 +653,14 @@ def _assert_sweep(cli, type_id: int, inst: int, params: list[dict], enums_map: d
                 below_pairs.append((p, below_text))
         if below_pairs:
             got = chunked_set(cli, [(f"{type_id}:{inst}:{p['id']}", txt) for p, txt in below_pairs])
-            for (p, _), actual in zip(below_pairs, got):
+            for (p, _), actual in zip(below_pairs, got, strict=True):
                 assert actual == (p['min_bits'] & 0xFFFFFFFF), (type_id, p['name'], 'below_min clamp', actual, p['min_bits'])
 
     # 3. Max and above-max clamping
     max_params = [p for p in sweepable if p.get('has_max')]
     if max_params:
         got = chunked_set(cli, [(f"{type_id}:{inst}:{p['id']}", format_cli_value(p['value_type'], p['max_bits'])) for p in max_params])
-        for p, actual in zip(max_params, got):
+        for p, actual in zip(max_params, got, strict=True):
             assert actual == (p['max_bits'] & 0xFFFFFFFF), (type_id, p['name'], 'max', actual, p['max_bits'])
 
         above_pairs = []
@@ -670,7 +670,7 @@ def _assert_sweep(cli, type_id: int, inst: int, params: list[dict], enums_map: d
                 above_pairs.append((p, above_text))
         if above_pairs:
             got = chunked_set(cli, [(f"{type_id}:{inst}:{p['id']}", txt) for p, txt in above_pairs])
-            for (p, _), actual in zip(above_pairs, got):
+            for (p, _), actual in zip(above_pairs, got, strict=True):
                 assert actual == (p['max_bits'] & 0xFFFFFFFF), (type_id, p['name'], 'above_max clamp', actual, p['max_bits'])
 
     # 4. Bool toggle
@@ -678,7 +678,7 @@ def _assert_sweep(cli, type_id: int, inst: int, params: list[dict], enums_map: d
     if bool_params:
         for val_str, expected_bit in (('false', 0), ('true', 1)):
             got = chunked_set(cli, [(f"{type_id}:{inst}:{p['id']}", val_str) for p in bool_params])
-            for p, actual in zip(bool_params, got):
+            for p, actual in zip(bool_params, got, strict=True):
                 assert actual == expected_bit, (type_id, p['name'], val_str, actual)
 
     # 5. Enum values + CLI unlisted rejection
@@ -729,7 +729,7 @@ def run_type_conformance(
     all_param_refs = [f"{type_id}:{inst}:{p['id']}" for p in params]
     if all_param_refs:
         initial_vals = chunked_get(cli, all_param_refs, pending=True)
-        for p, actual in zip(params, initial_vals):
+        for p, actual in zip(params, initial_vals, strict=True):
             assert actual == (p['default_bits'] & 0xFFFFFFFF), (
                 target_type['name'], p['name'], 'initial default', actual, p['default_bits']
             )
@@ -790,7 +790,7 @@ def run_type_conformance(
     # 4. Read back persisted values and run live-param sweep.
     if all_param_refs:
         after_boot = chunked_get(cli, all_param_refs, pending=False)
-        for p, actual in zip(params, after_boot):
+        for p, actual in zip(params, after_boot, strict=True):
             if p['flags'] & FLAG_READ_ONLY:
                 continue
             expected = expected_bits[p['id']] if (p['flags'] & FLAG_PERSIST) else (p['default_bits'] & 0xFFFFFFFF)
@@ -805,7 +805,7 @@ def run_type_conformance(
         ]
         chunked_set(cli, restore_live)
         verified_live = chunked_get(cli, [ref for ref, _ in restore_live], pending=False)
-        for p, actual in zip(live_params, verified_live):
+        for p, actual in zip(live_params, verified_live, strict=True):
             assert actual == expected_bits[p['id']], (target_type['name'], p['name'], 'live restore', actual)
 
     # 5. Execute 0-arg, no-blob actions.

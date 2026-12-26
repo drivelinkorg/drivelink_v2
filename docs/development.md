@@ -10,6 +10,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | Build, flash or test one part | [Commands](#commands), [guarded bench builds](#guarded-bench-builds), [JTAG](#jtag-debugging-toolsjtagpy) |
 | Run the checks | [Validation](#validation-toolsvalidatepy), [checks before a PR](#checks-before-a-pr), [CI](#ci-githubworkflowsciyml-and-githubworkflowsdocsyml) |
 | A copy the `dup` check reports | [Duplication gate](#duplication-gate-toolsduppy) |
+| A finding the `lint` check reports | [Lint](#lint-toolslintpy), [suppressing a finding](#suppressing-a-finding) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
 | VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
 | GUI and library tests | [Host concurrency and time checks](#host-concurrency-and-time-checks) |
@@ -433,6 +434,7 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | Inno Setup and WSL | `windows.iscc`, `wsl.distro`, `wsl.usbipd` | `DRIVELINK_ISCC`, `DRIVELINK_WSL_DISTRO`, `DRIVELINK_USBIPD` |
 | Cache overrides | `cache.ccache`, `cache.deps` | `DRIVELINK_CCACHE_BIN`, `DRIVELINK_DEPS_CACHE` |
 | jscpd for the duplication gate | `dup.jscpd` | `DRIVELINK_JSCPD` |
+| The lint tools | `lint.ruff`, `lint.shellcheck`, `lint.actionlint`, `lint.zizmor` | `DRIVELINK_RUFF`, `DRIVELINK_SHELLCHECK`, `DRIVELINK_ACTIONLINT`, `DRIVELINK_ZIZMOR` |
 
 | Launcher profile | Environment |
 |---|---|
@@ -472,7 +474,7 @@ board or opens a serial port. How the code is laid out:
 
 | Mode | Runs |
 |---|---|
-| `quick` (the default) | `gen`, `dup` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
+| `quick` (the default) | `gen`, `dup`, `lint` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
 | `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
 | `full` | Optional. Every check; with nothing left out it is the full gate |
 
@@ -487,6 +489,7 @@ board or opens a serial port. How the code is laid out:
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
+| `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
@@ -678,8 +681,8 @@ changes. `--force` runs it anyway.
 
 - **What a change reruns:** a change under `plans/`, `.claude/` or `.agents/`
   reruns nothing but `docs` (for the Markdown of `plans/` and any file of
-  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools` and
-  `docs`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup`. A change under `docs/` or to a `.md` file
+  `.claude/` and `.agents/`), and one under `.github/` nothing but `tools`, `lint` and
+  `docs`. Code in any of these folders or `docs/`, and `dup.yml`, also rerun `dup` and `lint`. A change under `docs/` or to a `.md` file
   reruns `gen` and `docs` (and `guide` for its inputs). A code change reruns
   `gen`, which covers the whole checkout, and the checks whose input paths cover
   the edited subsystem.
@@ -786,7 +789,7 @@ Where Auto-fix is missing or blocked, the session watches with one background lo
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
-native, tool, docs, duplication and HIL unit tests, the Linux host tests, the agent
+native, tool, docs, duplication, lint and HIL unit tests, the Linux host tests, the agent
 and the firmware builds. Marking it ready runs everything it touches, on that commit
 and on every later push. The label `ci:affected` does the same on a draft; add it when
 the code is done and the PR stays a draft for another reason, such as its bench part.
@@ -808,12 +811,13 @@ cells.
 
 **What CI selects.** `python tools/validate.py --affected origin/main` prints it for
 the commits of the branch. A change only in `plans/` or the skills selects just
-`docs` (and `dup`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
+`docs` (and `dup` and `lint`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
 `.github/` or another file its tests read, this page and [setup.md](setup.md)
 among them. `dup` runs for any change to code
 jscpd scans; a new copy fails it
-([duplication gate](#duplication-gate-toolsduppy)).
+([duplication gate](#duplication-gate-toolsduppy)). `lint` runs for any change to code,
+a script or a workflow ([lint](#lint-toolslintpy)).
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -1069,6 +1073,57 @@ How each level matches, scores and finds its embedding model:
   stub. Where `python` is missing, add the server yourself with the interpreter
   that works there.
 
+## Lint (`tools/lint.py`)
+
+Four tools and one rule of our own, over the files git tracks and the new ones it
+doesn't ignore, without `vendor/` and `firmware/test/native/third_party/`:
+
+| Tool | Reads | Settings |
+|---|---|---|
+| ruff | Every `.py` | `ruff.toml`: pyflakes, syntax errors, likely bugs and unused `noqa` markers, no style (static_analysis/D-28) |
+| shellcheck | Every `.sh`, and every other file that starts with an `sh` or `bash` line, whatever its suffix | None |
+| actionlint | `.github/workflows/`, with shellcheck for the `run:` blocks | None |
+| zizmor | The workflows, `.github/actions/` and `dependabot.yml` | `.github/zizmor.yml`; offline, so a result depends on the commit alone (static_analysis/D-29) |
+| `suppressions` | Every source file | [The rule below](#suppressing-a-finding) |
+
+```bash
+python tools/validate.py --only lint          # what CI runs
+python tools/lint.py                          # the same, without the pass cache
+python tools/lint.py host/test tools/dup.py   # a few files or folders
+python tools/lint.py --only ruff              # one tool; --only can repeat
+```
+
+- **Output:** `file:line: rule: message`, with the fix or the rule's document below
+  it. Exit code 1 is a finding, 2 a tool that is missing, crashed or gave output that
+  can't be read.
+- **Versions:** `tools/requirements-lint.txt` holds the only pins. The doctor, the check,
+  CI and the setup scripts read them there, and another version is refused.
+- **Not covered:** actionlint doesn't read the `run:` blocks of `.github/actions/`, and
+  nothing checks PowerShell.
+- **A zizmor finding** that shows a real weakness is a security finding: it goes to the
+  user and into a security report, never into a PR
+  ([Feedback](agent-workflow.md#feedback)).
+
+### Suppressing a finding
+
+Fix the finding if you can. Otherwise switch the rule off on that line, with its name
+and the reason (static_analysis/D-3). No rule is switched off for a file or a folder.
+
+| Tool | On the line |
+|---|---|
+| ruff | `import hil  # noqa: F401  (puts host/test on the path)` |
+| shellcheck | `# shellcheck disable=SC2086 # a word list`, above the command. Not `source=/dev/null`, which hides SC1091 without naming it |
+| zizmor | `run: \|  # zizmor: ignore[github-env] writes a fixed text` |
+| mypy | `# type: ignore[arg-type]  # a fake port` |
+| clang-tidy | `// NOLINT(bugprone-use-after-move): moved back above`, also `NOLINTNEXTLINE`, `NOLINTBEGIN` and `NOLINTEND` |
+| cppcheck | `// cppcheck-suppress nullPointer ; checked by the caller` |
+| GCC | `#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows`, between `push` and `pop` |
+| qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
+
+`lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
+file, also for the tools that no check runs yet (static_analysis/D-31). clang-tidy finds
+its word anywhere in a line, so a comment in C++ can't mention it.
+
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
@@ -1133,11 +1188,13 @@ It installs only what is missing and never removes or upgrades anything.
 | `arm` | `base` plus the pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) and Pico SDK `2.2.0` in `/opt/pico-sdk-2.2.0` | `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture` (`amd64`-only in CI) |
 | `guide` | `python3`, `python3-yaml`, `ca-certificates`, and the libraries and fonts Playwright's Chromium needs (its `install-deps chromium` list for Ubuntu 24.04 and 26.04, `fonts-liberation`); a note when Node 22 is missing. The browser itself comes from `python tools/dev.py guide setup`, as the user | `guide` (local and CI) |
 | `dup` | `python3`, `pipx`, `ca-certificates`, then the pinned jscpd 5.4.4 through pipx (in `/opt/pipx`, the program in `/usr/local/bin/jscpd`) | `dup` (local; CI installs jscpd with pip) |
+| `lint` | `python3`, `pipx`, `ca-certificates`, then the tools of `tools/requirements-lint.txt` through pipx, as for `dup` | `lint` (local; CI installs them with pip) |
 
 ```bash
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh ros    # the ros check
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup    # jscpd for the dup check
+wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh lint   # the lint tools
 ```
 
 `sh tools/setup_linux.sh --check <profile>` only reports what is missing;
@@ -1297,7 +1354,8 @@ list.
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
-| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt`. Appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails |
+| `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
+| `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |

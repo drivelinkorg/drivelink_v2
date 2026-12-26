@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_dup import Folder, dup  # noqa: E402   (test_dup puts tools/ on the path)
+from test_dup import Folder, dup   # test_dup puts tools/ on the path
 
 
 def fake_jscpd(calls, fail=(), error='not a git repository'):

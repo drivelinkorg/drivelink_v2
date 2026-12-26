@@ -8,7 +8,7 @@ import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-import s3_images  # noqa: E402
+import s3_images
 
 TARGET = ROOT / 'firmware/targets/esp32s3'
 

@@ -3,7 +3,8 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-18 were taken with the user in the audit
 interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in the
-plan; D-26 and D-27 were taken with the user after the plan's review. The evidence is in [design.md](design.md).
+plan; D-26 and D-27 were taken with the user after the plan's review, and D-28 to D-31 while
+planning Q1. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -34,3 +35,7 @@ plan; D-26 and D-27 were taken with the user after the plan's review. The eviden
 | D-25 | 2026-12-25 | HIL fixture | `fixture/` gets the shared warnings and the frame limit. It isn't in the layer table, because it shares no component with the firmware. |
 | D-26 | 2026-12-25 | Layers | A new small component, `os_base`, holds the clock, mutex, event and `TaskTimer`, in layer 2 between `rtos_util` and `core_os`. Include paths stay. Chosen over moving them into `rtos_util`. The aux S3 image needs the clock and can't link `core_os`. |
 | D-27 | 2026-12-25 | Bench rule | The root `CLAUDE.md` lets an initiative's `workflow.md` postpone bare-board checks where a recorded user decision says so, never for boot, update or safety changes. Without it, the root rule would override D-18. |
+| D-28 | 2026-12-25 | Python lint | ruff blocks on `F`, `E9`, `B` and `RUF100`. `RUF100` finds `noqa` markers that suppress nothing: 105 today, which would come back without it. `B905` stays: each `zip()` says whether its lengths must match. Chosen over the three groups of design §7 alone and over leaving `B905` out. |
+| D-29 | 2026-12-25 | Workflow lint | zizmor runs with its regular rules and offline, so a result depends on the commit alone and needs no token. Its `self-repository` rule is off: it asks for `uses: $/...`, which actionlint 1.7.12 refuses. It comes back when actionlint accepts the syntax. Chosen over a minimum severity and over the online rules. |
+| D-30 | 2026-12-25 | Lint tools | The four tools come from pip, with their pins in `tools/requirements-lint.txt`, on Windows, in cloud sessions and in CI, and through pipx on a Linux PC. The CI job runs on a plain runner, as `dup` does. No CI image holds them, as the roadmap had planned. |
+| D-31 | 2026-12-25 | Suppressions | The rule of D-3 is checked by `tools/lint.py` for the markers of every tool in all first-party source files, before the tools of later phases exist. |

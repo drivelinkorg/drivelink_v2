@@ -56,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Check tracked paths for Windows reserved device names
         run: python3 tools/agent_docs.py windows-paths
@@ -117,6 +118,8 @@ jobs:
       matrix: ${{ fromJSON(needs.changes.outputs.missing_image_builds) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -207,6 +210,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/windows-qt
       # validate.py links the Debug test build with lld when it finds it (GNU ld
       # takes minutes per test program); host-windows-package keeps GNU ld.
@@ -218,8 +223,10 @@ jobs:
           update: true
           install: mingw-w64-ucrt-x86_64-lld
       - name: Point validate.py at lld
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $lld = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin/ld.lld.exe'
+          $lld = Join-Path $env:MSYS2_ROOT 'ucrt64/bin/ld.lld.exe'
           & $lld --version
           if ($LASTEXITCODE -ne 0) { throw "lld missing at $lld" }
           "DRIVELINK_LLD=$lld" >> $env:GITHUB_ENV
@@ -291,6 +298,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/windows-qt
       - name: Compiler cache
         id: ccache
@@ -376,13 +385,15 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['host-linux-tests']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs.image-host }}
+    container: ${{ needs.changes.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 35
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install host packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}" = true ]; then
@@ -419,10 +430,12 @@ jobs:
           set -eu
           export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
           build=host/superbuild/build/linux
+          # shellcheck disable=SC2046 # each name is an argument of its own
           python3 host/gui/tests/scenarios.py \
             --gui "$build/gui/app/drivelink-gui" --vdev "$build/vdev/drivelink-vdev" \
             --out build/guide-screenshots \
             --only $(python3 -c 'import json; print(*(name for name in json.load(open("guide/screenshots.json")) if not name.startswith("remote-")))')
+          # shellcheck disable=SC2046 # each name is an argument of its own
           python3 host/gui/tests/remote_scenarios.py \
             --gui "$build/gui/app/drivelink-gui" --vdev "$build/vdev/drivelink-vdev" \
             --agent "$build/agent/drivelink-agent" --out build/guide-screenshots \
@@ -443,7 +456,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -470,13 +483,15 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['agent']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs.image-agent-2604 }}
+    container: ${{ needs.changes.outputs.image-agent-2604 }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-agent-2604, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install agent packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-agent-2604, 'ghcr.io/') }}" = true ]; then
@@ -521,7 +536,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -552,7 +567,7 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['ros']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs[format('image-ros-{0}', matrix.distro)] }}
+    container: ${{ needs.changes.outputs[format('image-ros-{0}', matrix.distro)] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -563,6 +578,8 @@ jobs:
         if: ${{ !startsWith(needs.changes.outputs[format('image-ros-{0}', matrix.distro)], 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install ROS packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs[format('image-ros-{0}', matrix.distro)], 'ghcr.io/') }}" = true ]; then
@@ -607,7 +624,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -637,7 +654,7 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['linux-package']
     runs-on: ${{ matrix.runner }}
-    container: ${{ needs.changes.outputs[matrix.image_key] }}
+    container: ${{ needs.changes.outputs[matrix.image_key] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -647,12 +664,16 @@ jobs:
         if: ${{ !startsWith(needs.changes.outputs[matrix.image_key], 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install Linux package packages
+        env:
+          PROFILE: ${{ matrix.profile }}
         run: |
           if [ "${{ startsWith(needs.changes.outputs[matrix.image_key], 'ghcr.io/') }}" = true ]; then
-            sh tools/setup_linux.sh --check ${{ matrix.profile }}
+            sh tools/setup_linux.sh --check "$PROFILE"
           else
-            sh tools/setup_linux.sh ${{ matrix.profile }}
+            sh tools/setup_linux.sh "$PROFILE"
           fi
       - name: Compiler cache
         id: ccache
@@ -701,7 +722,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -738,6 +759,8 @@ jobs:
       - name: Bootstrap git and Python
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: drivelink-debs-${{ matrix.release }}-${{ matrix.arch }}
@@ -760,7 +783,7 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['ros-deb']
     runs-on: ${{ matrix.runner }}
-    container: ${{ needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)] }}
+    container: ${{ needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -770,6 +793,8 @@ jobs:
         if: ${{ !startsWith(needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)], 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install ROS deb packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)], 'ghcr.io/') }}" = true ]; then
@@ -821,7 +846,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -851,13 +876,15 @@ jobs:
     needs: [changes, images, linux-package, ros-deb]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && needs.linux-package.result == 'success' && needs.ros-deb.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['apt-repo']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs.image-base }}
+    container: ${{ needs.changes.outputs.image-base }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 10
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: drivelink-debs-*
@@ -908,6 +935,8 @@ jobs:
       - name: Bootstrap git, Python and gpg
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 gnupg
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: apt-repo-test
@@ -937,6 +966,8 @@ jobs:
             check: fw-s3-hil-app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -967,7 +998,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -992,6 +1023,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -1022,7 +1055,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -1048,6 +1081,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -1083,7 +1118,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -1104,13 +1139,15 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['fw-h723']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs.image-arm }}
+    container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install Arm GNU Toolchain
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}" = true ]; then
@@ -1144,7 +1181,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -1165,13 +1202,15 @@ jobs:
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['fixture']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs.image-arm }}
+    container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install Arm GNU Toolchain and Pico SDK
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}" = true ]; then
@@ -1205,7 +1244,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"
@@ -1229,10 +1268,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
+          cache: npm  # zizmor: ignore[cache-poisoning] npm ci checks each package against the lockfile
           cache-dependency-path: guide/package-lock.json
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1283,13 +1324,15 @@ jobs:
     name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
-            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, native-tests, tools-linux,
+            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, native-tests, tools-linux,
             tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check the result of every selected job
         if: ${{ !(github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')) }}
         env:
@@ -1311,6 +1354,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Open, edit or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1330,6 +1375,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: drivelink-*
@@ -1386,10 +1433,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
+          cache: npm  # zizmor: ignore[cache-poisoning] npm ci checks each package against the lockfile
           cache-dependency-path: guide/package-lock.json
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1490,6 +1539,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -1505,6 +1556,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -1519,6 +1572,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -1533,6 +1588,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -1545,25 +1602,18 @@ jobs:
     if: fromJSON(needs.changes.outputs.run).jobs['dup']
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      security-events: write  # the SARIF upload to code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: python -m pip install -r tools/requirements-dev.txt
+      - run: python -m pip install PyYAML==6.0.3 "$(grep '^jscpd==' tools/requirements-dev.txt)"
       - run: python tools/validate.py --only dup
       - name: Job summary
         if: always() && hashFiles('build/dup/gate/summary.md') != ''
         run: cat build/dup/gate/summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the SARIF to code scanning
-        if: always() && hashFiles('build/dup/gate/jscpd-report.sarif') != ''
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: build/dup/gate/jscpd-report.sarif
-          category: jscpd
       - name: Upload the reports
         if: always() && hashFiles('build/dup/gate/dup-report.txt') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1572,18 +1622,37 @@ jobs:
           path: build/dup/gate/
           if-no-files-found: ignore
 
+  # The tools come from pip with their pins, not from a CI image (static_analysis/D-30).
+  lint:
+    name: Lint
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['lint']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lint.txt
+      - run: python tools/validate.py --only lint
+
   native-tests:
     name: Native unit tests
     needs: [changes, images]
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['native-tests']
     runs-on: ubuntu-latest
-    container: ${{ needs.changes.outputs.image-base }}
+    container: ${{ needs.changes.outputs.image-base }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 10
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}
         run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify or install base packages
         run: |
           if [ "${{ startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}" = true ]; then
@@ -1614,7 +1683,7 @@ jobs:
             printf '%s\n' "$stats"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo '### Compiler cache (`ccache -s`)'
+                echo "### Compiler cache (\`ccache -s\`)"
                 echo
                 echo '```'
                 printf '%s\n' "$stats"

@@ -62,7 +62,7 @@ def run(cli_path, endpoint, loop_rate=1000, expect_psram=False, stack_wait=0):
         assert done['recorded'] == samples and done['trigger_index'] == pre, done
         rows = [r['typed_values'] for r in data['rows']]
         ticks = [r[3] for r in rows]
-        assert all(b - a_ == 1 for a_, b in zip(ticks, ticks[1:])), 'a control tick was not recorded'
+        assert all(b - a_ == 1 for a_, b in zip(ticks, ticks[1:], strict=False)), 'a control tick was not recorded'
         assert all(r[0] == 0 for r in rows[:pre]) and rows[pre][0] == 0.5, rows[pre - 2:pre + 2]
         assert any(r[1] == 0.5 for r in rows[pre:pre + 3]), rows[pre:pre + 3]
         peak = max(r[2] for r in rows[pre:])
@@ -83,7 +83,7 @@ def run(cli_path, endpoint, loop_rate=1000, expect_psram=False, stack_wait=0):
         assert waited['event'] and waited['event']['name'] == 'capture_done', waited
         assert waited['event']['recorded'] == samples and waited['event']['trigger_index'] == pre, waited
         ticks = [r['typed_values'][0] for r in cli('capture-read')['rows']]
-        assert len(ticks) == samples and all(b - a_ == divider for a_, b in zip(ticks, ticks[1:])), ticks[:5]
+        assert len(ticks) == samples and all(b - a_ == divider for a_, b in zip(ticks, ticks[1:], strict=False)), ticks[:5]
         assert cli('capture-trigger', code=5)['detail'] == WRONG_STATE
         print(f'PASS manual TRIGGER capture: divider {divider}, pre {pre}, CaptureDone event')
 

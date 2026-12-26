@@ -19,7 +19,6 @@ groups and restores the original saved layout and settings on exit.
 import argparse
 import math
 import sys
-import time
 
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
 from motor_smoke import Groups, MOTOR_RESTORED, VDEV_LOOP_HZ, set_rates, track_velocity

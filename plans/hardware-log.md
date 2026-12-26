@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-26 | HIL bare | 20261226-045428-efc048d, efc048d, 1cdbd446ff38 on COM3, normal 9b1fe31450e5251c | pass (1 deferred, 22 pass). Minimum free stack 1580 B. Normal image and layout restored. Q1 B1 (S3) Evidence: C:/hil/state/20261226-045428-efc048d/report.json |
 | 2026-12-25 | I7 B2 aux bus | H723 `COM10` (`7f0d8b6d`, normal `732d198415282361`), bare (`PB8`/`PB9` disconnected after initial wire cleared): `aux_bus_bench.py --main h723 --confirm-bare-board` | pass (SPI `[3783,0,19,50]`, I2C `[1546,0,51,79]`, missing `imu.i2c`: InitFailed, ARM refused; `0` overruns; layout restored). Evidence: `C:/hil/state/i7-bench-20261225/aux_bus_bench_h723.json` |
 | 2026-12-25 | HIL bare-bench | 20261225-042548-7f0d8b6, 7f0d8b6, 1cdbd446ff38 on COM3, normal 1c92e853468021f9, bench 94b41ede77819ebf | pass (1 deferred, 27 pass). Minimum free stack 1560 B. Normal image and layout restored. I7 B1 (S3) Evidence: C:/hil/state/20261225-042548-7f0d8b6/report.json |
 | 2026-12-25 | HIL bare | 20261225-042618-7f0d8b6, 7f0d8b6, 13003b000251353036343835 on COM10, normal 732d198415282361 | pass (7 pass). Minimum free stack 1872 B. Normal image and layout restored. I7 B2 (H723) Evidence: C:/hil/state/20261225-042618-7f0d8b6/report.json |

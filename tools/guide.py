@@ -263,7 +263,7 @@ def protocol_data():
             for i in spec['items'] if i['retired']
         ]
 
-        def serialize_items(kind):
+        def serialize_items(kind, live=live):
             rows = []
             for item in live:
                 if item['kind'] != kind:

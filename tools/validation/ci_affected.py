@@ -42,6 +42,7 @@ CI_JOBS = {
                                    pr_checks=False, draft=False),
     'hil-unit': config.CiJob(('hil-unit',)),
     'dup': config.CiJob(('dup',)),
+    'lint': config.CiJob(('lint',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
     'tools-linux': config.CiJob(('tools',)),
     'tools-windows': config.CiJob(('tools',)),

@@ -177,7 +177,7 @@ STALLS = {'layout-sources-stale': 'loop-stall 0 8000'}
 
 
 def cli_run(cli, endpoint, args, attempts=1):
-    for attempt in range(attempts):
+    for _attempt in range(attempts):
         result = subprocess.run([cli, '--endpoint', endpoint, *args], capture_output=True, text=True, timeout=30)
         if result.returncode == 0:
             return

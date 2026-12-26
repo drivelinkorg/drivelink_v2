@@ -59,6 +59,16 @@
 # on Windows; sudo sh tools/setup_linux.sh dup puts it in /usr/local/bin).
 # jscpd = "/path/to/jscpd"
 
+# [lint]
+# The lint tools at the versions of tools/requirements-lint.txt (DRIVELINK_RUFF,
+# DRIVELINK_SHELLCHECK, DRIVELINK_ACTIONLINT, DRIVELINK_ZIZMOR). Detected in this
+# Python's scripts folders (pip install -r tools/requirements-lint.txt on Windows;
+# sudo sh tools/setup_linux.sh lint puts them in /usr/local/bin), then on PATH.
+# ruff = "/path/to/ruff"
+# shellcheck = "/path/to/shellcheck"
+# actionlint = "/path/to/actionlint"
+# zizmor = "/path/to/zizmor"
+
 # [cache]
 # ccache = "/path/to/ccache"
 # deps = "/path/to/dependency-cache"

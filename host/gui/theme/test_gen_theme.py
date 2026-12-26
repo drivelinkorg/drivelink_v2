@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gen_theme  # noqa: E402
+import gen_theme
 
 # Runs export_tokens.js in Node against a fake `figma` built from a tokens file,
 # so the JavaScript hashes can be compared with gen_theme.py's.
@@ -258,7 +258,7 @@ class GenThemeTest(unittest.TestCase):
                 path = Path(tmp) / f'{name}.json'
                 path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
 
-                def run(mode):
+                def run(mode, path=path):
                     out = subprocess.run(
                         ['node', str(harness), str(path), mode,
                          str(gen_theme.HERE / 'export_tokens.js')],

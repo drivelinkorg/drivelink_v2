@@ -1,0 +1,7 @@
+# zizmor's settings for the `lint` check (tools/lint.py). A finding is fixed, or
+# suppressed on its line with the rule and a reason, never here.
+rules:
+  # It asks for `uses: $/...`, which actionlint 1.7.12 refuses. It comes back when
+  # actionlint accepts the syntax (static_analysis/D-29).
+  self-repository:
+    disable: true

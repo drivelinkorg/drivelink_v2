@@ -135,7 +135,7 @@ def main():
         assert cli('get', '5:0:1')['typed_values'] == [1000]
         assert cli('set', '5:0:1=500')['typed_values'] == [500]
         cli('save')
-        result = cli('action', f'112:{motor}:768', '0.5')
+        cli('action', f'112:{motor}:768', '0.5')
         time.sleep(.1)
         assert cli('action', f'112:{motor}:768', '0.5')['typed_values'][0] == 0
         assert cli('action', f'112:{motor}:769', '--blob', '616263')['blob_hex'] == '616263'

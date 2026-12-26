@@ -175,7 +175,7 @@ def main():
     finally:
         if motor is not None:
             c.request(1,3,msg_type=0x03)
-            for ref, value in zip(refs, settings):
+            for ref, value in zip(refs, settings, strict=True):
                 set_one(c,ref,value)
             c.request(2,3,bytes((112,motor)))
             if args.any_core:

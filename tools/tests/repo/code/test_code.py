@@ -5,12 +5,12 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import agent_docs  # noqa: E402
-import decisions  # noqa: E402
-import guide_sync  # noqa: E402
-import package_linux  # noqa: E402
-import unit_tests  # noqa: E402
-from validation import checks, ci_affected, config, pathspecs  # noqa: E402
+import agent_docs
+import decisions
+import guide_sync
+import package_linux
+import unit_tests
+from validation import checks, ci_affected, config, pathspecs
 
 
 class AgentDocsTest(unittest.TestCase):
