@@ -171,7 +171,7 @@ struct ClosedLoopParams {
 };
 
 inline constexpr size_t kClosedLoopAddressBytes = 7;
-inline constexpr size_t kClosedLoopParamsBytes = kClosedLoopAddressBytes + 14U * 4U + 1U;
+inline constexpr size_t kClosedLoopParamsBytes = kClosedLoopAddressBytes + size_t{14} * 4U + 1U;
 
 size_t encodeClosedLoopAddress(const ClosedLoopAddress &address, uint8_t *out, size_t capacity);
 bool decodeClosedLoopAddress(const uint8_t *data, size_t len, ClosedLoopAddress &address);

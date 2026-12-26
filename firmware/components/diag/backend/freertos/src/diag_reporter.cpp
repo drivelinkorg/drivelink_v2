@@ -48,7 +48,7 @@ constexpr size_t kMaxResponseBody = kMaxPayload - protocol::kQueryResponseHeader
 
 /// After a failed event send (UART TX queue full), wait this long before
 /// trying again, so a congested link isn't hammered every poll.
-constexpr int64_t kTxBackoffUs = 100 * 1000;
+constexpr int64_t kTxBackoffUs = int64_t{100} * 1000;
 
 bool inRange(uint8_t value, uint8_t lo, uint8_t hi)
 {

@@ -427,7 +427,7 @@ core::Instance *make(const core::InstanceConfig &) { return new AuxLinkNode(); }
 
 // Engine, node/lifetime, optional NRST and a per-node I2C transfer/handle. The
 // core allocates one update buffer for all the nodes.
-constexpr size_t kLinkRamBytes = 11U * 1024U + sizeof(link::CyclicState);
+constexpr size_t kLinkRamBytes = size_t{11} * 1024U + sizeof(link::CyclicState);
 static_assert(sizeof(AuxLinkNode) + sizeof(AuxLinkEngine) + 768U <= kLinkRamBytes);
 const core::ModuleType kAuxLinkType{d::kDesc, make, kLinkRamBytes, sizeof(core::AuxUpdateJob)};
 
