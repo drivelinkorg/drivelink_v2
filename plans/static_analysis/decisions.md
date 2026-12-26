@@ -6,7 +6,7 @@ interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in th
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
 Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
-Q2b's review, and D-49 to D-54 while planning Q6a. The evidence is in [design.md](design.md).
+Q2b's review, D-49 to D-54 while planning Q6a, and D-55 to D-57 while planning Q6b. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -64,3 +64,6 @@ Q2b's review, and D-49 to D-54 while planning Q6a. The evidence is in [design.md
 | D-52 | 2026-12-26 | CodeQL | The weekly C++ results go to code scanning, which only maintainers can read. The public log has their number and no more, because the code is on `main` already. This one job may write code scanning results; D-17 holds for the others. Chosen over a public log and over a count without details. |
 | D-53 | 2026-12-26 | CodeQL | A finding or a failure of the weekly run turns it red and opens one issue that names the job only, as for the sanitizers. Chosen over a red run for failures alone. It blocks nothing (D-6). |
 | D-54 | 2026-12-26 | CodeQL | `tools/codeql.py` reads the suppressions itself, and one that matches no finding fails. CodeQL has none for workflows, and code scanning ignores those it has. In the C++ such a one is only a note: without a build two runs can differ. One of four on a PC, and the first on GitHub's runner, lost the same three findings. |
+| D-55 | 2026-12-26 | Size trend | A nightly workflow of its own builds the images of `main` and measures them. Chosen over numbers from every CI run of `main`, as design §8 had it: a push cancels the run before it, so those have gaps, and the code could only be tried after the merge. A growth is then known to a day's commits, not to one merge. |
+| D-56 | 2026-12-26 | Size trend | A value is marked when it grew by over 1 % of its limit since the last run or by over 3 % in 30 days, and the largest frame when it grew by over 64 bytes. Chosen over a fixed number of bytes, since an app slot has 1,984 KB and a bootloader 32 KB, and over a share of the value itself. |
+| D-57 | 2026-12-26 | Size trend | The issue stays open and its text is edited. A new mark also adds a comment, because GitHub notifies nobody of an edit. Chosen over the text alone. |

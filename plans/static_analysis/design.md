@@ -281,10 +281,10 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 
 ## 8. Trend (Q6b)
 
-After each `main` build, a script reads flash, static RAM and the largest frames of each
-image from its ELF, map and `-fstack-usage` files. A nightly job writes them to one
-tracking issue, with a mark where a value grew by more than a set step. The limits that
-fail a build stay as they are.
+A nightly workflow builds the images of `main` (D-55). A script reads the flash, static RAM and
+largest frames of each from its `.bin`, ELF, map and `-fstack-usage` files and writes them to one
+tracking issue that stays open. A value that grew by more than a set share of its limit gets a
+mark (D-56) and a comment (D-57). The limits that fail a build stay as they are.
 
 ## 9. Tools not used
 
