@@ -400,7 +400,7 @@ TEST_CASE("Real-time guard: C++ and C allocations, blocking calls and thread iso
         auto *p=::operator new(37);::operator delete(p);
         void *(*volatile alloc)(size_t)=&std::malloc;std::free(alloc(17));
         mutex.lock();mutex.unlock();event.wait(0);
-        size_t len=0;store.get("test","value",nullptr,len);
+        size_t len=0;(void)store.get("test","value",nullptr,len);
     }
     CHECK(core_os::realtimeViolations()>=before+5);
     const auto clean=core_os::realtimeViolations();

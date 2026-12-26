@@ -46,7 +46,7 @@ public:
     enum class Channel : uint8_t { Motor, Encoder, Servo };
 
     /// The motor drivers' enable output (a board without one returns 0).
-    virtual core_os::Err setDriverEnable(bool on) = 0;
+    [[nodiscard]] virtual core_os::Err setDriverEnable(bool on) = 0;
     /// The address straps' levels, bit i for strap i.
     virtual uint8_t readStraps() = 0;
     /// A channel pin back to its reset state with a pull-down, so high-Z

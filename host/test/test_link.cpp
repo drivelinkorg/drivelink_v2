@@ -281,7 +281,7 @@ TEST_CASE("link: LINK_CONFIRM goes out once, to the right device in its trial")
     SUBCASE("the device could not store it")
     {
         device.confirm = Confirm::StorageFailed;
-        CHECK_THROWS_AS(confirmLinkTrial(client, kId), DeviceError);
+        CHECK_THROWS_AS((void)confirmLinkTrial(client, kId), DeviceError);
         CHECK(device.confirms == 1);
     }
 }
@@ -335,11 +335,11 @@ TEST_CASE("link: following a trial ends with its outcome")
     }
     SUBCASE("cancelled")
     {
-        CHECK_THROWS_AS(followLinkTrial(device.endpoint(), quick(), e, follow, [] { return true; }), Error);
+        CHECK_THROWS_AS((void)followLinkTrial(device.endpoint(), quick(), e, follow, [] { return true; }), Error);
     }
     SUBCASE("nothing to follow")
     {
-        CHECK_THROWS_AS(followLinkTrial(device.endpoint(), quick(), {kId, kOld, kOld}, follow), Error);
+        CHECK_THROWS_AS((void)followLinkTrial(device.endpoint(), quick(), {kId, kOld, kOld}, follow), Error);
     }
 }
 

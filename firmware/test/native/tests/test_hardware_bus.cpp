@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <initializer_list>
 #include <utility>
 #include <vector>
 
@@ -412,7 +413,7 @@ TEST_CASE("The I2C bus clears held lines before reopening and restores only atta
     i2c.transfer_error = core_os::kOk;
     i2c.low_after_transfer = 0;
     CHECK_FALSE(bus.start(0x29, kRequest, 2));
-    for (const uint8_t address : {0x28, 0x30}) {
+    for (const uint8_t address : std::initializer_list<uint8_t>{0x28, 0x30}) {
         REQUIRE(bus.start(address, kRequest, 2));
         const auto result = bus.poll(address);
         CHECK(result.status == ExchangeStatus::Done);

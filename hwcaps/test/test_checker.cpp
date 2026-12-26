@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include <array>
+#include <initializer_list>
 
 #include "core_os/realtime.hpp"
 #include "drivelink/hwcaps/checker.hpp"
@@ -163,7 +164,7 @@ TEST_CASE("hwcaps checker: closed pin groups refuse their pins like reserved one
 
     CheckOptions opts;
     opts.closed_groups = pin_group::kPsram; // quad PSRAM: octal open
-    for (uint8_t pin : {33U, 34U, 35U, 36U, 37U}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{33U, 34U, 35U, 36U, 37U}) {
         CAPTURE(pin);
         CHECK(pinGroup(b, pin) == pin_group::kOctal);
         CHECK((pinFlags(b, pin, opts.closed_groups) & pin_flag::kUnsafeAtReset) == 0U);

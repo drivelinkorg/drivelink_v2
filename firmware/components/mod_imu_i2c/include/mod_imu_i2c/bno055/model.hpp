@@ -13,7 +13,7 @@ public:
         : m_state(state), m_driver(device), m_instance(instance) {}
     mod_bus::RegisterBudget budget(uint32_t) const override { return {.transfers = 1, .bytes = kSampleBytes}; }
     bool addressValid(uint8_t address) const override { return address == 0x28 || address == 0x29; }
-    core_os::Err init(InitFailure &failure) override;
+    [[nodiscard]] core_os::Err init(InitFailure &failure) override;
     bool sampling() const override { return m_driver.mode() != 0; }
     ReadOutcome readSample(const TickInfo &tick, Sample &out) override;
     uint16_t availability() const override { return modeAvailability(m_state.actual_mode); }

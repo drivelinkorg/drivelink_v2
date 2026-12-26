@@ -350,10 +350,10 @@ int main(int argc,char **argv) {
                 return;
             }
             QMetaObject::invokeMethod(dialogs,"openHardwareAllocation");
-            QStringList keys;
+            QStringList fieldKeys;
             const auto fields=connection.layout().value("hardware").toMap().value("fields").toList();
-            for(const auto &field:fields) {keys<<field.toMap().value("key").toString();}
-            connection.previewHardwareAllocation(keys);
+            for(const auto &field:fields) {fieldKeys<<field.toMap().value("key").toString();}
+            connection.previewHardwareAllocation(fieldKeys);
         }});
         if(screen!="layout-assign-all") {
             stages.push_back({[&] {return connection.layout().contains("hardwareProposal");},[&] {

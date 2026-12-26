@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+
 if(NOT ESP_PLATFORM)
     add_library(drivelink_rtos_util STATIC "../core_os/backend/native/src/rtos_native.cpp")
     target_include_directories(drivelink_rtos_util PUBLIC
@@ -5,6 +7,7 @@ if(NOT ESP_PLATFORM)
     target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
     find_package(Threads REQUIRED)
     target_link_libraries(drivelink_rtos_util PUBLIC Threads::Threads)
+    drivelink_warnings(drivelink_rtos_util)
     return()
 endif()
 
@@ -20,3 +23,4 @@ idf_component_register(
     PRIV_INCLUDE_DIRS "../core_os/include"
     REQUIRES freertos esp_common esp_timer
 )
+drivelink_warnings(${COMPONENT_LIB})

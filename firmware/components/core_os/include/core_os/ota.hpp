@@ -27,14 +27,14 @@ public:
     ~Ota();
     Ota(const Ota &) = delete;
     Ota &operator=(const Ota &) = delete;
-    Err info(OtaBootInfo &out);
-    Err begin(uint32_t size);
-    Err write(std::span<const uint8_t> bytes);
-    Err read(uint32_t offset, std::span<uint8_t> bytes);
-    Err finish(); // validates image, frees upload handle, does not select it
-    Err select(); // selects validated candidate
-    Err abort();  // closes prepared upload; refuses a committed boot selection
-    Err confirm();
+    [[nodiscard]] Err info(OtaBootInfo &out);
+    [[nodiscard]] Err begin(uint32_t size);
+    [[nodiscard]] Err write(std::span<const uint8_t> bytes);
+    [[nodiscard]] Err read(uint32_t offset, std::span<uint8_t> bytes);
+    [[nodiscard]] Err finish(); // validates image, frees upload handle, does not select it
+    [[nodiscard]] Err select(); // selects validated candidate
+    [[nodiscard]] Err abort();  // closes prepared upload; refuses a committed boot selection
+    [[nodiscard]] Err confirm();
     struct Impl;
 private:
     friend void native::failOtaOperation(Ota &, const char *);

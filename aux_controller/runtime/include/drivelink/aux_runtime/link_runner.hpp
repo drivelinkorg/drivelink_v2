@@ -58,7 +58,7 @@ public:
 
     /// Start the link task and the poll timer. LinkSlave::init() must have
     /// succeeded. Logs and returns the platform error on a failure.
-    core_os::Err start();
+    [[nodiscard]] core_os::Err start();
 
     LinkSnapshot snapshot() const;
     /// The link task's least free stack in bytes (0 when it isn't running).

@@ -107,31 +107,31 @@ public:
     /// mismatch is `kMismatch`, a bus error that error). A sample rate above
     /// 1 kHz fails stage 7 before any transfer. The FIFO starts with
     /// `restartFifo()`.
-    core_os::Err start(const Config &config, InitFailure &failure);
+    [[nodiscard]] core_os::Err start(const Config &config, InitFailure &failure);
 
     void delayMs(uint32_t ms) { m_bus.delayMs(ms); }
-    core_os::Err reset() { return writeByte(reg::kPwrMgmt1, kPwrDeviceReset); }
-    core_os::Err wake() { return writeByte(reg::kPwrMgmt1, kPwrWakePllX); }
-    core_os::Err writeConfig(const Config &config);
-    core_os::Err selectFifoSources() { return writeByte(reg::kFifoEn, kFifoSources); }
+    [[nodiscard]] core_os::Err reset() { return writeByte(reg::kPwrMgmt1, kPwrDeviceReset); }
+    [[nodiscard]] core_os::Err wake() { return writeByte(reg::kPwrMgmt1, kPwrWakePllX); }
+    [[nodiscard]] core_os::Err writeConfig(const Config &config);
+    [[nodiscard]] core_os::Err selectFifoSources() { return writeByte(reg::kFifoEn, kFifoSources); }
     /// Reads 0x19–0x1C and compares them with `config`: `kMismatch` when they differ.
-    core_os::Err checkConfig(const Config &config);
+    [[nodiscard]] core_os::Err checkConfig(const Config &config);
     /// Reads USER_CTRL and PWR_MGMT_1 and requires a running FIFO and awake on
     /// PLL X: `kMismatch` otherwise.
-    core_os::Err checkRunning();
+    [[nodiscard]] core_os::Err checkRunning();
     /// Empties the FIFO and starts it at a frame boundary, in three transfers:
     /// off, reset, on. RM §4.29 resets it only while FIFO_EN is 0.
-    core_os::Err restartFifo();
+    [[nodiscard]] core_os::Err restartFifo();
     /// Reads FIFO_COUNT, and once more when the count isn't whole frames,
     /// because the sensor may be writing one.
-    core_os::Err readLevel(FifoLevel &out);
+    [[nodiscard]] core_os::Err readLevel(FifoLevel &out);
     /// Reads whole frames, oldest first: at most `kFramesPerRead`.
-    core_os::Err readFrames(std::span<uint8_t> out) { return m_bus.read(reg::kFifoRw, out); }
+    [[nodiscard]] core_os::Err readFrames(std::span<uint8_t> out) { return m_bus.read(reg::kFifoRw, out); }
 
 private:
-    core_os::Err writeByte(uint8_t reg, uint8_t value) { return m_bus.write(reg, {&value, 1}); }
-    core_os::Err readCount(size_t &bytes);
-    core_os::Err checkByte(uint8_t reg, uint8_t expected);
+    [[nodiscard]] core_os::Err writeByte(uint8_t reg, uint8_t value) { return m_bus.write(reg, {&value, 1}); }
+    [[nodiscard]] core_os::Err readCount(size_t &bytes);
+    [[nodiscard]] core_os::Err checkByte(uint8_t reg, uint8_t expected);
     mod_bus::RegisterDevice &m_bus;
 };
 

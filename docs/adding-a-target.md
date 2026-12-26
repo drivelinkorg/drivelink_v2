@@ -41,9 +41,12 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Put the main stack where overflow traps safely (or add an MPU guard) and
       place the FreeRTOS heap explicitly in bulk DMA-capable RAM if DTCM is
       reserved for CPU-only data.
-- [ ] Isolate vendored C sources in their own CMake targets without `-Werror`,
-      mark vendor include directories as `SYSTEM`, and compile all first-party
-      targets with `-Wall -Wextra -Werror` and zero warnings in build output.
+- [ ] Isolate vendored C sources in their own CMake targets without the shared
+      warnings, mark vendor include directories as `SYSTEM`, and call
+      [`drivelink_warnings()`](development.md#compiler-warnings-cmakedrivelinkwarningscmake)
+      on every first-party target. The build output has no warning.
+- [ ] Mark every function that returns `core_os::Err`, and every result type that
+      reports a failure, `[[nodiscard]]`.
 - [ ] Add `firmware/targets/<target>/README.md` documenting the flash/RAM
       partition, MPU attributes, clock tree, status/fault blink codes, and local
       build and flash commands.

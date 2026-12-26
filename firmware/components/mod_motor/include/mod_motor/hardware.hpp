@@ -26,11 +26,11 @@ public:
     /// Signed duty in [-1, 1]: the DIR level (high for negative; left as it
     /// is for zero), then the compare value, which takes effect at the next
     /// PWM period. Loop only.
-    virtual core_os::Err write(float duty) = 0;
+    [[nodiscard]] virtual core_os::Err write(float duty) = 0;
     /// Force the PWM output low until releaseForce(). Lock-free and
     /// allocation-free; may run on the monitor concurrently with write().
-    virtual core_os::Err forceLow() = 0;
-    virtual core_os::Err releaseForce() = 0;
+    [[nodiscard]] virtual core_os::Err forceLow() = 0;
+    [[nodiscard]] virtual core_os::Err releaseForce() = 0;
     /// Called by the logic once per tick from the loop, before the tick's
     /// write, for a backend that has loop-side work of its own (the aux
     /// backend's ConfigRejected). Bounded, no lock wait. A no-op by default.
@@ -68,7 +68,7 @@ public:
     /// sets only `count`, and one with its own sample times also sets
     /// `time_us`, and `fresh` false when nothing new arrived (`count` is
     /// then ignored). Loop only; bounded, no lock wait, no log.
-    virtual core_os::Err read(QuadratureSample &sample) = 0;
+    [[nodiscard]] virtual core_os::Err read(QuadratureSample &sample) = 0;
     /// Fixed for the counter's life.
     virtual SampleTiming timing() const { return SampleTiming::Nominal; }
     /// True when the input filter is shorter than the `glitch_ns` asked (an

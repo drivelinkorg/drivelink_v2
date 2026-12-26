@@ -77,7 +77,7 @@ constexpr bool isControlRequest(uint8_t type) { return type >= 0x01 && type <= 0
 constexpr bool isControlResponse(uint8_t type) { return type >= 0x40 && type <= 0x7F; }
 constexpr bool isBulkStream(uint8_t type) { return type >= 0x80 && type <= 0xBF; }
 
-enum class Status : uint8_t {
+enum class [[nodiscard]] Status : uint8_t {
     Ok = 0,
     ErrUnknownOp = 1,
     ErrBadLen = 2,

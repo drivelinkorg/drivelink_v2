@@ -26,7 +26,7 @@ public:
     /// or a register-select read (`tx` the register byte). An address
     /// without a plugged device NACKs; a device's own error other than a
     /// timeout reaches the master as a NACK.
-    core_os::Err transfer(uint8_t address, std::span<const uint8_t> tx, std::span<uint8_t> rx);
+    [[nodiscard]] core_os::Err transfer(uint8_t address, std::span<const uint8_t> tx, std::span<uint8_t> rx);
     /// Forwards a bus sleep to every device (for simulated clocks).
     void sleep(uint32_t ms);
 

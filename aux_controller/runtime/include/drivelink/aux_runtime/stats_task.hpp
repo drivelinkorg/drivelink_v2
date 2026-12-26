@@ -42,7 +42,7 @@ public:
     StatsTask &operator=(const StatsTask &) = delete;
 
     /// Start the task. Returns the platform error on a failure.
-    core_os::Err start();
+    [[nodiscard]] core_os::Err start();
 
 private:
     void body();

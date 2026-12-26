@@ -633,19 +633,19 @@ void Device::open()
     connector = std::thread([this, options, endpoint = config.endpoint, expected_id, had_device, alias, io = &agent.io]() mutable {
         try
         {
-            auto session = std::make_shared<Session>(endpoint, options);
+            auto opened = std::make_shared<Session>(endpoint, options);
             {
                 std::lock_guard lock(opening_mutex);
                 if (open_cancelled) { throw Error(ErrorKind::Cancelled, "the agent is stopping"); }
-                opening = session;
+                opening = opened;
             }
             // Observe before setup, so a link lost before connected() runs is seen.
             auto lost = std::make_shared<bool>(false);
-            const auto observer_id = session->observe([this, raw = session.get(), lost](const Frame &f) {
+            const auto observer_id = opened->observe([this, raw = opened.get(), lost](const Frame &f) {
                 if (f.type == 0) { *lost = true; }
-                if (this->session.get() == raw && online) { frame(f); }
+                if (session.get() == raw && online) { frame(f); }
             });
-            drivelink::Client client(*session);
+            drivelink::Client client(*opened);
             auto info = client.info(); // checks the core version
             client.disarm();
             if (had_device && info.device_id == expected_id && info.link_trial_ms != 0)
@@ -653,7 +653,7 @@ void Device::open()
                 const auto conf = confirmLinkTrialTwice(client, expected_id);
                 if (conf == LinkConfirmation::Confirmed)
                 {
-                    const auto rate = session->baud();
+                    const auto rate = opened->baud();
                     log("device " + alias + ": confirmed link trial" +
                         (rate ? " at " + std::to_string(rate) + " baud" : std::string{}));
                     info = client.info();
@@ -683,8 +683,8 @@ void Device::open()
                 if (g.configured) { client.groupClear(g.id, g.kind == GroupKind::Command); }
             }
             list = client.groups();
-            asio::post(*io, [this, session, info = std::move(info), list = std::move(list), observer_id, lost]() mutable {
-                connected(std::move(session), std::move(info), std::move(list), observer_id, std::move(lost));
+            asio::post(*io, [this, opened, info = std::move(info), list = std::move(list), observer_id, lost]() mutable {
+                connected(std::move(opened), std::move(info), std::move(list), observer_id, std::move(lost));
             });
         }
         catch (const std::exception &e)
@@ -716,10 +716,10 @@ void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList li
     log("device " + config.alias + " online: " + formatDeviceId(device_id) + (name.empty() ? "" : " \"" + name + "\"") +
         (session->baud() ? ", " + std::to_string(session->baud()) + " baud" : std::string{}) +
         ", " + std::to_string(groups.subs()) + " subscription and " + std::to_string(groups.cmds()) + " command groups");
-    std::array<uint8_t, 1 + p::kMaxDeviceIdBytes> online{};
-    p::wire::Writer identity(online.data(), online.size());
+    std::array<uint8_t, 1 + p::kMaxDeviceIdBytes> identity_bytes{};
+    p::wire::Writer identity(identity_bytes.data(), identity_bytes.size());
     if (p::writeDeviceId(identity, device_id))
-        record(defs::HistoryKind::Online, Bytes(online.begin(), online.begin() + identity.size()));
+        record(defs::HistoryKind::Online, Bytes(identity_bytes.begin(), identity_bytes.begin() + identity.size()));
     scheduleMaintenance();
     scheduleClock();
     heard();

@@ -65,6 +65,10 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       standard layout ([components/CLAUDE.md](../firmware/components/CLAUDE.md)):
       a factory, an `Instance` that binds the generated ids to its storage in
       `start()`, and `tick()`.
+- [ ] Call `drivelink_warnings()` on the component's targets, for ESP-IDF and natively
+      ([compiler warnings](development.md#compiler-warnings-cmakedrivelinkwarningscmake)).
+      Mark its functions that return `core_os::Err` and its own result types
+      `[[nodiscard]]`.
 - [ ] Keep its logic pure (only `core`, `core_os`, `protocol/` and std) and
       reach hardware through a small seam with a backend per platform
       ([ESP-IDF](../firmware/platforms/esp_idf/module_adapters_idf/README.md),

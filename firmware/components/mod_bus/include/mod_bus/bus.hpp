@@ -54,7 +54,7 @@ constexpr drivelink::protocol::aux_link::Transport transportOf(Framing framing)
 /// The longest exchange either way.
 inline constexpr size_t kMaxExchangeBytes = drivelink::protocol::aux_link::kMaxTransferBytes;
 
-enum class ExchangeStatus : uint8_t {
+enum class [[nodiscard]] ExchangeStatus : uint8_t {
     Idle,    ///< nothing started since attach
     Pending, ///< started, not finished yet
     Done,    ///< finished: `rx` holds the bytes read

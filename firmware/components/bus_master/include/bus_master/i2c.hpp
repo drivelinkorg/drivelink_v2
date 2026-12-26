@@ -40,15 +40,15 @@ public:
     I2cMaster(const I2cMaster &) = delete;
     I2cMaster &operator=(const I2cMaster &) = delete;
 
-    core_os::Err open(uint8_t unit, uint8_t sda, uint8_t scl);
-    core_os::Err close();
-    core_os::Err add(Device &device, uint8_t address, uint32_t hz);
-    core_os::Err remove(Device &device);
+    [[nodiscard]] core_os::Err open(uint8_t unit, uint8_t sda, uint8_t scl);
+    [[nodiscard]] core_os::Err close();
+    [[nodiscard]] core_os::Err add(Device &device, uint8_t address, uint32_t hz);
+    [[nodiscard]] core_os::Err remove(Device &device);
 
     // Blocking, bounded per driver wait. A nonempty RX span requests a
     // repeated START and read; with an empty TX span, a read alone. Driver counts describe this transfer, or are
     // zero where unavailable. Callers serialize I/O and device changes.
-    core_os::Err transfer(const Device &device, std::span<const uint8_t> tx,
+    [[nodiscard]] core_os::Err transfer(const Device &device, std::span<const uint8_t> tx,
                           std::span<uint8_t> rx, uint16_t timeout_ms, int64_t *called_at_us = nullptr,
                           I2cDriverCounts *counts = nullptr);
     uint8_t lowLines() const;

@@ -1,4 +1,6 @@
 # Offscreen Qt Quick tests of the DriveLink style, and a gallery smoke test.
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+
 find_package(Qt6 6.10 REQUIRED COMPONENTS QuickTest)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Test Network)
 
@@ -19,8 +21,10 @@ const char *const quickTests = R\"dlpath(${CMAKE_CURRENT_SOURCE_DIR})dlpath\";
 } // namespace drivelink::gui::test::paths
 ")
 add_library(drivelink_gui_test_paths STATIC ${CMAKE_CURRENT_BINARY_DIR}/test_paths.cpp test_paths.hpp)
+drivelink_warnings(drivelink_gui_test_paths)
 target_include_directories(drivelink_gui_test_paths PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 qt_add_executable(gui_backend_tests test_backend.cpp test_support.hpp)
+drivelink_warnings(gui_backend_tests)
 set_target_properties(gui_backend_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_backend_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_backend_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test Qt6::Network)
@@ -32,6 +36,7 @@ endif()
 
 # Monitor (H2d): pure rules, the view, groups on vdev, the page and the plot item.
 qt_add_executable(gui_monitor_tests test_monitor.cpp test_support.hpp)
+drivelink_warnings(gui_monitor_tests)
 set_target_properties(gui_monitor_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_monitor_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_monitor_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
@@ -39,6 +44,7 @@ add_dependencies(gui_monitor_tests drivelink-vdev)
 
 # Tune (H2e): pure rules, the view, runs on vdev and the page in the shell.
 qt_add_executable(gui_tune_tests test_tune.cpp test_support.hpp)
+drivelink_warnings(gui_tune_tests)
 set_target_properties(gui_tune_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_tune_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_tune_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
@@ -51,6 +57,7 @@ endif()
 # Custom panels (H2f): the generic panel surface and the IMU calibration
 # panel in the shell on vdev's simulated BNO055; benchCalibration for a device.
 qt_add_executable(gui_panel_tests test_panels.cpp test_support.hpp)
+drivelink_warnings(gui_panel_tests)
 set_target_properties(gui_panel_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_panel_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_panel_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
@@ -59,10 +66,13 @@ add_dependencies(gui_panel_tests drivelink-vdev)
 # Aux controller updates: the pure views, vdev's simulated aux, and the page
 # and dialog in the shell.
 qt_add_executable(gui_aux_update_tests test_aux_update.cpp aux_fixture.hpp test_support.hpp)
+drivelink_warnings(gui_aux_update_tests)
 # The Aux page: the status model, its node on vdev, and the page in the shell.
 qt_add_executable(gui_aux_page_tests test_aux_page.cpp aux_fixture.hpp test_support.hpp)
+drivelink_warnings(gui_aux_page_tests)
 # Drive settings: the pure view on snapshots, and rows on vdev.
 qt_add_executable(gui_drive_tests test_drive.cpp aux_fixture.hpp test_support.hpp)
+drivelink_warnings(gui_drive_tests)
 foreach(target IN ITEMS gui_aux_update_tests gui_aux_page_tests gui_drive_tests)
   set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE FALSE)
   target_link_libraries(${target} PRIVATE drivelink_gui_test_paths)
@@ -72,6 +82,7 @@ endforeach()
 
 # Settings and About (H2g): AppSettings and the Settings page in the shell.
 qt_add_executable(gui_settings_tests test_settings.cpp test_support.hpp)
+drivelink_warnings(gui_settings_tests)
 set_target_properties(gui_settings_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_settings_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_settings_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
@@ -79,12 +90,14 @@ add_dependencies(gui_settings_tests drivelink-vdev)
 
 qt_add_executable(gui_file_picker_tests test_file_picker.cpp test_support.hpp)
 set_target_properties(gui_file_picker_tests PROPERTIES WIN32_EXECUTABLE FALSE QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
+drivelink_warnings(gui_file_picker_tests)
 target_link_libraries(gui_file_picker_tests PRIVATE drivelink_gui_test_paths drivelink_gui_shell Qt6::Test)
 add_dependencies(gui_file_picker_tests drivelink-vdev)
 
 # Remote mode (H3b-1): the pure rules on both OSes; through drivelink-agent
 # and vdev where the agent builds (Linux).
 qt_add_executable(gui_remote_tests test_remote.cpp test_support.hpp)
+drivelink_warnings(gui_remote_tests)
 set_target_properties(gui_remote_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_remote_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_remote_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
@@ -95,6 +108,7 @@ if(DRIVELINK_BUILD_AGENT)
 endif()
 
 qt_add_executable(gui_quick_tests tst_main.cpp)
+drivelink_warnings(gui_quick_tests)
 set_target_properties(gui_quick_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_compile_definitions(gui_quick_tests PRIVATE QUICK_TEST_SOURCE_DIR=drivelink::gui::test::paths::quickTests)
 target_link_libraries(gui_quick_tests PRIVATE drivelink_gui_style drivelink_gui_test_paths Qt6::QuickTest Qt6::Qml Qt6::Quick)

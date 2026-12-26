@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
 
 add_library(drivelink_fixture_common STATIC
     src/cobs.cpp
@@ -15,4 +16,4 @@ target_include_directories(drivelink_fixture_common PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 target_compile_features(drivelink_fixture_common PUBLIC cxx_std_20)
-target_compile_options(drivelink_fixture_common PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(drivelink_fixture_common)

@@ -393,6 +393,18 @@ class AffectedTest(unittest.TestCase):
                 for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
                     self.assertNotIn(check, selected)
 
+    def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
+        selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
+        self.assertEqual([name for name in EVERYTHING if name not in selected], ['hil-unit', 'dup', 'docs', 'guide'])
+
+    def test_what_the_compiler_policy_covers_selects_the_tool_tests(self):
+        for name in ('host/gui/CMakeLists.txt', 'firmware/components/native.cmake', 'fixture/common/CMakeLists.txt',
+                     'firmware/components/core_os/include/core_os/ota.hpp',
+                     'aux_controller/runtime/include/drivelink/aux_runtime/adapters.hpp'):
+            with self.subTest(name):
+                self.assertIn('tools', self.change(name)[0])
+        self.assertNotIn('tools', self.change('firmware/components/core/src/core.cpp')[0])
+
     def test_fixture_and_vendor_tinyusb_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('fixture/src/main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'fixture'])

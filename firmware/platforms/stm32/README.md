@@ -81,7 +81,8 @@ them. Its memory map, linker scripts, executables and bench modes stay its own.
   `boot/`, `slave_buffers/`, `usb/`'s `UsbLifecycle`, `tim/`'s `tim_math`,
   `i2c_v2/`'s `timing`, `spi_h7/`'s `spi_math`, `usart/`'s `usart_math`,
   `iwdg/`'s `iwdg_math` and `flash/`'s geometry headers.
-- First-party targets compile with `-Wall -Wextra -Werror`.
+- First-party targets call
+  [`drivelink_warnings()`](../../../docs/development.md#compiler-warnings-cmakedrivelinkwarningscmake).
 - `vendor/` includes are added as `SYSTEM` and never patched.
 - Never name a file or directory `aux`: Windows reserves the name.
 

@@ -417,7 +417,7 @@ TEST_CASE("OTA update names the way back when the new image has another core ver
         readFrame(next); // until the client closes
     });
     assigned.set_value();
-    try { otaUpdate(device->endpoint(),testOptions(),describeOtaImage(otaFixture(4096,5)),{});FAIL("confirmed an image it cannot read"); }
+    try { (void)otaUpdate(device->endpoint(),testOptions(),describeOtaImage(otaFixture(4096,5)),{});FAIL("confirmed an image it cannot read"); }
     catch (const Error &e) {
         CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==p::core_wire::kVersion+1);
         const std::string what=e.what();CAPTURE(what);

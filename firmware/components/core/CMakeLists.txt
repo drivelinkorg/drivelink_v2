@@ -1,4 +1,6 @@
 # Platform-independent registry, loop, command and persistence code.
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
+
 set(core_sources
     "src/capture_service.cpp"
     "src/ota_service.cpp"
@@ -41,6 +43,7 @@ if(ESP_PLATFORM)
         PRIV_INCLUDE_DIRS "priv_include" "backend/freertos/include" "${idf_backend}/include"
         REQUIRES core_os protocol hwcaps
         PRIV_REQUIRES link diag pin_drive)
+    drivelink_warnings(${COMPONENT_LIB})
 else()
     if(NOT TARGET drivelink_pin_drive)
         add_subdirectory(../pin_drive ${CMAKE_CURRENT_BINARY_DIR}/pin_drive)
@@ -49,6 +52,7 @@ else()
     target_include_directories(drivelink_core PUBLIC "include" PRIVATE "priv_include")
     target_link_libraries(drivelink_core PUBLIC drivelink_core_os drivelink::protocol drivelink::hwcaps drivelink_pin_drive)
     target_compile_features(drivelink_core PUBLIC cxx_std_23)
+    drivelink_warnings(drivelink_core)
     # A FreeRTOS target outside IDF (the H723) adds CoreLink. It links link,
     # diag and rtos_util, and supplies the hooks and
     # core_link_platform_config.hpp (multi_controller/D-118).
