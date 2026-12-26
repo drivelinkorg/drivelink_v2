@@ -283,7 +283,7 @@ jobs:
     needs: changes
     if: fromJSON(needs.changes.outputs.run).jobs['host-windows-package']
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
@@ -326,6 +326,20 @@ jobs:
           name: drivelink-windows-installer
           path: build/installer/DriveLink-*-setup.exe
           if-no-files-found: error
+      - name: Install it, every screen against the installed vdev, uninstall
+        timeout-minutes: 10
+        run: |
+          $setup = @(Get-Item build/installer/DriveLink-*-setup.exe)
+          if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
+          python host/test/installed_gui_smoke.py --installer $setup[0].FullName --vdev --out build/installed-gui
+          exit $LASTEXITCODE
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drivelink-installed-screens-windows
+          path: build/installed-gui/
+          if-no-files-found: ignore
       - name: Upload validation diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

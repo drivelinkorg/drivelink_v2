@@ -466,6 +466,12 @@ class AffectedTest(unittest.TestCase):
         self.assertNotIn('deb', selected_checks)  # the deb check excludes host/test
         self.assertTrue(jobs['linux-install'])
         self.assertTrue(jobs['linux-package'])
+        self.assertFalse(jobs['host-windows-package'])
+
+        selected_checks, jobs, _ = self.change('host/test/installed_gui_smoke.py')
+        self.assertNotIn('installer', selected_checks)
+        self.assertTrue(jobs['linux-install'])
+        self.assertTrue(jobs['host-windows-package'])
 
     def test_a_job_pulls_in_the_jobs_it_needs(self):
         selected_checks, jobs, _ = self.change('tools/package_fw.py')
@@ -774,11 +780,17 @@ class CiJobsTest(unittest.TestCase):
         # Artifact-only inputs come from an upstream job's artifact rather than a direct invocation here.
         artifact_inputs = {('guide-preview', 'tools/package_fw.py'),
                            ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
+        # A module that a script of the job imports: its importer.
+        imported = {'host/test/ota_fixture.py': 'host/test/installed_gui_smoke.py'}
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:
                 with self.subTest(job=job, path=path):
-                    if (job, path) not in artifact_inputs:
+                    if path in imported:
+                        self.assertIn(imported[path], script)
+                        self.assertIn(f'from {Path(path).stem} import',
+                                      (config.ROOT / imported[path]).read_text(encoding='utf-8'))
+                    elif (job, path) not in artifact_inputs:
                         self.assertIn(path, script)
                     self.assertTrue((config.ROOT / path).is_file())
 
