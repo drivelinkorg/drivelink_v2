@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import QtQuick.Dialogs
 import DriveLink.Style
 
 Basic.ApplicationWindow {
@@ -21,21 +20,33 @@ Basic.ApplicationWindow {
     property bool returnToConnect: false
     readonly property var backend: connection
     readonly property bool showConnectedPage: connection.ready || (connection.closing && connection.linked && !connection.loading)
-    // The page under the status bar is blocked by a dialog or an overlay;
-    // DISARM in the status bar stays live above every one of them.
-    readonly property bool overlayOpen: linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || updateDialogOpen
+    // The page under the status bar is blocked by a dialog, an overlay or the
+    // file picker (modalOpen); DISARM in the status bar stays live above every one.
     readonly property bool updateDialogOpen: otaDialog.visible || auxUpdateDialog.visible
-    readonly property bool otherDialogOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen || overlayOpen
-    readonly property bool modalOpen: otherDialogOpen || filePicker.active
+    // An image review stays open under the picker while another image is chosen.
+    readonly property bool imageReviewOpen: otaDialog.choosing || auxUpdateDialog.choosing
+    // Every dialog and overlay that ends the picker.
+    readonly property bool otherDialogOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen
+                                            || linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || (updateDialogOpen && !imageReviewOpen)
+    readonly property bool modalOpen: otherDialogOpen || imageReviewOpen || filePicker.active
     readonly property bool pickerInterrupted: connection.linkLost || connection.reconnecting || connection.closing
                                               || (connection.linked && !connection.ready)
                                               || connection.rebootNotice.visible === true
-    onPickerInterruptedChanged: if (pickerInterrupted) filePicker.cancel()
+    onPickerInterruptedChanged: {
+        if (!pickerInterrupted) return
+        filePicker.cancel()
+        // The image being read was chosen for the device that is gone.
+        if (otaDialog.reading) otaDialog.cancel()
+        if (auxUpdateDialog.reading) auxUpdateDialog.cancel()
+    }
     onOtherDialogOpenChanged: if (otherDialogOpen) filePicker.cancel()
     readonly property FilePicker fileSelection: filePicker
 
     function openFilePicker(options: filePickerOptions, owner: QtObject, launcher: Item): int {
-        if (otherDialogOpen || pickerInterrupted || imagePickerOpen) return 0
+        if (otherDialogOpen || pickerInterrupted) return 0
+        // Under a review only another image for it can be chosen.
+        if (otaDialog.choosing && owner !== firmwareRequest) return 0
+        if (auxUpdateDialog.choosing && owner !== auxImageRequest) return 0
         return filePicker.begin(options, owner, launcher)
     }
     // Remote mode (H3b-1): the lease as the status bar and banners show it.
@@ -88,17 +99,47 @@ Basic.ApplicationWindow {
     property alias toastCount: toasts.count
     property alias otaDialog: otaDialog
     property alias auxUpdateDialog: auxUpdateDialog
-    // Opens the firmware image picker (G3 "Choose image…").
-    readonly property bool imagePickerOpen: imagePicker.visible || auxImagePicker.visible
+    // Nothing arms while an image is chosen, from the request until the picker
+    // has closed: `requestingImage` covers the moment before the request is active.
+    property bool requestingImage: false
+    readonly property bool imagePickerOpen: requestingImage || firmwareRequest.active || auxImageRequest.active
     onImagePickerOpenChanged: connection.setImagePickerOpen(imagePickerOpen)
-    function chooseFirmware() { if (connection.firmware.updateBlocked === "") imagePicker.open() }
+    function requestImage(request, title, applicationLabel, settingsKey, launcher) {
+        requestingImage = true
+        request.open({
+            mode: FilePicker.OpenFile, title: title, actionLabel: qsTr("Choose"), settingsKey: settingsKey,
+            filters: [{label: applicationLabel, patterns: ["*.bin"]}, {label: qsTr("All files"), patterns: ["*"]}]
+        }, launcher)
+        requestingImage = false
+    }
+    // Both choosers are offered only while disarmed, also from an open review.
+    // Opens the firmware image picker (G3 "Choose image…").
+    function chooseFirmware(launcher) {
+        if (otaDialog.chooseBlocked !== "") return
+        requestImage(firmwareRequest, qsTr("Choose a firmware image"), qsTr("DriveLink application"), "firmware-image", launcher)
+    }
     // The same for the aux controller with this row key: a new update, or the unfinished one.
-    function chooseAuxImage(node) {
-        const card = connection.auxControllers
-        const unfinished = card.unfinished || {}
-        if ((unfinished.key === node && !unfinished.recovery ? card.actionBlocked : card.updateBlocked) !== "") return
+    function chooseAuxImage(node, launcher) {
+        if (auxImageRequest.active) return
         auxUpdateDialog.node = node
-        auxImagePicker.open()
+        if (auxUpdateDialog.chooseBlocked !== "") return
+        requestImage(auxImageRequest, qsTr("Choose an aux controller image"), qsTr("Aux controller application"), "aux-image", launcher)
+    }
+    // Choosing an image installs nothing: it is read in the background and
+    // reviewed, and only the review's Install starts the update.
+    FileRequest {
+        id: firmwareRequest
+        readonly property string device: connection.deviceId
+        host: shell
+        context: device
+        onChosen: function(file) { otaDialog.choice = connection.inspectImage(file.toString()) }
+    }
+    FileRequest {
+        id: auxImageRequest
+        readonly property string target: connection.deviceId + " " + auxUpdateDialog.node
+        host: shell
+        context: target
+        onChosen: function(file) { auxUpdateDialog.choice = connection.inspectAuxImage(auxUpdateDialog.node, file.toString()) }
     }
 
     function requestReboot(saveFirst) {
@@ -162,6 +203,8 @@ Basic.ApplicationWindow {
             }
         }
         function onArmRefused(reason) { shell.armRefusal = reason; shell.armPopoverOpen = true }
+        function onImageInspected(image) { if (otaDialog.reading) otaDialog.choice = image }
+        function onAuxImageInspected(image) { if (auxUpdateDialog.reading) auxUpdateDialog.choice = image }
     }
     Connections {
         target: safetyKeys
@@ -379,7 +422,7 @@ Basic.ApplicationWindow {
                     onFaultsRequested: shell.drawerOpen = true
                     // A loop is an instance of the built-in loop type (0x05).
                     onLoopRequested: function(loopId) { shell.layoutLoop = loopId; shell.openInLayout("5:" + loopId) }
-                    onUpdateRequested: shell.chooseFirmware()
+                    onUpdateRequested: function(launcher) { shell.chooseFirmware(launcher) }
                     onTakeLeaseRequested: leaseDialogs.requestTake()
                     onReleaseLeaseRequested: leaseDialogs.requestRelease()
                 }
@@ -389,6 +432,7 @@ Basic.ApplicationWindow {
                     dialogParent: body
                     visible: shell.page === 1
                     backend: shell.backend
+                    pickerHost: shell
                     onAddInstanceRequested: layoutDialogs.openAddInstance()
                     onAddLoopRequested: layoutDialogs.openAddLoop()
                     onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
@@ -407,13 +451,14 @@ Basic.ApplicationWindow {
                     anchors.fill: parent
                     visible: shell.page === shell.auxPage
                     backend: shell.backend
-                    onUpdateRequested: function(node) { shell.chooseAuxImage(node) }
+                    onUpdateRequested: function(node, launcher) { shell.chooseAuxImage(node, launcher) }
                     onLayoutRequested: function(node) { shell.openInLayout(node) }
                 }
                 TunePage {
                     anchors.fill: parent
                     visible: shell.page === 2
                     backend: shell.backend
+                    pickerHost: shell
                     blocked: shell.modalOpen || shell.drawerOpen || shell.armPopoverOpen || shell.reviewOpen
                 }
             }
@@ -496,6 +541,23 @@ Basic.ApplicationWindow {
             color: Theme.bgScrim
             visible: shell.modalOpen
             MouseArea {anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: function(wheel) {wheel.accepted = true}}
+        }
+        // Before the picker, which opens above a review to choose another image.
+        OtaDialog {
+            id: otaDialog
+            anchors.centerIn: parent
+            enabled: !filePicker.active
+            backend: shell.backend
+            onChooseAnother: function(launcher) { shell.chooseFirmware(launcher) }
+            onDismissed: connection.cancelInspection()
+        }
+        AuxUpdateDialog {
+            id: auxUpdateDialog
+            anchors.centerIn: parent
+            enabled: !filePicker.active
+            backend: shell.backend
+            onChooseAnother: function(launcher) { shell.chooseAuxImage(node, launcher) }
+            onDismissed: connection.cancelInspection()
         }
         FilePicker {
             id: filePicker
@@ -661,39 +723,6 @@ Basic.ApplicationWindow {
                 }
             }
             DLButton { objectName: "noticeOk"; kind: DLButton.Primary; text: qsTr("OK"); onClicked: connection.dismissRebootNotice() }
-        }
-        OtaDialog {
-            id: otaDialog
-            anchors.centerIn: parent
-            backend: shell.backend
-            onChooseAnother: imagePicker.open()
-        }
-        AuxUpdateDialog {
-            id: auxUpdateDialog
-            anchors.centerIn: parent
-            backend: shell.backend
-            onChooseAnother: auxImagePicker.open()
-        }
-        FileDialog {
-            id: auxImagePicker
-            objectName: "auxImagePicker"
-            title: qsTr("Choose an aux controller image")
-            fileMode: FileDialog.OpenFile
-            modality: Qt.NonModal
-            nameFilters: [qsTr("Aux controller application (*.bin)"), qsTr("All files (*)")]
-            onAccepted: auxUpdateDialog.choice = connection.inspectAuxImage(auxUpdateDialog.node, selectedFile.toString())
-        }
-        // Both pickers are non-modal and offered only while disarmed, and ARM is
-        // off while one is open (imagePickerOpen), so DISARM stays the only
-        // live safety action and remains reachable in the status bar.
-        FileDialog {
-            id: imagePicker
-            objectName: "imagePicker"
-            title: qsTr("Choose a firmware image")
-            fileMode: FileDialog.OpenFile
-            modality: Qt.NonModal
-            nameFilters: [qsTr("DriveLink application (*.bin)"), qsTr("All files (*)")]
-            onAccepted: otaDialog.choice = connection.inspectImage(selectedFile.toString())
         }
         LayoutDialogs {
             id: layoutDialogs

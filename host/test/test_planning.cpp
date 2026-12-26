@@ -661,7 +661,7 @@ TEST_CASE("allocation SDK uses the pending snapshot and reserves both UART pin p
     snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
     auto patch = fullConfig();
     patch.loops.reset();
-    for (const uint8_t reserved : {1, 2, 4, 5})
+    for (const uint8_t reserved : std::array<uint8_t, 4>{1, 2, 4, 5})
     {
         patch.instances->insert_or_assign("drive", motor(integer(reserved), integer(6), integer(0)));
         const auto result = allocateConfig(*catalogue, patch, {

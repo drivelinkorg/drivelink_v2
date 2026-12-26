@@ -389,11 +389,12 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34); 10b3 was added with D-41.
   At each strap, inject a malformed reply and capture a healthy reply
   within the same window. Check reopen suppression and retain the
   abort, clear and reopen counts and recovery times.
-- **Gate:** the [Phase 12 digital evidence checklist](../hardware-checklist.md#three-microcontroller-digital-fixture-phase-12)
+- **Gate:** the checks that name this phase (`python tools/hwchecks.py list --phase
+  aux_controller:12`), the [fixture check](../hardware-checks/aux-fixture-timing.md)
   and applicable validation rows. Use measured fixture resolution and
   a clean run at each chosen rate to qualify the evidence. Track the
   nominal external-pull-up retest and other equipment-dependent checks
-  separately. Complete the [powered closed-loop acceptance](../hardware-checklist.md#powered-closed-loop-acceptance-phase-12)
+  separately. Complete the [powered closed-loop acceptance](../hardware-checks/aux-powered-closed-loop.md)
   on the S3 and F411 before promotion. Record stack margins, control
   timing, step and mode responses, live gains, watchdog and link-loss
   output traces, and physical Tune and ROS teardown.

@@ -22,8 +22,10 @@ set(EXTRA_COMPONENT_DIRS
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/servo_hal"
     "${DRIVELINK_ROOT}/firmware/components/rtos_util"
 )
-# Build only main and what it REQUIRES.
-set(COMPONENTS main)
+# Build only main, its REQUIRES chain, and esp_driver_usb_serial_jtag. Including
+# esp_driver_usb_serial_jtag keeps CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y defined so
+# esp_system/clk.c leaves built-in USB-JTAG powered on boot (matches main S3).
+set(COMPONENTS main esp_driver_usb_serial_jtag)
 
 # The app version (esp_app_desc_t.version, reported in HELLO) comes from the
 # root VERSION file.

@@ -5,7 +5,8 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 
 ## Constraints
 
-- **Pure C++20** (`-std=c++20` without GNU extensions, `-Wall -Wextra -Werror`).
+- **Pure C++20** (`-std=c++20` without GNU extensions) with the
+  [shared warnings](../docs/development.md#compiler-warnings-cmakedrivelinkwarningscmake).
 - No ESP-IDF, FreeRTOS, HAL, or OS headers.
 - No exceptions, no RTTI, and **zero heap allocations** in lookup and checker paths.
 - Never hand-edit generated files under `hwcaps/include/drivelink/hwcaps/gen/`,
@@ -172,7 +173,7 @@ dependency: callers turn needs into `PinClaimRequest`s.
   `firmware/components/native.cmake` unless the caller already did.
 - `libdrivelink` links it PUBLIC (`find_dependency(drivelink_hwcaps)` in its
   package config); the host superbuild adds it beside `protocol/`.
-- `aux_controller/test/native` builds it with `-Werror -pedantic-errors` and
+- `aux_controller/test/native` builds it with `-pedantic-errors` too and
   checks the aux devkit board files against the generated aux boards.
 - ROS: the `drivelink_hwcaps` package ([package.xml](package.xml)), built
   before `drivelink` by `tools/ros_check.sh` and `tools/package_ros.py`.

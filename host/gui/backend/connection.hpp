@@ -2,6 +2,7 @@
 #include "command_view.hpp"
 #include "device_models.hpp"
 #include "drive_model.hpp"
+#include "file_jobs.hpp"
 #include "layout_hardware.hpp"
 #include "layout_model.hpp"
 #include "live_model.hpp"
@@ -163,8 +164,8 @@ public:
     virtual int baud() const=0;
     virtual QString reason() const=0;
     virtual QString armBlockedReason() const=0;
-    // The Shell says while its firmware or aux image picker is open: nothing
-    // arms meanwhile (Esc goes to a native dialog, not to DISARM).
+    // The Shell says while its file picker is open for a firmware or aux image:
+    // nothing arms meanwhile (Esc in the picker cancels it, not DISARM).
     Q_INVOKABLE virtual void setImagePickerOpen(bool open)=0;
     virtual QVariantList armChecks() const=0;
     virtual QVariantMap lastError() const=0;
@@ -306,8 +307,12 @@ public:
     Q_INVOKABLE virtual QVariantList serialPorts()=0;
     Q_INVOKABLE virtual void forgetRecent(const QString &id)=0;
     // Firmware update (OTA). inspectImage takes a path or a file:// URL and
-    // returns {ok, problem} or the image's description; it becomes the image
-    // startUpdate writes. The update runs once: REBOOT is never repeated, and
+    // returns {fileName, reading: true} while a job reads the file; then
+    // imageInspected() brings {ok: false, problem} or the image's description,
+    // and that image becomes the one startUpdate writes. A result with `ok` or
+    // `problem` is final and has no signal. The device, its arm state and the
+    // target are checked again when the file has been read
+    // (gui_file_picker/D-13). The update runs once: REBOOT is never repeated, and
     // CONFIRM follows only the full identity check (never with confirm=false).
     Q_INVOKABLE virtual QVariantMap inspectImage(const QString &fileOrUrl)=0;
     Q_INVOKABLE virtual void startUpdate(bool confirm=true)=0;
@@ -318,11 +323,14 @@ public:
     Q_INVOKABLE virtual void confirmFirmware()=0;
     Q_INVOKABLE virtual void rollBackFirmware()=0;
     Q_INVOKABLE virtual void abortPreparedUpdate()=0;
-    // Aux controller update. inspectAuxImage takes the aux's row key and a path
-    // or file:// URL and returns auxImageView, or {ok: false, problem}; the
-    // image becomes the one startAuxUpdate writes to that aux. An unfinished
+    // Aux controller update. inspectAuxImage takes the aux's row key as well and
+    // works the same: auxImageInspected() brings auxImageView, or {ok: false,
+    // problem}, and startAuxUpdate writes that image to that aux. An unfinished
     // update on the device goes on only with its own image.
     Q_INVOKABLE virtual QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl)=0;
+    // Drops the image being read, of either kind: nothing more comes from it.
+    // One image is read at a time, so a new inspection does this too.
+    Q_INVOKABLE virtual void cancelInspection()=0;
     Q_INVOKABLE virtual void startAuxUpdate(bool allowMismatch=false)=0;
     Q_INVOKABLE virtual void abortAuxUpdate()=0;
     Q_INVOKABLE virtual void closeAuxUpdate()=0;
@@ -332,14 +340,23 @@ public:
     Q_INVOKABLE virtual void discardAuxUpdate()=0;
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     // A custom panel's small UTF-8 text files (calibration files): a path or
-    // a file:// URL, at most kPanelFileBytes. {ok, text} or {ok: false, error}.
+    // a file:// URL, at most kPanelFileBytes. Off the GUI thread
+    // (gui_file_picker/D-8): the returned job number comes back once with
+    // textFileFinished(), a refusal too, unless it was cancelled. `target`: the
+    // destination the picker checked. A cancelled write may still land.
     static constexpr qint64 kPanelFileBytes=64*1024;
-    Q_INVOKABLE QVariantMap readTextFile(const QString &fileOrUrl) const;
-    Q_INVOKABLE QVariantMap writeTextFile(const QString &fileOrUrl,const QString &text) const;
+    Q_INVOKABLE int readTextFile(const QString &fileOrUrl);
+    Q_INVOKABLE int writeTextFile(const QString &fileOrUrl,const QString &text,const QVariant &target={});
+    Q_INVOKABLE void cancelTextFile(int job);
+    FileJobs &panelFiles() {return m_files;}
     // Empty when the device would accept the name (SET_NAME rules).
     Q_INVOKABLE QString nameProblem(const QString &name) const;
 signals:
     void changed();
+    // {ok, text (of a read), path} or {ok: false, error, path}.
+    void textFileFinished(int job,QVariantMap result);
+    void imageInspected(QVariantMap image);
+    void auxImageInspected(QVariantMap image);
     void systemDiagnosticsRead(QVariantList tasks, QString crash);
     void notification(QString text,int tone);
     void disconnected();
@@ -354,6 +371,12 @@ signals:
     // This window lost the lease to another client's Take (the agent
     // disarmed the device): by is the new holder's name when known.
     void leaseRevoked(QString by);
+private:
+    int startTextFile(FileJobs::Kind kind,const QString &path,QString refusal,
+                      std::function<QVariantMap(const picker::Stopped &)> work);
+    QHash<int,QString> m_textFiles; // unfinished job -> its path
+    int m_lastTextFile=0;
+    FileJobs m_files; // last: its results use the members above
 };
 
 class LocalConnection final : public Connection {
@@ -383,7 +406,7 @@ public:
     int baud() const override {return m_baud;}
     QString reason() const override;
     QString armBlockedReason() const override;
-    void setImagePickerOpen(bool open) override {if(m_imagePickerOpen!=open) {m_imagePickerOpen=open;emit changed();}}
+    void setImagePickerOpen(bool open) override;
     QVariantList armChecks() const override;
     QVariantMap lastError() const override {return m_error;}
     QVariantMap mismatch() const override {return m_mismatch;}
@@ -528,6 +551,8 @@ public:
     void rollBackFirmware() override;
     void abortPreparedUpdate() override;
     QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl) override;
+    void cancelInspection() override;
+    FileJobs &imageFiles() {return m_imageFiles;}
     void startAuxUpdate(bool allowMismatch=false) override;
     void abortAuxUpdate() override;
     void closeAuxUpdate() override;
@@ -621,6 +646,14 @@ private:
     uint64_t m_otaRebootSerial=0,m_otaRebootGeneration=0;
     bool m_otaStatusPending=false,m_otaStatusFailed=false;
     bool m_imagePickerOpen=false;
+    // Reads an image in a job (connection_internal.hpp). On the GUI thread
+    // `blocked` then says why it can't be used now; otherwise `accept` describes
+    // it and keeps it when it is ok. `finished` brings the result.
+    template<class Image> QVariantMap readImage(const QString &fileOrUrl,Image (*load)(const std::string &),
+        std::function<QString()> blocked,std::function<QVariantMap(std::shared_ptr<const Image>,const QString &path)> accept,
+        void (Connection::*finished)(QVariantMap));
+    uint64_t m_inspection=0; // the read in flight; a result of another one is dropped
+    QString m_inspectionPath;
     std::shared_ptr<std::atomic<bool>> m_otaCancel=std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::atomic<int>> m_otaPause=std::make_shared<std::atomic<int>>(-1);
     // Candidates this GUI uploaded, per device id, for confirmation with the
@@ -927,5 +960,6 @@ private:
     void clearAndClose();
     bool current(const std::shared_ptr<Context> &) const;
     QString commonBlock() const;
+    FileJobs m_imageFiles; // last: its results use the members above
 };
 } // namespace drivelink::gui

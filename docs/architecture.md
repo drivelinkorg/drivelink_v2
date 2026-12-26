@@ -34,7 +34,7 @@ flowchart LR
 - **Contracts:** the [wire specifications](protocol/) define messages and device
   behaviour.
 - **Pending verification:** the
-  [hardware checklist](../plans/hardware-checklist.md).
+  [open hardware checks](../plans/hardware-checks/README.md).
 - **Why it is this way:** the [decision index](decisions/README.md) and the
   [retired plan archive](https://github.com/drivelinkorg/drivelink_v2/tree/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive)
   (removed from the tree; linked at commit 5027f7a).

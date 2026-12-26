@@ -158,13 +158,13 @@ public:
     void setDriverEnable(bool on) override { m_enable.store(on); }
     void setPinDrive(uint8_t pin, const hw::DriveLevelDesc &level) override
     {
-        if (pin >= kFirstLinkPin && pin - kFirstLinkPin < m_link_drives.size()) {
+        if (pin >= kFirstLinkPin && static_cast<size_t>(pin - kFirstLinkPin) < m_link_drives.size()) {
             m_link_drives[pin - kFirstLinkPin].store(static_cast<uint8_t>(level.level));
         }
     }
     uint8_t linkDrive(uint8_t pin) const
     {
-        return pin >= kFirstLinkPin && pin - kFirstLinkPin < m_link_drives.size()
+        return pin >= kFirstLinkPin && static_cast<size_t>(pin - kFirstLinkPin) < m_link_drives.size()
                    ? m_link_drives[pin - kFirstLinkPin].load()
                    : uint8_t{0};
     }

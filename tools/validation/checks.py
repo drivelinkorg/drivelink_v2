@@ -30,7 +30,7 @@ HOST_COMMON_INPUTS = (
 )
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
-    'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
+    'cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
     *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
@@ -108,6 +108,10 @@ TOOLS_INPUTS = (
     # what the generators read and write
     'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
     *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
+    # what the compiler policy covers (test_cmake_warnings.py): every CMake file and the firmware's headers
+    'cmake', *(f':(glob){folder}/**/{name}' for folder in ('aux_controller', 'firmware', 'fixture', 'host', 'protocol')
+               for name in ('CMakeLists.txt', '*.cmake')),
+    *(f':(glob){folder}/**/*{suffix}' for folder in ('aux_controller', 'firmware') for suffix in ('.hpp', '.h')),
     # what the packagers, the bench tools and version.py read
     'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
     *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
@@ -149,7 +153,8 @@ CHECKS = [
                  plans.plan_docs, reads_docs=True, reads_also=config.NOT_CODE,
                  inputs=(':(glob)**/*.md', '.claude', '.agents', '.github', '.mcp.json', '.codex', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
                          'tools/agent_docs.py', 'tools/agent_docs.yaml', 'tools/decisions.py',
-                         'tools/phases.py', 'tools/pr.py', 'tools/github_rest.py', 'tools/cloud_setup.sh',
+                         'tools/phases.py', 'tools/hwchecks.py', 'tools/pr.py', 'tools/github_rest.py',
+                         'tools/cloud_setup.sh',
                          'tools/tests/repo/records', *VALIDATE_INPUTS)),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
@@ -164,7 +169,7 @@ CHECKS = [
                          'protocol', 'hwcaps', *SIM_INPUTS, 'aux_controller/test/support',
                          # the flash fake its update driver tests share
                          'aux_controller/test/native/tests/bootloader_fakes.hpp',
-                         'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
+                         'cmake', 'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
@@ -178,7 +183,7 @@ CHECKS = [
                          # the F411 board limits are checked against the TIM driver's math
                          'firmware/platforms/stm32/tim/include/stm32_tim/tim_math.hpp',
                          'firmware/platforms/stm32/tim/src/tim_math.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
+                         'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
@@ -229,7 +234,7 @@ CHECKS = [
     config.Check('ros-deb', 'Bloom Debian packages for Jazzy and Lyrical in Docker', plans.plan_ros_deb,
                  inputs=('protocol', 'hwcaps', 'host/libdrivelink', 'host/ros', 'host/cmake/Dependencies.cmake',
                          'host/cmake/SharedDeps.cmake',
-                         'host/notices', 'cmake/DriveLinkVersion.cmake', 'VERSION', 'LICENSE', 'NOTICE',
+                         'host/notices', 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_ros.py', 'tools/ros_packages.py', 'tools/package_linux.py',
                          'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',
                          'tools/setup_linux.sh', 'tools/ros.Dockerfile', *VALIDATE_INPUTS),
@@ -264,7 +269,7 @@ CHECKS = [
                  inputs=('firmware/test/uart_comm', 'firmware/components', 'protocol',
                          'firmware/platforms/esp_idf/uart_comm', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
+                         'cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
@@ -277,7 +282,7 @@ CHECKS = [
                          'firmware/components/core_os/backend/freertos', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/components/core_os/include/core_os/clock.hpp',
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
+                         'cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
                  'OTA app, notices, zip; app at most 75 % of its slot)',
@@ -306,7 +311,7 @@ CHECKS = [
                  plans.plan_fixture,
                  build_dir=config.ROOT / config.FIXTURE_DIR / 'build',
                  inputs=(config.FIXTURE_DIR, f':(exclude){config.FIXTURE_DIR}/notices',
-                         'vendor/tinyusb', 'cmake/DriveLinkVersion.cmake',
+                         'vendor/tinyusb', 'cmake',
                          'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
 ]

@@ -34,7 +34,7 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 - **Part 2** runs on the bench PC with `/bench-run`: the bare-board checks
   and the real MPU6050 breakout (D-21). The PR stays a draft until Part 2
   passes or its checks are deferred to the
-  [hardware checklist](../hardware-checklist.md).
+  [open hardware checks](../hardware-checks/README.md).
 
 ## Extra rules
 
@@ -93,7 +93,7 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 ## Bench
 
 - I3, I6 and I9 run the real MPU6050 before the PR is ready, unless the board
-  is unavailable; the check is then deferred to the hardware checklist with
+  is unavailable; the check is then deferred to `plans/hardware-checks/` with
   its pass criteria.
 - The BNO055 physical checks stay deferred (#136, #153); I1 and I2 rely on
   native tests and the bare-board missing-sensor test.

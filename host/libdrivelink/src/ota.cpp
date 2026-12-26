@@ -187,8 +187,8 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
             catch (...) { message+="; cleanup uncertain: reconnect and inspect ota-status; use ota-abort before reboot"; }
         }
         // Preserve all context (including DeviceError dynamic type) while adding cleanup evidence.
-        if(const auto *device=dynamic_cast<const DeviceError *>(&e)) {
-            auto error=*device;error.outcome_unknown|=unresolved;error.setMessage(message);throw error;
+        if(const auto *device_error=dynamic_cast<const DeviceError *>(&e)) {
+            auto error=*device_error;error.outcome_unknown|=unresolved;error.setMessage(message);throw error;
         }
         auto error=e;error.outcome_unknown|=unresolved;error.setMessage(message);throw error;
     }

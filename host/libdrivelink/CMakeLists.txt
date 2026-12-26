@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
 project(drivelink VERSION ${DRIVELINK_VERSION} LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -17,6 +18,7 @@ target_sources(drivelink PRIVATE src/config.cpp src/config_apply.cpp src/plannin
   src/allocation.cpp src/allocation_solver.cpp)
 add_library(drivelink::drivelink ALIAS drivelink)
 target_compile_features(drivelink PUBLIC cxx_std_23)
+drivelink_warnings(drivelink)
 # The ROS plugin (host/ros/drivelink_hardware) links this static library into a shared object.
 set_target_properties(drivelink PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(drivelink PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)

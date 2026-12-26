@@ -34,6 +34,8 @@ Item {
     // Where the custom panel parents its dialogs (the shell's page area, under
     // the status bar), and whether one is open (the shell dims the page).
     property Item dialogParent
+    // The shell, for a custom panel's file picker (FileRequest.host).
+    property var pickerHost
     readonly property bool panelDialogOpen: panelLoader.item !== null && panelLoader.item.dialogOpen === true
     readonly property string nodeKey: node.key || ""
     onNodeKeyChanged: tab = 0
@@ -253,6 +255,8 @@ Item {
                 item.nodeKey = Qt.binding(() => page.nodeKey)
                 if (item.hasOwnProperty("dialogParent"))
                     item.dialogParent = Qt.binding(() => page.dialogParent)
+                if (item.hasOwnProperty("pickerHost"))
+                    item.pickerHost = Qt.binding(() => page.pickerHost)
             }
         }
 

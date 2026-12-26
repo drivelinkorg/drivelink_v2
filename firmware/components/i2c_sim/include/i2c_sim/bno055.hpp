@@ -42,8 +42,8 @@ public:
 
     Bno055() { powerOn(); }
 
-    core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
-    core_os::Err write(uint8_t reg, std::span<const uint8_t> in) override;
+    [[nodiscard]] core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
+    [[nodiscard]] core_os::Err write(uint8_t reg, std::span<const uint8_t> in) override;
     void sleep(uint32_t ms) override { now_ms += ms; }
     void powerOn() override;
     /// Back to CONFIG with CALIB_STAT 0, answering again after kResetMs.
@@ -66,7 +66,7 @@ public:
     const Motion *motion = nullptr;
 
 private:
-    core_os::Err transfer(bool write, uint8_t reg, size_t length);
+    [[nodiscard]] core_os::Err transfer(bool write, uint8_t reg, size_t length);
     void reset();
     void produce();
 

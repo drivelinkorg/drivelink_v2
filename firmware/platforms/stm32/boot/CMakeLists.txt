@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
 
 add_library(drivelink_stm32_boot STATIC
     src/app_vector.cpp
@@ -15,4 +16,4 @@ target_compile_features(drivelink_stm32_boot PUBLIC cxx_std_20)
 set_target_properties(drivelink_stm32_boot PROPERTIES
     CXX_EXTENSIONS OFF
 )
-target_compile_options(drivelink_stm32_boot PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(drivelink_stm32_boot)

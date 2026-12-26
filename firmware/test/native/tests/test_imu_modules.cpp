@@ -23,6 +23,7 @@
 #include <limits>
 #include <thread>
 #include <chrono>
+#include <initializer_list>
 
 namespace {
 using namespace mod_imu_i2c::bno055;
@@ -126,7 +127,7 @@ TEST_CASE("IMU fake bus identity timing sample scales and complete publication")
     CHECK(s.temperature==-5); CHECK(s.calibration==std::array<uint8_t,4>{3,2,1,0});
     f.device.fail_read_reg=0x08; CHECK(f.driver.readSample(s)==f.device.error); CHECK(s.yaw==doctest::Approx(1));
     f.device.fail_read_reg=-1;
-    for (unsigned m=0;m<=12;++m) { REQUIRE(f.driver.setMode(m)==0); CHECK(f.driver.mode()==m); CHECK((modeAvailability(m)!=0)==(m!=0)); }
+    for (uint8_t m=0;m<=12;++m) { REQUIRE(f.driver.setMode(m)==0); CHECK(f.driver.mode()==m); CHECK((modeAvailability(m)!=0)==(m!=0)); }
     CHECK(f.device.bad_timing==0); CHECK(f.driver.setMode(13)!=0);
     CHECK((modeAvailability(2)&128)==0); CHECK((modeAvailability(3)&128)==0); CHECK((modeAvailability(12)&128)!=0);
     CHECK(f.device.trace[0].at_ms==400);
@@ -509,7 +510,7 @@ TEST_CASE("IMU reset and internal errors retain sample count and recover on heal
 }
 
 TEST_CASE("IMU unit validation checks all defined bits and ignores reserved ones") {
-    for (uint8_t bit : {0,1,2,4,7}) {
+    for (uint8_t bit : std::initializer_list<uint8_t>{0,1,2,4,7}) {
         DriverFixture f; REQUIRE(f.driver.init()==0); REQUIRE(f.driver.setMode(12)==0);
         f.device.regs[0x3B] ^= uint8_t{1} << bit;
         Sample sample; sample.temperature=77;

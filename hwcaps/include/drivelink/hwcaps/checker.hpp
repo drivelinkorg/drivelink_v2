@@ -63,7 +63,7 @@ enum class ConflictKind : uint8_t {
     CsLimit = 16,          ///< SPI unit exceeded its hardware chip-select capacity
 };
 
-struct CheckResult {
+struct [[nodiscard]] CheckResult {
     ConflictKind conflict = ConflictKind::None;
     uint8_t claim_index = 0;
     uint8_t pin = kNoPin;

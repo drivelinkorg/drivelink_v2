@@ -17,7 +17,7 @@ Flickable {
     signal rebootRequested(bool saveFirst)
     signal faultsRequested()
     signal loopRequested(int loopId)
-    signal updateRequested()
+    signal updateRequested(launcher: Item)
     // Remote mode (G6): the shell opens the take and release dialogs.
     signal takeLeaseRequested()
     signal releaseLeaseRequested()
@@ -468,11 +468,12 @@ Flickable {
                     DLReasonHover {
                         reason: page.backend.firmware.updateBlocked || ""
                         DLButton {
+                            id: chooseImageButton
                             objectName: "chooseImageButton"
                             text: qsTr("Choose image…")
                             iconName: "upload"
                             enabled: !page.backend.firmware.updateBlocked
-                            onClicked: page.updateRequested()
+                            onClicked: page.updateRequested(chooseImageButton)
                         }
                     }
                     DLReasonHover {

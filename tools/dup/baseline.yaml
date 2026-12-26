@@ -12,12 +12,12 @@ groups:
     category: disproportionate-cost
     reason: "processCyclic()'s two decodes of the empty image: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started and always keeps it. A helper would need a flag for that difference and an out-parameter for the match, more than the four lines it would replace (X4)."
   - kind: renamed
-    tokens: 78
+    tokens: 98
     places:
       - {file: aux_controller/runtime/idf/include/drivelink/aux_runtime/idf_adapters.hpp, lines: [7, 18]}
       - {file: aux_controller/runtime/stm32/include/drivelink/aux_runtime/stm32_adapters.hpp, lines: [19, 36]}
     keys:
-      - {key: "6ff9768196e1d0dd", places: [0, 1]}
+      - {key: "755d227a597e4535", places: [0, 1]}
     category: independent-implementation
     reason: "The ESP-IDF and STM32 implementations of the runtime's adapter interfaces (adapters.hpp): their override lists match by design, the bodies are each platform's."
   - kind: renamed
@@ -111,12 +111,12 @@ groups:
     category: independent-implementation
     reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
   - kind: renamed
-    tokens: 96
+    tokens: 101
     places:
       - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [60, 69]}
       - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [37, 46]}
     keys:
-      - {key: "99d3beacd7dbdabb", places: [0, 1]}
+      - {key: "a9d9fa4329dba40a", places: [0, 1]}
     category: coincidental
     reason: "Both drivers declare the same aux_runtime::Transport overrides; the declarations are the interface, the implementations differ"
   - kind: renamed
@@ -147,12 +147,12 @@ groups:
     category: coincidental
     reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
-    tokens: 60
+    tokens: 65
     places:
       - {file: aux_controller/targets/stm32f411/src/f411_board_io.hpp, lines: [31, 37]}
       - {file: aux_controller/test/support/include/aux_test/fake_seams.hpp, lines: [48, 52]}
     keys:
-      - {key: "725ca1f7adc62189", places: [0, 1]}
+      - {key: "30c43219a4978d93", places: [0, 1]}
     category: independent-implementation
     reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
   - kind: renamed
@@ -276,7 +276,7 @@ groups:
     tokens: 73
     places:
       - {file: aux_controller/test/native/tests/test_f411_target.cpp, lines: [151, 156]}
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [90, 95]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [91, 96]}
     keys:
       - {key: "e45739f12ef65bef", places: [0, 1]}
     category: test-arrange
@@ -320,8 +320,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [204, 209]}
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [220, 224]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [205, 210]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [221, 225]}
     keys:
       - {key: "76002999f9b8ff3b", places: [0, 1]}
     category: test-arrange
@@ -675,12 +675,12 @@ groups:
     category: coincidental
     reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
-    tokens: 72
+    tokens: 53
     places:
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [140, 149]}
-      - {file: firmware/test/native/tests/test_lfs_kv.cpp, lines: [205, 214]}
+      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [146, 153]}
+      - {file: firmware/test/native/tests/test_lfs_kv.cpp, lines: [205, 212]}
     keys:
-      - {key: "3892d1dd00f08d05", places: [0, 1]}
+      - {key: "c2ffb1876e1d56f8", places: [0, 1]}
     category: independent-implementation
     reason: "The test mounts the image with its own littlefs configuration, outside the adapter, to plant a directory layout the adapter must refuse; it must not reuse the adapter's setup it is checking (X4)."
   - kind: renamed
@@ -716,7 +716,7 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
       - {file: host/vdev/src/main.cpp, lines: [733, 738]}
     keys:
-      - {key: "57caf0422beef9c2", places: [0, 1]}
+      - {key: "537618283900a32e", places: [0, 1]}
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -725,7 +725,7 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [414, 421]}
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [415, 422]}
     keys:
-      - {key: "06735f5cab169138", places: [0, 1]}
+      - {key: "17438fceaaad8476", places: [0, 1]}
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
@@ -751,12 +751,10 @@ groups:
     places:
       - {file: firmware/components/diag/include/diag_reporter.hpp, lines: [55, 64]}
       - {file: firmware/components/rtos_util/include/stoppable_task.hpp, lines: [33, 46]}
-      - {file: firmware/platforms/esp_idf/rtos_util/include/task_timer.hpp, lines: [32, 43]}
     keys:
-      - {key: "e75565ae1c8ed088", places: [0, 2]}
       - {key: "f4305dba48ee3123", places: [0, 1]}
     category: coincidental
-    reason: "Deleted copy and move members mark different task, timer and reporter owners."
+    reason: "Deleted copy and move members mark different owners: a task and the diag reporter."
   - kind: renamed
     tokens: 51
     places:
@@ -955,6 +953,15 @@ groups:
       - {key: "ed1088e6393ad97c", places: [0, 1]}
     category: coincidental
     reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp, lines: [64, 74]}
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp, lines: [90, 102]}
+    keys:
+      - {key: "7c533bcbdb02c4aa", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Aux backends report rejection beside the distinct motor, encoder and servo state each owns; the declarations are each interface's overrides."
   - kind: renamed
     tokens: 89
     places:
@@ -1470,6 +1477,15 @@ groups:
       - {key: "bd687d2aef2f8ceb", places: [0, 1]}
     category: disproportionate-cost
     reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
+  - kind: exact
+    tokens: 52
+    places:
+      - {file: firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp, lines: [68, 85]}
+      - {file: firmware/platforms/esp_idf/servo_hal/include/esp_servo.hpp, lines: [61, 81]}
+    keys:
+      - {key: "8b8aa8473528e586", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The state, validity and deleter declarations of two ESP-IDF HALs (MCPWM motor, LEDC servo): each documents its own errors and returns its own unit to its own pool. A shared base would tie the two drivers together for a few declarations."
   - kind: renamed
     tokens: 61
     places:
@@ -1859,12 +1875,12 @@ groups:
     category: hardware-sequence
     reason: "Each driver maps its unit table's bus to the RCC enable and reset registers of that bus (RM0468 RCC_APBxENR/APBxRSTR): I2C uses APB1L and APB4, SPI and USART APB1L and APB2, each with its own Bus type. The enable and reset steps are shared in stm32_gpio::UnitClock."
   - kind: renamed
-    tokens: 73
+    tokens: 67
     places:
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [26, 36]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [39, 49]}
+      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [26, 32]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [39, 46]}
     keys:
-      - {key: "d33a6a603f201f5f", places: [0, 1]}
+      - {key: "03e095b7742ea434", places: [0, 1]}
     category: hardware-sequence
     reason: "Each driver maps its unit table's bus to the RCC enable and reset registers of that bus (RM0468 RCC_APBxENR/APBxRSTR): I2C uses APB1L and APB4, SPI and USART APB1L and APB2, each with its own Bus type. The enable and reset steps are shared in stm32_gpio::UnitClock."
   - kind: renamed
@@ -1880,7 +1896,7 @@ groups:
     tokens: 84
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [41, 59]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [76, 96]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [82, 102]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [30, 48]}
     keys:
       - {key: "3f2b0c499756c58b", places: [0, 1]}
@@ -1926,19 +1942,19 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [96, 101]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [102, 107]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [49, 54]}
     keys:
       - {key: "4a670bcbd0fabbc2", places: [0, 1]}
     category: coincidental
     reason: "The opening checks of two drivers' open(): already open, unit known, clock setting possible, unit free. The look-up and the claim are shared (stm32_gpio, code_duplication/D-60); the clock setting and what follows are each driver's own."
   - kind: renamed
-    tokens: 70
+    tokens: 64
     places:
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [338, 345]}
-      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [347, 354]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [344, 351]}
+      - {file: firmware/platforms/stm32/spi_h7/src/master.cpp, lines: [353, 360]}
     keys:
-      - {key: "759cfdc9f3a6a59d", places: [0, 1]}
+      - {key: "e2d5f0185329c421", places: [0, 1]}
     category: hardware-sequence
     reason: "RX and TX stream set-up of one SPI transfer, RX first as RM0468 asks (SPI, communication using DMA). Directions, data registers and enable bits differ, and it is in startSlot(), which stays free of extra calls because it runs in the SPI interrupt."
   - kind: renamed
@@ -2428,7 +2444,7 @@ groups:
     tokens: 62
     places:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [47, 53]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [38, 44]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 45]}
     keys:
       - {key: "c0dad1e50565f8c2", places: [0, 1]}
     category: coincidental
@@ -2446,7 +2462,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [50, 57]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [39, 46]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [40, 47]}
     keys:
       - {key: "64f1500449ea7058", places: [0, 1]}
     category: coincidental
@@ -2580,8 +2596,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [424, 429]}
-      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [429, 434]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [425, 430]}
+      - {file: firmware/test/native/tests/test_core_layout.cpp, lines: [430, 435]}
     keys:
       - {key: "5c9cdf2ee617b0db", places: [0, 1]}
     category: test-arrange
@@ -2677,18 +2693,36 @@ groups:
     category: test-arrange
     reason: "A SAVE with an injected write error and the status it must return."
   - kind: renamed
-    tokens: 55
+    tokens: 58
     places:
       - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 35]}
       - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [26, 36]}
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [5, 16]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [7, 18]}
-      - {file: host/gui/app/main.cpp, lines: [10, 20]}
+      - {file: host/gui/backend/connection.cpp, lines: [7, 17]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [23, 33]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [21, 31]}
       - {file: host/gui/tests/test_tune.cpp, lines: [24, 34]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [15, 26]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [17, 27]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [13, 24]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [27, 37]}
+      - {file: host/ros/drivelink_hardware/test/test_mapping.cpp, lines: [2, 12]}
+      - {file: host/vdev/src/main.cpp, lines: [35, 45]}
+      - {file: host/vdev/src/main.cpp, lines: [38, 48]}
     keys:
+      - {key: "1c871d303b6fadf1", places: [4, 13]}
       - {key: "2da4fe865dcd9319", places: [0, 1]}
-      - {key: "73434b2d08667a81", places: [0, 5]}
-      - {key: "9258ff40ba94bdf8", places: [0, 4]}
+      - {key: "60be99757f96a0a7", places: [0, 14]}
+      - {key: "73434b2d08667a81", places: [0, 7]}
+      - {key: "883ef2f500820085", places: [0, 4]}
+      - {key: "8d06768dd620e143", places: [0, 11]}
+      - {key: "8d29692fd8070db8", places: [4, 6]}
+      - {key: "9825ff6e6fbf5ba0", places: [0, 9]}
+      - {key: "a20bc86f3b9d3770", places: [4, 12]}
+      - {key: "a6619ecc33c19385", places: [4, 8]}
+      - {key: "c92a2ed913060910", places: [0, 5]}
+      - {key: "dc4b0d93a9f33f2d", places: [4, 10]}
       - {key: "e941e10d10a07cad", places: [0, 2]}
       - {key: "fbb0f5837605b52d", places: [0, 3]}
     category: coincidental
@@ -2700,66 +2734,67 @@ groups:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [3, 14]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [5, 16]}
       - {file: host/cli/src/main.cpp, lines: [10, 21]}
-      - {file: host/gui/app/main.cpp, lines: [6, 17]}
-      - {file: host/gui/app/main.cpp, lines: [8, 19]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [16, 27]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [18, 29]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [20, 31]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [22, 33]}
+      - {file: host/gui/app/main.cpp, lines: [7, 18]}
+      - {file: host/gui/app/main.cpp, lines: [9, 20]}
+      - {file: host/gui/app/main.cpp, lines: [11, 22]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [15, 26]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [17, 28]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [19, 30]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [21, 32]}
       - {file: host/gui/tests/test_panels.cpp, lines: [15, 26]}
       - {file: host/gui/tests/test_panels.cpp, lines: [17, 28]}
       - {file: host/gui/tests/test_tune.cpp, lines: [22, 33]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [16, 27]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [18, 29]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [20, 31]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [22, 33]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [24, 35]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [26, 37]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [15, 26]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [17, 28]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [19, 30]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [21, 32]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [23, 34]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [25, 36]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [38, 49]}
-      - {file: host/vdev/src/main.cpp, lines: [37, 48]}
+      - {file: host/vdev/src/main.cpp, lines: [36, 47]}
     keys:
-      - {key: "0511914fe8b86824", places: [0, 19]}
-      - {key: "05a0fb996b8a31d8", places: [0, 11]}
-      - {key: "14d9d35c5d81e3c6", places: [0, 9]}
+      - {key: "0511914fe8b86824", places: [0, 20]}
+      - {key: "05a0fb996b8a31d8", places: [0, 12]}
+      - {key: "0e418812749a05e4", places: [0, 21]}
+      - {key: "10fa177cc57a9c39", places: [0, 8]}
       - {key: "1f19ac9ec1066fd5", places: [0, 2]}
-      - {key: "46c048e009afc1b5", places: [0, 12]}
-      - {key: "46ddf372a09a0c78", places: [0, 15]}
-      - {key: "4949449ec683235c", places: [0, 13]}
-      - {key: "5568de95dd625f14", places: [0, 5]}
-      - {key: "6477c816d12d4f40", places: [0, 7]}
-      - {key: "6e69373412b2c4f1", places: [0, 10]}
-      - {key: "7a8da4199db19bc5", places: [0, 16]}
-      - {key: "86fa6960c77d7031", places: [0, 4]}
-      - {key: "92e999e2c4f34766", places: [0, 18]}
+      - {key: "34ccd8da048914cb", places: [0, 9]}
+      - {key: "46c048e009afc1b5", places: [0, 13]}
+      - {key: "5b31ae9827e472bd", places: [0, 6]}
+      - {key: "6e69373412b2c4f1", places: [0, 11]}
+      - {key: "703b892cd77e3d17", places: [0, 14]}
+      - {key: "714c243fd488ff4b", places: [0, 17]}
+      - {key: "8cd1d8957622c2b7", places: [0, 16]}
+      - {key: "9194337040024c6a", places: [0, 19]}
+      - {key: "945c5d8345430c0e", places: [0, 5]}
+      - {key: "94a113bca0061936", places: [0, 7]}
       - {key: "af94323468bb0d7b", places: [0, 3]}
-      - {key: "baaa1a63a7f4ad3c", places: [0, 20]}
-      - {key: "d48434be5edcc976", places: [0, 14]}
-      - {key: "d7eb176172e0c50d", places: [0, 17]}
+      - {key: "c44887af6c22c36c", places: [0, 18]}
+      - {key: "d0e74676a5e76144", places: [0, 10]}
       - {key: "da99853371bc85ef", places: [0, 1]}
-      - {key: "f138f12aacb24159", places: [0, 6]}
-      - {key: "f2bc0ee9da9798e1", places: [0, 8]}
+      - {key: "dfb5eaee32c056a2", places: [0, 4]}
+      - {key: "e39db4925a631446", places: [0, 15]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 63
+    tokens: 61
     places:
       - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [25, 38]}
-      - {file: host/gui/backend/connection.cpp, lines: [7, 20]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [15, 29]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [40, 54]}
     keys:
-      - {key: "27ca2ae8e24eab14", places: [0, 3]}
-      - {key: "80abf7dc77801a6d", places: [0, 1]}
-      - {key: "9302fbf343f9f5fe", places: [1, 2]}
+      - {key: "27ca2ae8e24eab14", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 53
+    tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [26, 38]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [6, 18]}
+      - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [27, 38]}
+      - {file: host/gui/backend/connection.cpp, lines: [8, 19]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [18, 29]}
     keys:
-      - {key: "a0b0b5954fffed7e", places: [0, 1]}
+      - {key: "0dccbd4f3292d622", places: [1, 2]}
+      - {key: "688132ba9c2dd3b4", places: [0, 2]}
+      - {key: "8b413423919e4981", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -2987,8 +3022,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [236, 240]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [276, 279]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [237, 241]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [277, 280]}
     keys:
       - {key: "c442c0c97bf02e28", places: [0, 1]}
     category: test-arrange
@@ -2996,8 +3031,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [431, 435]}
       - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [432, 436]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [433, 437]}
     keys:
       - {key: "e3019f6e4659afca", places: [0, 1]}
     category: test-arrange
@@ -3005,8 +3040,8 @@ groups:
   - kind: renamed
     tokens: 85
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [691, 696]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [755, 760]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [692, 697]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [756, 761]}
     keys:
       - {key: "1fbd784b87cd6153", places: [0, 1]}
     category: test-arrange
@@ -3014,8 +3049,8 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [766, 771]}
-      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [781, 785]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [767, 772]}
+      - {file: firmware/test/native/tests/test_hardware_bus.cpp, lines: [782, 786]}
     keys:
       - {key: "c425dbba70f87fb6", places: [0, 1]}
     category: test-arrange
@@ -3036,7 +3071,7 @@ groups:
     tokens: 87
     places:
       - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [56, 60]}
-      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [148, 152]}
+      - {file: firmware/test/native/tests/test_imu_mpu6050.cpp, lines: [149, 153]}
     keys:
       - {key: "b1c25c7a6f13f535", places: [0, 1]}
     category: test-arrange
@@ -3044,8 +3079,8 @@ groups:
   - kind: renamed
     tokens: 152
     places:
-      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [196, 205]}
       - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [197, 206]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [198, 207]}
     keys:
       - {key: "296541aa803a5a05", places: [0, 1]}
     category: test-arrange
@@ -3107,7 +3142,7 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [59, 64]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [60, 65]}
       - {file: hwcaps/test/test_drive.cpp, lines: [81, 86]}
     keys:
       - {key: "49e928c3097ca3c1", places: [0, 1]}
@@ -3116,8 +3151,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [224, 228]}
-      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [278, 281]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [225, 229]}
+      - {file: firmware/test/native/tests/test_pin_drive.cpp, lines: [279, 282]}
     keys:
       - {key: "00ddcbd842b21b6c", places: [0, 1]}
     category: test-arrange
@@ -4164,7 +4199,7 @@ groups:
     places:
       - {file: fixture/test/native/test_cobs.cpp, lines: [98, 103]}
       - {file: fixture/test/native/test_cobs.cpp, lines: [115, 120]}
-      - {file: fixture/test/native/test_pin_policy.cpp, lines: [94, 99]}
+      - {file: fixture/test/native/test_pin_policy.cpp, lines: [96, 101]}
     keys:
       - {key: "417e6da277e6eda9", places: [0, 2]}
       - {key: "bb1a40f79c53d3ea", places: [0, 1]}
@@ -4311,15 +4346,15 @@ groups:
     tokens: 61
     places:
       - {file: host/agent/src/agent.cpp, lines: [20, 35]}
-      - {file: host/gui/backend/connection.cpp, lines: [9, 22]}
+      - {file: host/gui/backend/connection.cpp, lines: [8, 21]}
       - {file: host/gui/backend/remote_model.cpp, lines: [4, 17]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [4, 17]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [5, 18]}
     keys:
-      - {key: "462a7d3f54aca996", places: [0, 1]}
+      - {key: "11a3935c34edc5de", places: [0, 1]}
       - {key: "5a631a05d3aa4359", places: [0, 3]}
       - {key: "8c1d053904ab41d6", places: [0, 2]}
     category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 53
     places:
@@ -4423,7 +4458,7 @@ groups:
     tokens: 54
     places:
       - {file: host/agent/src/mdns.hpp, lines: [6, 15]}
-      - {file: host/gui/tests/test_support.hpp, lines: [11, 20]}
+      - {file: host/gui/tests/test_support.hpp, lines: [12, 21]}
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [11, 20]}
     keys:
       - {key: "8361952c056ee04b", places: [0, 1]}
@@ -4431,14 +4466,16 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 53
+    tokens: 56
     places:
       - {file: host/agent/src/mdns.hpp, lines: [6, 18]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [14, 25]}
+      - {file: host/gui/backend/file_jobs.hpp, lines: [5, 16]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [15, 26]}
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [12, 23]}
     keys:
-      - {key: "9a05446cf968e766", places: [1, 2]}
-      - {key: "eed94b6e3546bf34", places: [0, 1]}
+      - {key: "9c1e79f308bdabb4", places: [1, 3]}
+      - {key: "a4f3611636cd3187", places: [1, 2]}
+      - {key: "efe5195bbaa6e60c", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
@@ -4537,7 +4574,7 @@ groups:
     tokens: 62
     places:
       - {file: host/gui/app/AuxControllersPage.qml, lines: [46, 53]}
-      - {file: host/gui/app/LayoutPage.qml, lines: [125, 131]}
+      - {file: host/gui/app/LayoutPage.qml, lines: [127, 133]}
     keys:
       - {key: "1ac8612b512078f5", places: [0, 1]}
     category: coincidental
@@ -4582,7 +4619,7 @@ groups:
     tokens: 58
     places:
       - {file: host/gui/app/IdentifyCards.qml, lines: [15, 19]}
-      - {file: host/gui/app/TunePage.qml, lines: [24, 28]}
+      - {file: host/gui/app/TunePage.qml, lines: [25, 29]}
     keys:
       - {key: "8dd91490b3096cb8", places: [0, 1]}
     category: coincidental
@@ -4618,7 +4655,7 @@ groups:
     tokens: 62
     places:
       - {file: host/gui/app/MonitorPage.qml, lines: [606, 615]}
-      - {file: host/gui/app/TunePage.qml, lines: [981, 989]}
+      - {file: host/gui/app/TunePage.qml, lines: [998, 1006]}
     keys:
       - {key: "34120ef714d335e3", places: [0, 1]}
     category: coincidental
@@ -4626,8 +4663,8 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/app/TunePage.qml, lines: [25, 29]}
-      - {file: host/gui/app/TunePage.qml, lines: [35, 39]}
+      - {file: host/gui/app/TunePage.qml, lines: [26, 30]}
+      - {file: host/gui/app/TunePage.qml, lines: [36, 40]}
     keys:
       - {key: "858aee67d380029f", places: [0, 1]}
     category: coincidental
@@ -4635,8 +4672,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/app/TunePage.qml, lines: [706, 713]}
-      - {file: host/gui/app/TunePage.qml, lines: [1125, 1132]}
+      - {file: host/gui/app/TunePage.qml, lines: [702, 709]}
+      - {file: host/gui/app/TunePage.qml, lines: [1142, 1149]}
     keys:
       - {key: "ba1f414e999cd747", places: [0, 1]}
     category: coincidental
@@ -4644,8 +4681,8 @@ groups:
   - kind: renamed
     tokens: 81
     places:
-      - {file: host/gui/app/TunePage.qml, lines: [718, 727]}
-      - {file: host/gui/app/TunePage.qml, lines: [790, 799]}
+      - {file: host/gui/app/TunePage.qml, lines: [714, 723]}
+      - {file: host/gui/app/TunePage.qml, lines: [806, 815]}
     keys:
       - {key: "6bdb9c3d089e9fac", places: [0, 1]}
     category: coincidental
@@ -4708,7 +4745,7 @@ groups:
     tokens: 85
     places:
       - {file: host/gui/backend/command_view.hpp, lines: [10, 22]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [19, 31]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [20, 32]}
     keys:
       - {key: "bd19d1730dcbe9a1", places: [0, 1]}
     category: coincidental
@@ -4717,8 +4754,8 @@ groups:
     tokens: 54
     places:
       - {file: host/gui/backend/command_view.hpp, lines: [18, 22]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [27, 31]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [37, 42]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [28, 32]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [38, 43]}
     keys:
       - {key: "ae29931676608353", places: [1, 2]}
       - {key: "c377f52898fd339c", places: [0, 2]}
@@ -4728,7 +4765,7 @@ groups:
     tokens: 70
     places:
       - {file: host/gui/backend/command_view.hpp, lines: [21, 26]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [52, 57]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [53, 58]}
     keys:
       - {key: "760f0849d9a23eb7", places: [0, 1]}
     category: coincidental
@@ -4737,18 +4774,18 @@ groups:
     tokens: 81
     places:
       - {file: host/gui/backend/command_view.hpp, lines: [21, 29]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [30, 39]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [31, 40]}
     keys:
       - {key: "8c1dd6f8c9d302c0", places: [0, 1]}
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 97
+    tokens: 92
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [4, 18]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [11, 25]}
+      - {file: host/gui/backend/connection.cpp, lines: [4, 17]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [11, 24]}
     keys:
-      - {key: "536b29e05c67d315", places: [0, 1]}
+      - {key: "758032c8cf9ff53f", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -4757,7 +4794,7 @@ groups:
       - {file: host/gui/backend/connection.cpp, lines: [6, 14]}
       - {file: host/ros/drivelink_bringup/src/diagnostics.cpp, lines: [11, 20]}
     keys:
-      - {key: "40c06cea0bf6791a", places: [0, 1]}
+      - {key: "9715e0b876acce7b", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -4765,48 +4802,17 @@ groups:
     places:
       - {file: host/gui/backend/connection.cpp, lines: [7, 16]}
       - {file: host/gui/backend/remote_model.cpp, lines: [4, 13]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [4, 13]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [5, 14]}
     keys:
-      - {key: "703220a10b7e355b", places: [0, 2]}
-      - {key: "d23df3eca6b60a6d", places: [0, 1]}
+      - {key: "6348972b98ad7a04", places: [0, 1]}
+      - {key: "ed19a7f1e7cdda8a", places: [0, 2]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: host/gui/backend/connection.cpp, lines: [7, 17]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [6, 16]}
-      - {file: host/ros/drivelink_hardware/test/test_mapping.cpp, lines: [2, 12]}
-    keys:
-      - {key: "1244f178f41c3b3f", places: [0, 2]}
-      - {key: "2d7a2e68363ffe91", places: [0, 1]}
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: host/gui/backend/connection.cpp, lines: [7, 18]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [13, 25]}
-      - {file: host/vdev/src/main.cpp, lines: [35, 46]}
-    keys:
-      - {key: "145f2f88eb49a1b0", places: [0, 2]}
-      - {key: "d8faddde84077115", places: [0, 1]}
-    category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: host/gui/backend/connection.cpp, lines: [9, 21]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [7, 19]}
-    keys:
-      - {key: "9a1da043c95ca1da", places: [0, 1]}
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [11, 22]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [6, 17]}
+      - {file: host/gui/backend/connection.cpp, lines: [10, 21]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [7, 18]}
     keys:
       - {key: "4d7fb484d4f14512", places: [0, 1]}
     category: coincidental
@@ -4814,7 +4820,7 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [11, 26]}
+      - {file: host/gui/backend/connection.cpp, lines: [10, 25]}
       - {file: host/gui/backend/remote_model.cpp, lines: [6, 18]}
     keys:
       - {key: "bc07a695ef3b002d", places: [0, 1]}
@@ -4823,8 +4829,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [549, 553]}
-      - {file: host/gui/backend/connection.cpp, lines: [701, 706]}
+      - {file: host/gui/backend/connection.cpp, lines: [554, 558]}
+      - {file: host/gui/backend/connection.cpp, lines: [706, 711]}
     keys:
       - {key: "680de3ace2eddc6f", places: [0, 1]}
     category: disproportionate-cost
@@ -4832,8 +4838,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [604, 608]}
-      - {file: host/gui/backend/connection.cpp, lines: [730, 735]}
+      - {file: host/gui/backend/connection.cpp, lines: [609, 613]}
+      - {file: host/gui/backend/connection.cpp, lines: [735, 740]}
     keys:
       - {key: "9f38b5822308adf1", places: [0, 1]}
     category: disproportionate-cost
@@ -4841,8 +4847,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [695, 700]}
-      - {file: host/gui/backend/connection.cpp, lines: [814, 819]}
+      - {file: host/gui/backend/connection.cpp, lines: [700, 705]}
+      - {file: host/gui/backend/connection.cpp, lines: [819, 824]}
     keys:
       - {key: "c076fa4f5e271bc1", places: [0, 1]}
     category: disproportionate-cost
@@ -4850,7 +4856,7 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [913, 917]}
+      - {file: host/gui/backend/connection.cpp, lines: [918, 922]}
       - {file: host/gui/backend/connection_ota.cpp, lines: [102, 108]}
     keys:
       - {key: "c8b6583244f8af46", places: [0, 1]}
@@ -4859,7 +4865,7 @@ groups:
   - kind: exact
     tokens: 51
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [964, 968]}
+      - {file: host/gui/backend/connection.cpp, lines: [969, 973]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [454, 457]}
     keys:
       - {key: "d5a058016425238f", places: [0, 1]}
@@ -4868,8 +4874,8 @@ groups:
   - kind: renamed
     tokens: 93
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1287, 1294]}
-      - {file: host/gui/backend/connection.cpp, lines: [1289, 1295]}
+      - {file: host/gui/backend/connection.cpp, lines: [1308, 1315]}
+      - {file: host/gui/backend/connection.cpp, lines: [1310, 1316]}
     keys:
       - {key: "166fd866c8b92405", places: [0, 1]}
     category: coincidental
@@ -4877,8 +4883,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1462, 1467]}
-      - {file: host/gui/backend/connection.cpp, lines: [1480, 1485]}
+      - {file: host/gui/backend/connection.cpp, lines: [1483, 1488]}
+      - {file: host/gui/backend/connection.cpp, lines: [1501, 1506]}
     keys:
       - {key: "37f467c8d4783f33", places: [0, 1]}
     category: coincidental
@@ -4886,7 +4892,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [15, 23]}
+      - {file: host/gui/backend/connection.hpp, lines: [16, 24]}
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [10, 18]}
     keys:
       - {key: "6e45b64f6eb479bd", places: [0, 1]}
@@ -4895,7 +4901,7 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [16, 25]}
+      - {file: host/gui/backend/connection.hpp, lines: [17, 26]}
       - {file: host/gui/backend/live_model.hpp, lines: [9, 18]}
     keys:
       - {key: "9438753b120fb071", places: [0, 1]}
@@ -4904,8 +4910,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [30, 36]}
-      - {file: host/gui/backend/connection.hpp, lines: [40, 46]}
+      - {file: host/gui/backend/connection.hpp, lines: [31, 37]}
+      - {file: host/gui/backend/connection.hpp, lines: [41, 47]}
     keys:
       - {key: "014d159e23bb50b9", places: [0, 1]}
     category: coincidental
@@ -4913,8 +4919,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [32, 38]}
       - {file: host/gui/backend/connection.hpp, lines: [33, 39]}
+      - {file: host/gui/backend/connection.hpp, lines: [34, 40]}
     keys:
       - {key: "c8b22293d8494dbf", places: [0, 1]}
     category: coincidental
@@ -4922,8 +4928,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [113, 132]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [84, 95]}
+      - {file: host/gui/backend/connection.hpp, lines: [114, 133]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [85, 96]}
     keys:
       - {key: "5a54d3778b8ca9fe", places: [0, 1]}
     category: coincidental
@@ -4931,8 +4937,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [144, 150]}
-      - {file: host/gui/backend/connection.hpp, lines: [154, 160]}
+      - {file: host/gui/backend/connection.hpp, lines: [145, 151]}
+      - {file: host/gui/backend/connection.hpp, lines: [155, 161]}
     keys:
       - {key: "dd35496c652ab8bb", places: [0, 1]}
     category: coincidental
@@ -4940,8 +4946,8 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [146, 152]}
       - {file: host/gui/backend/connection.hpp, lines: [147, 153]}
+      - {file: host/gui/backend/connection.hpp, lines: [148, 154]}
     keys:
       - {key: "ea7ef71a7eec33b7", places: [0, 1]}
     category: coincidental
@@ -4949,8 +4955,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [170, 175]}
-      - {file: host/gui/backend/connection.hpp, lines: [172, 177]}
+      - {file: host/gui/backend/connection.hpp, lines: [171, 176]}
+      - {file: host/gui/backend/connection.hpp, lines: [173, 178]}
     keys:
       - {key: "af5b35204d140091", places: [0, 1]}
     category: coincidental
@@ -4958,8 +4964,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [183, 190]}
-      - {file: host/gui/backend/connection.hpp, lines: [195, 202]}
+      - {file: host/gui/backend/connection.hpp, lines: [184, 191]}
+      - {file: host/gui/backend/connection.hpp, lines: [196, 203]}
     keys:
       - {key: "7c625d38f25855a0", places: [0, 1]}
     category: coincidental
@@ -4967,19 +4973,19 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [224, 236]}
-      - {file: host/gui/backend/connection.hpp, lines: [300, 306]}
-      - {file: host/gui/backend/connection.hpp, lines: [313, 325]}
+      - {file: host/gui/backend/connection.hpp, lines: [225, 237]}
+      - {file: host/gui/backend/connection.hpp, lines: [301, 307]}
+      - {file: host/gui/backend/connection.hpp, lines: [318, 330]}
     keys:
-      - {key: "ca101bcaac0ae0dc", places: [0, 2]}
-      - {key: "f72edb5cf1248ad2", places: [1, 2]}
+      - {key: "26ba7a0caaadd79c", places: [0, 2]}
+      - {key: "eeb4c06d2e8b9219", places: [1, 2]}
     category: coincidental
     reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 63
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [224, 237]}
-      - {file: host/gui/backend/connection.hpp, lines: [229, 240]}
+      - {file: host/gui/backend/connection.hpp, lines: [225, 238]}
+      - {file: host/gui/backend/connection.hpp, lines: [230, 241]}
     keys:
       - {key: "3af4d6980f791fa1", places: [0, 1]}
     category: coincidental
@@ -4987,9 +4993,9 @@ groups:
   - kind: renamed
     tokens: 78
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [224, 240]}
-      - {file: host/gui/backend/connection.hpp, lines: [289, 297]}
-      - {file: host/gui/backend/connection.hpp, lines: [298, 306]}
+      - {file: host/gui/backend/connection.hpp, lines: [225, 241]}
+      - {file: host/gui/backend/connection.hpp, lines: [290, 298]}
+      - {file: host/gui/backend/connection.hpp, lines: [299, 307]}
     keys:
       - {key: "043ddfc6aba955c7", places: [0, 1]}
       - {key: "cbedd9f747a62e07", places: [0, 2]}
@@ -4998,8 +5004,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [229, 236]}
-      - {file: host/gui/backend/connection.hpp, lines: [292, 297]}
+      - {file: host/gui/backend/connection.hpp, lines: [230, 237]}
+      - {file: host/gui/backend/connection.hpp, lines: [293, 298]}
     keys:
       - {key: "fa1b8f1446600cbe", places: [0, 1]}
     category: coincidental
@@ -5007,8 +5013,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [408, 412]}
-      - {file: host/gui/backend/connection.hpp, lines: [409, 413]}
+      - {file: host/gui/backend/connection.hpp, lines: [431, 435]}
+      - {file: host/gui/backend/connection.hpp, lines: [432, 436]}
     keys:
       - {key: "4172f8eb6e351d37", places: [0, 1]}
     category: coincidental
@@ -5016,7 +5022,7 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/backend/connection_aux_update.cpp, lines: [168, 175]}
+      - {file: host/gui/backend/connection_aux_update.cpp, lines: [172, 179]}
       - {file: host/gui/backend/connection_ota.cpp, lines: [189, 200]}
     keys:
       - {key: "4ed152c789569112", places: [0, 1]}
@@ -5102,7 +5108,7 @@ groups:
       - {file: host/gui/backend/connection_tune.cpp, lines: [521, 526]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [719, 727]}
     keys:
-      - {key: "1d23397959d000cd", places: [0, 1]}
+      - {key: "f69d2aa4ad7074f4", places: [0, 1]}
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
@@ -5111,7 +5117,7 @@ groups:
       - {file: host/gui/backend/device_models.cpp, lines: [2, 9]}
       - {file: host/gui/backend/tune_view.cpp, lines: [4, 11]}
     keys:
-      - {key: "0019ad526ca784be", places: [0, 1]}
+      - {key: "81f64fd70e488da9", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -5214,6 +5220,15 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
+    tokens: 50
+    places:
+      - {file: host/gui/backend/file_jobs.hpp, lines: [5, 14]}
+      - {file: host/gui/tests/test_support.hpp, lines: [13, 22]}
+    keys:
+      - {key: "c4eac99cbedacfe5", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
     tokens: 52
     places:
       - {file: host/gui/backend/file_picker.hpp, lines: [61, 66]}
@@ -5226,7 +5241,7 @@ groups:
     tokens: 50
     places:
       - {file: host/gui/backend/identify_view.cpp, lines: [51, 56]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [253, 259]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [255, 261]}
     keys:
       - {key: "4c78fc3674c89b9f", places: [0, 1]}
     category: disproportionate-cost
@@ -5235,7 +5250,7 @@ groups:
     tokens: 75
     places:
       - {file: host/gui/backend/identify_view.cpp, lines: [191, 196]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [373, 378]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [375, 380]}
     keys:
       - {key: "d048aac80655f699", places: [0, 1]}
     category: disproportionate-cost
@@ -5244,7 +5259,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/backend/identify_view.hpp, lines: [71, 78]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [121, 129]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [125, 133]}
     keys:
       - {key: "efd6ae4459ea5288", places: [0, 1]}
     category: coincidental
@@ -5253,7 +5268,7 @@ groups:
     tokens: 82
     places:
       - {file: host/gui/backend/identify_view.hpp, lines: [90, 99]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [144, 153]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [148, 157]}
     keys:
       - {key: "05ba5f4e44f215d0", places: [0, 1]}
     category: coincidental
@@ -5283,7 +5298,7 @@ groups:
       - {file: host/gui/backend/tune_view.cpp, lines: [5, 12]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [15, 22]}
     keys:
-      - {key: "2a7b07e25011b75a", places: [0, 1]}
+      - {key: "612a097585f740f5", places: [0, 1]}
       - {key: "bb7bcddfa0ab7da6", places: [0, 2]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -5333,39 +5348,43 @@ groups:
     category: disproportionate-cost
     reason: "Two passes over the same snapshot data that collect different things."
   - kind: renamed
-    tokens: 71
+    tokens: 66
+    places:
+      - {file: host/gui/backend/remote_model.cpp, lines: [3, 12]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [5, 14]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [15, 24]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [20, 29]}
+    keys:
+      - {key: "154ebf145259cd27", places: [1, 3]}
+      - {key: "d3018f9db60ebc88", places: [0, 1]}
+      - {key: "d8ec1c22bbc1d749", places: [1, 2]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+  - kind: renamed
+    tokens: 63
     places:
       - {file: host/gui/backend/remote_model.cpp, lines: [3, 13]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [5, 15]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [15, 25]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [20, 30]}
     keys:
-      - {key: "2ecfb02dea46f497", places: [0, 1]}
-      - {key: "4721429bc01c168a", places: [1, 2]}
+      - {key: "376db456bf81d2ee", places: [0, 2]}
+      - {key: "7f17a96ab96f469b", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 53
     places:
       - {file: host/gui/backend/tune_model.cpp, lines: [6, 16]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [8, 18]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [9, 19]}
     keys:
       - {key: "d24f4d5d2fd7bd31", places: [0, 1]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 76
-    places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [5, 16]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [20, 31]}
-    keys:
-      - {key: "37294385a2bb9331", places: [0, 1]}
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [53, 59]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [123, 129]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [51, 57]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [121, 127]}
     keys:
       - {key: "85d5808c8ee0a54b", places: [0, 1]}
     category: coincidental
@@ -5373,8 +5392,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [63, 67]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [131, 136]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [61, 65]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [129, 134]}
     keys:
       - {key: "edda1745a6683ba3", places: [0, 1]}
     category: coincidental
@@ -5382,8 +5401,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [888, 892]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [928, 932]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [892, 896]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [932, 936]}
     keys:
       - {key: "b5a9cd26131b95d9", places: [0, 1]}
     category: coincidental
@@ -5391,26 +5410,17 @@ groups:
   - kind: renamed
     tokens: 76
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [1321, 1326]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [1326, 1332]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [1411, 1416]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [1416, 1422]}
     keys:
       - {key: "8bfd497bf448d8cb", places: [0, 1]}
     category: coincidental
     reason: "Short sequences in TuneView with different fields and checks; a helper would take as many arguments as it saves."
   - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/gui/backend/tune_view.hpp, lines: [14, 23]}
-      - {file: host/gui/tests/test_support.hpp, lines: [12, 21]}
-    keys:
-      - {key: "400bb4d9b0ea7852", places: [0, 1]}
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 102
     places:
-      - {file: host/gui/backend/tune_view.hpp, lines: [30, 41]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [41, 52]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [31, 42]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [42, 53]}
     keys:
       - {key: "3d25d59d086a7c4d", places: [0, 1]}
     category: coincidental
@@ -5446,7 +5456,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/remote_scenarios.py, lines: [149, 156]}
-      - {file: host/gui/tests/scenarios.py, lines: [235, 242]}
+      - {file: host/gui/tests/scenarios.py, lines: [236, 243]}
     keys:
       - {key: "70c19f975ac17979", places: [0, 1]}
     category: test-arrange
@@ -5454,8 +5464,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/scenarios.py, lines: [233, 241]}
-      - {file: host/test/installed_gui_smoke.py, lines: [162, 170]}
+      - {file: host/gui/tests/scenarios.py, lines: [234, 242]}
+      - {file: host/test/installed_gui_smoke.py, lines: [172, 180]}
     keys:
       - {key: "1ff74564c70e3732", places: [0, 1]}
     category: existing
@@ -5577,7 +5587,7 @@ groups:
     tokens: 103
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1018, 1027]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1974, 1985]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2101, 2112]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -5642,16 +5652,16 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1601, 1608]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1633, 1641]}
     keys:
-      - {key: "4c733e01a60a731e", places: [0, 1]}
+      - {key: "df72f96357ab4100", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 89
+    tokens: 90
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1672, 1686]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1520, 1548]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1790, 1818]}
     keys:
-      - {key: "9e2b9a4258d51034", places: [0, 1]}
+      - {key: "d0fa21ce4c0608dc", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
@@ -5659,7 +5669,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1673, 1685]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1726, 1737]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2113, 2123]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2240, 2250]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [948, 964]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
@@ -5672,8 +5682,8 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1673, 1686]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1069, 1087]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [689, 703]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1676, 1692]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [832, 846]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1946, 1962]}
     keys:
       - {key: "498e8a81a10f1690", places: [0, 3]}
       - {key: "972f3ae850932d4a", places: [0, 1]}
@@ -5684,7 +5694,7 @@ groups:
     tokens: 59
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1680, 1685]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2682, 2687]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2809, 2814]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -5693,7 +5703,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1733, 1738]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2683, 2688]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2810, 2815]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -5702,7 +5712,7 @@ groups:
     tokens: 66
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1733, 1739]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2119, 2125]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2246, 2252]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [960, 966]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -5710,19 +5720,19 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 54
+    tokens: 51
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1846, 1850]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [372, 376]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1949, 1956]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [902, 909]}
     keys:
-      - {key: "230b31077317eee6", places: [0, 1]}
+      - {key: "9bd742b535c851e8", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2082, 2086]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2090, 2093]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2209, 2213]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2217, 2220]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -5730,8 +5740,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2698, 2703]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2707, 2712]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2825, 2830]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2834, 2839]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -5768,8 +5778,8 @@ groups:
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [794, 799]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1107, 1112]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [755, 760]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [890, 895]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [913, 918]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1048, 1053]}
     keys:
       - {key: "655605a554501942", places: [0, 1]}
       - {key: "b86b415244a04fb1", places: [2, 3]}
@@ -5790,7 +5800,7 @@ groups:
     tokens: 132
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [1105, 1112]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1614, 1620]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1884, 1890]}
     keys:
       - {key: "3012adab42c491df", places: [0, 1]}
     category: test-arrange
@@ -5861,44 +5871,44 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/gui/tests/test_support.hpp, lines: [11, 21]}
+      - {file: host/gui/tests/test_support.hpp, lines: [12, 22]}
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [11, 21]}
     keys:
-      - {key: "719bf3287151bf03", places: [0, 1]}
+      - {key: "d3393ca225ec8c9d", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 93
+    tokens: 103
     places:
-      - {file: host/gui/tests/test_support.hpp, lines: [11, 30]}
-      - {file: host/gui/tests/test_support.hpp, lines: [12, 31]}
+      - {file: host/gui/tests/test_support.hpp, lines: [12, 33]}
+      - {file: host/gui/tests/test_support.hpp, lines: [13, 34]}
     keys:
-      - {key: "2950887032158f8b", places: [0, 1]}
+      - {key: "c49b76f6d360e93d", places: [0, 1]}
     category: coincidental
-    reason: "The #include block of the shared test header; each test includes what it uses (code_duplication/D-39: no shared include header)."
-  - kind: exact
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
     tokens: 114
     places:
       - {file: host/gui/tests/test_tune.cpp, lines: [113, 119]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [292, 300]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [294, 302]}
     keys:
-      - {key: "740c46e57413c542", places: [0, 1]}
+      - {key: "dc95b1485199a18f", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 67
     places:
       - {file: host/gui/tests/test_tune.cpp, lines: [119, 123]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [300, 304]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [302, 306]}
     keys:
-      - {key: "490f6b70df0ac441", places: [0, 1]}
+      - {key: "543a443419d7dd64", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [340, 346]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [570, 576]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [342, 348]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [572, 578]}
     keys:
       - {key: "b89b138f12bd3126", places: [0, 1]}
     category: test-arrange
@@ -5906,8 +5916,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [780, 784]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [816, 818]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [938, 942]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [974, 976]}
     keys:
       - {key: "cc4f67ef2be36758", places: [0, 1]}
     category: test-arrange
@@ -5915,19 +5925,37 @@ groups:
   - kind: renamed
     tokens: 94
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [889, 895]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1326, 1333]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1736, 1742]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1047, 1053]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1484, 1491]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [2006, 2012]}
     keys:
       - {key: "9ba00b2c961008cc", places: [0, 1]}
       - {key: "af5ec9366de646a0", places: [0, 2]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 60
+    places:
+      - {file: host/gui/tests/test_tune.cpp, lines: [1599, 1611]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1679, 1690]}
+    keys:
+      - {key: "5116cc56666eff3d", places: [0, 1]}
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 71
+    places:
+      - {file: host/gui/tests/test_tune.cpp, lines: [1611, 1618]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1690, 1694]}
+    keys:
+      - {key: "4e6b05515087c34c", places: [0, 1]}
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 95
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1580, 1585]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1704, 1709]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1850, 1855]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1974, 1979]}
     keys:
       - {key: "f33658efde35d73d", places: [0, 1]}
     category: test-arrange
@@ -5935,8 +5963,8 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1592, 1598]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1708, 1714]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1862, 1868]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1978, 1984]}
     keys:
       - {key: "a8080daf3bb29673", places: [0, 1]}
     category: test-arrange
@@ -5944,8 +5972,8 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1639, 1643]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1659, 1663]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1909, 1913]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1929, 1933]}
     keys:
       - {key: "8a1dae15b441d3e1", places: [0, 1]}
     category: test-arrange
@@ -6163,7 +6191,7 @@ groups:
       - {file: host/libdrivelink/src/session.cpp, lines: [168, 172]}
       - {file: host/libdrivelink/src/session.cpp, lines: [518, 521]}
     keys:
-      - {key: "4afb64d706460da0", places: [0, 1]}
+      - {key: "8f3a9e59d3533a3d", places: [0, 1]}
     category: disproportionate-cost
     reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
@@ -6659,8 +6687,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [261, 267]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [292, 299]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [286, 292]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [317, 324]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -7750,8 +7778,8 @@ groups:
   - kind: renamed
     tokens: 85
     places:
-      - {file: hwcaps/test/test_boards.cpp, lines: [13, 24]}
-      - {file: hwcaps/test/test_boards.cpp, lines: [24, 35]}
+      - {file: hwcaps/test/test_boards.cpp, lines: [14, 25]}
+      - {file: hwcaps/test/test_boards.cpp, lines: [25, 36]}
     keys:
       - {key: "aa80834b963f0904", places: [0, 1]}
     category: existing
@@ -7759,9 +7787,9 @@ groups:
   - kind: renamed
     tokens: 99
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [219, 225]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [276, 282]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [290, 296]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [220, 226]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [277, 283]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [291, 297]}
     keys:
       - {key: "1805f20d077da08d", places: [0, 2]}
       - {key: "896e9d5e0dae4bf1", places: [0, 1]}
@@ -7770,8 +7798,8 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [234, 239]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [265, 270]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [235, 240]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [266, 271]}
     keys:
       - {key: "42e8b2aa7bf29d8a", places: [0, 1]}
     category: existing
@@ -7779,8 +7807,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: hwcaps/test/test_checker.cpp, lines: [279, 287]}
-      - {file: hwcaps/test/test_checker.cpp, lines: [293, 301]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [280, 288]}
+      - {file: hwcaps/test/test_checker.cpp, lines: [294, 302]}
     keys:
       - {key: "7bf49ff443c5060d", places: [0, 1]}
     category: existing
@@ -7860,12 +7888,12 @@ groups:
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
-    tokens: 83
+    tokens: 80
     places:
-      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [39, 61]}
-      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [52, 75]}
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [42, 61]}
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [55, 75]}
     keys:
-      - {key: "c3e715960e9da99e", places: [0, 1]}
+      - {key: "081df92885b27a16", places: [0, 1]}
     category: coincidental
     reason: "Wire enums and their range checks: each names different values (aux link v4)."
   - kind: renamed
@@ -8542,7 +8570,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [340, 346]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1322, 1328]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1401, 1407]}
     keys:
       - {key: "716dcb37b277796e", places: [0, 1]}
     category: existing
@@ -8551,7 +8579,7 @@ groups:
     tokens: 76
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [372, 377]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1362, 1367]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1441, 1446]}
     keys:
       - {key: "2eb0bbcef768109b", places: [0, 1]}
     category: existing
@@ -8560,7 +8588,7 @@ groups:
     tokens: 57
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [377, 381]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1368, 1372]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1447, 1451]}
     keys:
       - {key: "561e28f3754edcb8", places: [0, 1]}
     category: existing
@@ -8689,8 +8717,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: tools/tests/test_package_ros.py, lines: [48, 52]}
-      - {file: tools/tests/test_package_ros.py, lines: [52, 56]}
+      - {file: tools/tests/test_package_ros.py, lines: [61, 65]}
+      - {file: tools/tests/test_package_ros.py, lines: [65, 69]}
     keys:
       - {key: "80971a0c75a65265", places: [0, 1]}
     category: existing
@@ -8758,7 +8786,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [271, 280]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [272, 281]}
       - {file: tools/validation/checks.py, lines: [40, 50]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
@@ -8767,8 +8795,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [625, 629]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [668, 672]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [644, 648]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [687, 691]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing

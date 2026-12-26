@@ -28,7 +28,7 @@ struct DrivenPin {
 
 /// `PinDrives` without its size.
 bool bindPinDrives(InstanceContext &ctx, std::span<DrivenPin> pins, OnChange on_change);
-core_os::Err applyPinDrives(const drivelink::hwcaps::Mcu *mcu, std::span<const DrivenPin> pins, uint32_t spi_hz);
+[[nodiscard]] core_os::Err applyPinDrives(const drivelink::hwcaps::Mcu *mcu, std::span<const DrivenPin> pins, uint32_t spi_hz);
 
 /// The drive settings of a module's `N` output pins on this controller, bound from the
 /// type's own pin needs.
@@ -49,7 +49,7 @@ public:
     /// Set every wired pin to the level its setting means.
     /// @param spi_hz the clock the SPI driver reports, 0 while unknown. Only SPI pins use it.
     /// @return the first error. The other pins are set all the same.
-    core_os::Err apply(uint32_t spi_hz = 0) const { return applyPinDrives(m_mcu, m_pins, spi_hz); }
+    [[nodiscard]] core_os::Err apply(uint32_t spi_hz = 0) const { return applyPinDrives(m_mcu, m_pins, spi_hz); }
 
     /// The pins in the order of the type's needs, for a type whose pins are another controller's.
     std::span<const DrivenPin> pins() const { return m_pins; }

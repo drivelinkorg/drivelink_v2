@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
+
 idf_component_register(SRCS "src/gpio.cpp" "src/i2c.cpp" "src/spi.cpp"
                             "../../../components/bus_master/backend/freertos/src/sleep_freertos.cpp"
                        REQUIRES bus_master
@@ -7,3 +9,4 @@ idf_component_register(SRCS "src/gpio.cpp" "src/i2c.cpp" "src/spi.cpp"
                        # interface component, which can't name this one. Carry the
                        # definitions into the final link regardless of archive order.
                        WHOLE_ARCHIVE)
+drivelink_warnings(${COMPONENT_LIB})

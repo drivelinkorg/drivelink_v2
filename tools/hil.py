@@ -29,8 +29,11 @@ sys.path.insert(0, str(HOST_TEST))
 from bench import (Device, Snapshot, as_endpoint, load_inventory, read_json, restore, save_recovery,
                    wait_until, write_json)
 from bench.cli import CdcDevice
+from bench.console import capture
+from bench.inventory import list_boards
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
-                        bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path, require_recovered)
+                        bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
+                        require_recovered, resource_lock_path)
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
 
@@ -390,32 +393,21 @@ def test_row(case, reasons, image=None):
                 attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False)
 
 
-def available_ports(inventory):
+def connected_port(resolve):
+    """The port that `resolve` returns, or None if it isn't there now (an explicit port may not exist)."""
     from serial.tools.list_ports import comports
 
-    present = {port.device.casefold() for port in comports()}
+    try:
+        port = resolve()
+    except RuntimeError:
+        return None
+    return port if port.casefold() in {found.device.casefold() for found in comports()} else None
 
-    def resolve(spec):
-        if not spec:
-            return None
-        try:
-            port = spec.resolve()
-        except RuntimeError:
-            return None
-        return port if port.casefold() in present else None
 
-    def resolve_fixture(spec):
-        if not spec:
-            return None
-        try:
-            port = spec.resolve_port()
-        except RuntimeError:
-            return None
-        return port if port.casefold() in present else None
-
-    return {'main': resolve(inventory.main.protocol),
-            'aux_console': resolve(inventory.aux.console) if inventory.aux else None,
-            'fixture': resolve_fixture(inventory.fixture) if inventory.fixture else None}
+def available_ports(inventory):
+    return {'main': connected_port(inventory.main.protocol.resolve) if inventory.main.protocol else None,
+            'aux_console': connected_port(inventory.aux.console.resolve) if inventory.aux else None,
+            'fixture': connected_port(inventory.fixture.resolve_port) if inventory.fixture else None}
 
 
 def cli_defaults(args):
@@ -1258,7 +1250,73 @@ def log(args):
     return 0
 
 
+ARM_STATES = {0: 'disarmed', 1: 'ARMED', 2: 'fault'}
+F411_BOOT = re.compile(r'^aux boot (.+)$', re.MULTILINE)
+
+
+def describe_board(device, expected_id, kind):
+    """What a main board says about itself, in short lines. Only reads."""
+    info = device.connect(timeout=10)
+    check_identity(info, expected_id, kind)
+    state, ota = device('status'), device('ota-status')
+    instances = device('instances')
+    loops = ', '.join(f"{loop['name']} {loop['rate_hz']} Hz" for loop in info['loops'])
+    modules = [f"{row['type']}:{row['instance']} {row['label']}" for row in instances if row['type'] != 5]
+    flags = [text for bit, text in ((1, 'pending reboot'), (2, 'layout invalid'), (8, 'SAFE MODE')) if info['flags'] & bit]
+    if state['flags'] & 8:
+        flags.append('unsaved settings')
+    if ota['pending_confirm']:
+        flags.append('update waits for confirmation')
+    return [f"{info['image']} {info['firmware_version']}, build {info['build_id']}, "
+            f"protocol v{info['protocol_version']}, slot {ota['running_slot']}",
+            ', '.join([ARM_STATES.get(state['arm_state'], f"arm state {state['arm_state']}"), *flags]),
+            f'loops: {loops}; ' + ('modules: ' + ', '.join(modules) if modules else 'no modules')]
+
+
+def describe_f411(port):
+    """The F411's boot line, which it sends again when its console opens with DTR."""
+    found = F411_BOOT.findall(capture(port, seconds=3, dtr=True))
+    return [found[-1].strip()] if found else ['its console sent no boot line']
+
+
+def describe_entry(entry, port, args):
+    """What a connected board reports, read under its lock."""
+    if entry.main is None:
+        return ['connected; it reports nothing here']
+    try:
+        with ExitStack() as locks:
+            lock_path = board_lock_path(entry.kind)
+            locks.enter_context(BenchLock(lock_path))
+            if entry.kind == 'f411':
+                locks.enter_context(BenchLock(resource_lock_path('aux-peer')))  # aux_hil_bench.py reads its console
+                return describe_f411(port)
+            require_recovered(lock_path, entry.kind)
+            cli, _ = cli_defaults(args)
+            return describe_board(device_for(entry.main, cli, port, None), entry.main.device_id, entry.kind)
+    except BenchLockError as exc:
+        return [f'busy: {exc}']
+
+
+def status_all(args):
+    """One paragraph per inventory board: what it reports now and its note."""
+    for entry in list_boards(workspace.inventory_path(args.inventory)):
+        port, lines = None, []
+        if entry.port is not None:
+            try:
+                port = connected_port(entry.port.resolve)
+                lines = describe_entry(entry, port, args) if port else []
+            except (OSError, ValueError, RuntimeError, AssertionError, KeyError, SystemExit) as exc:
+                port, lines = port or 'not found', [f'not read: {exc}']
+        state = f'the {entry.kind} entry' if entry.port is None else port or 'absent'
+        print(f'{entry.name}{"" if entry.port is None or entry.kind == entry.name else f" ({entry.kind})"}: {state}')
+        for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
+            print(f'  {line}')
+    return 0
+
+
 def status(args):
+    if args.all:
+        return status_all(args)
     kind = selected_kind(args)
     lock = BenchLock(board_lock_path(kind, args.lock_path))
     latest = next((path for path in sorted(lock.path.parent.glob('*/report.json'), reverse=True)
@@ -1376,6 +1434,9 @@ def main(argv=None):
             command.add_argument('--board', help='main-board inventory entry (defaults to the ESP32-S3)')
         if name in ('run', 'status'):
             command.add_argument('--cli', type=Path)
+        if name == 'status':
+            command.add_argument('--all', action='store_true',
+                                 help='every board: the firmware, layout and arm state it reports, and its inventory note')
         if name != 'affected':
             command.add_argument('--lock-path', type=Path, help='absolute shared lock; run folders sit beside it')
         if name in ('recover', 'review', 'log'):
@@ -1413,6 +1474,8 @@ def main(argv=None):
             command.add_argument('rev', nargs='?', default='HEAD',
                                  help='commit to check (default HEAD); needs a passing nightly on both images')
     args = parser.parse_args(argv)
+    if args.command == 'status' and args.all and (args.board or args.lock_path):
+        parser.error('--all covers every board; leave out --board and --lock-path')
     if args.command == 'run':
         if bool(args.ota_baseline) != bool(args.ota_candidate):
             parser.error('--ota-baseline and --ota-candidate must be supplied together')

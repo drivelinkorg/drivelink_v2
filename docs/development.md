@@ -394,7 +394,7 @@ on `PATH`. The writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   ros-deb-install` installs from a test-signed repository and tests the launch
   and recovery with vdev behind the installed agent on both Jazzy and Lyrical.
   The Pi UART and floor runs are deferred in the
-  [hardware checklist](../plans/hardware-checklist.md).
+  [open hardware checks](../plans/hardware-checks/README.md).
 - **CI previews** use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
 
@@ -518,7 +518,9 @@ local only: CI builds the images in `fw-s3-package`.
 
 #### The `docs` check
 
-`tools/agent_docs.py check`, and the tests of the plans' and skills' own content
+`tools/agent_docs.py check`, `tools/hwchecks.py check` (the files of the
+[open hardware checks](../plans/hardware-checks/README.md) are complete and name a
+real phase), and the tests of the plans' and skills' own content
 (`tools/tests/repo/records`): the initiatives and decision logs parse, and each
 skill has its stub.
 
@@ -849,8 +851,8 @@ an optional `--only` run.
   the device changes, not for comments, docs or a new descriptor hash alone.
   Follow the standing approval and per-run approval conditions in the
   [bench rules](bench.md#hil-pin-approval), restore the configuration, and log
-  the run. Without the board, motor or sensor the check becomes a deferred item
-  in the [hardware checklist](../plans/hardware-checklist.md) and does not block
+  the run. Without the board, motor or sensor the check becomes a file
+  in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
   the PR.
 - **The PR says** which tests ran locally, at which commit, and whether it carries
   `ci:full`.
@@ -867,6 +869,7 @@ untracked `bench.local.toml` from [the inventory template](bench.example.toml).
 Verify the selected board's identity, ports and unloaded wiring before starting.
 
     python tools/hil.py status
+    python tools/hil.py status --all
     python tools/hil.py affected origin/main --json
     python tools/hil.py run --suite bare-bench
     python tools/hil.py status --board h723
@@ -1124,6 +1127,53 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 file, also for the tools that no check runs yet (static_analysis/D-31). clang-tidy finds
 its word anywhere in a line, so a comment in C++ can't mention it.
 
+## Compiler warnings (`cmake/DriveLinkWarnings.cmake`)
+
+One CMake function, `drivelink_warnings(<target> [extra flags...])`, holds the warning flags of
+all first-party C++, and every warning is an error (static_analysis/D-35). ESP-IDF alone keeps
+an unused variable or function a warning.
+
+- **Every first-party target that compiles sources calls it**, tests included. Under
+  ESP-IDF call it with `${COMPONENT_LIB}` after `idf_component_register()`, never for a
+  whole project: ESP-IDF's own components don't pass the flags.
+- **No other CMake file sets a warning flag.** What one target needs beyond the shared set
+  is an extra flag of its call.
+- **The flags apply to C++.** Vendored C keeps its own.
+- **A header of others that warns inside our code** gets a wrapper with
+  `#pragma GCC system_header`, such as `i2c_ll_system.hpp` of the ESP32-S3 aux. Don't
+  suppress a warning in our own code: fix it.
+- **Dropping a result is an error too** (static_analysis/D-32). Mark a type that reports a
+  failure `[[nodiscard]]`, and each function in a header that returns `core_os::Err` or
+  `esp_err_t`. Write an intended discard as `(void)`, after checking that the error can be
+  ignored there.
+
+`tools/tests/test_cmake_warnings.py` (the `tools` check) names each target without the call,
+each flag elsewhere and each unmarked function, and checks the helper's own flags. Its lists
+hold the exceptions with their reasons.
+
+## Comparing firmware code (`tools/compare_code.py`)
+
+It shows that a change which must not change behaviour gives the same machine code
+(static_analysis/D-34). It compares the object files of two builds: each function, the data
+sections, their alignment, and the symbols that other files see. A moved address doesn't show.
+It doesn't compare linker scripts, link options or section flags such as `retain`: look at the
+diff for those.
+
+1. Build the old version, and copy its build folder elsewhere.
+2. Build the new version **in the same folder** as the old one: images embed source paths.
+3. Compare them:
+
+```bash
+python tools/compare_code.py <copy of the old build> <build>
+python tools/compare_code.py <copy of the old build> <build> --diff runBoot   # both versions
+```
+
+It works for the Arm and the ESP32-S3 builds and takes the `objdump` of their toolchain.
+`--skip 'GLOB'` leaves out object files, such as those of a PC tool in the fixture's build. The
+exit code is 0 for equal code, 1 for a difference and 2 when something can't be read. The
+files that read the version differ between two commits. If all files are byte for byte the same
+although the commit changed, the second build probably didn't run.
+
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
@@ -1177,12 +1227,14 @@ which take the version from `VERSION` when they run.
 The one list of Ubuntu packages, for the WSL distro and the CI containers (26.04;
 the `agent` profile also on 24.04, where CI builds the packages without the GUI).
 It installs only what is missing and never removes or upgrades anything.
+The ROS archive key, Arm toolchain and Pico SDK downloads retry transient
+errors up to five times.
 
 | Profile | Packages for | Used by |
 |---|---|---|
 | `base` | compilers, CMake, Ninja, `ccache`, Python 3, PyYAML, git, gpg | `gen`, `native`, `aux-native` (CI native-tests), `apt-repo` |
 | `agent` | the `base` packages (the GUI-less superbuild; no Qt) | `agent` (WSL and CI), `deb` on 24.04 (CI) |
-| `host` (default) | `base` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules (including Qt Quick Dialogs for the GUI's file picker) and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
+| `host` (default) | `base` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
 | `ros` | `base` plus ROS 2 (Lyrical on 26.04, Jazzy on 24.04), with `ros-base`, `ros2-control`, `ros2-controllers`, `ament-cmake-gtest`, `xacro`, `robot-state-publisher` and `ros-dev-tools` (colcon, rosdep). The setup script adds the ROS apt source when needed and checks the key fingerprint | `ros` (WSL and CI), `ros-jazzy` (its image) |
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |
 | `arm` | `base` plus the pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) and Pico SDK `2.2.0` in `/opt/pico-sdk-2.2.0` | `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture` (`amd64`-only in CI) |
@@ -1404,8 +1456,11 @@ list.
   and purge; `systemd-analyze verify` and `udevadm verify`; and on 26.04 the
   upgrade from the older single `drivelink` package. On 26.04
   `installed_gui_smoke.py --deb --vdev` also renders every screen of the
-  installed GUI against the installed vdev; the screenshots are uploaded as
-  `drivelink-installed-screens-<arch>`.
+  installed GUI against the installed vdev, with an image chosen in the file
+  picker; the screenshots are uploaded as `drivelink-installed-screens-<arch>`.
+  `host-windows-package` runs the same test on the installer it built
+  (`--installer`, installed per user and removed again; its screenshots are
+  `drivelink-installed-screens-windows`).
 - **`apt-install`** runs `host/test/apt_repo_smoke.py --ros`: install and purge,
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for
@@ -1549,7 +1604,7 @@ fields.
 
 Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
 Read the [bench ports and traps](bench.md) and check the
-[board state](../plans/hardware-checklist.md#board-state) before a run.
+[board state](bench.md#board-state) before a run.
 
 - The helper exports IDF. The ESP32-S3 flashing modes default to `--port auto`.
 - `--dry-run` after a subcommand prints its commands without exporting IDF,

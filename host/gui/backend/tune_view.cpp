@@ -8,11 +8,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTime>
 #include <QRegularExpression>
-#include <QUrl>
 #include <cmath>
 
 namespace drivelink::gui {
@@ -26,17 +24,6 @@ std::optional<GainWindow> shownWindow(double value, const std::optional<GainWind
     if(typed && std::fabs(value)>=typed->lo && std::fabs(value)<=typed->hi) {return typed;}
     return gainWindow(value,min,max);
 }
-// A dialog's URL or a plain path ("C:/x" is not a URL scheme).
-QString localPath(const QString &url) {
-    return url.startsWith(QLatin1String("file:"),Qt::CaseInsensitive)?QUrl(url).toLocalFile():url;
-}
-QString writeFile(const QString &path, const QByteArray &bytes) {
-    QSaveFile file(path);
-    if(!file.open(QIODevice::WriteOnly)) {return file.errorString();}
-    if(file.write(bytes)!=bytes.size()) {return file.errorString();}
-    if(!file.commit()) {return file.errorString();}
-    return {};
-}
 // A file name without characters Windows refuses.
 QString fileSafe(QString name) {
     static const QString bad=QStringLiteral("<>:\"/\\|?*");
@@ -44,6 +31,17 @@ QString fileSafe(QString name) {
     return name.trimmed();
 }
 inline constexpr qint64 kMaxSessionBytes=qint64(512)*1024*1024;
+std::expected<SessionData,QString> readSessionFile(const QString &path, const picker::Stopped &stopped) {
+    QFile file(path);
+    if(!file.open(QIODevice::ReadOnly)) {return std::unexpected(file.errorString());}
+    if(file.size()>kMaxSessionBytes) {return std::unexpected(TuneView::tr("too large for a tune session"));}
+    const auto bytes=file.readAll();
+    if(file.error()!=QFileDevice::NoError) {return std::unexpected(file.errorString());}
+    // Not open while parsing: Windows can't replace an open file.
+    file.close();
+    if(stopped()) {return std::unexpected(QString());}
+    return readSession(bytes);
+}
 QString endText(RunEnd end) {
     switch(end) {
     case RunEnd::Completed:return {};
@@ -216,7 +214,11 @@ TuneView::TuneView(QObject *parent):QObject(parent),m_gainRows(*this),m_runRows(
     connect(&m_autosave,&QTimer::timeout,this,[this]{writeAutosave(false);});
 }
 TuneView::~TuneView() {
-    // A pending autosave is written before the view goes (closing the app).
+    // Closing the app: nobody is left to tell. A save in flight ends first (it
+    // may leave nothing to recover), then a pending autosave is written.
+    blockSignals(true);
+    if(m_sessionFile && m_sessionFile->kind!=SessionFile::Save) {m_sessionFile.reset();}
+    m_files.finishWrites();
     flushAutosave();
     waitAutosave();
 }
@@ -355,7 +357,7 @@ QVariantMap TuneView::capture() const {
         }
         const auto rate=uint32_t(loopRate());
         int index=-1;
-        for(const uint16_t d:{1,2,5,10,20,50,100}) {
+        for(const uint16_t d:std::array<uint16_t,7>{1,2,5,10,20,50,100}) {
             if(rate && double(rate)/d<1) {break;}
             if(d==m_capture.divider) {index=int(rates.size());}
             rates<<QVariantMap{{"divider",d},{"text",rateLabel(rate,d)}};
@@ -482,6 +484,7 @@ void TuneView::setSnapshot(std::shared_ptr<const DeviceSnapshot> snapshot, const
     if(deviceId!=m_deviceId) {
         // The last device's unsaved session goes to its recovery file first.
         flushAutosave();
+        waitAutosave();
         m_runRows.beginResetModel();m_runs.clear();m_chips.clear();m_nextNumber=1;m_nextColour=0;m_runRows.endResetModel();
         m_deviceId=deviceId;m_saved.clear();m_savedKnown=false;m_controller.reset();
         m_print.clear(); // another device: read its snapshot afresh
@@ -550,6 +553,7 @@ void TuneView::reset() {
     m_settle.stop();m_autoCheck.stop();m_autoEpoch=0;m_autoPending=false;m_changePending=false;
     m_settleNote.clear();m_settleSource=HistorySource::Changed;
     m_identifying=false;m_identify.reset();
+    abandonLoad(tr("the connection closed"));
     flushAutosave();
     historyChanged();
     emit changed();emit runChanged();
@@ -690,9 +694,9 @@ void TuneView::flush(bool force) {
         const Ref ref{m_controller->first,m_controller->second,g.item};
         const auto key=g.key;
         m_hooks.write({ref},{numberToBits(item->descriptor.value_type,value)},[this,key,value](QString error) {
-            const int i=gainIndex(key);
-            if(i<0) {return;}
-            auto &done=m_gains[size_t(i)];
+            const int index=gainIndex(key);
+            if(index<0) {return;}
+            auto &done=m_gains[size_t(index)];
             done.inflight=false;
             if(error.isEmpty()) {
                 done.applied=value;done.appliedAt=m_clock.elapsed();
@@ -1254,21 +1258,39 @@ QVariantMap TuneView::session() const {
         name=c?tr("%1 tuning").arg(c->label):tr("Tuning");
     }
     const bool any=!m_runs.empty() || std::any_of(m_history.begin(),m_history.end(),[](const HistoryEntry &e){return e.source!=HistorySource::Loaded;});
-    QString openReason;
-    if(!m_snapshot) {openReason=tr("Connect first");}
-    else if(busy()) {openReason=tr("Not while a run is active");}
-    else if(gainsMoving()) {openReason=tr("Wait for the gain writes to finish");}
-    const auto docs=QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString busyText;
+    if(m_sessionFile) {
+        const auto file=QFileInfo(m_sessionFile->path).fileName();
+        busyText=m_sessionFile->kind==SessionFile::Save?tr("Saving %1").arg(file)
+            :m_sessionFile->kind==SessionFile::Open?tr("Opening %1").arg(file):tr("Restoring the autosaved session");
+    }
+    const auto openReason=openBlocked(m_revision);
+    const auto saveReason=!busyText.isEmpty()?busyText:any?QString():tr("No runs or gain changes yet");
     return {{"name",name},{"file",m_sessionPath.isEmpty()?QString():QFileInfo(m_sessionPath).fileName()},{"unsaved",m_dirty},
-        {"canSave",any},{"saveReason",any?QString():tr("No runs or gain changes yet")},
+        {"canSave",saveReason.isEmpty()},{"saveReason",saveReason},
         {"canOpen",openReason.isEmpty()},{"openReason",openReason},
-        {"folder",QUrl::fromLocalFile(m_sessionPath.isEmpty()?docs:QFileInfo(m_sessionPath).absolutePath()).toString()},
+        {"folder",m_sessionPath.isEmpty()?QString():QUrl::fromLocalFile(QFileInfo(m_sessionPath).absolutePath()).toString()},
+        {"id",m_sessionId},{"revision",m_revision},{"fileBusy",busyText},
         {"runs",int(m_runs.size())}};
+}
+// Why no session can replace this one now ("" when one can), for a user who
+// chose to at `revision`.
+QString TuneView::openBlocked(int revision) const {
+    if(m_sessionFile) {return tr("Wait for the session file in progress");}
+    if(!m_snapshot) {return tr("Connect first");}
+    if(busy()) {return tr("Not while a run is active");}
+    if(gainsMoving()) {return tr("Wait for the gain writes to finish");}
+    if(m_dirty && revision!=m_revision) {return tr("The session here changed after you chose to replace it; choose again");}
+    return {};
 }
 QString TuneView::suggestedName(const QString &kind, int number) const {
     const auto base=session()["name"].toString();
-    if(kind==QLatin1String("csv")) {return fileSafe(tr("%1 run %2").arg(base).arg(number))+QStringLiteral(".csv");}
-    return fileSafe(base)+QStringLiteral(".tune.json");
+    if(kind==QLatin1String("csv")) {return csvFilePath(fileSafe(tr("%1 run %2").arg(base).arg(number)));}
+    return sessionFilePath(fileSafe(base));
+}
+QVariantMap TuneView::saveNaming(const QString &kind, int number) const {
+    const auto &naming=kind==QLatin1String("csv")?csvNaming():sessionNaming();
+    return {{"suggestedName",suggestedName(kind,number)},{"defaultSuffix",naming.suffix},{"acceptedSuffixes",naming.accepted}};
 }
 SessionData TuneView::sessionData() const {
     SessionData d;
@@ -1281,39 +1303,107 @@ SessionData TuneView::sessionData() const {
     d.nextNumber=m_nextNumber;d.nextColour=m_nextColour;d.nextHistory=m_nextHistory;
     return d;
 }
-QString TuneView::saveSession(const QString &url) {
-    const auto path=sessionFilePath(localPath(url));
-    if(path.isEmpty()) {return tr("No file chosen");}
+int TuneView::beginSessionFile(SessionFile::Kind kind, const QString &path) {
+    m_sessionFile=SessionFile{kind,++m_fileToken,path};
+    return m_fileToken;
+}
+// Whether the result of this operation is still waited for.
+bool TuneView::endSessionFile(int token) {
+    if(!m_sessionFile || m_sessionFile->token!=token) {return false;}
+    m_sessionFile.reset();
+    return true;
+}
+void TuneView::stopWaiting() {
+    if(!m_sessionFile) {return;}
+    m_files.stop(m_sessionFile->path);
+    m_sessionFile.reset();
+    emit changed();
+}
+// A file read for a session or connection that is gone.
+void TuneView::abandonLoad(const QString &why) {
+    if(!m_sessionFile || m_sessionFile->kind==SessionFile::Save) {return;}
+    const auto file=QFileInfo(m_sessionFile->path).fileName();
+    const bool restore=m_sessionFile->kind==SessionFile::Restore;
+    stopWaiting();
+    emit notification(restore?tr("The autosaved session was not restored: %1").arg(why):tr("%1 was not opened: %2").arg(file,why),2);
+}
+QString TuneView::saveSession(const QString &url, const QVariant &target) {
+    const auto chosen=chosenPath(url);
+    if(chosen.isEmpty()) {return tr("No file chosen");}
+    if(const auto s=session();!s["canSave"].toBool()) {return s["saveReason"].toString();}
+    if(const auto why=tooLarge();!why.isEmpty()) {return why;}
+    const auto path=sessionFilePath(chosen);
+    if(const auto why=m_files.blocked(path);!why.isEmpty()) {return tr("Could not save %1: %2").arg(path,why);}
     auto data=sessionData();
     data.name=QFileInfo(path).fileName().remove(QRegularExpression(QStringLiteral("(\\.tune)?\\.json$"),
                                                                     QRegularExpression::CaseInsensitiveOption));
-    if(const auto why=tooLarge();!why.isEmpty()) {return why;}
-    if(const auto error=writeFile(path,writeSession(data));!error.isEmpty()) {return tr("Could not save %1: %2").arg(path,error);}
-    m_sessionPath=path;m_sessionName=data.name;m_dirty=false;m_autosaveDue=false;m_autosave.stop();
-    // Saved: nothing left to recover (after a write in flight lands).
-    waitAutosave();
-    if(!m_recoveryOffer) {QFile::remove(recoveryPath());}
+    const auto name=data.name;
+    const int token=beginSessionFile(SessionFile::Save,path);
+    m_files.start(FileJobs::Write,path,
+        [path,data=std::move(data),expected=checkedTarget(target)](const picker::Stopped &stopped) {
+            return writeAtomically(path,writeSession(data),expected,stopped);
+        },
+        [this,token,path,name,id=m_sessionId,revision=m_revision](const QString &error) {
+            const bool waited=endSessionFile(token);
+            if(!error.isEmpty()) {
+                emit notification(tr("Could not save %1: %2").arg(path,error),2);
+            } else if(!waited || id!=m_sessionId) {
+                // Stopped waiting, or another device's session by now.
+                emit notification(tr("Saved %1").arg(path),0);
+            } else {
+                m_sessionPath=path;m_sessionName=name;
+                // A change made meanwhile is not in the file: still unsaved.
+                if(revision==m_revision) {
+                    m_dirty=false;m_autosaveDue=false;m_autosave.stop();
+                    dropRecovery();
+                }
+            }
+            emit changed();
+        });
     emit changed();
     return {};
 }
-QString TuneView::openSession(const QString &url) {
-    if(const auto why=session()["openReason"].toString();!why.isEmpty()) {return why;}
-    const auto path=localPath(url);
-    QFile file(path);
-    if(!file.open(QIODevice::ReadOnly)) {return tr("Could not open %1: %2").arg(path,file.errorString());}
-    if(file.size()>kMaxSessionBytes) {return tr("%1 is too large for a tune session").arg(path);}
-    auto data=readSession(file.readAll());
-    if(!data) {return tr("Could not open %1: %2").arg(QFileInfo(path).fileName(),data.error());}
-    const bool foreign=data->deviceId!=m_deviceId;
-    const auto other=data->deviceName.isEmpty()?data->deviceId:tr("%1 (%2)").arg(data->deviceName,data->deviceId);
-    const int runs=int(data->runs.size());
-    applySession(std::move(*data),false);
-    m_sessionPath=path;m_dirty=false;m_autosaveDue=false;m_autosave.stop();
-    waitAutosave();
-    if(!m_recoveryOffer) {QFile::remove(recoveryPath());}
-    emit notification(foreign?tr("Opened %1: %2 runs recorded on another device, %3; Restore needs a controller of the same type and name")
-                               .arg(QFileInfo(path).fileName()).arg(runs).arg(other)
-                             :tr("Opened %1: %2 runs").arg(QFileInfo(path).fileName()).arg(runs),foreign?2:0);
+QString TuneView::openSession(const QString &url, int revision) {
+    if(revision<0) {revision=m_revision;}
+    if(const auto why=openBlocked(revision);!why.isEmpty()) {return why;}
+    const auto path=chosenPath(url);
+    if(path.isEmpty()) {return tr("No file chosen");}
+    return loadSession(SessionFile::Open,path,revision);
+}
+QString TuneView::loadSession(SessionFile::Kind kind, const QString &path, int revision) {
+    if(const auto why=m_files.blocked(path);!why.isEmpty()) {return tr("Could not open %1: %2").arg(QFileInfo(path).fileName(),why);}
+    const int token=beginSessionFile(kind,path);
+    m_files.start(FileJobs::Read,path,[path](const picker::Stopped &stopped) {return readSessionFile(path,stopped);},
+        [this,kind,token,path,revision](std::expected<SessionData,QString> data) {
+            if(!endSessionFile(token)) {return;}
+            const auto file=QFileInfo(path).fileName();
+            const bool restore=kind==SessionFile::Restore;
+            auto why=openBlocked(revision);
+            // A run recorded meanwhile replaced the offered session.
+            if(restore && why.isEmpty() && !m_recoveryOffer) {why=tr("a run was recorded meanwhile");}
+            if(!why.isEmpty()) {
+                emit notification(restore?tr("The autosaved session was not restored: %1").arg(why):tr("%1 was not opened: %2").arg(file,why),2);
+            } else if(!data) {
+                emit notification(restore?tr("The autosaved session could not be read: %1").arg(data.error())
+                                         :tr("Could not open %1: %2").arg(file,data.error()),2);
+                if(restore) {discardRecovery();}
+            } else if(restore) {
+                applySession(std::move(*data),true);
+                // Still unsaved: it stays in the recovery file until saved.
+                m_dirty=true;
+            } else {
+                const bool foreign=data->deviceId!=m_deviceId;
+                const auto other=data->deviceName.isEmpty()?data->deviceId:tr("%1 (%2)").arg(data->deviceName,data->deviceId);
+                const int runs=int(data->runs.size());
+                applySession(std::move(*data),false);
+                m_sessionPath=path;m_dirty=false;m_autosaveDue=false;m_autosave.stop();
+                dropRecovery();
+                emit notification(foreign?tr("Opened %1: %2 runs recorded on another device, %3; Restore needs a controller of the same type and name")
+                                           .arg(file).arg(runs).arg(other)
+                                         :tr("Opened %1: %2 runs").arg(file).arg(runs),foreign?2:0);
+            }
+            emit changed();
+        });
     emit changed();
     return {};
 }
@@ -1368,7 +1458,7 @@ void TuneView::applySession(SessionData d, bool recovered) {
             reconcileCapture();
         }
     }
-    m_sessionName=d.name;
+    m_sessionName=d.name;++m_sessionId;
     m_recoveryOffer.reset();
     if(recovered) {m_sessionPath.clear();}
     // The live gains as an entry of this device when they differ from its
@@ -1379,6 +1469,10 @@ void TuneView::applySession(SessionData d, bool recovered) {
     emit runChanged();
 }
 void TuneView::clearSession() {
+    // A save goes on and only reports its result.
+    abandonLoad(tr("another device is connected"));
+    m_sessionFile.reset();
+    ++m_sessionId;
     m_history.clear();m_nextHistory=1;
     m_compareA.reset();m_compareB.reset();
     m_windows.clear();
@@ -1387,18 +1481,32 @@ void TuneView::clearSession() {
     m_settle.stop();m_changePending=false;m_autoPending=false;m_autoEpoch=0;m_autoNote.clear();
     historyChanged();
 }
-QString TuneView::exportRun(int number, const QString &url) {
+QString TuneView::exportRun(int number, const QString &url, const QVariant &target) {
     const auto it=std::find_if(m_runs.begin(),m_runs.end(),[&](const RunRecord &r){return r.number==number;});
     if(it==m_runs.end()) {return tr("Run %1 is gone").arg(number);}
-    const auto path=csvFilePath(localPath(url));
-    if(const auto error=writeFile(path,runCsv(*it).toUtf8());!error.isEmpty()) {return tr("Could not export %1: %2").arg(path,error);}
-    emit notification(tr("Run %1 exported to %2").arg(number).arg(QFileInfo(path).fileName()),0);
+    const auto chosen=chosenPath(url);
+    if(chosen.isEmpty()) {return tr("No file chosen");}
+    const auto path=csvFilePath(chosen);
+    auto why=m_files.blocked(path);
+    // Leaves room for the session's own files next to a drive that hangs.
+    if(why.isEmpty() && m_exports>=kMaxExports) {why=tr("earlier exports have not finished");}
+    if(!why.isEmpty()) {return tr("Could not export %1: %2").arg(path,why);}
+    ++m_exports;
+    m_files.start(FileJobs::Write,path,
+        [path,run=*it,expected=checkedTarget(target)](const picker::Stopped &stopped) {
+            return writeAtomically(path,runCsv(run).toUtf8(),expected,stopped);
+        },
+        [this,path,number](const QString &error) {
+            --m_exports;
+            if(!error.isEmpty()) {emit notification(tr("Could not export %1: %2").arg(path,error),2);}
+            else {emit notification(tr("Run %1 exported to %2").arg(number).arg(QFileInfo(path).fileName()),0);}
+        });
     return {};
 }
 
 // ---- Autosave and recovery (user decision 2026-11-18) -----------------------
 void TuneView::markDirty() {
-    m_dirty=true;m_autosaveDue=true;
+    m_dirty=true;m_autosaveDue=true;++m_revision;
     m_autosave.start();
     emit changed();
 }
@@ -1429,6 +1537,12 @@ void TuneView::writeAutosave(bool now) {
         return;
     }
     m_tooLargeNoted=false;
+    // A restore whose offer a new run replaced still reads the file: the write
+    // would fail on Windows.
+    if(m_files.holds(path)) {
+        if(!now) {m_autosave.start();return;}
+        m_files.release(path);
+    }
     if(m_autosaveThread) {
         // The last write still runs: later, or (closing) after it.
         if(m_autosaveThread->isRunning()) {
@@ -1439,7 +1553,7 @@ void TuneView::writeAutosave(bool now) {
     m_autosaveDue=false;
     auto write=[data=sessionData(),path,folder=m_recoveryFolder]() {
         QDir().mkpath(folder);
-        return writeFile(path,writeSession(data));
+        return writeAtomically(path,writeSession(data));
     };
     if(now) {
         if(const auto error=write();!error.isEmpty()) {emit notification(tr("Could not autosave the tuning session: %1").arg(error),2);}
@@ -1458,11 +1572,20 @@ void TuneView::autosaveDone() {
     if(m_autosaveDue) {m_autosave.start();}
 }
 void TuneView::waitAutosave() {
-    if(!m_autosaveThread) {return;}
-    m_autosaveThread->wait();
-    m_autosaveThread.reset();
-    const auto result=std::move(m_autosaveResult);
-    if(result && !result->isEmpty()) {emit notification(tr("Could not autosave the tuning session: %1").arg(*result),2);}
+    if(m_autosaveThread) {
+        m_autosaveThread->wait();
+        m_autosaveThread.reset();
+        const auto result=std::move(m_autosaveResult);
+        if(result && !result->isEmpty()) {emit notification(tr("Could not autosave the tuning session: %1").arg(*result),2);}
+    }
+    if(!m_dropRecovery.isEmpty()) {QFile::remove(std::exchange(m_dropRecovery,{}));}
+}
+// The session is in its file: nothing left to recover. A write in flight lands
+// first; autosaveDone() then removes the file.
+void TuneView::dropRecovery() {
+    if(m_recoveryOffer) {return;}
+    m_dropRecovery=recoveryPath();
+    if(!m_autosaveThread || !m_autosaveThread->isRunning()) {waitAutosave();}
 }
 QVariantMap TuneView::recovery() const {
     if(!m_recoveryOffer) {return {{"available",false}};}
@@ -1470,25 +1593,15 @@ QVariantMap TuneView::recovery() const {
 }
 void TuneView::restoreRecovery() {
     if(!m_recoveryOffer) {return;}
-    if(const auto why=session()["openReason"].toString();!why.isEmpty()) {emit notification(tr("Restore the session: %1").arg(why),2);return;}
-    QFile file(recoveryPath());
-    std::expected<SessionData,QString> data=std::unexpected(QString());
-    if(!file.open(QIODevice::ReadOnly)) {data=std::unexpected(file.errorString());}
-    else if(file.size()>kMaxSessionBytes) {data=std::unexpected(tr("too large"));}
-    else {data=readSession(file.readAll());}
-    file.close();
-    if(!data) {
-        emit notification(tr("The autosaved session could not be read: %1").arg(data.error()),2);
-        discardRecovery();return;
-    }
-    applySession(std::move(*data),true);
-    // Still unsaved: it stays in the recovery file until saved.
-    m_dirty=true;
-    emit changed();
+    auto why=openBlocked(m_revision);
+    if(why.isEmpty()) {why=loadSession(SessionFile::Restore,recoveryPath(),m_revision);}
+    if(!why.isEmpty()) {emit notification(tr("Restore the session: %1").arg(why),2);}
 }
 void TuneView::discardRecovery() {
+    const auto path=recoveryPath();
+    if(m_files.holds(path)) {emit notification(tr("The autosaved session is still being read"),2);return;}
     waitAutosave();
-    if(const auto path=recoveryPath();!path.isEmpty()) {QFile::remove(path);}
+    if(!path.isEmpty()) {QFile::remove(path);}
     m_recoveryOffer.reset();
     // Changes made while the offer showed are autosaved now.
     if(m_autosaveDue) {m_autosave.start();}

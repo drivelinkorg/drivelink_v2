@@ -50,7 +50,7 @@ enum class ClockError : uint8_t {
     InvalidUsbClock,
 };
 
-struct ClockResult {
+struct [[nodiscard]] ClockResult {
     bool valid{};
     ClockError error{ClockError::Ok};
     uint32_t sysclk_hz{};

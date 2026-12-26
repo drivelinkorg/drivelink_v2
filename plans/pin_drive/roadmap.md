@@ -178,6 +178,8 @@ and their tests.
 
 ## P5 — Bench
 
+**Plan:** [phase-p5.md](phase-p5.md).
+
 **Scope:** every hardware check of this initiative, run with `/bench-run`,
 and the fixes it needs. Its plan settles the pins and asks for the approvals
 that [bench.md](../../docs/bench.md) requires.
@@ -208,5 +210,5 @@ that [bench.md](../../docs/bench.md) requires.
 **Depends on:** P1, P2, P3, P4.
 
 **Gate:** its bench steps pass, or are deferred to the
-[hardware checklist](../hardware-checklist.md) with pass criteria. The F411
+[open hardware checks](../hardware-checks/README.md) with pass criteria. The F411
 was not connected on 2026-12-23.

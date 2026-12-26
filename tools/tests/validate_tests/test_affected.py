@@ -104,7 +104,8 @@ class AffectedTest(unittest.TestCase):
                                   if pathspecs.matches(f'.github/workflows/{name}', checks.check_pathspec(check))}, readers)
 
     def test_what_reads_the_plans_and_logs_selects_the_docs_check(self):
-        for name in ('tools/decisions.py', 'tools/phases.py', 'tools/tests/repo/records/test_records.py'):
+        for name in ('tools/decisions.py', 'tools/phases.py', 'tools/hwchecks.py',
+                     'plans/hardware-checks/servo-motion.md', 'tools/tests/repo/records/test_records.py'):
             with self.subTest(name=name):
                 selected_checks, jobs, _ = self.change(name)
                 self.assertIn('docs', selected_checks)
@@ -392,6 +393,18 @@ class AffectedTest(unittest.TestCase):
                 for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
                     self.assertNotIn(check, selected)
 
+    def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
+        selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
+        self.assertEqual([name for name in EVERYTHING if name not in selected], ['hil-unit', 'dup', 'docs', 'guide'])
+
+    def test_what_the_compiler_policy_covers_selects_the_tool_tests(self):
+        for name in ('host/gui/CMakeLists.txt', 'firmware/components/native.cmake', 'fixture/common/CMakeLists.txt',
+                     'firmware/components/core_os/include/core_os/ota.hpp',
+                     'aux_controller/runtime/include/drivelink/aux_runtime/adapters.hpp'):
+            with self.subTest(name):
+                self.assertIn('tools', self.change(name)[0])
+        self.assertNotIn('tools', self.change('firmware/components/core/src/core.cpp')[0])
+
     def test_fixture_and_vendor_tinyusb_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('fixture/src/main.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'fixture'])
@@ -481,6 +494,12 @@ class AffectedTest(unittest.TestCase):
         self.assertNotIn('deb', selected_checks)  # the deb check excludes host/test
         self.assertTrue(jobs['linux-install'])
         self.assertTrue(jobs['linux-package'])
+        self.assertFalse(jobs['host-windows-package'])
+
+        selected_checks, jobs, _ = self.change('host/test/installed_gui_smoke.py')
+        self.assertNotIn('installer', selected_checks)
+        self.assertTrue(jobs['linux-install'])
+        self.assertTrue(jobs['host-windows-package'])
 
     def test_a_job_pulls_in_the_jobs_it_needs(self):
         selected_checks, jobs, _ = self.change('tools/package_fw.py')
@@ -789,11 +808,17 @@ class CiJobsTest(unittest.TestCase):
         # Artifact-only inputs come from an upstream job's artifact rather than a direct invocation here.
         artifact_inputs = {('guide-preview', 'tools/package_fw.py'),
                            ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
+        # A module that a script of the job imports: its importer.
+        imported = {'host/test/ota_fixture.py': 'host/test/installed_gui_smoke.py'}
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:
                 with self.subTest(job=job, path=path):
-                    if (job, path) not in artifact_inputs:
+                    if path in imported:
+                        self.assertIn(imported[path], script)
+                        self.assertIn(f'from {Path(path).stem} import',
+                                      (config.ROOT / imported[path]).read_text(encoding='utf-8'))
+                    elif (job, path) not in artifact_inputs:
                         self.assertIn(path, script)
                     self.assertTrue((config.ROOT / path).is_file())
 

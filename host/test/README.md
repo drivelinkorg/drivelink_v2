@@ -37,7 +37,7 @@ runs them as the gate does.
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusal of one with another core version (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
-| `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py` | The bench scripts of those names, against fakes |
+| `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script`, `host-pin-drive-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py`, `test_pin_drive_bench.py` | The bench scripts of those names, against fakes |
 
 ## Integration against vdev
 
@@ -61,7 +61,7 @@ runs them as the gate does.
 - **Environment.** [TestEnv.cmake](../cmake/TestEnv.cmake) sets the vdev
   variables for every test here: no fsync, a trace file for each run and, on
   Windows, a raised priority.
-- **Helpers.** `ota_fixture.py` builds the non-executable OTA images for vdev;
+- **Helpers.** `ota_fixture.py` builds the non-executable OTA and aux images for vdev;
   never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
   frame proxy in front of vdev to lose replies.
 - **Generated.** `tools/handbook/catalog.py` writes
@@ -99,6 +99,7 @@ evidence.
 |---|---|
 | `aux_hil_bench.py` | Two boards, a main and an aux, on SPI or I2C. Read [docs/bench.md](../../docs/bench.md) before connecting outputs |
 | `h723_uart_bench.py` | The H723's UART host link through the S3 devkit; it drives pins and needs `--confirm-pins` |
+| `pin_drive_bench.py` | Hardware pin-drive register checks (ST-Link SWD on H723/F411 and USB-JTAG on ESP32-S3), compensation-cell checks, and F411 bootloader updates; drives pins and needs `--confirm-pins` |
 | `hil/h723_conformance.py` | Pinless conformance on the H723, without pytest |
 
 `python tools/hil.py run` is the unattended runner for the [HIL suite](hil/README.md)

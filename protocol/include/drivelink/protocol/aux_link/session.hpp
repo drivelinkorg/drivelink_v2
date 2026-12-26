@@ -102,7 +102,7 @@ struct ConfigureRequest {
 Layout layoutOf(const ConfigureRequest &request);
 
 /// Per-channel CONFIGURE answers. Wire values; never renumber.
-enum class ConfigResult : uint8_t {
+enum class [[nodiscard]] ConfigResult : uint8_t {
     Ok = 0,
     UnknownClass = 1,      ///< the aux does not serve this class
     NoSuchPin = 2,         ///< a pin is not in its pin table
@@ -209,7 +209,7 @@ inline constexpr size_t kPinDriveEntryBytes = 3;
 inline constexpr size_t kMaxPinDriveBytes = 1U + kMaxPinDrives * kPinDriveEntryBytes;
 
 /// Wire values; never renumber.
-enum class DriveResult : uint8_t {
+enum class [[nodiscard]] DriveResult : uint8_t {
     Ok = 0,            ///< the whole list is accepted
     UnknownTarget = 1, ///< a role this link lacks, or a pin no channel may use
     LevelMissing = 2,  ///< the chip or the pin lacks the level
@@ -235,7 +235,7 @@ struct StartRequest {
     uint16_t epoch = 0; ///< never 0
 };
 
-enum class StartResult : uint8_t {
+enum class [[nodiscard]] StartResult : uint8_t {
     Ok = 0,
     NotConfigured = 1, ///< no accepted CONFIGURE
     EpochMismatch = 2, ///< the accepted CONFIGURE had another epoch

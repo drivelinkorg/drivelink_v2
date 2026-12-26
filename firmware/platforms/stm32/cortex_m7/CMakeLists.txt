@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
 
 # The core-neutral parts (vector jump, fault trampolines) are cortex_m/'s.
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../cortex_m ${CMAKE_CURRENT_BINARY_DIR}/../stm32_cm)
@@ -24,4 +25,4 @@ target_compile_features(drivelink_stm32_cm7 PUBLIC cxx_std_20)
 set_target_properties(drivelink_stm32_cm7 PROPERTIES
     CXX_EXTENSIONS OFF
 )
-target_compile_options(drivelink_stm32_cm7 PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(drivelink_stm32_cm7)

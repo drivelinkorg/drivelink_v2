@@ -107,6 +107,10 @@ public:
     Q_INVOKABLE void createDirectory(const QString &leaf);
     Q_INVOKABLE void accept();
     Q_INVOKABLE void replace();
+    // During finished(): the destination an accepted Save checked, for the
+    // writer to compare again (FileJobs, gui_file_picker/D-10). Opaque in QML,
+    // and undefined for every other result.
+    Q_INVOKABLE QVariant acceptedTarget() const { return m_acceptedTarget; }
 
     QObject *settings() const;
     void setSettings(QObject *settings);
@@ -158,7 +162,7 @@ private:
     enum State { Idle, Loading, Checking };
     enum Role { NameRole = Qt::UserRole + 1, DirectoryRole, KindRole, SizeRole, ModifiedRole };
 
-    void finish(const QString &path);
+    void finish(const QString &path, const QVariant &target = {});
     void run(Work work, State state, const QString &path, bool keepOverwrite = false);
     void startPending();
     void discardWork();
@@ -191,6 +195,7 @@ private:
     bool m_descending = false;
     bool m_showHidden = false;
     std::optional<picker::Destination> m_overwrite;
+    QVariant m_acceptedTarget;
 
     QList<picker::Place> m_standard;
     QList<picker::Place> m_volumes;

@@ -173,12 +173,20 @@ Card {
         width: parent.width
         spacing: Theme.space8
 
+        // A slow or unreachable drive: the panel works on without the file.
+        DLButton {
+            objectName: "stopWaitingButton"
+            width: parent.width
+            visible: card.panel.fileStep !== null
+            text: qsTr("Stop waiting for the file")
+            onClicked: card.panel.stopWaiting()
+        }
         DLButton {
             objectName: "importButton"
             width: parent.width
             text: qsTr("Import file…")
             enabled: !card.applying
-            onClicked: card.panel.openImport()
+            onClicked: card.panel.openImport(this)
         }
         DLReasonHover {
             width: parent.width
@@ -202,13 +210,13 @@ Card {
         }
         DLReasonHover {
             width: parent.width
-            reason: qsTr("Read from the IMU first")
+            reason: card.lastRead === null ? qsTr("Read from the IMU first") : ""
             DLButton {
                 objectName: "exportButton"
                 width: parent.width
                 text: qsTr("Export file…")
                 enabled: card.lastRead !== null && !card.applying
-                onClicked: card.panel.openExport()
+                onClicked: card.panel.openExport(this)
             }
         }
         DLReasonHover {

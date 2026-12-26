@@ -47,18 +47,21 @@ bench scripts.
 ## Q2a — One warning policy
 
 **Scope:** design §3, without the frames.
-- The shared helper, used by every first-party C++ target, tests included (D-16).
-- The warnings measured on the Arm and Xtensa compilers, the agent, ROS and the tests
-  first. If the total is far above the 78 measured, the phase splits by area.
-- Every finding fixed, and the `-Wno-` flags removed.
-- `[[nodiscard]]` on the result types.
+- The shared helper, used by every first-party C++ target, tests included (D-16, D-35), and
+  the test that keeps it so.
+- Every finding fixed (147 on all compilers), and the `-Wno-` flags removed.
+- `[[nodiscard]]` on the firmware's result types and `Err` functions (D-32, D-33).
+- `tools/compare_code.py`, which compares the machine code of two builds (D-34).
 
-**Size:** about 800 to 2000 lines, uncertain until the other compilers are measured.
+**Plan:** [phase-q2a.md](phase-q2a.md)
+
+**Size:** about 1000 to 1400 lines.
 
 **Depends on:** Q0.
 
-**Gate:** `ci:full`. The image sizes before and after; what changed on the device goes to
-Q8's checklist rows.
+**Gate:** `ci:full`. The machine code of every image before and after, the ESP32-S3's in
+Part 2 on the bench PC. A difference in boot, update or safety code gets a bench run there;
+any other goes to Q8's checklist rows.
 
 ---
 
@@ -127,6 +130,14 @@ changes (D-18). The diag and aux link code goes to Q8's checklist rows.
 **Gate:** the affected checks, which build every firmware target. The image sizes before
 and after. The moved task and synchronisation code goes to Q8's checklist rows.
 
+**Notes from earlier phases:**
+- (Q2a) [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) compares the machine code of two builds.
+  A function that only moved to another file shows as `gone` in the old object file and
+  `new` in the other, with the same code. `--diff NAME` shows both. Every other
+  difference needs its reason in the PR.
+- (Q2a) A new component calls `drivelink_warnings()`, and its functions that return `Err` are
+  `[[nodiscard]]`. `tools/tests/test_cmake_warnings.py` fails without them.
+
 ---
 
 ## Q5a — clang-tidy for the firmware and shared libraries
@@ -143,6 +154,10 @@ and after. The moved task and synchronisation code goes to Q8's checklist rows.
 **Depends on:** Q2a and Q4, which change the same code first.
 
 **Gate:** the affected checks. The PR records the time of the check.
+
+**Notes from earlier phases:**
+- (Q2a) Check a fix that must not change behaviour with
+  [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy): a cast, a rename or a `const` gives the same code.
 
 ---
 
@@ -227,6 +242,10 @@ aux and shared libraries. No change to command order, validation order or reply 
 start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18). The
 changed dispatch code goes to Q8's checklist rows.
 
+**Notes from earlier phases:**
+- (Q2a) A split changes the code of the function it splits.
+  [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
+
 ---
 
 ## Q8 — Bench run
@@ -241,7 +260,7 @@ bench PC, from one `main` commit.
 | Aux on S3 and F411 | Bare link, steady run, boot, hold and update |
 | RP2350 fixture | Its self-checks and one run of the HIL suites that use it |
 
-- The rows that earlier phases added to the hardware checklist, each closed or explained.
+- The checks that earlier phases deferred here (`python tools/hwchecks.py list --phase static_analysis:Q8`), each closed or explained.
 - **Pass:** every suite passes, each task keeps more than 1 KB of stack free, and no
   stack mark is more than 256 bytes worse than its baseline.
 - A failure is traced over the merged phases and fixed here. A fix that needs its own

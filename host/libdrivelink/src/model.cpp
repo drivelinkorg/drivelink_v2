@@ -236,22 +236,22 @@ struct DeviceModel::State : std::enable_shared_from_this<DeviceModel::State>
         try {
             auto state=shared_from_this();
             auto handle=session->async<DeviceSnapshot>([state,generation] {
-                std::lock_guard loading(state->load_mutex);
+                std::lock_guard load_lock(state->load_mutex);
                 Client client(*state->session);auto next=load(client);
                 if(state->session->generation()!=generation) {throw Error(ErrorKind::Protocol,"boot changed during model reload");}
                 next.generation=generation;return next;
             },[weak=weak_from_this(),generation](std::expected<DeviceSnapshot,Error> result) {
-                auto state=weak.lock();if(!state) {return;}
-                {std::lock_guard lock(state->mutex);
-                 if(!state->active || state->snapshot->generation!=generation || state->session->generation()!=generation) {return;}
-                 state->reload_pending=false;
+                auto self=weak.lock();if(!self) {return;}
+                {std::lock_guard lock(self->mutex);
+                 if(!self->active || self->snapshot->generation!=generation || self->session->generation()!=generation) {return;}
+                 self->reload_pending=false;
                  if(result) {
-                     retainRuntime(*result,*state->snapshot);
-                     state->snapshot=std::make_shared<DeviceSnapshot>(std::move(*result));
+                     retainRuntime(*result,*self->snapshot);
+                     self->snapshot=std::make_shared<DeviceSnapshot>(std::move(*result));
                  } else {
-                     auto next=std::make_shared<DeviceSnapshot>(*state->snapshot);next->reloading=false;state->snapshot=std::move(next);
+                     auto next=std::make_shared<DeviceSnapshot>(*self->snapshot);next->reloading=false;self->snapshot=std::move(next);
                  }}
-                state->changed(result?Change::Model:Change::ReloadFailed);
+                self->changed(result?Change::Model:Change::ReloadFailed);
             });
             std::lock_guard lock(mutex);reload=std::move(handle);
         } catch(const Error &) {
@@ -311,7 +311,7 @@ struct DeviceModel::State : std::enable_shared_from_this<DeviceModel::State>
                     } else if constexpr(std::is_same_v<T,DiagCleared>) {
                         change=Change::Diagnostic;
                         for(auto &d:next->diagnostics) {
-                            if(d.source==item.source && d.instance==item.instance && d.code==item.code) {d.state&=~2U;}
+                            if(d.source==item.source && d.instance==item.instance && d.code==item.code) {d.state=static_cast<uint8_t>(d.state&~2U);}
                         }
                     } else if constexpr(std::is_same_v<T,DiagCounters>) {
                         change=Change::Diagnostic;

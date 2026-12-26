@@ -29,15 +29,15 @@ namespace drivelink::aux_runtime::stm32 {
 /// A call made from the running task (the control timer) binds at once.
 class Stm32WakeTimer final : public WakeTimer {
 public:
-    core_os::Err create(rtos_util::StoppableTask &task, const char *name) override;
-    core_os::Err startPeriodic(uint32_t period_us) override;
-    core_os::Err startOnce(uint32_t delay_us) override;
-    core_os::Err stop() override;
+    [[nodiscard]] core_os::Err create(rtos_util::StoppableTask &task, const char *name) override;
+    [[nodiscard]] core_os::Err startPeriodic(uint32_t period_us) override;
+    [[nodiscard]] core_os::Err startOnce(uint32_t delay_us) override;
+    [[nodiscard]] core_os::Err stop() override;
     void destroy() override;
 
     /// Bind to the now running task and apply a start recorded before it
     /// ran. Call from the target after LinkRunner::start() succeeded.
-    core_os::Err startDeferred();
+    [[nodiscard]] core_os::Err startDeferred();
 
 private:
     enum class Pending : uint8_t { None, Periodic, Once };
@@ -45,7 +45,7 @@ private:
     /// Binds the TaskTimer once the task runs: true when bound.
     bool bind();
     /// Start now, or record the start while the task isn't running.
-    core_os::Err start(Pending kind, uint32_t us);
+    [[nodiscard]] core_os::Err start(Pending kind, uint32_t us);
 
     rtos_util::TaskTimer m_timer;
     rtos_util::StoppableTask *m_task = nullptr;

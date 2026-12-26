@@ -40,24 +40,24 @@ public:
     /// Create the (stopped) timer. `task` and `name` must outlive it.
     /// @return ESP_OK, ESP_ERR_INVALID_STATE if already created, or the
     ///         esp_timer_create error.
-    esp_err_t create(StoppableTask& task, const char* name);
+    [[nodiscard]] esp_err_t create(StoppableTask& task, const char* name);
 
     /// Start firing every `period_us`. If already running, restarts it with
     /// the new period. @return ESP_ERR_INVALID_STATE if not created,
     /// ESP_ERR_INVALID_ARG if `period_us` is 0, or the esp_timer error.
-    esp_err_t start(uint32_t period_us);
+    [[nodiscard]] esp_err_t start(uint32_t period_us);
 
     /// Wake once after delay_us. Replaces any previously scheduled wake.
     /// Returns errors to the caller without logging.
-    esp_err_t startOnce(uint32_t delay_us);
+    [[nodiscard]] esp_err_t startOnce(uint32_t delay_us);
 
     /// Change the period. Restarts the timer if it is running; otherwise the
     /// new period is used by the next start(). On error the old period stays.
-    esp_err_t setPeriod(uint32_t period_us);
+    [[nodiscard]] esp_err_t setPeriod(uint32_t period_us);
 
     /// Stop firing. Idempotent. Does not wait for an in-flight callback,
     /// which is harmless because it only notifies the task.
-    esp_err_t stop();
+    [[nodiscard]] esp_err_t stop();
 
     /// stop(), wait out an in-flight callback, then delete the timer.
     /// Idempotent; safe to call when create() never ran or failed.

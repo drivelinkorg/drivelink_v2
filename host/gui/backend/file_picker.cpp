@@ -136,7 +136,7 @@ int FilePicker::begin(const FilePickerOptions &options, QObject *owner, QQuickIt
     return id;
 }
 
-void FilePicker::finish(const QString &path)
+void FilePicker::finish(const QString &path, const QVariant &target)
 {
     if (!active()) {
         return;
@@ -158,8 +158,10 @@ void FilePicker::finish(const QString &path)
     m_problem.clear();
     m_state = Idle;
     emit stateChanged();
+    m_acceptedTarget = target;
     emit activeChanged();
     emit finished(id, url, launcher);
+    m_acceptedTarget.clear();
 }
 
 void FilePicker::cancel()
@@ -526,7 +528,7 @@ void FilePicker::preflight(std::optional<picker::Destination> confirmed)
                 picker.m_overwrite = check.destination;
                 picker.setProblem({});
             } else {
-                picker.finish(check.destination.path);
+                picker.finish(check.destination.path, QVariant::fromValue(check.destination));
             }
         };
     // Escape can still dismiss the overwrite substep during the Replace check.

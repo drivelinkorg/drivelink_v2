@@ -521,16 +521,16 @@ void LocalConnection::pollTune() {
         Client(*session).async([loop](Client &client) {return Poll{client.captureStatus(),client.testgenStatus(loop)};},
             [self,c,serial](std::expected<Poll,Error> result) {
             if(!self || !self->current(c) || !self->m_tuneRun || self->m_tuneRun->serial!=serial) {return;}
-            auto &run=*self->m_tuneRun;
-            run.polling=false;
+            auto &active=*self->m_tuneRun;
+            active.polling=false;
             if(!result) {return;} // the next tick asks again (reads are idempotent)
             const auto &t=result->testgen;
-            if(t.run==*run.run && t.state==TestgenState::Done) {self->tuneSignalEnded(t.reason,t.elapsed_ms);}
-            else if(!run.signalEnded && t.run!=*run.run) {
+            if(t.run==*active.run && t.state==TestgenState::Done) {self->tuneSignalEnded(t.reason,t.elapsed_ms);}
+            else if(!active.signalEnded && t.run!=*active.run) {
                 // Another run replaced ours: it has ended.
                 self->tuneSignalEnded(TestgenReason::Stopped,std::nullopt);
-            } else if(!run.signalEnded) {
-                const double total=signalSeconds(run.setup.signal)*1000;
+            } else if(!active.signalEnded) {
+                const double total=signalSeconds(active.setup.signal)*1000;
                 self->runPhase(TuneView::Phase::Running,tr("%1 · %2 s of %3 s").arg(self->runLabel(),
                     QString::number(t.elapsed_ms/1000.0,'f',1),QString::number(total/1000,'f',1)),total>0?std::min(1.0,t.elapsed_ms/total):-1);
             }
@@ -538,12 +538,12 @@ void LocalConnection::pollTune() {
             if(cap.state==CaptureState::Idle || !cap.configured) {
                 self->endTuneRun(tr("The capture was cleared (another client?); nothing was recorded"));return;
             }
-            if(cap.state==CaptureState::Done && !run.data) {self->readTuneCapture();}
-            else if(run.signalEnded && !run.data) {
+            if(cap.state==CaptureState::Done && !active.data) {self->readTuneCapture();}
+            else if(active.signalEnded && !active.data) {
                 self->runPhase(TuneView::Phase::Capturing,tr("Capture %1 of %2 samples").arg(cap.recorded).arg(cap.samples),
                     cap.samples?double(cap.recorded)/cap.samples:-1);
             }
-            if(run.data && run.signalEnded) {self->finishTuneRun();}
+            if(active.data && active.signalEnded) {self->finishTuneRun();}
         });
     } catch(const Error &e) {run.polling=false;endTuneRun(errorText(e));}
 }

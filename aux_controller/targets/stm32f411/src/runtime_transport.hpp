@@ -23,7 +23,7 @@ public:
     }
 
     std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_link.counters(); }
-    core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override
+    [[nodiscard]] core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override
     {
         m_wake = &wake;
         return m_link.start(slave, LinkHooks{nowUs, ready, this});
