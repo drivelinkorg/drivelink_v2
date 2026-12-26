@@ -95,6 +95,7 @@ struct ConfigureRequest {
     uint16_t timeout_ms = 0; ///< the effective watchdog timeout
     uint16_t epoch = 0;      ///< the epoch START will switch to; never 0
     uint8_t count = 0;       ///< 1..kMaxChannels
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): each element takes its own defaults, a Motor
     std::array<ChannelConfig, kMaxChannels> channels{};
 };
 
@@ -202,6 +203,7 @@ struct PinDrive {
 /// The output drive levels of the aux's pins (pin_drive/D-6).
 struct PinDriveRequest {
     uint8_t count = 0; ///< 1..kMaxPinDrives
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): each element takes its own defaults, a LinkRole
     std::array<PinDrive, kMaxPinDrives> entries{};
 };
 
