@@ -63,6 +63,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-55 | 2026-12-27 | Locks | `aux_bus_bench.py`, which every recovery hint names, takes the main's lock too. A run refuses a pending recovery record; `--restore` works with one, because recovery by hand uses it (`docs/bench.md`). |
 | D-56 | 2026-12-27 | Approval | Until T9a stores confirmations, an agent asks the user in chat before each run with wired cases, on both mains. The runner itself doesn't ask for the S3 fixture. Applies D-2 and D-14 to that time. |
 | D-57 | 2026-12-27 | Approval | A flash needs no question only while no motor or driver supply is connected. With one declared, an agent asks first, by any route: a flash reboots the board, so its outputs restart. Narrows D-1, as D-51 does D-3. From the review of the T1 PR. |
+| D-61 | 2026-12-27 | ST-Link | **The rescue of the H723 writes the app that the run saved, and the loader only if the board's own is missing or too old for that app.** The run folder keeps the loader for it. A rescue also invalidates the loader's boot record in SRAM4, after the dump: the loader's hold after three failed starts outlives a debugger's reset. Completes D-24. |
+| D-62 | 2026-12-27 | ST-Link | The prompts of `aux_hil_bench.py` that ask for a flash of the F411 name ROM DFU (`bench_fw.py f411 --dfu`) until T11 replaces them. The script holds the main's lock (D-54), and a probe search needs the locks of all STM32 boards. |
+| D-63 | 2026-12-27 | ST-Link | The boards that a search may touch are all STM32 entries of the inventory. With a supply declared on any board of the inventory, every SWD connection is refused unless the caller passes `--allow-powered`; an agent passes it only after the user's yes for that action. Applies D-27 and D-51. |
 
 ## What these replace
 

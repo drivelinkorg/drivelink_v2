@@ -92,6 +92,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   get the second probe onto USB. If it can't be made to appear, one probe is moved (D-27).
 - **Coverage:** one ROM DFU flash of the F411 runs in the same session, so that the path keeps
   its evidence.
+- **Plan:** [phase-t3.md](phase-t3.md)
 
 ## T4 — Board adapter
 
