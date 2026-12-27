@@ -29,6 +29,10 @@ Read the root [CLAUDE.md](../CLAUDE.md) before editing files here.
   wire change to the fixture protocol, and update `fixture/docs/protocol.md`,
   `fixture/common/`, `host/test/bench/fixture.py`, and their golden tests in the same
   change.
+- **Payload structs are the wire order.** The codec sends the members of a struct in
+  `protocol.hpp` as they are declared. Moving, adding or retyping one is a wire change;
+  `test_codec.cpp` pins every payload's bytes, with every member named. See
+  [Adding a message](README.md#adding-a-message).
 - **Windows naming rule:** Nothing in `fixture/` (file, folder, or artifact) may be named
   `aux`, with or without an extension.
 - **Debug probe rule (multi_controller/D-39):** The RP2350 fixture is dedicated to HIL

@@ -9,7 +9,8 @@ planning X2 on 2026-12-18, D-37 to D-38 while planning and building X3 on
 2026-12-18, D-39 to D-40 while planning X6 on 2026-12-19, D-41 to D-44 while
 planning X7 on 2026-12-19, D-45 to D-49 while planning X4 on 2026-12-20,
 D-50 to D-54 after the audit of 2026-12-25, D-55 to D-57 while planning X9a on
-2026-12-25, and D-58 to D-61 while planning X5 on 2026-12-26.
+2026-12-25, D-58 to D-61 while planning X5 on 2026-12-26, and D-62 to D-64 while
+planning X8 on 2026-12-26.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -74,3 +75,6 @@ D-50 to D-54 after the audit of 2026-12-25, D-55 to D-57 while planning X9a on
 | D-59 | 2026-12-26 | X5 boot and USB | X5 also reduces the repeats in `stm32_boot` and the USB lifecycle, with the same record bytes, states and results, checked by the native tests and new ones. It costs a new H723 bootloader on the bench with its recovery checks. Chosen over leaving the boot and USB code alone. |
 | D-60 | 2026-12-26 | X5 driver helpers | The unit look-up, interrupt claim table and clock helper of the STM32 drivers go into `stm32_gpio` beside `IrqMask`, and the I2C and USART drivers link it. Chosen over a new component for four small headers. |
 | D-61 | 2026-12-26 | X5 bench | Every X5 bench run is in Part 2, with `/bench-run`; the building session runs native tests and compares image sizes. Chosen over running the bare-board checks while building. |
+| D-62 | 2026-12-26 | Fixture codec | Each fixture message has its wire field order in one place, and a bounds-checked writer and reader follow it to encode and decode. A plain message's order is its struct's member order; only a message with a counted array or a value to check lists its fields in `payload.hpp`. `encodePayload()` and `decodePayload()` overloads replace the named functions, and `main.cpp` answers requests through one handler. The wire bytes, status codes and errors stay the same. HIL D and E add a plain message with its struct alone. Chosen over a list for every message, which repeats the structs and made new duplicate groups, over small helpers under the named functions, which would leave many groups, and over mostly categorizing. |
+| D-63 | 2026-12-26 | Fixture wire tests | X8 adds the expected bytes of every fixture payload to the native tests, from `fixture/docs/protocol.md`, before it changes the codec. With one field order per message a round trip can't see a wrong one, so the tests also name every member. Chosen over the same vectors in the Python client's tests too, whose files PR 473 is changing, and over round trips and the bench alone. |
+| D-64 | 2026-12-26 | X8 bench | X8's Part 2 runs with `/bench-run`: the Pico 2 flashed and self-qualified, the ESP32-S3 `fixture` suite, and the H723 `fixture` and `recovery` suites. Chosen over running it in the building session and over the S3 suite alone with the H723 deferred. |

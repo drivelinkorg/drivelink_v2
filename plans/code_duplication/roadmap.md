@@ -334,6 +334,8 @@ hand.
 
 ## X8 — HIL fixture
 
+**Plan:** [phase-x8.md](phase-x8.md).
+
 **Area:** `fixture/`.
 
 **Part 1 (cloud):** the reductions and the fixture build.

@@ -349,6 +349,23 @@ uint8_t quadBasePin(uint8_t target_id)
     return 0xFFU;
 }
 
+/// Run `start` with the target's first pin when the guard allows it, and take the pair.
+/// @return Ok, or why nothing was started.
+template <class Start>
+Status startOnTarget(uint8_t target_id, Start start)
+{
+    const Status allowed = pinGuard().checkQuadStart(target_id);
+    if (allowed != Status::Ok) {
+        return allowed;
+    }
+    const uint8_t base = quadBasePin(target_id);
+    if (base == 0xFFU || !start(base)) {
+        return Status::ErrBadArg;
+    }
+    pinGuard().setQuadActive(true, target_id);
+    return Status::Ok;
+}
+
 } // namespace
 
 void quadInit()
@@ -372,16 +389,11 @@ void quadPoll()
 QuadStartResponse quadStartExecute(uint32_t sys_clk_hz, const QuadStartRequest &req)
 {
     QuadStartResponse rsp{};
-    rsp.status = pinGuard().checkQuadStart(req.target_id);
+    rsp.status = startOnTarget(
+        req.target_id, [&](uint8_t base) { return startQuadHardware(base, sys_clk_hz, req, false); });
     if (rsp.status != Status::Ok) {
         return rsp;
     }
-    const uint8_t base = quadBasePin(req.target_id);
-    if (base == 0xFFU || !startQuadHardware(base, sys_clk_hz, req, false)) {
-        rsp.status = Status::ErrBadArg;
-        return rsp;
-    }
-    pinGuard().setQuadActive(true, req.target_id);
     rsp.actual_edge_hz = g_gen.timing().actual_edge_hz;
     rsp.actual_glitch_ns = g_gen.timing().actual_glitch_ns;
     rsp.start_uptime_us = time_us_64();
@@ -422,16 +434,12 @@ QuadStatusResponse quadStatusExecute()
 QuadGlitchResponse quadGlitchExecute(uint32_t sys_clk_hz, const QuadGlitchRequest &req, bool (*poll_fn)())
 {
     QuadGlitchResponse rsp{};
-    rsp.status = pinGuard().checkQuadStart(req.target_id);
+    rsp.status = startOnTarget(req.target_id, [&](uint8_t base) {
+        return g_gen.configureGlitchBurst(sys_clk_hz, req) && startHardware(base, Feed::Burst, false);
+    });
     if (rsp.status != Status::Ok) {
         return rsp;
     }
-    const uint8_t base = quadBasePin(req.target_id);
-    if (base == 0xFFU || !g_gen.configureGlitchBurst(sys_clk_hz, req) || !startHardware(base, Feed::Burst, false)) {
-        rsp.status = Status::ErrBadArg;
-        return rsp;
-    }
-    pinGuard().setQuadActive(true, req.target_id);
     const uint64_t expected_us = static_cast<uint64_t>(req.count) * (req.width_ns + req.gap_ns) / 1000U;
     const absolute_time_t deadline = make_timeout_time_us(expected_us + 500'000U);
     while (true) {
