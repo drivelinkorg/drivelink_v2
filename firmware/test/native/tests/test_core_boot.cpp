@@ -240,3 +240,151 @@ TEST_CASE("Boot: the PSRAM that came up closes the S3's pin groups for the layou
     // A core that no boot configured keeps every group closed.
     CHECK(testConfig().closed_pin_groups == grp::kAll);
 }
+
+namespace {
+
+/// Boots `c` on `insts` as a loaded configuration, which a store wouldn't hold in every case here.
+core::Status bootPlan(core::Core &c, core_os::KvStore &store, const std::vector<Inst> &insts)
+{
+    REQUIRE(c.init(kTypes).ok());
+    core::BootPlan plan = core::prepareBoot(store, test_board::kBoard);
+    plan.config.found_any = plan.config.complete = true;
+    plan.config.gen = plan.config.newest_gen = 1;
+    for (const Inst &i : insts) {
+        core::persist::StoredInstance s{i.type, i.inst, i.loop, {}, i.values};
+        i.label.copy(s.label, core::kLabelBytes);
+        plan.config.instances.push_back(s);
+    }
+    return c.boot(std::move(plan));
+}
+
+/// The one DependencyMissing report: `arg0` misses `arg1`.
+void checkMissing(int arg0, uint32_t arg1)
+{
+    const auto missing = module_test::reports(codes::core::kDependencyMissing);
+    REQUIRE(missing.size() == 1);
+    CHECK(missing[0].arg0 == static_cast<uint32_t>(arg0));
+    CHECK(missing[0].arg1 == arg1);
+}
+
+/// A loop for `bootPlan`.
+Inst bootLoop(uint8_t id, const char *label)
+{
+    return {defs::kLoopTypeId, id, core::kNoLoop, label, {{lp::kRealtime, 0}}};
+}
+
+} // namespace
+
+TEST_CASE("Boot: a core without its system instance refuses to boot")
+{
+    reset();
+    // A system param that nothing binds: the system instance can't start.
+    std::vector<defs::ItemDesc> items(sys::kDesc.items.begin(), sys::kDesc.items.end());
+    defs::ItemDesc unbound{};
+    unbound.id = 0x7F00;
+    unbound.kind = defs::ItemKind::Param;
+    unbound.name = "test.unbound";
+    unbound.unit = unbound.description = "";
+    items.push_back(unbound);
+    defs::TypeDesc type = sys::kDesc;
+    type.items = items;
+    core::CoreConfig cfg = testConfig();
+    cfg.system_type = &type;
+    core::Core c(cfg);
+    CHECK(core_os::native::reportCount(codes::core::kInstanceStartFailed) == 1);
+    core_os::KvStore store;
+    CHECK(c.init(kTypes).detail == Detail::StartFailed);
+    for (int i = 0; i < 2; ++i) { // it isn't booted after the first try
+        const core::Status st = c.boot(core::prepareBoot(store, test_board::kBoard));
+        CHECK(st.result == Result::Fault);
+        CHECK(st.detail == Detail::StartFailed);
+    }
+    CHECK(c.start().detail == Detail::NotAtBoot);
+}
+
+TEST_CASE("Boot: a second boot and a plan without a store are refused")
+{
+    reset();
+    core_os::KvStore store;
+    core::Core c(testConfig());
+    REQUIRE(c.init(kTypes).ok());
+    const core::Status empty = c.boot(core::BootPlan{});
+    CHECK(empty.result == Result::InvalidArgument);
+    CHECK(empty.detail == Detail::BadValue);
+    REQUIRE(c.boot(core::prepareBoot(store, test_board::kBoard)).ok()); // the refusal changed nothing
+    CHECK(c.boot(core::prepareBoot(store, test_board::kBoard)).detail == Detail::NotAtBoot);
+    CHECK(c.boot(core::BootPlan{}).detail == Detail::NotAtBoot);
+}
+
+TEST_CASE("Boot: entries that the table has no room for are left out, and what needs them misses them")
+{
+    reset();
+    core_os::KvStore store;
+    core::CoreConfig cfg = testConfig(1);
+    cfg.max_loops = 1; // the table holds the system, one loop and one module
+    core::Core c(cfg);
+    SUBCASE("a wiring target")
+    {
+        REQUIRE(bootPlan(c, store, {bootLoop(0, "l0"), {wd::kTypeId, 0, 0, "w", {{wd::kFeedback, wire(fb::kTypeId, 0)}}},
+                                    {fb::kTypeId, 0, 0, "f"}}).ok());
+        CHECK(stateOf(c, wd::kTypeId, 0) == InstanceState::DependencyMissing);
+        CHECK(c.findRecord(fb::kTypeId, 0) == nullptr);
+        checkMissing(key(wd::kTypeId, 0), wire(fb::kTypeId, 0));
+    }
+    SUBCASE("a module's loop")
+    {
+        REQUIRE(bootPlan(c, store, {bootLoop(0, "l0"), {fx::kTypeId, 0, 1, "m"}, bootLoop(1, "l1")}).ok());
+        CHECK(stateOf(c, fx::kTypeId, 0) == InstanceState::DependencyMissing);
+        CHECK(c.findRecord(defs::kLoopTypeId, 1) == nullptr);
+        checkMissing(key(fx::kTypeId, 0), static_cast<uint32_t>(key(defs::kLoopTypeId, 1)));
+    }
+    CHECK(c.layoutInvalid());
+    const auto invalid = module_test::reports(codes::core::kLayoutInvalid);
+    REQUIRE(invalid.size() == 1);
+    CHECK(invalid[0].arg1 == static_cast<uint32_t>(Detail::Capacity));
+    CHECK(c.configuredCount() == 2);
+    CHECK(c.instancesFailed() == 2); // the one left out and the one that misses it
+    CHECK(c.loopCount() == 1);
+    CHECK(world().create_log.empty());
+}
+
+TEST_CASE("Boot: a duplicate past the capacity makes no second record")
+{
+    reset();
+    core_os::KvStore store;
+    core::Core c(testConfig(1));
+    REQUIRE(bootPlan(c, store, {bootLoop(0, "l0"), {fx::kTypeId, 0, 0, "a"}, {fx::kTypeId, 0, 0, "b"}}).ok());
+    CHECK(stateOf(c, fx::kTypeId, 0) == InstanceState::Running);
+    CHECK(c.configuredCount() == 2);
+    CHECK(c.instancesFailed() == 1);
+    CHECK(world().create_log == std::vector<int>{key(fx::kTypeId, 0)});
+}
+
+TEST_CASE("Boot: the factory layout keeps the first loops and only the modules that run in them")
+{
+    reset();
+    const std::array<drivelink::hwcaps::DefaultParam, 1> slow{{{lp::kRealtime, 0}}};
+    const std::array<drivelink::hwcaps::DefaultParam, 1> pin{{{act::kPin, 4}}};
+    const std::array<drivelink::hwcaps::DefaultInstance, 4> layout{{{defs::kLoopTypeId, 5, core::kNoLoop, "first", slow},
+                                                                    {defs::kLoopTypeId, 6, core::kNoLoop, "second", slow},
+                                                                    {act::kTypeId, 0, 5, "kept", pin},
+                                                                    {act::kTypeId, 1, 6, "dropped", {}}}};
+    drivelink::hwcaps::Board board = test_board::kBoard;
+    board.default_layout = layout;
+    for (const uint8_t loops : {uint8_t{1}, uint8_t{2}}) {
+        CAPTURE(loops);
+        core_os::KvStore store;
+        core::CoreConfig cfg = testConfig();
+        cfg.board = &board;
+        cfg.max_loops = loops;
+        core::Core c(cfg);
+        REQUIRE(c.init(kTypes).ok());
+        REQUIRE(c.boot(core::prepareBoot(store, board)).ok());
+        CHECK_FALSE(c.layoutInvalid());
+        CHECK(c.loopCount() == loops);
+        CHECK(c.configuredCount() == 2U * loops);
+        CHECK(stateOf(c, act::kTypeId, 0) == InstanceState::Running);
+        CHECK(getParam(c, act::kTypeId, 0, act::kPin) == 4);
+        CHECK((c.findRecord(act::kTypeId, 1) != nullptr) == (loops == 2));
+    }
+}
