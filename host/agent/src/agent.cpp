@@ -115,7 +115,7 @@ struct Agent::Impl
     bool stopping = false;
     std::unique_ptr<Advertiser> advertiser; // mDNS, LAN binds only (run() to shutdown())
 
-    explicit Impl(AgentConfig c) : config(std::move(c)) {}
+    explicit Impl(AgentConfig c); // below Device, which the constructor needs complete
     ~Impl();
     void accept();
     size_t helloed() const;
@@ -405,8 +405,8 @@ void Connection::finishClose()
     hello_timer.cancel();
     close_timer.cancel();
     asio::error_code ignored;
-    socket.shutdown(asio::ip::tcp::socket::shutdown_both, ignored);
-    socket.close(ignored);
+    (void)socket.shutdown(asio::ip::tcp::socket::shutdown_both, ignored);
+    (void)socket.close(ignored);
     out.clear();
     out_bytes = 0;
     if (dropped.slow || dropped.refused || dropped.full)
@@ -1642,6 +1642,8 @@ void Device::listGroups(const std::shared_ptr<Connection> &c, uint8_t seq, uint1
 
 // ------------------------------------------------------------------ Agent ----
 
+Agent::Impl::Impl(AgentConfig c) : config(std::move(c)) {}
+
 Agent::Impl::~Impl()
 {
     for (auto &d : devices)
@@ -1710,12 +1712,12 @@ void Agent::Impl::accept()
             if (clients.size() >= kMaxConnections)
             {
                 asio::error_code ignored;
-                socket.close(ignored);
+                (void)socket.close(ignored);
             }
             else
             {
                 asio::error_code ignored;
-                socket.set_option(asio::ip::tcp::no_delay(true), ignored);
+                (void)socket.set_option(asio::ip::tcp::no_delay(true), ignored);
                 const auto id = next_client++;
                 auto client = std::make_shared<Connection>(*this, std::move(socket), id);
                 client->wire_id = allocWireId();
@@ -1743,8 +1745,8 @@ void Agent::Impl::shutdown()
     log("shutting down");
     if (advertiser) { advertiser->stop(); } // goodbyes first: clients find out at once
     asio::error_code ignored;
-    acceptor.close(ignored);
-    signals.cancel(ignored);
+    (void)acceptor.close(ignored);
+    (void)signals.cancel(ignored);
     auto all = clients;
     for (auto &[id, c] : all) { c->close(static_cast<uint8_t>(defs::AgentCloseReason::Shutdown)); }
     // Every device at once: one that does not answer delays no other, and the
@@ -1789,10 +1791,10 @@ uint16_t Agent::start()
     const auto address = asio::ip::make_address(d.config.bind, ec);
     if (ec) { throw std::runtime_error("bind address: " + ec.message()); }
     const asio::ip::tcp::endpoint endpoint(address, d.config.port);
-    d.acceptor.open(endpoint.protocol(), ec);
-    if (!ec) { d.acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec); }
-    if (!ec) { d.acceptor.bind(endpoint, ec); }
-    if (!ec) { d.acceptor.listen(asio::socket_base::max_listen_connections, ec); }
+    (void)d.acceptor.open(endpoint.protocol(), ec);
+    if (!ec) { (void)d.acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec); }
+    if (!ec) { (void)d.acceptor.bind(endpoint, ec); }
+    if (!ec) { (void)d.acceptor.listen(asio::socket_base::max_listen_connections, ec); }
     if (ec) { throw std::runtime_error("listen on " + d.config.bind + ":" + std::to_string(d.config.port) + ": " + ec.message()); }
     if (!d.config.loopback()) { log("listening on " + d.config.bind + ", not only loopback: every client needs the token"); }
     for (const auto &config : d.config.devices) { d.devices.push_back(std::make_unique<Device>(d, config)); }
