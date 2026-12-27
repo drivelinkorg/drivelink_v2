@@ -83,7 +83,6 @@ class Executor {
             Task task;
             { std::unique_lock lock(s->mutex); s->cv.wait(lock,[&]{return s->stopped || !s->queue.empty();});
               if (s->queue.empty()) { return; } task=std::move(s->queue.front());s->queue.pop_front(); }
-            // NOLINTNEXTLINE(bugprone-empty-catch): an application callback must not kill delivery
             try { task(); } catch (...) {}
         }
     }) {}
