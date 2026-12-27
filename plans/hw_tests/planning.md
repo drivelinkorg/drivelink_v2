@@ -178,3 +178,52 @@ separately:
 
 **Size of the runner.** `tools/hil.py` has 1506 lines. Selection, board handling and
 reports move to their own modules when a phase needs to change them; the run loop stays.
+
+## Topic 4 — The same tests on both mains
+
+Findings HWT-01, 02, 03, 04, 24; open question Q8.
+
+**What ties the S3 cases to the S3** (checked at `f4606cb9`):
+
+- The raw smokes open a serial port at a fixed baud; only `smoke_core_firmware.py:50`
+  asserts an S3 identity. The other cases build a serial endpoint themselves (18 places
+  in 11 files) in place of the `device` fixture, which already handles both boards.
+- The stall, crash and watchdog cases need the S3's `bench` image. The H723's `crash`
+  image has the same `BenchCrash` and `BenchStall` injectors, but the marker rules
+  allow only `normal` on the H723.
+- So most of the gap is access, not test logic.
+
+**Structure**
+
+| Option | Benefit | Cost and risk | Later controllers |
+|---|---|---|---|
+| A. Opt S3 cases into the H723 one by one | Smallest steps | The board checks stay in the cases | A third main repeats the work |
+| B. **A board adapter, and cases that name capabilities.** The adapter gives endpoint, reboot, pins by role, images by purpose (`normal`, `fault`, `update-pair`), flash and recovery. A shared case runs on *every* main unless it names a capability the board lacks | Gaps become visible instead of silent; one body for each behavior | Touches the harness that guards the bench; the offline harness tests must hold it fixed | One adapter and an inventory entry |
+| C. Only the safety gaps, no structure | Fastest | Drift goes on | The third copy |
+
+Recommended: B, built from code that exists, in this order: endpoint and images first
+with the H723 safety cases on top, then the other shared cases, then the fixture suites.
+An offline test registers a made-up third board and checks that every shared case is
+selected for it and that no case file names a board kind.
+
+**How much runs on both.** The shared S3 cases add about 5 min to an H723 run (*estimate*
+from the S3 times); topic 7 can win back about 4 min there.
+
+| Behavior | Both mains | Reason |
+|---|---|---|
+| Stall, crash record, watchdog, safe mode; arm, disarm, timeouts | yes | Safety, and the platform half differs |
+| Layout, SAVE, REVERT; OTA with confirm and rollback | yes | Storage and update backends differ |
+| Command sources and link timing; absent IMU; aux bus without a peer; GPIO conformance | yes | Drivers and scheduler differ |
+| Capture, test generator, mock motor | yes in a full run | Buffers and rates differ; lower value |
+| Loop placement, MCPWM and LEDC pools, UART rate trial, shared timers, loader recovery | own board only | The capability exists on one board |
+
+**Reading the H723 fault images.** The crash record over the link is the verdict, as on
+the S3. The fixture's LED read serves where the app can't answer. ST-Link reads are for
+diagnosis, not for the verdict, because a halt changes watchdog behavior.
+
+**Fixture suites.** Two modules, about 700 near-parallel lines. Merge the bodies onto the
+adapter with a channel map and stated limits for each board, and requalify both once. The
+runs must show the same measurements within the present limits before the old file goes.
+
+**S3 OTA.** The runner builds the image pair, as it does for the H723, and the case joins
+`update`. No choice to make.
