@@ -2,7 +2,7 @@
 
 Confirms default (`auto`) and override drive levels by hardware register read on
 unmodified normal images:
-- STM32H723 and STM32F411 via ST-Link SWD hot-plug (`STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -r32`);
+- STM32H723 and STM32F411 via ST-Link (`bench.swd`, which finds each board's probe by the chip behind it);
 - ESP32-S3 (main and aux) via USB-Serial-JTAG (`tools/jtag.py print`).
 
 Every bench subcommand holds the matching board lock and restores the original
@@ -12,9 +12,8 @@ saved layout and settings on exit. See plans/pin_drive/phase-p5.md.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -27,6 +26,7 @@ from bench import (Device, as_endpoint, h723_pins, load_inventory, preflight,
                    preserve_layout, wait_until, write_json)
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, require_recovered, resource_lock_path
+from bench.swd import Probe, open_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = str(ROOT / 'tools')
@@ -64,7 +64,6 @@ S3_FUN_DRV_SHIFT = 10
 S3_FUN_DRV_MASK = 0x3
 S3_DEFAULTS = {17: 1, 18: 1, 19: 3, 20: 3}  # default=2 (high) for all other pins
 
-R32_RE = re.compile(r'0x([0-9a-fA-F]{8})\s*:\s*(?:0x)?([0-9a-fA-F]{8})')
 GDB_VAL_RE = re.compile(r'^\$\d+\s*=\s*(0x[0-9a-fA-F]+|\d+)', re.MULTILINE)
 
 
@@ -124,17 +123,6 @@ def s3_default_reg(gpio: int) -> int:
     return S3_DEFAULTS.get(int(gpio), 2)
 
 
-def parse_r32_map(text: str) -> dict[int, int]:
-    found = {int(addr, 16): int(val, 16) for addr, val in R32_RE.findall(text)}
-    if not found:
-        raise RuntimeError(f'could not parse -r32 output:\n{text[-500:]}')
-    return found
-
-
-def parse_r32(text: str) -> int:
-    return next(iter(parse_r32_map(text).values()))
-
-
 def parse_gdb_prints(text: str, count: int) -> list[int]:
     values = [int(m, 0) for m in GDB_VAL_RE.findall(text)]
     if len(values) != count:
@@ -142,85 +130,33 @@ def parse_gdb_prints(text: str, count: int) -> list[int]:
     return values
 
 
-def resolve_programmer(override: str | None = None) -> str:
-    if override:
-        return override
-    env = os.environ.get('DRIVELINK_STM32_PROGRAMMER_CLI')
-    if env:
-        return env
-    if TOOLS not in sys.path:
-        sys.path.append(TOOLS)
-    from validation import workspace
-    found = workspace.resolve('stm32.programmer')
-    if found.ok and found.path:
-        return str(found.path)
-    raise RuntimeError('STM32_Programmer_CLI not found; pass --programmer or configure stm32.programmer')
+class Stm32Reader:
+    """Read the live drive registers of the STM32 board behind a probe."""
 
-
-class Stm32SwdReader:
-    """Read live STM32H723 or STM32F411 registers over ST-Link SWD hot-plug."""
-
-    def __init__(self, mcu: str, programmer: str | None = None, *, sn: str | None = None,
-                 freq_khz: int = 25, confirm_reads: int = 2, runner=subprocess.run):
-        assert mcu in ('h723', 'f411'), mcu
-        assert confirm_reads >= 1, confirm_reads
-        self.mcu = mcu
-        self.programmer = resolve_programmer(programmer) if runner is subprocess.run else (programmer or 'cli')
-        self.sn = sn
-        self.freq_khz = freq_khz
-        self.confirm_reads = confirm_reads
-        self._run = runner
-
-    def _read_once(self, unique: list[int]) -> dict[int, int] | None:
-        conn = ['port=SWD', f'freq={self.freq_khz}', 'mode=HOTPLUG']
-        if self.sn:
-            conn.append(f'sn={self.sn}')
-        argv = [self.programmer, '-c', *conn]
-        for addr in unique:
-            argv += ['-r32', f'0x{addr:08x}', '4']
-        done = self._run(argv, capture_output=True, text=True, timeout=30)
-        if done.returncode != 0:
-            self._last_err = f'rc={done.returncode}: {done.stdout[-400:]}\n{done.stderr[-400:]}'
-            return None
-        found = parse_r32_map(done.stdout)
-        if not all(a in found for a in unique):
-            self._last_err = f'missing addresses in output: {done.stdout[-400:]}'
-            return None
-        return {a: found[a] for a in unique}
-
-    def read_many(self, addrs: list[int]) -> dict[int, int]:
-        unique = list(dict.fromkeys(addrs))
-        self._last_err = ''
-        prev: dict[int, int] | None = None
-        matches = 0
-        # Require two agreeing reads to reject occasional ST-Link V2 clone +4 word shifts.
-        for attempt in range(6):
-            sample = self._read_once(unique)
-            if sample is not None:
-                matches = matches + 1 if sample == prev else 1
-                prev = sample
-                if matches >= self.confirm_reads:
-                    return sample
-            elif attempt < 5 and self._run is subprocess.run:
-                time.sleep(0.5)
-        raise RuntimeError(f'SWD read {[hex(a) for a in unique]} failed: {self._last_err}')
-
-    def read32(self, addr: int) -> int:
-        return self.read_many([addr])[addr]
+    def __init__(self, probe: Probe):
+        self.mcu, self._probe = probe.chip.kind, probe
 
     def read_pins(self, pins: dict[str, int | str]) -> dict[str, int]:
         locs = {label: stm32_ospeedr_addr(self.mcu, pin) for label, pin in pins.items()}
-        words = self.read_many([addr for addr, _ in locs.values()])
+        words = self._probe.read_words([addr for addr, _ in locs.values()])
         return {label: decode_stm32_speed(words[addr], shift) for label, (addr, shift) in locs.items()}
 
     def read_compensation(self) -> dict[str, dict[str, int]]:
         if self.mcu == 'h723':
-            words = self.read_many([H723_SYSCFG_CCCSR, H723_RCC_CR])
+            words = self._probe.read_words([H723_SYSCFG_CCCSR, H723_RCC_CR])
             return {
                 'cccsr': decode_h723_cccsr(words[H723_SYSCFG_CCCSR]),
                 'rcc_cr': decode_h723_rcc_cr(words[H723_RCC_CR]),
             }
-        return {'cmpcr': decode_f411_cmpcr(self.read32(F411_SYSCFG_CMPCR))}
+        return {'cmpcr': decode_f411_cmpcr(self._probe.read_words([F411_SYSCFG_CMPCR])[F411_SYSCFG_CMPCR])}
+
+
+@contextmanager
+def stm32_reader(mcu: str, args):
+    """The reader of the inventory's `mcu` board, under that board's lock."""
+    with open_probe(mcu, inventory=args.inventory, programmer=args.programmer, allow_powered=args.allow_powered,
+                    command=f'pin_drive_bench {args.cmd}') as probe:
+        yield Stm32Reader(probe)
 
 
 class Esp32JtagReader:
@@ -423,14 +359,15 @@ def run_main_bare(args) -> dict:
     if args.board == 's3':
         endpoint = args.endpoint or as_endpoint(inventory.main.protocol.resolve())
         cli = Device(args.cli, endpoint, transcript=args.out / 'cli.jsonl')
-        reader = None if args.skip_regs else Esp32JtagReader(elf=args.elf)
+        readers = nullcontext(None if args.skip_regs else Esp32JtagReader(elf=args.elf))
     else:
         b = inventory.main
         cli = CdcDevice(args.cli, b.protocol, inventory=inventory, transcript=args.out / 'cli.jsonl')
-        reader = None if args.skip_regs else Stm32SwdReader('h723', args.programmer, sn=args.stlink_sn)
+        readers = nullcontext() if args.skip_regs else stm32_reader('h723', args)
 
     report = {'mode': 'main-bare', 'board': args.board, 'verdict': 'fail', 'checks': {}}
-    with report_session(args.out, report), BenchLock(lock_path, command=f'pin_drive_bench main-bare {args.board}'):
+    with (report_session(args.out, report),
+          BenchLock(lock_path, command=f'pin_drive_bench main-bare {args.board}'), readers as reader):
         info, snapshot = preflight(cli)
         # Note: boot0 can only be on one bus at a time (pin conflict if shared on H723), so put boot0 on SPI only.
         i2c_params = {k: v for k, v in cfg['i2c'].items() if k != 'boot0'}
@@ -589,13 +526,7 @@ def run_aux_drive(args) -> dict:
     (lock_path, cli, is_spi, bus_type, loop_id, loop_rate,
      node_id, nrst_code, bus_cfg, main_bus_pins) = h723_aux_setup(args, aux=args.aux, clock_hz=args.clock_hz)
     aux_lock_path = resource_lock_path('aux-peer')
-    main_reader = None if args.skip_main_regs else Stm32SwdReader('h723', args.programmer, sn=args.main_stlink_sn)
-    if args.skip_aux_regs:
-        aux_reader = None
-    elif args.aux == 'f411':
-        aux_reader = Stm32SwdReader('f411', args.programmer, sn=args.aux_stlink_sn)
-    else:
-        aux_reader = Esp32JtagReader(elf=args.aux_elf, use_server=True)
+    s3_regs = args.aux == 's3' and not args.skip_aux_regs
 
     if args.aux == 'f411':
         aux_pins = {'servo.pwm': h723_pins.code('PA8')}
@@ -616,14 +547,19 @@ def run_aux_drive(args) -> dict:
 
     report = {'mode': 'aux-drive', 'aux': args.aux, 'transport': args.transport, 'verdict': 'fail', 'checks': {}}
     jtag_note = ('NOTE: S3 aux was halted over JTAG; reset/reboot the S3 aux before arming so its watchdogs re-enable.'
-                 if isinstance(aux_reader, Esp32JtagReader) else None)
+                 if s3_regs else None)
     with ExitStack() as stack:
         stack.enter_context(report_session(args.out, report, after_note=jtag_note))
         cmd_label = f'pin_drive_bench aux-drive {args.aux} {args.transport}'
         stack.enter_context(BenchLock(lock_path, command=cmd_label))
         stack.enter_context(BenchLock(aux_lock_path, command=cmd_label))
-        if isinstance(aux_reader, Esp32JtagReader):
-            stack.enter_context(aux_reader)
+        main_reader = None if args.skip_main_regs else stack.enter_context(stm32_reader('h723', args))
+        if args.skip_aux_regs:
+            aux_reader = None
+        elif s3_regs:
+            aux_reader = stack.enter_context(Esp32JtagReader(elf=args.aux_elf, use_server=True))
+        else:
+            aux_reader = stack.enter_context(stm32_reader('f411', args))
         info, snapshot = preflight(cli)
         snapshot.temporary = [(bus_type, 'pd_bus'), (LINK, 'pd_aux'), (AUX_SERVO, 'pd_asrv')]
         if is_spi:
@@ -769,18 +705,15 @@ def run_f411_boot(args) -> dict:
 
 
 def run_read_regs(args) -> dict:
-    lock_name = {'s3': 'bench', 'h723': 'h723', 'f411': 'f411'}[args.mcu]
-    with BenchLock(resource_lock_path(lock_name), command=f'pin_drive_bench read-regs {args.mcu}'):
-        if args.mcu == 's3':
-            reader = Esp32JtagReader(elf=args.elf)
-            pins = {p: int(p) for p in args.pins}
-            out = {'mcu': 's3', 'pins': reader.read_pins(pins)}
-            print('NOTE: ESP32-S3 was halted over JTAG; reset/reboot it before arming so its watchdogs re-enable.',
-                  file=sys.stderr, flush=True)
-        else:
-            reader = Stm32SwdReader(args.mcu, args.programmer, sn=args.stlink_sn)
-            pins = {p: p for p in args.pins}
-            out = {'mcu': args.mcu, 'pins': reader.read_pins(pins), 'compensation': reader.read_compensation()}
+    if args.mcu == 's3':
+        with BenchLock(resource_lock_path('bench'), command='pin_drive_bench read-regs s3'):
+            out = {'mcu': 's3', 'pins': Esp32JtagReader(elf=args.elf).read_pins({p: int(p) for p in args.pins})}
+        print('NOTE: ESP32-S3 was halted over JTAG; reset/reboot it before arming so its watchdogs re-enable.',
+              file=sys.stderr, flush=True)
+    else:
+        with stm32_reader(args.mcu, args) as reader:
+            out = {'mcu': args.mcu, 'pins': reader.read_pins({p: p for p in args.pins}),
+                   'compensation': reader.read_compensation()}
     print(json.dumps(out, indent=2), flush=True)
     return out
 
@@ -796,7 +729,6 @@ def main(argv=None) -> int:
     p_main.add_argument('--inventory', type=Path, help='bench inventory (default: the configured one)')
     p_main.add_argument('--endpoint')
     p_main.add_argument('--programmer')
-    p_main.add_argument('--stlink-sn')
     p_main.add_argument('--elf')
     p_main.add_argument('--skip-regs', action='store_true')
     p_main.add_argument('--confirm-pins', action='store_true',
@@ -810,8 +742,6 @@ def main(argv=None) -> int:
     p_aux.add_argument('--inventory', type=Path, help='bench inventory (default: the configured one)')
     p_aux.add_argument('--clock-hz', type=int)
     p_aux.add_argument('--programmer')
-    p_aux.add_argument('--main-stlink-sn')
-    p_aux.add_argument('--aux-stlink-sn')
     p_aux.add_argument('--aux-elf')
     p_aux.add_argument('--skip-main-regs', action='store_true')
     p_aux.add_argument('--skip-aux-regs', action='store_true')
@@ -835,8 +765,12 @@ def main(argv=None) -> int:
     p_reg.add_argument('--mcu', choices=('h723', 'f411', 's3'), required=True)
     p_reg.add_argument('--pins', nargs='+', required=True)
     p_reg.add_argument('--programmer')
-    p_reg.add_argument('--stlink-sn')
+    p_reg.add_argument('--inventory', type=Path, help='bench inventory (default: the configured one)')
     p_reg.add_argument('--elf')
+
+    for command in (p_main, p_aux, p_reg):
+        command.add_argument('--allow-powered', action='store_true',
+                             help='connect over ST-Link although a motor or driver supply is declared (ask the user first)')
 
     args = parser.parse_args(argv)
     if hasattr(args, 'out') and args.out is not None:

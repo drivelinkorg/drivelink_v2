@@ -1,6 +1,8 @@
 """Unit tests for host/test/pin_drive_bench.py register decoding and bench flows."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
+from functools import partial
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -10,6 +12,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 import pin_drive_bench as pdb
+from bench.swd import open_probe
+from bench.tests.fake_swd import FakeProgrammer, FakeTarget
 from bench.tests.fakes import private_locks
 from test_aux_bus_bench import h723_inventory
 
@@ -53,31 +57,27 @@ class RegisterDecodeTest(unittest.TestCase):
         self.assertEqual(pdb.decode_s3_drive(18, 3 << 10), 3)
         self.assertEqual((pdb.s3_default_reg(12), pdb.s3_default_reg(17), pdb.s3_default_reg(19)), (2, 1, 3))
 
-    def test_parsers_and_two_matching_reads_filter(self):
-        sample = 'Reading 32-bit memory content\n  Size          : 4 Bytes\n  Address:      : 0x58020408\n\n0x58020408 : 01050000 \n0x58020C08 : 00000000 \n'
-        self.assertEqual(pdb.parse_r32(sample), 0x01050000)
-        self.assertEqual(pdb.parse_r32_map(sample), {0x58020408: 0x01050000, 0x58020C08: 0x00000000})
-        with self.assertRaises(RuntimeError):
-            pdb.parse_r32('no register here')
+    def test_reads_drive_registers_over_the_boards_own_probe(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', private_locks(tmp)):
+            h723 = FakeTarget('h723', '0123456789abcdef01234567', {
+                0x58020408: 1 << 24 | 1 << 26, pdb.H723_SYSCFG_CCCSR: 0x101, pdb.H723_RCC_CR: 0x180})
+            f411 = FakeTarget('f411', '0123456789abcdef89abcdef', {0x40020008: 2 << 12, pdb.F411_SYSCFG_CMPCR: 0x101})
+            programmer = FakeProgrammer(f411, h723)
+            args = ['--inventory', str(h723_inventory(tmp))]
+            with patch.object(pdb, 'open_probe', partial(open_probe, run=programmer, sleep=Mock())), \
+                    redirect_stdout(io.StringIO()) as printed:
+                pdb.main(['read-regs', '--mcu', 'h723', '--pins', 'PB12', 'PB13', *args])
+                found = json.loads(printed.getvalue())
+                self.assertEqual(found['pins'], {'PB12': 1, 'PB13': 1})
+                pdb.assert_h723_compensation(found['compensation'])
+                printed.truncate(0)
+                printed.seek(0)
+                pdb.main(['read-regs', '--mcu', 'f411', '--pins', 'PA6', *args])
+                found = json.loads(printed.getvalue())
+                self.assertEqual((found['pins'], found['compensation']['cmpcr']['cmp_pd']), ({'PA6': 2}, 1))
+            self.assertFalse(any('-halt' in call for call in programmer.calls))
 
-        # First read simulates a transient +4 shifted read; next two agree -> returns the stable value.
-        runner = Mock(side_effect=[
-            subprocess.CompletedProcess(['cli'], 0, '0x58020408 : 00000000\n', ''),
-            subprocess.CompletedProcess(['cli'], 0, '0x58020408 : 05000000\n', ''),
-            subprocess.CompletedProcess(['cli'], 0, '0x58020408 : 05000000\n', ''),
-        ])
-        swd = pdb.Stm32SwdReader('h723', 'prog', runner=runner)
-        # PB12 (bits 25:24) = 1, PB13 (bits 27:26) = 1 -> batched in one CLI call per sample.
-        self.assertEqual(swd.read_pins({'cs0': 'PB12', 'sclk': 'PB13'}), {'cs0': 1, 'sclk': 1})
-        self.assertEqual(runner.call_count, 3)
-
-        # Unstable reads that never agree fail cleanly.
-        unstable = Mock(side_effect=[
-            subprocess.CompletedProcess(['cli'], 0, f'0x58020408 : 0000000{i}\n', '') for i in range(6)
-        ])
-        with self.assertRaises(RuntimeError):
-            pdb.Stm32SwdReader('h723', 'prog', runner=unstable).read32(0x58020408)
-
+    def test_jtag_values(self):
         gdb_out = '$1 = 0x00002800\n$2 = 0x00002400\n'
         jtag = pdb.Esp32JtagReader(runner=Mock(return_value=subprocess.CompletedProcess(['jtag'], 0, gdb_out, '')))
         self.assertEqual(jtag.read_pins({'sclk': 12, 'io17': 17}), {'sclk': 2, 'io17': 2})
