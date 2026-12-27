@@ -96,7 +96,7 @@ Capture, test generator and mock motor run in `everything` or when their code ch
 starts them only with `--attended`, also when they are named: `--ids`, `--failed`, `--changed`,
 `everything` and the panel's "Run All" never start them alone (D-49). In the panel, running one
 attended case opens a dialog first, and its yes sets `--attended`. Powered cases also need
-`--powered` and a yes for that run.
+`--allow-powered` and a yes for that run.
 
 ## 5. Command and data contract
 
