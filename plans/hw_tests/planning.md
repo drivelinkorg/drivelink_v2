@@ -15,7 +15,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 2 | Boundaries with `hil_automation` D and E, `aux_controller` 12, `static_analysis` Q8 and the open checks | HWT-05, 17 | decided (D-15, D-16, D-20) |
 | 3 | One front end: how the aux cases and other bench scripts enter the runner | HWT-13, 05, 06, 07, 25 | decided (D-17 to D-19) |
 | 4 | Main-controller parity: board adapter, capabilities, which behaviors on both | HWT-01, 02, 03, 04, 24 | decided (D-21 to D-23) |
-| 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | open |
+| 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | decided (D-24 to D-27); the second probe is still to be seen |
 | 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | open |
 | 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | open |
 | 8 | VS Code tasks and presets | HWT-21, 13 | open |
@@ -281,4 +281,8 @@ won't buy genuine ones. This PC shows **one** ST-Link: serial `000000000001`, fi
 V2J38S7, on the bus since 17:53. `index=1` answers "only 1 probe detected". Through the
 visible one, hot-plug at 5 to 4000 kHz gives "Unable to get core ID" at 3.29 V, with the
 H723 running on COM10 and the F411 unplugged. Open: whether both are plugged in and Windows
-drops the second for its equal serial, or this is the second alone.
+drops the second for its equal serial, or this is the second alone. The user says both are
+plugged in and neither is wired to a board. The USB hubs report one ST-Link and no port
+with a failed device, so the second probe doesn't reach the PC at all (cable, port or
+probe). It is not a serial conflict. **Still open for the bench:** the second probe's
+serial, and whether both work together.
