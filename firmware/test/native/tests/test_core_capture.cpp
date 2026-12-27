@@ -388,7 +388,6 @@ TEST_CASE("Refused CONFIG and ARM never take a tick from a recording capture") {
             if (v % 8 == 0) { std::this_thread::yield(); }
         }
     });
-    unsigned refusals = 0;
     const auto deadline = core_os::nowUs() + 20000000;
     auto overdue = [&](const char *where) {
         if (core_os::nowUs() < deadline) { return false; }
@@ -396,18 +395,18 @@ TEST_CASE("Refused CONFIG and ARM never take a tick from a recording capture") {
         MESSAGE(where << " state " << int(s.state) << " recorded " << s.recorded);
         return true;
     };
-    while (cap.snapshot().recorded < 300 && !overdue("fill")) {
+    // Refuse before looking at the fill level: the thread may have recorded it
+    // all by now, but the capture keeps recording until the trigger below.
+    do {
         CHECK(cap.configure(0, 1, 10, 0, manual(), {&kRaw, 1}).detail == core::Detail::WrongState);
         CHECK(cap.arm().detail == core::Detail::WrongState);
-        ++refusals;
-    }
+    } while (cap.snapshot().recorded < 300 && !overdue("fill"));
     CHECK(cap.trigger().ok());
     // Only watch now: a refusal racing the Done store could legitimately re-arm.
     while (cap.snapshot().state != CaptureState::Done && !overdue("post")) { std::this_thread::yield(); }
     done.store(true);
     loop.join();
     const auto s = cap.snapshot();
-    CHECK(refusals > 0);
     CHECK_FALSE(s.irregular);
     const auto values = f.readAll();
     REQUIRE(values.size() == 400);

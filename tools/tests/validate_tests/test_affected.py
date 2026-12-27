@@ -279,6 +279,12 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('aux-native', selected_checks)
         self.assertIn('native', selected_checks)
 
+        # aux-native compiles the vector table check of the STM32 bootloaders.
+        for path in ('firmware/platforms/stm32/boot/src/app_vector.cpp',
+                     'firmware/platforms/stm32/boot/include/stm32_boot/app_vector.hpp'):
+            selected_checks, _, _ = self.change(path)
+            self.assertIn('aux-native', selected_checks, path)
+
         # The SPI slave driver: its tests are native, its image the F411's.
         selected_checks, _, _ = self.change('firmware/platforms/stm32/spi_v1_slave/src/slave.cpp')
         self.assertIn('native', selected_checks)
@@ -899,12 +905,9 @@ class CiJobsTest(unittest.TestCase):
         self.assertEqual(in_ci, set(EVERYTHING)
                          - {'ros-jazzy', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip'})
 
-    def test_firmware_matrix_drops_fw_and_release_keeps_firmware(self):
+    def test_firmware_matrix_drops_fw(self):
         include = self.jobs['firmware']['strategy']['matrix']['include']
         self.assertEqual([entry['check'] for entry in include], ['fw-s3-hil-app'])
-        release_needs = self.needs(self.jobs['release'])
-        self.assertIn('firmware', release_needs)
-        self.assertIn('firmware-package', release_needs)
 
     def test_matrix_jobs_read_dynamic_matrices_and_apt_repo_reads_arches(self):
         for job in ci_affected.CI_MATRICES:
@@ -931,6 +934,13 @@ class CiJobsTest(unittest.TestCase):
             f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || {draft} && 'Draft checks' "
             "|| github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' "
             f"&& 'Checks passed, base is not main' || '{ci_result.GATE}' }}}}"))
+
+    def test_a_release_needs_every_check_job_to_pass(self):
+        release = self.jobs['release']
+        self.assertEqual(set(self.needs(release)), set(ci_affected.CI_JOBS))
+        for job in ci_affected.CI_JOBS:  # a job that was skipped must not count as passed
+            self.assertIn(f"needs.{job}.result == 'success'", release['if'])
+        self.assertIn(self.TAG_ONLY, release['if'])
 
     def test_the_issue_for_a_red_main_follows_every_run_of_main(self):
         job = self.jobs['main-issue']
@@ -970,8 +980,3 @@ class CiJobsTest(unittest.TestCase):
         for job, spec in self.jobs.items():
             if self.TAG_ONLY in str(spec.get('if', '')) and job not in ('images-build', 'images'):
                 self.assertNotIn('changes', self.needs(spec), job)
-        release_needs = self.needs(self.jobs['release'])
-        self.assertIn('ros', release_needs)
-        self.assertIn("needs.ros.result == 'success'", str(self.jobs['release'].get('if', '')))
-        self.assertIn('aux-s3', release_needs)
-        self.assertIn("needs.aux-s3.result == 'success'", str(self.jobs['release'].get('if', '')))

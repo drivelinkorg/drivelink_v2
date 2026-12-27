@@ -608,9 +608,9 @@ skill has its stub.
 - **`ros-deb`:** `tools/package_ros.py` stages the five ROS packages, runs Bloom
   and builds the Debian binaries into `build/ros-debs/<distro>/`. It checks the
   names, versions and exact dependencies between the DriveLink ROS packages. CI
-  runs on the native amd64 and arm64 runners. A failed `rosdep update` is tried
-  up to three more times, because its downloads from GitHub sometimes get an
-  HTTP 429 or 503.
+  runs on the native amd64 and arm64 runners. A failed `rosdep update` or
+  `bloom-generate` is tried up to five more times over almost seven minutes,
+  because their downloads from GitHub sometimes get an HTTP 429 or 503.
 - **`ros-deb-install`** builds the Ubuntu 24.04 CLI and agent packages, combines
   them with the Ubuntu 26.04 `deb` output and the two `ros-deb` outputs, and
   signs the repository with a test key. Locally run
@@ -1371,8 +1371,8 @@ which take the version from `VERSION` when they run.
    must pass: a nightly of that commit green on both the r8-xip and the generic
    S3 image. No workflow checks this, nor does `release.py`, which commits and
    tags in one go: `--no-push` leaves both local until the check passes.
-3. CI runs every job on the tag. When the jobs its `release` job waits for pass,
-   that job checks the tag against `VERSION` and that every package carries the
+3. CI runs every job on the tag. When all the check jobs pass, the `release` job
+   checks the tag against `VERSION` and that every package carries the
    plain version, and publishes a GitHub Release with:
    - one firmware zip per ESP32-S3 image
      (`drivelink-firmware-<version>-esp32s3.zip`, `-esp32s3-r8-xip.zip` and
@@ -1632,9 +1632,8 @@ list.
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for
   it.
-- **`release`** runs after the package, install, host, agent, ROS, S3, H723,
-  native and guide-preview jobs passed; it does not wait for `docs`, `dup`,
-  `hil-unit` or `fixture`. [Version](#version-version) says what it checks and
+- **`release`** runs after every check job of `ci.yml` passed; a job that was
+  skipped does not count. [Version](#version-version) says what it checks and
   publishes. It and `apt-publish` are the only jobs with `contents: write`.
 - **`apt-publish`** runs after `release` in the environment `apt-repo`, which
   holds the signing key (`APT_SIGNING_KEY`; only `v*` tags may deploy to it, so
