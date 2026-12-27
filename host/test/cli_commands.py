@@ -147,6 +147,35 @@ def system(cli):
     print('PASS factory-reset, reboot-to-loader and link-confirm')
 
 
+def group_refusals(cli, target, action):
+    """Refusals that need command group 0 (one ref, a watchdog of 1000 ms) or an action with two arguments."""
+    test = (0, target, 'step', 0, .1, 0, 0, 700, 1)
+    period = 'period must be less than half watchdog_ms, and count must be positive'
+    test_period = 'positive timeout/period required; period must be less than half watchdog_ms'
+    refused = (
+        (('cmd-run', 0, 500, 5), period),
+        (('cmd-run', 0, 0, 5), period),
+        (('cmd-run', 0, 10, 0), period),
+        (('keepalive', 0, 500, 5), period),
+        (('testgen-run', 0, 500, 1000, *test), test_period),
+        (('testgen-run', 0, 0, 1000, *test), test_period),
+        (('testgen-run', 0, 20, 0, *test), test_period),
+        (('testgen-run', 1, 20, 1000, *test), 'command group is not configured'),
+        (('cmd-send', 0, 1, 0, 0), 'command values must match the configured refs'),
+        (('cmd-run', 0, 10, 5, 0, 0), 'command values must match the configured refs'),
+        (('action', action, '--blob'), '--blob requires hex bytes once'),
+        (('action', action, '--blob', '00', '--blob', '00'), '--blob requires hex bytes once'),
+        (('action', action, 'true', 'true', 'true'), 'too many action arguments'),
+        (('action', action, 'true'), 'wrong action argument count'),
+    )
+    for command, error in refused:
+        envelope = cli(*command, code=2)
+        assert envelope['error'] == error, (command, envelope)
+    status = cli('status')
+    assert (status['arm_state'], status['last_disarm_reason']) == (0, 0), ('a refused command armed the device', status)
+    print(f'PASS {len(refused)} commands refused with a configured group, none of which armed')
+
+
 def testgen_wait(cli):
     """`testgen-wait` on a test that still runs: its end comes as an event."""
     motor = cli('add', MOCK_ACT, 'motor', 0)['instance']
@@ -158,6 +187,7 @@ def testgen_wait(cli):
     cli('set', '0:0:4=1000', '5:0:1=50', '5:1:1=50')
     cli.reboot()
     cli('cmd-config', 0, 0, f'{pid}:514')
+    group_refusals(cli, f'{pid}:514', f'{MOCK_ACT}:{motor}:770')
     for _ in range(10):
         done = testgen_attempt(cli, f'{pid}:514')
         if done and done['event']:

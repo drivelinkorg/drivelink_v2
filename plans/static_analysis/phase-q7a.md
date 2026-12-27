@@ -34,7 +34,7 @@ run on vdev, which cover the other 12.)
 ## Steps
 
 1. **Tests on the old code,** in a commit of their own: the CTest test `host-cli-commands` runs
-   these commands against vdev and compares the message of each refusal.
+   these commands against vdev and compares the messages of the refusals.
 2. **CLI commands.** `run()` looks the command up in a table of name and function. One function per command,
    in files by topic in `host/cli/src/`: device and items, groups and streams, testgen, capture, OTA and
    aux. Bodies move unchanged. An unknown command is still refused after connecting.

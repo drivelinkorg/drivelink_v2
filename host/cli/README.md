@@ -600,7 +600,7 @@ into `--help` in `src/main.cpp`.
 - Do not re-record fixtures to make a changed implementation pass.
 
 **`host-cli-commands`** runs the commands that no other test runs and compares
-the message of each refusal of wrong arguments against vdev. A changed message
+the messages of most refusals of wrong arguments against vdev. A changed message
 changes there too.
 
 **`host-integration`** checks the JSON field names of the diagnostic commands

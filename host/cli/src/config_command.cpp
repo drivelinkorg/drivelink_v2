@@ -1,5 +1,6 @@
 #include "config_command.hpp"
 #include "config_plan_report.hpp"
+#include "output.hpp"
 
 #include "drivelink/config_yaml.hpp"
 #include "drivelink/link.hpp"
@@ -54,11 +55,6 @@ struct Arguments
     milliseconds wait_timeout{15000};
     bool has_wait_timeout = false;
 };
-
-[[noreturn]] void usage(const std::string &message)
-{
-    throw Error(ErrorKind::Usage, message);
-}
 
 // An option's value: the next argument.
 using OptionValue = std::function<const std::string &()>;
