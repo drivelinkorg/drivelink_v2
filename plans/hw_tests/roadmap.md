@@ -107,7 +107,6 @@ Attended cases of T13 need the user too. They are grouped with visit 3.
     from the crash record, or the fixture's LED read where the app can't answer.
   - The arm, disarm and timeout smokes on the H723.
   - The S3's OTA case with an image pair that the runner builds (HWT-24).
-  - `h723-loader-pairing` with loaders written through ST-Link, if T3 is merged by then.
 - **Depends on:** T4.
 - **Gate:** each new case fails when its fault injection is left out (shown once), and passes
   twice in a row. After every case the board is back on its image and layout.
@@ -206,7 +205,7 @@ Attended cases of T13 need the user too. They are grouped with visit 3.
   with its pull-down.
 - **Coverage:** old script and runner on the same firmware for each case. Closes
   `f411-recovery-wired-boot0`.
-- **Notes:** `aux_controller` D-16, D-21 and D-48 list what its phases left for here: `reject` on
+- **Notes:** aux_controller/D-16, aux_controller/D-21 and aux_controller/D-48 list what its phases left for here: `reject` on
   the F411, I2C `hello`, `reset`, `watchdog`, `link-loss` and `closed-loop`, and the recovery with
   BOOT0 wired.
 
@@ -230,11 +229,12 @@ the runner for each pair, so T12 waits for it with removing the script.
 
 - **Scope:** pin drive cases, the H723 UART link steps and the GUI's OTA and link trial (D-47) as
   cases. Attended cases for K1, disarm on USB loss, power cut during an install, power-up of
-  the F411, interrupted S3 writes and runner recovery. The old command lines go.
+  the F411, interrupted S3 writes and runner recovery. Loader and app pairing with old loaders
+  written through ST-Link. The old command lines go.
 - **Depends on:** T11.
 - **Gate:** each program's steps are cases or are named in the PR with the reason.
 - **Bench:** harness A, the UART jumpers, then the S3 alone. **User:** the attended cases.
-- **Coverage:** ledger as above. Closes `h723-install-power-cut`, `h723-runner-recovery`,
+- **Coverage:** ledger as above. Closes `h723-loader-pairing`, `h723-install-power-cut`, `h723-runner-recovery`,
   `s3-interrupted-runs` and the rest of `h723-loader-hardware`; `h723-blank-nor-and-iwdg`
   without its option-byte part (D-13).
 
