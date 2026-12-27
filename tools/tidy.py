@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""clang-tidy on the C++ of the firmware and the shared libraries: the check `clang-tidy`.
+"""clang-tidy on our C++: the checks `clang-tidy`, `clang-tidy-host` and `clang-tidy-ros`.
 
-    python tools/tidy.py                                  # every product file, as CI does
-    python tools/tidy.py protocol/src/link.cpp ...        # only these
+    python tools/tidy.py                                  # the firmware and the shared libraries
+    python tools/tidy.py --area host                      # the host build; `ros` for host/ros
+    python tools/tidy.py protocol/src/link.cpp ...        # only these files, whatever their area
     python tools/tidy.py --jobs 4
 
-It configures the native, aux native, H723 and F411 builds in build/tidy/, without
-building them, and analyses each product file of firmware/, aux_controller/, protocol/
-and hwcaps/ once, in the first of these builds that compiles it (static_analysis/D-57).
-A file that includes a header of one MCU family is analysed in every build that has it.
+An area has builds, which are configured in build/tidy/ without building them. Each product
+file of the area is analysed once, in the first of its builds that compiles it:
+
+    firmware   firmware/, aux_controller/, protocol/ and hwcaps/ in the native, aux native,
+               H723 and F411 builds (static_analysis/D-57). A file that includes a header of
+               one MCU family is analysed in every build that has it.
+    host       host/ in the superbuild, with the GUI. Linux has the agent, and Windows the
+               code of its own branches.
+    ros        host/ros, on Linux with ROS 2 (static_analysis/D-64)
+
 Each finding is printed as `file:line: rule: message` with the rule's document, also
 those in our headers. After them it lists the functions above the complexity limit,
 which fail nothing yet.
@@ -16,7 +23,8 @@ which fail nothing yet.
 The rules are in .clang-tidy (static_analysis/D-55). The program's version and hashes
 are in tools/tidy.json: the first run downloads it to ~/.cache/drivelink/clang-tidy
 (static_analysis/D-58). Standard library only; needs CMake, Ninja, GCC and the pinned
-Arm GCC, and for a file of the native builds no Arm GCC.
+Arm GCC, and for a file of the native builds no Arm GCC. The other areas need what
+their check in development.md names.
 
 Exit 0 with no finding, 1 with findings, 2 when a file doesn't compile, no build has a
 product file, or a program is missing or crashes.
@@ -39,7 +47,7 @@ import zipfile
 
 from lint import VENDORED, Finding, LintError, command_line, listed_files, relative_paths
 from pinned_download import DownloadError, fetch
-from validation import config, plans, state
+from validation import config, plans, state, toolchains
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = Path(__file__).resolve().with_name('tidy.json')
@@ -48,15 +56,9 @@ RULE_DOCS = 'https://clang.llvm.org/extra/clang-tidy/checks/'
 TIMEOUT_S = 600
 LOCK_TIMEOUT_S = 300     # another run in this checkout configures; that takes seconds
 
-FOLDERS = ('aux_controller/', 'firmware/', 'hwcaps/', 'protocol/')
 SOURCES = ('.c', '.cc', '.cpp', '.cxx')
 # Not our product code: generated headers, tests (static_analysis/D-16), build folders.
 LEFT_OUT = frozenset({'build', 'gen', 'test', 'tests'})
-# What only ESP-IDF builds, whose own clang is an older version (static_analysis/D-57).
-ESP_IDF_ONLY = (
-    'aux_controller/runtime/idf/', 'aux_controller/targets/esp32s3/',
-    'firmware/platforms/esp_idf/', 'firmware/targets/esp32s3/',
-)
 REPORTED_ONLY = 'readability-function-cognitive-complexity'   # its limit blocks from Q7 on (static_analysis/D-4)
 
 
@@ -64,7 +66,7 @@ class TidyError(Exception):
     """A file can't be analysed, or a program is missing or crashed."""
 
 
-# --- The builds ----------------------------------------------------------------
+# --- The areas and their builds ------------------------------------------------
 
 def native(source, *options):
     return lambda folder: plans.cmake_native_steps(source, '1', options, folder)
@@ -74,15 +76,42 @@ def stm32(source, *defines):
     return lambda folder: plans.stm32_build_plan('1', source, folder, defines)
 
 
-# In this order; the last ones are there for the files that depend on an option.
-BUILDS = {
-    'native': native('firmware/test/native', f'-DPython3_EXECUTABLE={config.python()}'),
-    'aux-native': native('aux_controller/test/native'),
-    'h723': stm32(config.FW_H723, 'DRIVELINK_H723_BENCH_STARTUP=off'),
-    'f411-spi': stm32(config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP=off', 'DRIVELINK_F411_LINK=spi'),
-    'f411-i2c': stm32(config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP=off', 'DRIVELINK_F411_LINK=i2c'),
-    'h723-selftest': stm32(config.FW_H723, 'DRIVELINK_H723_BENCH_STARTUP=selftest'),
+def host(folder):
+    return [plans.host_configure('windows-mingw' if config.WINDOWS else 'linux', toolchains.host_env(),
+                                 ('-DBUILD_TESTING=OFF',), folder)]
+
+
+def ros(package):
+    return lambda folder: [plans.ros_configure(package, folder)]
+
+
+@dataclasses.dataclass(frozen=True)
+class Area:
+    folders: tuple
+    builds: dict            # {name: its configure steps}, in the order in which a file looks for its build
+    not_built: tuple = ()   # the folders whose files none of the builds compiles
+    reason: str = ''        # why
+
+
+# The most specific folder first: a file belongs to the first area that has it.
+AREAS = {
+    'ros': Area(('host/ros/',), {package: ros(package) for package in ('drivelink_hardware', 'drivelink_bringup')}),
+    # A PC has both builds, of Windows and in WSL, so they need folders of their own.
+    'host': Area(('host/',), {'host-windows' if config.WINDOWS else 'host': host},
+                 ('host/agent/',) if config.WINDOWS else (), 'only the Linux build has'),
+    # The last builds are there for the files that depend on an option.
+    'firmware': Area(('aux_controller/', 'firmware/', 'hwcaps/', 'protocol/'), {
+        'native': native('firmware/test/native', f'-DPython3_EXECUTABLE={config.python()}'),
+        'aux-native': native('aux_controller/test/native'),
+        'h723': stm32(config.FW_H723, 'DRIVELINK_H723_BENCH_STARTUP=off'),
+        'f411-spi': stm32(config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP=off', 'DRIVELINK_F411_LINK=spi'),
+        'f411-i2c': stm32(config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP=off', 'DRIVELINK_F411_LINK=i2c'),
+        'h723-selftest': stm32(config.FW_H723, 'DRIVELINK_H723_BENCH_STARTUP=selftest'),
+        # ESP-IDF's own clang is an older version (static_analysis/D-57).
+    }, ('aux_controller/runtime/idf/', 'aux_controller/targets/esp32s3/',
+        'firmware/platforms/esp_idf/', 'firmware/targets/esp32s3/'), 'only ESP-IDF builds'),
 }
+BUILDS = {name: build for area in AREAS.values() for name, build in area.builds.items()}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -111,9 +140,9 @@ def read_database(root, text):
     return commands
 
 
-def configure(root, build):
-    """Configure one build in build/tidy/ and read its compilation database."""
-    folder = f'build/tidy/{build}'
+def configure(root, out, build):
+    """Configure one build in its folder of `out` and read its compilation database."""
+    folder = f'{out.as_posix()}/{build}'
     try:
         step = BUILDS[build](folder)[0]
     except config.Unavailable as error:
@@ -131,14 +160,18 @@ def configure(root, build):
 
 # --- The files -----------------------------------------------------------------
 
+def area_of(name):
+    return next((area for area, has in AREAS.items() if name.startswith(has.folders)), None)
+
+
 def ours(name):
-    """Whether a source file or header is product code this check covers."""
-    return (name.startswith(FOLDERS) and not name.startswith(VENDORED)
+    """Whether a source file or header is product code that one of the areas covers."""
+    return (area_of(name) is not None and not name.startswith(VENDORED)
             and LEFT_OUT.isdisjoint(PurePosixPath(name).parts[:-1]))
 
 
-def product_files(names):
-    return [name for name in names if ours(name) and PurePosixPath(name).suffix in SOURCES]
+def product_files(names, area):
+    return [name for name in names if ours(name) and area_of(name) == area and PurePosixPath(name).suffix in SOURCES]
 
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
@@ -164,15 +197,17 @@ def assign(wanted, databases, everywhere=frozenset()):
     return chosen, left
 
 
-def coverage_problems(files, left):
-    """What is wrong with the product files that no build has: only those of the ESP-IDF folders may be left."""
-    problems = [f'{name}: none of the builds compiles it. Add it to the native tests, or its build to BUILDS '
-                'in tools/tidy.py' for name in left if not name.startswith(ESP_IDF_ONLY)]
-    for folder in ESP_IDF_ONLY:
+def coverage_problems(area, files, left):
+    """What is wrong with the product files that no build has: only those of the area's `not_built` may be left."""
+    fix = {'firmware': 'Add it to the native tests, or its build to AREAS in tools/tidy.py',
+           'host': 'Add it to a target of the superbuild', 'ros': 'Add it to a target of its package'}[area]
+    not_built = AREAS[area].not_built
+    problems = [f'{name}: none of the builds compiles it. {fix}' for name in left if not name.startswith(not_built)]
+    for folder in not_built:
         if not any(name.startswith(folder) for name in left):
             found = 'the other builds compile all of its files' if any(name.startswith(folder) for name in files) \
                 else 'it has no product file'
-            problems.append(f'{folder} in ESP_IDF_ONLY of tools/tidy.py: {found}; remove the entry')
+            problems.append(f'{folder} in `not_built` of tools/tidy.py: {found}; remove the entry')
     return problems
 
 
@@ -334,26 +369,26 @@ def write_commands(target, chosen):
             [database.commands[name] for name, used in chosen if used is database]), encoding='utf-8')
 
 
-def run(root, only, jobs):
-    """(findings, complex functions, errors, how many files were analysed)."""
-    names = listed_files(root)
-    files = product_files(names)
+def run(root, out, area, names, only, jobs):
+    """(findings, complex functions, errors, how many files were analysed); `names` are the checkout's files."""
+    place = root / out
+    files = product_files(names, area)
     files = [name for name in files if (root / name).is_file()]     # a deleted one stays in git's list until the commit
-    if unknown := [name for name in only if name not in files]:
-        raise TidyError(f'not a product source file of {", ".join(FOLDERS)}: {", ".join(unknown)}')
-    if skipped := [name for name in only if name.startswith(ESP_IDF_ONLY)]:
-        raise TidyError(f'only ESP-IDF builds {", ".join(skipped)}, which this check does not cover')
-    (root / 'build/tidy').mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=root / 'build/tidy', prefix='commands-') as scratch, ThreadPoolExecutor(jobs) as pool:
+    builds, not_built = AREAS[area].builds, AREAS[area].not_built
+    if skipped := [name for name in only if name.startswith(not_built)]:
+        raise TidyError(f'{AREAS[area].reason} {", ".join(skipped)}, which this check does not cover here')
+    place.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=place, prefix='commands-') as scratch, ThreadPoolExecutor(jobs) as pool:
         wanted = only or files
-        with state.lock_file(root / 'build/tidy/configure.lock', timeout=LOCK_TIMEOUT_S):
+        with state.lock_file(place / 'configure.lock', timeout=LOCK_TIMEOUT_S):
             # All at once for everything; for a few files one after the other, until each of them is found.
-            configured = map(functools.partial(configure, root), BUILDS) if only \
-                else list(pool.map(functools.partial(configure, root), BUILDS))
+            configured = map(functools.partial(configure, root, out), builds) if only \
+                else list(pool.map(functools.partial(configure, root, out), builds))
             chosen, left = assign(wanted, configured, family_sources(root, wanted, names))
-        errors = [f'{name}: none of the builds compiles it' for name in left] if only else coverage_problems(files, left)
+        errors = [f'{name}: none of the builds compiles it' for name in left] if only else coverage_problems(area, files, left)
         clang_tidy = program()
         check_rules(root, clang_tidy)
+        chosen.sort(key=lambda pair: -(root / pair[0]).stat().st_size)     # so that no large file runs alone at the end
         write_commands(Path(scratch), chosen)
         compilers, findings = Compilers(own_headers(clang_tidy)), set()
         for future in [pool.submit(analyse, root, clang_tidy, compilers, Path(scratch), *pair) for pair in chosen]:
@@ -368,12 +403,25 @@ def run(root, only, jobs):
 def main(argv=None, root=ROOT):
     parser = command_line(__doc__)
     parser.add_argument('files', nargs='*', metavar='FILE', help='source files to analyse (default: every product file)')
+    parser.add_argument('--area', choices=sorted(AREAS), default='firmware',
+                        help='what to analyse without a FILE (default: %(default)s)')
+    parser.add_argument('--list', type=Path, metavar='LIST',
+                        help='a list of the files of the checkout, where git cannot be asked: a Windows worktree in WSL')
+    parser.add_argument('--build', type=Path, default=Path('build/tidy'), metavar='DIR',
+                        help='where the builds are configured (default: %(default)s)')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 1, help='files at the same time (default: %(default)s)')
     args = parser.parse_args(argv)
     started = time.monotonic()
+    findings, complexity, errors, count = [], [], [], 0
     try:
-        findings, complexity, errors, count = run(root, list(dict.fromkeys(relative_paths(root, args.files))),
-                                                  max(1, args.jobs))
+        names = args.list.read_text(encoding='utf-8').splitlines() if args.list else listed_files(root)
+        only = list(dict.fromkeys(relative_paths(root, args.files)))
+        if unknown := sorted(set(only) - {name for area in AREAS for name in product_files(names, area)}):
+            raise TidyError(f'not a product source file: {", ".join(unknown)}')
+        for area in sorted({area_of(name) for name in only} or {args.area}):
+            found = run(root, args.build, area, names, [name for name in only if area_of(name) == area], max(1, args.jobs))
+            findings, complexity, errors, count = (total + more for total, more in
+                                                   zip((findings, complexity, errors, count), found, strict=True))
     except (TidyError, DownloadError, LintError, OSError, ValueError, zipfile.BadZipFile) as error:
         print(f'clang-tidy: error: {error}', file=sys.stderr)
         return 2

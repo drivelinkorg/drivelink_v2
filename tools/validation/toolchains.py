@@ -573,6 +573,19 @@ def linux_probe(profile='host'):
     return wsl, env, home, wt_cache, wsl_ccache
 
 
+def ros_env():
+    """The environment of the installed ROS 2, as its setup.sh makes it, for CMake without colcon."""
+    distro = os.environ.get('ROS_DISTRO') or next((path.parent.name for path in sorted(Path('/opt/ros').glob('*/setup.sh'))), '')
+    setup = Path('/opt/ros') / distro / 'setup.sh'
+    if config.WINDOWS or not distro or not setup.is_file():
+        raise config.Unavailable('ROS 2 is not installed here: sudo sh tools/setup_linux.sh ros, on Linux or in WSL')
+    done = subprocess.run(['sh', '-c', '. "$1" && env -0', 'sh', str(setup)], env=ccache_env(), capture_output=True,
+                          text=True, errors='replace')
+    if done.returncode:
+        raise config.Unavailable(f'{setup} failed: {done.stderr.strip()[-500:]}')
+    return dict(item.split('=', 1) for item in done.stdout.split('\0') if '=' in item)
+
+
 def version_env(env):
     """env plus DRIVELINK_VERSION_FULL (passed through WSLENV): a Linux build of a
     Windows worktree cannot ask git for the version."""
