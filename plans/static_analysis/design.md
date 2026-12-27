@@ -257,8 +257,9 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
   checks it for zero. Both flash drivers return a constant, so it can't happen today;
   Q7c moves the check up (D-59).
-- **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks an area once its
-  splits have merged. 40 functions are above it:
+- **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks everywhere but in the
+  folders that `NOT_SPLIT_YET` in `tools/tidy.py` lists, and each phase removes its own (D-67). The
+  functions above it, of which Q7a's are split:
 
 | Phase | Functions |
 |---|---|

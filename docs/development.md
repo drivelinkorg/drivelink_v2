@@ -1215,7 +1215,9 @@ python tools/tidy.py --area host                                 # a whole area 
   ([compiler warnings](#compiler-warnings-cmakedrivelinkwarningscmake)).
 - **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding. 2 is
   a file that clang can't compile, a product file that no build has, or a crash.
-- **Functions above the complexity limit** of 75 are listed at the end and fail nothing yet.
+- **A function above the complexity limit** of 75 is a finding too: split it. In the folders that `NOT_SPLIT_YET`
+  in `tools/tidy.py` names, such functions are only listed at the end, until a phase of the
+  [static analysis initiative](../plans/static_analysis/) has split them.
 - **A finding:** fix it without changing what the code does, or
   [suppress it](#suppressing-a-finding). [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy)
   shows whether the machine code changed. A struct that is filled with a brace list keeps its members
