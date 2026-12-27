@@ -15,6 +15,7 @@ class CiImagesTest(unittest.TestCase):
     PROFILED_JOBS = {
         'native-tests', 'apt-repo', 'host-linux-tests', 'agent',
         'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture', 'clang-tidy',
+        'clang-tidy-host', 'clang-tidy-ros',
     }
     STOCK_CONTAINER_JOBS = {
         'linux-install': 'ubuntu:',

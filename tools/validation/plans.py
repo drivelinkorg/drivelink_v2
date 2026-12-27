@@ -198,6 +198,26 @@ def plan_clang_tidy(jobs):
     return [config.Step('clang-tidy', [config.python(), 'tools/tidy.py', '--jobs', jobs], kind='build')]
 
 
+def plan_clang_tidy_area(area, profile):
+    """The same rules on one more area of tools/tidy.py: `host` or `ros`, with the packages of a setup_linux.sh
+    profile. From Windows it runs in WSL, as host-linux does: only a Linux build has the agent and ROS 2."""
+    def plan(jobs):
+        probe = toolchains.linux_probe(profile)
+        tool = ['tools/tidy.py', '--area', area, '--jobs', jobs]
+        if probe is None:
+            return [config.Step('clang-tidy', [config.python(), *tool], kind='build')]
+        # Git in WSL can't read a Windows worktree, and CMake is slow on a Windows disk.
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.version_env(toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache))
+        files = 'build/tidy/files.txt'
+        return [
+            config.Step('list the files', [config.python(), 'tools/tidy.py', '--write-list', files]),
+            config.Step('clang-tidy', [*wsl, '--cd', str(config.ROOT), '--exec', 'python3', *tool, '--list', files,
+                                       '--build', f'{wt_cache}/tidy'], env=env, kind='build'),
+        ]
+    return plan
+
+
 def plan_layers(_jobs):
     """The tests of tools/layers.py, then the firmware against its table."""
     toolchains.need_yaml()

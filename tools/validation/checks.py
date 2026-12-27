@@ -93,15 +93,26 @@ LINT_INPUTS = (
 # tools/tidy.py configures. Whole folders, since a product file that no build compiles fails it too, but not
 # what only ESP-IDF builds read. The fixture's and the host's sources belong to the native tests: CMake fails
 # without them.
+CLANG_TIDY_TOOL = ('.clang-tidy', 'tools/tidy.py', 'tools/tidy.json', 'tools/pinned_download.py', 'tools/lint.py',
+                   'tools/setup_linux.sh', *VALIDATE_INPUTS)
 CLANG_TIDY_INPUTS = (
-    '.clang-tidy', 'tools/tidy.py', 'tools/tidy.json', 'tools/pinned_download.py', 'tools/lint.py',
     'firmware', ':(exclude)firmware/platforms/esp_idf', f':(exclude){config.FW_S3}', ':(exclude)firmware/test/uart_comm',
     'aux_controller', ':(exclude)aux_controller/runtime/idf', ':(exclude)aux_controller/targets/esp32s3/main',
     ':(exclude)aux_controller/targets/esp32s3/CMakeLists.txt', ':(exclude,glob)aux_controller/targets/esp32s3/sdkconfig.*',
     f':(exclude){config.FW_H723}/notices', f':(exclude){config.AUX_F411}/notices',
     'fixture/common', 'fixture/test/native', 'host/libdrivelink/src/allocation_solver.cpp',
     'host/test/test_allocation_solver.cpp',
-    'protocol', 'hwcaps', 'vendor', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+    'protocol', 'hwcaps', 'vendor', 'cmake', 'VERSION', *CLANG_TIDY_TOOL,
+)
+# The same for the host and the ROS packages. Their tests and the QML are not analysed, and host-linux and ros
+# fail when CMake misses one of those files.
+CLANG_TIDY_HOST_INPUTS = (
+    'host', ':(exclude)host/ros', ':(exclude)host/test', ':(exclude)host/gui/tests', ':(exclude,glob)host/**/*.qml',
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *CLANG_TIDY_TOOL,
+)
+CLANG_TIDY_ROS_INPUTS = (
+    'host/ros', ':(exclude,glob)host/ros/*/test/**', 'host/libdrivelink', 'host/cmake', 'protocol', 'hwcaps', 'cmake',
+    'VERSION', 'LICENSE', 'NOTICE', 'tools/tidy_ros.cmake', *CLANG_TIDY_TOOL,
 )
 
 # What tools/codeql.py reads for a pull request's languages, and for the C++.
@@ -186,6 +197,12 @@ CHECKS = [
     config.Check('clang-tidy', 'clang-tidy on the C++ of the firmware, the aux firmware, protocol/ and hwcaps/, in the '
                  'native and the STM32 builds', plans.plan_clang_tidy, inputs=CLANG_TIDY_INPUTS,
                  locks=('build/tidy',), toolchain=NATIVE_TOOLS),
+    config.Check('clang-tidy-host', 'clang-tidy on the C++ of the host, in the Linux build with the GUI and the agent '
+                 '(through WSL on Windows)', plans.plan_clang_tidy_area('host', 'host'), inputs=CLANG_TIDY_HOST_INPUTS,
+                 locks=('build/tidy', 'linux-deps')),
+    config.Check('clang-tidy-ros', 'clang-tidy on the C++ of the ROS 2 packages (Lyrical through WSL on Windows)',
+                 plans.plan_clang_tidy_area('ros', 'ros'), inputs=CLANG_TIDY_ROS_INPUTS,
+                 locks=('build/tidy', 'linux-deps')),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID

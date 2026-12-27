@@ -46,6 +46,8 @@ CI_JOBS = {
     'codeql': config.CiJob(('codeql',)),
     'layers': config.CiJob(('layers',)),
     'clang-tidy': config.CiJob(('clang-tidy',)),
+    'clang-tidy-host': config.CiJob(('clang-tidy-host',)),
+    'clang-tidy-ros': config.CiJob(('clang-tidy-ros',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
     'tools-linux': config.CiJob(('tools',)),
     'tools-windows': config.CiJob(('tools',)),

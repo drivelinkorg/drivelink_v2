@@ -407,6 +407,7 @@ def main(argv=None, root=ROOT):
                         help='what to analyse without a FILE (default: %(default)s)')
     parser.add_argument('--list', type=Path, metavar='LIST',
                         help='a list of the files of the checkout, where git cannot be asked: a Windows worktree in WSL')
+    parser.add_argument('--write-list', type=Path, metavar='LIST', help='write that list and analyse nothing')
     parser.add_argument('--build', type=Path, default=Path('build/tidy'), metavar='DIR',
                         help='where the builds are configured (default: %(default)s)')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 1, help='files at the same time (default: %(default)s)')
@@ -414,6 +415,10 @@ def main(argv=None, root=ROOT):
     started = time.monotonic()
     findings, complexity, errors, count = [], [], [], 0
     try:
+        if args.write_list:
+            args.write_list.parent.mkdir(parents=True, exist_ok=True)
+            args.write_list.write_text('\n'.join(listed_files(root)) + '\n', encoding='utf-8', newline='\n')
+            return 0
         names = args.list.read_text(encoding='utf-8').splitlines() if args.list else listed_files(root)
         only = list(dict.fromkeys(relative_paths(root, args.files)))
         if unknown := sorted(set(only) - {name for area in AREAS for name in product_files(names, area)}):

@@ -402,8 +402,8 @@ class AffectedTest(unittest.TestCase):
         # vdev's bus.sim builds the aux common code (aux controller Phase 5b),
         # and the S3 and F411 aux targets and the H723's link.aux (M11) build it too.
         selected_checks, jobs, _ = self.change('aux_controller/common/src/channel_bank.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'native', 'aux-native', 'host-win',
-                                           'installer', 'host-linux', 'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'clang-tidy-host', 'native', 'aux-native',
+                                           'host-win', 'installer', 'host-linux', 'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
                                            'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertNotIn('fw-s3', selected_checks)
         self.assertIn('native-tests', running(jobs))
@@ -474,8 +474,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'host-win', 'installer', 'host-linux', 'deb', 'apt-repo',
-                                           'ros-deb-install'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy-host', 'host-win', 'installer', 'host-linux',
+                                           'deb', 'apt-repo', 'ros-deb-install'])
         self.assertFalse(jobs['agent'])
         self.assertFalse(jobs['firmware'])
         self.assertFalse(jobs['firmware-package'])
@@ -483,7 +483,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_ros_selects_the_ros_checks(self):
         selected_checks, _, _ = self.change('host/ros/node.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'ros', 'ros-jazzy', 'ros-deb', 'ros-deb-install'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy-ros', 'ros', 'ros-jazzy', 'ros-deb',
+                                           'ros-deb-install'])
 
     def test_the_workflow_or_validate_py_or_ci_dockerfile_select_everything(self):
         for name in ('.github/workflows/ci.yml', 'tools/validate.py', 'tools/validation/config.py',
@@ -546,7 +547,8 @@ class AffectedTest(unittest.TestCase):
         everything = ci_affected.ci_jobs(EVERYTHING, pr=True, draft=True)
         self.assertEqual(running(everything), {
             'native-tests', 'docs', 'dup', 'lint', 'codeql', 'layers', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
-            'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture', 'clang-tidy'})
+            'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture', 'clang-tidy',
+            'clang-tidy-host', 'clang-tidy-ros'})
         for job, spec in ci_affected.CI_JOBS.items():
             if spec.draft:
                 with self.subTest(job):
@@ -746,6 +748,7 @@ class CiJobsTest(unittest.TestCase):
     PROFILED_IMAGE_JOBS = {
         'native-tests', 'apt-repo', 'host-linux-tests', 'agent',
         'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture', 'clang-tidy',
+        'clang-tidy-host', 'clang-tidy-ros',
     }
 
     @classmethod
