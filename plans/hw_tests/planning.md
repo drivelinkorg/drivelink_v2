@@ -16,7 +16,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 3 | One front end: how the aux cases and other bench scripts enter the runner | HWT-13, 05, 06, 07, 25 | decided (D-17 to D-19) |
 | 4 | Main-controller parity: board adapter, capabilities, which behaviors on both | HWT-01, 02, 03, 04, 24 | decided (D-21 to D-23) |
 | 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | decided (D-24 to D-27); the second probe is still to be seen |
-| 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | open |
+| 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | decided (D-28 to D-31) |
 | 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | open |
 | 8 | VS Code tasks and presets | HWT-21, 13 | open |
 | 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | open |

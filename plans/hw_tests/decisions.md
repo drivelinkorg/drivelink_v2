@@ -33,6 +33,10 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-25 | 2026-12-27 | ST-Link | Debugging the H723 and F411 from VS Code comes as a small late phase. |
 | D-26 | 2026-12-27 | ST-Link | No genuine probe is bought. The two clones must do. |
 | D-27 | 2026-12-27 | ST-Link | **A probe is chosen by the chip behind it.** The tool reads the unique ID through each probe and uses the one that matches the board's `device_id` in the inventory; no match, no write. It holds for equal serials, a moved cable and a single probe that is moved between boards. If the two clones can't be connected together, they are used one at a time: the runner names the board that needs the probe. |
+| D-28 | 2026-12-27 | Aux | **One aux harness stays wired:** the H723 with the F411 on SPI and I2C, the S3 aux on the same I2C bus, and the fixture. Work on S3-main pairs and on the S3 aux over SPI is grouped into few wiring sessions. |
+| D-29 | 2026-12-27 | Aux | **Each aux case states what it exercises.** Traffic cases (`steady`, `hello`, disarmed closed loop) run for every pair and bus, aux cases once for each aux and bus, bus-driver cases once for each main and bus. |
+| D-30 | 2026-12-27 | Aux | S3 main with the F411 aux is supported, with the traffic cases only. |
+| D-31 | 2026-12-27 | Aux | The fixture pulls the reset lines of both aux boards, then in a later phase SDA and SCL, open-drain through 330 ohm. The fixture protocol gains what this needs. |
 
 ## What these replace
 
@@ -58,3 +62,5 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-23 | The separate H723 fixture module of `multi_controller` phase M10b; multi_controller/D-160 (own fixture channels) stays |
 | D-24 | aux_controller/D-1: ROM DFU as the F411's flash route becomes a case of its own |
 | D-27 | The `--main-stlink-sn` and `--aux-stlink-sn` options of `pin_drive_bench.py` |
+| D-29 | aux_controller/D-16 and aux_controller/D-21 where they name the pairs for deferred cases |
+| D-31 | The hand steps of `reset`, `pair`, `sda-held`, `sda-release` and `scl-held` in `docs/bench.md` |
