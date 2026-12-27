@@ -1,6 +1,6 @@
 """Golden files for tools/dup.py's reports (data/basic/golden), on the canned jscpd reports.
 
-The scenario has one copy of each state: known, out of date, grown, new and
+The scenario has one copy of each state a change can cause: known, changed, grown, new and
 stale, plus a near-miss group and a semantic one. To refresh the golden files after a deliberate
 change, run this file with DUP_REGENERATE=1 and review the diff.
 """
@@ -24,18 +24,19 @@ LINES = {'fw/core/a.cpp': 120, 'fw/core/b.cpp': 80, 'fw/core/c.cpp': 40, 'fw/drv
 class ReportsTest(Folder):
     def result(self, level):
         entries = self.init()
+        base = dup.Base(dup.groups_from_pairs([pair for pair in canned_pairs() if pair.kind in dup.GATE_KINDS]), entries)
         pairs = []
         for pair in canned_pairs():
             if pair.key == '4444dddd4444dddd':                       # removed: stale
                 continue
             if pair.key == '2222bbbb2222bbbb':                       # grown
                 pair = dataclasses.replace(pair, tokens=95)
-            if pair.a.file == 'fw/drv/g.cpp' and pair.kind == 'exact':   # moved down: out of date
-                pair = dataclasses.replace(pair, a=P('fw/drv/g.cpp', 5, 11), b=P('fw/drv/h.cpp', 5, 11))
+            if pair.a.file == 'fw/drv/g.cpp' and pair.kind == 'exact':   # edited: changed
+                pair = dataclasses.replace(pair, a=P('fw/drv/g.cpp', 5, 11), b=P('fw/drv/h.cpp', 5, 11), key='5555')
             pairs.append(pair)
         pairs.append(dup.Pair('exact', 60, P('tools/p.py', 1, 9), P('tools/q.py', 1, 9), '7777'))   # new
         entries[0] = dataclasses.replace(entries[0], category='coincidental', reason='two drivers')
-        result = dup.evaluate(self.paths, level, pairs, entries, self.components, self.dir / 'out')
+        result = dup.evaluate(self.paths, level, pairs, entries, self.components, self.dir / 'out', base)
         result.out.mkdir(parents=True, exist_ok=True)
         dup.write_reports(result, LINES)
         return result
@@ -50,8 +51,8 @@ class ReportsTest(Folder):
 
     def test_gate_reports(self):
         result = self.result('gate')
-        self.assertEqual(result.counts(), {'new': 1, 'grown': 1, 'stale': 1, 'out of date': 1, 'known': 1,
-                                           'reported': 2})
+        self.assertEqual(result.counts(), {'new': 1, 'grown': 1, 'changed': 1, 'stale': 1, 'out of date': 0,
+                                           'known': 1, 'reported': 2})
         for name in (dup.TEXT_REPORT, dup.JSON_OUT, dup.SUMMARY):
             self.check(result, name, name)
 
