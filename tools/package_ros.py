@@ -20,8 +20,9 @@ import version
 ROOT = Path(__file__).resolve().parents[1]
 # The packages that install only static archives and headers; later builds need them installed.
 STATIC_PACKAGES = ('drivelink_protocol', 'drivelink_hwcaps', 'drivelink')
-# Seconds before each further attempt at 'rosdep update'.
-ROSDEP_RETRY_DELAYS = (5, 15, 45)
+# Seconds before each further attempt at a command that reads raw.githubusercontent.com.
+# Together under seven minutes: the CI job ends after 15 and needs up to three itself.
+DOWNLOAD_RETRY_DELAYS = (10, 30, 60, 120, 180)
 
 
 def call(*argv, cwd=None, env=None):
@@ -49,15 +50,16 @@ def build_deb(package, env):
         raise Failure(f'dpkg-buildpackage exited {result.returncode} for {package.name}')
 
 
-def rosdep_update(distro, env):
-    """Retry the download: rosdep gives up on the first HTTP 429 or 503 from raw.githubusercontent.com."""
-    for delay in ROSDEP_RETRY_DELAYS:
+def call_downloading(*argv, cwd=None, env=None):
+    """Retry a command that downloads: rosdep and Bloom give up on the first HTTP 429 or 503
+    from raw.githubusercontent.com. The command must be safe to repeat after a failure."""
+    for delay in DOWNLOAD_RETRY_DELAYS:
         try:
-            return call('rosdep', 'update', '--rosdistro', distro, env=env)
+            return call(*argv, cwd=cwd, env=env)
         except Failure as error:
             say(f'{error}; trying again in {delay} s')
             time.sleep(delay)
-    return call('rosdep', 'update', '--rosdistro', distro, env=env)
+    return call(*argv, cwd=cwd, env=env)
 
 
 def rosdep_environment(work, distro, codename):
@@ -70,7 +72,7 @@ def rosdep_environment(work, distro, codename):
     env = dict(os.environ, ROSDEP_SOURCE_PATH=f'{sources}:/etc/ros/rosdep/sources.list.d',
                ROS_HOME=str(work / 'ros-home'), ROS_DISTRO=distro, ROS_VERSION='2',
                ROS_PYTHON_VERSION='3', BLOOM_SKIP_ROSDEP_UPDATE='1', DEBIAN_FRONTEND='noninteractive')
-    rosdep_update(distro, env)
+    call_downloading('rosdep', 'update', '--rosdistro', distro, env=env)
     return env
 
 
@@ -212,8 +214,9 @@ def build_packages(out, jobs, deps_dir=None):
             name = debian_name(distro, logical)
             say(f'Building {name} {pkg_version} ({arch})')
             package = stage(work, relative)
-            call('bloom-generate', 'rosdebian', '--ros-distro', distro, '--os-name', os_name,
-                 '--os-version', codename, '--native', cwd=package, env=env)
+            # Repeatable: Bloom keeps the templates it has placed and expands them again.
+            call_downloading('bloom-generate', 'rosdebian', '--ros-distro', distro, '--os-name', os_name,
+                             '--os-version', codename, '--native', cwd=package, env=env)
             control = configure_debian(package, logical, distro, pkg_version, dependencies, deps,
                                        use_ccache=use_ccache)
             apt_updated = ensure_build_depends(package, control['Build-Depends'], env, apt_updated)
