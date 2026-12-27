@@ -329,6 +329,8 @@ over all of them.
 - [plans/hardware-log.md](../plans/hardware-log.md): one row per hardware
   run.
 - [plans/hil_automation/](../plans/hil_automation/): HIL automation.
+- [plans/hw_tests/](../plans/hw_tests/): audit of all hardware testing, the input
+  for a later initiative.
 - [plans/code_duplication/](../plans/code_duplication/): the `dup` check
   and reductions.
 - [plans/imu_i2c/](../plans/imu_i2c/): MPU6050 and the `imu.i2c` type.
