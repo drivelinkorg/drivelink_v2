@@ -279,6 +279,12 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('aux-native', selected_checks)
         self.assertIn('native', selected_checks)
 
+        # aux-native compiles the vector table check of the STM32 bootloaders.
+        for path in ('firmware/platforms/stm32/boot/src/app_vector.cpp',
+                     'firmware/platforms/stm32/boot/include/stm32_boot/app_vector.hpp'):
+            selected_checks, _, _ = self.change(path)
+            self.assertIn('aux-native', selected_checks, path)
+
         # The SPI slave driver: its tests are native, its image the F411's.
         selected_checks, _, _ = self.change('firmware/platforms/stm32/spi_v1_slave/src/slave.cpp')
         self.assertIn('native', selected_checks)
