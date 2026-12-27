@@ -448,3 +448,46 @@ same from a terminal. Attended cases use the window for their steps.
 **Other tests in the panel.** Python tests (unittest and pytest) can share the same pytest
 collection. The C++ tests are CTest entries, which CMake Tools can show; one entry is a
 whole program today, not one test case. That is software-only work with its own questions.
+
+**Answer:** C, our own extension (D-38); ask above a few minutes (D-39). The wiring
+question was skipped, because the answer depends on the extension. All tests in the panel
+come later, here or in another initiative.
+
+### The extension
+
+**Facts checked (2026-12-27)**
+
+- VS Code runs an unpacked extension from `.vscode/extensions/` of a trusted workspace,
+  for that workspace only, since 1.89
+  ([notes](https://code.visualstudio.com/updates/v1_89)). This PC has 1.151. No package,
+  no marketplace; each developer accepts it once under "Workspace Recommendations".
+- The [Testing API](https://code.visualstudio.com/api/extension-guides/testing) gives an
+  extension its own tree, several run profiles, tags for filtering and a cancel signal.
+
+**Split of work.** The extension only shows and starts; every rule stays in `hil.py`, which
+gains `list --json` and a stream of events for each run. Agents and terminals use the same
+commands, and the extension can't get ahead of the runner.
+
+| In the panel | Source |
+|---|---|
+| Tree: target, group, case, with the last verdict and typical time | `hil.py list --json` |
+| Run, run long, run changed, run everything, repeat failed | Run profiles and buttons that start `hil.py run` |
+| Live results, log, evidence folder, failure at its line | The event stream |
+| Stop | Asks the runner to stop: it restores the board, then ends |
+| Status, confirm wiring, recover | Commands of the extension |
+
+| Language | Benefit | Cost and risk |
+|---|---|---|
+| A. **Plain JavaScript with checked type comments** | What is in the repository is what runs; no build, no compiled copy to keep equal | Types are a little clumsier to write |
+| B. TypeScript | Usual for extensions | Compiled files must be committed or built by every developer |
+
+Recommended: A. CI checks the types and runs the extension's logic against a fake runner.
+
+**Wiring question.** Started from VS Code: a dialog in the editor. From a terminal: a prompt
+there. An agent: asks in chat, then records the answer with `hil.py confirm`, which notes
+that an agent entered it.
+
+**Every other test in the panel.** Same extension, one more source for each framework:
+Python (unittest and pytest), C++ (doctest and Qt list their cases by name), vdev.
+Recommended: the last phases here, optional, since the extension is then fresh and nothing
+waits for them.

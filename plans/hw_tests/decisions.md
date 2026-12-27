@@ -43,6 +43,8 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-35 | 2026-12-27 | Selection | **Changed paths select in two steps:** the board from the CI path map in `tools/validation/checks.py`, the group from one table of code areas. A path that no hardware test covers is reported. The new selection is compared with the old over the last 50 merged PRs before it replaces it. |
 | D-36 | 2026-12-27 | VS Code | **No tasks for hardware tests.** They appear in VS Code's built-in Testing panel. The user is considering the same for every other test of the repository. Supersedes the tasks of D-5. |
 | D-37 | 2026-12-27 | Run time | A run for both mains takes one board after the other. A later phase runs them in parallel once, compares the timing results and switches if they match. Fixture cases always run one after the other. |
+| D-38 | 2026-12-27 | VS Code | **Our own VS Code extension** shows and runs the hardware tests in the Testing panel through the runner (not the recommended pytest bridge). |
+| D-39 | 2026-12-27 | VS Code | Unwired tests start at once when the selection is expected to take less than about 5 minutes. Above that, the extension first shows boards, number of tests and expected time, with "start" or "skip hardware". Wired tests always need the confirmation of D-11. |
 
 ## What these replace
 
