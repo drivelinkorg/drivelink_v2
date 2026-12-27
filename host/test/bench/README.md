@@ -11,6 +11,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `cli` | `Device` runs the shipped CLI ([CLI calls](#cli-calls)) |
 | `endpoints` | Endpoint names, port lookup and vdev detection ([Endpoints](#endpoints)) |
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
+| `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms in such a loop, the failure is `Disarmed`, with the disarm reason and the longest time between two commands |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
 | `safety` | Read-only preflight and layout checks shared by the runner and pytest: board identity, a clean, disarmed, loops-only device with idle groups, capture and OTA, and snapshots |
@@ -29,6 +30,9 @@ Only physical aux console capture and USB port discovery require pyserial.
 ## CLI calls
 
 - `Device` runs the CLI in UTF-8 and defaults to a 30 s timeout.
+- On a serial endpoint `cmd-send` and `sub-stream` run with a request timeout of
+  300 ms. The library then repeats a lost read within the 1 s command watchdog;
+  the CLI's default timeout is 1.5 s (hw_tests/D-57).
 - `frames` unwraps NDJSON; `run_json` returns the envelopes.
 - `CliError` retains the command, exit code, envelope and stderr tail.
 - `connect` retries only exit codes 3 and 4 and the device-reboot error on

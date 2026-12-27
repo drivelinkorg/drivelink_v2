@@ -46,6 +46,7 @@ import sys
 import time
 
 from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
+from bench.feed import CommandFeed
 
 PID, MOCK_ACT, MOCK_FB, PWM_DIR, QUAD = 0x20, 112, 113, 0x21, 0x22
 PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (multi_controller/D-87)
@@ -79,11 +80,13 @@ class Groups:
 
     def __init__(self, cli, inputs, signals, loop_rate, trace):
         self.cli, self.counter, self.trace = cli, 0, trace
+        self.feed = CommandFeed(cli)
         cli('cmd-config', 0, 0, *inputs)
         cli('sub-config', 0, 0, max(1, loop_rate // 50), *signals)
 
     def command(self, values=None):
         self.cli('cmd-send', 0, self.counter & 65535, *(values or [])); self.counter += 1
+        self.feed.sent()
 
     def sample(self):
         s = self.cli('sub-stream', 0)['typed_values']
@@ -100,9 +103,10 @@ class Groups:
     def drive(self, values, duration, check=None):
         end = time.monotonic() + duration
         samples = []
-        while time.monotonic() < end:
-            samples.append(self.drive_sample(values, check))
-            time.sleep(.02)
+        with self.feed.loop():
+            while time.monotonic() < end:
+                samples.append(self.drive_sample(values, check))
+                time.sleep(.02)
         return samples
 
     def drive_until(self, values, check, ready, what, timeout=15):
@@ -110,7 +114,8 @@ class Groups:
             sample = self.drive_sample(values, check)
             return sample if ready(sample) else None
 
-        return wait_until(step, what, timeout=timeout, interval=.02)
+        with self.feed.loop():
+            return wait_until(step, what, timeout=timeout, interval=.02)
 
 
 class Stream(Groups):
@@ -135,6 +140,7 @@ def track_velocity(io, values, target, tolerance, check=None, waiting_index=None
         nonlocal accepted, mean
         now = time.monotonic()
         if waiting_index is not None and sample[waiting_index]:
+            io.feed.require_armed()  # a disarm drops the command too
             if accepted is not None:
                 raise AssertionError(('velocity command became stale', sample))
             return False
@@ -260,7 +266,42 @@ def check_receive_unpinned(cli, info):
                         'something on it uses the FPU', core)
 
 
-def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0):
+def mock_bounded(s):
+    assert abs(s[2]) <= .40001 and abs(s[3]) <= 4.00001, s
+
+
+def start_tracking(cli, pid, motor, loop_rate, trace):
+    """Arm the mock motor after a boot, drive it open loop, then track a velocity. Returns its stream."""
+    io = Stream(cli, pid, [f'{MOCK_ACT}:{motor}:258'], loop_rate, trace)
+    cli('arm')
+    io.drive([.2, 2, 0], .5, mock_bounded)
+    io.command()  # cover the mode-write round trip on the slower UART CLI path
+    cli('set', f'{pid}:16=1')
+    # Old velocity target was present in every open-loop frame. Keepalives
+    # cannot turn it into a new-mode command.
+    for _ in range(3):
+        io.command(); assert io.sample()[4] is True
+    track_velocity(io, [0, 2, 0], 2, .3, mock_bounded, waiting_index=4)
+    return io
+
+
+def repeat_boots(cli, pid, motor, loop_rate, trace, boots):
+    """Run `start_tracking` on `boots` boots, all of them, then raise if any failed (issue 420)."""
+    failures = []
+    for boot in range(boots):
+        try:
+            start_tracking(cli, pid, motor, loop_rate, trace)
+        except AssertionError as error:
+            failures.append(boot)
+            print(f'FAIL boot {boot}: {error}', flush=True)
+        cli('disarm')
+        cli.reboot(save=False)
+    print(f'{boots} boots, {len(failures)} failed')
+    assert not failures, ('boots failed before or while tracking', failures)
+
+
+def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0):
+    """`boots`: only repeat the start and the velocity check, on that many boots."""
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
     loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
@@ -283,20 +324,10 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
         assert cli('get', f'{pid}:32', f'{pid}:49')['typed_values'][1] == .5
         descriptors = {x['name']: x for x in cli('items', PID)}
         assert descriptors['waiting_for_command']['value_type'] == 0
-        io = Stream(cli, pid, [f'{MOCK_ACT}:{motor}:258'], loop_rate, trace)
-
-        def bounded(s):
-            assert abs(s[2]) <= .40001 and abs(s[3]) <= 4.00001, s
-
-        cli('arm')
-        io.drive([.2, 2, 0], .5, bounded)
-        io.command()  # cover the mode-write round trip on the slower UART CLI path
-        cli('set', f'{pid}:16=1')
-        # Old velocity target was present in every open-loop frame. Keepalives
-        # cannot turn it into a new-mode command.
-        for _ in range(3):
-            io.command(); assert io.sample()[4] is True
-        track_velocity(io, [0, 2, 0], 2, .3, bounded, waiting_index=4)
+        if boots:
+            repeat_boots(cli, pid, motor, loop_rate, trace, boots)
+            return
+        io = start_tracking(cli, pid, motor, loop_rate, trace)
         if stall_ms:
             stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate)
         io.command()
@@ -305,7 +336,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
         # Reuse the sample: another CLI discovery/stream round trip can leave
         # a >1 s gap between UART command receipts and correctly trip safety.
         target = held[0] + .5
-        io.drive_until([0, 0, target], bounded,
+        io.drive_until([0, 0, target], mock_bounded,
                        sustained(lambda s: not s[4] and abs(s[0] - target) < .12 and abs(s[1]) < .3, HOLD_S),
                        'the mock controller to settle at the position target')
         wait_watchdog(cli)
@@ -568,6 +599,8 @@ def main():
     ap.add_argument('--modules', choices=['mock', 'real'], default='mock')
     ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, or {VDEV_LOOP_HZ} on vdev; real 1000)')
     ap.add_argument('--report')
+    ap.add_argument('--boots', type=int, default=0,
+                    help='mock modules: only repeat the start and the velocity check on this many boots, about 12 s each')
     ap.add_argument('--stack-wait', type=float, default=0)
     ap.add_argument('--stall', action='store_true',
                     help='loop-stall scenario; needs a CONFIG_CORE_BENCH_CRASH=y build or vdev --allow-crash')
@@ -605,9 +638,11 @@ def main():
     args = ap.parse_args()
     if not 500 <= args.stall_ms <= 4000:
         ap.error('--stall-ms must be 500-4000')
+    if args.boots < 0 or args.boots and (args.stall or args.modules != 'mock'):
+        ap.error('--boots repeats the mock modules, without --stall')
     if args.modules == 'mock':
         run(args.cli, args.endpoint, args.loop_rate, args.report, args.stack_wait,
-            args.stall_ms if args.stall else 0)
+            args.stall_ms if args.stall else 0, args.boots)
         return
     # Refuse before any connection or configuration change.
     if not args.endpoint.startswith('serial://'):

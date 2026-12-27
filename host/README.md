@@ -97,6 +97,7 @@ For a clean loops-only device with idle groups:
 
 ```powershell
 python host/test/motor_smoke.py --cli <cli> --endpoint serial://COM3 --loop-rate 1000
+python host/test/motor_smoke.py --cli <cli> --endpoint serial://COM3 --boots 65   # only the start and velocity check, on each boot
 ```
 
 Replace the endpoint with the vdev TCP URL to exercise the identical
