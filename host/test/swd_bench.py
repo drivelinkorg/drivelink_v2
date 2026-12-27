@@ -51,6 +51,12 @@ def open_board(args, kind=None):
                       allow_powered=args.allow_powered, command=f'swd_bench {args.cmd}')
 
 
+def refuse_unrecovered(kind) -> None:
+    """A board that waits for `hil.py recover` isn't written or reset by anything else."""
+    if kind == 'h723':
+        require_recovered(board_lock_path('h723'), 'h723')
+
+
 def reads(args) -> dict:
     """Single reads of one flash block at each speed. A sample is wrong when it differs from the agreed content."""
     with open_board(args) as probe:
@@ -75,8 +81,7 @@ def reads(args) -> dict:
 def flash(args) -> dict:
     """Write, verify and reset, `--count` times at each speed."""
     writes = [(Path(path), address) for path, address in args.write]
-    if args.board == 'h723':  # a board that waits for `hil.py recover` isn't written by anything else
-        require_recovered(board_lock_path('h723'), 'h723')
+    refuse_unrecovered(args.board)
     with open_board(args) as probe:
         rows = []
         for khz in args.khz:
@@ -143,14 +148,17 @@ def halt(args) -> dict:
 
     `after_reset` shows which debug bits a software reset leaves; for a power cycle run `observe` before and after it.
     """
+    refuse_unrecovered(args.board)
     with open_board(args) as probe:
         report = {'board': args.board, 'tool': args.tool, 'seconds': args.seconds, 'before': observe(probe)}
         if args.tool == 'programmer':
-            probe.halt()
-            report['halted'] = observe(probe)
-            time.sleep(args.seconds)
-            report['at_the_end'] = observe(probe)
-            probe.resume()
+            try:
+                probe.halt()
+                report['halted'] = observe(probe)
+                time.sleep(args.seconds)
+                report['at_the_end'] = observe(probe)
+            finally:
+                probe.resume()
         else:
             halt_with_openocd(probe, args.seconds, resolve_programmer(args.programmer))
         time.sleep(2)  # a restarted board writes its boot record first

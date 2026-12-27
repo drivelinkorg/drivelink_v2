@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import struct
 import subprocess
@@ -26,6 +27,8 @@ from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lo
                         board_lock_path, recovery_path)
 from bench.safety import checked_board
 from bench.stacks import require_baseline
+from bench.swd_dump import LOADER_ENGINE
+from bench.tests.test_swd_dump import boot_record, memory
 
 
 def ota_bytes(seq, state=2):
@@ -734,7 +737,7 @@ class HilTest(unittest.TestCase):
                                        (_ for _ in ()).throw(PortUnavailable('absent'))))
         self.enterContext(patch.object(hil.CdcDevice, 'connect', side_effect=lambda timeout=20, probe='info':
                                        {'device_id': self.H723_UID} if board.resets else
-                                       (_ for _ in ()).throw(AssertionError('no port'))))
+                                       (_ for _ in ()).throw(CliError(('info',), 3, None, '', 'no port'))))
         restores = []
 
         def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root, kind):
@@ -806,6 +809,73 @@ class HilTest(unittest.TestCase):
         self.assertEqual(self.recover_output(args)[0], 0)
         self.assertFalse(guard.exists())
 
+    def test_a_cut_loader_write_is_repeated_though_its_descriptor_reads_well(self):
+        args, _, guard, board, programmer, _ = self.rescue_bench(boot_abi=0)
+
+        def cut(command, values):
+            if command == '-w' and values[1] == '0x08000000':
+                board.memory |= {self.LOADER_DESCRIPTOR + 4 * index: word for index, word in enumerate(
+                    struct.unpack('<3I', bench_fw.H723_LOADER_MAGIC + bytes((1, 1, 0, 0))))}
+                return 'USB lost'
+            return None
+
+        programmer.fail_at = cut
+        with self.assertRaisesRegex(hil.swd.SwdError, 'USB lost'):
+            self.recover_output(args)
+        self.assertTrue(hil.read_json(guard)['loader_pending'])
+        programmer.fail_at = None
+        code, output = self.recover_output(args)
+        self.assertEqual((code, board.flash[0x08000000]), (0, b'\x11' * 300), output)
+        self.assertFalse(guard.exists())
+
+    def test_an_unreadable_loader_descriptor_counts_as_missing(self):
+        args, _, _, board, programmer, _ = self.rescue_bench()
+        programmer.fail = lambda arguments: 'ECC error' if '0x08000400' in arguments else None
+        with patch.object(hil.swd, 'READ_ATTEMPTS', 2):
+            self.assertEqual(self.recover_output(args)[0], 0)
+        self.assertIn(0x08000000, board.flash)
+
+    def test_a_rescue_waits_for_a_loader_that_copies_an_app(self):
+        copying = memory(boot_record(boot_flags=LOADER_ENGINE))
+        for ends, answers in ((True, True), (True, False), (False, False)):
+            with self.subTest(ends=ends, answers=answers):
+                args, _, guard, board, programmer, restores = self.rescue_bench()
+                board.memory |= copying
+                polls = []
+
+                def wait(_seconds, board=board, polls=polls, ends=ends, answers=answers):
+                    polls.append(1)
+                    if ends and len(polls) == 3:
+                        board.memory |= memory(boot_record())
+                        board.resets += answers  # this bench's sign that USB is back
+
+                with patch.object(hil.h723_wait_copied, '__kwdefaults__', {'sleep': wait}):
+                    if ends:
+                        self.assertEqual(self.recover_output(args)[0], 0)
+                        self.assertEqual((bool(board.flash), restores), (not answers, [0, 1]))
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'still copies an app.*nothing was written'):
+                            self.recover_output(args)
+                        self.assertEqual((board.flash, board.resets, guard.is_file()), ({}, 0, True))
+                        self.assertFalse(programmer.commands('-halt'))
+                for path in self.run.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+
+    def test_an_h723_that_answers_or_whose_port_is_in_use_is_not_rescued(self):
+        from bench.inventory import PortSpec
+
+        for code, error in ((6, 'incompatible core protocol'), (3, 'open: Access is denied.')):
+            with self.subTest(code=code):
+                args, _, guard, board, programmer, _ = self.rescue_bench()
+                failure = CliError(('info',), code, {'ok': False, 'error': error}, '', 'unexpected CLI result')
+                with patch.object(PortSpec, 'resolve', return_value='COM10'), \
+                        patch.object(hil.CdcDevice, 'connect', side_effect=failure), \
+                        self.assertRaisesRegex(bench_fw.FlashNotStarted, f'nothing was written.*{error}'):
+                    self.recover_output(args)
+                self.assertEqual((programmer.calls, board.resets, guard.is_file()), ([], 0, True))
+                for path in self.run.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+
     def test_recover_needs_no_rescue_when_the_board_answers_and_no_probe_changes_an_unchanged_board(self):
         args, _, guard, board, programmer, restores = self.rescue_bench()
         record = hil.read_json(guard)
@@ -846,7 +916,7 @@ class HilTest(unittest.TestCase):
         order = []
         programmer = FakeProgrammer(FakeTarget('h723', self.H723_UID))
         programmer.on_call = lambda _arguments: order.append('swd')
-        run, report = self.silent_run(AssertionError('timeout'))
+        run, report = self.silent_run(CliError(('info',), None, None, '', 'CLI timed out'))
         with patch.dict(os.environ, private_locks(self.run)), redirect_stdout(io.StringIO()), \
                 patch.object(hil.swd, 'open_probe', functools.partial(hil.swd.open_probe, run=programmer, sleep=Mock())), \
                 patch.object(hil, 'restore_board', side_effect=lambda *_a, **_k: order.append('restore')):
@@ -859,8 +929,11 @@ class HilTest(unittest.TestCase):
 
     def test_a_dump_that_fails_changes_nothing_and_a_board_that_answers_gets_none(self):
         busy = BenchLockError(self.run / 'bench-f411.lock', None, 'bench lock held')
-        for connect, error, noted in ((AssertionError('timeout'), hil.swd.ProbeNotFound('no ST-Link reaches it'), True),
-                                      (AssertionError('timeout'), busy, True), (None, None, False),
+        silent = CliError(('info',), 4, {'ok': False, 'error': 'no reply'}, '', 'unexpected CLI result')
+        held = CliError(('info',), 3, {'ok': False, 'error': 'open: Access is denied.'}, '', 'unexpected CLI result')
+        for connect, error, noted in ((silent, hil.swd.ProbeNotFound('no ST-Link reaches it'), True),
+                                      (silent, busy, True), (None, None, False), (held, None, False),
+                                      (silent, subprocess.TimeoutExpired('git', 10), True),
                                       (CliError(('info',), 6, None, '', 'incompatible protocol'), None, False)):
             with self.subTest(connect=connect, error=error):
                 run, report = self.silent_run(connect)

@@ -165,6 +165,24 @@ class SwdTest(unittest.TestCase):
             f411.erase_sectors(2, 2)
         self.assertEqual(self.f411.erased, ['[0 1]', '2'])
 
+    def test_only_bin_files_are_written_because_the_others_bring_their_own_addresses(self):
+        with self.open('f411', FakeProgrammer(self.f411)) as probe:
+            for name in ('app.hex', 'app.HEX', 'app.elf', 'app.axf', 'app.s19', 'app.srec', 'app', 'app.bin.hex'):
+                path = self.root / name
+                path.write_bytes(b':020000041FFFDC\n')  # in a .hex: the F411's option bytes
+                with self.subTest(name=name), self.assertRaises(swd.SwdRefused):
+                    probe.program([(path, 0x08000000)])
+        self.assertEqual((self.f411.flash, self.f411.resets), ({}, 0))
+
+    def test_a_failed_register_read_lets_the_core_run_again(self):
+        programmer = FakeProgrammer(self.h723)
+        with self.open('h723', programmer) as probe:
+            programmer.fail_at = lambda command, _values: 'unknown command' if command == '-coreReg' else None
+            with self.assertRaisesRegex(swd.SwdError, 'unknown command'):
+                probe.core_registers()
+            self.assertFalse(self.h723.halted)
+            self.assertEqual(programmer.calls[-1][-1], '-run')
+
     def test_option_bytes_protection_and_mass_erase_never_reach_the_programmer(self):
         chip = swd.CHIPS['h723']
         for actions in (['-ob', 'displ'], ['-ob', 'RDP=0xBB'], ['--optionbytes', 'nWRP0=0'], ['-rdu'],

@@ -479,15 +479,20 @@ serial derived from its saved UID. In two other states neither reaches the board
 In either state `recover` goes on over [ST-Link](#st-link), when a write or test of
 the run could have changed the board (hw_tests/D-61):
 
-1. It saves a register dump as `recovery-swd-dump.json`.
-2. It writes the saved app, and the saved loader only when the board's own is missing
+1. While the loader copies an app, for an install or a rollback, it has no USB either:
+   `recover` waits up to 180 s for the end, and tries USB again. When the copy
+   doesn't end, it stops and writes nothing.
+2. It saves a register dump as `recovery-swd-dump.json`.
+3. It writes the saved app, and the saved loader only when the board's own is missing
    or too old for the app. The app's first sector goes last, so a rescue that is cut
    short leaves an app the loader refuses: run it again.
-3. It clears the loader's boot record. After three failed starts the loader would
+4. It clears the loader's boot record. After three failed starts the loader would
    otherwise go on holding, also through a reset over SWD.
-4. The usual checks of image, layout and disarm decide, as after any flash.
+5. The usual checks of image, layout and disarm decide, as after any flash.
 
-Without a probe it stops, keeps the record and names the reason. Then by hand:
+A board that answers with an error, or whose port another program has open, is not
+rescued: `recover` stops and says so. Without a probe it stops too. Either way it keeps
+the record. Then by hand:
 
 1. Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU.
 2. If that does not reach ROM DFU, hold BOOT0 while pressing NRST.

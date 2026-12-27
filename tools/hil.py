@@ -36,7 +36,7 @@ from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV
                         require_recovered, resource_lock_path)
 from bench import swd
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
-from bench.swd_dump import summarize, take_dump
+from bench.swd_dump import loader_copying, read_boot_record, summarize, take_dump
 from bench.uart_hil import open_ready
 
 # Images a case's @pytest.mark.hil names; each suite runs the cases of its images.
@@ -880,8 +880,8 @@ class Run:
             self.device.connect(timeout=6)
             return
         except AssertionError as exc:
-            if getattr(exc, 'exit_code', 3) not in (3, 4):
-                return  # it answered, with something the restore will name
+            if not getattr(exc, 'no_reply', False):
+                return  # it answered, or another program has its port: the restore will name it
         name = 'swd-dump.json'
         dump = dump_board(self.inventory.path, self.directory / name, 'hil.py dump', self.note)
         if dump:
@@ -1147,21 +1147,45 @@ def dump_board(inventory_path, path, command, note=print, *, open_probe=None):
                 (open_probe or swd.open_probe)('h723', inventory=inventory_path, command=command, log=log) as probe:
             dump = take_dump(probe)
         write_json(path, dump)
-    except (swd.SwdError, BenchLockError, OSError, ValueError) as exc:
+    except Exception as exc:  # a restore follows, whatever went wrong here
         note(f'The H723 does not answer, and there is no register dump over ST-Link: {exc}')
         return None
     note(f'The H723 does not answer. {path.name}: {summarize(dump)}')
     return dump
 
 
-def h723_rescue(record, device, directory, log_path, *, open_probe=None):
+H723_COPY_WAIT_S = 180  # an install or rollback of the largest app takes under two minutes
+H723_COPY_POLL_S = 5
+
+
+def h723_wait_copied(probe, *, sleep=sleep):
+    """Wait while the loader copies an app. Returns whether it did.
+
+    Its journal resumes a copy that is cut short, over whatever was written there in the meantime.
+    """
+    for waited in range(0, H723_COPY_WAIT_S + 1, H723_COPY_POLL_S):
+        try:
+            copying = loader_copying(read_boot_record(probe))
+        except swd.SwdError:
+            copying = False  # after a power-up without a loader this ECC RAM can't be read
+        if not copying:
+            return waited > 0
+        if not waited:
+            print(f'The loader is copying an app: waiting up to {H723_COPY_WAIT_S} s for it to finish.')
+        sleep(H723_COPY_POLL_S)
+    raise RuntimeError(f'the H723 loader still copies an app after {H723_COPY_WAIT_S} s; nothing was written. '
+                       'Power-cycle the board and run the recovery again')
+
+
+def h723_rescue(record, guard, device, directory, log_path, *, open_probe=None):
     """Bring back over ST-Link an H723 that USB, ROM DFU and the fixture don't reach, as `recover`'s last step.
 
     Writes the run's app, and its loader when the board's is missing or too old (hw_tests/D-61), then waits for the app.
     The dump comes first, because the write discards the boot record it reads. The caller checks and restores
-    the board as after any other flash.
+    the board as after any other flash. A board that was only busy with an install is waited for and, when it
+    answers then, not written here.
     """
-    print('Nothing reaches the H723 over USB: writing the saved app over ST-Link.')
+    print('Nothing reaches the H723 over USB: going on over ST-Link.')
     loader = directory / 'loader.bin'
     if 'loader_bin_sha' not in record or not loader.is_file():
         loader = None
@@ -1170,18 +1194,34 @@ def h723_rescue(record, device, directory, log_path, *, open_probe=None):
     with Path(log_path).open('a', encoding='utf-8') as log, \
             (open_probe or swd.open_probe)('h723', inventory=record['inventory'], command='hil.py recover',
                                            log=log) as probe:
+        if h723_wait_copied(probe):
+            try:
+                device.connect(timeout=30)
+                print('The board answers again after the copy; nothing was written over ST-Link.')
+                return dict(loader_written=False, app_written=False)
+            except AssertionError as exc:
+                if not getattr(exc, 'no_reply', False):
+                    raise
         dump = take_dump(probe)
         write_json(directory / 'recovery-swd-dump.json', dump)
         print(f'recovery-swd-dump.json: {summarize(dump)}')
-        wrote_loader = bench_fw.h723_swd_rescue(probe, directory / 'normal.bin', read_json(directory / 'memory_map.json'),
-                                                loader)
+
+        def before_loader():
+            record['loader_pending'] = True
+            write_json(guard, record)
+
+        wrote_loader = bench_fw.h723_swd_rescue(
+            probe, directory / 'normal.bin', read_json(directory / 'memory_map.json'), loader,
+            loader_pending=record.get('loader_pending', False), before_loader=before_loader)
+        if record.pop('loader_pending', None):
+            write_json(guard, record)
     print('Wrote the loader and the app.' if wrote_loader else 'Wrote the app; the board keeps its loader.')
     try:
         device.connect(timeout=60)  # the loader checks and adopts the app first
     except AssertionError as error:
         raise RuntimeError('the H723 was written over ST-Link but its app does not answer '
                            f'({str(error)[:200]}). ' + bench_fw.H723_HOLD_HELP) from error
-    return dict(loader_written=wrote_loader, dump='recovery-swd-dump.json')
+    return dict(loader_written=wrote_loader, app_written=True, dump='recovery-swd-dump.json')
 
 
 def recover(args):
@@ -1231,7 +1271,7 @@ def recover(args):
                 if not record.get('mutated', True):
                     raise
                 print(exc)
-                rescue = h723_rescue(record, cli, directory, flash_log)
+                rescue = h723_rescue(record, guard, cli, directory, flash_log)
                 restore = {'rescue': rescue}
                 restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'

@@ -134,6 +134,21 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run.call_count, 6)
 
     @patch('bench.cli.time.sleep')
+    def test_connect_reports_the_last_answer_when_the_deadline_cuts_an_attempt_off(self, _sleep, run):
+        cut = subprocess.TimeoutExpired('cli', 1)
+        for first, code, no_reply in ((completed(4, error='no reply'), 4, True),
+                                      (completed(3, error='open: Access is denied.'), 3, False), (None, None, True)):
+            with self.subTest(code=code):
+                run.side_effect = [*([first] if first else []), cut]
+                with self.assertRaises(CliError) as raised:
+                    self.device.connect()
+                self.assertEqual((raised.exception.exit_code, raised.exception.no_reply), (code, no_reply))
+        run.side_effect = [completed(6, error='incompatible core protocol')]
+        with self.assertRaises(CliError) as raised:
+            self.device.connect()
+        self.assertFalse(raised.exception.no_reply)
+
+    @patch('bench.cli.time.sleep')
     def test_reboot_polls_without_reissuing(self, sleep, run):
         run.side_effect = [completed(), completed(), completed(3), completed(data={'booted': True})]
         self.assertEqual(self.device.reboot(), {'booted': True})

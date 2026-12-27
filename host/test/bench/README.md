@@ -183,8 +183,8 @@ board, through STM32CubeProgrammer. The rules for its use are in the
 - **Locks.** The search holds the H723's and the F411's locks, the context afterwards the
   board's own. A lock that the caller or its runner already holds is used and kept.
 - **Refusals** raise `SwdRefused` before the programmer starts: a declared motor or driver
-  supply without `allow_powered`, a write outside the flash (one exception: the H723's boot
-  record page), an erase of all sectors, and every programmer command that isn't on the short
+  supply without `allow_powered`, a file that isn't a `.bin` (other formats bring their own
+  addresses), a write outside the flash (one exception: the H723's boot record page), an erase of all sectors, and every programmer command that isn't on the short
   list in `_check_actions`. Option bytes, read protection and mass erase are not on it.
 - **Reads.** Now and then a read comes back shifted, so `read_blocks` and `read_words` return
   only what two reads agree on. They don't halt the core. `core_registers` does, briefly.

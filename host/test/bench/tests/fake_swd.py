@@ -32,6 +32,7 @@ class FakeTarget:
         self.flash = {}  # address -> bytes, by write
         self.erased = []
         self.resets = 0
+        self.halted = False
 
 
 class FakeProgrammer:
@@ -42,6 +43,7 @@ class FakeProgrammer:
         self.calls = []  # the arguments after the program, for every call
         self.shift = 0  # this many of the next reads come back shifted by four words
         self.fail = None  # a function (arguments) -> error text or None
+        self.fail_at = None  # a function (command, values) -> error text; what came before it has taken effect
         self.on_call = None  # a function (arguments), before a call takes effect
 
     def commands(self, flag):
@@ -66,7 +68,10 @@ class FakeProgrammer:
             return subprocess.CompletedProcess(argv, 1, 'Error: Unable to get core ID\nError: No STM32 target found!\n', '')
         out = (f'ST-LINK SN  : {self.serial}\nST-LINK FW  : V2J38S7\nVoltage     : 3.27V\n'
                f'Connect mode: {options["mode"]}\nDevice ID   : 0x{target.chip.device_id:X}\n')
-        return subprocess.CompletedProcess(argv, 0, out + self.run(target, arguments[5:]), '')
+        actions = arguments[5:]
+        assert options['mode'] == ('NORMAL' if {'-w', '-w32', '-e'} & set(actions) else 'HOTPLUG'), arguments
+        printed, error = self.run(target, actions)
+        return subprocess.CompletedProcess(argv, 1 if error else 0, out + printed, '')
 
     def listing(self):
         if not self.targets:
@@ -83,6 +88,9 @@ class FakeProgrammer:
             while position < len(actions) and not actions[position].startswith('-'):
                 values.append(actions[position])
                 position += 1
+            error = self.fail_at(command, values) if self.fail_at else None
+            if error:
+                return '\n'.join([*out, f'Error: {error}']) + '\n', True
             if command == '-r32':
                 reading = True
                 start, size = int(values[0], 0), int(values[1])
@@ -90,6 +98,7 @@ class FakeProgrammer:
                 for row in range(0, len(words), 4):
                     out.append(f'0x{start + 4 * row:08X} : ' + ' '.join(f'{word:08X}' for word in words[row:row + 4]))
             elif command == '-w':
+                assert values[0].endswith('.bin'), values  # the real one takes other formats' own addresses
                 target.flash[int(values[1], 0)] = Path(values[0]).read_bytes()
             elif command == '-w32':
                 target.memory[int(values[0], 0)] = int(values[1], 0)
@@ -97,8 +106,12 @@ class FakeProgrammer:
                 target.erased.append(' '.join(values))
             elif command == '-rst':
                 target.resets += 1
+                target.halted = False
+            elif command in ('-halt', '-run'):
+                target.halted = command == '-halt'
             elif command == '-coreReg':
+                assert target.halted
                 out += [f'{name} : 0x{0x08020100 + index:08X}' for index, name in enumerate(values)]
         if reading and self.shift:
             self.shift -= 1
-        return '\n'.join(out) + '\n'
+        return '\n'.join(out) + '\n', False

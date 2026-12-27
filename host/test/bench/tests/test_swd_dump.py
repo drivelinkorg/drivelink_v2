@@ -94,6 +94,12 @@ class DumpTest(unittest.TestCase):
         dump = swd_dump.take_dump(probe)
         self.assertEqual(len(dump['problems']), 3)
 
+    def test_a_loader_that_copies_an_app_is_not_halted(self):
+        dump = swd_dump.take_dump(self.probe(memory=memory(boot_record(boot_flags=swd_dump.LOADER_ENGINE))))
+        self.assertFalse(self.programmer.commands('-halt'))
+        self.assertIn('the loader is copying an app', swd_dump.summarize(dump))
+        self.assertNotIn('core', dump)
+
     def test_unknown_register_output_is_kept(self):
         probe = self.probe(memory=memory(boot_record()))
         with mock.patch.object(probe, 'core_registers', return_value=({}, 'a new format')):
@@ -113,6 +119,8 @@ class DumpTest(unittest.TestCase):
                   for name, count in re.findall(r'uint32_t (\w+)(?:\[(\d+)\])?;', body)]
         self.assertEqual(tuple(fields), swd_dump.FIELDS)
         self.assertEqual(sum(field[1] if isinstance(field, tuple) else 1 for field in fields), swd_dump.BOOT_RECORD_WORDS)
+        engine = int(re.search(r'kBootFlagLoaderEngine = 1u << (\d+)', text)[1])
+        self.assertEqual(1 << engine, swd_dump.LOADER_ENGINE)
         for name, value in (('kHandoffMagic', swd_dump.MAGIC), ('kHandoffBackupMarker', swd_dump.BACKUP_MAGIC)):
             self.assertEqual(int(re.search(rf'{name} = (0x[0-9A-Fa-f]+)u', text)[1], 16), value)
         offset = int(re.search(r'kHandoffBackupOffset = (\d+)u', text)[1])

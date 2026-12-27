@@ -44,6 +44,9 @@ CRASH_REASONS = ('None', 'HardFault', 'MemManage', 'BusFault', 'UsageFault', 'Wa
 DISCARD_BOOT_RECORD = ((BOOT_RECORD, 0), (BACKUP_MARKER, 0), (BACKUP_MARKER + 4, 0x5A5AA5A5))
 
 
+LOADER_ENGINE = 1 << 2  # boot_flags: the loader is copying an app, for an install or a rollback
+
+
 def reset_causes(kind: str, flags: int) -> list[str]:
     return [name for bit, name in RESET_FLAGS[kind].items() if flags & 1 << bit]
 
@@ -98,6 +101,11 @@ def read_boot_record(probe: Probe) -> dict:
     return {'source': source, **record}
 
 
+def loader_copying(record: dict) -> bool:
+    """Whether the loader was copying an app when the record was read: then it has no USB, and shouldn't be stopped."""
+    return bool(record.get('boot_flags', 0) & LOADER_ENGINE)
+
+
 def take_dump(probe: Probe) -> dict:
     """Everything above as JSON-ready data. Halts the core at the end and lets it run again."""
     kind, problems = probe.chip.kind, []
@@ -116,6 +124,9 @@ def take_dump(probe: Probe) -> dict:
             dump['boot_record'] = read_boot_record(probe)
         except SwdError as error:
             problems.append(f'boot record: {error}')
+    if loader_copying(dump.get('boot_record', {})):
+        problems.append('core registers: the loader is copying an app, so the core was not halted')
+        return dump
     try:
         registers, text = probe.core_registers()
         dump['core'] = {name.lower(): f'0x{value:08x}' for name, value in registers.items()}

@@ -852,6 +852,9 @@ class H723Flash:
         try:
             info = self.device.connect(timeout=6)
         except AssertionError as error:
+            if not getattr(error, 'no_reply', False):  # it answered, or another program has the port
+                raise FlashNotStarted(f'H723 CDC {port} gives an error, or another program has the port open; '
+                                      f'nothing was written: {str(error)[:300]}') from error
             raise H723Unreachable(f'H723 CDC {port} enumerates but does not answer '
                                   f'({str(error)[:200]}). ' + H723_HOLD_HELP) from error
         check_identity(info, self.board.device_id, 'h723')
@@ -903,14 +906,18 @@ class H723Flash:
                                                    warning_free=False), log, verbose=False)
 
 
-def h723_swd_rescue(probe, image_path, mmap, loader_path=None):
+def h723_swd_rescue(probe, image_path, mmap, loader_path=None, *, loader_pending=False, before_loader=None):
     """Write the app over ST-Link, and the loader when the board's own is missing or too old for it (hw_tests/D-61).
 
     The app's first sector goes last, as over DFU, so a rescue that is cut short leaves an app the loader
     refuses. The loader then starts from an empty boot record: it would otherwise go on holding after three
     failed starts, which a debugger's reset doesn't clear. Its journal in the NOR stays; it adopts the app as it
     does after DFU. Returns whether the loader was written.
+
+    `before_loader` is called before a write that includes the loader. When that write was cut short, pass
+    `loader_pending` the next time: a loader written in part can already have a good descriptor.
     """
+    from bench.swd import SwdError
     from bench.swd_dump import DISCARD_BOOT_RECORD
 
     parts = list(h723_head_last_parts(image_path.read_bytes(), image_path, mmap))
@@ -918,19 +925,25 @@ def h723_swd_rescue(probe, image_path, mmap, loader_path=None):
         found = needed = 0
         if 'loader_descriptor' in mmap:  # a memory map without one goes with an app that checks no loader
             address = int(mmap['flash']['loader']['origin'], 0) + int(mmap['loader_descriptor']['offset'])
-            words = probe.read_blocks([(address, H723_LOADER_DESCRIPTOR_BYTES // 4)])
-            found = h723_loader_boot_abi(b''.join(words[key].to_bytes(4, 'little') for key in sorted(words)))
+            try:
+                words = probe.read_blocks([(address, H723_LOADER_DESCRIPTOR_BYTES // 4)])
+                found = h723_loader_boot_abi(b''.join(words[key].to_bytes(4, 'little') for key in sorted(words)))
+            except SwdError:
+                found = 0  # a flash word with an ECC error can't be read
             needed = int(mmap['loader_descriptor']['boot_abi'])
-        if found < needed:
-            have = f'has boot ABI {found}' if found else 'is missing or has no descriptor'
+        write_loader = found < needed or loader_pending
+        if write_loader:
+            have = 'was written only in part' if loader_pending else f'has boot ABI {found}' if found else 'is missing or has no descriptor'
             if loader_path is None or not loader_path.is_file():
                 raise H723LoaderTooOld(f'the H723 loader {have}, the app needs {needed}, and the run folder keeps no '
                                        'loader; nothing was written. Hold BOOT0 while pressing NRST and run '
                                        'python tools/bench_fw.py h723 --erase')
             check_stm32_binary(loader_path, int(mmap['flash']['loader']['size_bytes']), 'H723', 'loader')
             parts.insert(-1, (loader_path, mmap['flash']['loader']['origin']))
+            if before_loader:
+                before_loader()
         probe.program(parts, retained=DISCARD_BOOT_RECORD)
-        return found < needed
+        return write_loader
     finally:
         for path, _ in parts:
             if path not in (image_path, loader_path):

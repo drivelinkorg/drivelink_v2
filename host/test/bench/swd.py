@@ -17,7 +17,7 @@ A halted core says nothing about a watchdog, a stall or timing: no test takes su
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -155,7 +155,8 @@ def _check_actions(chip: Chip, actions: Sequence[str]) -> None:
                              'never are, hw_tests/D-13)')
         ok = {
             '-r32': lambda a: len(a) == 2 and _HEX.fullmatch(a[0]) and _COUNT.fullmatch(a[1]),
-            '-w': lambda a: len(a) == 2 and _in_flash(chip, a[1], Path(a[0]).stat().st_size),
+            # Only a .bin goes to the address given here; a .hex, .elf or .s19 brings its own.
+            '-w': lambda a: len(a) == 2 and a[0].lower().endswith('.bin') and _in_flash(chip, a[1], Path(a[0]).stat().st_size),
             '-w32': lambda a: len(a) == 2 and _HEX.fullmatch(a[0]) and int(a[0], 0) in chip.retained
             and int(a[0], 0) % 4 == 0 and _HEX.fullmatch(a[1]),
             '-e': lambda a: _some_sectors(chip, a),
@@ -271,7 +272,7 @@ class Probe:
 
     def program(self, writes: Sequence[tuple[Path, str | int]], *, retained: Sequence[tuple[int, int]] = (),
                 freq_khz: int | None = None) -> None:
-        """Write and verify each (file, address) in order, set the `retained` (address, word) pairs, then reset.
+        """Write and verify each (.bin file, address) in order, set the `retained` (address, word) pairs, then reset.
 
         The programmer erases the sectors that a write touches, and no others. The core stays halted from the first
         write to the reset, so the boot loader sees all of it or, after a cut, the sectors as they were left.
@@ -297,7 +298,13 @@ class Probe:
 
     def core_registers(self) -> tuple[dict[str, int], str]:
         """PC, LR, the stack pointers and PSR with the programmer's output. **Halts the core** and lets it run again."""
-        text = self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt', '-coreReg', *CORE_REGISTERS, '-run'])
+        try:
+            text = self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt', '-coreReg', *CORE_REGISTERS, '-run'])
+        except SwdError:
+            # The programmer may have stopped between the halt and the run.
+            with suppress(SwdError):
+                self.resume()
+            raise
         return parse_registers(text), text
 
     def halt(self) -> None:
@@ -375,8 +382,8 @@ def open_probe(kind: str, *, inventory: Path | str | None = None, programmer: st
     powered = powered_boards(path)
     if powered and not allow_powered:
         raise SwdRefused(f'the inventory declares a motor or driver supply on {", ".join(powered)}: a halt keeps the '
-                         'motor outputs at their last value. Turn it off, or get the user\'s yes and pass '
-                         '--allow-powered (hw_tests/D-51)')
+                         'motor outputs at their last value. Turn it off and say so in the inventory; or, with the '
+                         'user\'s yes, pass --allow-powered to a command that has it (hw_tests/D-51)')
     programmer = resolve_programmer(programmer) if run is subprocess.run else programmer or 'programmer'
     with ExitStack() as target:
         with ExitStack() as others:

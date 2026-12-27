@@ -71,13 +71,22 @@ class SwdBenchTest(unittest.TestCase):
         code, report, _ = self.run_bench(*arguments, '--khz', '950', '4000')
         self.assertEqual((code, [row['failed'] for row in report['flash']]), (1, [0, 4]))
 
-    def test_flash_leaves_an_h723_alone_that_waits_for_its_recovery(self):
+    def test_an_h723_that_waits_for_its_recovery_is_left_alone(self):
         image = self.root / 'app.bin'
         image.write_bytes(b'app')
         recovery_path(board_lock_path('h723'), 'h723').write_text('{"run": "x"}', encoding='utf-8')
-        code, _, error = self.run_bench('flash', '--board', 'h723', '--write', str(image), '0x08020000')
-        self.assertEqual((code, self.programmer.calls), (1, []), error)
-        self.assertIn('recover', error)
+        for arguments in (('flash', '--board', 'h723', '--write', str(image), '0x08020000'),
+                          ('halt', '--board', 'h723', '--tool', 'programmer')):
+            with self.subTest(command=arguments[0]):
+                code, _, error = self.run_bench(*arguments)
+                self.assertEqual((code, self.programmer.calls), (1, []), error)
+                self.assertIn('recover', error)
+
+    def test_a_halt_that_fails_halfway_lets_the_core_run_again(self):
+        self.programmer.fail = lambda arguments: 'USB lost' if self.h723.halted and '-r32' in arguments else None
+        code, _, error = self.run_bench('halt', '--board', 'h723', '--tool', 'programmer')
+        self.assertEqual((code, self.h723.halted), (1, False), error)
+        self.assertIn('USB lost', error)
 
     def test_halt_tells_a_restart_from_a_board_that_ran_on(self):
         def restart(seconds):
