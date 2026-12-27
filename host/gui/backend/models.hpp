@@ -26,7 +26,7 @@ public:
     int columnCount(const QModelIndex & = {}) const override { return 1; }
     QVariant data(const QModelIndex &, int) const override;
     QHash<int,QByteArray> roleNames() const override;
-    void reset(std::shared_ptr<const DeviceSnapshot>, bool pending=false);
+    void reset(const std::shared_ptr<const DeviceSnapshot> &, bool pending=false);
 private:
     struct Node { Instance instance; bool loop; int parent=-1; std::vector<int> children; };
     std::vector<Node> m_nodes;
@@ -41,7 +41,7 @@ public:
                 Flags, Minimum, Maximum, Enums, ValueBits, Pending, Arguments, Results };
     QVariant data(const QModelIndex &,int) const override;
     QHash<int,QByteArray> roleNames() const override;
-    void reset(std::shared_ptr<const DeviceSnapshot>, uint8_t type, uint8_t instance,
+    void reset(const std::shared_ptr<const DeviceSnapshot> &, uint8_t type, uint8_t instance,
                bool pending=false);
 private:
     bool m_pending=false;

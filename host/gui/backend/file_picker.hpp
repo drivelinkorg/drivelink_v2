@@ -172,7 +172,7 @@ private:
     void showFolder(picker::Listing listing, int historyIndex, const QString &candidate);
     void setProblem(const QString &problem);
     void choosePath(const QString &path, bool fromDrop);
-    void preflight(std::optional<picker::Destination> confirmed);
+    void preflight(const std::optional<picker::Destination> &confirmed);
 
     QPointer<AppSettings> m_settings;
     QPointer<QQuickItem> m_launcher;

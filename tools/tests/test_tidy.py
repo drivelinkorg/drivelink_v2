@@ -1,5 +1,6 @@
 """tools/tidy.py, with canned databases and output: neither clang-tidy, a compiler nor a download is needed."""
 from contextlib import redirect_stderr, redirect_stdout
+import dataclasses
 import hashlib
 import io
 import json
@@ -18,6 +19,7 @@ import pinned_download
 import tidy
 
 RULE = 'bugprone-use-after-move'
+ESP_IDF_ONLY = tidy.AREAS['firmware'].not_built
 GCC_SAYS = """ignoring nonexistent directory "/none"
 #include "..." search starts here:
 #include <...> search starts here:
@@ -48,7 +50,13 @@ class FilesTest(Folder):
                  'hwcaps/src/d.c', 'protocol/include/x.hpp', 'firmware/components/core/CMakeLists.txt',
                  'firmware/test/native/tests/t.cpp', 'protocol/test/t.cpp', 'aux_controller/test/support/src/s.cpp',
                  'firmware/test/native/third_party/doctest/d.cpp', 'fixture/src/f.cpp', 'host/cli/main.cpp', 'vendor/x/v.c')
-        self.assertEqual(tidy.product_files(names), list(names[:4]))
+        self.assertEqual(tidy.product_files(names, 'firmware'), list(names[:4]))
+
+    def test_a_file_belongs_to_one_area(self):
+        names = ('host/agent/src/a.cpp', 'host/ros/drivelink_hardware/src/b.cpp', 'host/ros/drivelink_hardware/test/t.cpp',
+                 'host/gui/tests/t.cpp', 'protocol/src/c.cpp', 'fixture/src/f.cpp', 'host/superbuild/build/x/g.cpp')
+        self.assertEqual({area: tidy.product_files(names, area) for area in tidy.AREAS},
+                         {'host': [names[0]], 'ros': [names[1]], 'firmware': [names[4]]})
 
     def test_headers_count_but_for_generated_and_vendored_ones(self):
         self.assertTrue(tidy.ours('protocol/include/drivelink/protocol/link.hpp'))
@@ -92,7 +100,7 @@ class FilesTest(Folder):
 
     def test_the_stm32_families_are_found(self):
         names = lint.listed_files(tidy.ROOT)
-        found = tidy.family_sources(tidy.ROOT, tidy.product_files(names), names)
+        found = tidy.family_sources(tidy.ROOT, tidy.product_files(names, 'firmware'), names)
         self.assertIn('firmware/platforms/stm32/gpio/src/gpio.cpp', found)
         headers = {Path(name).name for name in names if '/family/' in name and name.endswith('.hpp')}
         included = {Path(path).name for name in found for path in tidy.INCLUDE.findall((tidy.ROOT / name).read_text(encoding='utf-8'))}
@@ -106,20 +114,21 @@ class FilesTest(Folder):
         (folder / 'compile_commands.json').write_text('[]', encoding='utf-8')
         with mock.patch.dict(tidy.BUILDS, native=lambda _folder: [step]), \
                 mock.patch.object(tidy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b'')) as run:
-            tidy.configure(self.root, 'native')
+            tidy.configure(self.root, Path('build/tidy'), 'native')
         self.assertEqual(run.call_args.kwargs['env']['PWD'], str(self.root))
 
     def test_a_product_file_that_no_build_has_is_an_error(self):
-        idf = [f'{folder}x.cpp' for folder in tidy.ESP_IDF_ONLY]
-        self.assertEqual(tidy.coverage_problems(idf, idf), [])
-        problem, = tidy.coverage_problems([*idf, 'protocol/src/new.cpp'], [*idf, 'protocol/src/new.cpp'])
-        self.assertTrue(problem.startswith('protocol/src/new.cpp: none of the builds compiles it'))
+        idf = [f'{folder}x.cpp' for folder in ESP_IDF_ONLY]
+        self.assertEqual(tidy.coverage_problems('firmware', idf, idf), [])
+        for area, left, new in (('firmware', idf, 'protocol/src/new.cpp'), ('ros', [], 'host/ros/drivelink_hardware/src/new.cpp')):
+            problem, = tidy.coverage_problems(area, [*left, new], [*left, new])
+            self.assertTrue(problem.startswith(f'{new}: none of the builds compiles it. Add it to'), problem)
 
     def test_an_entry_of_the_esp_idf_list_that_matches_nothing_is_an_error(self):
-        idf = [f'{folder}x.cpp' for folder in tidy.ESP_IDF_ONLY]
+        idf = [f'{folder}x.cpp' for folder in ESP_IDF_ONLY]
         for files, reason in ((idf[1:], 'has no product file'), (idf, 'compile all of its files')):
-            problem, = tidy.coverage_problems(files, idf[1:])
-            self.assertTrue(problem.startswith(tidy.ESP_IDF_ONLY[0]) and reason in problem, problem)
+            problem, = tidy.coverage_problems('firmware', files, idf[1:])
+            self.assertTrue(problem.startswith(ESP_IDF_ONLY[0]) and reason in problem, problem)
 
 
 class OutputTest(Folder):
@@ -244,11 +253,12 @@ class ProgramTest(Folder):
 
 
 class RunTest(Folder):
-    FILES = ('protocol/src/a.cpp', 'protocol/src/b.cpp', *(f'{folder}x.cpp' for folder in tidy.ESP_IDF_ONLY))
+    FILES = ('protocol/src/a.cpp', 'protocol/src/b.cpp', *(f'{folder}x.cpp' for folder in ESP_IDF_ONLY))
+    HOST = ('host/cli/src/c.cpp', 'host/ros/drivelink_hardware/src/d.cpp')
 
     def main(self, *argv, answers=None, built=('protocol/src/a.cpp', 'protocol/src/b.cpp')):
         """(exit code, stdout, stderr, the files analysed); `answers` is {file: its findings or an exception}."""
-        for name in self.FILES:
+        for name in (*self.FILES, *self.HOST):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).touch()
         analysed, self.entries, self.folders = [], {}, set()
@@ -263,11 +273,11 @@ class RunTest(Folder):
                 raise answer
             return answer
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.multiple(tidy, listed_files=mock.Mock(return_value=list(self.FILES)), analyse=analyse,
-                                 configure=lambda _root, build: database(build, *built), program=mock.DEFAULT,
+        with mock.patch.multiple(tidy, listed_files=mock.Mock(return_value=[*self.FILES, *self.HOST]), analyse=analyse,
+                                 configure=lambda _root, _out, build: database(build, *built), program=mock.DEFAULT,
                                  own_headers=mock.DEFAULT, check_rules=mock.DEFAULT), \
                 redirect_stdout(out), redirect_stderr(err):
-            code = tidy.main([str(self.root / arg) if '/' in arg else arg for arg in argv], self.root)
+            code = tidy.main([str(self.root / arg) if '/' in arg and not Path(arg).is_absolute() else arg for arg in argv], self.root)
         return code, out.getvalue(), err.getvalue(), sorted(analysed)
 
     def findings(self, name, rule=RULE, message='bad'):
@@ -318,6 +328,28 @@ class RunTest(Folder):
                            ('protocol/src/none.cpp', 'does not exist')):
             code, _, err, analysed = self.main(name)
             self.assertEqual((code, said in err, analysed), (2, True, []), err)
+
+    def test_an_area_is_analysed_alone(self):
+        for area, name in zip(('host', 'ros'), self.HOST, strict=True):
+            areas = {**tidy.AREAS, area: dataclasses.replace(tidy.AREAS[area], not_built=())}   # Windows has no agent
+            with mock.patch.object(tidy, 'AREAS', areas):
+                self.assertEqual(self.main('--area', area, built=(name,)), (0, mock.ANY, '', [name]))
+
+    def test_the_files_named_choose_their_areas(self):
+        code, _, err, analysed = self.main('protocol/src/a.cpp', *self.HOST, built=('protocol/src/a.cpp', *self.HOST))
+        self.assertEqual((code, err, analysed), (0, '', sorted(('protocol/src/a.cpp', *self.HOST))))
+
+    def test_a_list_of_files_takes_the_place_of_git(self):
+        listing = self.root / 'files.txt'
+        listing.write_text('protocol/src/b.cpp\n' + ''.join(f'{folder}x.cpp\n' for folder in ESP_IDF_ONLY), encoding='utf-8')
+        self.assertEqual(self.main('--list', str(listing))[3], ['protocol/src/b.cpp'])
+
+    def test_the_largest_files_go_first(self):
+        # The last files then end together, and none keeps one processor busy at the end.
+        self.main()
+        (self.root / 'protocol/src/b.cpp').write_text('// large', encoding='utf-8')
+        self.main()
+        self.assertEqual(self.entries['native'], ['protocol/src/b.cpp', 'protocol/src/a.cpp'])
 
     def test_an_unknown_rule_is_an_error(self):
         said = b"command-line option '-config': warning: unknown check 'bugprone-x' [-verify-config]"

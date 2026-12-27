@@ -20,11 +20,12 @@ and importance ratings (1–10) of the agent workflow.
 | Q2b | The stack-frame limit on every microcontroller build | Q2a | 6 | 8 | merged | [#495](https://github.com/drivelinkorg/drivelink_v2/pull/495) |
 | Q3 | Nightly sanitizers | Q0 | 4 | 7 | merged | [#496](https://github.com/drivelinkorg/drivelink_v2/pull/496) |
 | Q4 | Firmware layers and banned calls | Q0 | 7 | 9 | merged | [#474](https://github.com/drivelinkorg/drivelink_v2/pull/474) |
-| Q5a | clang-tidy: firmware, aux and shared libraries | Q2a, Q4 | 5 | 7 | in progress | |
-| Q5b | clang-tidy: host library, CLI, vdev, agent and GUI | Q5a | 5 | 6 | planned | |
+| Q5a | clang-tidy: firmware, aux and shared libraries | Q2a, Q4 | 5 | 7 | merged | [#500](https://github.com/drivelinkorg/drivelink_v2/pull/500) |
+| Q5b | clang-tidy: everything under `host/`, ROS included | Q5a | 5 | 6 | in progress | |
 | Q6a | CodeQL; qmllint for the style module | Q1 | 5 | 5 | merged | [#499](https://github.com/drivelinkorg/drivelink_v2/pull/499) |
 | Q6b | Size and stack trend | Q2b | 4 | 4 | merged | [#501](https://github.com/drivelinkorg/drivelink_v2/pull/501) |
 | Q7a | Splits in the CLI and the GUI | Q5b | 5 | 5 | planned | |
 | Q7b | Splits in the host library | Q5b | 7 | 6 | planned | |
 | Q7c | Splits in the firmware and `hwcaps` | Q5a, Q2b | 7 | 8 | planned | |
-| Q8 | Bench run of the changed firmware | Q2b, Q3, Q4, Q5b, Q6a, Q6b, Q7a, Q7b, Q7c | 5 | 9 | planned | |
+| Q7d | Splits in the ROS packages | Q5b | 7 | 6 | planned | |
+| Q8 | Bench run of the changed firmware | Q2b, Q3, Q4, Q5b, Q6a, Q6b, Q7a, Q7b, Q7c, Q7d | 5 | 9 | planned | |

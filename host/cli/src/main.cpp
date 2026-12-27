@@ -533,6 +533,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
                               {"rx_pin", state.running.rx_pin},
                               {"transport", hwcaps::nameOf(state.running.transport)}};
         }
+        // NOLINTNEXTLINE(bugprone-empty-catch): without a link state (an older device, no answer) the rest is still shown
         catch (const Error &)
         {
         }
@@ -547,6 +548,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
             const auto state = linkState(client);
             if (state.changed()) { expected = expectLinkTrial(state); }
         }
+        // NOLINTNEXTLINE(bugprone-empty-catch): without a link state (an older device, no answer) the reboot goes ahead and no trial is shown
         catch (const Error &)
         {
         }
@@ -817,6 +819,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
                     if (owns_arm) { client.disarm(); } else { client.info(); }
                     return {{"sent", sent}, {"interrupted", interrupted != 0}};
                 } catch (...) {
+                    // NOLINTNEXTLINE(bugprone-empty-catch): the first error is rethrown, not that of the DISARM
                     if (owns_arm) { try { client.disarm(); } catch (...) {} }
                     throw;
                 }
@@ -877,7 +880,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
             for (;;) {
                 checkCancelled();
                 keepalive();
-                bool ready;
+                bool ready = false;
                 try {
                     ready = client.testgenParamsReady(ref);
                 } catch (const Error &) {
@@ -946,6 +949,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
             client.disarm(); owns_arm = false;
             return {{"status", toJson(status)}, {"interrupted", interrupted != 0}};
         } catch (...) {
+            // NOLINTNEXTLINE(bugprone-empty-catch): the first error is rethrown, not that of the DISARM
             if (owns_arm) { try { client.disarm(); } catch (...) {} }
             throw;
         }
@@ -1101,7 +1105,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
     }
     usage("unknown command: " + cmd);
 }
-Json upload(const std::vector<std::string> &args,const std::string &endpoint,SessionOptions options)
+Json upload(const std::vector<std::string> &args,const std::string &endpoint,const SessionOptions &options)
 {
     if (args.size()<2) { usage("ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]"); }
     bool upload_only=false,no_confirm=false;uint8_t window=4;

@@ -39,8 +39,8 @@ namespace msg = protocol::defs::msg;
 constexpr size_t kMaxClients = 64;          // accepted (helloed) connections
 constexpr size_t kMaxDeviceClients = 16;    // device connections per device (a ClientList fits one frame)
 constexpr size_t kMaxConnections = 128;     // including those still before Hello
-constexpr size_t kStreamQueueLimit = 256 * 1024; // drop stream frames above this
-constexpr size_t kQueueLimit = 4 * 1024 * 1024;  // close a client that falls this far behind
+constexpr size_t kStreamQueueLimit = size_t{256} * 1024; // drop stream frames above this
+constexpr size_t kQueueLimit = size_t{4} * 1024 * 1024;  // close a client that falls this far behind
 constexpr unsigned kClientInflight = 32;         // forwarded requests per client (DISARM exempt)
 constexpr auto kCloseDeadline = std::chrono::milliseconds(1000); // flush time for a Closing event
 // Shutdown: how long the DISARMs, the closing clients and the devices still
@@ -115,7 +115,7 @@ struct Agent::Impl
     bool stopping = false;
     std::unique_ptr<Advertiser> advertiser; // mDNS, LAN binds only (run() to shutdown())
 
-    explicit Impl(AgentConfig c) : config(std::move(c)) {}
+    explicit Impl(AgentConfig c); // below Device, which the constructor needs complete
     ~Impl();
     void accept();
     size_t helloed() const;
@@ -226,7 +226,7 @@ struct Device
           liveness_timer(a.io), history(a.config.history_size) {}
     ~Device() { if (connector.joinable()) { connector.join(); } }
     void open();
-    void connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList list, uint64_t observer_id, std::shared_ptr<bool> lost);
+    void connected(std::shared_ptr<Session> s, const DeviceInfo &info, const GroupList &list, uint64_t observer_id, const std::shared_ptr<bool> &lost);
     void failed(const std::string &why);
     void offline(const std::string &why);
     void resetGroupsAndLease(uint8_t subscriptions, uint8_t commands);
@@ -247,7 +247,7 @@ struct Device
     // Sends a CLEAR for every Dirty slot of `kind` without one in flight and
     // returns how many went out. `done` runs as each completes, answered or
     // not and also after a Boot, while the link is the same.
-    unsigned clearDirty(Kind kind, std::function<void()> done = {});
+    unsigned clearDirty(Kind kind, const std::function<void()> &done = {});
     void scheduleMaintenance();
     // Forwarding: completions run on the agent thread.
     // false: refused locally (answered Busy) without reaching the device.
@@ -262,7 +262,7 @@ struct Device
     void release(const std::shared_ptr<Connection> &c);
     void disarm(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t family, uint8_t op);
     void disarmInternal(std::function<void()> done);
-    bool sendDisarm(std::vector<Waiter> waiters); // false: not admitted
+    bool sendDisarm(const std::vector<Waiter> &waiters); // false: not admitted
     // Lease
     void leaseTake(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op);
     void leaseRelease(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op);
@@ -405,8 +405,8 @@ void Connection::finishClose()
     hello_timer.cancel();
     close_timer.cancel();
     asio::error_code ignored;
-    socket.shutdown(asio::ip::tcp::socket::shutdown_both, ignored);
-    socket.close(ignored);
+    (void)socket.shutdown(asio::ip::tcp::socket::shutdown_both, ignored);
+    (void)socket.close(ignored);
     out.clear();
     out_bytes = 0;
     if (dropped.slow || dropped.refused || dropped.full)
@@ -684,7 +684,7 @@ void Device::open()
             }
             list = client.groups();
             asio::post(*io, [this, opened, info = std::move(info), list = std::move(list), observer_id, lost]() mutable {
-                connected(std::move(opened), std::move(info), std::move(list), observer_id, std::move(lost));
+                connected(std::move(opened), info, list, observer_id, lost);
             });
         }
         catch (const std::exception &e)
@@ -694,7 +694,7 @@ void Device::open()
     });
 }
 
-void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList list, uint64_t observer_id, std::shared_ptr<bool> lost)
+void Device::connected(std::shared_ptr<Session> s, const DeviceInfo &info, const GroupList &list, uint64_t observer_id, const std::shared_ptr<bool> &lost)
 {
     connecting = false;
     observer = observer_id;
@@ -983,7 +983,8 @@ void Device::refreshIdentity(bool after_boot)
                 name = info->name;
             });
     }
-    catch (const Error &) { /* busy: the next Boot or rename refreshes it */ }
+    // NOLINTNEXTLINE(bugprone-empty-catch): busy: the next Boot or rename refreshes it
+    catch (const Error &) {}
 }
 
 void Device::scheduleLiveness()
@@ -1048,7 +1049,7 @@ void Device::cleanDirty()
     }
 }
 
-unsigned Device::clearDirty(Kind kind, std::function<void()> done)
+unsigned Device::clearDirty(Kind kind, const std::function<void()> &done)
 {
     const auto op = kind == Kind::Sub ? defs::GroupOp::SubClear : defs::GroupOp::CmdClear;
     auto &in_flight = clearing[static_cast<size_t>(kind)];
@@ -1216,7 +1217,7 @@ void Device::disarmInternal(std::function<void()> done)
     });
 }
 
-bool Device::sendDisarm(std::vector<Waiter> waiters)
+bool Device::sendDisarm(const std::vector<Waiter> &waiters)
 {
     auto answer = [](const std::vector<Waiter> &to, uint8_t result, uint8_t detail) {
         for (const auto &w : to)
@@ -1361,7 +1362,7 @@ void Device::finishLease()
     auto waiter = std::exchange(take_waiter, std::nullopt);
     if (!granted) { return; }
     auto c = waiter ? waiter->client.lock() : nullptr;
-    if (!c || c->id != *granted)
+    if (!waiter || !c || c->id != *granted)
     {
         // Cannot happen: leave() drops a waiting Take. Stay safe: nobody holds it.
         log("device " + config.alias + ": a granted lease has no client");
@@ -1642,6 +1643,8 @@ void Device::listGroups(const std::shared_ptr<Connection> &c, uint8_t seq, uint1
 
 // ------------------------------------------------------------------ Agent ----
 
+Agent::Impl::Impl(AgentConfig c) : config(std::move(c)) {}
+
 Agent::Impl::~Impl()
 {
     for (auto &d : devices)
@@ -1710,12 +1713,12 @@ void Agent::Impl::accept()
             if (clients.size() >= kMaxConnections)
             {
                 asio::error_code ignored;
-                socket.close(ignored);
+                (void)socket.close(ignored);
             }
             else
             {
                 asio::error_code ignored;
-                socket.set_option(asio::ip::tcp::no_delay(true), ignored);
+                (void)socket.set_option(asio::ip::tcp::no_delay(true), ignored);
                 const auto id = next_client++;
                 auto client = std::make_shared<Connection>(*this, std::move(socket), id);
                 client->wire_id = allocWireId();
@@ -1743,8 +1746,8 @@ void Agent::Impl::shutdown()
     log("shutting down");
     if (advertiser) { advertiser->stop(); } // goodbyes first: clients find out at once
     asio::error_code ignored;
-    acceptor.close(ignored);
-    signals.cancel(ignored);
+    (void)acceptor.close(ignored);
+    (void)signals.cancel(ignored);
     auto all = clients;
     for (auto &[id, c] : all) { c->close(static_cast<uint8_t>(defs::AgentCloseReason::Shutdown)); }
     // Every device at once: one that does not answer delays no other, and the
@@ -1789,10 +1792,10 @@ uint16_t Agent::start()
     const auto address = asio::ip::make_address(d.config.bind, ec);
     if (ec) { throw std::runtime_error("bind address: " + ec.message()); }
     const asio::ip::tcp::endpoint endpoint(address, d.config.port);
-    d.acceptor.open(endpoint.protocol(), ec);
-    if (!ec) { d.acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec); }
-    if (!ec) { d.acceptor.bind(endpoint, ec); }
-    if (!ec) { d.acceptor.listen(asio::socket_base::max_listen_connections, ec); }
+    (void)d.acceptor.open(endpoint.protocol(), ec);
+    if (!ec) { (void)d.acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true), ec); }
+    if (!ec) { (void)d.acceptor.bind(endpoint, ec); }
+    if (!ec) { (void)d.acceptor.listen(asio::socket_base::max_listen_connections, ec); }
     if (ec) { throw std::runtime_error("listen on " + d.config.bind + ":" + std::to_string(d.config.port) + ": " + ec.message()); }
     if (!d.config.loopback()) { log("listening on " + d.config.bind + ", not only loopback: every client needs the token"); }
     for (const auto &config : d.config.devices) { d.devices.push_back(std::make_unique<Device>(d, config)); }

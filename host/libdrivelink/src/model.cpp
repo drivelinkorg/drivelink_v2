@@ -260,7 +260,7 @@ struct DeviceModel::State : std::enable_shared_from_this<DeviceModel::State>
         }
     }
     void refreshDiagnostics() {
-        uint64_t generation,revision;
+        uint64_t generation=0,revision=0;
         {std::lock_guard lock(mutex);if(!active || diag_pending) {return;}diag_pending=true;generation=snapshot->generation;revision=diag_revision;}
         try {
             session->async<std::vector<DiagEntry>>([session=session] {Client client(*session);return client.diagEntries();},

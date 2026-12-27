@@ -344,7 +344,7 @@ public:
     // (gui_file_picker/D-8): the returned job number comes back once with
     // textFileFinished(), a refusal too, unless it was cancelled. `target`: the
     // destination the picker checked. A cancelled write may still land.
-    static constexpr qint64 kPanelFileBytes=64*1024;
+    static constexpr qint64 kPanelFileBytes=qint64{64}*1024;
     Q_INVOKABLE int readTextFile(const QString &fileOrUrl);
     Q_INVOKABLE int writeTextFile(const QString &fileOrUrl,const QString &text,const QVariant &target={});
     Q_INVOKABLE void cancelTextFile(int job);
@@ -855,9 +855,9 @@ private:
     QHash<QString,TuneLine> m_tuneLines;
     void setupTune();
     void syncTune();
-    void tuneWrite(std::vector<Ref> refs,std::vector<uint32_t> bits,std::function<void(QString)> done);
+    void tuneWrite(std::vector<Ref> refs,const std::vector<uint32_t> &bits,std::function<void(QString)> done);
     // `uncertain`: no reply in time; the device may have applied it.
-    void tuneWriteEx(std::vector<Ref> refs,std::vector<uint32_t> bits,std::function<void(QString,bool uncertain)> done);
+    void tuneWriteEx(std::vector<Ref> refs,const std::vector<uint32_t> &bits,std::function<void(QString,bool uncertain)> done);
     void startTuneRun();
     // H2e-3: the identification step (the mode switched for it), the chain
     // both share, the phase of whichever runs, and the mode written back.

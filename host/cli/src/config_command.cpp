@@ -241,7 +241,9 @@ std::filesystem::path executablePath()
 ConfigIssues checkAuxDeclarations(const PlanningConfigInput &input, const DeviceConfig &effective)
 {
     ConfigIssues issues;
-    for (const auto &[label, instance] : *effective.instances)
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): allocateConfig() always fills the instances of the effective layout
+    const auto &instances = *effective.instances;
+    for (const auto &[label, instance] : instances)
     {
         if (instance.type == "link.aux" && !input.aux_boards.contains(label))
         {
@@ -250,8 +252,8 @@ ConfigIssues checkAuxDeclarations(const PlanningConfigInput &input, const Device
     }
     for (const auto &[label, _] : input.aux_boards)
     {
-        const auto instance = effective.instances->find(label);
-        if (instance == effective.instances->end() || instance->second.type != "link.aux")
+        const auto instance = instances.find(label);
+        if (instance == instances.end() || instance->second.type != "link.aux")
         {
             issues.push_back({"planning.aux_boards." + label, "expected an auxiliary node in the effective layout"});
         }

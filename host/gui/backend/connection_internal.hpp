@@ -123,6 +123,7 @@ struct LocalConnection::Context {
         try {
             if(listed(client.groups(),o)) {client.groupClear(o.id,false);}
             return;
+        // NOLINTNEXTLINE(bugprone-empty-catch): kept below for the next setup or close
         } catch(const Error &) {}
         std::lock_guard lock(mutex);subs.push_back(o);
     }
@@ -209,9 +210,11 @@ struct LocalConnection::Context {
             const auto list=client.groups();
             for(const auto &o:copy) {
                 if(client.session().generation()==o.generation && listed(list,o)) {
+                    // NOLINTNEXTLINE(bugprone-empty-catch): one attempt, see above
                     try {client.groupClear(o.plan.id,true);} catch(const Error &) {}
                 }
             }
+        // NOLINTNEXTLINE(bugprone-empty-catch): one attempt, see above
         } catch(const Error &) {}
     }
     // Called only on the serial service executor. Never clears a slot without

@@ -494,6 +494,8 @@ board or opens a serial port. How the code is laid out:
 | `codeql` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the Python, the JavaScript and TypeScript, and the workflows. Selected by a change to any of them | CodeQL at the version of `tools/codeql.json` (`python3 tools/codeql.py install`, with Python 3.14) and Node, on Linux; on Windows inside WSL |
 | `layers` | The tests of `tools/layers.py`, then the [firmware layers](../firmware/README.md#layers): component dependencies, include paths, cycles and banned calls, against `tools/layers.yaml` | Python with PyYAML |
 | `clang-tidy` | [clang-tidy](#clang-tidy-toolstidypy) on the product C++ of the firmware, the aux firmware, `protocol/` and `hwcaps/`, in the native, H723 and F411 builds. Selected by a change to a file these builds read | The compilers of `native` and of `fw-h723`; it downloads clang-tidy itself |
+| `clang-tidy-host` | [clang-tidy](#clang-tidy-toolstidypy) on the product C++ under `host/` but the ROS packages, in the Linux superbuild with the GUI and the agent. Selected by a change to a file that build reads, except the host's tests and QML | As `host-linux`, on Windows inside WSL |
+| `clang-tidy-ros` | [clang-tidy](#clang-tidy-toolstidypy) on the C++ of `host/ros/`. Selected by a change to it, `host/libdrivelink/`, `protocol/` or `hwcaps/` | As `ros` |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
@@ -830,7 +832,9 @@ a script or a workflow ([lint](#lint-toolslintpy)), and `codeql` for Python, Jav
 TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
 `layers` runs for any change to the firmware, the aux controller, `protocol/`,
 `hwcaps/` or `cmake/`, and `clang-tidy` for the same without the ESP-IDF code, but
-with `vendor/` ([clang-tidy](#clang-tidy-toolstidypy)).
+with `vendor/` ([clang-tidy](#clang-tidy-toolstidypy)). `clang-tidy-host` runs for
+the host and the libraries and components it builds, and `clang-tidy-ros` for the ROS
+packages, the host library, `protocol/` and `hwcaps/`.
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -846,8 +850,8 @@ an optional `--only` run.
 | `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev-aux`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
-| Host library, CLI, vdev or GUI | `host-win`; `host-linux` for Linux, serial or PTY code |
-| Agent, or what it uses of the host library or wire | `agent` |
+| Host library, CLI, vdev or GUI | `host-win`, `clang-tidy-host`; `host-linux` for Linux, serial or PTY code |
+| Agent, or what it uses of the host library or wire | `agent`, `clang-tidy-host` |
 | ROS packages, or what they use of the host library | `ros` |
 | Installer, `.deb`, apt, ROS or firmware packages | the check of that package |
 | Guide, or text the guide includes | `guide` |
@@ -1183,19 +1187,26 @@ python3 tools/codeql.py run python        # one language, without the pass cache
 
 ## clang-tidy (`tools/tidy.py`)
 
-The check `clang-tidy` follows the paths through the C++ of the firmware and applies about 20
-rules on likely bugs (static_analysis/D-55). A finding fails it.
+Three checks follow the paths through our C++ and apply about 20 rules on likely bugs
+(static_analysis/D-55): `clang-tidy` for the firmware and the shared libraries, `clang-tidy-host`
+for the host and `clang-tidy-ros` for the ROS packages (static_analysis/D-64). A finding fails them.
 
 ```sh
-python tools/validate.py --only clang-tidy                       # what CI runs
+python tools/validate.py --only clang-tidy                       # what CI runs; also clang-tidy-host, clang-tidy-ros
 python tools/tidy.py firmware/components/core/src/core.cpp       # one file or several, in seconds
+python tools/tidy.py --area host                                 # a whole area with this system's build
 ```
 
-- **The files:** each product `.cpp` of `firmware/`, `aux_controller/`, `protocol/` and
+- **The files of the firmware area:** each product `.cpp` of `firmware/`, `aux_controller/`, `protocol/` and
   `hwcaps/` once, with our headers it includes, in the first build that compiles it: native, aux
   native, H723, F411 (SPI, I2C), then the H723's `selftest` image (static_analysis/D-57). It
   configures them in `build/tidy/` and compiles nothing. Tests, generated headers and the
   folders that only ESP-IDF builds are left out; the tool lists those folders.
+- **The host area:** each product `.cpp` under `host/`, once, in the superbuild. The check analyses the
+  Linux build, on Windows inside WSL. `tools/tidy.py` on Windows takes the Windows build instead: it sees the `_WIN32`
+  branches, which no check does, but not `host/agent/`. Run it by hand after a change to such a branch.
+- **The ROS area:** `host/ros/`, on Linux with ROS 2 only. `tools/tidy_ros.cmake` stands in for the installed
+  host library, so no colcon build is needed.
 - **A file with a header of one MCU family** (`src/family/<family>/`) is analysed in every build
   that has it. Other code is read as its first build sees it: a branch that only a later build
   switches on with a macro isn't analysed.
@@ -1210,7 +1221,7 @@ python tools/tidy.py firmware/components/core/src/core.cpp       # one file or s
   shows whether the machine code changed. A struct that is filled with a brace list keeps its members
   without a default: GCC then refuses a list that leaves one out. Boot, update and safety code keeps its own: there a
   fix that changes it is suppressed instead.
-- **A new product file** joins the native tests or a target. Until a build compiles it the check fails.
+- **A new product file** joins the native tests or a target, on the host a target of the superbuild. Until a build compiles it the check fails.
 - **The program** is PyPI's `clang-tidy` wheel, which the first run downloads (about 45 MB) to
   `~/.cache/drivelink/clang-tidy/` and checks against `tools/tidy.json` (static_analysis/D-58). To raise the
   version, copy the address and the SHA-256 of its three wheels (`manylinux` for x86-64 and
@@ -1575,6 +1586,8 @@ list.
 | `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
 | `layers` | `layers` on `ubuntu-latest` with Python 3.12 and PyYAML |
 | `clang-tidy` | `clang-tidy` in the `amd64`-only `arm` image, which has both compilers |
+| `clang-tidy-host` | `clang-tidy-host` in the `host` image. It restores the dependencies that `host-linux-tests` saves |
+| `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |

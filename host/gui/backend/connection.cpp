@@ -331,6 +331,7 @@ void LocalConnection::open(const QString &endpoint,int baud,int lastBaud) {
                         const auto event=Client::decodeEvent(frame);
                         if(const auto *status=std::get_if<StatusFrame>(&event);status && status->arm_state==1) {state->armedSeen=frame.generation;}
                         if(const auto *boot=std::get_if<BootEvent>(&event)) {state->bootReason=boot->reset_reason;}
+                    // NOLINTNEXTLINE(bugprone-empty-catch): an event that does not decode tells nothing here
                     } catch(const Error &) {}
                 }
             };
@@ -364,6 +365,7 @@ void LocalConnection::open(const QString &endpoint,int baud,int lastBaud) {
             // The reset reason and uptime feed the reboot notice. Diagnostics
             // are optional: their failure does not block the connection.
             std::optional<DiagInfo> diag;
+            // NOLINTNEXTLINE(bugprone-empty-catch): optional, see above
             try {diag=client.diagInfo();} catch(const Error &) {}
             post(queue,[self,c,diag] {
                 if(!self || !self->current(c)) {return;}
@@ -488,7 +490,7 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
             // Stale statistics records apply only when the same device is
             // known not to have rebooted; otherwise another client may have
             // configured an identical group since.
-            const bool provenSameBoot=same && m_diag && m_previous->uptimeUs && m_diag->uptime_us>=*m_previous->uptimeUs;
+            const bool provenSameBoot=same && m_previous && m_diag && m_previous->uptimeUs && m_diag->uptime_us>=*m_previous->uptimeUs;
             if(!provenSameBoot) {m_staleSubs.clear();m_staleId.clear();}
             m_reconnecting=false;m_afterLoss=false;m_previous.reset();
         }
@@ -762,6 +764,7 @@ void LocalConnection::setupGroups() {
             } catch(...) {
                 // Setup does not arm. Try cleanup once, retaining records if a
                 // read or CLEAR is uncertain; never repeat CMD_CONFIG blindly.
+                // NOLINTNEXTLINE(bugprone-empty-catch): the setup error is rethrown, the records stay
                 try {c->clearOwned(client);} catch(const Error &) {}
                 throw;
             }
@@ -1250,6 +1253,7 @@ QVariantList LocalConnection::armChecks() const {
     const bool current=ready() && m_snapshot->status;
     checks<<check(tr("Device metadata and status are current"),current?"pass":"pending");
     if(!current) {return checks;}
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): `current` includes it
     const auto flags=m_snapshot->status->flags;
     checks<<check(tr("Not in safe mode"),safeMode()?"fail":"pass",safeMode()?tr("Exit safe mode on the Device page"):QString());
     checks<<check(tr("No fault latched"),(flags&1)?"fail":"pass",(flags&1)?tr("Acknowledge the fault"):QString());
@@ -1534,9 +1538,11 @@ void LocalConnection::settlePendingLinkTrial() {
             if(!self || !self->current(c) || self->m_connectionSerial!=serial) {return;}
             self->m_linkSettlePending=false;
             if(!self->m_linkExpectation) {emit self->changed();return;}
+            // NOLINTNEXTLINE(clang-analyzer-core.NullDereference): `self` was checked above; nothing here deletes it
             const int window=self->m_linkWaitOverrideMs>0?self->m_linkWaitOverrideMs:self->m_linkWaitMs;
             const bool withinWindow=!self->m_linkWaitElapsed.isValid() || self->m_linkWaitElapsed.elapsed()<window;
             auto reload=[&] {
+                // NOLINTNEXTLINE(bugprone-empty-catch): a closed session needs no reload
                 if(auto model=c->getModel()) {try {model->reloadAsync();} catch(const Error &) {}}
             };
             // Asks again in 0.5 s, on the same connection, while the trial is still expected.
@@ -1649,6 +1655,7 @@ void LocalConnection::confirmLink() {
             if(!self || !self->current(c)) {return;}
             self->m_linkConfirmBusy=false;
             auto reload=[&] {
+                // NOLINTNEXTLINE(bugprone-empty-catch): a closed session needs no reload
                 if(auto model=c->getModel()) {try {model->reloadAsync();} catch(const Error &) {}}
             };
             if(!result) {

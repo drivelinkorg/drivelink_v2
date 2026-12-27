@@ -21,7 +21,7 @@ struct ItemDescriptor;
 using Bytes = std::vector<uint8_t>;
 struct Frame
 {
-    uint8_t type;
+    uint8_t type = 0;
     Bytes payload;
     ClockModel clock{};
     uint64_t generation = 0;

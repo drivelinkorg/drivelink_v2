@@ -313,7 +313,7 @@ QByteArray writeSession(const SessionData &d) {
             {"gains",gainsJson(r.gains,r.gainNames)},{"changed",r.changed},{"end",int(r.end)},
             {"irregular",r.irregular},{"pinned",r.pinned},{"response",r.response},
             {"device",r.device.isEmpty()?d.deviceId:r.device}};
-        if(r.endedUs) {o["endedUs"]=double(*r.endedUs);}
+        if(const auto ended=r.endedUs) {o["endedUs"]=double(*ended);}
         runs.append(o);
     }
     for(const auto &e:d.history) {

@@ -276,7 +276,7 @@ int main(int argc,char **argv) {
     }});
     // --image as a user chooses it: the shell's picker, then the review once the
     // file has been read. `start` begins the update from the reviewed image.
-    auto chooseImage=[&](std::function<bool()> allowed,std::function<void()> open,const char *review,std::function<void()> start) {
+    auto chooseImage=[&](std::function<bool()> allowed,std::function<void()> open,const char *review,const std::function<void()> &start) {
         auto *picker=window->property("fileSelection").value<drivelink::gui::FilePicker *>();
         auto *dialog=window->property(review).value<QObject *>();
         stages.push_back({std::move(allowed),std::move(open)});

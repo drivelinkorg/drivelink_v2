@@ -437,6 +437,7 @@ std::optional<drivelink::Ref> resolveMode(const ComponentSpec &component, const 
         entries.push_back(entry.name);
     for (const auto &interface_name : component.command_interfaces)
     {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): the components were checked for unknown interfaces first
         const CommandKind kind = *commandKind(interface_name);
         const auto override_it = set.mode.find(interface_name);
         const bool overridden = override_it != set.mode.end();

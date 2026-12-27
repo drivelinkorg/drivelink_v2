@@ -164,14 +164,16 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
                     const AllocationOptions &options, const std::set<std::string> &target_buses, ConfigIssues &issues)
 {
     SlotsByBus used;
-    for (const auto &[label, node] : *config.instances)
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+    const auto &nodes = *config.instances;
+    for (const auto &[label, node] : nodes)
     {
         const auto *type = planningType(catalogue, node.type);
         if (!type || !type->spi_attachment) { continue; }
         const auto &attachment = *type->spi_attachment;
         const auto &bus_item = type->config.items.at(attachment.bus_param_id).descriptor;
         const auto *bus = reference(node, type->config, attachment.bus_param_id);
-        const auto *target = bus ? lookup(*config.instances, *bus) : nullptr;
+        const auto *target = bus ? lookup(nodes, *bus) : nullptr;
         ConfigIssues unrelated;
         auto &bus_issues = target_buses.empty() || (bus && target_buses.contains(*bus)) ? issues : unrelated;
         if (!target || !target->type.starts_with("bus."))
@@ -307,6 +309,7 @@ void writeAssignments(const PlanningCatalogue &catalogue, const AllocationDomain
 {
     for (const auto &instance : domain.instances)
     {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
         auto &effective = layout.effective.instances->at(instance.label);
         const auto &type = *planningType(catalogue, effective.type);
         for (const auto &[id, field] : instance.fields)
@@ -315,6 +318,7 @@ void writeAssignments(const PlanningCatalogue &catalogue, const AllocationDomain
             auto param = effective.params.find(name);
             if (param == effective.params.end() || !automatic(&param->second)) { continue; }
             param->second.value = field.value == hw::kNoUnit ? ConfigScalar{} : ConfigScalar{uint64_t{field.value}};
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access): an automatic value comes from the instances of the input
             layout.resolved.instances->at(instance.label).params.at(name).value = param->second.value;
         }
     }

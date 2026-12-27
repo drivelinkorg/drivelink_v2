@@ -131,6 +131,7 @@ struct Diagnostics
         core_os::native::RecordedReport report;
         uint64_t timestamp;
     };
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): `count` says which records are written; only those are read
     std::array<Record, 128> records{};
     size_t head = 0, count = 0;
     uint32_t dropped = 0, tx_dropped = 0;
@@ -733,7 +734,7 @@ struct Server
                 const bool active = diag->slots.read(slot).state & dp::kStateActive;
                 for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
                     if (!(dirty & bit)) { continue; }
-                    size_t n;
+                    size_t n = 0;
                     if (bit == 1) {
                         dp::RecordEvent ev{static_cast<uint64_t>(now), static_cast<uint8_t>(code.severity),
                             static_cast<uint8_t>(code.source), diag->slots.instance(slot), code.code, 0, 0, 0};
@@ -872,7 +873,7 @@ struct Server
             peer->close();
         }
         asio::error_code ec;
-        acceptor.close(ec);
+        (void)acceptor.close(ec);
         timer.cancel();
         signals.cancel();
         commands.reset();
@@ -896,13 +897,13 @@ void Peer::close()
     }
     closed = true;
     asio::error_code ec;
-    socket.close(ec);
+    (void)socket.close(ec);
     stale.cancel();
     write_deadline.cancel();
 #ifndef _WIN32
     if (pty)
     {
-        pty->close(ec);
+        (void)pty->close(ec);
     }
 #endif
     if (server.peer.get() == this && server.pending_peer)
@@ -930,13 +931,13 @@ void Peer::closeAfterReply()
         asio::post(server.io, [s = &server] { s->promotePending(); });
     }
     asio::error_code ec;
-    socket.shutdown(asio::ip::tcp::socket::shutdown_send, ec);
+    (void)socket.shutdown(asio::ip::tcp::socket::shutdown_send, ec);
     if (ec)
     {
         finishDrain();
         return;
     }
-    socket.cancel(ec); // the read loop's pending read completes as closed
+    (void)socket.cancel(ec); // the read loop's pending read completes as closed
     auto self = shared_from_this();
     drain.expires_after(std::chrono::seconds(1));
     drain.async_wait([self](auto) { self->finishDrain(); });
@@ -969,7 +970,7 @@ void Peer::finishDrain()
     draining = false;
     drain.cancel();
     asio::error_code ec;
-    socket.close(ec);
+    (void)socket.close(ec);
 }
 bool Peer::send(uint8_t type, const uint8_t *data, size_t n, core::AfterReply after, bool stream)
 {
@@ -1018,7 +1019,7 @@ void Peer::recoverPty()
         // handlers own their buffers and cannot touch the new generation.
         ++generation;
         asio::error_code ec;
-        pty->cancel(ec);
+        (void)pty->cancel(ec);
         stale.cancel();
         write_deadline.cancel();
         output.clear();

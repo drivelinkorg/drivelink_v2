@@ -510,7 +510,7 @@ void FilePicker::replace()
     }
 }
 
-void FilePicker::preflight(std::optional<picker::Destination> confirmed)
+void FilePicker::preflight(const std::optional<picker::Destination> &confirmed)
 {
     const QString leaf = picker::withSuffix(m_name, m_options.defaultSuffix, m_options.acceptedSuffixes);
     run([folder = m_folder, leaf, confirmed](const picker::Stopped &) {

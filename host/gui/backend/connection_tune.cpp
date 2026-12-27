@@ -53,7 +53,7 @@ void LocalConnection::setupTune() {
     connect(&m_tuneRefresh,&QTimer::timeout,this,[this] {refreshConfig();});
     connect(&m_tune,&TuneView::notification,this,&Connection::notification);
     TuneView::Hooks hooks;
-    hooks.write=[this](std::vector<Ref> refs,std::vector<uint32_t> bits,std::function<void(QString)> done) {
+    hooks.write=[this](std::vector<Ref> refs,const std::vector<uint32_t> &bits,std::function<void(QString)> done) {
         // A gain or mode the operator changes while another client holds the
         // lease waits for confirmation (G6); the view keeps newer values local.
         if(!refs.empty() && m_snapshot) {
@@ -73,7 +73,7 @@ void LocalConnection::setupTune() {
                             [shared] {(*shared)(tr("Not sent: the live edit was cancelled"));})) {return;}
             done=std::move(*shared);
         }
-        tuneWrite(std::move(refs),std::move(bits),std::move(done));
+        tuneWrite(std::move(refs),bits,std::move(done));
     };
     hooks.runBlocked=[this] {return tuneBlocked();};
     hooks.start=[this] {startTuneRun();};
@@ -141,10 +141,10 @@ void LocalConnection::syncTune() {
     m_tune.refreshRunState();
 }
 
-void LocalConnection::tuneWrite(std::vector<Ref> refs,std::vector<uint32_t> bits,std::function<void(QString)> done) {
-    tuneWriteEx(std::move(refs),std::move(bits),[done=std::move(done)](QString error,bool) {done(error);});
+void LocalConnection::tuneWrite(std::vector<Ref> refs,const std::vector<uint32_t> &bits,std::function<void(QString)> done) {
+    tuneWriteEx(std::move(refs),bits,[done=std::move(done)](const QString &error,bool) {done(error);});
 }
-void LocalConnection::tuneWriteEx(std::vector<Ref> refs,std::vector<uint32_t> bits,std::function<void(QString,bool)> done) {
+void LocalConnection::tuneWriteEx(std::vector<Ref> refs,const std::vector<uint32_t> &bits,std::function<void(QString,bool)> done) {
     auto fail=[&](const QString &why) {done(why,false);};
     if(refs.empty() || refs.size()!=bits.size() || !m_snapshot) {return fail(tr("Not connected"));}
     QString blocked=commonBlock();
@@ -308,7 +308,7 @@ void LocalConnection::identifySwitchMode() {
     const auto serial=m_tuneRun->serial;
     const auto key=setup.run.controller.key;
     const Ref ref{key.first,key.second,mode.item};
-    tuneWriteEx({ref},{mode.value},[this,serial](QString error,bool uncertain) {
+    tuneWriteEx({ref},{mode.value},[this,serial](const QString &error,bool uncertain) {
         if(!m_tuneRun || m_tuneRun->serial!=serial) {return;}
         // An unanswered write may have landed: the previous value goes back.
         if(error.isEmpty() || uncertain) {m_tuneRun->modeWritten=true;}
@@ -368,11 +368,13 @@ void LocalConnection::startTuneChain() {
             // No reply to START: it may have started; STOP it (idempotent) and
             // ask STATUS whether a signal still runs.
             if(out.step==Step::Start && out.error->outcome_unknown) {
+                // NOLINTNEXTLINE(bugprone-empty-catch): the STATUS below tells whether it still runs
                 try {client.testgenStop(loop);} catch(const Error &) {}
                 try {out.mayRun=client.testgenStatus(loop).state==TestgenState::Running;}
                 catch(const Error &) {out.mayRun=true;}
             }
             if(out.step!=Step::Config || out.error->outcome_unknown) {
+                // NOLINTNEXTLINE(bugprone-empty-catch): one attempt; the error of the failed step is reported
                 try {client.captureAbort();} catch(const Error &) {}
             }
             return out;
@@ -553,8 +555,8 @@ void LocalConnection::readTuneCapture() {
     auto c=m_context;auto session=c?c->getSession():nullptr;
     if(!session) {return;}
     m_tuneRun->reading=true;
-    runPhase(TuneView::Phase::Reading,tr("Reading the capture"),-1);
     const auto serial=m_tuneRun->serial;
+    runPhase(TuneView::Phase::Reading,tr("Reading the capture"),-1);
     const QPointer<LocalConnection> self(this);
     try {
         Client(*session).async([](Client &client) {return client.captureData();},[self,c,serial](std::expected<CaptureData,Error> result) {
@@ -597,14 +599,17 @@ void LocalConnection::endTuneRun(const QString &failure,TuneEnd how,int tone) {
             const auto loop=m_tuneRun->loop;
             try {
                 Client(*session).async([loop,stop,abort](Client &client) {
+                    // NOLINTNEXTLINE(bugprone-empty-catch): the hold waits for STATUS, see above
                     if(stop) {try {client.testgenStop(loop);} catch(const Error &) {}}
+                    // NOLINTNEXTLINE(bugprone-empty-catch): one attempt; the run has already ended here
                     if(abort) {try {client.captureAbort();} catch(const Error &) {}}
                     return true;
                 },[](auto) {});
+            // NOLINTNEXTLINE(bugprone-empty-catch): a closed session has nothing left to stop
             } catch(const Error &) {}
         }
         if(stop) {holdUntilStopped(m_tuneRun->quietHold);}
-        if(m_tuneRun->holding) {
+        if(m_tuneRun && m_tuneRun->holding) {
             const auto key=m_tuneRun->setup.controller.key;
             if(m_tuneRun->identify) {identifyHold=key;}
             else {m_command.endWrite(key.first,key.second);}
@@ -665,7 +670,7 @@ void LocalConnection::restoreMode() {
     m_modeRestore->sending=true;
     const auto restore=*m_modeRestore;
     if(show) {view.setPhase(IdentifyView::Phase::Restoring,tr("Writing back %1").arg(restore.text));}
-    tuneWriteEx({restore.ref},{restore.value},[this,restore](QString error,bool) {
+    tuneWriteEx({restore.ref},{restore.value},[this,restore](const QString &error,bool) {
         if(!m_modeRestore || m_modeRestore->generation!=restore.generation) {return;}
         const bool holding=m_modeRestore->holding;
         m_modeRestore.reset();

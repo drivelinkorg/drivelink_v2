@@ -6,7 +6,7 @@ interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in th
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
 Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
-Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, and D-60 to D-62 while planning Q6b. The evidence is in [design.md](design.md).
+Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, D-60 to D-62 while planning Q6b, and D-63 to D-65 while planning Q5b. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -72,3 +72,6 @@ Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, 
 | D-60 | 2026-12-26 | Size trend | A nightly workflow of its own builds the images of `main` and measures them. Chosen over numbers from every CI run of `main`, as design §8 had it: a push cancels the run before it, so those have gaps, and the code could only be tried after the merge. A growth is then known to a day's commits, not to one merge. |
 | D-61 | 2026-12-26 | Size trend | A value is marked when it grew by over 1 % of its limit since the last run or by over 3 % in 30 days, and the largest frame when it grew by over 64 bytes. Chosen over a fixed number of bytes, since an app slot has 1,984 KB and a bootloader 32 KB, and over a share of the value itself. |
 | D-62 | 2026-12-26 | Size trend | The issue stays open and its text is edited. A new mark also adds a comment, because GitHub notifies nobody of an edit: each growth since the last run is a new mark, and the one for 30 days is new once and then stays. Chosen over the text alone, and over one mark per value, which hides a further growth for up to 30 days. |
+| D-63 | 2026-12-27 | clang-tidy | The host is one job, which may take up to 10 minutes on GitHub's runner instead of the 4 that design §6 aimed for. It was 8 until the first run took 9:09. The two host test jobs take 10, so CI gets no longer. Chosen over two parallel jobs and over leaving the path analyser out for the GUI, where it takes most of the time. |
+| D-64 | 2026-12-27 | clang-tidy | Every product file under `host/` is covered, also `config_yaml` and the ROS packages, which the roadmap didn't name. ROS gets a small job of its own in the Lyrical image, also on drafts. Chosen over a named exception for ROS, and over a step in the `ros` job, which runs twice and not on drafts. |
+| D-65 | 2026-12-27 | Complexity | The ROS packages have 10 functions above the limit of D-5. A new phase Q7d splits them, after measuring without the logging macros, which may raise the numbers. Chosen over adding them to Q7a, which grew from 5 functions to 16, and over leaving ROS without the limit. |

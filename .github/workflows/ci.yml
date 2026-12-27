@@ -1325,7 +1325,7 @@ jobs:
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
             firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
-            clang-tidy, native-tests, tools-linux, tools-windows, docs]
+            clang-tidy, clang-tidy-host, clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1365,11 +1365,11 @@ jobs:
   # Release with the firmware, the Windows installer and the Linux .deb.
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
             linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, fw-h723,
-            fixture, guide-preview, hil-unit, dup, lint, codeql, layers, clang-tidy, native-tests,
-            tools-linux, tools-windows, docs]
+            fixture, guide-preview, hil-unit, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
+            clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1640,6 +1640,78 @@ jobs:
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 tools/validate.py --only clang-tidy
+
+  clang-tidy-host:
+    name: clang-tidy (host)
+    needs: [changes, images]
+    if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['clang-tidy-host']
+    runs-on: ubuntu-latest
+    container: ${{ needs.changes.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
+    timeout-minutes: 30
+    steps:
+      - name: Bootstrap git for the checkout
+        if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install host packages
+        run: |
+          if [ "${{ startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}" = true ]; then
+            sh tools/setup_linux.sh --check host
+          else
+            sh tools/setup_linux.sh host
+          fi
+      - name: Restore FetchContent cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-ubuntu-26.04-amd64-${{ needs.changes.outputs.deps_key }}
+      - name: Analyse every product file
+        shell: bash
+        env:
+          DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only clang-tidy-host
+
+  clang-tidy-ros:
+    name: clang-tidy (ROS 2)
+    needs: [changes, images]
+    if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['clang-tidy-ros']
+    runs-on: ubuntu-latest
+    container: ${{ needs.changes.outputs.image-ros-lyrical }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
+    timeout-minutes: 15
+    steps:
+      - name: Bootstrap git for the checkout
+        if: ${{ !startsWith(needs.changes.outputs.image-ros-lyrical, 'ghcr.io/') }}
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install ROS packages
+        run: |
+          if [ "${{ startsWith(needs.changes.outputs.image-ros-lyrical, 'ghcr.io/') }}" = true ]; then
+            sh tools/setup_linux.sh --check ros
+          else
+            sh tools/setup_linux.sh ros
+          fi
+      - name: Restore FetchContent cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-ros-lyrical-amd64-${{ needs.changes.outputs.deps_key }}
+      - name: Analyse every product file
+        shell: bash
+        env:
+          DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only clang-tidy-ros
 
   dup:
     name: Duplication gate

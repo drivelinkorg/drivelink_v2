@@ -16,7 +16,7 @@ using Path = std::filesystem::path;
 using Issue = ConfigValidationIssue;
 namespace hw = hwcaps;
 namespace defs = protocol::defs;
-constexpr size_t kMaxCatalogueBytes = 8 * 1024 * 1024;
+constexpr size_t kMaxCatalogueBytes = size_t{8} * 1024 * 1024;
 
 struct Field
 {

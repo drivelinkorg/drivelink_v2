@@ -55,15 +55,17 @@ QString LocalConnection::updateBlocked() const {
     if(const auto why=firmwareActionBlocked();!why.isEmpty()) {return why;}
     if(linkTrialActive()) {return tr("Serial link is on trial: confirm it or wait for it to revert");}
     if(linkChangeStaged()) {return tr("Save and reboot to apply the pending link change first");}
-    if(m_otaStatus->pending_confirm) {return tr("Confirm or roll back the running build first");}
-    if(m_otaStatus->state!=0) {return tr("Abort the unfinished update first");}
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): firmwareActionBlocked() above refuses without a status
+    const auto &status=*m_otaStatus;
+    if(status.pending_confirm) {return tr("Confirm or roll back the running build first");}
+    if(status.state!=0) {return tr("Abort the unfinished update first");}
     return {};
 }
 
 QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
     m_chosenImage.reset();m_chosenFile.clear();
     return readImage<OtaImage>(fileOrUrl,&loadOtaImage,[this] {return updateBlocked();},
-        [this](std::shared_ptr<const OtaImage> image,const QString &path) -> QVariantMap {
+        [this](const std::shared_ptr<const OtaImage> &image,const QString &path) -> QVariantMap {
         const auto fileName=QFileInfo(path).fileName();
         const auto running=m_snapshot?QString::fromStdString(m_snapshot->info.firmware_version):QString();
         const auto build=QString::fromStdString(image->buildId());

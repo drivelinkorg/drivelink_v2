@@ -49,6 +49,7 @@ ConfigCommandResult configPlanReport(const DeviceConfig &input, const Allocation
     }
     if (allocation.layouts && input.instances)
     {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): the resolved layout has the sections of the input, checked above
         const auto &instances = *allocation.layouts->resolved.instances;
         for (const auto &[label, instance] : *input.instances)
         {

@@ -115,7 +115,7 @@ void LocalConnection::agentEvent(const Frame &frame) {
         const auto change=m_lease.apply(*body);
         if(change.gained) {leaseGained();}
         if(change.lost) {leaseLost(change.revoked);}
-        if(!hadRevokedBy && m_lease.revokedBy()) {emit leaseRevoked(m_lease.revokedBy()->name);}
+        if(const auto holder=m_lease.revokedBy();holder && !hadRevokedBy) {emit leaseRevoked(holder->name);}
         refreshClients();
         emit changed();
         return;
@@ -373,7 +373,7 @@ void LocalConnection::browseRound() {
     const auto serial=++m_browseSerial;
     m_browseBusy=true;
     const QPointer<LocalConnection> self(this);
-    auto land=[self,serial](std::vector<discovery::FoundAgent> found) {
+    auto land=[self,serial](const std::vector<discovery::FoundAgent> &found) {
         if(!self || self->m_browseSerial!=serial) {return;}
         self->m_browseBusy=false;
         self->m_found.round(found);
@@ -393,7 +393,8 @@ void LocalConnection::browseRound() {
     m_browser.reset(QThread::create([queue,land,done=m_browserDone] {
         std::vector<discovery::FoundAgent> found;
         try {found=discovery::browseAgents(std::chrono::milliseconds(1000));}
-        catch(const std::exception &) {} // a network failure is an empty round
+        // NOLINTNEXTLINE(bugprone-empty-catch): a network failure is an empty round
+        catch(const std::exception &) {}
         post(queue,[land,found=std::move(found)] {land(found);});
         done->store(true);
     }));

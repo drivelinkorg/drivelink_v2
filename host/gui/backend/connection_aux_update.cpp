@@ -25,7 +25,7 @@ bool LocalConnection::auxUnfinished() const {
 }
 QString LocalConnection::auxHold() const {
     if(auxJobActive()) {return tr("An aux controller update is in progress");}
-    if(!auxUnfinished()) {return {};}
+    if(!auxUnfinished() || !m_auxStatus) {return {};}
     if(auxIsRecovery(*m_auxStatus)) {
         return m_auxAborting.isValid()?tr("An aux controller recovery is being aborted")
             :tr("An aux controller recovery is unfinished: abort it on the Aux page");
@@ -44,7 +44,7 @@ QString LocalConnection::auxUpdateBlocked(InstanceKey node,const AuxImage *image
     if(const auto why=auxActionBlocked();!why.isEmpty()) {return why;}
     if(linkTrialActive()) {return tr("Serial link is on trial: confirm it or wait for it to revert");}
     if(m_otaStatus && m_otaStatus->state!=0) {return tr("Abort the unfinished firmware update of the main controller first");}
-    if(auxUnfinished()) {
+    if(auxUnfinished() && m_auxStatus) {
         if(auxIsRecovery(*m_auxStatus)) {return tr("Abort the unfinished recovery first");}
         const au::NodeRef ref{node.first,node.second};
         if(!image || !(m_auxStatus->node==ref) || m_auxStatus->sha256!=image->sha256) {return tr("Continue or abort the unfinished update first");}
@@ -105,7 +105,7 @@ void LocalConnection::startAuxUpdate(bool allowMismatch) {
     job.label=QString::fromStdString(m_snapshot->configured.at(m_auxNode).instance.label);job.deviceId=deviceId();
     job.mainVersion=QString::fromStdString(m_snapshot->info.firmware_version);
     job.mismatch=mismatch;
-    job.erased=auxUnfinished() && m_auxStatus->state>=AuxUpdateState::Erasing; // it goes on with that one
+    job.erased=auxUnfinished() && m_auxStatus && m_auxStatus->state>=AuxUpdateState::Erasing; // it goes on with that one
     runAuxUpdate(std::move(job));
 }
 void LocalConnection::retryAuxUpdate() {
@@ -169,7 +169,7 @@ void LocalConnection::runAuxUpdate(AuxUpdateJob job) {
     } catch(const Error &e) {finish(std::unexpected(e));}
 }
 void LocalConnection::abortAuxUpdate() {
-    if(!auxJobActive()) {return;}
+    if(!m_auxJob || !m_auxJob->active()) {return;}
     m_auxJob->cancelRequested=true;m_auxCancel->store(true);emit changed();
 }
 void LocalConnection::closeAuxUpdate() {
@@ -231,7 +231,7 @@ void LocalConnection::pollAuxStatus() {
 // The connection closed: under a running update nothing is known to be aborted.
 void LocalConnection::auxInterrupted(const QString &why) {
     m_auxAborting.invalidate();
-    if(auxJobActive()) {
+    if(m_auxJob && m_auxJob->active()) {
         m_auxCancel->store(true);
         m_auxJob->phase=Phase::Failed;m_auxJob->interrupted=true;m_auxJob->message=why;
     } else if(m_auxJob && m_auxJob->phase==Phase::Aborted && m_auxJob->cancelRequested && !m_auxJob->unconfirmed && !m_linkLost) {

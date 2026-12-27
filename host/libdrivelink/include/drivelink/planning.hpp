@@ -105,5 +105,6 @@ std::expected<const hwcaps::Board *, ConfigValidationIssue> verifyPlanningDevice
 
 // A live mismatch can disprove a declaration for a node that still uses the
 // same bus and address. Absence of a mismatch does not verify a board.
+// `effective` is a full layout, with its instances, as exportConfig() returns it.
 ConfigIssues knownPlanningAuxMismatches(const DeviceSnapshot &snapshot, const DeviceConfig &effective);
 } // namespace drivelink

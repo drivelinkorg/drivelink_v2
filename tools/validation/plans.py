@@ -198,6 +198,26 @@ def plan_clang_tidy(jobs):
     return [config.Step('clang-tidy', [config.python(), 'tools/tidy.py', '--jobs', jobs], kind='build')]
 
 
+def plan_clang_tidy_area(area, profile):
+    """The same rules on one more area of tools/tidy.py: `host` or `ros`, with the packages of a setup_linux.sh
+    profile. From Windows it runs in WSL, as host-linux does: only a Linux build has the agent and ROS 2."""
+    def plan(jobs):
+        probe = toolchains.linux_probe(profile)
+        tool = ['tools/tidy.py', '--area', area, '--jobs', jobs]
+        if probe is None:
+            return [config.Step('clang-tidy', [config.python(), *tool], kind='build')]
+        # Git in WSL can't read a Windows worktree, and CMake is slow on a Windows disk.
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.version_env(toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache))
+        files = 'build/tidy/files.txt'
+        return [
+            config.Step('list the files', [config.python(), 'tools/tidy.py', '--write-list', files]),
+            config.Step('clang-tidy', [*wsl, '--cd', str(config.ROOT), '--exec', 'python3', *tool, '--list', files,
+                                       '--build', f'{wt_cache}/tidy'], env=env, kind='build'),
+        ]
+    return plan
+
+
 def plan_layers(_jobs):
     """The tests of tools/layers.py, then the firmware against its table."""
     toolchains.need_yaml()
@@ -261,6 +281,9 @@ def plan_aux_native(jobs):
     return cmake_native_steps('aux_controller/test/native', jobs, [])
 
 
+HOST_SUPERBUILD = 'host/superbuild'
+
+
 def cmake_native_steps(source, jobs, extra, build=None):
     """Configure, build and test a native CMake test project with the native
     compilers (UCRT64 GCC on Windows), in its own `build/` unless another folder is named."""
@@ -290,16 +313,32 @@ def cmake_native_steps(source, jobs, extra, build=None):
     ]
 
 
+def deps_option(env):
+    """The CMake option for the shared FetchContent folder, when there is one."""
+    deps = (env if env is not None else os.environ).get('DRIVELINK_DEPS_CACHE')
+    return [f'-DFETCHCONTENT_BASE_DIR={deps.replace(chr(92), "/") if config.WINDOWS else deps}'] if deps else []
+
+
+def host_configure(preset, env, options=(), folder=None):
+    """Configure the host superbuild in the preset's folder, or in another one, named from the root."""
+    place = ['-S', HOST_SUPERBUILD, '-B', folder] if folder else []
+    return config.Step('configure', ['cmake', '--preset', preset, *place, *options, *deps_option(env)],
+                       config.ROOT if folder else config.ROOT / HOST_SUPERBUILD, env, kind='build')
+
+
+def ros_configure(package, folder):
+    """Configure one package of host/ros with our libraries from the source, so nothing has to be installed first."""
+    env = toolchains.ros_env()
+    return config.Step('configure', ['cmake', '-S', f'host/ros/{package}', '-B', folder, '-G', 'Ninja', '-DBUILD_TESTING=OFF',
+                                     f'-DCMAKE_PROJECT_{package}_INCLUDE={(config.ROOT / "tools/tidy_ros.cmake").as_posix()}',
+                                     *deps_option(env)], env=env, kind='build')
+
+
 def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=()):
     """The host superbuild and its tests; those labelled `agent` run in the agent check."""
-    superbuild = config.ROOT / 'host/superbuild'
-    configure = ['cmake', '--preset', configure_preset, *options]
-    deps = (env if env is not None else os.environ).get('DRIVELINK_DEPS_CACHE')
-    if deps:
-        deps_arg = deps.replace('\\', '/') if config.WINDOWS else deps
-        configure.append(f'-DFETCHCONTENT_BASE_DIR={deps_arg}')
+    superbuild = config.ROOT / HOST_SUPERBUILD
     return [
-        config.Step('configure', configure, superbuild, env, kind='build'),
+        host_configure(configure_preset, env, options),
         config.Step('build', ['cmake', '--build', '--preset', preset, '--parallel', jobs], superbuild, env, kind='build'),
         config.Step('test', ['ctest', '--preset', preset, '--parallel', toolchains.ctest_jobs(jobs, cap=ctest_cap),
                              '-LE', 'agent', '--no-tests=error'], superbuild, env, kind='test'),
@@ -400,9 +439,6 @@ def plan_agent(jobs):
         inside('build', 'cmake', '--build', build, '--parallel', jobs, kind='build'),
         inside('test', *test[:1], '--test-dir', build, *test[1:], kind='test'),
     ]
-
-
-HOST_SUPERBUILD = 'host/superbuild'
 
 
 def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):

@@ -83,7 +83,8 @@ class Executor {
             Task task;
             { std::unique_lock lock(s->mutex); s->cv.wait(lock,[&]{return s->stopped || !s->queue.empty();});
               if (s->queue.empty()) { return; } task=std::move(s->queue.front());s->queue.pop_front(); }
-            try { task(); } catch (...) { /* An application callback must not kill delivery. */ }
+            // NOLINTNEXTLINE(bugprone-empty-catch): an application callback must not kill delivery
+            try { task(); } catch (...) {}
         }
     }) {}
     void post(Task task) {
@@ -136,7 +137,7 @@ agent::DecodedResponse agentExchange(asio::io_context &io,asio::ip::tcp::socket 
     p::encodeFrame(frame.data(),frame.size(),msg::kAgentCommand,payload.data(),payload.size());
     bool expired=false;
     asio::steady_timer deadline(io,timeout);
-    deadline.async_wait([&](auto ec) {if(!ec) {expired=true;asio::error_code ignored;tcp.cancel(ignored);}});
+    deadline.async_wait([&](auto ec) {if(!ec) {expired=true;asio::error_code ignored;(void)tcp.cancel(ignored);}});
     // Run handlers until `done`; the deadline keeps the context busy until then.
     auto runUntil=[&](const bool &done) {io.restart();while(!done && io.run_one()) {}};
     auto drain=[&] {deadline.cancel();io.restart();io.run();io.restart();};
@@ -366,7 +367,7 @@ struct Session::Impl
         }
         else if (endpoint.starts_with("serial://") && endpoint.size() > 9)
         {
-            serial.open(endpoint.substr(9), ec);
+            (void)serial.open(endpoint.substr(9), ec);
 #ifdef _WIN32
             // Some USB-UART drivers briefly retain exclusive ownership after
             // the preceding CLI exits. Retrying open is safe: no request has
@@ -382,30 +383,30 @@ struct Session::Impl
             while (transient_open_error() && std::chrono::steady_clock::now() < open_deadline)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(25));
-                serial.open(endpoint.substr(9), ec);
+                (void)serial.open(endpoint.substr(9), ec);
             }
 #endif
             if (!ec)
             {
                 baud = options.baud == kBaudAuto ? kDefaultBaud : options.baud;
-                serial.set_option(BaudRate{baud}, ec);
+                (void)serial.set_option(BaudRate{baud}, ec);
             }
             if (!ec)
             {
-                serial.set_option(asio::serial_port::character_size(8), ec);
+                (void)serial.set_option(asio::serial_port::character_size(8), ec);
             }
             if (!ec)
             {
-                serial.set_option(asio::serial_port::parity(asio::serial_port::parity::none), ec);
+                (void)serial.set_option(asio::serial_port::parity(asio::serial_port::parity::none), ec);
             }
             if (!ec)
             {
-                serial.set_option(asio::serial_port::stop_bits(asio::serial_port::stop_bits::one), ec);
+                (void)serial.set_option(asio::serial_port::stop_bits(asio::serial_port::stop_bits::one), ec);
             }
 #ifndef _WIN32
             if (!ec)
             {
-                serial.set_option(asio::serial_port::flow_control(asio::serial_port::flow_control::none), ec);
+                (void)serial.set_option(asio::serial_port::flow_control(asio::serial_port::flow_control::none), ec);
             }
 #else
             // Asio's Windows open() already disables flow control, DTR and
@@ -474,7 +475,7 @@ struct Session::Impl
                 const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now());
                 if(left.count()<=0) {throw detectError(ErrorKind::Timeout,"no device answered at any baud rate");}
                 asio::error_code ec;
-                serial.set_option(BaudRate{rate},ec);
+                (void)serial.set_option(BaudRate{rate},ec);
                 if(ec) {continue;} // the adapter does not have this rate
                 any=true;
                 if(answersAt(static_cast<uint8_t>(sequence++%256),std::min(left,kDetectWait))) {baud=rate;return;}
@@ -508,7 +509,7 @@ struct Session::Impl
         p::encodeFrame(frame.data(),frame.size(),disarm ? msg::kDisarm : msg::kCoreCommand,request.data(),request.size());
         std::optional<uint8_t> refused_by; // the core version that refused the request
         bool found=false,expired=false;asio::error_code io_error;
-        auto cancel=[&] {asio::error_code ignored;serial.cancel(ignored);};
+        auto cancel=[&] {asio::error_code ignored;(void)serial.cancel(ignored);};
         asio::steady_timer timer(io,wait);
         timer.async_wait([&](auto ec) {if(!ec) {expired=true;cancel();}});
         disarm_probed=disarm;
@@ -603,7 +604,7 @@ struct Session::Impl
         if(ping) { finishPing(std::unexpected(Error(ErrorKind::Connection,why)),true); }
         for(auto &[seq,request]:agent_pending) {(void)seq;failAgent(*request,ErrorKind::Connection,why);}
         agent_pending.clear();
-        asio::error_code ec;tcp.close(ec);serial.close(ec);stale.cancel();periodic.cancel();command_tick.cancel();writes.clear();
+        asio::error_code ec;(void)tcp.close(ec);(void)serial.close(ec);stale.cancel();periodic.cancel();command_tick.cancel();writes.clear();
     }
     void failAgent(AgentPending &request,ErrorKind kind,const std::string &why) {
         request.completed=true;request.timer.cancel();
@@ -850,6 +851,7 @@ struct Session::Impl
         {std::lock_guard lock(box->mutex);batch.swap(box->queue);box->scheduled=false;
          for(auto &[id,observer]:box->observers) {(void)id;targets.push_back(observer);} }
         for(const auto &frame:batch) {
+            // NOLINTNEXTLINE(bugprone-empty-catch): an application callback must not kill delivery
             for(auto &observer:targets) {std::lock_guard lock(observer->mutex);if(observer->active) {try {observer->handler(frame);}catch(...) {}}}
         }
     }
@@ -906,6 +908,7 @@ struct Session::Impl
         auto it=agent_pending.find(response->seq);
         if(it==agent_pending.end() || it->second->op!=response->op || !it->second->sent) {return;}
         auto request=it->second;agent_pending.erase(it);request->completed=true;request->timer.cancel();
+        // NOLINTNEXTLINE(cppcoreguidelines-slicing): the version left out was checked above
         request->promise.set_value(static_cast<agent::Response>(*response));
     }
     void startAgentRequest(const std::shared_ptr<AgentPending> &request,Bytes body) {
@@ -1332,7 +1335,7 @@ std::vector<agent::DeviceRecord> listAgentDevices(const std::string &endpoint,co
     if(response.result!=static_cast<uint8_t>(p::defs::Result::Ok)) {throw DeviceError("agent refused the device list",response.result,response.detail,0,op);}
     auto devices=agent::decodeDeviceList(response.body);
     if(!devices) {throw devices.error();}
-    asio::error_code ignored;tcp.shutdown(asio::ip::tcp::socket::shutdown_both,ignored);tcp.close(ignored);
+    asio::error_code ignored;(void)tcp.shutdown(asio::ip::tcp::socket::shutdown_both,ignored);(void)tcp.close(ignored);
     return std::move(*devices);
 }
 namespace {

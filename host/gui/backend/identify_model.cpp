@@ -171,6 +171,7 @@ IdentifyResult makeIdentify(const DeviceSnapshot &s, RunRecord run, const Identi
     for(size_t i=0;i<r.fits.size();++i) {
         const auto &f=r.fits[i].fit;
         if(!f.gain || !f.settled || !f.error_pct) {continue;}
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): `response` is only set here, to a fit with an error
         if(r.response<0 || *f.error_pct<*r.fits[size_t(r.response)].fit.error_pct) {r.response=int(i);}
     }
     if(r.response<0) {

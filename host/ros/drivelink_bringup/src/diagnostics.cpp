@@ -47,12 +47,12 @@ void add(Diagnostic &diagnostic, std::string key, std::string value)
 // Replies are dispatched by the executor's other thread. Remove a timed-out
 // request from the client, but leave its outcome uncertain and never repeat it.
 template<class Service>
-auto call(rclcpp::Client<Service> &client, typename Service::Request::SharedPtr request,
+auto call(rclcpp::Client<Service> &client, const typename Service::Request::SharedPtr &request,
           std::chrono::milliseconds timeout = 3000ms)
 {
     const std::string name = client.get_service_name();
     if (!client.wait_for_service(1s)) { throw std::runtime_error(name + " is unavailable"); }
-    auto result = client.async_send_request(std::move(request));
+    auto result = client.async_send_request(request);
     if (result.wait_for(timeout) != std::future_status::ready)
     {
         client.remove_pending_request(result);
@@ -96,12 +96,12 @@ class Diagnostics : public rclcpp::Node
         set_hardware_ = managerClient<cm::SetHardwareComponentState>(manager + "/set_hardware_component_state");
         switch_ = managerClient<cm::SwitchController>(manager + "/switch_controller");
         publisher_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", 10);
-        ack_ = create_service<Trigger>("~/ack_fault", [this](const Trigger::Request::SharedPtr,
-                                                            Trigger::Response::SharedPtr response) {
+        ack_ = create_service<Trigger>("~/ack_fault", [this](const Trigger::Request::SharedPtr &,
+                                                            const Trigger::Response::SharedPtr &response) {
             respond(*response, [this] { acknowledge(); }, "fault acknowledged");
         });
-        recover_ = create_service<Trigger>("~/recover", [this](const Trigger::Request::SharedPtr,
-                                                              Trigger::Response::SharedPtr response) {
+        recover_ = create_service<Trigger>("~/recover", [this](const Trigger::Request::SharedPtr &,
+                                                              const Trigger::Response::SharedPtr &response) {
             respond(*response, [this] { recover(); }, "hardware and configured controllers active");
         });
         timer_ = create_wall_timer(200ms, [this] { tick(); });
@@ -225,9 +225,9 @@ class Diagnostics : public rclcpp::Node
                 }
                 else if (const auto *record = std::get_if<drivelink::DiagRecord>(&event)) { record_ = *record; }
             }
+            // NOLINTNEXTLINE(bugprone-empty-catch): a malformed frame cannot update the last valid state
             catch (const drivelink::Error &)
             {
-                // A malformed frame cannot update the last valid state.
             }
         }
     }
@@ -406,9 +406,9 @@ class Diagnostics : public rclcpp::Node
                         active = activeTargets(attempted);
                         strictness = cm::SwitchController::Request::STRICT;
                     }
+                    // NOLINTNEXTLINE(bugprone-empty-catch): attempted controllers are still stopped if the list service is unavailable
                     catch (const std::exception &)
                     {
-                        // Still stop attempted controllers if the list service is unavailable.
                     }
                     if (!active.empty()) { switchControllers({}, active, strictness); }
                     const auto remaining = activeTargets(attempted);

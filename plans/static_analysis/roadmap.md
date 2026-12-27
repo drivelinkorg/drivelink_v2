@@ -172,15 +172,19 @@ before and after, the ESP32-S3's in Part 2 on the bench PC. The PR records the t
 
 ## Q5b — clang-tidy for the host
 
-**Scope:** the same profile for `host/libdrivelink`, `cli`, `vdev`, `agent` and `gui`.
-The GUI is measured in full first, its complexity included, and Q7a's list is updated. It is
-a CI job of its own, which analyses everything whenever a file it reads changes (D-56).
+**Scope:** the same profile for every product file under `host/`, the ROS packages included (D-64).
+- Two checks with a CI job each, for the host build and for ROS, which analyse everything whenever a file
+  they read changes (D-56, D-63).
+- Every finding fixed, or suppressed with a reason.
+- The complexity of all of it reported, and the lists of Q7 updated.
 
-**Size:** about 1000 to 2000 lines.
+**Plan:** [phase-q5b.md](phase-q5b.md)
+
+**Size:** about 1,000 to 1,300 lines.
 
 **Depends on:** Q5a.
 
-**Gate:** the affected checks.
+**Gate:** the affected checks, and one push with a planted finding for each job.
 
 **Notes from earlier phases:**
 - (Q5a) `tools/tidy.py` holds the builds, the folders and the ESP-IDF list as constants; a second job needs
@@ -234,10 +238,10 @@ images before and after the flag, and the tool on Windows.
 
 ## Q7a — Splits in the CLI and the GUI
 
-**Scope:** the functions design §6 lists for Q7a, and those Q5b adds. The complexity limit
-then blocks for `host/cli`, `host/gui`, `host/vdev` and `host/agent`.
+**Scope:** the 16 functions design §6 lists for Q7a. The complexity limit
+then blocks for `host/cli`, `host/gui`, `host/vdev`, `host/agent` and `host/config_yaml`.
 
-**Size:** about 2000 to 3000 lines, mostly moved.
+**Size:** about 3000 to 4000 lines, mostly moved. Its planning decides whether the GUI is a phase of its own.
 
 **Depends on:** Q5b.
 
@@ -279,6 +283,20 @@ changed dispatch code goes to Q8's checklist rows.
 - (Q2a) A split changes the code of the function it splits.
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
 - (Q5a) `tools/tidy.py` lists the functions above the limit. `REPORTED_ONLY` there keeps them from failing the check.
+
+---
+
+## Q7d — Splits in the ROS packages
+
+**Scope:** the functions design §6 lists for Q7d (D-65), first measured without the logging macros
+(`IgnoreMacros` of the rule), which is a decision for the whole profile. The limit then blocks for `host/ros`. No change to
+what runs on the real-time thread, to the lifecycle or to the order of ARM, DISARM and lease calls.
+
+**Size:** about 1000 to 2000 lines, mostly moved.
+
+**Depends on:** Q5b.
+
+**Gate:** the affected checks, whose `ros` job runs the integration tests on both distributions.
 
 ---
 
