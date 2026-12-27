@@ -311,11 +311,13 @@ what runs on the real-time thread, to the lifecycle or to the order of ARM, DISA
 **Scope:** the 11 functions design §6 lists for Q7e (D-66). The limit then blocks for `host/gui`. No
 change to the order of close, ARM, DISARM and lease steps, to what a stale reply may do, or to a text.
 
-**Size:** about 2000 to 2500 lines, mostly moved.
+**Plan:** [phase-q7e.md](phase-q7e.md)
+
+**Size:** about 3000 to 3500 lines, mostly moved.
 
 **Depends on:** Q5b, and Q7a for the list of D-67.
 
-**Gate:** the affected checks. `gui-screenshots` renders the same screens as before.
+**Gate:** the affected checks. Every scenario of the GUI renders the same screen as before (D-71).
 
 ---
 
