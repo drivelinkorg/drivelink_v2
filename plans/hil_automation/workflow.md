@@ -25,8 +25,8 @@ it; the `hil_automation` feature branch is retired.
 
 - Ask before changing the fixture protocol (`fixture/docs/protocol.md`), as
   for the DriveLink wire.
-- Get approval before wiring any harness. Ask before driving outputs or
-  toggling `EN`/`GPIO0` unless a qualified standing approval covers it.
+- Get approval before wiring any harness. Runs and resets follow the
+  [approvals](../../docs/bench.md#approvals).
   Reset lines are open-drain only. Restore the configuration afterwards.
 - Neither main MCU keeps a text console (multi-controller D-38): stack gates
   read `GetTaskStats` over the link, and only `aux_console` remains.
