@@ -294,7 +294,7 @@ changed dispatch code goes to Q8's checklist rows.
 
 ## Q7d — Splits in the ROS packages
 
-**Scope:** the complexity rule ignores macros (D-70). Of the functions design §6 lists for Q7d (D-65), only the mapping's
+**Scope:** the complexity rule ignores macros (D-73). Of the functions design §6 lists for Q7d (D-65), only the mapping's
 `resolve` is then above the limit: it is split, and the limit blocks for `host/ros`. No change to the plugin's lifecycle,
 real-time or command code.
 

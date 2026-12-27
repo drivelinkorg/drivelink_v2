@@ -2,7 +2,7 @@
 
 The plan for phase Q7d of [Static analysis](roadmap.md#q7d--splits-in-the-ros-packages), agreed on
 2026-12-28. Progress, results and the handoff are in the PR description. It implements design §6, with
-D-2, D-4, D-5, D-65, D-67 and D-70.
+D-2, D-4, D-5, D-65, D-67 and D-73.
 
 **Goal:** no function of `host/ros` is above the complexity limit of 75, and the limit then blocks there.
 
@@ -48,7 +48,7 @@ counted at every log line:
 1. **A test on the old code,** in a commit of its own: a state interface with an empty name is refused.
    - Tests: `test_mapping`.
 2. **The rule ignores macros:** `readability-function-cognitive-complexity.IgnoreMacros: true` in `.clang-tidy`, with
-   the reason (static_analysis/D-70), and a line in [development.md](../../docs/development.md#clang-tidy-toolstidypy).
+   the reason (static_analysis/D-73), and a line in [development.md](../../docs/development.md#clang-tidy-toolstidypy).
    - Tests: `clang-tidy-ros` lists `resolve` alone.
 3. **`resolve` split** in `mapping.cpp`, which stays pure: the checks of a component's interfaces, the lookup of its
    instance, type and loop, its state signals, its orientation check, its commands with the position hold, the state
