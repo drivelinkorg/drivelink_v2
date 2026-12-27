@@ -285,7 +285,8 @@ changed dispatch code goes to Q8's checklist rows.
 **Notes from earlier phases:**
 - (Q2a) A split changes the code of the function it splits.
   [`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) shows that no other function changed.
-- (Q5a) `tools/tidy.py` lists the functions above the limit. `REPORTED_ONLY` there keeps them from failing the check.
+- (Q7a) `tools/tidy.py` only lists the functions above the limit in the folders of its `NOT_SPLIT_YET`. Each phase
+  of Q7 removes its folders there.
 
 ---
 
