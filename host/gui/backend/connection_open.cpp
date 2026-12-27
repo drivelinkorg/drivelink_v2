@@ -115,9 +115,7 @@ SessionOptions LocalConnection::Opener::options() const {
     return options;
 }
 std::shared_ptr<Session> LocalConnection::Opener::openSession(const SessionOptions &options) const {
-    // Through drivelink-agent: a typed host name resolves here,
-    // off the GUI thread. Lease and History events arrive on the
-    // event queue (read by the GUI), so give it room.
+    // Through drivelink-agent: a typed host name resolves here, off the GUI thread.
     return std::make_shared<Session>(hello?resolveTcpEndpoint(address):address,options);
 }
 // Discovery can outlast an already-armed owner's watchdog. Keep
