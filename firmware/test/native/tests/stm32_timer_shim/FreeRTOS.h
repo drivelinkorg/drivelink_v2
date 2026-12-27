@@ -10,7 +10,7 @@ inline constexpr int pdTRUE = 1;
 inline constexpr int tskIDLE_PRIORITY = 0;
 #define configMAX_PRIORITIES 32  // as the H723's FreeRTOSConfig.h (multi_controller/D-119)
 inline constexpr unsigned configMAX_SYSCALL_INTERRUPT_PRIORITY = 0x50;
-constexpr TickType_t pdMS_TO_TICKS(unsigned ms) { return ms / 10; }
+inline constexpr unsigned configTICK_RATE_HZ = 100; // as every target
 
 uint32_t __get_BASEPRI();
 void __set_BASEPRI_MAX(uint32_t mask);

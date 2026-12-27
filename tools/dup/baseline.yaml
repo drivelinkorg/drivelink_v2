@@ -12,19 +12,19 @@ groups:
     category: disproportionate-cost
     reason: "processCyclic()'s two decodes of the empty image: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started and always keeps it. A helper would need a flag for that difference and an out-parameter for the match, more than the four lines it would replace (X4)."
   - kind: renamed
-    tokens: 78
+    tokens: 98
     files:
       - aux_controller/runtime/idf/include/drivelink/aux_runtime/idf_adapters.hpp
       - aux_controller/runtime/stm32/include/drivelink/aux_runtime/stm32_adapters.hpp
     keys:
-      - "6ff9768196e1d0dd"
+      - "755d227a597e4535"
     category: independent-implementation
     reason: "The ESP-IDF and STM32 implementations of the runtime's adapter interfaces (adapters.hpp): their override lists match by design, the bodies are each platform's."
   - kind: renamed
     tokens: 67
     files:
       - aux_controller/runtime/include/drivelink/aux_runtime/port.hpp
-      - firmware/components/core_os/include/core_os/mutex.hpp
+      - firmware/components/os_base/include/core_os/mutex.hpp
     keys:
       - "2185bc2f714cdc7b"
     category: coincidental
@@ -138,21 +138,21 @@ groups:
     category: coincidental
     reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
-    tokens: 96
+    tokens: 101
     files:
       - aux_controller/targets/esp32s3/main/i2c_slave.hpp
       - aux_controller/targets/esp32s3/main/spi_slave.hpp
     keys:
-      - "99d3beacd7dbdabb"
+      - "a9d9fa4329dba40a"
     category: coincidental
     reason: "Both drivers declare the same aux_runtime::Transport overrides; the declarations are the interface, the implementations differ"
   - kind: renamed
-    tokens: 60
+    tokens: 65
     files:
       - aux_controller/targets/stm32f411/src/f411_board_io.hpp
       - aux_controller/test/support/include/aux_test/fake_seams.hpp
     keys:
-      - "725ca1f7adc62189"
+      - "30c43219a4978d93"
     category: independent-implementation
     reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
   - kind: renamed
@@ -675,23 +675,14 @@ groups:
     category: coincidental
     reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
-    tokens: 72
+    tokens: 53
     files:
       - firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp
       - firmware/test/native/tests/test_lfs_kv.cpp
     keys:
-      - "3892d1dd00f08d05"
+      - "c2ffb1876e1d56f8"
     category: independent-implementation
     reason: "The test mounts the image with its own littlefs configuration, outside the adapter, to plant a directory layout the adapter must refuse; it must not reuse the adapter's setup it is checking (X4)."
-  - kind: renamed
-    tokens: 63
-    files:
-      - firmware/components/core_os/backend/native/src/core_os_native.cpp
-      - firmware/components/diag/backend/freertos/src/diag.cpp
-    keys:
-      - "00a5580fc8e6f5ca"
-    category: independent-implementation
-    reason: "The native diagnostic sink provides an independent test backend with its own observer lifecycle."
   - kind: renamed
     tokens: 51
     files:
@@ -711,12 +702,21 @@ groups:
     category: disproportionate-cost
     reason: "Reporting and raising keep different queue and latched-state effects around the same safety overflow check."
   - kind: renamed
+    tokens: 63
+    files:
+      - firmware/components/diag/backend/freertos/src/diag.cpp
+      - firmware/components/diag/backend/native/src/diag_sink_native.cpp
+    keys:
+      - "00a5580fc8e6f5ca"
+    category: independent-implementation
+    reason: "The native diagnostic sink provides an independent test backend with its own observer lifecycle."
+  - kind: renamed
     tokens: 134
     files:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
     keys:
-      - "06735f5cab169138"
+      - "17438fceaaad8476"
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
@@ -725,7 +725,7 @@ groups:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "57caf0422beef9c2"
+      - "537618283900a32e"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -751,12 +751,10 @@ groups:
     files:
       - firmware/components/diag/include/diag_reporter.hpp
       - firmware/components/rtos_util/include/stoppable_task.hpp
-      - firmware/platforms/esp_idf/rtos_util/include/task_timer.hpp
     keys:
-      - "e75565ae1c8ed088"
       - "f4305dba48ee3123"
     category: coincidental
-    reason: "Deleted copy and move members mark different task, timer and reporter owners."
+    reason: "Deleted copy and move members mark different owners: a task and the diag reporter."
   - kind: renamed
     tokens: 54
     files:
@@ -955,6 +953,15 @@ groups:
       - "5013451a65787e2e"
     category: coincidental
     reason: "Link frame errors and target USB recovery statistics have separate lifetimes and producers."
+  - kind: renamed
+    tokens: 53
+    files:
+      - firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp
+      - firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp
+    keys:
+      - "7c533bcbdb02c4aa"
+    category: disproportionate-cost
+    reason: "Aux backends report rejection beside the distinct motor, encoder and servo state each owns; the declarations are each interface's overrides."
   - kind: renamed
     tokens: 116
     files:
@@ -1435,8 +1442,8 @@ groups:
   - kind: renamed
     tokens: 66
     files:
-      - firmware/platforms/esp_idf/diag/include/diag_error_category.hpp
-      - firmware/platforms/esp_idf/diag/include/diag_error_category.hpp
+      - firmware/platforms/esp_idf/core_os/include/core_os/error_category.hpp
+      - firmware/platforms/esp_idf/core_os/include/core_os/error_category.hpp
     keys:
       - "40069b5eef189dba"
     category: coincidental
@@ -1470,6 +1477,15 @@ groups:
       - "578d20f453215833"
     category: disproportionate-cost
     reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
+  - kind: exact
+    tokens: 52
+    files:
+      - firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp
+      - firmware/platforms/esp_idf/servo_hal/include/esp_servo.hpp
+    keys:
+      - "8b8aa8473528e586"
+    category: disproportionate-cost
+    reason: "The state, validity and deleter declarations of two ESP-IDF HALs (MCPWM motor, LEDC servo): each documents its own errors and returns its own unit to its own pool. A shared base would tie the two drivers together for a few declarations."
   - kind: renamed
     tokens: 61
     files:
@@ -1504,8 +1520,8 @@ groups:
       - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
     keys:
       - "4ea313a025c9c796"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per clock of the plan, each with its own source or divider and its own field (RM0468 RCC); a table would name the same fields once more."
   - kind: renamed
     tokens: 73
     files:
@@ -1513,17 +1529,8 @@ groups:
       - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
     keys:
       - "52f86af3f4895819"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
-      - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
-    keys:
-      - "53d431512ac0358b"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per clock of the plan, each with its own source or divider and its own field (RM0468 RCC); a table would name the same fields once more."
   - kind: renamed
     tokens: 91
     files:
@@ -1531,17 +1538,8 @@ groups:
       - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
     keys:
       - "6357941f27d1650f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    files:
-      - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
-      - firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp
-    keys:
-      - "c4c4e55926496a1d"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Fields of the clock plan and of its results, one named value per line; neighbouring blocks only share the shape of a struct of integers."
   - kind: renamed
     tokens: 57
     files:
@@ -1551,8 +1549,8 @@ groups:
     keys:
       - "0e512dec5fb1e184"
       - "460af45bafdc2693"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per clock of the plan, each with its own source or divider and its own field (RM0468 RCC); a table would name the same fields once more."
   - kind: renamed
     tokens: 62
     files:
@@ -1560,8 +1558,8 @@ groups:
       - firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp
     keys:
       - "a193ab2277829779"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of unrelated structs, a crash's registers and the clock rates or clock plan results; only the shape of a struct of integers matches."
   - kind: renamed
     tokens: 84
     files:
@@ -1569,8 +1567,8 @@ groups:
       - firmware/targets/stm32h723/src/clocks.hpp
     keys:
       - "5c3cf34cb1cc3581"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Fields of the clock plan and of its results, one named value per line; neighbouring blocks only share the shape of a struct of integers."
   - kind: renamed
     tokens: 71
     files:
@@ -1578,8 +1576,8 @@ groups:
       - firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp
     keys:
       - "9c67395fbf50c27a"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of the hand-off block and offset checks that pin its layout for the loader: each line names its own field, and the layout must stay readable word by word."
   - kind: renamed
     tokens: 84
     files:
@@ -1587,8 +1585,8 @@ groups:
       - firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp
     keys:
       - "d346c928e9a26197"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of the hand-off block and offset checks that pin its layout for the loader: each line names its own field, and the layout must stay readable word by word."
   - kind: renamed
     tokens: 57
     files:
@@ -1596,8 +1594,8 @@ groups:
       - firmware/targets/stm32h723/src/clocks.hpp
     keys:
       - "875057e98ab3baef"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of unrelated structs, a crash's registers and the clock rates or clock plan results; only the shape of a struct of integers matches."
   - kind: renamed
     tokens: 72
     files:
@@ -1605,8 +1603,8 @@ groups:
       - fixture/common/include/drivelink/fixture/protocol.hpp
     keys:
       - "8e9135b5825ea1c3"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of enumerators with explicit values; the LED codes, the fixture protocol and the capability types name unrelated things."
   - kind: renamed
     tokens: 74
     files:
@@ -1616,35 +1614,8 @@ groups:
     keys:
       - "3590209fc9c899f6"
       - "c02da0ac77e57691"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    files:
-      - firmware/platforms/stm32/boot/src/boot_policy.cpp
-      - firmware/platforms/stm32/boot/src/boot_policy.cpp
-    keys:
-      - "cc5d91ca0d65de45"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    files:
-      - firmware/platforms/stm32/boot/src/handoff.cpp
-      - firmware/platforms/stm32/boot/src/handoff.cpp
-    keys:
-      - "019b76aad710747d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - firmware/platforms/stm32/boot/src/handoff.cpp
-      - firmware/platforms/stm32/boot/src/handoff.cpp
-    keys:
-      - "48bc0413220c47fe"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of enumerators with explicit values; the LED codes, the fixture protocol and the capability types name unrelated things."
   - kind: renamed
     tokens: 86
     files:
@@ -1652,8 +1623,8 @@ groups:
       - firmware/platforms/stm32/boot/src/handoff.cpp
     keys:
       - "54636fc494a4a56b"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "setCrashFields() writes the crash fields into the hand-off block, readCrash() reads them back and the application copies USB statistics: field-by-field assignments of different structs, in opposite directions."
   - kind: renamed
     tokens: 67
     files:
@@ -1661,8 +1632,8 @@ groups:
       - firmware/platforms/stm32/boot/src/handoff.cpp
     keys:
       - "8d3e3cd2870a6086"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two short hand-off functions with a validity check and a loop over their own words: readCrashElf() unpacks the crashed image's digest, readWatchdogName() a task name under other conditions."
   - kind: renamed
     tokens: 65
     files:
@@ -1672,8 +1643,8 @@ groups:
     keys:
       - "a52d00098cc2b7f3"
       - "d90d4210118f933b"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "setCrashFields() writes the crash fields into the hand-off block, readCrash() reads them back and the application copies USB statistics: field-by-field assignments of different structs, in opposite directions."
   - kind: renamed
     tokens: 70
     files:
@@ -1681,17 +1652,8 @@ groups:
       - firmware/platforms/stm32/boot/src/led_code.cpp
     keys:
       - "3f0b6a210a88ad2c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    files:
-      - firmware/platforms/stm32/bus_master/src/i2c.cpp
-      - firmware/platforms/stm32/bus_master/src/spi.cpp
-    keys:
-      - "333b9eefcca60499"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One switch line per crash reason; the switch has no default, so the compiler reports a reason without an LED code."
   - kind: exact
     tokens: 63
     files:
@@ -1699,8 +1661,8 @@ groups:
       - firmware/test/native/tests/fake_bus_master.cpp
     keys:
       - "fe94204a7cd97c99"
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The STM32 I2C bus and the native tests' recording fake implement one bus_master interface (imu_i2c/D-39), which fixes the signature and the optional counts; the bus clears the counts and transfers, the fake returns scripted ones."
   - kind: renamed
     tokens: 93
     files:
@@ -1708,8 +1670,8 @@ groups:
       - firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp
     keys:
       - "c6574ac5ebb22f2e"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One line per reset flag of RCC_RSR and the reset reason it means, checked in priority order; each line names its own flag."
   - kind: renamed
     tokens: 57
     files:
@@ -1728,17 +1690,8 @@ groups:
       - host/gui/backend/ota_model.cpp
     keys:
       - "e1a12241a565dbea"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    files:
-      - firmware/platforms/stm32/cortex_m/src/vector_jump.cpp
-      - firmware/targets/stm32h723/bootloader/main.cpp
-    keys:
-      - "a77085cc0b9922b8"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One switch line per value, from different enums to different results in two programs: update status to error code on the device, job phase to dialog row in the host GUI."
   - kind: renamed
     tokens: 59
     files:
@@ -1785,23 +1738,14 @@ groups:
     category: hardware-sequence
     reason: "The same unlock, wait and program steps on each family's own flash registers (FLASH_SR/CR on the F4, SR1/CR1 on the H7), from RM0383 §3.5 and RM0468 §4; the family's device header decides which compiles (aux_controller 10a)."
   - kind: renamed
-    tokens: 58
+    tokens: 53
     files:
       - firmware/platforms/stm32/flash/src/internal_flash.cpp
       - firmware/platforms/stm32/flash/src/internal_flash.cpp
     keys:
-      - "fa8ed5b2e60f7b4f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 96
-    files:
-      - firmware/platforms/stm32/gpio/src/gpio.cpp
-      - firmware/platforms/stm32/gpio/src/gpio.cpp
-    keys:
-      - "32daebbddf2b51d5"
-    category: existing
-    reason: ""
+      - "603627b9e3d2db1c"
+    category: coincidental
+    reason: "Opening checks of read() and program(): one needs a range inside the region, the other a range that is also aligned to flash words, and both already call the shared region helpers."
   - kind: renamed
     tokens: 74
     files:
@@ -1863,8 +1807,8 @@ groups:
       - firmware/platforms/stm32/spi_h7/include/stm32_spi/master.hpp
     keys:
       - "4ab3deff0c813268"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
     tokens: 55
     files:
@@ -1872,8 +1816,8 @@ groups:
       - firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp
     keys:
       - "5ba122b07e59987c"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
     tokens: 57
     files:
@@ -1881,8 +1825,8 @@ groups:
       - firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp
     keys:
       - "de91ff065f7f97a2"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
     tokens: 82
     files:
@@ -1890,8 +1834,8 @@ groups:
       - firmware/platforms/stm32/i2c_v2/priv_include/stm32_i2c/i2c_regs.hpp
     keys:
       - "91bad1edc4578ba0"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Register bit constants from RM0468, one name and position per line."
   - kind: renamed
     tokens: 87
     files:
@@ -1901,8 +1845,8 @@ groups:
     keys:
       - "2c7eb8dce5946c5f"
       - "8f6240500baf6c7b"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 69
     files:
@@ -1922,97 +1866,43 @@ groups:
     category: coincidental
     reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
-    tokens: 50
+    tokens: 67
     files:
       - firmware/platforms/stm32/i2c_v2/src/master.cpp
       - firmware/platforms/stm32/spi_h7/src/master.cpp
     keys:
-      - "3f3bbbe7d72666e6"
-    category: existing
-    reason: ""
+      - "03e095b7742ea434"
+    category: hardware-sequence
+    reason: "Each driver maps its unit table's bus to the RCC enable and reset registers of that bus (RM0468 RCC_APBxENR/APBxRSTR): I2C uses APB1L and APB4, SPI and USART APB1L and APB2, each with its own Bus type. The enable and reset steps are shared in stm32_gpio::UnitClock."
   - kind: renamed
-    tokens: 102
+    tokens: 84
     files:
       - firmware/platforms/stm32/i2c_v2/src/master.cpp
       - firmware/platforms/stm32/spi_h7/src/master.cpp
+      - firmware/platforms/stm32/usart/src/usart.cpp
     keys:
-      - "5dc0294d0291d30c"
-    category: existing
-    reason: ""
+      - "3f2b0c499756c58b"
+      - "7b3b4849d6887ab2"
+    category: coincidental
+    reason: "Each driver's public findUnit(), setClocks() and clockHz() over its own unit table and clock groups, already one line each around stm32_gpio::findUnit() (code_duplication/D-60)."
   - kind: renamed
-    tokens: 79
-    files:
-      - firmware/platforms/stm32/i2c_v2/src/master.cpp
-      - firmware/platforms/stm32/spi_h7/src/master.cpp
-    keys:
-      - "bb05252a0ad2ebe6"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 110
-    files:
-      - firmware/platforms/stm32/i2c_v2/src/master.cpp
-      - firmware/platforms/stm32/spi_h7/src/master.cpp
-    keys:
-      - "ed32aa4b3c183f47"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 107
+    tokens: 68
     files:
       - firmware/platforms/stm32/i2c_v2/src/master.cpp
       - firmware/platforms/stm32/tim/src/timer.cpp
     keys:
-      - "4ccdb8944cfc4553"
-    category: existing
-    reason: ""
+      - "bf76becdc8280f63"
+    category: coincidental
+    reason: "Each driver's public findUnit(), setClocks() and clockHz() over its own unit table and clock groups, already one line each around stm32_gpio::findUnit() (code_duplication/D-60)."
   - kind: renamed
-    tokens: 87
-    files:
-      - firmware/platforms/stm32/i2c_v2/src/master.cpp
-      - firmware/platforms/stm32/tim/src/timer.cpp
-      - firmware/platforms/stm32/usart/src/usart.cpp
-    keys:
-      - "bb40ed72aa775e29"
-      - "f24a6237c577677d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 199
+    tokens: 100
     files:
       - firmware/platforms/stm32/i2c_v2/src/master.cpp
       - firmware/platforms/stm32/usart/src/usart.cpp
     keys:
-      - "7f127d35cd0c24a2"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 98
-    files:
-      - firmware/platforms/stm32/i2c_v2/src/master.cpp
-      - firmware/platforms/stm32/usart/src/usart.cpp
-    keys:
-      - "af36cbae45453f54"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - firmware/platforms/stm32/i2c_v2/src/master.cpp
-      - firmware/platforms/stm32/usart/src/usart.cpp
-    keys:
-      - "c08868dca595c375"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - firmware/platforms/stm32/i2c_v2/src/master.cpp
-      - firmware/platforms/stm32/usart/src/usart.cpp
-    keys:
-      - "fdd11afd4643b903"
-    category: existing
-    reason: ""
+      - "00c660e8f4443684"
+    category: hardware-sequence
+    reason: "Each driver maps its unit table's bus to the RCC enable and reset registers of that bus (RM0468 RCC_APBxENR/APBxRSTR): I2C uses APB1L and APB4, SPI and USART APB1L and APB2, each with its own Bus type. The enable and reset steps are shared in stm32_gpio::UnitClock."
   - kind: renamed
     tokens: 50
     files:
@@ -2032,23 +1922,14 @@ groups:
     category: disproportionate-cost
     reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
-    tokens: 98
-    files:
-      - firmware/platforms/stm32/module_adapters/src/pins.cpp
-      - firmware/platforms/stm32/module_adapters/src/pins.cpp
-    keys:
-      - "05637f67527cf725"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 58
     files:
       - firmware/platforms/stm32/nor/include/stm32_nor/partition.hpp
       - firmware/platforms/stm32/nor/include/stm32_nor/partition.hpp
     keys:
       - "ab3e570f41eb49ea"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One-line forwarders of the partition interface to its flash device, each with its own signature."
   - kind: renamed
     tokens: 50
     files:
@@ -2056,53 +1937,26 @@ groups:
       - firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp
     keys:
       - "fdb80bee1a1cdad5"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads and declarations of drivers for different peripherals; the shared parts are in stm32_gpio (code_duplication/D-60), and each interface follows its own peripheral."
   - kind: renamed
-    tokens: 52
+    tokens: 64
     files:
       - firmware/platforms/stm32/spi_h7/src/master.cpp
       - firmware/platforms/stm32/spi_h7/src/master.cpp
     keys:
-      - "18cb09a32a003b47"
-    category: existing
-    reason: ""
+      - "e2d5f0185329c421"
+    category: hardware-sequence
+    reason: "RX and TX stream set-up of one SPI transfer, RX first as RM0468 asks (SPI, communication using DMA). Directions, data registers and enable bits differ, and it is in startSlot(), which stays free of extra calls because it runs in the SPI interrupt."
   - kind: renamed
-    tokens: 70
-    files:
-      - firmware/platforms/stm32/spi_h7/src/master.cpp
-      - firmware/platforms/stm32/spi_h7/src/master.cpp
-    keys:
-      - "759cfdc9f3a6a59d"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 56
+    tokens: 61
     files:
       - firmware/platforms/stm32/spi_h7/src/master.cpp
       - firmware/platforms/stm32/usart/src/usart.cpp
     keys:
-      - "376401aecd99785c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    files:
-      - firmware/platforms/stm32/spi_h7/src/master.cpp
-      - firmware/platforms/stm32/usart/src/usart.cpp
-    keys:
-      - "7b22152f7c539f0b"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    files:
-      - firmware/platforms/stm32/spi_h7/src/master.cpp
-      - firmware/platforms/stm32/usart/src/usart.cpp
-    keys:
-      - "ba02ca37bae3a224"
-    category: existing
-    reason: ""
+      - "4a670bcbd0fabbc2"
+    category: coincidental
+    reason: "The opening checks of two drivers' open(): already open, unit known, clock setting possible, unit free. The look-up and the claim are shared (stm32_gpio, code_duplication/D-60); the clock setting and what follows are each driver's own."
   - kind: renamed
     tokens: 150
     files:
@@ -2110,8 +1964,8 @@ groups:
       - firmware/platforms/stm32/spi_h7/src/spi_units_h72x.cpp
     keys:
       - "10b5598739a1d3d2"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 53
     files:
@@ -2128,8 +1982,8 @@ groups:
       - firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp
     keys:
       - "f42ff218eba8972f"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Class heads of the PWM output and the quadrature counter: different channels, state and calls on a timer."
   - kind: renamed
     tokens: 283
     files:
@@ -2155,8 +2009,8 @@ groups:
       - firmware/platforms/stm32/usart/src/usart_units_h72x.cpp
     keys:
       - "81102b4ab3a77b88"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 52
     files:
@@ -2164,8 +2018,8 @@ groups:
       - firmware/platforms/stm32/usart/src/usart_units_h72x.cpp
     keys:
       - "c8dd002edda25293"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One static_assert line per USART that its RCC reset bit sits at its enable bit, against CMSIS names; each line names its own unit."
   - kind: renamed
     tokens: 51
     files:
@@ -2173,8 +2027,8 @@ groups:
       - firmware/targets/stm32h723/src/clocks.hpp
     keys:
       - "b2a3c81ce6f1b4e5"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field lists of two result structs, the USB port's counters and the clock rates; only the shape of a struct of integers matches."
   - kind: renamed
     tokens: 65
     files:
@@ -2191,8 +2045,8 @@ groups:
       - firmware/platforms/stm32/usb/src/usb_cdc.cpp
     keys:
       - "66bede343fa8e17b"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "TinyUSB's callbacks have fixed names and signatures; each forwards its own event to the port that owns the controller."
   - kind: renamed
     tokens: 96
     files:
@@ -2200,8 +2054,8 @@ groups:
       - firmware/platforms/stm32/usb/src/usb_cdc.cpp
     keys:
       - "b786a1390622a911"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One relaxed load per USB counter into the statistics it returns; each line is its own field."
   - kind: renamed
     tokens: 53
     files:
@@ -2212,42 +2066,6 @@ groups:
     category: independent-implementation
     reason: "The STM32 targets' shared CDC device descriptor and the Pico fixture's own: separate firmware with their own tinyusb configs, IDs and build; both fill tinyusb's tusb_desc_device_t the standard way"
   - kind: renamed
-    tokens: 60
-    files:
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-    keys:
-      - "51299082ef41f5eb"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 147
-    files:
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-    keys:
-      - "53265b70b1152a4a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    files:
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-    keys:
-      - "8fbd3b9850a2acb6"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    files:
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-      - firmware/platforms/stm32/usb/src/usb_lifecycle.cpp
-    keys:
-      - "fd22ca9ed5c92cee"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 55
     files:
       - firmware/targets/esp32s3/main/app_descriptor.cpp
@@ -2257,23 +2075,14 @@ groups:
     category: coincidental
     reason: "Each target's call to protocol::appDescriptorPlaceholder() with its own MCU, board, capability hash and image name: board data that changes with each board, not shared logic (X4)."
   - kind: renamed
-    tokens: 60
-    files:
-      - firmware/targets/stm32h723/app/main.cpp
-      - firmware/targets/stm32h723/app/main.cpp
-    keys:
-      - "2d4116c053c31a3e"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 63
     files:
       - firmware/targets/stm32h723/app/main.cpp
       - firmware/targets/stm32h723/app/main.cpp
     keys:
       - "faf4cd3c46d6796b"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One call per driver that hands over the clocks of its own groups; the arguments are the plan's named fields."
   - kind: renamed
     tokens: 57
     files:
@@ -2281,8 +2090,8 @@ groups:
       - firmware/targets/stm32h723/config/target_config.hpp
     keys:
       - "29b2ccf2c3133219"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Named target constants, one per line, each with its own meaning."
   - kind: renamed
     tokens: 81
     files:
@@ -2290,116 +2099,35 @@ groups:
       - firmware/targets/stm32h723/src/bus_irqs.cpp
     keys:
       - "1ae687d96df63f13"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The interrupt vector names are fixed by the start-up file and each must be its own function; every line hands its unit number to the driver."
   - kind: renamed
-    tokens: 82
+    tokens: 52
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "04aa3063c7a92965"
-    category: existing
-    reason: ""
+      - "1e070b93de6adf72"
+    category: coincidental
+    reason: "One LL call per kernel clock selection, each with its own function, plan field and table."
   - kind: renamed
-    tokens: 76
+    tokens: 72
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "0ca0a31b2897f59f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 99
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "1ba05b1733d5a861"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "372232f3a0dd22e6"
-    category: existing
-    reason: ""
+      - "25498f7b532ac708"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
     tokens: 61
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "39d2a4fe2deb1cd4"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "3e1058d77487ef68"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 77
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "3e507dd512fc38db"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "47f2674aa38261ad"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "4b4e6abd8e3efd05"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 99
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "55cb4a47438a32da"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "5e642a8b4a613f06"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    files:
-      - firmware/targets/stm32h723/src/clocks.cpp
-      - firmware/targets/stm32h723/src/clocks.cpp
-    keys:
-      - "6aa43bd8ff897e15"
-    category: existing
-    reason: ""
+      - "30ef82ae9e4ea681"
+    category: hardware-sequence
+    reason: "The bus prescalers, written before SYSCLK switches to PLL1 (RM0468 RCC, clock configuration): one LL call per bus, each with its own function, divider field and table column."
   - kind: renamed
     tokens: 74
     files:
@@ -2407,8 +2135,8 @@ groups:
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
       - "8b45240df42e9c95"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One comparison or copy per clock of the plan; each line names its own clock."
   - kind: renamed
     tokens: 64
     files:
@@ -2416,71 +2144,73 @@ groups:
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
       - "8dfee89426a1b1ea"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One comparison or copy per clock of the plan; each line names its own clock."
+  - kind: renamed
+    tokens: 90
+    files:
+      - firmware/targets/stm32h723/src/clocks.cpp
+      - firmware/targets/stm32h723/src/clocks.cpp
+    keys:
+      - "96b83fae0e1415a8"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
     tokens: 80
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "bd5b8ac5c675603e"
-    category: existing
-    reason: ""
+      - "9bcd34c71c8df627"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
-    tokens: 66
+    tokens: 85
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "c45074098897c8aa"
-    category: existing
-    reason: ""
+      - "acfcc2813a162829"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
-    tokens: 167
+    tokens: 58
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "c7e5ef18e18f3401"
-    category: existing
-    reason: ""
+      - "e2d43d18f84ca4fd"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
-    tokens: 55
+    tokens: 175
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "c93909c73bca9886"
-    category: existing
-    reason: ""
+      - "e3a39ca9f7e3c0d4"
+    category: hardware-sequence
+    reason: "PLL1 and PLL2 are set up in the same order on their own registers through LL functions named per PLL (RM0468 RCC, PLL initialization); PLL2 runs only when the plan enables it. Passing some fifteen LL functions as arguments would be longer than the second sequence."
   - kind: renamed
-    tokens: 164
+    tokens: 81
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "dd1bcb74f9444431"
-    category: existing
-    reason: ""
+      - "e5a4234ec90b3c41"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
-    tokens: 56
+    tokens: 67
     files:
       - firmware/targets/stm32h723/src/clocks.cpp
       - firmware/targets/stm32h723/src/clocks.cpp
+      - firmware/targets/stm32h723/src/clocks.cpp
     keys:
-      - "e271aa8937e2d5b7"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    files:
-      - firmware/targets/stm32h723/src/m7b_bench.cpp
-      - firmware/targets/stm32h723/src/m7b_bench.cpp
-    keys:
-      - "75af94ec9dc52150"
-    category: existing
-    reason: ""
+      - "2c99140d5d587598"
+      - "dac7b14dc84425e5"
+    category: coincidental
+    reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
     tokens: 58
     files:
@@ -2978,7 +2708,6 @@ groups:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
-      - host/gui/app/main.cpp
       - host/gui/backend/connection.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_tune.cpp
@@ -2998,7 +2727,6 @@ groups:
       - "883ef2f500820085"
       - "8d06768dd620e143"
       - "8d29692fd8070db8"
-      - "9258ff40ba94bdf8"
       - "9825ff6e6fbf5ba0"
       - "a20bc86f3b9d3770"
       - "a6619ecc33c19385"
@@ -3015,6 +2743,7 @@ groups:
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
       - host/cli/src/main.cpp
+      - host/gui/app/main.cpp
       - host/gui/app/main.cpp
       - host/gui/app/main.cpp
       - host/gui/tests/test_backend.cpp
@@ -3040,18 +2769,19 @@ groups:
       - "1f19ac9ec1066fd5"
       - "34ccd8da048914cb"
       - "46c048e009afc1b5"
-      - "5568de95dd625f14"
+      - "5b31ae9827e472bd"
       - "6e69373412b2c4f1"
       - "703b892cd77e3d17"
       - "714c243fd488ff4b"
-      - "86fa6960c77d7031"
       - "8cd1d8957622c2b7"
       - "9194337040024c6a"
+      - "945c5d8345430c0e"
       - "94a113bca0061936"
       - "af94323468bb0d7b"
       - "c44887af6c22c36c"
       - "d0e74676a5e76144"
       - "da99853371bc85ef"
+      - "dfb5eaee32c056a2"
       - "e39db4925a631446"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -3862,74 +3592,14 @@ groups:
     category: disproportionate-cost
     reason: "Paging through the group list before a smoke run. The two scripts run only against a board and are read on their own; sharing four lines would need a bench run to check (X9a)."
   - kind: renamed
-    tokens: 113
+    tokens: 56
     files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
+      - fixture/common/include/drivelink/fixture/payload.hpp
+      - fixture/common/include/drivelink/fixture/payload.hpp
     keys:
-      - "1fe145ac84abe7d9"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 102
-    files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-    keys:
-      - "70fdfb38936de8e5"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-    keys:
-      - "abaf650036998788"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-    keys:
-      - "f10771ebb3268cd9"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-    keys:
-      - "fd92fee24a27bd69"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 116
-    files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-    keys:
-      - "586607d335c46e7e"
-      - "7677c6949ff9be98"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    files:
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-      - fixture/common/include/drivelink/fixture/codec.hpp
-    keys:
-      - "02327b1706439705"
-      - "15aa5c550b4dc52a"
-      - "9ffc37f6d4b71db8"
-    category: existing
-    reason: ""
+      - "68525f290a6c885a"
+    category: coincidental
+    reason: "CAPTURE_STOP and CAPTURE_READ responses: separate messages of fixture/docs/protocol.md whose layouts are alike today, each with its own fields"
   - kind: renamed
     tokens: 55
     files:
@@ -3937,8 +3607,8 @@ groups:
       - fixture/common/include/drivelink/fixture/protocol.hpp
     keys:
       - "0a60f24ff1af51fc"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of separate messages that happen to have fields of the same types; fixture/docs/protocol.md specifies each on its own"
   - kind: renamed
     tokens: 155
     files:
@@ -3946,8 +3616,8 @@ groups:
       - fixture/common/include/drivelink/fixture/protocol.hpp
     keys:
       - "152d1e8897081fa0"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The message ID list: requests and responses count up in the same steps, and each ID stays spelled out as in fixture/docs/protocol.md"
   - kind: renamed
     tokens: 57
     files:
@@ -3967,503 +3637,32 @@ groups:
     category: coincidental
     reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
-    tokens: 52
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "060e9d5a550afe51"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "0a5ec6853b8e91ba"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "0e7b8064029798f5"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "1215b73629da3ffc"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "1718d1467390f5be"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 136
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "2431c2bcb5c9ae18"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "314c5c8cc36d7c81"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "32a80b3be33d8eeb"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "3b6b16f3aa31aa2a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 148
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "44d0b6e568c0bbe4"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 198
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "4cfafec5a34c3500"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "53d115f41b0ddd45"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "68857a3772854df5"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "6da8f989b30f16e7"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "80a1152192b891b2"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "84409b720726523c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "851db7ce109bfc32"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 327
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "873a429aed5ceb07"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "89e79eb2e6d4171e"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "8ed4e1b26b137f95"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "b5cb20ff09b611da"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "c36c6b78a51046a3"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "c59335a2dcd1f612"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "c7d6d765e5b6a1f1"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "c9384607e00d41e5"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "caad094035d0ecce"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "cf8c27ef633f8689"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "e214db2a1b516fcd"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "e29e0488dc6b0fea"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 91
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "e3be4e509f215d69"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "e85c2705e5ce7313"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "f2fc18dc3a70830f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "f9ded19879d45501"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "80f10d72d00ac1ee"
-      - "84b11eccb9d7cde3"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-      - fixture/common/src/codec.cpp
-    keys:
-      - "c1db31ef1ff745f1"
-      - "e1699cdd147ab20a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 115
+    tokens: 53
     files:
       - fixture/src/board_pins.hpp
       - fixture/src/board_pins.hpp
+    keys:
+      - "20b1f6d8ce747dce"
+    category: coincidental
+    reason: "Rows of the fixture's channel table that happen to name pins of the same kinds in the same order"
+  - kind: renamed
+    tokens: 56
+    files:
+      - fixture/src/board_pins.hpp
       - fixture/src/board_pins.hpp
     keys:
-      - "9c75ad7702276989"
-      - "ca2315eeca262616"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 51
-    files:
-      - fixture/src/gpio_hw.cpp
-      - fixture/src/gpio_hw.cpp
-    keys:
-      - "0835aa9504efba7b"
-    category: existing
-    reason: ""
+      - "438b4cc3e9209ed9"
+    category: coincidental
+    reason: "Rows of the fixture's channel table that happen to name pins of the same kinds in the same order"
   - kind: renamed
-    tokens: 85
+    tokens: 56
     files:
       - fixture/src/main.cpp
       - fixture/src/main.cpp
     keys:
-      - "2c416cf4f19e000c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 81
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "568c5581f2f50daa"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "62f2fc0746b98ce1"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "6896327ea2d969cf"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 107
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "7142bfb49f264fad"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 86
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "8cb82bf5469e75b4"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "a9117a7603e7b57e"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 145
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "a9ecdb22de6a34ef"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 158
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "af142ad45c682d2b"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 238
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "c71579a0b148cf44"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "da2b50d74d188acc"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "dd8d95567086ed74"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "f309f74a94e49650"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 266
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "fdaa52a947e56d0d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    files:
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-      - fixture/src/main.cpp
-    keys:
-      - "164fb94b7e3e7079"
-      - "25e967f1987de674"
-      - "647a12d2341e75f9"
-      - "fe81d3348bc359c6"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    files:
-      - fixture/src/quad_hw.cpp
-      - fixture/src/quad_hw.cpp
-    keys:
-      - "ef7951c17aec5062"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    files:
-      - fixture/test/native/test_cobs.cpp
-      - fixture/test/native/test_cobs.cpp
-    keys:
-      - "1ee784225792a5b0"
-    category: existing
-    reason: ""
+      - "d7f553392178bddb"
+    category: coincidental
+    reason: "Cases of the request switch, one per message: each names its own request type and function"
   - kind: renamed
     tokens: 74
     files:
@@ -4471,8 +3670,8 @@ groups:
       - fixture/test/native/test_cobs.cpp
     keys:
       - "32abbc1ac716448a"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The bytes fed and the results checked step by step in one test case read better inline than behind a helper"
   - kind: renamed
     tokens: 50
     files:
@@ -4482,64 +3681,28 @@ groups:
     keys:
       - "417e6da277e6eda9"
       - "bb1a40f79c53d3ea"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The bytes fed and the results checked step by step in one test case read better inline than behind a helper"
   - kind: renamed
-    tokens: 53
+    tokens: 59
     files:
       - fixture/test/native/test_codec.cpp
       - fixture/test/native/test_codec.cpp
     keys:
-      - "337c333c7b031854"
-    category: existing
-    reason: ""
+      - "a243abdafa3b3d95"
+    category: test-arrange
+    reason: "Each message's field values beside its expected bytes: the data of the golden wire test"
   - kind: renamed
-    tokens: 53
-    files:
-      - fixture/test/native/test_codec.cpp
-      - fixture/test/native/test_codec.cpp
-    keys:
-      - "6182c7574ff6322a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - fixture/test/native/test_codec.cpp
-      - fixture/test/native/test_codec.cpp
-    keys:
-      - "9d06cea8d54d651d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    files:
-      - fixture/test/native/test_codec.cpp
-      - fixture/test/native/test_codec.cpp
-    keys:
-      - "b42d2b30b5963673"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 104
-    files:
-      - fixture/test/native/test_codec.cpp
-      - fixture/test/native/test_codec.cpp
-    keys:
-      - "c9475cb8231cde2f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
+    tokens: 83
     files:
       - fixture/test/native/test_codec.cpp
       - fixture/test/native/test_codec.cpp
       - fixture/test/native/test_codec.cpp
     keys:
-      - "0eb39f33977010d0"
-      - "3f87e97b56319d8a"
-    category: existing
-    reason: ""
+      - "9da71d46291ecf64"
+      - "ea6121337757447a"
+    category: test-arrange
+    reason: "Each message's field values beside its expected bytes: the data of the golden wire test"
   - kind: renamed
     tokens: 164
     files:
@@ -5258,8 +4421,8 @@ groups:
       - host/gui/backend/connection.hpp
       - host/gui/backend/connection.hpp
     keys:
-      - "ca101bcaac0ae0dc"
-      - "f72edb5cf1248ad2"
+      - "26ba7a0caaadd79c"
+      - "eeb4c06d2e8b9219"
     category: coincidental
     reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
@@ -5364,15 +4527,6 @@ groups:
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
-    tokens: 81
-    files:
-      - host/gui/backend/connection_tune.cpp
-      - host/gui/backend/connection_tune.cpp
-    keys:
-      - "1d23397959d000cd"
-    category: disproportionate-cost
-    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
-  - kind: renamed
     tokens: 56
     files:
       - host/gui/backend/connection_tune.cpp
@@ -5381,6 +4535,15 @@ groups:
       - "38c7fc8afa7dd066"
     category: coincidental
     reason: "Hook lambdas, each forwarding to its own operation."
+  - kind: renamed
+    tokens: 81
+    files:
+      - host/gui/backend/connection_tune.cpp
+      - host/gui/backend/connection_tune.cpp
+    keys:
+      - "f69d2aa4ad7074f4"
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
     tokens: 75
     files:
@@ -5785,15 +4948,6 @@ groups:
       - "488442ff70cd379f"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 105
-    files:
-      - host/gui/tests/test_backend.cpp
-      - host/gui/tests/test_backend.cpp
-    keys:
-      - "4c733e01a60a731e"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 100
     files:
@@ -5864,6 +5018,15 @@ groups:
       - host/gui/tests/test_backend.cpp
     keys:
       - "d741e5f2f60df2d5"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 105
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "df72f96357ab4100"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
@@ -5950,6 +5113,15 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
+    tokens: 51
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_monitor.cpp
+    keys:
+      - "9bd742b535c851e8"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
     tokens: 69
     files:
       - host/gui/tests/test_backend.cpp
@@ -5971,15 +5143,6 @@ groups:
       - "762d2534ba5c31f0"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: renamed
-    tokens: 54
-    files:
-      - host/gui/tests/test_backend.cpp
-      - host/gui/tests/test_remote.cpp
-    keys:
-      - "230b31077317eee6"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 56
     files:
@@ -6139,12 +5302,12 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 98
+    tokens: 103
     files:
       - host/gui/tests/test_support.hpp
       - host/gui/tests/test_support.hpp
     keys:
-      - "8935c451f98829ba"
+      - "c49b76f6d360e93d"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
@@ -6156,15 +5319,6 @@ groups:
       - "d3393ca225ec8c9d"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: exact
-    tokens: 67
-    files:
-      - host/gui/tests/test_tune.cpp
-      - host/gui/tests/test_tune.cpp
-    keys:
-      - "490f6b70df0ac441"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 71
     files:
@@ -6184,12 +5338,12 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
-    tokens: 114
+    tokens: 67
     files:
       - host/gui/tests/test_tune.cpp
       - host/gui/tests/test_tune.cpp
     keys:
-      - "740c46e57413c542"
+      - "543a443419d7dd64"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
@@ -6226,6 +5380,15 @@ groups:
       - host/gui/tests/test_tune.cpp
     keys:
       - "cc4f67ef2be36758"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 114
+    files:
+      - host/gui/tests/test_tune.cpp
+      - host/gui/tests/test_tune.cpp
+    keys:
+      - "dc95b1485199a18f"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
@@ -6461,7 +5624,7 @@ groups:
       - host/libdrivelink/src/session.cpp
       - host/libdrivelink/src/session.cpp
     keys:
-      - "4afb64d706460da0"
+      - "8f3a9e59d3533a3d"
     category: disproportionate-cost
     reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
@@ -8093,21 +7256,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 57
-    files:
-      - protocol/include/drivelink/protocol/aux_link/cyclic.hpp
-      - protocol/include/drivelink/protocol/aux_link/cyclic.hpp
-    keys:
-      - "7886b3d2c0f0f5c6"
-    category: coincidental
-    reason: "Declarations of different functions with the same parameter shapes."
-  - kind: renamed
     tokens: 56
     files:
       - protocol/include/drivelink/protocol/aux_link/cyclic.hpp
       - protocol/include/drivelink/protocol/aux_link/cyclic.hpp
     keys:
-      - "ca2eb5f7ff73223c"
+      - "bf62c1afa4c6d69b"
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
@@ -8158,12 +7312,12 @@ groups:
     category: coincidental
     reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
-    tokens: 83
+    tokens: 80
     files:
       - protocol/include/drivelink/protocol/aux_link/update.hpp
       - protocol/include/drivelink/protocol/aux_link/update.hpp
     keys:
-      - "c3e715960e9da99e"
+      - "081df92885b27a16"
     category: coincidental
     reason: "Wire enums and their range checks: each names different values (aux link v4)."
   - kind: renamed
@@ -8221,14 +7375,14 @@ groups:
     category: coincidental
     reason: "Two encoders' opening lines, each with its own payload size and limit."
   - kind: renamed
-    tokens: 131
+    tokens: 71
     files:
       - protocol/src/aux_link/cyclic.cpp
       - protocol/src/aux_link/cyclic.cpp
     keys:
-      - "be7909843162df09"
-    category: disproportionate-cost
-    reason: "decodeRequest and decodeReplyIntoScratch each try the configured image, then the empty one, with their own decoder; decodeState and decodeReply each copy their scratch state out on success. Shared templates for both pairs, measured on their own, add 60 bytes of text to the ESP32-S3 main image and 64 to each S3 aux image, and none to the H723 (ESP-IDF v5.5.2, -Og, and Arm GCC 14.3.1, -Os; 2026-12-19): more flash in every S3 image to save a few short wrappers. The S3 figures predate the S3 images' move to -Os (issue 427) and were not measured again."
+      - "ca55e653518252b4"
+    category: coincidental
+    reason: "Public decoders of a few lines: each names its own frame decoder and output around the shared decodeEitherImage(); what is left is the argument list."
   - kind: renamed
     tokens: 56
     files:
@@ -8238,6 +7392,15 @@ groups:
       - "e113feaf36c2b36b"
     category: coincidental
     reason: "Two decoders' opening lines: each checks its own frame kind with the shared checkFrame before reading its own fields."
+  - kind: renamed
+    tokens: 86
+    files:
+      - protocol/src/aux_link/cyclic.cpp
+      - protocol/src/aux_link/cyclic.cpp
+    keys:
+      - "ec29e4fb758bab1d"
+    category: coincidental
+    reason: "The end of an encoder and the start of the decoder after it, for two different frames: each names its own size limit, kind and payload."
   - kind: renamed
     tokens: 56
     files:
@@ -8374,15 +7537,6 @@ groups:
     category: coincidental
     reason: "Two one-line wrappers over the shared packTransfer, one per direction."
   - kind: renamed
-    tokens: 122
-    files:
-      - protocol/test/test_aux_link_cyclic.cpp
-      - protocol/test/test_aux_link_cyclic.cpp
-    keys:
-      - "098dc1c5d115f45c"
-    category: test-arrange
-    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
-  - kind: renamed
     tokens: 80
     files:
       - protocol/test/test_aux_link_cyclic.cpp
@@ -8407,6 +7561,15 @@ groups:
       - protocol/test/test_aux_link_cyclic.cpp
     keys:
       - "1593107c5d4422af"
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
+  - kind: renamed
+    tokens: 84
+    files:
+      - protocol/test/test_aux_link_cyclic.cpp
+      - protocol/test/test_aux_link_cyclic.cpp
+    keys:
+      - "4a842f3576e735a2"
     category: test-arrange
     reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
@@ -8958,6 +8121,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 51
+    files:
+      - tools/tests/test_codeql.py
+      - tools/tests/test_dev.py
+    keys:
+      - "2f0cf6838ac57851"
+    category: coincidental
+    reason: "File preambles: the imports of two test files."
+  - kind: renamed
     tokens: 52
     files:
       - tools/tests/test_doctor.py
@@ -8984,6 +8156,15 @@ groups:
       - "80971a0c75a65265"
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 50
+    files:
+      - tools/tests/test_package_win.py
+      - tools/tests/test_sanitizers.py
+    keys:
+      - "008bcdbdbda8d60f"
+    category: coincidental
+    reason: "The import header of two test files; each imports what it uses."
   - kind: renamed
     tokens: 52
     files:

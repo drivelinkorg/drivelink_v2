@@ -21,7 +21,7 @@ public:
     /// Call `fn(ctx)` once, `delay_us` from now. A timer that is still pending
     /// is cancelled first. `name` must outlive the timer. @return kOk, or an
     /// error (a null `fn`, or the timer could not be created or started).
-    Err start(const char *name, uint32_t delay_us, OneShotFn fn, void *ctx);
+    [[nodiscard]] Err start(const char *name, uint32_t delay_us, OneShotFn fn, void *ctx);
 
     /// Cancel a pending call. Idempotent. Native and STM32 fence a running
     /// callback when called from another task. ESP-IDF callers keep callback

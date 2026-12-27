@@ -382,6 +382,7 @@ namespace test_board {
 namespace hw = drivelink::hwcaps;
 inline constexpr std::array<hw::PinDesc, 49> kPins = [] {
     std::array<hw::PinDesc, 49> pins{};
+    // codeql[cpp/comparison-with-wider-type] the array has 49 entries
     for (uint8_t i = 0; i < pins.size(); ++i) {
         pins[i].code = i;
         pins[i].name = "TEST";

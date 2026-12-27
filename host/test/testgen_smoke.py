@@ -88,7 +88,11 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
                     for i, row in enumerate(active):
                         t = i * done['period_us'] * 1e-6
                         expected = amplitude * math.sin(2 * math.pi * (.5 * t + .5 * (3 - .5) * t*t / 2))
-                        assert abs(row[0] - expected) < max(.003, amplitude * .03), (i, row[0], expected)
+                        # A tick of a regular capture may start half a period late, and the generator
+                        # uses the real time: allow what the sine changes in that time.
+                        slope = amplitude * 2 * math.pi * (.5 + .5 * (3 - .5) * t)
+                        late = slope * done['period_us'] * 1e-6 / 2
+                        assert abs(row[0] - expected) < max(.003, amplitude * .03, late), (i, row[0], expected)
             ticks = [r[5] for r in rows]
             if endpoint.startswith('serial://') and not info['firmware_version'].endswith('-vdev'):
                 assert not done['irregular'], done

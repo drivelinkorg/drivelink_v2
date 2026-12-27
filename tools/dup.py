@@ -20,7 +20,7 @@ joined into groups first and the baseline holds one entry per group
 (plans/code_duplication/design.md §5, code_duplication/D-23). The baseline has
 no line numbers: every command but issue, mcp and jscpd also scans the commit
 the change starts from (--base REV, DRIVELINK_DUP_BASE, or where the branch
-left origin/main), which has them (code_duplication/D-62).
+left origin/main), which has them (code_duplication/D-65).
 
 Python 3 and PyYAML only. Exit 0 when the gate passes, 1 when it fails, 2 when
 it cannot run.
@@ -875,7 +875,7 @@ def save_baseline(paths, entries):
     paths.baseline.write_text(dump_baseline(entries), encoding='utf-8', newline='\n')
 
 
-# --- The base commit (code_duplication/D-62) ----------------------------------------------------
+# --- The base commit (code_duplication/D-65) ----------------------------------------------------
 
 @dataclasses.dataclass
 class Base:

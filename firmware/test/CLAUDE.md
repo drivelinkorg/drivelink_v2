@@ -42,13 +42,13 @@ Commands/toolchains, check selection, logs and CI behavior are in
 ## Hardware tests
 
 - `pytest_uart_comm.py` requires the separate HIL app; smoke scripts require
-  main firmware. Ports and serial traps are in `docs/bench.md`, board state in
-  `plans/hardware-checklist.md`. Keep
+  main firmware. Ports and serial traps are in `docs/bench.md`; `tools/hil.py
+  status --all` shows the board state. Keep
   `firmware/test/uart_comm/protocol.py` in sync with framing changes.
 - Restore layouts/settings after smoke checks. Bench tests require normal
   restoration (`docs/bench.md`).
 - Use real IDF images for physical OTA tests, never native fixtures.
-- Deferred scripts/pass criteria stay in `plans/hardware-checklist.md`;
+- Deferred checks and their pass criteria are files in `plans/hardware-checks/`;
   results go to `plans/hardware-log.md`.
 
 ## Validation

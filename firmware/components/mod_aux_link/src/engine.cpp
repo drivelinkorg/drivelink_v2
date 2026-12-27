@@ -710,8 +710,8 @@ void AuxLinkEngine::processReply(const mod_bus::Exchange &result, int64_t now_us
 
     link::FrameHeader header;
     link::Image image = link::Image::Configured;
-    const auto error = link::decodeReplyIntoScratch(request.layout, m_config.node_id, result.rx.data(),
-                                                    result.rx.size(), header, m_reply_state, image);
+    const auto error = link::decodeReply(request.layout, m_config.node_id, result.rx.data(), result.rx.size(), header,
+                                         m_reply_state, image);
     if (!request.ignore_reply) {
         m_bus.checkedReply(m_config.node_id, error == link::FrameError::None);
     }

@@ -59,6 +59,8 @@
 #include "stm32_module_adapters/adapters.hpp"
 #include "stm32_tim/timer.hpp"
 #include "stm32_usb/usb_cdc.hpp"
+#include "stoppable_task.hpp"
+#include "tick_util.hpp"
 #include "tusb.h"
 
 extern "C" {
@@ -427,7 +429,10 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
     return true;
 }
 
-void consoleTask(void*)
+rtos_util::StoppableTask s_console;
+
+/// The console task's body. It never returns.
+void consoleTask()
 {
     const auto transport = stm32_usb::startUsbCdc();
     if (!transport) {
@@ -448,7 +453,7 @@ void consoleTask(void*)
     uint32_t heartbeats = 0;
     TickType_t wake = xTaskGetTickCount();
     for (uint32_t tick = 0;; ++tick) {
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(kTickMs));
+        vTaskDelayUntil(&wake, rtos_util::msToTicksCeil(kTickMs));
 #if defined(DRIVELINK_F411_BENCH_HANG)
         if (heartbeats < kHangAfterHeartbeats) {
             stm32_iwdg::feed();
@@ -526,8 +531,7 @@ int main()
     if (!stm32_iwdg::start(*kIwdgSetting) ||
         !stm32_core_os::startClock(aux_f411::kClocks.apb1_tim_hz) ||
         !stm32_core_os::startTimerService() ||
-        xTaskCreate(consoleTask, "console", kConsoleStackBytes / sizeof(StackType_t), nullptr,
-                    stm32_core_os::priority::kMain, nullptr) != pdPASS) {
+        s_console.start("console", kConsoleStackBytes, stm32_core_os::priority::kMain, consoleTask) != 0) {
         auxF411Fault();
     }
     vTaskStartScheduler();

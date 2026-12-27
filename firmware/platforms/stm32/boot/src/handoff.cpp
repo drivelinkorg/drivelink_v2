@@ -40,6 +40,41 @@ bool hasCrashIdentity(const HandoffBlock& block) {
     return block.version >= kHandoffCrashIdentityVersion && block.size >= kHandoffCrashIdentitySize;
 }
 
+bool hasWatchdogName(const HandoffBlock& block) {
+    return block.version >= kHandoffNamedWatchdogVersion && block.size >= kHandoffNamedWatchdogSize;
+}
+
+template <size_t N>
+void clearWords(uint32_t (&words)[N]) {
+    for (auto& word : words) {
+        word = 0u;
+    }
+}
+
+// The crash registers and, as far as the block's version has them, the boot
+// they belong to and an empty watchdog name. The caller sets crash_elf and
+// refreshes the CRC.
+void setCrashFields(HandoffBlock& block, uint32_t valid, const CrashInfo& info, uint32_t boot_seq) {
+    block.crash_valid = valid;
+    block.crash_reason = static_cast<uint32_t>(info.reason);
+    block.crash_pc = info.pc;
+    block.crash_lr = info.lr;
+    block.crash_psr = info.psr;
+    block.crash_cfsr = info.cfsr;
+    block.crash_hfsr = info.hfsr;
+    block.crash_mmfar = info.mmfar;
+    block.crash_bfar = info.bfar;
+    block.crash_sp = info.sp;
+    block.crash_extra = info.extra;
+    if (block.size >= kHandoffBootPolicySize) {
+        block.crash_boot_seq = boot_seq;
+    }
+    if (hasWatchdogName(block)) {
+        clearWords(block.crash_task);
+        block.boot_flags &= ~kBootFlagNamedWatchdog;
+    }
+}
+
 }  // namespace
 
 uint32_t computeHandoffCrc32(const HandoffBlock& block, uint32_t size_bytes) {
@@ -95,9 +130,7 @@ void upgradeHandoffToBootPolicy(HandoffBlock& block) {
 void upgradeHandoffToNamedWatchdog(HandoffBlock& block) {
     upgradeHandoffToBootPolicy(block);
     if (block.version < kHandoffNamedWatchdogVersion) {
-        for (auto& word : block.crash_task) {
-            word = 0;
-        }
+        clearWords(block.crash_task);
         block.bench_starve = 0;
         block.version = kHandoffNamedWatchdogVersion;
         if (block.size < kHandoffNamedWatchdogSize) {
@@ -110,12 +143,8 @@ void upgradeHandoffToNamedWatchdog(HandoffBlock& block) {
 void upgradeHandoffToCrashIdentity(HandoffBlock& block) {
     upgradeHandoffToNamedWatchdog(block);
     if (block.version < kHandoffCrashIdentityVersion) {
-        for (auto& word : block.app_elf) {
-            word = 0;
-        }
-        for (auto& word : block.crash_elf) {
-            word = 0;
-        }
+        clearWords(block.app_elf);
+        clearWords(block.crash_elf);
         block.version = kHandoffCrashIdentityVersion;
         if (block.size < kHandoffCrashIdentitySize) {
             block.size = kHandoffCrashIdentitySize;
@@ -222,26 +251,7 @@ void recordCrash(HandoffBlock& block, const CrashInfo& info) {
     if (!validateHandoff(block)) {
         initEmptyHandoff(block, 0u);
     }
-    block.crash_valid = 1u;
-    block.crash_reason = static_cast<uint32_t>(info.reason);
-    block.crash_pc = info.pc;
-    block.crash_lr = info.lr;
-    block.crash_psr = info.psr;
-    block.crash_cfsr = info.cfsr;
-    block.crash_hfsr = info.hfsr;
-    block.crash_mmfar = info.mmfar;
-    block.crash_bfar = info.bfar;
-    block.crash_sp = info.sp;
-    block.crash_extra = info.extra;
-    if (block.size >= kHandoffBootPolicySize) {
-        block.crash_boot_seq = block.boot_seq;
-    }
-    if (block.version >= kHandoffNamedWatchdogVersion && block.size >= kHandoffNamedWatchdogSize) {
-        for (auto& word : block.crash_task) {
-            word = 0;
-        }
-        block.boot_flags &= ~kBootFlagNamedWatchdog;
-    }
+    setCrashFields(block, 1u, info, block.boot_seq);
     if (hasCrashIdentity(block)) {
         for (size_t i = 0; i < 8; ++i) {
             block.crash_elf[i] = block.app_elf[i];
@@ -270,8 +280,7 @@ bool readCrash(const HandoffBlock& block, CrashInfo& out) {
 
 WatchdogName readWatchdogName(const HandoffBlock& block) {
     WatchdogName out{};
-    if (validateHandoff(block) && block.version >= kHandoffNamedWatchdogVersion &&
-        block.size >= kHandoffNamedWatchdogSize && block.crash_valid == 1u &&
+    if (validateHandoff(block) && hasWatchdogName(block) && block.crash_valid == 1u &&
         block.crash_reason == static_cast<uint32_t>(CrashReason::Watchdog)) {
         for (size_t i = 0; i < out.size(); ++i) {
             out[i] = static_cast<char>((block.crash_task[i / 4] >> (8 * (i % 4))) & 0xffu);
@@ -285,30 +294,9 @@ void clearCrash(HandoffBlock& block) {
         initEmptyHandoff(block, 0u);
         return;
     }
-    block.crash_valid = 0u;
-    block.crash_reason = static_cast<uint32_t>(CrashReason::None);
-    block.crash_pc = 0u;
-    block.crash_lr = 0u;
-    block.crash_psr = 0u;
-    block.crash_cfsr = 0u;
-    block.crash_hfsr = 0u;
-    block.crash_mmfar = 0u;
-    block.crash_bfar = 0u;
-    block.crash_sp = 0u;
-    block.crash_extra = 0u;
-    if (block.size >= kHandoffBootPolicySize) {
-        block.crash_boot_seq = 0u;
-    }
-    if (block.version >= kHandoffNamedWatchdogVersion && block.size >= kHandoffNamedWatchdogSize) {
-        for (auto& word : block.crash_task) {
-            word = 0;
-        }
-        block.boot_flags &= ~kBootFlagNamedWatchdog;
-    }
+    setCrashFields(block, 0u, CrashInfo{}, 0u);
     if (hasCrashIdentity(block)) {
-        for (auto& word : block.crash_elf) {
-            word = 0;
-        }
+        clearWords(block.crash_elf);
     }
     refreshHandoffCrc(block);
 }
@@ -326,9 +314,7 @@ void clearAppElf(HandoffBlock& block) {
     if (!hasCrashIdentity(block)) {
         return;
     }
-    for (auto& word : block.app_elf) {
-        word = 0;
-    }
+    clearWords(block.app_elf);
     refreshHandoffCrc(block);
 }
 

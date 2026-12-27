@@ -8,7 +8,6 @@
 #include "connection_internal.hpp"
 #include <QFileInfo>
 #include <QPointer>
-#include <QUrl>
 
 namespace drivelink::gui {
 namespace au=protocol::aux_update;
@@ -72,23 +71,28 @@ QVariantMap LocalConnection::auxControllers() const {
 }
 
 QVariantMap LocalConnection::inspectAuxImage(const QString &key,const QString &fileOrUrl) {
-    const QUrl url(fileOrUrl);
-    const QString path=url.isLocalFile()?url.toLocalFile():fileOrUrl;
-    const auto fileName=QFileInfo(path).fileName();
     m_auxImage.reset();m_auxFile.clear();
-    for(const auto &node:auxNodeKeys()) {
-        if(key!=QStringLiteral("%1:%2").arg(node.first).arg(node.second)) {continue;}
-        try {
-            auto image=std::make_shared<const AuxImage>(loadAuxImage(path.toUtf8().toStdString()));
-            const auto view=auxImageView(*image,fileName,QString::fromStdString(m_snapshot->configured.at(node).instance.label),
-                m_snapshot->info,auxUnfinished()?m_auxStatus:std::nullopt);
-            if(view["ok"].toBool()) {m_auxImage=std::move(image);m_auxFile=fileName;m_auxNode=node;}
-            return view;
-        } catch(const Error &e) {
-            return {{"ok",false},{"problem",errorText(e)},{"fileName",fileName}};
+    const auto target=[this,key]() -> std::optional<InstanceKey> {
+        for(const auto &node:auxNodeKeys()) {
+            if(key==QStringLiteral("%1:%2").arg(node.first).arg(node.second)) {return node;}
         }
-    }
-    return {{"ok",false},{"problem",tr("This aux controller is no longer in the running layout")},{"fileName",fileName}};
+        return std::nullopt;
+    };
+    const auto blocked=[this,target]() -> QString {
+        const auto node=target();
+        if(!node) {return ready()?tr("This aux controller is no longer in the running layout"):auxActionBlocked();}
+        // The image that goes on with this aux's unfinished update is checked by auxImageView.
+        const bool resumes=auxUnfinished() && !auxIsRecovery(*m_auxStatus) && m_auxStatus->node==au::NodeRef{node->first,node->second};
+        return resumes?auxActionBlocked():auxUpdateBlocked(*node,nullptr);
+    };
+    return readImage<AuxImage>(fileOrUrl,&loadAuxImage,blocked,
+        [this,target](std::shared_ptr<const AuxImage> image,const QString &path) {
+        const auto node=*target();const auto fileName=QFileInfo(path).fileName();
+        const auto view=auxImageView(*image,fileName,QString::fromStdString(m_snapshot->configured.at(node).instance.label),
+            m_snapshot->info,auxUnfinished()?m_auxStatus:std::nullopt);
+        if(view["ok"].toBool()) {m_auxImage=std::move(image);m_auxFile=fileName;m_auxNode=node;}
+        return view;
+    },&Connection::auxImageInspected);
 }
 
 void LocalConnection::startAuxUpdate(bool allowMismatch) {

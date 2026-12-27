@@ -197,6 +197,7 @@ void publishHandoff(volatile HandoffBlock& primary, volatile HandoffBlock& backu
     const auto* source = reinterpret_cast<const uint32_t*>(&next);
     constexpr uint32_t invalid = 0;
     write(dest, &invalid, 1);
+    // codeql[cpp/suspicious-pointer-scaling] the block is copied word by word
     write(dest + 1, source + 1, words - 1);
     write(dest, source, 1);
 }

@@ -73,5 +73,5 @@ All timers run at 14-bit resolution (`16384` counts per period) clocked from `LE
   [`actuator.servo_pwm`](../../../../docs/protocol/types/actuator.servo_pwm.md).
 - Never reports through `diag` and never uses `ESP_ERROR_CHECK`; returns
   `esp_err_t` so the calling module reports failures.
-- The physical servo and oscilloscope checks are in the
-  [hardware checklist](../../../../plans/hardware-checklist.md).
+- The physical servo check is
+  [servo-motion](../../../../plans/hardware-checks/servo-motion.md).

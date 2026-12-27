@@ -290,7 +290,7 @@ jobs:
     needs: changes
     if: fromJSON(needs.changes.outputs.run).jobs['host-windows-package']
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
@@ -335,6 +335,20 @@ jobs:
           name: drivelink-windows-installer
           path: build/installer/DriveLink-*-setup.exe
           if-no-files-found: error
+      - name: Install it, every screen against the installed vdev, uninstall
+        timeout-minutes: 10
+        run: |
+          $setup = @(Get-Item build/installer/DriveLink-*-setup.exe)
+          if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
+          python host/test/installed_gui_smoke.py --installer $setup[0].FullName --vdev --out build/installed-gui
+          exit $LASTEXITCODE
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drivelink-installed-screens-windows
+          path: build/installed-gui/
+          if-no-files-found: ignore
       - name: Upload validation diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1310,8 +1324,8 @@ jobs:
     name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
-            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, native-tests, tools-linux,
-            tools-windows, docs]
+            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
+            native-tests, tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1582,6 +1596,22 @@ jobs:
       - run: python -m pip install PyYAML==6.0.3
       - run: python tools/validate.py --only docs
 
+  layers:
+    name: Firmware layers and banned calls
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['layers']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - run: python tools/validate.py --only layers
+
   dup:
     name: Duplication gate
     needs: [changes]
@@ -1627,6 +1657,24 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r tools/requirements-lint.txt
       - run: python tools/validate.py --only lint
+
+  # CodeQL comes from its pin, not from the runner's own copy, and uploads nothing
+  # (static_analysis/D-50, static_analysis/D-51). The C++ is in codeql.yml.
+  codeql:
+    name: CodeQL (Python, JavaScript, workflows)
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['codeql']
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'   # unpacks CodeQL's .zst archives
+      - run: python tools/codeql.py install
+      - run: python tools/validate.py --only codeql
 
   native-tests:
     name: Native unit tests

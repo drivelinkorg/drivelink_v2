@@ -10,6 +10,7 @@
 #include "stm32_iwdg/iwdg.hpp"
 #include "stoppable_task.hpp"
 #include "target/memory_map.hpp"
+#include "tick_util.hpp"
 
 namespace stm32_core_os {
 namespace {
@@ -57,7 +58,7 @@ void supervise()
             return;
         }
         stm32_iwdg::feed();
-        task.sleepFor(pdMS_TO_TICKS(100));
+        task.sleepFor(rtos_util::msToTicksCeil(100));
     }
 }
 

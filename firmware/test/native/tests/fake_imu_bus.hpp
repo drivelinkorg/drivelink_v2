@@ -8,8 +8,8 @@
 namespace fake_imu_bus {
 using Transfer = i2c_sim::Bno055::Transfer;
 struct Device final : i2c_sim::Bno055, mod_bus::RegisterDevice {
-    core_os::Err read(uint8_t reg, std::span<uint8_t> out) override { return Bno055::read(reg, out); }
-    core_os::Err write(uint8_t reg, std::span<const uint8_t> in) override { return Bno055::write(reg, in); }
+    [[nodiscard]] core_os::Err read(uint8_t reg, std::span<uint8_t> out) override { return Bno055::read(reg, out); }
+    [[nodiscard]] core_os::Err write(uint8_t reg, std::span<const uint8_t> in) override { return Bno055::write(reg, in); }
     void delayMs(uint32_t ms) override { sleep(ms); }
 };
 extern std::array<Device,2> devices;

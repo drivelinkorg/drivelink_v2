@@ -18,8 +18,8 @@ namespace mod_bus {
 class RegisterDevice {
 public:
     virtual ~RegisterDevice() = default;
-    virtual core_os::Err read(uint8_t reg, std::span<uint8_t> out) = 0;
-    virtual core_os::Err write(uint8_t reg, std::span<const uint8_t> bytes) = 0;
+    [[nodiscard]] virtual core_os::Err read(uint8_t reg, std::span<uint8_t> out) = 0;
+    [[nodiscard]] virtual core_os::Err write(uint8_t reg, std::span<const uint8_t> bytes) = 0;
     virtual void delayMs(uint32_t ms) = 0; // minimum settling time
 };
 
@@ -38,10 +38,10 @@ public:
         m_address = address;
     }
 
-    core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
+    [[nodiscard]] core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
     /// Refuses an empty payload or one longer than `kMaxRegisterWriteBytes`
     /// with -1, before any bus access.
-    core_os::Err write(uint8_t reg, std::span<const uint8_t> bytes) override;
+    [[nodiscard]] core_os::Err write(uint8_t reg, std::span<const uint8_t> bytes) override;
     void delayMs(uint32_t ms) override { m_bus->delayMs(ms); }
 
 private:

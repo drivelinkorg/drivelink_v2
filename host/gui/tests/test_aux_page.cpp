@@ -234,7 +234,7 @@ private slots:
         c.setPage("auxControllers");QVERIFY(c.auxStatus()["note"].toString().contains("Save and reboot"));QVERIFY(!c.liveSubscription());
         // No update state is asked for, and none blocks a reboot.
         QVERIFY(!c.auxUpdateStatus());QVERIFY(c.actionBlocked()["reboot"].toString().isEmpty());
-        QVERIFY(!c.inspectAuxImage("72:0",write(dir,"new.bin",imageBytes(3000,"1.0.0")))["ok"].toBool());
+        QVERIFY(!inspectedAux(c,"72:0",write(dir,"new.bin",imageBytes(3000,"1.0.0")))["ok"].toBool());
         const auto board=int(hwcaps::BoardId::Esp32s3AuxDevkitSpi);
         c.declareAuxBoard("72:0",board);QCOMPARE(c.auxNode()["hardware"].toMap()["declared"].toInt(),board);
         QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));

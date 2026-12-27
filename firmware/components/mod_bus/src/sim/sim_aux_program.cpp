@@ -136,7 +136,7 @@ void SimAuxProgram::boot(bool power, TimeUs now)
     m_updater.reset();
     std::array<uint8_t, p::kAppDescriptorBytes> bytes{};
     p::AppDescriptorScanner scanner;
-    for (uint32_t at = 0; at < p::kAppDescriptorScanBytes && m_app.read(at, bytes); at += bytes.size()) {
+    for (uint32_t at = 0; at < p::kAppDescriptorScanBytes && m_app.read(at, bytes); at += static_cast<uint32_t>(bytes.size())) {
         scanner.update(bytes);
     }
     (void)scanner.finish(m_app_descriptor);

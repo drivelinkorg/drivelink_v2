@@ -10,6 +10,10 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
 - Public headers go in `include/`, internal headers in `priv_include/`, code in
   `src/`; public headers must not include private ones. Explicitly list sources
   and IDF dependencies in CMake; public dependencies use `REQUIRES`.
+- A component uses lower [layers](../README.md#layers) only. The `layers` check
+  (`python tools/layers.py`) enforces it, with the platform-free headers and the
+  banned calls; a new folder or same-layer dependency changes `tools/layers.yaml`.
+  Never fix a link error with a dependency upwards.
 - `core_os` backends live in `backend/freertos/`, `backend/native/` and the
   platforms' `core_os/` folders ([ESP-IDF](../platforms/esp_idf/README.md#core_os),
   [STM32](../platforms/stm32/core_os/README.md)). Select sources and include
@@ -18,7 +22,9 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
   components. Keep hardware access, IDF/RTOS headers, `sdkconfig.h`, `CONFIG_*`
   and `esp_err_t` in the platform layer. Pass Kconfig settings to core through
   `CoreConfig` and use `core_os::Err` for cross-platform errors.
-- Pure core reports through the `core_os` diagnostic sink. HALs, `rtos_util`
+- Mark every function that returns `Err` or `esp_err_t` `[[nodiscard]]`; `tools` checks the headers.
+- Pure core reports through the `core_os` diagnostic sink, which `diag` implements;
+  `core_os` never depends on `diag`. HALs, `rtos_util`
   and `pid` return errors without depending on `diag`; their caller reports.
 - A setting a user changes on a deployed device (limits, timing, per-module
   values) is a system or module param: the YAML owns its default and range, and

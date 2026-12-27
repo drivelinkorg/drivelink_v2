@@ -19,4 +19,4 @@ and importance ratings (1–10) of the agent workflow.
 | P2 | Main controllers | P1 | 6 | 8 | merged | [#381](https://github.com/drivelinkorg/drivelink_v2/pull/381) |
 | P3 | Aux link and aux controllers | P2 | 7 | 9 | merged | [#382](https://github.com/drivelinkorg/drivelink_v2/pull/382) |
 | P4 | Host library and GUI | P3 | 5 | 5 | merged | [#383](https://github.com/drivelinkorg/drivelink_v2/pull/383) |
-| P5 | Bench | P1, P2, P3, P4 | 5 | 8 | planned | |
+| P5 | Bench | P1, P2, P3, P4 | 5 | 8 | in progress | |

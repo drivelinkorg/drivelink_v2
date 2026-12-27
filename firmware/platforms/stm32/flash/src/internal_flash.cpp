@@ -161,6 +161,9 @@ void crcStart() {
 
 void crcStop() { RCC->AHB4ENR = RCC->AHB4ENR & ~RCC_AHB4ENR_CRCEN; }
 
+/// The region exists and `bytes` fits the 32-bit offsets the geometry checks take.
+bool usable(const Region& region, size_t bytes) { return validRegion(kH723, region) && bytes <= UINT32_MAX; }
+
 }  // namespace
 
 bool hardwareIwdg() { return (FLASH->OPTSR_CUR & FLASH_OPTSR_IWDG1_SW) == 0u; }
@@ -171,7 +174,7 @@ uint32_t InternalFlash::capacity() const {
 
 bool InternalFlash::read(uint32_t offset, std::span<uint8_t> out) {
     const auto size = static_cast<uint32_t>(out.size());
-    if (!validRegion(kH723, m_region) || out.size() > UINT32_MAX || !inRegion(kH723, m_region, offset, size)) {
+    if (!usable(m_region, out.size()) || !inRegion(kH723, m_region, offset, size)) {
         return false;
     }
     return guardedRead(regionAddress(kH723, m_region, offset), out.data(), size);
@@ -198,8 +201,7 @@ bool InternalFlash::eraseSector(uint32_t index) {
 
 bool InternalFlash::program(uint32_t offset, std::span<const uint8_t> data) {
     const auto size = static_cast<uint32_t>(data.size());
-    if (!validRegion(kH723, m_region) || data.size() > UINT32_MAX ||
-        !programmable(kH723, m_region, offset, size)) {
+    if (!usable(m_region, data.size()) || !programmable(kH723, m_region, offset, size)) {
         return false;
     }
     std::array<uint32_t, kWordsPerFlashWord> words{};

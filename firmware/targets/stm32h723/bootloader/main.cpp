@@ -10,6 +10,7 @@
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/led_code.hpp"
 #include "stm32_boot/loader_descriptor.hpp"
+#include "stm32_cm/vector_jump.hpp"
 #include "stm32_cm7/fault_handlers.hpp"
 #include "stm32_cm7/rom_jump.hpp"
 #include "stm32_cm7/sram_retention.hpp"
@@ -212,10 +213,7 @@ int main() {
     // No app to launch: quiesce ROM state, set VTOR, and poll SysTick at current SYSCLK.
     __disable_irq();
     SysTick->CTRL = 0u;
-    for (uint32_t i = 0u; i < (sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0])); ++i) {
-        NVIC->ICER[i] = 0xFFFFFFFFu;
-        NVIC->ICPR[i] = 0xFFFFFFFFu;
-    }
+    stm32_cm::clearNvic();
     SCB->VTOR = target_stm32h723::mem::kLoaderFlashOrigin;
     __DSB();
     __ISB();

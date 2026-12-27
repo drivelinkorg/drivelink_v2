@@ -45,8 +45,8 @@ public:
 
     // The bus side: a register write (register byte, then data) or a
     // register-select read.
-    core_os::Err write(uint8_t reg, std::span<const uint8_t> data) override;
-    core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
+    [[nodiscard]] core_os::Err write(uint8_t reg, std::span<const uint8_t> data) override;
+    [[nodiscard]] core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
 
     // Fault hooks.
     /// The next `count` transfers fail with `err` (kNack or kTimeout).
@@ -106,7 +106,7 @@ public:
     static constexpr size_t kFifoBytes = 1024;
 
 private:
-    core_os::Err transfer(bool write, uint8_t reg, size_t length);
+    [[nodiscard]] core_os::Err transfer(bool write, uint8_t reg, size_t length);
     void catchUp();
     void reset();
     void latchSample();

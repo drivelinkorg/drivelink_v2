@@ -56,4 +56,4 @@ source install/setup.bash
 |---|---|
 | Recovery logic ([tests](test/test_recovery.cpp)) and the installed launch with and without an IMU, and with each orientation covariance, against vdev behind the agent | Run `python tools/validate.py --only ros` from the repository root. Use `ros-jazzy` for the same check in the Jazzy container |
 | Apt-installed launch | Select `ros-deb-install` and its required package inputs. The check uses signed test packages in clean containers ([validation matrix](../../../docs/development.md#validation-toolsvalidatepy)) |
-| Physical bringup | Run the [robot bring-up procedure](../../../plans/hardware-checklist.md#robot-bring-up-from-the-published-packages-h4c--h4d) from an interactive terminal with the specified equipment and operator confirmation. The [bringup check](../../test/ros_bringup_check.py) supports a vdev dry run with `--mock` |
+| Physical bringup | Run the [robot bring-up procedure](../../../plans/hardware-checks/ros-robot-bringup.md) from an interactive terminal with the specified equipment and operator confirmation. The [bringup check](../../test/ros_bringup_check.py) supports a vdev dry run with `--mock` |

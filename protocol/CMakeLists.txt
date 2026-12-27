@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/DriveLinkWarnings.cmake)
 
 # Pure C++20 wire library: framing, CRC, frame scanner and the field codec.
 # No ESP-IDF, FreeRTOS or OS dependency.
@@ -26,6 +27,7 @@ if(ESP_PLATFORM)
         SRCS ${DRIVELINK_PROTOCOL_SOURCES}
         INCLUDE_DIRS "include"
     )
+    drivelink_warnings(${COMPONENT_LIB})
     return()
 endif()
 
@@ -41,9 +43,7 @@ target_include_directories(drivelink_protocol PUBLIC
 # shared object (host/ros/drivelink_hardware).
 set_target_properties(drivelink_protocol PROPERTIES EXPORT_NAME protocol POSITION_INDEPENDENT_CODE ON)
 target_compile_features(drivelink_protocol PUBLIC cxx_std_20)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(drivelink_protocol PRIVATE -Wall -Wextra)
-endif()
+drivelink_warnings(drivelink_protocol)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)

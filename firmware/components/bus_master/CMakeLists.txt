@@ -1,6 +1,6 @@
 if(ESP_PLATFORM)
-    idf_component_register(INCLUDE_DIRS "include" REQUIRES core_os)
+    idf_component_register(INCLUDE_DIRS "include" REQUIRES os_base)
 else()
     add_library(drivelink_bus_master INTERFACE)
-    target_include_directories(drivelink_bus_master INTERFACE "include" "../core_os/include")
+    target_include_directories(drivelink_bus_master INTERFACE "include" "../os_base/include")
 endif()

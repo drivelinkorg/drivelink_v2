@@ -12,7 +12,7 @@ using Detail = drivelink::protocol::defs::Detail;
 
 /// A result, the detail, and the index of the failing entry in a batch (0
 /// when the operation has no entries).
-struct Status {
+struct [[nodiscard]] Status {
     Result result = Result::Ok;
     Detail detail = Detail::None;
     uint16_t index = 0;

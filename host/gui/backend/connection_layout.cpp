@@ -405,8 +405,8 @@ void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text
     const bool commanded=!system && holdCommands(ref.type,ref.instance);
     try {
         Client(*session).async([ref,bits](Client &client) {
-            const std::array refs{ref};const std::array values{bits};
-            return client.set(refs,values);
+            const std::array refs{ref};const std::array newValues{bits};
+            return client.set(refs,newValues);
         },[self,c,key,ref,bits,text,id,generation,snapshot,modelItem,subject,before,after,commanded](std::expected<ParamResult,Error> result) {
             if(!self || !self->current(c)) {return;}
             const bool sameBoot=self->m_snapshot && self->m_snapshot->generation==generation;

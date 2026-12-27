@@ -283,8 +283,7 @@ TEST_CASE("Aux cyclic: malformed fields")
     }
     SUBCASE("state")
     {
-        al::CyclicState got;
-        got.session_id = 0x5555;
+        al::CyclicState got; // unspecified after a refused frame; the header isn't
         auto expectMalformed = [&](const al::Layout &l, const al::CyclicState &s) {
             const size_t n = al::encodeState(l, 1, 1, s, buf.data(), buf.size());
             REQUIRE(n > 0);
@@ -301,7 +300,6 @@ TEST_CASE("Aux cyclic: malformed fields")
         expectMalformed(layout, s);
         al::CyclicState empty; // epoch 0 without "unconfigured"
         expectMalformed(al::Layout{}, empty);
-        CHECK(got.session_id == 0x5555);
     }
     CHECK(h.node_id == 77);
     CHECK(h.seq == 66);
@@ -442,12 +440,12 @@ TEST_CASE("Aux cyclic: 13-byte layouts that look like the empty image")
     }
 }
 
-TEST_CASE("Aux cyclic: reusing reply scratch clears data absent from the next image")
+TEST_CASE("Aux cyclic: reusing a reply state clears data absent from the next image")
 {
     al::Layout full, basic;
     REQUIRE(full.add(al::ChannelClass::ClosedLoop, al::Telemetry::Full));
     REQUIRE(basic.add(al::ChannelClass::ClosedLoop, al::Telemetry::Basic));
-    al::CyclicState reply, scratch;
+    al::CyclicState reply, state;
     reply.epoch = 1;
     reply.channels[0].closed_loop.vel.integrator = 3.F;
     std::array<uint8_t, al::kMaxStateFrameBytes> buf{};
@@ -455,21 +453,21 @@ TEST_CASE("Aux cyclic: reusing reply scratch clears data absent from the next im
     al::Image image = al::Image::Empty;
 
     auto n = al::encodeState(full, 1, 1, reply, buf.data(), buf.size());
-    REQUIRE(al::decodeReplyIntoScratch(full, 1, buf.data(), n, header, scratch, image) == al::FrameError::None);
+    REQUIRE(al::decodeReply(full, 1, buf.data(), n, header, state, image) == al::FrameError::None);
     CHECK(image == al::Image::Configured);
-    CHECK(scratch.channels[0].closed_loop.vel.integrator == 3.F);
+    CHECK(state.channels[0].closed_loop.vel.integrator == 3.F);
     n = al::encodeState(basic, 1, 2, reply, buf.data(), buf.size());
-    REQUIRE(al::decodeReplyIntoScratch(basic, 1, buf.data(), n, header, scratch, image) == al::FrameError::None);
-    CHECK(scratch.channels[0].closed_loop.vel.integrator == 0.F);
+    REQUIRE(al::decodeReply(basic, 1, buf.data(), n, header, state, image) == al::FrameError::None);
+    CHECK(state.channels[0].closed_loop.vel.integrator == 0.F);
 
     reply.epoch = 0;
     reply.status = al::status_flag::kUnconfigured;
     n = al::encodeState(al::Layout{}, 1, 3, reply, buf.data(), buf.size());
-    scratch.channels[0].count = 123;
-    REQUIRE(al::decodeReplyIntoScratch(full, 1, buf.data(), n, header, scratch, image) == al::FrameError::None);
+    state.channels[0].count = 123;
+    REQUIRE(al::decodeReply(full, 1, buf.data(), n, header, state, image) == al::FrameError::None);
     CHECK(image == al::Image::Empty);
-    CHECK(scratch.channels[0].count == 0);
-    CHECK(scratch.epoch == 0);
+    CHECK(state.channels[0].count == 0);
+    CHECK(state.epoch == 0);
 }
 
 TEST_CASE("Aux cyclic: 16 channels use every mask bit")

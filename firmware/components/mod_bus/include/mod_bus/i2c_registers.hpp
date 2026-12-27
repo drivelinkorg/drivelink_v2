@@ -26,7 +26,7 @@ public:
     virtual ~I2cRegisters() = default;
     /// Claim the address and reserve `budget` per tick. Refuses a budget with
     /// no transfer or no bytes.
-    virtual core_os::Err attachRegisters(uint8_t address, RegisterBudget budget) = 0;
+    [[nodiscard]] virtual core_os::Err attachRegisters(uint8_t address, RegisterBudget budget) = 0;
     /// Change an attached client's budget. The client calls it in its own tick
     /// when what it reads changes, for example with the loop's period.
     virtual void setRegisterBudget(uint8_t address, RegisterBudget budget) = 0;
@@ -39,7 +39,7 @@ public:
     /// Write TX and, with nonempty RX, issue a repeated START and read.
     /// Called from start, from the client's regular tick within its budget, or
     /// from an acknowledged pause.
-    virtual core_os::Err transferRegisters(uint8_t address, std::span<const uint8_t> tx,
+    [[nodiscard]] virtual core_os::Err transferRegisters(uint8_t address, std::span<const uint8_t> tx,
                                            std::span<uint8_t> rx) = 0;
     virtual void delayMs(uint32_t ms) = 0;
 };

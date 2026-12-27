@@ -146,7 +146,7 @@ class Vdev:
 
     def __exit__(self, *_):
         try:
-            self.stop()
+            self.stop(graceful=True)  # the leak checker of a sanitizer build runs at a normal exit
         finally:
             if self._temporary is not None:
                 self._temporary.cleanup()

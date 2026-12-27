@@ -312,6 +312,52 @@ private slots:
         QVERIFY(c.auxNode()["driveNote"].toString().isEmpty());
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
+#ifdef DRIVELINK_GUI_BENCH_TESTS
+    // Live P5 check: a real bus.spi on the H723 reports its actual clock to both
+    // Layout (bus.spi rows) and the Aux page (miso.drive), and a level rated below it warns.
+    void benchDrive() {
+        const auto ep=qEnvironmentVariable("DRIVELINK_GUI_BENCH_ENDPOINT");
+        if(ep.isEmpty()) QSKIP("DRIVELINK_GUI_BENCH_ENDPOINT not set");
+        if(const auto busy=drivelink::gui::test::benchContention(); !busy.isEmpty()) QFAIL(qPrintable(busy));
+        const auto expectMhz=qEnvironmentVariable("DRIVELINK_GUI_BENCH_SPI_MHZ");
+        AuxClient client;auto &[dir,c]=client;ConnectionFailureLog log(c);
+        c.connectTo(ep);
+        QVERIFY2(waitFor([&]{return c.ready();},30000),qPrintable(c.lastError()["message"].toString()));
+        const auto snap=c.snapshot();
+        std::optional<InstanceKey> busKey,linkKey;
+        for(const auto &[key,_]:snap->configured) {
+            if(key.first==spi::kTypeId && !busKey) {busKey=key;}
+            if(key.first==kLinkAux && !linkKey) {linkKey=key;}
+        }
+        QVERIFY2(busKey && linkKey,"benchDrive requires running bus.spi and link.aux instances");
+        auto checkDrive=[&](const char *label,const QString &key,const std::function<QVariantMap()> &row,bool warn) {
+            QVERIFY2(waitFor([&]{return row()["note"].toString().contains("at the running ");},15000),
+                     qPrintable(row()["note"].toString()));
+            if(!expectMhz.isEmpty()) {
+                QVERIFY2(row()["note"].toString().contains(expectMhz+" MHz"),qPrintable(row()["note"].toString()));
+            }
+            qInfo("benchDrive %s: %s",label,qPrintable(row()["note"].toString()));
+            if(!warn) return;
+            c.setParamValue(key,Low);
+            QVERIFY2(waitFor([&]{return row()["warning"].toString().contains("below the running");},10000),
+                     qPrintable(row()["warning"].toString()));
+            qInfo("benchDrive %s warning: %s",label,qPrintable(row()["warning"].toString()));
+            c.setParamValue(key,Auto);
+            QVERIFY(waitFor([&]{return row()["warning"].toString().isEmpty();},10000));
+        };
+        c.setPage("layout");c.selectNode(nodeKey(busKey->first,busKey->second));
+        const auto sclkDrive=itemKey(busKey->first,busKey->second,spi::kSclkDrive);
+        checkDrive("Layout sclk.drive",sclkDrive,[&]{return c.layout()["hardware"].toMap()["rows"].toMap()[sclkDrive].toMap();},
+                   expectMhz.toDouble()>12.0);
+        c.setPage("auxControllers");
+        const auto auxKey=nodeKey(linkKey->first,linkKey->second);
+        c.selectAux(auxKey);
+        c.declareAuxBoard(auxKey,int(hwcaps::BoardId::WeactBlackpillF411AuxSpi));
+        const auto misoDrive=itemKey(linkKey->first,linkKey->second,aux::kMisoDrive);
+        checkDrive("Aux miso.drive",misoDrive,[&]{return c.auxNode()["hardware"].toMap()["rows"].toMap()[misoDrive].toMap();},true);
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();},10000));
+    }
+#endif
 };
 QTEST_MAIN(DriveTests)
 #include "test_drive.moc"

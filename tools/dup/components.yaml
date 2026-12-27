@@ -15,6 +15,7 @@
 # group with a copy under one of them (design §11, code_duplication/D-31).
 components:
   aux_controller/: aux_controller
+  cmake/: cmake
   firmware/components/*/: "*"
   firmware/platforms/*/: platforms/*
   firmware/targets/*/: targets/*

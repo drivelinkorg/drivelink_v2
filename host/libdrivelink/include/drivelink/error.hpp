@@ -19,8 +19,8 @@ enum class ErrorKind
 class Error : public std::runtime_error
 {
   public:
-    Error(ErrorKind kind, const std::string &message, uint8_t result = 0, uint8_t detail = 0)
-        : std::runtime_error(message), kind(kind), result(result), detail(detail)
+    Error(ErrorKind error_kind, const std::string &message, uint8_t device_result = 0, uint8_t device_detail = 0)
+        : std::runtime_error(message), kind(error_kind), result(device_result), detail(device_detail)
     {
     }
     void setMessage(const std::string &message)
@@ -46,11 +46,12 @@ class Error : public std::runtime_error
 class DeviceError : public Error
 {
   public:
-    DeviceError(const std::string &message, uint8_t result, uint8_t detail, uint8_t family, uint8_t op)
-        : Error(ErrorKind::Rejected, message, result, detail)
+    DeviceError(const std::string &message, uint8_t device_result, uint8_t device_detail, uint8_t request_family,
+                uint8_t request_op)
+        : Error(ErrorKind::Rejected, message, device_result, device_detail)
     {
-        this->family = family;
-        this->op = op;
+        family = request_family;
+        op = request_op;
         has_request_context = true;
     }
 };

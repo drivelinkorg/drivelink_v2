@@ -139,11 +139,14 @@ extern "C" void app_main(void)
     // Frames arriving on 0x80 are NOT pushed to the RX queue; they go here.
     // stream_cb must be destroyed before comm; declaring it after comm ensures that.
     CallbackRegistration stream_cb;
-    comm.registerCallback(STREAM_TEST, [](const RxFrame& f) {
+    (void)comm.registerCallback(STREAM_TEST, [](const RxFrame& f) {
         g_stream_len = f.len;
         std::memcpy(g_stream_payload, f.payload, f.len);
         g_stream_received = true;
     }, stream_cb);
+
+    // Dropped results below: an answer that isn't sent, or a stream frame that isn't received,
+    // fails the PC's test, which waits for it (pytest_uart_comm.py).
 
     // ── Main dispatch loop ────────────────────────────────────────────────────
     auto& frame = g_frame;
@@ -162,7 +165,7 @@ extern "C" void app_main(void)
         case CMD_ECHO: {
                 ESP_LOGI(TAG, "Test: CMD_ECHO started");
             ESP_LOGD(TAG, "CMD_ECHO len=%u", frame.header.len);
-            comm.sendCommand(RSP_ECHO, frame.payload.data(), frame.header.len);
+            (void)comm.sendCommand(RSP_ECHO, frame.payload.data(), frame.header.len);
             break;
         }
 
@@ -178,7 +181,7 @@ extern "C" void app_main(void)
             std::memcpy(buf + 16, &ec.length_errors,     4);
             std::memcpy(buf + 20, &ec.discarded_bytes,   4);
             std::memcpy(buf + 24, &ec.header_crc_errors, 4);
-            comm.sendCommand(RSP_COUNTERS, buf, sizeof(buf));
+            (void)comm.sendCommand(RSP_COUNTERS, buf, sizeof(buf));
             break;
         }
 
@@ -202,7 +205,7 @@ extern "C" void app_main(void)
                 buf[0]   = 0x00;
                 reply_len = 1;
             }
-            comm.sendCommand(RSP_STREAM_DATA, buf, reply_len);
+            (void)comm.sendCommand(RSP_STREAM_DATA, buf, reply_len);
             break;
         }
 
@@ -212,7 +215,7 @@ extern "C" void app_main(void)
                 ESP_LOGI(TAG, "Test: CMD_SENDCMD_STREAM started");
             const auto result = comm.sendCommand(STREAM_TEST, frame.payload.data(), frame.header.len);
             uint8_t ok = (result == Result::InvalidArgument) ? 0x01 : 0x00;
-            comm.sendCommand(RSP_SENDCMD_RESULT, &ok, 1);
+            (void)comm.sendCommand(RSP_SENDCMD_RESULT, &ok, 1);
             break;
         }
 
@@ -221,9 +224,9 @@ extern "C" void app_main(void)
         // PC should read two frames: RSP_TRIGGER_ACK and the stream frame (0x80).
         case CMD_TRIGGER_STREAM: {
                 ESP_LOGI(TAG, "Test: CMD_TRIGGER_STREAM started");
-            comm.sendData(STREAM_TEST, frame.payload.data(), frame.header.len);
+            (void)comm.sendData(STREAM_TEST, frame.payload.data(), frame.header.len);
             uint8_t ok = 0x01;
-            comm.sendCommand(RSP_TRIGGER_ACK, &ok, 1);
+            (void)comm.sendCommand(RSP_TRIGGER_ACK, &ok, 1);
             break;
         }
 
@@ -231,7 +234,7 @@ extern "C" void app_main(void)
         // Simple alive-ping used after baud-rate renegotiation.
         case CMD_BAUD_ACK: {
                 ESP_LOGI(TAG, "Test: CMD_BAUD_ACK started");
-            comm.sendCommand(RSP_BAUD_ACK, nullptr, 0);
+            (void)comm.sendCommand(RSP_BAUD_ACK, nullptr, 0);
             break;
         }
 
@@ -253,7 +256,7 @@ extern "C" void app_main(void)
             if (comm.sendData(STREAM_TEST, nullptr, 3) == Result::InvalidArgument) {
                 mask |= 0x08;
             }
-            comm.sendCommand(RSP_SEND_INVALID, &mask, 1);
+            (void)comm.sendCommand(RSP_SEND_INVALID, &mask, 1);
             break;
         }
 

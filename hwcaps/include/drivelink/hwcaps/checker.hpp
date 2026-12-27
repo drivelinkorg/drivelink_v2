@@ -63,7 +63,7 @@ enum class ConflictKind : uint8_t {
     CsLimit = 16,          ///< SPI unit exceeded its hardware chip-select capacity
 };
 
-struct CheckResult {
+struct [[nodiscard]] CheckResult {
     ConflictKind conflict = ConflictKind::None;
     uint8_t claim_index = 0;
     uint8_t pin = kNoPin;
@@ -200,11 +200,11 @@ private:
 CheckResult checkInstance(const Board &board, const InstanceRequest &req, const CheckOptions &opts = {},
                           std::span<ResolvedPin> resolved = {}) noexcept;
 
-/// Check a full layout in order with a `LayoutChecker` on the stack. Failed instances
-/// do not reserve pins or units against later instances.
+/// Check a full layout in order with `checker`, which it resets first and leaves holding the
+/// instances that passed. Failed instances do not reserve pins or units against later instances.
 /// @return number of instances that failed (`!out[i].ok()`).
-size_t checkLayout(const Board &board, std::span<const InstanceRequest> instances, std::span<CheckResult> out,
-                   const CheckOptions &opts = {}) noexcept;
+size_t checkLayout(LayoutChecker &checker, const Board &board, std::span<const InstanceRequest> instances,
+                   std::span<CheckResult> out, const CheckOptions &opts = {}) noexcept;
 
 /// True if `(tx_pin, rx_pin)` is a valid distinct UART link pair on `board`
 /// (allowing `kLinkOnly` pins, refusing `kReserved` and pins in `closed_groups`,

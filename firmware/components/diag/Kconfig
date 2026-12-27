@@ -20,10 +20,11 @@ menu "Diagnostics (diag)"
 
     config DIAG_TASK_STACK
         int "Reporter task stack size"
-        default 4096
+        default 2288
         range 2048 16384
         help
-            Stack size in bytes for the diag reporter task.
+            Stack size in bytes for the diag reporter task. Its page and
+            event entries are in the reporter, not on this stack.
 
     config DIAG_TASK_PRIO
         int "Reporter task priority"

@@ -65,7 +65,7 @@ one place (a block that repeats within its own lines makes no group). The gate
 covers exact and renamed copies.
 
 The baseline has no line numbers, so code that only moves changes nothing in it
-and two pull requests rarely edit the same part (code_duplication/D-62). The gate
+and two pull requests rarely edit the same part (code_duplication/D-65). The gate
 gets the lines from a second scan, of the commit the change starts from.
 
 - **known:** the baseline has an entry with the group's files, keys and tokens.

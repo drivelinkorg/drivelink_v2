@@ -54,15 +54,15 @@ public:
     /// under the old compare value. A non-finite speed writes 0.
     /// No lock, no allocation; logs nothing on success.
     /// @return ESP_OK, ESP_ERR_INVALID_STATE when not valid, or the driver error.
-    esp_err_t write(float speed);
+    [[nodiscard]] esp_err_t write(float speed);
 
     /// Hold the PWM output low (continuous force), whatever write() does.
     /// Register writes only: no lock, no allocation, no log. May run
     /// concurrently with write(), which uses other registers.
-    esp_err_t forceLow();
+    [[nodiscard]] esp_err_t forceLow();
 
     /// Remove the force set by forceLow() or Options::start_forced.
-    esp_err_t releaseForce();
+    [[nodiscard]] esp_err_t releaseForce();
 
     /// Returns true if hardware was allocated successfully.
     bool isValid() const;
@@ -70,7 +70,7 @@ public:
     /// Why construction failed: ESP_OK when valid, ESP_ERR_INVALID_ARG for
     /// bad pins, a unit out of range or a PWM frequency the timer cannot make,
     /// ESP_ERR_INVALID_STATE when the unit is taken, otherwise the driver error. ESP_ERR_INVALID_STATE for a moved-from object.
-    esp_err_t initError() const;
+    [[nodiscard]] esp_err_t initError() const;
 
 private:
     struct Impl;

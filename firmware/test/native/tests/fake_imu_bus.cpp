@@ -31,7 +31,7 @@ void reset()
 void put16(Device &d, uint8_t reg, int16_t value)
 {
     d.regs[reg] = static_cast<uint8_t>(value);
-    d.regs[reg + 1] = static_cast<uint16_t>(value) >> 8;
+    d.regs[reg + 1] = static_cast<uint8_t>(static_cast<uint16_t>(value) >> 8);
 }
 
 } // namespace fake_imu_bus

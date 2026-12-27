@@ -64,6 +64,8 @@ class DupCheckTest(unittest.TestCase):
 
     def test_no_job_writes_code_scanning_results(self):
         for path in (config.ROOT / '.github/workflows').glob('*.yml'):   # static_analysis/D-17
+            if path.name == 'codeql.yml':   # its one job that may is in test_codeql_checks.py
+                continue
             text = path.read_text(encoding='utf-8')
             self.assertNotIn('security-events: write', text, path.name)
             self.assertNotIn('upload-sarif', text, path.name)

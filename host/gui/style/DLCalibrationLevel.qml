@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // A 0..3 level meter (Figma CalibrationLevel, G2): a title, "N / 3", three
@@ -50,6 +51,7 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
     }
     Row {
+        id: segments
         x: Theme.space16
         y: Theme.space12 + Theme.lineBodyDefault + Theme.space8
         width: parent.width - 2 * Theme.space16
@@ -60,7 +62,7 @@ Rectangle {
                 required property int index
                 objectName: "levelSegment" + index
                 readonly property bool on: index < control.filled
-                width: (parent.width - 2 * parent.spacing) / 3
+                width: (segments.width - 2 * segments.spacing) / 3
                 height: 4
                 radius: 2
                 color: on ? control.fillColor : Theme.bgSecondary

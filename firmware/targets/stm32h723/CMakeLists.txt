@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 get_filename_component(DRIVELINK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 include(${DRIVELINK_ROOT}/cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 
 project(drivelink_stm32h723
     VERSION ${DRIVELINK_VERSION}
@@ -187,7 +188,7 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/iwdg" "${CMAKE_CURR
 set(DRIVELINK_STM32_TIM_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/tim/src/tim_units_h72x.cpp")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
 
-# Vendored ST LL source (no -Werror; headers included as SYSTEM).
+# Vendored ST LL source (no shared warnings; headers included as SYSTEM).
 add_library(stm32h723_ll STATIC
     "${DRIVELINK_ROOT}/vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c"
 )
@@ -246,17 +247,17 @@ set(_freertos_os "${_components}/core_os/backend/freertos")
 add_subdirectory("${_components}/core_os/backend/littlefs" "${CMAKE_CURRENT_BINARY_DIR}/lfs_kv")
 add_subdirectory("${DRIVELINK_ROOT}/protocol" "${CMAKE_CURRENT_BINARY_DIR}/protocol" EXCLUDE_FROM_ALL)
 set_target_properties(drivelink_protocol PROPERTIES POSITION_INDEPENDENT_CODE OFF)
-drivelink_stm32_rtos_util_library(FAMILY ${DRIVELINK_STM32_FAMILY} FREERTOS stm32h723_freertos)
+drivelink_stm32_rtos_util_library(FREERTOS stm32h723_freertos)
+drivelink_stm32_os_base_library(FAMILY ${DRIVELINK_STM32_FAMILY} FREERTOS stm32h723_freertos)
 set(DRIVELINK_STM32_I2C_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp")
 set(DRIVELINK_STM32_I2C_RTOS drivelink_rtos_util)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2" "${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c")
 set(DRIVELINK_STM32_SPI_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7/src/spi_units_h72x.cpp")
-set(DRIVELINK_STM32_SPI_RTOS drivelink_rtos_util)
+set(DRIVELINK_STM32_SPI_RTOS drivelink_os_base)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_spi")
 set(DRIVELINK_STM32_USART_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/usart/src/usart_units_h72x.cpp")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usart" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usart")
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
-target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 
 # Core, diag and the pinless module types (multi_controller/D-117, multi_controller/D-118). The STM32 core_os
 # backend builds into the app, so drivelink_core_os carries its headers only.
@@ -266,7 +267,7 @@ target_include_directories(drivelink_core_os INTERFACE
     "${_stm32_core_os}/include"
     "${_freertos_os}/include"
 )
-target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol drivelink_rtos_util drivelink_stm32_boot)
+target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol drivelink_os_base drivelink_rtos_util drivelink_stm32_boot)
 set(DRIVELINK_DIAG_FREERTOS ON)
 set(DRIVELINK_CORE_FREERTOS ON)
 add_subdirectory("${_components}/diag" "${CMAKE_CURRENT_BINARY_DIR}/diag")
@@ -274,7 +275,7 @@ target_include_directories(drivelink_diag PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/c
 target_link_libraries(drivelink_diag PRIVATE drivelink_link drivelink_rtos_util)
 add_subdirectory("${_components}/core" "${CMAKE_CURRENT_BINARY_DIR}/core")
 target_include_directories(drivelink_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/config")
-target_link_libraries(drivelink_core PRIVATE drivelink_link drivelink_diag drivelink_rtos_util)
+target_link_libraries(drivelink_core PRIVATE drivelink_link drivelink_rtos_util)
 add_subdirectory("${_components}/imu_fusion" "${CMAKE_CURRENT_BINARY_DIR}/imu_fusion")
 add_library(drivelink_h723_modules STATIC
     "${_components}/mod_mock/src/modules.cpp"
@@ -335,7 +336,7 @@ target_link_libraries(drivelink_h723_modules PUBLIC drivelink_stm32_bus_master)
 # The shared component sources build with the native tests' warning set.
 foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)
-    target_compile_options(${_lib} PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare)
+    drivelink_warnings(${_lib})
 endforeach()
 
 drivelink_stm32_tinyusb_library(stm32h723_tinyusb FREERTOS stm32h723_freertos)
@@ -386,7 +387,6 @@ add_executable(drivelink_h723_app
     "${_stm32_core_os}/src/kv_store_stm32.cpp"
     "${_stm32_core_os}/src/periodic_task_stm32.cpp"
     "${_freertos_os}/src/periodic_task_freertos.cpp"
-    "${_freertos_os}/src/diag_sink_freertos.cpp"
     "${_stm32_core_os}/src/callback_timers.cpp"
     "${_stm32_core_os}/src/watchdog.cpp"
     src/startup_init.cpp
@@ -425,6 +425,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     stm32h723_freertos
     stm32h723_tinyusb
     drivelink_link
+    drivelink_os_base
     drivelink_rtos_util
     drivelink::protocol
 )

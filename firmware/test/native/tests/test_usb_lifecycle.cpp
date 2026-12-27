@@ -754,6 +754,79 @@ TEST_CASE("UsbLifecycle: duplicate onSuspend reports newly_requested once and SE
     }
 }
 
+TEST_CASE("UsbLifecycle: suspend and event queue overflow request a restart alike and name their own reason") {
+    struct Loss {
+        int count = 0;
+        uint32_t connection = 0;
+        LossReason reason = LossReason::BusReset;
+        bool in_isr = false;
+    };
+    for (const bool overflow : {false, true}) {
+        CAPTURE(overflow);
+        UsbLifecycle lifecycle;
+        Loss loss;
+        lifecycle.setLossCallback(
+            [](void* ctx, uint32_t connection, LossReason reason, bool in_isr) {
+                auto& l = *static_cast<Loss*>(ctx);
+                l = {l.count + 1, connection, reason, in_isr};
+            },
+            &loss);
+        bool newly = true;
+        const auto request = [&](bool addressed, bool in_isr) {
+            return overflow ? lifecycle.onEventQueueOverflow(in_isr, &newly)
+                            : lifecycle.onSuspend(addressed, in_isr, &newly);
+        };
+
+        // Idle and not addressed: only a suspend is ignored, and it changes nothing.
+        if (!overflow) {
+            const auto generation = lifecycle.generation();
+            CHECK(request(false, true) == SuspendAction::Ignore);
+            CHECK_FALSE(newly);
+            CHECK(lifecycle.generation() == generation);
+            CHECK_FALSE(lifecycle.restartPending());
+        }
+
+        // Unconfigured with an address, or an overflow: a restart, with no session to lose.
+        CHECK(request(true, true) == SuspendAction::DisconnectAndRestart);
+        CHECK(newly);
+        CHECK(lifecycle.state() == LifecycleState::Invalidated);
+        CHECK(loss.count == 0);
+        REQUIRE(lifecycle.beginRestart());
+
+        // During the restart: a second one is requested, the state stays, nothing is lost.
+        auto generation = lifecycle.generation();
+        CHECK(request(false, false) == SuspendAction::DisconnectAndRestart);
+        CHECK(newly);
+        CHECK(lifecycle.state() == LifecycleState::Restarting);
+        CHECK(lifecycle.restartPending());
+        CHECK(lifecycle.generation() == generation + 1U);
+        CHECK(loss.count == 0);
+        lifecycle.completeRestart(true);
+        CHECK(lifecycle.state() == LifecycleState::Invalidated);
+        REQUIRE(lifecycle.beginRestart());
+        lifecycle.completeRestart(true);
+        REQUIRE(lifecycle.state() == LifecycleState::Unconfigured);
+
+        // An active session: lost once, with this event's reason.
+        lifecycle.onMounted(true);
+        REQUIRE(lifecycle.tryPublish(true, true));
+        const auto connection = lifecycle.connection();
+        generation = lifecycle.generation();
+        CHECK(request(false, true) == SuspendAction::DisconnectAndRestart);
+        CHECK(newly);
+        CHECK(lifecycle.generation() == generation + 1U);
+        CHECK_FALSE(lifecycle.endpointsPotentiallyActive());
+        CHECK(loss.count == 1);
+        CHECK(loss.connection == connection);
+        CHECK(loss.reason == (overflow ? LossReason::EventQueueOverflow : LossReason::Suspend));
+        CHECK(loss.in_isr);
+        CHECK(request(true, false) == SuspendAction::DisconnectAndRestart); // still pending
+        CHECK_FALSE(newly);
+        CHECK(loss.count == 1);
+        CHECK(lifecycle.generation() == generation + 1U);
+    }
+}
+
 TEST_CASE("Repeated USB recovery attempts cannot indefinitely report progress")
 {
     stm32_usb::RecoveryProgress progress;

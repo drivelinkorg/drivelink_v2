@@ -181,7 +181,7 @@ class SelectionTest(unittest.TestCase):
         return name
 
     def test_each_tool_gets_its_files(self):
-        for name in ('a.py', 'b.sh', 'c.cpp', 'd.qml', 'version.hpp.in', '.github/workflows/ci.yml',
+        for name in ('a.py', 'b.sh', 'c.cpp', 'd.qml', 'f.ts', 'version.hpp.in', '.github/workflows/ci.yml',
                      '.github/actions/x/action.yml', '.github/dependabot.yml', '.github/zizmor.yml', 'defs/x.yaml',
                      'vendor/v.py', 'vendor/v.c', 'firmware/test/native/third_party/doctest/doctest.h', 'e.md'):
             self.write(name)
@@ -203,7 +203,7 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(files.scanned, ('.github/actions/x/action.yml', '.github/dependabot.yml',
                                          '.github/workflows/ci.yml', '.github/zizmor.yml', 'a.py', 'b.sh', 'c.cpp',
                                          'd.qml', 'defs/x.yaml', 'deploy/agent.postinst', 'deploy/bash_env',
-                                         'deploy/postinst', 'deploy/x.bash', 'version.hpp.in'))
+                                         'deploy/postinst', 'deploy/x.bash', 'f.ts', 'version.hpp.in'))
 
     def test_only_some_paths(self):
         names = [self.write(name) for name in ('tools/a.py', 'tools/sub/b.py', 'tools2/c.py', 'd.py')]
@@ -273,8 +273,12 @@ class SuppressionTest(unittest.TestCase):
             ('c', '// cppcheck-suppress nullPointer ; checked by the caller\n'),
             ('c', '/* cppcheck-suppress[nullPointer,uninitvar] checked by the caller */\n'),
             ('c', PUSH + '#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows\n'),
-            ('qml', '// the context property is set in main.cpp\nfoo: bar // qmllint disable unqualified\n'),
-            ('qml', '// set in main.cpp\n// qmllint disable unqualified\nfoo: bar\n// qmllint enable unqualified\n'),
+            ('script', '// the context property is set in main.cpp\nfoo: bar // qmllint disable unqualified\n'),
+            ('script', '// set in main.cpp\n// qmllint disable unqualified\nfoo: bar\n// qmllint enable unqualified\n'),
+            ('python', '# codeql[py/path-injection] the path is fixed\nopen(x)\n'),
+            ('yaml', '    # codeql[actions/untrusted-checkout/medium, actions/cache-poisoning] our own branch\n'),
+            ('c', '    // codeql[cpp/use-after-free] moved back above\n    f(x);\n'),
+            ('script', '// codeql[js/xss] escaped by the caller\nf(x)\n'),
         ):
             self.check(kind, text)
 
@@ -302,8 +306,10 @@ class SuppressionTest(unittest.TestCase):
             ('c', '// cppcheck-suppress nullPointer symbolName=buffer\n'),
             ('c', PUSH + '#pragma GCC diagnostic ignored "-Wshadow"\n'),
             ('c', PUSH + '// the vendor header shadows\n#pragma GCC diagnostic ignored "-Wshadow"\n'),
-            ('qml', 'foo: bar // qmllint disable unqualified\n'),
-            ('qml', 'a: b\nfoo: bar // qmllint disable unqualified\n'),
+            ('script', 'foo: bar // qmllint disable unqualified\n'),
+            ('script', 'a: b\nfoo: bar // qmllint disable unqualified\n'),
+            ('python', '# codeql[py/path-injection]\nopen(x)\n'),
+            ('c', '// codeql[cpp/use-after-free] --\nf(x);\n'),
         ):
             self.check(kind, text, NO_REASON)
 
@@ -325,7 +331,10 @@ class SuppressionTest(unittest.TestCase):
             ('c', '// a comment that only mentions NOLINT switches off every check of its line\n'),
             ('c', '// cppcheck-suppress *\n'),
             ('c', PUSH + '#pragma GCC diagnostic ignored ""  // the vendor header shadows\n'),
-            ('qml', '// set in main.cpp\nfoo: bar // qmllint disable\n'),
+            ('script', '// set in main.cpp\nfoo: bar // qmllint disable\n'),
+            ('python', '# codeql[] the path is fixed\nopen(x)\n'),
+            ('c', '// codeql[cpp/*] moved back above\nf(x);\n'),
+            ('python', '# lgtm[py/path-injection] the path is fixed\nopen(x)\n'),
         ):
             self.check(kind, text, NO_RULE)
 
@@ -341,7 +350,7 @@ class SuppressionTest(unittest.TestCase):
             ('c', '#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows\n'),
             ('c', PUSH + '#pragma GCC diagnostic pop\n'
                          '#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows\n'),
-            ('qml', '// set in main.cpp\n// qmllint disable unqualified\nfoo: bar\n'),
+            ('script', '// set in main.cpp\n// qmllint disable unqualified\nfoo: bar\n'),
         ):
             self.check(kind, text, WHOLE_FILE)
 
@@ -354,7 +363,8 @@ class SuppressionTest(unittest.TestCase):
             ('shell', 'set -e\n# shellcheck source=tools/common.sh\n. "$common"\n'),
             ('yaml', '# zizmor finds it, and shellcheck reads the script\n'),
             ('c', '// cppcheck finds this; see cppcheck-suppress in its manual\n'),
-            ('qml', '// qmllint warns here\n'),
+            ('script', '// qmllint warns here\n'),
+            ('python', '# codeql finds it; a codeql[py/x] marker goes on its own line\nx = "# codeql[py/x]"\n'),
         ):
             self.check(kind, text)
 

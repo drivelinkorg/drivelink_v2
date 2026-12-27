@@ -411,12 +411,12 @@ std::expected<PlanningCatalogue, ConfigValidationIssue> parsePlanningCatalogue(s
     {
         if (text.size() > kMaxCatalogueBytes) { throw Issue{"$", "planning catalogue exceeds 8 MiB"}; }
         std::vector<std::set<std::string>> keys;
-        using Event = Json::parse_event_t;
-        const auto uniqueKeys = [&](int depth, Event event, Json &value) {
+        using ParseEvent = Json::parse_event_t;
+        const auto uniqueKeys = [&](int depth, ParseEvent event, Json &value) {
             if (depth > 16) { throw Issue{"$", "planning catalogue is nested too deeply"}; }
-            if (event == Event::object_start) { keys.emplace_back(); }
-            if (event == Event::object_end) { keys.pop_back(); }
-            if (event == Event::key)
+            if (event == ParseEvent::object_start) { keys.emplace_back(); }
+            if (event == ParseEvent::object_end) { keys.pop_back(); }
+            if (event == ParseEvent::key)
             {
                 const auto &key = value.get_ref<const std::string &>();
                 if (!keys.back().insert(key).second) { throw Issue{"$", "duplicate key '" + key + "'"}; }

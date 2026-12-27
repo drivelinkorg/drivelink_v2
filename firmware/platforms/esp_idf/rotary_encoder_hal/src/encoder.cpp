@@ -42,7 +42,7 @@ Encoder::Encoder(uint8_t unit, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glit
             ret = gpio_pullup_dis(pin_b);
         }
         if (ret != ESP_OK) {
-            detail::PcntPool::deallocate(m_impl->pcnt);
+            (void)detail::PcntPool::deallocate(m_impl->pcnt);
             m_impl->init_error = ret;
             return;
         }
@@ -51,7 +51,7 @@ Encoder::Encoder(uint8_t unit, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glit
     int count = 0;
     ret = pcnt_unit_get_count(m_impl->pcnt.unit, &count);
     if (ret != ESP_OK) {
-        detail::PcntPool::deallocate(m_impl->pcnt);
+        (void)detail::PcntPool::deallocate(m_impl->pcnt);
         m_impl->init_error = ret;
         return;
     }
@@ -63,7 +63,7 @@ Encoder::Encoder(uint8_t unit, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glit
 void Encoder::Release::operator()(detail::EncoderImpl *impl) const
 {
     if (impl->valid) {
-        detail::PcntPool::deallocate(impl->pcnt);
+        (void)detail::PcntPool::deallocate(impl->pcnt);
     }
     delete impl;
 }

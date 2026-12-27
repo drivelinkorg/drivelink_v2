@@ -49,6 +49,7 @@
 #include "stm32_usart/usart.hpp"
 #include "stm32_usb/usb_cdc.hpp"
 #include "stoppable_task.hpp"
+#include "tick_util.hpp"
 #include "uart_link.hpp"
 #include "clocks.hpp"
 #include "drivelink/hwcaps/registry.hpp"
@@ -155,6 +156,28 @@ bool isPeripheralResetClean() noexcept {
     return (moder_a & kUsbPinsMask) == kUsbPinsMask;
 }
 
+/// K1 as a loop polls it. Held for kDfuHoldMs it requests ROM DFU, which resets.
+struct KeyHold {
+    bool pressed = false;
+    bool released = false;    ///< the last poll saw K1 let go
+    uint32_t start_ms = 0u;   ///< when the last press began
+
+    /// Poll K1. Returns `code`, or DfuArming once the press is too long to be a short one.
+    stm32_boot::LedCode poll(uint32_t now_ms, stm32_boot::LedCode code) noexcept {
+        const bool down = target_stm32h723::keyPressed();
+        released = pressed && !down;
+        if (down && !pressed) {
+            start_ms = now_ms;
+        }
+        pressed = down;
+        const uint32_t held_ms = now_ms - start_ms;
+        if (down && held_ms >= kDfuHoldMs) {
+            target_stm32h723::requestDfuAndReset();
+        }
+        return down && held_ms >= kShortPressMaxMs ? stm32_boot::LedCode::DfuArming : code;
+    }
+};
+
 /// Shows `code` until K1 is held for kDfuHoldMs, which requests ROM DFU and
 /// resets. Runs on whatever clock is live, polling SysTick (FreeRTOS owns
 /// SysTick_Handler in normal runs). With `refresh_iwdg` it keeps the IWDG the
@@ -167,8 +190,7 @@ bool isPeripheralResetClean() noexcept {
     SysTick->VAL = 0u;
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
 
-    bool prev_pressed = false;
-    uint32_t press_start_ms = 0u;
+    KeyHold key;
 
     for (;;) {
         const uint32_t now_ms = g_clock_fail_ticks_ms;
@@ -178,22 +200,7 @@ bool isPeripheralResetClean() noexcept {
                 IWDG1->KR = 0xAAAAu;
             }
         }
-        const bool pressed = target_stm32h723::keyPressed();
-        stm32_boot::LedCode active_code = code;
-        if (pressed) {
-            if (!prev_pressed) {
-                press_start_ms = now_ms;
-            }
-            const uint32_t held_ms = now_ms - press_start_ms;
-            if (held_ms >= kDfuHoldMs) {
-                target_stm32h723::requestDfuAndReset();
-            }
-            if (held_ms >= kShortPressMaxMs) {
-                active_code = stm32_boot::LedCode::DfuArming;
-            }
-        }
-        prev_pressed = pressed;
-        target_stm32h723::ledSet(stm32_boot::ledStateAt(active_code, now_ms));
+        target_stm32h723::ledSet(stm32_boot::ledStateAt(key.poll(now_ms, code), now_ms));
     }
 }
 
@@ -432,7 +439,7 @@ void AppRuntime::run() {
 #if defined(DRIVELINK_H723_BENCH_LATE_START)
     // Complete setup after the supervisor's software deadline and while
     // IWDG is still counting. The loader should hold on the third attempt.
-    vTaskDelay(pdMS_TO_TICKS(6000));
+    vTaskDelay(rtos_util::msToTicksCeil(6000));
 #endif
     const auto rx_watch = os::watch("link_rx", kWorkerLimitUs);
     const auto tx_watch = os::watch("link_tx", kWorkerLimitUs);
@@ -503,7 +510,7 @@ void AppRuntime::run() {
             break;
         }
         // The slowest supported loop runs at 1 Hz.
-        if (xTaskGetTickCount() - workers_started >= pdMS_TO_TICKS(2000)) { break; }
+        if (xTaskGetTickCount() - workers_started >= rtos_util::msToTicksCeil(2000)) { break; }
         vTaskDelay(1);
     }
     if (!startup_healthy) {
@@ -539,8 +546,7 @@ void AppRuntime::run() {
     auto timer_progress = os::timerServiceProgress();
     TickType_t last_wake = xTaskGetTickCount();
     uint32_t elapsed_ms = 0u;
-    bool prev_pressed = false;
-    uint32_t press_start_ms = 0u;
+    KeyHold key;
 
     while (!m_main_task.stopRequested()) {
         const auto current_link = m_link->workerProgress();
@@ -588,7 +594,6 @@ void AppRuntime::run() {
             core_os::reboot();
         }
 
-        const bool pressed = target_stm32h723::keyPressed();
         stm32_boot::LedCode display_code = m_boot_led_code;
         // The recovery boot shows its trial until a host confirms it or it ends.
         if (display_code == stm32_boot::LedCode::HealthyHeartbeat && m_core_obj &&
@@ -596,26 +601,14 @@ void AppRuntime::run() {
             display_code = stm32_boot::LedCode::LinkRecovery;
         }
 
-        if (pressed) {
-            if (!prev_pressed) {
-                press_start_ms = elapsed_ms;
-            }
-            const uint32_t held_ms = elapsed_ms - press_start_ms;
-            if (held_ms >= kDfuHoldMs) {
-                target_stm32h723::requestDfuAndReset();
-            }
-            if (held_ms >= kShortPressMaxMs) {
-                display_code = stm32_boot::LedCode::DfuArming;
-            }
-        }
+        display_code = key.poll(elapsed_ms, display_code);
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
-        if (!pressed && prev_pressed && elapsed_ms - press_start_ms >= kShortPressMinMs &&
-            elapsed_ms - press_start_ms < kShortPressMaxMs) {
+        if (key.released && elapsed_ms - key.start_ms >= kShortPressMinMs &&
+            elapsed_ms - key.start_ms < kShortPressMaxMs) {
             show_timing = !show_timing;
             display_start_ms = elapsed_ms;
         }
 #endif
-        prev_pressed = pressed;
 
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
         if (show_selftest && display_code == stm32_boot::LedCode::HealthyHeartbeat) {
@@ -627,7 +620,7 @@ void AppRuntime::run() {
         }
         os::beat(main_watch);
         elapsed_ms += kTickPeriodMs;
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(kTickPeriodMs));
+        vTaskDelayUntil(&last_wake, rtos_util::msToTicksCeil(kTickPeriodMs));
     }
 
     // The core and its link are never torn down; the task stops only in tests.

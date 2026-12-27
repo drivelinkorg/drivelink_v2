@@ -1,23 +1,25 @@
 # STM32 core_os
 
-The STM32 backend of [core_os](../../../components/core_os/README.md), over the
-shared FreeRTOS task and synchronization code. The adapter contracts are in
-that README; this is what the STM32 side adds.
+The STM32 backends of [core_os](../../../components/core_os/README.md),
+[os_base](../../../components/os_base/README.md) and
+[rtos_util](../../../components/rtos_util/README.md), over their shared
+FreeRTOS code. The adapter contracts are in those READMEs; this is what the
+STM32 side adds.
 
 ## Source map
 
-| Source | Implements | Built by |
-|---|---|---|
-| [`clock.cpp`](src/clock.cpp) | `nowUs()` on TIM5 | H723, F411 |
-| [`timer_service.cpp`](src/timer_service.cpp), [`task_timer.cpp`](src/task_timer.cpp) | Timer slots, the service task, `TaskTimer` | H723, F411 |
-| [`task_platform.cpp`](src/task_platform.cpp) | Task creation | H723, F411 |
-| [`memory.cpp`](src/memory.cpp) | `malloc` and `free` on the FreeRTOS heap | H723 app, F411 app |
-| [`syscalls.cpp`](src/syscalls.cpp) | newlib stubs | Every STM32 executable |
-| [`callback_timers.cpp`](src/callback_timers.cpp), [`periodic_task_stm32.cpp`](src/periodic_task_stm32.cpp) | `PeriodicTimer`, `OneShotTimer`, `PeriodicTask` | H723 app |
-| [`watchdog.cpp`](src/watchdog.cpp) | Watchdog supervision | H723 app |
-| [`kv_store_stm32.cpp`](src/kv_store_stm32.cpp) | littlefs KV on the external NOR, and the NOR's owner | H723 app |
-| [`ota_stm32.cpp`](src/ota_stm32.cpp) | The OTA backend | H723 app |
-| [`core_os_stm32.cpp`](src/core_os_stm32.cpp), [`crash_report.hpp`](include/stm32_core_os/crash_report.hpp) | Boot report, crash counter, capture ring, task and heap statistics | H723 app |
+| Source | Implements | Backend of | Built by |
+|---|---|---|---|
+| [`clock.cpp`](src/clock.cpp) | `nowUs()` on TIM5 | os_base | H723, F411 |
+| [`timer_service.cpp`](src/timer_service.cpp), [`task_timer.cpp`](src/task_timer.cpp) | Timer slots, the service task, `TaskTimer` | os_base | H723, F411 |
+| [`task_platform.cpp`](src/task_platform.cpp) | Task creation | rtos_util | H723, F411 |
+| [`memory.cpp`](src/memory.cpp) | `malloc` and `free` on the FreeRTOS heap | core_os | H723 app, F411 app |
+| [`syscalls.cpp`](src/syscalls.cpp) | newlib stubs | core_os | Every STM32 executable |
+| [`callback_timers.cpp`](src/callback_timers.cpp), [`periodic_task_stm32.cpp`](src/periodic_task_stm32.cpp) | `PeriodicTimer`, `OneShotTimer`, `PeriodicTask` | core_os | H723 app |
+| [`watchdog.cpp`](src/watchdog.cpp) | Watchdog supervision | core_os | H723 app |
+| [`kv_store_stm32.cpp`](src/kv_store_stm32.cpp) | littlefs KV on the external NOR, and the NOR's owner | core_os | H723 app |
+| [`ota_stm32.cpp`](src/ota_stm32.cpp) | The OTA backend | core_os | H723 app |
+| [`core_os_stm32.cpp`](src/core_os_stm32.cpp), [`crash_report.hpp`](include/stm32_core_os/crash_report.hpp) | Boot report, crash counter, capture ring, task and heap statistics | core_os | H723 app |
 
 `src/family/<family>/core_os_family.hpp` holds the DWT unlock (H7 only) and
 TIM5's RCC clock enable ([Families](../README.md#families)).
@@ -161,7 +163,6 @@ Statistics:
   in STATUS.
 - The app's runtime statistics keep the stack high-water marks of main, the
   watchdog, the timer service, Link, USB and idle.
-- The diag sink forwards to the shared diag backend.
 
 ## Tests
 

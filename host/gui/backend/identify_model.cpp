@@ -211,8 +211,8 @@ Suggestion suggestGains(const DeviceSnapshot &s, InstanceKey k, const ResponseFi
         g.item=id;g.name=str(d.name);
         if(const auto p=entry->params.find(id);p!=entry->params.end()) {g.current=bitsToNumber(d.value_type,valueBits(p->second));}
         double v=roundGain(value);
-        const double lo=d.has_min?bitsToNumber(d.value_type,d.min_bits):-std::numeric_limits<float>::max();
-        const double hi=d.has_max?bitsToNumber(d.value_type,d.max_bits):std::numeric_limits<float>::max();
+        const double lo=d.has_min?bitsToNumber(d.value_type,d.min_bits):-double(std::numeric_limits<float>::max());
+        const double hi=d.has_max?bitsToNumber(d.value_type,d.max_bits):double(std::numeric_limits<float>::max());
         if(v<lo || v>hi) {v=std::clamp(v,lo,hi);g.clamped=true;}
         if(d.value_type!=ValueType::F32) {v=std::round(v);}
         g.suggested=v;

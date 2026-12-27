@@ -46,7 +46,7 @@ public:
     ///         ESP_ERR_INVALID_ARG for a unit out of range or a frequency the
     ///         timer cannot make, or the driver error. A failure releases what
     ///         it took.
-    static esp_err_t allocate(int unit, int pwm_gpio, uint32_t pwm_freq_hz, McpwmChannel &out, bool start_forced);
+    [[nodiscard]] static esp_err_t allocate(int unit, int pwm_gpio, uint32_t pwm_freq_hz, McpwmChannel &out, bool start_forced);
 
     /// Force the output low and release the channel.
     static void deallocate(McpwmChannel &ch);
@@ -60,8 +60,8 @@ private:
 
     static bool s_taken[kNumUnits];
 
-    static esp_err_t create(int pwm_gpio, bool start_forced, McpwmChannel &ch);
-    static esp_err_t createTimer(McpwmChannel &ch);
+    [[nodiscard]] static esp_err_t create(int pwm_gpio, bool start_forced, McpwmChannel &ch);
+    [[nodiscard]] static esp_err_t createTimer(McpwmChannel &ch);
     static void destroy(McpwmChannel &ch);
 };
 

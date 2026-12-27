@@ -20,7 +20,7 @@ Item {
     readonly property var status: backend.auxStatus || ({})
     readonly property real sideWidth: Math.max(360, Math.min(480, detail.width * 0.4))
     // The shell opens the image picker for this aux, or this node in Layout.
-    signal updateRequested(string node)
+    signal updateRequested(node: string, launcher: Item)
     signal layoutRequested(string node)
 
     function boardIndex() { return Math.max(0, boards.findIndex(function(board) { return board.value === page.hardware.declared })) }
@@ -119,10 +119,11 @@ Item {
                         visible: !page.unfinished.recovery
                         reason: page.card.actionBlocked || ""
                         DLButton {
+                            id: continueButton
                             objectName: "auxContinueButton"
                             text: qsTr("Continue…"); iconName: "upload"
                             enabled: !page.card.actionBlocked
-                            onClicked: page.updateRequested(page.unfinished.key)
+                            onClicked: page.updateRequested(page.unfinished.key, continueButton)
                         }
                     }
                     DLReasonHover {
@@ -176,10 +177,11 @@ Item {
                         visible: page.node.staged === false
                         reason: page.card.updateBlocked || ""
                         DLButton {
+                            id: updateButton
                             objectName: "auxUpdateButton"
                             text: qsTr("Update firmware…"); iconName: "upload"
                             enabled: !page.card.updateBlocked
-                            onClicked: page.updateRequested(page.node.key)
+                            onClicked: page.updateRequested(page.node.key, updateButton)
                         }
                     }
                 }

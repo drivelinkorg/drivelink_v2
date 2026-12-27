@@ -5,6 +5,7 @@
 #include "driver/uart.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "tick_util.hpp"
 
 namespace uart_comm {
 namespace {
@@ -54,7 +55,7 @@ public:
     link::ReceiveEvent waitForReceive(uint32_t timeout_ms) override
     {
         uart_event_t event{};
-        if (xQueueReceive(m_events, &event, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        if (xQueueReceive(m_events, &event, rtos_util::msToTicksCeil(timeout_ms)) != pdTRUE) {
             return link::ReceiveEvent::Wake;
         }
         // Even after driver errors, buffered bytes may contain a valid frame.
@@ -87,7 +88,7 @@ public:
 
     link::Result drain(uint32_t timeout_ms) override
     {
-        const esp_err_t result = uart_wait_tx_done(m_port, pdMS_TO_TICKS(timeout_ms));
+        const esp_err_t result = uart_wait_tx_done(m_port, rtos_util::msToTicksCeil(timeout_ms));
         if (result == ESP_OK) {
             return link::Result::Ok;
         }

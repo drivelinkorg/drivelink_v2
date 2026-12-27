@@ -193,11 +193,11 @@ TEST_CASE("littlefs KV rejects malformed entry types before mutating the filesys
         config.context = &device;
         config.read = [](const lfs_config* c, lfs_block_t block, lfs_off_t off, void* dst, lfs_size_t len) {
             auto& dev = *static_cast<BlockDevice*>(c->context);
-            return dev.read(dev.context, block * kBlockSize + off, {static_cast<uint8_t*>(dst), len}, false);
+            return dev.read(dev.context, static_cast<uint32_t>(block * kBlockSize + off), {static_cast<uint8_t*>(dst), len}, false);
         };
         config.prog = [](const lfs_config* c, lfs_block_t block, lfs_off_t off, const void* src, lfs_size_t len) {
             auto& dev = *static_cast<BlockDevice*>(c->context);
-            return dev.program(dev.context, block * kBlockSize + off, {static_cast<const uint8_t*>(src), len});
+            return dev.program(dev.context, static_cast<uint32_t>(block * kBlockSize + off), {static_cast<const uint8_t*>(src), len});
         };
         config.erase = [](const lfs_config* c, lfs_block_t block) {
             auto& dev = *static_cast<BlockDevice*>(c->context);

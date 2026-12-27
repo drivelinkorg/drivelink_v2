@@ -39,4 +39,4 @@ the loop rate.
 - It returns `esp_err_t` or `bool` and never reports through `diag`; the calling
   module reports.
 - The checks that need a real encoder are in the
-  [hardware checklist](../../../../plans/hardware-checklist.md).
+  [open hardware checks](../../../../plans/hardware-checks/README.md).

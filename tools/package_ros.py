@@ -122,7 +122,8 @@ def stage(work, relative):
                     ignore=shutil.ignore_patterns('build', '__pycache__'))
     shutil.copy2(ROOT / 'VERSION', tree)
     (tree / 'cmake').mkdir()
-    shutil.copy2(ROOT / 'cmake/DriveLinkVersion.cmake', tree / 'cmake')
+    for name in ('DriveLinkVersion.cmake', 'DriveLinkWarnings.cmake'):
+        shutil.copy2(ROOT / 'cmake' / name, tree / 'cmake')
     if relative == 'host/libdrivelink':
         (tree / 'host/cmake').mkdir()
         for name in ('Dependencies.cmake', 'SharedDeps.cmake'):

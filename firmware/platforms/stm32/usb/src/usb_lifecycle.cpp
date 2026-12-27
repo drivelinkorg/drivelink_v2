@@ -55,8 +55,16 @@ void UsbLifecycle::setLossCallback(LossCallback cb, void* ctx) noexcept {
     m_loss_cb = cb;
 }
 
+uint32_t UsbLifecycle::word() const noexcept {
+    return m_word.load(std::memory_order_acquire);
+}
+
+bool UsbLifecycle::replaceWord(uint32_t& old, uint32_t next) noexcept {
+    return m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire);
+}
+
 uint32_t UsbLifecycle::connection() const noexcept {
-    return wordToConnection(m_word.load(std::memory_order_acquire));
+    return wordToConnection(word());
 }
 
 bool UsbLifecycle::isOpen(uint32_t token) const noexcept {
@@ -64,19 +72,19 @@ bool UsbLifecycle::isOpen(uint32_t token) const noexcept {
 }
 
 LifecycleState UsbLifecycle::state() const noexcept {
-    return getState(m_word.load(std::memory_order_acquire));
+    return getState(word());
 }
 
 uint32_t UsbLifecycle::generation() const noexcept {
-    return getGen(m_word.load(std::memory_order_acquire));
+    return getGen(word());
 }
 
 bool UsbLifecycle::restartPending() const noexcept {
-    return getRestart(m_word.load(std::memory_order_acquire));
+    return getRestart(word());
 }
 
 bool UsbLifecycle::endpointsPotentiallyActive() const noexcept {
-    return getEpActive(m_word.load(std::memory_order_acquire));
+    return getEpActive(word());
 }
 
 void UsbLifecycle::notifyLoss(uint32_t old_word, LossReason reason, bool in_isr) const noexcept {
@@ -86,7 +94,7 @@ void UsbLifecycle::notifyLoss(uint32_t old_word, LossReason reason, bool in_isr)
 }
 
 void UsbLifecycle::onControlActivity(bool /*in_isr*/) noexcept {
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         const auto st = getState(old);
         if (st == LifecycleState::Restarting || st == LifecycleState::Invalidated || getRestart(old)) {
@@ -94,12 +102,12 @@ void UsbLifecycle::onControlActivity(bool /*in_isr*/) noexcept {
         }
         if (st == LifecycleState::Unconfigured) {
             const uint32_t next = packWord(getGen(old), LifecycleState::Configuring, false, true);
-            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            if (replaceWord(old, next)) {
                 return;
             }
         } else if (!getEpActive(old)) {
             const uint32_t next = packWord(getGen(old), st, false, true);
-            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            if (replaceWord(old, next)) {
                 return;
             }
         } else {
@@ -109,97 +117,70 @@ void UsbLifecycle::onControlActivity(bool /*in_isr*/) noexcept {
 }
 
 bool UsbLifecycle::onBusReset(bool in_isr, LossReason reason) noexcept {
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         const auto st = getState(old);
         const uint32_t gen = nextGen(getGen(old));
         const bool restart = getRestart(old);
         if (st == LifecycleState::Restarting) {
             const uint32_t next = packWord(gen, LifecycleState::Restarting, restart, false);
-            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            if (replaceWord(old, next)) {
                 return false;
             }
             continue;
         }
         const uint32_t next = packWord(gen, LifecycleState::Invalidated, restart, false);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        if (replaceWord(old, next)) {
             notifyLoss(old, reason, in_isr);
             return hadTrafficOrSession(old);
         }
     }
 }
 
-SuspendAction UsbLifecycle::onSuspend(bool hardware_addressed_or_configured, bool in_isr,
-                                      bool* newly_requested) noexcept {
+SuspendAction UsbLifecycle::requestRestart(LossReason reason, bool ignore_when_idle, bool in_isr,
+                                           bool* newly_requested) noexcept {
     if (newly_requested != nullptr) {
         *newly_requested = false;
     }
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         const auto st = getState(old);
         if (getRestart(old)) {
             return SuspendAction::DisconnectAndRestart;
         }
-        if (st == LifecycleState::Restarting) {
-            const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Restarting, true, false);
-            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
-                if (newly_requested != nullptr) {
-                    *newly_requested = true;
-                }
-                return SuspendAction::DisconnectAndRestart;
-            }
-            continue;
-        }
-        if (st == LifecycleState::Unconfigured && !hardware_addressed_or_configured && !getEpActive(old)) {
+        if (ignore_when_idle && st == LifecycleState::Unconfigured && !getEpActive(old)) {
             return SuspendAction::Ignore;
         }
-        const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Invalidated, true, false);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        // During a restart the state stays: completeRestart() sees the request and starts another.
+        const bool restarting = st == LifecycleState::Restarting;
+        const uint32_t next = packWord(nextGen(getGen(old)), restarting ? st : LifecycleState::Invalidated,
+                                       true, false);
+        if (replaceWord(old, next)) {
             if (newly_requested != nullptr) {
                 *newly_requested = true;
             }
-            notifyLoss(old, LossReason::Suspend, in_isr);
+            if (!restarting) {
+                notifyLoss(old, reason, in_isr);
+            }
             return SuspendAction::DisconnectAndRestart;
         }
     }
 }
 
+SuspendAction UsbLifecycle::onSuspend(bool hardware_addressed_or_configured, bool in_isr,
+                                      bool* newly_requested) noexcept {
+    return requestRestart(LossReason::Suspend, !hardware_addressed_or_configured, in_isr, newly_requested);
+}
+
 SuspendAction UsbLifecycle::onEventQueueOverflow(bool in_isr, bool* newly_requested) noexcept {
-    if (newly_requested != nullptr) {
-        *newly_requested = false;
-    }
-    uint32_t old = m_word.load(std::memory_order_acquire);
-    for (;;) {
-        const auto st = getState(old);
-        if (getRestart(old)) {
-            return SuspendAction::DisconnectAndRestart;
-        }
-        if (st == LifecycleState::Restarting) {
-            const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Restarting, true, false);
-            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
-                if (newly_requested != nullptr) {
-                    *newly_requested = true;
-                }
-                return SuspendAction::DisconnectAndRestart;
-            }
-            continue;
-        }
-        const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Invalidated, true, false);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
-            if (newly_requested != nullptr) {
-                *newly_requested = true;
-            }
-            notifyLoss(old, LossReason::EventQueueOverflow, in_isr);
-            return SuspendAction::DisconnectAndRestart;
-        }
-    }
+    return requestRestart(LossReason::EventQueueOverflow, false, in_isr, newly_requested);
 }
 
 void UsbLifecycle::onMounted(bool has_hw_addr) noexcept {
     if (!has_hw_addr) {
         return;
     }
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         const auto st = getState(old);
         if (st == LifecycleState::Restarting || getRestart(old)) {
@@ -208,7 +189,7 @@ void UsbLifecycle::onMounted(bool has_hw_addr) noexcept {
         const uint32_t gen = getGen(old);
         m_mount_gen.store(gen, std::memory_order_release);
         const uint32_t next = packWord(gen, LifecycleState::Configuring, false, true);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        if (replaceWord(old, next)) {
             return;
         }
     }
@@ -226,7 +207,7 @@ bool UsbLifecycle::tryPublish(bool cdc_ready, bool has_hw_addr) noexcept {
     if (!cdc_ready || !has_hw_addr) {
         return false;
     }
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         if (getState(old) != LifecycleState::Configuring || getRestart(old)) {
             return false;
@@ -236,27 +217,27 @@ bool UsbLifecycle::tryPublish(bool cdc_ready, bool has_hw_addr) noexcept {
             return false;
         }
         const uint32_t next = packWord(gen, LifecycleState::Active, false, true);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        if (replaceWord(old, next)) {
             return true;
         }
     }
 }
 
 bool UsbLifecycle::beginRestart() noexcept {
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         if (!getRestart(old) || getState(old) == LifecycleState::Restarting) {
             return false;
         }
         const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Restarting, false, false);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        if (replaceWord(old, next)) {
             return true;
         }
     }
 }
 
 void UsbLifecycle::completeRestart(bool success) noexcept {
-    uint32_t old = m_word.load(std::memory_order_acquire);
+    uint32_t old = word();
     for (;;) {
         const auto st = getState(old);
         if (st != LifecycleState::Restarting) {
@@ -267,7 +248,7 @@ void UsbLifecycle::completeRestart(bool success) noexcept {
         const auto next_state =
             restart_again ? LifecycleState::Invalidated : LifecycleState::Unconfigured;
         const uint32_t next = packWord(gen, next_state, restart_again, false);
-        if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        if (replaceWord(old, next)) {
             return;
         }
     }

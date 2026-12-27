@@ -91,7 +91,7 @@ struct OtaUpdateOptions
     // Called once, before the upload, with otaImageWarning() when it is set.
     std::function<void(const std::string &)> warning{};
 };
-struct OtaUpdateResult
+struct [[nodiscard]] OtaUpdateResult
 {
     OtaStatus status;
     bool rebooted = false;

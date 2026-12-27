@@ -27,12 +27,12 @@ public:
     /// Write 14-bit duty ticks and enable PWM output. Non-blocking,
     /// allocation-free, thread-safe with `stop()` (serialized per channel by
     /// the backend).
-    virtual core_os::Err writeDuty(uint32_t duty_ticks) = 0;
+    [[nodiscard]] virtual core_os::Err writeDuty(uint32_t duty_ticks) = 0;
 
     /// Force the PWM output idle-low (stop pulses). Non-blocking,
     /// allocation-free, idempotent; may run on the monitor concurrently with
     /// `writeDuty()`.
-    virtual core_os::Err stop() = 0;
+    [[nodiscard]] virtual core_os::Err stop() = 0;
 
     /// Duty tick resolution in bits (14 on ESP32-S3 LEDC, 16 on STM32).
     virtual uint32_t resolutionBits() const = 0;

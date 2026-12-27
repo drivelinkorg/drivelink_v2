@@ -35,19 +35,19 @@ public:
     /// blob's size on return; a blob larger than `len` is an error and
     /// nothing is copied. @return kOk, or an error (missing namespace or
     /// key, too small, a flash error).
-    Err get(const char *ns, const char *key, void *buf, size_t &len);
+    [[nodiscard]] Err get(const char *ns, const char *key, void *buf, size_t &len);
 
     /// Write blob `key` of namespace `ns` (creating both as needed) and
     /// commit it. On an error the previous value may be gone, but no other
     /// key is touched.
-    Err set(const char *ns, const char *key, const void *data, size_t len);
+    [[nodiscard]] Err set(const char *ns, const char *key, const void *data, size_t len);
 
     /// Erase every key of `ns` and commit. A missing namespace is kOk.
-    Err eraseNamespace(const char *ns);
+    [[nodiscard]] Err eraseNamespace(const char *ns);
 
     /// Call `fn(ctx, ns)` once for each namespace that holds at least one
     /// key. The list is taken first, so `fn` may erase namespaces.
-    Err listNamespaces(NamespaceFn fn, void *ctx);
+    [[nodiscard]] Err listNamespaces(NamespaceFn fn, void *ctx);
 
     /// The backend's state, for the backend's own extras (the native fault
     /// injection). Not for the core.
@@ -58,7 +58,7 @@ private:
 };
 
 /// Result of initializing the persistence backend.
-struct KvInitResult {
+struct [[nodiscard]] KvInitResult {
     Err err;        ///< kOk when the store is usable
     Err first_err;  ///< what the first init returned (the reason for an erase)
     bool erased;    ///< the partition was erased and re-initialised: the stored data is gone

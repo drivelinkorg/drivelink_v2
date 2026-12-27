@@ -112,11 +112,11 @@ Records load(core_os::KvStore &store, const drivelink::hwcaps::Board &board,
              uint8_t closed_groups = drivelink::hwcaps::pin_group::kAll);
 
 /// Write the trial record, and note it in `records` on success.
-core_os::Err writeTrial(core_os::KvStore &store, Records &records, TrialState state, const LinkSettings &trial);
+[[nodiscard]] core_os::Err writeTrial(core_os::KvStore &store, Records &records, TrialState state, const LinkSettings &trial);
 
 /// Write `link` as the confirmed one into the slot the current one is not in,
 /// and read it back. On an error the current one stays.
-core_os::Err writeConfirmed(core_os::KvStore &store, Records &records, const LinkSettings &link);
+[[nodiscard]] core_os::Err writeConfirmed(core_os::KvStore &store, Records &records, const LinkSettings &link);
 
 } // namespace linkstore
 

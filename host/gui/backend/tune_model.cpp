@@ -18,7 +18,7 @@ bool numeric(ValueType t) {
     return t==ValueType::U8 || t==ValueType::U16 || t==ValueType::U32 || t==ValueType::I32 || t==ValueType::F32;
 }
 double rangeMin(const ItemDescriptor &d) {
-    return d.has_min?bitsToNumber(d.value_type,d.min_bits):(d.value_type==ValueType::F32?-std::numeric_limits<float>::max():
+    return d.has_min?bitsToNumber(d.value_type,d.min_bits):(d.value_type==ValueType::F32?-double(std::numeric_limits<float>::max()):
            d.value_type==ValueType::I32?double(INT32_MIN):0.0);
 }
 double rangeMax(const ItemDescriptor &d) {

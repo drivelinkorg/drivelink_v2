@@ -147,6 +147,17 @@ class Proc:
             fail(f'{self.name} did not stop on SIGTERM within {timeout} s', **self.diag())
         return self.p.returncode
 
+    def stop(self):
+        """End with SIGTERM: the leak checker of a sanitizer build runs only at a normal exit."""
+        failing = sys.exc_info()[0] is not None
+        try:
+            self.terminate()
+        except Fail:
+            if not failing:    # else the failure that ends the scenario is the one to report
+                raise
+        finally:
+            self.kill()    # it has exited: this only collects the rest of its output
+
 
 def start_vdev(name, vdev, state, port=0, device_id=None, extra=()):
     argv = [vdev, '--port', str(port), '--state', str(state), *extra]
@@ -1557,7 +1568,7 @@ def scenario_L_discovery_lan(ctx):
         expect(not any(a['instance'] == name for a in gone), 'a stopped agent is no longer listed (goodbye)', agents=gone)
     finally:
         agent.kill()
-        vdev.kill()
+        vdev.stop()
     return f'{name} found at {ip}:{port} (proto {AGENT_VERSION}, version {version}); gone after SIGTERM'
 
 
@@ -1582,7 +1593,7 @@ def scenario_M_discovery_quiet(ctx):
         expect(run.returncode == 0 and name not in run.stdout, 'readable output omits it too', stdout=run.stdout)
     finally:
         agent.kill()
-        vdev.kill()
+        vdev.stop()
     return f'neither the loopback agent (port {loopback_port}) nor {name} at {ip}:{port} is listed'
 
 
@@ -1652,7 +1663,7 @@ def scenario_P_pending_setting(ctx):
         ready([40, 40])
     finally:
         agent.kill()
-        vdev.kill()
+        vdev.stop()
     return 'a reboot_required system setting is staged, discarded, saved and runs after a reboot through the agent'
 
 
@@ -1716,7 +1727,7 @@ def scenario_S_aux_layout(ctx):
         wait_for(lambda: run('action', ready)['values'][0] == 1, 'the latest gain acknowledgement')
     finally:
         agent.kill()
-        vdev.kill()
+        vdev.stop()
     return 'aux servo and closed-loop motor saved and rebooted through the agent, with live gains acknowledged'
 
 
@@ -1774,7 +1785,7 @@ def scenario_Q_group_limits(ctx):
     finally:
         if agent is not None:
             agent.kill()
-        vdev.kill()
+        vdev.stop()
     return 'group pools follow system limits across Boot, including config apply with --lease and --wait'
 
 
@@ -1885,7 +1896,7 @@ def scenario_R_link_trial_pty(ctx):
     finally:
         if agent is not None:
             agent.kill()
-        vdev.kill()
+        vdev.stop()
     return 'PTY link trial: auto-baud confirm on reconnect, fixed-baud revert, first-connect unconfirmed + exclusive LINK_CONFIRM'
 
 
@@ -1918,8 +1929,8 @@ def scenario_T_shutdown_is_concurrent(ctx):
     finally:
         silent.close()
         relay.close()
-        frozen.kill()
-        healthy.kill()
+        frozen.kill()    # paused: it can't react to SIGTERM
+        healthy.stop()
     return f'healthy device sent DISARM after {disarm:.2f} s, client closed after {closed:.2f} s, exit after {took:.1f} s'
 
 
@@ -1951,7 +1962,7 @@ def scenario_U_liveness(ctx):
         if client is not None:
             client.close()
         relay.close()
-        vdev.kill()
+        vdev.stop()
     return f'a 3.5 s gap keeps the device online; a silent one goes offline after {took:.1f} s'
 
 
@@ -1981,7 +1992,7 @@ def scenario_Y_boot_into_another_version(ctx):
         if client is not None:
             client.close()
         relay.close()
-        vdev.kill()
+        vdev.stop()
     return 'a device that boots into another core version goes offline with both versions in the log'
 
 
@@ -2016,7 +2027,7 @@ def scenario_V_device_id_moves(ctx):
     finally:
         for proc in (first, second, again):
             if proc is not None:
-                proc.kill()
+                proc.stop()
     return 'a device id follows the device to its new port; online on two ports it is refused, the aliases work'
 
 
@@ -2055,7 +2066,7 @@ def scenario_W_abandoned_list(ctx):
     finally:
         relay.hold = False
         relay.close()
-        vdev.kill()
+        vdev.stop()
     return f'a LIST of {pages} device pages stops after the first once its client has left'
 
 
@@ -2151,8 +2162,13 @@ def main():
                         print(f'  {key}: {lines}', file=sys.stderr)
             return 1
         finally:
-            for proc in PROCS:
-                proc.kill()
+            try:
+                for proc in PROCS:
+                    if proc.name.startswith('vdev'):
+                        proc.stop()
+            finally:
+                for proc in PROCS:
+                    proc.kill()
 
 
 if __name__ == '__main__':

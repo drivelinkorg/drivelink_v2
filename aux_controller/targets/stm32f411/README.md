@@ -81,8 +81,8 @@ limits the STM32 TIM driver serves.
   (`memory.cpp`, `syscalls.cpp`), and `flash/` and `cortex_m/` (the bootloader);
 - the image's link driver (`spi_v1_slave/` or `i2c_v1_slave/`, each with its
   `units_f411.cpp`);
-- the `fw_update`, `link` and `rtos_util` components, and the vendored F4 CMSIS, LL
-  RCC, FreeRTOS and tinyusb.
+- the `fw_update`, `link`, `os_base` and `rtos_util` components, and the vendored F4
+  CMSIS, LL RCC, FreeRTOS and tinyusb.
 
 ## Clocks and memory
 
@@ -105,6 +105,8 @@ The 25 MHz crystal (Y2 on the WeAct schematic) through the PLL:
 - SRAM: the main stack at the bottom (an overflow faults rather than corrupting
   `.data`), then `.data`, `.bss` and the 48 KiB FreeRTOS heap, which `malloc` and
   `free` use.
+- The bootloader's main stack is 8 KB. The objects of its `main()`, about 19 KB, are
+  static (static_analysis/D-46).
 - The top 64 bytes of SRAM are the shared block, which neither image initializes:
   the bootloader's request word and handoff, and the last session id
   (aux_controller/D-13).

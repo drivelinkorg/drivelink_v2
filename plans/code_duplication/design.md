@@ -97,7 +97,7 @@ settings as CI; `tools/dup.py update` and `accept` change the baseline
 (§5). The baseline covers the gate's kinds only; the near-miss and semantic
 copies of the other levels are reported, not gated.
 
-## 5. The PR gate (D-18, D-20, D-23, D-62)
+## 5. The PR gate (D-18, D-20, D-23, D-65)
 
 jscpd's own baseline stores only token fingerprints and counts, and no
 report exposes them, so a reason can't be tied to its entries. `dup.py`

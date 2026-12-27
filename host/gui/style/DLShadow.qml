@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // Figma's Elevation/Popup and Elevation/Dialog drop shadows, drawn as stacked

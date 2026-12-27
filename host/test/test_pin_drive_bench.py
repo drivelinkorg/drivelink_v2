@@ -1,0 +1,159 @@
+"""Unit tests for host/test/pin_drive_bench.py register decoding and bench flows."""
+
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import pin_drive_bench as pdb
+
+
+class RegisterDecodeTest(unittest.TestCase):
+    def test_stm32_ospeedr_addresses_and_decoding(self):
+        self.assertEqual(pdb.pin_code('PB13'), 0x1D)
+        self.assertEqual(pdb.pin_code(0x1D), 0x1D)
+        self.assertEqual(pdb.stm32_ospeedr_addr('h723', 'PB13'), (0x58020408, 26))
+        self.assertEqual(pdb.stm32_ospeedr_addr('h723', 0x1D), (0x58020408, 26))
+        self.assertEqual(pdb.stm32_ospeedr_addr('h723', 'PD10'), (0x58020C08, 20))
+        self.assertEqual(pdb.stm32_ospeedr_addr('f411', 'PA6'), (0x40020008, 12))
+        self.assertEqual(pdb.stm32_ospeedr_addr('f411', 'PB14'), (0x40020408, 28))
+        word = (2 << 26) | (3 << 28) | (1 << 24)
+        self.assertEqual(pdb.decode_stm32_speed(word, 24), 1)
+        self.assertEqual(pdb.decode_stm32_speed(word, 26), 2)
+        self.assertEqual(pdb.decode_stm32_speed(word, 28), 3)
+
+    def test_compensation_and_rcc_decoders_and_assertions(self):
+        cccsr = pdb.decode_h723_cccsr(0x00000101)
+        self.assertEqual((cccsr['en'], cccsr['cs'], cccsr['ready'], cccsr['hslv']), (1, 0, 1, 0))
+        rcc = pdb.decode_h723_rcc_cr((1 << 7) | (1 << 8) | (1 << 0) | (1 << 2))
+        self.assertEqual((rcc['csion'], rcc['csirdy'], rcc['hsion'], rcc['hsirdy']), (1, 1, 1, 1))
+        pdb.assert_h723_compensation({'cccsr': cccsr, 'rcc_cr': rcc})
+        with self.assertRaises(AssertionError):
+            pdb.assert_h723_compensation({'cccsr': pdb.decode_h723_cccsr(0x00000001), 'rcc_cr': rcc})
+        with self.assertRaises(AssertionError):
+            pdb.assert_h723_compensation({'cccsr': cccsr, 'rcc_cr': pdb.decode_h723_rcc_cr(0)})
+        cmpcr = pdb.decode_f411_cmpcr(0x00000101)
+        self.assertEqual((cmpcr['cmp_pd'], cmpcr['ready']), (1, 1))
+
+    def test_s3_iomux_address_and_gpio17_18_swap(self):
+        self.assertEqual(pdb.s3_iomux_addr(0), 0x60009004)
+        self.assertEqual(pdb.s3_iomux_addr(12), 0x60009034)
+        self.assertEqual(pdb.decode_s3_drive(12, 2 << 10), 2)
+        self.assertEqual(pdb.decode_s3_drive(12, 1 << 10), 1)
+        # GPIO17/18 have bit 0 and bit 1 swapped in FUN_DRV (IDF hal/gpio_ll.h).
+        self.assertEqual(pdb.decode_s3_drive(17, 2 << 10), 1)
+        self.assertEqual(pdb.decode_s3_drive(17, 1 << 10), 2)
+        self.assertEqual(pdb.decode_s3_drive(18, 0 << 10), 0)
+        self.assertEqual(pdb.decode_s3_drive(18, 3 << 10), 3)
+        self.assertEqual((pdb.s3_default_reg(12), pdb.s3_default_reg(17), pdb.s3_default_reg(19)), (2, 1, 3))
+
+    def test_parsers_and_two_matching_reads_filter(self):
+        sample = 'Reading 32-bit memory content\n  Size          : 4 Bytes\n  Address:      : 0x58020408\n\n0x58020408 : 01050000 \n0x58020C08 : 00000000 \n'
+        self.assertEqual(pdb.parse_r32(sample), 0x01050000)
+        self.assertEqual(pdb.parse_r32_map(sample), {0x58020408: 0x01050000, 0x58020C08: 0x00000000})
+        with self.assertRaises(RuntimeError):
+            pdb.parse_r32('no register here')
+
+        # First read simulates a transient +4 shifted read; next two agree -> returns the stable value.
+        runner = Mock(side_effect=[
+            subprocess.CompletedProcess(['cli'], 0, '0x58020408 : 00000000\n', ''),
+            subprocess.CompletedProcess(['cli'], 0, '0x58020408 : 05000000\n', ''),
+            subprocess.CompletedProcess(['cli'], 0, '0x58020408 : 05000000\n', ''),
+        ])
+        swd = pdb.Stm32SwdReader('h723', 'prog', runner=runner)
+        # PB12 (bits 25:24) = 1, PB13 (bits 27:26) = 1 -> batched in one CLI call per sample.
+        self.assertEqual(swd.read_pins({'cs0': 'PB12', 'sclk': 'PB13'}), {'cs0': 1, 'sclk': 1})
+        self.assertEqual(runner.call_count, 3)
+
+        # Unstable reads that never agree fail cleanly.
+        unstable = Mock(side_effect=[
+            subprocess.CompletedProcess(['cli'], 0, f'0x58020408 : 0000000{i}\n', '') for i in range(6)
+        ])
+        with self.assertRaises(RuntimeError):
+            pdb.Stm32SwdReader('h723', 'prog', runner=unstable).read32(0x58020408)
+
+        gdb_out = '$1 = 0x00002800\n$2 = 0x00002400\n'
+        jtag = pdb.Esp32JtagReader(runner=Mock(return_value=subprocess.CompletedProcess(['jtag'], 0, gdb_out, '')))
+        self.assertEqual(jtag.read_pins({'sclk': 12, 'io17': 17}), {'sclk': 2, 'io17': 2})
+
+    def test_expect_regs_reports_mismatch(self):
+        pdb.expect_regs({'a': 1, 'b': 0}, {'a': 1, 'b': 0}, 'ok')
+        with self.assertRaisesRegex(AssertionError, 'b: got 2'):
+            pdb.expect_regs({'a': 1, 'b': 2}, {'a': 1, 'b': 0}, 'mismatch')
+
+
+class BenchFlowAndSafeguardTest(unittest.TestCase):
+    def test_confirm_pins_required(self):
+        with self.assertRaises(SystemExit):
+            pdb.require_confirm_pins(SimpleNamespace(confirm_pins=False))
+        pdb.require_confirm_pins(SimpleNamespace(confirm_pins=True))
+
+    def test_f411_boot_rejects_occurred_drive_not_applied_and_writes_fail_report_with_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            restored = {'called': False}
+            locks = []
+
+            class FakeCli:
+                def __call__(self, *argv, **kwargs):
+                    cmd = argv[0]
+                    if cmd == 'add':
+                        return {'instance': 0}
+                    if cmd == 'items':
+                        return [
+                            {'id': 1, 'name': 'bus'}, {'id': 2, 'name': 'node_id'}, {'id': 3, 'name': 'nrst'},
+                            {'id': 6, 'name': 'miso.drive'}, {'id': 7, 'name': 'sda.drive'}, {'id': 8, 'name': 'scl.drive'},
+                            {'id': 1, 'name': 'unit'}, {'id': 2, 'name': 'sda'}, {'id': 3, 'name': 'scl'},
+                            {'id': 5, 'name': 'clock_hz'},
+                        ]
+                    if cmd == 'aux-update':
+                        return {'state': 'done'}
+                    if cmd == 'diag-entries':
+                        # DriveNotApplied occurred against the bootloader (state=1) then cleared when app booted.
+                        return [{'source': pdb.LINK, 'code': pdb.DRIVE_NOT_APPLIED, 'instance': 0, 'state': pdb.DIAG_OCCURRED}]
+                    return {}
+
+                def reboot(self):
+                    return None
+
+            @contextmanager
+            def fake_lock(path, **_kwargs):
+                locks.append(Path(path).name)
+                yield
+
+            @contextmanager
+            def fake_preserve(_cli, _info, _snap):
+                try:
+                    yield
+                finally:
+                    restored['called'] = True
+
+            args = SimpleNamespace(
+                confirm_pins=True, transport='i2c', level='low', pre_pin_drive=False,
+                image=out / 'app.bin', out=out, inventory=out / 'inv.toml', cli='cli',
+            )
+            setup = (out / 'bench-h723.lock', FakeCli(), False, pdb.I2C, 1, 100, 0x30, 58,
+                     {'sda': 25, 'scl': 24, 'unit': 1, 'clock_hz': 400_000}, {'sda': 25, 'scl': 24})
+            with (patch.object(pdb, 'h723_aux_setup', return_value=setup),
+                  patch.object(pdb, 'resource_lock_path', return_value=out / 'bench-aux-peer.lock'),
+                  patch.object(pdb, 'BenchLock', side_effect=fake_lock),
+                  patch.object(pdb, 'preflight', return_value=({}, SimpleNamespace(temporary=[]))),
+                  patch.object(pdb, 'preserve_layout', side_effect=fake_preserve),
+                  patch.object(pdb, 'wait_cyclic', return_value={'state': 3, 'good_cycles': 10, 'resets': 0})):
+                with self.assertRaises(AssertionError):
+                    pdb.run_f411_boot(args)
+
+            self.assertTrue(restored['called'])
+            self.assertEqual(locks, ['bench-h723.lock', 'bench-aux-peer.lock'])
+            saved = json.loads((out / 'report.json').read_text(encoding='utf-8'))
+            self.assertEqual(saved['verdict'], 'fail')
+            self.assertIn('error', saved)
+            self.assertEqual(saved['checks']['drive_not_applied_state'], pdb.DIAG_OCCURRED)
+
+
+if __name__ == '__main__':
+    unittest.main()

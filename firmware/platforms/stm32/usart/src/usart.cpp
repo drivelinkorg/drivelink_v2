@@ -3,6 +3,10 @@
 // the CMSIS names.
 #include "stm32_usart/usart.hpp"
 
+#include "stm32_gpio/irq_enable.hpp"
+#include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
+#include "stm32_gpio/unit_table.hpp"
 #include "stm32_usart/usart_math.hpp"
 #include "stm32_usart/usart_regs.hpp"
 #include "stm32h7xx.h"
@@ -11,50 +15,26 @@ namespace stm32_usart {
 namespace {
 
 using namespace regs;
+using stm32_gpio::IrqMask;
+using stm32_gpio::readBack;
 
-constexpr uint8_t kMaxUnitNumber = 10;
-Usart *g_ports[kMaxUnitNumber + 1]{};
+constinit stm32_gpio::UnitClaims<Usart, 10> g_ports;
 uint32_t g_apb1_group_hz = 0;
 uint32_t g_apb2_group_hz = 0;
 
-class IrqMask {
-public:
-    IrqMask() noexcept : m_primask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqMask() { __set_PRIMASK(m_primask); }
-    IrqMask(const IrqMask &) = delete;
-    IrqMask &operator=(const IrqMask &) = delete;
-
-private:
-    uint32_t m_primask;
-};
-
-/// Read a register back, so the write before it has reached the peripheral.
-void readBack(const volatile uint32_t &reg) noexcept
-{
-    const uint32_t value = reg;
-    (void)value;
-}
-
 USART_TypeDef &regsOf(const UnitInfo &info) noexcept { return *reinterpret_cast<USART_TypeDef *>(info.base); }
 
-volatile uint32_t &enableReg(const UnitInfo &info) noexcept
+stm32_gpio::UnitClock clockOf(const UnitInfo &info) noexcept
 {
-    return info.bus == Bus::Apb1 ? RCC->APB1LENR : RCC->APB2ENR;
-}
-
-volatile uint32_t &resetReg(const UnitInfo &info) noexcept
-{
-    return info.bus == Bus::Apb1 ? RCC->APB1LRSTR : RCC->APB2RSTR;
+    if (info.bus == Bus::Apb1) { return {RCC->APB1LENR, RCC->APB1LRSTR, info.enable_bit}; }
+    return {RCC->APB2ENR, RCC->APB2RSTR, info.enable_bit};
 }
 
 } // namespace
 
 const UnitInfo *findUnit(uint8_t unit) noexcept
 {
-    for (const auto &info : units()) {
-        if (info.unit == unit) { return &info; }
-    }
-    return nullptr;
+    return stm32_gpio::findUnit(units(), unit);
 }
 
 void setClocks(uint32_t apb1_group_hz, uint32_t apb2_group_hz) noexcept
@@ -70,14 +50,10 @@ int32_t Usart::open(uint8_t unit, uint32_t baud, ConfigurePins configure_pins, v
 {
     if (isOpen()) { return kErrBusy; }
     const UnitInfo *info = findUnit(unit);
-    if (info == nullptr || info->unit > kMaxUnitNumber) { return kErrInvalidArg; }
+    if (info == nullptr || !g_ports.covers(info->unit)) { return kErrInvalidArg; }
     const BaudSetting setting = usartBaud(clockHz(*info), baud);
     if (!setting.ok) { return kErrInvalidArg; }
-    {
-        const IrqMask mask;
-        if (g_ports[info->unit] != nullptr) { return kErrBusy; }
-        g_ports[info->unit] = this;
-    }
+    if (!g_ports.claim(info->unit, *this)) { return kErrBusy; }
     m_info = info;
     m_baud = baud;
     m_wake = wake;
@@ -89,17 +65,9 @@ int32_t Usart::open(uint8_t unit, uint32_t baud, ConfigurePins configure_pins, v
     m_ring_overflows.store(0U, std::memory_order_relaxed);
     m_line_errors.store(0U, std::memory_order_relaxed);
 
-    const uint32_t bit = 1U << info->enable_bit;
     {
         const IrqMask mask;
-        auto &enable = enableReg(*info);
-        auto &reset = resetReg(*info);
-        enable = enable | bit;
-        readBack(enable);
-        reset = reset | bit;
-        readBack(reset);
-        reset = reset & ~bit;
-        readBack(reset);
+        clockOf(*info).enableAndReset();
     }
     auto &u = regsOf(*info);
     // Configured with UE cleared: 8N1 (M = 0, no parity, STOP = 1), OVER16,
@@ -120,10 +88,7 @@ int32_t Usart::open(uint8_t unit, uint32_t baud, ConfigurePins configure_pins, v
     u.RQR = kRqrRxfrq;
     u.ICR = kIcrOpen;
     readBack(u.CR1);
-    const auto irq = static_cast<IRQn_Type>(info->irq);
-    NVIC_SetPriority(irq, kIrqPriority);
-    NVIC_ClearPendingIRQ(irq);
-    NVIC_EnableIRQ(irq);
+    stm32_gpio::enableIrq(info->irq, kIrqPriority);
     return kOk;
 }
 
@@ -137,10 +102,8 @@ void Usart::close() noexcept
     readBack(u.CR1);
     {
         const IrqMask mask;
-        auto &enable = enableReg(info);
-        enable = enable & ~(1U << info.enable_bit);
-        readBack(enable);
-        g_ports[info.unit] = nullptr;
+        clockOf(info).disable();
+        g_ports.release(info.unit);
     }
     NVIC_ClearPendingIRQ(static_cast<IRQn_Type>(info.irq));
     m_info = nullptr;
@@ -238,9 +201,7 @@ void Usart::onIrq() noexcept
 
 void irq(uint8_t unit) noexcept
 {
-    if (unit > kMaxUnitNumber) { return; }
-    Usart *port = g_ports[unit];
-    if (port != nullptr) { port->onIrq(); }
+    if (Usart *port = g_ports.owner(unit)) { port->onIrq(); }
 }
 
 } // namespace stm32_usart

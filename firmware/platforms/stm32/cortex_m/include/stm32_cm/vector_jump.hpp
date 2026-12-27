@@ -4,6 +4,10 @@
 
 namespace stm32_cm {
 
+/// Every NVIC enable and pending bit cleared. Core exceptions and SysTick stay
+/// as they are.
+void clearNvic();
+
 /// Interrupts off, SysTick stopped, every NVIC enable and pending bit
 /// cleared, the configurable faults disabled and their status cleared: the
 /// core as a loader leaves it before it starts another image.

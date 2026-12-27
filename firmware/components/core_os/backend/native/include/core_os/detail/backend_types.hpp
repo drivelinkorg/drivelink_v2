@@ -17,16 +17,6 @@
 
 namespace core_os::detail {
 
-struct MutexState {
-    std::mutex mutex;
-};
-
-struct EventState {
-    std::mutex mutex;
-    TimedWait wake;
-    bool set = false;
-};
-
 struct PeriodicTaskState {
     std::thread thread;
     std::mutex mutex; ///< guards stop and period_changed, for the wait

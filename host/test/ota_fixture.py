@@ -1,6 +1,8 @@
-"""Build structurally valid, non-executable ESP32-S3 images for vdev."""
+"""Build structurally valid, non-executable ESP32-S3 and simulated aux images for vdev."""
 import hashlib
 import struct
+
+SIM_MCU, SIM_SPI_BOARD, SIM_I2C_BOARD = 1, 0xF010, 0xF011  # mod_bus/src/sim/bus_sim.cpp
 
 
 def ota_fixture(seed, version, data_bytes, *, board_id, hwcaps_hash, image='esp32s3'):
@@ -35,3 +37,13 @@ def ota_fixture(seed, version, data_bytes, *, board_id, hwcaps_hash, image='esp3
     data[digest_offset - 1] = checksum
     data[digest_offset:] = hashlib.sha256(data[:digest_offset]).digest()
     return data
+
+
+def aux_image(size, version, *, board=SIM_SPI_BOARD, name='sim_spi'):
+    """`size` bytes with an app descriptor (protocol/include/drivelink/protocol/app_descriptor.hpp) at 512."""
+    image = bytearray((i * 7 + i // 251) & 255 for i in range(size))
+    elf = hashlib.sha256(image[:64]).digest()
+    descriptor = (b'DLAPP\0\r\n' + struct.pack('<BBHI', 2, SIM_MCU, board, 0) + version.encode().ljust(32, b'\0')
+                  + elf[:8] + elf + name.encode().ljust(16, b'\0'))
+    image[512:512 + len(descriptor)] = descriptor
+    return bytes(image)

@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include <cstring>
+#include <initializer_list>
 
 #include "drivelink/hwcaps/registry.hpp"
 
@@ -14,7 +15,7 @@ TEST_CASE("hwcaps MCUs: ESP32-S3 table matches GPIO count and pools")
     CHECK(s3.gpio_matrix);
     CHECK(s3.hash != 0U);
     CHECK(s3.pins.size() == 45U);
-    for (uint8_t missing : {22U, 23U, 24U, 25U, 49U}) {
+    for (uint8_t missing : std::initializer_list<uint8_t>{22U, 23U, 24U, 25U, 49U}) {
         CHECK(findPin(s3, missing) == nullptr);
     }
     REQUIRE(findPin(s3, 0U) != nullptr);

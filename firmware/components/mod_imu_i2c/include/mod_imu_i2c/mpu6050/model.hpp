@@ -60,7 +60,7 @@ public:
     /// The samples of one period and one more, the count, and the readback.
     mod_bus::RegisterBudget budget(uint32_t period_us) const override;
     bool addressValid(uint8_t address) const override { return address == 0x68 || address == 0x69; }
-    core_os::Err init(InitFailure &failure) override;
+    [[nodiscard]] core_os::Err init(InitFailure &failure) override;
     bool sampling() const override { return true; }
     ReadOutcome readSample(const TickInfo &tick, Sample &out) override;
     uint16_t availability() const override { return kAvailable; }
@@ -74,7 +74,7 @@ private:
     const Config &config() const { return m_state.mpu6050.config; }
     ReadOutcome sample(const TickInfo &tick, Sample &out);
     /// The periodic readback, one half of the configuration at a time.
-    core_os::Err readback();
+    [[nodiscard]] core_os::Err readback();
     ReadOutcome reinitStep(const TickInfo &tick, Sample &out);
     ReadOutcome transferFailed(core_os::Err err, int64_t now_us);
     /// Reads `frames` whole frames, fuses each and leaves the newest in `out`.

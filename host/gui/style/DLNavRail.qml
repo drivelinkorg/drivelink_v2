@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // Figma NavRail: the page items at the top, actions and Settings at the

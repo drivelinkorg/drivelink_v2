@@ -51,7 +51,7 @@ struct FrameHeader {
 };
 
 /// Why a frame was rejected, in the order the checks run.
-enum class FrameError : uint8_t {
+enum class [[nodiscard]] FrameError : uint8_t {
     None = 0,
     Short,     ///< fewer bytes than the expected frame
     Version,   ///< another aux link version

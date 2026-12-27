@@ -193,6 +193,11 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   `imu.i2c` run on vdev over it. I5 retired `imu.mock`. D2's fixture
   register model and tests should target `imu.i2c` and may reuse those
   models ([imu_i2c design](../imu_i2c/design.md) §8).
+- From code_duplication X8: a fixture message is now a payload struct whose
+  members are in wire order, its bytes in `test_codec.cpp`, and one
+  `answer<Request>()` line in `main.cpp`
+  ([Adding a message](../../fixture/README.md#adding-a-message)). A stream
+  message is sent like `trySendBulkFrame()`.
 
 ## Phase E — Aux bus tap and fault injection (F8)
 
@@ -206,15 +211,22 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   allows.
 - From M11, run the deferred H723 teardown and restart checks and the
   `sda-held`, `sda-release`, `scl-held` and `request-cut` cases on the
-  M11 aux harness with per-run approval. Use the
-  [hardware checklist](../hardware-checklist.md#m11-h723-buses-with-the-s3-aux)
-  for pass criteria.
+  M11 aux harness with per-run approval. The pass
+  criteria are in the checks that name this phase
+  (`python tools/hwchecks.py list --phase hil_automation:E`).
 - The RP2350 replaces the STM32H723 in the aux Phase 12 plan (decided
   2026-12-10, recorded in both plans and design §12.5).
 - Gate: fixture qualification at 10 MHz SPI and 100/400 kHz I2C, the four
   rows passing in the nightly, and a log entry.
 
 **Depends on:** C2, and the aux Phase 7 harness.
+
+**Notes from earlier phases:**
+- From code_duplication X8: a fixture message is now a payload struct whose
+  members are in wire order, its bytes in `test_codec.cpp`, and one
+  `answer<Request>()` line in `main.cpp`
+  ([Adding a message](../../fixture/README.md#adding-a-message)). A stream
+  message is sent like `trySendBulkFrame()`.
 
 ## Promote
 

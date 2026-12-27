@@ -8,7 +8,6 @@
 #include <cstdint>
 
 #include "core_os/types.hpp"
-#include "core_os/detail/freertos_sync.hpp"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"

@@ -15,11 +15,11 @@ public:
     TaskTimer(const TaskTimer&) = delete;
     TaskTimer& operator=(const TaskTimer&) = delete;
 
-    core_os::Err create(StoppableTask& task, const char* name);
-    core_os::Err start(uint32_t period_us);
-    core_os::Err startOnce(uint32_t delay_us);
-    core_os::Err setPeriod(uint32_t period_us);
-    core_os::Err stop();
+    [[nodiscard]] core_os::Err create(StoppableTask& task, const char* name);
+    [[nodiscard]] core_os::Err start(uint32_t period_us);
+    [[nodiscard]] core_os::Err startOnce(uint32_t delay_us);
+    [[nodiscard]] core_os::Err setPeriod(uint32_t period_us);
+    [[nodiscard]] core_os::Err stop();
     void destroy();
     bool isCreated() const { return m_slot != stm32_core_os::kNoTimer; }
     bool isRunning() const;

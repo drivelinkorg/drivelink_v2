@@ -59,10 +59,10 @@ struct Rig {
     }
 
     Rig(const ac::Board &aux_board, const std::vector<link::ChannelConfig> &channels, uint8_t engine_node = 0xFF,
-        uint32_t period_us = kPeriodUs)
+        uint32_t engine_period_us = kPeriodUs)
         : board(aux_board), bus(aux_board.transport), adapter(bus), node(ac::nodeId(board, 0)),
           engine(adapter, EngineConfig{engine_node == 0xFF ? node : engine_node, kMajor, kMinor, kPatch}),
-          period_us(period_us)
+          period_us(engine_period_us)
     {
         adapter.board = board.hardware;
         bootAux(identity());

@@ -53,7 +53,7 @@ qt="qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tool
 qt6-svg-dev qt6-qpa-plugins libgl-dev \
 qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-templates \
 qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtqml-workerscript \
-qml6-module-qtquick-dialogs qml6-module-qttest"
+qml6-module-qttest"
 
 # The ROS distribution for this Ubuntu release (only these two are supported).
 ros_distro() {
@@ -190,7 +190,7 @@ if { [ "$profile" = ros ] || [ "$profile" = ros-deb ]; } &&
     apt-get update
     apt-get install -y --no-install-recommends curl ca-certificates gnupg
     tmp=$(mktemp)
-    curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o "$tmp"
+    curl -fsSL --retry 5 --retry-delay 2 https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o "$tmp"
     # Refuse anything but exactly the ROS archive key (one primary key, its fingerprint).
     primaries=$(gpg --show-keys --with-colons "$tmp" | awk -F: '$1 == "pub" { want = 1; next } want && $1 == "fpr" { print $10; want = 0 }')
     if [ "$primaries" != "$ros_fingerprint" ]; then
@@ -239,7 +239,7 @@ if [ "$profile" = arm ] && ! arm_toolchain_ok; then
     arm_tmp=$(mktemp)
     arm_stage=$(mktemp -d /opt/arm-gnu-toolchain-stage.XXXXXX)
     trap 'rm -rf "$arm_tmp" "$arm_stage"' EXIT
-    curl -fsSL "$arm_url" -o "$arm_tmp"
+    curl -fsSL --retry 5 --retry-delay 2 "$arm_url" -o "$arm_tmp"
     printf '%s  %s\n' "$arm_sha256" "$arm_tmp" | sha256sum -c -
     tar -xJf "$arm_tmp" -C "$arm_stage" --strip-components=1
     rm -f "$arm_tmp"
@@ -257,7 +257,7 @@ if [ "$profile" = arm ] && ! pico_sdk_ok; then
     pico_tmp=$(mktemp)
     pico_stage=$(mktemp -d /opt/pico-sdk-stage.XXXXXX)
     trap 'rm -rf "$pico_tmp" "$pico_stage"' EXIT
-    curl -fsSL "$pico_url" -o "$pico_tmp"
+    curl -fsSL --retry 5 --retry-delay 2 "$pico_url" -o "$pico_tmp"
     printf '%s  %s\n' "$pico_sha256" "$pico_tmp" | sha256sum -c -
     tar -xzf "$pico_tmp" -C "$pico_stage" --strip-components=1
     rm -f "$pico_tmp"

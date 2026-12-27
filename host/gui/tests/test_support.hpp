@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -148,17 +149,17 @@ inline QQuickWindow *loadShell(QQmlApplicationEngine &engine,Connection &connect
     engine.loadFromModule("DriveLink.Shell","Shell");
     return engine.rootObjects().isEmpty()?nullptr:qobject_cast<QQuickWindow *>(engine.rootObjects().front());
 }
+// Clicks this item once it is shown and enabled.
+inline bool clickItem(QQuickWindow *window,const QString &name) {
+    const auto item=[&]() -> QQuickItem * {auto *found=shownItem(window,name);return found && found->isEnabled()?found:nullptr;};
+    if(!waitFor([&]{return item()!=nullptr;})) {return false;}
+    QTest::qWait(50); // positioners lay out on polish
+    if(!item()) {return false;}
+    QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(item()));
+    return true;
+}
 // The Shell on a LocalConnection with its own settings file, with Esc wired
 // to DISARM as main.cpp wires it unless asked not to.
-// Opens this picker of the Shell and closes it: ARM is off exactly while it is open.
-inline bool pickerBlocksArm(QQuickWindow *window,LocalConnection &c,const char *name) {
-    auto *picker=window->findChild<QObject *>(name);
-    if(!picker || !c.armEnabled() || !QMetaObject::invokeMethod(picker,"open")) {return false;}
-    const bool blocked=waitFor([&]{return !c.armEnabled() && c.armBlockedReason().contains("file dialog");});
-    c.arm(); // refused, not only greyed out
-    const bool refused=!c.arming();
-    return QMetaObject::invokeMethod(picker,"close") && blocked && refused && waitFor([&]{return c.armEnabled();});
-}
 struct ShellWindow {
     QTemporaryDir dir;
     LocalConnection connection;
@@ -224,6 +225,24 @@ inline FilePicker *shellPicker(QQuickWindow *window)
 {
     return window->property("fileSelection").value<FilePicker *>();
 }
+// Opens the picker with this button by keyboard, as the focus shows afterwards.
+inline bool opensPicker(QQuickWindow *window,const QString &name) {
+    auto *button=shownItem(window,name);auto *picker=shellPicker(window);
+    if(!button || !button->isEnabled()) {return false;}
+    button->forceActiveFocus(Qt::TabFocusReason);QTest::keyClick(window,Qt::Key_Space);
+    return waitFor([&]{return picker->active() && !picker->loading();});
+}
+// The picker is open for an image: ARM is off, and refused if it is sent.
+inline bool pickerBlocksArm(QQuickWindow *window,LocalConnection &c) {
+    if(!shellPicker(window)->active() || c.armEnabled() || !c.armBlockedReason().contains("file picker")) {return false;}
+    c.arm();
+    return !c.arming() && c.armState()==0;
+}
+// Esc in the picker cancels it and sends no DISARM.
+inline bool escapeCancelsPicker(QQuickWindow *window) {
+    QTest::keyClick(window,Qt::Key_Escape);
+    return waitFor([&]{return !shellPicker(window)->active();});
+}
 // Chooses this file in the open picker, over an existing one too.
 inline bool pickFile(FilePicker &picker,const QString &path) {
     const auto folder=picker::parentPath(path);
@@ -237,6 +256,21 @@ inline bool pickFile(FilePicker &picker,const QString &path) {
         if(!picker.overwritePath().isEmpty() && !picker.checking()) {picker.replace();}
         return !picker.active();
     });
+}
+// An image as the review gets it, once its job has read the file.
+inline QVariantMap finishedInspection(Connection &c,void (Connection::*finished)(QVariantMap),const std::function<QVariantMap()> &start) {
+    std::optional<QVariantMap> image;
+    const auto watch=QObject::connect(&c,finished,[&](const QVariantMap &view) {image=view;});
+    if(const auto first=start();!first["reading"].toBool()) {image=first;}
+    waitFor([&]{return image.has_value();});
+    QObject::disconnect(watch);
+    return image.value_or(QVariantMap{{"ok",false},{"problem","the inspection did not finish"}});
+}
+inline QVariantMap inspected(Connection &c,const QString &file) {
+    return finishedInspection(c,&Connection::imageInspected,[&] {return c.inspectImage(file);});
+}
+inline QVariantMap inspectedAux(Connection &c,const QString &key,const QString &file) {
+    return finishedInspection(c,&Connection::auxImageInspected,[&] {return c.inspectAuxImage(key,file);});
 }
 // One SET of the given parameters.
 inline void setParams(Client &c,std::initializer_list<std::pair<Ref,uint32_t>> params) {

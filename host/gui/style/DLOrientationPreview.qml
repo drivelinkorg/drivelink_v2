@@ -1,10 +1,11 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // A small isometric orientation drawing (Figma OrientationPreview, G2): a
 // framed area with a title and a state tag, three axes drawn from the centre
 // with their labels, a faint rhombus for the X-Y plane, and a caption.
 // `axes` is [{axis, x, y, depth}] with x and y in [-1, 1] (y down), farthest
-// first, as the owner projected them. No axes, or state "unavailable": no
+// first, as the owner projected them. No axes, or dataState "unavailable": no
 // drawing, just "No orientation data". Stale draws everything muted and
 // dashed. Generic: the owner supplies the numbers and the words.
 Rectangle {
@@ -12,18 +13,18 @@ Rectangle {
 
     property var axes: []
     // "live" | "stale" | "unavailable"
-    property string state: "unavailable"
+    property string dataState: "unavailable"
     property string title: qsTr("Orientation")
     property string caption
     property string emptyText: qsTr("No orientation data")
 
-    readonly property bool drawn: state !== "unavailable" && axes !== null && axes !== undefined && axes.length > 0
-    readonly property bool stale: state === "stale"
+    readonly property bool drawn: dataState !== "unavailable" && axes !== null && axes !== undefined && axes.length > 0
+    readonly property bool stale: dataState === "stale"
     readonly property color lineColor: stale ? Theme.textTertiary : Theme.accentDefault
     readonly property color labelColor: stale ? Theme.textSecondary : Theme.accentText
     readonly property var axisOf: {
-        var by = ({})
-        if (axes) for (var i = 0; i < axes.length; ++i) by[axes[i].axis] = axes[i]
+        const by = ({})
+        if (axes) for (let i = 0; i < axes.length; ++i) by[axes[i].axis] = axes[i]
         return by
     }
     // The drawing area: between the header and the caption.
@@ -41,7 +42,7 @@ Rectangle {
     border.color: Theme.borderDefault
     clip: true
     Accessible.role: Accessible.Graphic
-    Accessible.name: title + ", " + (drawn ? state : emptyText)
+    Accessible.name: title + ", " + (drawn ? dataState : emptyText)
 
     // One straight line from (x1, y1) to (x2, y2), optionally dashed.
     component Seg: Item {
@@ -92,10 +93,10 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: Theme.space16
         y: Theme.space12
         height: Theme.lineBodyDefault
-        visible: control.state === "live" || control.state === "stale"
-        text: control.state === "live" ? qsTr("LIVE") : qsTr("STALE")
+        visible: control.dataState === "live" || control.dataState === "stale"
+        text: control.dataState === "live" ? qsTr("LIVE") : qsTr("STALE")
         font: Theme.fontLabelCaps
-        color: control.state === "live" ? Theme.accentText : Theme.stateUnsaved
+        color: control.dataState === "live" ? Theme.accentText : Theme.stateUnsaved
         verticalAlignment: Text.AlignVCenter
     }
 

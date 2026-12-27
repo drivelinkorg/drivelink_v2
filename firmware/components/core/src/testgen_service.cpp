@@ -118,8 +118,8 @@ Status TestgenService::stageStart(const TestgenConfig &c, uint32_t &run)
     const bool periodic = c.waveform == TestgenWaveform::Square || c.waveform >= TestgenWaveform::Sine;
     const bool chirp = c.waveform >= TestgenWaveform::ChirpLinear;
     const double nyquist = 500000.0 / d.loops[index]->periodUs();
-    if ((periodic ? !(c.frequency_start > 0 && c.frequency_start < nyquist) : c.frequency_start != 0) ||
-        (chirp ? !(c.frequency_end > 0 && c.frequency_end < nyquist) : c.frequency_end != 0)) { return bad(); }
+    if ((periodic ? !(c.frequency_start > 0 && static_cast<double>(c.frequency_start) < nyquist) : c.frequency_start != 0) ||
+        (chirp ? !(c.frequency_end > 0 && static_cast<double>(c.frequency_end) < nyquist) : c.frequency_end != 0)) { return bad(); }
     const auto word = d.arm.ticket();
     if (!armed(word)) { return Status::fail(Result::NotArmed, Detail::WrongState); }
     s.staged = c; s.staged_binding = binding; s.staged_arm = word;

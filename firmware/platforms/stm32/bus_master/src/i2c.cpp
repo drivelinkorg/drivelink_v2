@@ -92,15 +92,12 @@ core_os::Err I2cMaster::open(uint8_t unit, uint8_t sda, uint8_t scl)
     if (m_handle != nullptr || unit >= g_units.size()) {
         return m_handle != nullptr ? stm32_bus::kErrBusy : stm32_bus::kErrInvalidArg;
     }
-    uint8_t sda_af = 0;
-    uint8_t scl_af = 0;
-    if (sda == scl ||
-        !stm32_module_adapters::findAltFunction(sda, hc::PinFunction::I2cSda, hc::PeripheralKind::I2c, unit, sda_af) ||
-        !stm32_module_adapters::findAltFunction(scl, hc::PinFunction::I2cScl, hc::PeripheralKind::I2c, unit, scl_af)) {
+    std::array<stm32_module_adapters::AltPin, 2> alt{{{sda, hc::PinFunction::I2cSda}, {scl, hc::PinFunction::I2cScl}}};
+    if (sda == scl || !stm32_module_adapters::findAltFunctions(hc::PeripheralKind::I2c, unit, alt)) {
         return stm32_bus::kErrInvalidArg;
     }
     stm32_i2c::Master &master = g_units[unit];
-    AlternatePins pins{sda, scl, sda_af, scl_af};
+    AlternatePins pins{sda, scl, alt[0].af, alt[1].af};
     const int32_t err = master.open(unit, AlternatePins::configure, &pins);
     if (err != stm32_i2c::kOk) {
         return err;

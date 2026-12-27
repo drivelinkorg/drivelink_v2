@@ -7,9 +7,10 @@ Read the root [CLAUDE.md](../CLAUDE.md) before editing files here.
 - **Pure logic lives in `fixture/common/`** (C++20, zero Pico SDK or TinyUSB
   dependencies, zero heap allocation). Every new codec, framing, or mathematical
   evaluator gets native unit tests in `fixture/test/native/`, built with
-  `-Wall -Wextra -Werror` under `python tools/validate.py --only native`.
+  the [shared warnings](../docs/development.md#compiler-warnings-cmakedrivelinkwarningscmake) under
+  `python tools/validate.py --only native`.
 - **Hardware glue lives in `fixture/src/` and `fixture/pio/`** and compiles warning-free
-  (`-Wall -Wextra -Werror`) against the pinned Raspberry Pi Pico SDK (`2.2.0`) and Arm
+  (the same warnings) against the pinned Raspberry Pi Pico SDK (`2.2.0`) and Arm
   GNU Toolchain (`14.3.rel1`).
 - **Never hand-edit vendored TinyUSB files** in `vendor/tinyusb/`; update
   `vendor/MANIFEST` and run `tools/vendor.py` if an untouched upstream file is needed.
@@ -28,6 +29,10 @@ Read the root [CLAUDE.md](../CLAUDE.md) before editing files here.
   wire change to the fixture protocol, and update `fixture/docs/protocol.md`,
   `fixture/common/`, `host/test/bench/fixture.py`, and their golden tests in the same
   change.
+- **Payload structs are the wire order.** The codec sends the members of a struct in
+  `protocol.hpp` as they are declared. Moving, adding or retyping one is a wire change;
+  `test_codec.cpp` pins every payload's bytes, with every member named. See
+  [Adding a message](README.md#adding-a-message).
 - **Windows naming rule:** Nothing in `fixture/` (file, folder, or artifact) may be named
   `aux`, with or without an extension.
 - **Debug probe rule (multi_controller/D-39):** The RP2350 fixture is dedicated to HIL

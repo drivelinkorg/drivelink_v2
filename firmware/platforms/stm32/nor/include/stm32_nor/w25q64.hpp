@@ -6,7 +6,7 @@
 
 namespace stm32_nor {
 
-enum class Result : uint8_t {
+enum class [[nodiscard]] Result : uint8_t {
     Ok,
     InvalidRange,
     NotReady,

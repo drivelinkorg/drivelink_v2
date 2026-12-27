@@ -42,7 +42,7 @@ ZIZMOR_CONFIG = '.github/zizmor.yml'
 HOW_TO_SUPPRESS = 'docs/development.md#suppressing-a-finding'
 
 C_SUFFIXES = ('.c', '.h', '.cpp', '.cc', '.cxx', '.hpp', '.hh', '.hxx')
-QML_SUFFIXES = ('.qml', '.js', '.mjs')
+SCRIPT_SUFFIXES = ('.qml', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html')
 YAML_SUFFIXES = ('.yml', '.yaml')
 SHEBANG = re.compile(rb'#!\s*(?:/usr)?/bin/(?:env\s+(?:-S\s+)?)?(?:ba|da)?sh\b')
 
@@ -99,13 +99,13 @@ def is_shell_script(path):
 
 
 def language(root, name):
-    """'python', 'shell', 'c', 'qml' or 'yaml'; None for a file no tool here reads."""
+    """'python', 'shell', 'c', 'script' (QML, JavaScript, TypeScript, HTML) or 'yaml'; None for a file no tool here reads."""
     path = PurePosixPath(name)
     suffix = path.suffix.lower()
     if suffix == '.in':      # a template of a source file
         suffix = PurePosixPath(path.stem).suffix.lower()
     for kind, suffixes in (('python', ('.py',)), ('shell', ('.sh',)), ('c', C_SUFFIXES),
-                           ('qml', QML_SUFFIXES), ('yaml', YAML_SUFFIXES)):
+                           ('script', SCRIPT_SUFFIXES), ('yaml', YAML_SUFFIXES)):
         if suffix in suffixes:
             return kind
     return 'shell' if is_shell_script(root / name) else None
@@ -163,8 +163,8 @@ class Marker:
     whole_file: bool = False
 
 
-# A name of one rule: F401, SC2086, unpinned-uses, bugprone-use-after-move, -Wshadow.
-RULE = re.compile(r'-?[A-Za-z][\w.+=-]*')
+# A name of one rule: F401, SC2086, unpinned-uses, bugprone-use-after-move, -Wshadow, py/path-injection.
+RULE = re.compile(r'-?[A-Za-z][\w.+=/-]*')
 EVERY_RULE = ('all', 'ALL')
 RULE_RANGE = re.compile(r'SC\d+-SC\d+')
 WORD = re.compile(r'[^\W\d_]{3,}')     # what a reason has at least one of
@@ -186,6 +186,9 @@ DIAGNOSTIC = re.compile(r'(?:GCC|clang)\s+diagnostic\s+ignored\s+\\?"(?P<rules>[
 DIAGNOSTIC_STACK = re.compile(r'(?:GCC|clang)\s+diagnostic\s+(push|pop)\b')
 QMLLINT = re.compile(r'//\s*qmllint\s+disable\b(?P<rules>[ \t\w.-]*)')
 QMLLINT_ENABLE = re.compile(r'//\s*qmllint\s+enable\b')
+# tools/codeql.py obeys the first form, on a line of its own. The second is CodeQL's old one.
+CODEQL = re.compile(r'^\s*(?:#|//)\s*codeql\s*\[(?P<rules>[^\]]*)\]', re.IGNORECASE)
+LGTM = re.compile(r'^\s*(?:#|//)\s*lgtm\b', re.IGNORECASE)
 
 # A quick look before a file is read in detail.
 ANY_PYTHON = re.compile(r'noqa|ruff\s*:|type\s*:\s*ignore', re.IGNORECASE)
@@ -299,12 +302,20 @@ def qml_markers(lines):
                      whole_file=own_line and not any(end > number for end in enabled))
 
 
+def codeql_markers(lines):
+    for number, line in enumerate(lines, 1):
+        if match := CODEQL.match(line):
+            yield Marker(number, 'codeql', split_rules(match['rules']), reason_after(line[match.end():]))
+        elif LGTM.match(line):
+            yield Marker(number, 'lgtm (write codeql[rule])')
+
+
 MARKERS = {
     'python': python_markers,
     'shell': lambda text: shellcheck_markers(text.splitlines()),
     'yaml': lambda text: yaml_markers(text.splitlines()),
     'c': lambda text: c_markers(text.splitlines()),
-    'qml': lambda text: qml_markers(text.splitlines()),
+    'script': lambda text: qml_markers(text.splitlines()),
 }
 
 
@@ -323,7 +334,7 @@ def marker_problem(marker):
 
 def suppression_findings(name, kind, text):
     findings = []
-    for marker in MARKERS[kind](text):
+    for marker in (*MARKERS[kind](text), *codeql_markers(text.splitlines())):
         problem = marker_problem(marker)
         if problem:
             findings.append(Finding(name, marker.line, 'suppression', f'`{marker.name}` {problem}',
@@ -517,11 +528,16 @@ def lint(root, files, names):
     return sorted(findings), errors
 
 
-def main(argv=None, root=ROOT):
+def command_line(description):
+    """An argument parser with this help text, and output in UTF-8 also on Windows."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(encoding='utf-8', errors='replace')
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    return argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
+
+
+def main(argv=None, root=ROOT):
+    parser = command_line(__doc__)
     parser.add_argument('paths', nargs='*', help='files or folders to look at (default: the whole repository)')
     parser.add_argument('--only', action='append', choices=TOOLS, metavar='TOOL',
                         help=f'run one of: {", ".join(TOOLS)}; can repeat')

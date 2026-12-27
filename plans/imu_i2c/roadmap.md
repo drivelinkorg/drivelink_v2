@@ -397,4 +397,4 @@ note under I4).
   the widest filter.
 
 **Gate:** the affected checks, and the real breakout with the
-[hardware checklist](../hardware-checklist.md#mpu6050).
+[MPU6050 check](../hardware-checks/mpu6050-breakout.md).

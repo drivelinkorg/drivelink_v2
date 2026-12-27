@@ -44,7 +44,7 @@ class VdevTest(unittest.TestCase):
 
         self.launch = self.enterContext(patch('bench.vdev.subprocess.Popen', side_effect=start))
 
-    def test_restart_keeps_state_and_exit_kills(self):
+    def test_restart_keeps_state_and_exit_stops(self):
         with Vdev(self.script) as vdev:
             self.assertEqual(vdev.endpoint, 'tcp://127.0.0.1:1234')
             state = vdev.state
@@ -55,6 +55,13 @@ class VdevTest(unittest.TestCase):
             self.assertEqual(self.launch.call_args.args[0][1:], ['--port', '0', '--state', str(state), '--restart'])
         self.assertIsNotNone(self.children[1].poll())
         self.assertFalse(state.exists())
+
+    def test_only_the_last_stop_is_graceful(self):
+        with Vdev(self.script) as vdev, patch.object(vdev, 'stop', wraps=vdev.stop) as stop:
+            vdev.restart('--restart')
+            stop.assert_called_once_with()  # an unclean exit, as a device's reset
+            vdev.__exit__()
+            stop.assert_called_with(graceful=True)
 
     def test_stderr_is_readable_while_running_and_after_exit(self):
         with Vdev(self.script) as vdev:

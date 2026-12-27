@@ -39,7 +39,7 @@ D-36). Its plan lists the steps of each.
 A phase with a Part 2 keeps its PR a draft until Part 2 is done. The session on the PC resumes
 from the first unticked step of the PR description. Bench steps in Part 2
 follow [docs/bench.md](../../docs/bench.md); a check the bench can't run
-yet is deferred to the [hardware checklist](../hardware-checklist.md).
+yet is deferred to the [open hardware checks](../hardware-checks/README.md).
 
 ## Extra rules
 

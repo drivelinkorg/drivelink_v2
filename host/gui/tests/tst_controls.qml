@@ -758,7 +758,7 @@ TestCase {
         verify(findChild(preview, "previewEmpty").visible)
         compare(findChild(preview, "previewEmpty").text, "No orientation data")
         verify(!findChild(preview, "previewTag").visible)
-        preview.state = "live"
+        preview.dataState = "live"
         verify(findChild(preview, "previewDrawing").visible)
         verify(!findChild(preview, "previewEmpty").visible)
         compare(findChild(preview, "previewTag").text, "LIVE")
@@ -767,7 +767,7 @@ TestCase {
         for (let c of findChild(preview, "previewDrawing").children)
             if (c.objectName === "axisLabel") ++count
         compare(count, 3)
-        preview.state = "stale"
+        preview.dataState = "stale"
         compare(findChild(preview, "previewTag").text, "STALE")
         compare(findChild(preview, "previewTag").color, Theme.stateUnsaved)
         verify(findChild(preview, "previewDrawing").visible)

@@ -23,6 +23,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <random>
 #include <thread>
@@ -222,7 +223,7 @@ struct SimFixture {
 
 TEST_CASE("mpu6050: start at 0x68 and 0x69: reset, identity, config, FIFO sources and readback")
 {
-    for (const uint8_t address : {0x68, 0x69}) {
+    for (const uint8_t address : std::initializer_list<uint8_t>{0x68, 0x69}) {
         CAPTURE(address);
         CoreFixture f(address);
         CHECK(f.c->instancesFailed() == 0);
@@ -455,7 +456,7 @@ TEST_CASE("mpu6050: yaw integrates the gyro over the real time, whatever the sen
             f.device.gyro = {0, 0, raw(40 * kLsbDps)}; // from the start, inside the ramp
             const Turn turn(f);
             while (f.now - turn.first_us < 4'000'000) {
-                f.tickAfter(late(rng) == 0 ? 23'000 : 10'000);
+                (void)f.tickAfter(late(rng) == 0 ? 23'000 : 10'000);
             }
             REQUIRE(f.until(Kind::Fresh));
             turn.check(f, 0.1F);
@@ -497,7 +498,7 @@ TEST_CASE("mpu6050: every sample reaches the orientation, and the newest one is 
     CHECK(f.device.samples() - samples > 3'900U);
     CHECK(worst < 500.0); // µs, of a 5 ms period
     CHECK(reinits() == resets);
-    CHECK(std::fabs(std::remainder(f.sample.yaw * kDeg - yaw, 360.0)) < 1.0);
+    CHECK(std::fabs(std::remainder(static_cast<double>(f.sample.yaw * kDeg) - yaw, 360.0)) < 1.0);
 }
 
 TEST_CASE("mpu6050: the offsets and divisors of the published gyro and accel reach the orientation")
@@ -744,7 +745,7 @@ TEST_CASE("mpu6050: the stall sweep: no false stall at any sample rate and tick 
                 const auto t_stall = stallTimeUs(config.samplePeriodUs(), period);
                 bool caught = false;
                 for (int i = 0; i < 100'000 && !caught; ++i) {
-                    f.tickAfter(static_cast<int64_t>(static_cast<double>(period) * timing(rng)));
+                    (void)f.tickAfter(static_cast<int64_t>(static_cast<double>(period) * timing(rng)));
                     caught = reinits() != reinits_before;
                 }
                 REQUIRE(caught);
@@ -1048,7 +1049,7 @@ TEST_CASE("mpu6050: a runtime readback mismatch on either turn reinitializes")
         f.device.corrupt(reg, reg == 0x6B ? 0x00 : 0x02);
         bool reinit = false;
         while (f.now < 5'000'000 && !reinit) {
-            f.tick();
+            (void)f.tick();
             reinit = f.model->phase() != Mpu6050::Phase::Sampling;
         }
         CHECK(reinit);

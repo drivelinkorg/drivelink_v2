@@ -249,6 +249,7 @@ private:
     link::ConfigureRequest m_scratch_configure;
     Plan m_scratch_plan;
     link::PinDriveRequest m_scratch_drives;
+    link::CyclicState m_scratch_state;
     hwcaps::LayoutChecker m_checker;
 };
 

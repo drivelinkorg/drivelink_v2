@@ -166,7 +166,7 @@ struct Script {
         if (!spend()) {
             return false;
         }
-        rig.result(link::msg::kUpdateFinishRequest);
+        (void)rig.result(link::msg::kUpdateFinishRequest); // the next boot shows how it went
         return settle();
     }
 };

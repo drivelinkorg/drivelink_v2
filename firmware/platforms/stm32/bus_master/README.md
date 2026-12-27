@@ -18,7 +18,7 @@ The H723's implementation of
   set with `stm32_module_adapters::setMcu()` lists it.
 - A bus pin also needs an alternate function for its role on the unit asked for
   (for example PB8 as `I2cScl` of I2C1, AF4), found with
-  `stm32_module_adapters::findAltFunction()`.
+  `stm32_module_adapters::findAltFunctions()`.
 - The module checkers refuse a pin the board uses for something else before
   `open()` runs.
 

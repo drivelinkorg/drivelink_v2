@@ -27,8 +27,8 @@ The project adds:
 - the shared `cascade`, `pid` and `velocity_estimator` libraries;
 - the module hardware seams (`module_seams`, header-only) with their IDF backends
   (`module_adapters_idf`);
-- the firmware's `motor_hal`, `rotary_encoder_hal`, `servo_hal` and `rtos_util`
-  components.
+- the firmware's `motor_hal`, `rotary_encoder_hal`, `servo_hal`, `os_base` and
+  `rtos_util` components.
 
 The runtime's IDF adapters (`aux_controller/runtime/idf/`) supply the wake timers,
 the task watchdog, stdout for the stats lines, the spinlock and `IRAM_ATTR`.
@@ -191,9 +191,13 @@ For a 100 kHz bus, add `sdkconfig.i2c_100khz` after `sdkconfig.board_i2c`:
 idf.py -B build/i2c_100khz -D SDKCONFIG=build/i2c_100khz/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz" build
 ```
 
-## Console
+## Console and JTAG
 
-UART0 (the devkit's USB-UART bridge) at 115200. The boot log names the board, the
+UART0 (the devkit's USB-UART bridge) at 115200. Built-in USB-Serial-JTAG stays
+powered on boot (`esp_driver_usb_serial_jtag` in `COMPONENTS` and
+`CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y`, matching the main S3 image) so
+`tools/jtag.py` works on unmodified normal images without enabling a secondary
+console. The boot log names the board, the
 transport and its pins, the node id and strap levels, the session id and the version.
 With `CONFIG_AUX_S3_STATS_LOG` a task prints every `CONFIG_AUX_S3_STATS_PERIOD_MS`
 (5 s):

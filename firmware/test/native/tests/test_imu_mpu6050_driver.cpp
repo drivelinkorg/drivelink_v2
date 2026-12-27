@@ -5,6 +5,7 @@
 #include "mod_imu_i2c/mpu6050/driver.hpp"
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <vector>
 
@@ -151,7 +152,7 @@ TEST_CASE("mpu6050 driver: saturation at both ends of every axis")
     Sample s;
     CHECK_FALSE(decodeFrame(frame({32766, -32767, 0}, INT16_MAX, {32766, -32767, 0}), config, s).saturated());
     for (size_t axis = 0; axis < 6; ++axis) {
-        for (const int16_t full : {INT16_MAX, INT16_MIN}) {
+        for (const int16_t full : std::initializer_list<int16_t>{INT16_MAX, INT16_MIN}) {
             CAPTURE(axis);
             CAPTURE(full);
             std::array<int16_t, 3> accel{}, gyro{};
@@ -201,7 +202,7 @@ TEST_CASE("mpu6050 driver: the config bytes for every enum value")
         config.dlpf = static_cast<Dlpf>(v);
         CHECK(config.registerBytes()[1] == v); // EXT_SYNC_SET 0
     }
-    for (const uint8_t div : {0, 1, 7, 99, 255}) {
+    for (const uint8_t div : std::initializer_list<uint8_t>{0, 1, 7, 99, 255}) {
         config.sample_rate_div = div;
         CHECK(config.registerBytes()[0] == div);
     }

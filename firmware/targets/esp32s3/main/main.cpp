@@ -22,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "module_catalog/module_types.hpp"
+#include "tick_util.hpp"
 #include "uart_transport.hpp"
 
 namespace {
@@ -84,7 +85,7 @@ void guardLinkTrial(const core::Core *core, bool trial)
 [[noreturn]] void idleForever(const core::Core *core = nullptr, bool trial = false)
 {
     while (true) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelay(rtos_util::msToTicksCeil(1000));
         guardLinkTrial(core, trial);
     }
 }

@@ -25,3 +25,14 @@ Decided with the user on 2026-12-10.
 - **Fixture for all HIL work.** The RP2350 is the only HIL fixture. It
   replaces the STM32H723 that aux Phase 12 named (roadmap, Phase E; design
   §12.5), so the H723 is free for other work. The planning documents live in `plans/hil_automation/`.
+
+Decided with the user on 2026-12-26.
+
+- **Open checks are files.** `plans/hardware-checklist.md` is replaced by one
+  Markdown file per open check in `plans/hardware-checks/`, with its boards,
+  equipment and later phase as front matter. The file is deleted when the check
+  passes; results go only in the hardware log and the PR. This supersedes the
+  single Markdown checklist with an `Automated by:` line per entry (design §7.2).
+- **The boards report their own state.** `hil.py status --all` replaces the
+  written board state. What a board can't report is a `note` in the local
+  inventory, outside the repository.

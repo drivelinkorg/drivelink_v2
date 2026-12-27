@@ -20,32 +20,20 @@ vdev only. Requires a clean loops-only layout with idle groups and restores
 the original saved layout and settings on exit.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
-import struct
 import subprocess
 import sys
 import tempfile
 
 from aux_smoke import BLOCKS_ARM, BUS_SIM, LINK, LINK_DOWN, diag_active, wiring
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
+from ota_fixture import SIM_I2C_BOARD, SIM_SPI_BOARD, aux_image
 
 LINK_STATE, LINK_FW_VERSION = 256, 262          # link.aux signals
 DOWN, CYCLIC, HELD_IN_RESET, UPDATING = 0, 3, 4, 5  # LINK_STATE's values
 # Result details.
 UNSUPPORTED, AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE = 9, 76, 79
-SIM_MCU, SIM_SPI_BOARD, SIM_I2C_BOARD = 1, 0xF010, 0xF011  # mod_bus/src/sim/bus_sim.cpp
-
-
-def aux_image(size, version, *, board=SIM_SPI_BOARD, name='sim_spi'):
-    """`size` bytes with an app descriptor (protocol/include/drivelink/protocol/app_descriptor.hpp) at 512."""
-    image = bytearray((i * 7 + i // 251) & 255 for i in range(size))
-    elf = hashlib.sha256(image[:64]).digest()
-    descriptor = (b'DLAPP\0\r\n' + struct.pack('<BBHI', 2, SIM_MCU, board, 0) + version.encode().ljust(32, b'\0')
-                  + elf[:8] + elf + name.encode().ljust(16, b'\0'))
-    image[512:512 + len(descriptor)] = descriptor
-    return bytes(image)
 
 
 def progress(lines):

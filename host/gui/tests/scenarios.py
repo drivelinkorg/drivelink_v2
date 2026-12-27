@@ -14,9 +14,9 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
-from aux_update_smoke import SIM_I2C_BOARD, aux_image, cut_update
+from aux_update_smoke import cut_update
 from bench import Device
-from ota_fixture import ota_fixture
+from ota_fixture import SIM_I2C_BOARD, aux_image, ota_fixture
 
 # Layout scenarios: the G7b three-loop sample device on vdev, built with the
 # CLI through the real layout ops, then saved and rebooted. Type ids are the
@@ -94,6 +94,7 @@ AUX_LAYOUT = [
 AUX_UPDATES = {
     'aux-controllers': ('aux-controllers', 0, None),
     'aux-bootloader': ('aux-controllers', 6000, 'aborted'),
+    'aux-update-picker': ('aux-update-picker', 6000, None),
     'aux-update': ('aux-update', 6000, None),
     'aux-update-writing': ('aux-update-writing', 6000, None),
     'aux-update-failed': ('aux-update-failed', 6000, None),
@@ -377,7 +378,7 @@ def main():
     for scenario in (['connect', 'device'] if args.smoke else
                      ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *ASSIGN_ALL, *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
                       'rename', 'reset', 'unsaved', 'notice',
-                      'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES, 'aux-staged']):
+                      'update-picker', 'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES, 'aux-staged']):
         if not args.only or scenario in args.only:
             render(args.gui, args.vdev, destination, scenario, cli)
 

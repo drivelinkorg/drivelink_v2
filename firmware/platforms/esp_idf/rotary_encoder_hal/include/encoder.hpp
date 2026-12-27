@@ -53,7 +53,7 @@ public:
     /// 16 bits), reporting the driver result. ISR-safe driver call under the
     /// unit's spinlock; no allocation, no log.
     /// @return ESP_OK, ESP_ERR_INVALID_STATE when not valid, or the driver error.
-    esp_err_t readCount(int32_t &count) const;
+    [[nodiscard]] esp_err_t readCount(int32_t &count) const;
 
     /// Returns true if the PCNT hardware was allocated and configured successfully.
     bool isValid() const;
@@ -61,7 +61,7 @@ public:
     /// Why construction failed: ESP_OK when valid, ESP_ERR_INVALID_ARG for
     /// bad pins or a unit out of range, ESP_ERR_INVALID_STATE when the unit is
     /// taken, otherwise the driver error. ESP_ERR_INVALID_STATE for a moved-from object.
-    esp_err_t initError() const;
+    [[nodiscard]] esp_err_t initError() const;
 
 private:
     /// Returns the PCNT unit to the pool when it was allocated, then frees the

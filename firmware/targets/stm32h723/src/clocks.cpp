@@ -1,5 +1,8 @@
 #include "clocks.hpp"
 
+#include <cstddef>
+#include <utility>
+
 #include "stm32h7xx.h"
 #include "stm32h7xx_ll_bus.h"
 #include "stm32h7xx_ll_pwr.h"
@@ -26,284 +29,145 @@ bool waitUntil(Predicate&& predicate) noexcept {
     return false;
 }
 
-uint32_t mapPllInputRange(stm32_boot::PllInputRange range) noexcept {
-    switch (range) {
-        case stm32_boot::PllInputRange::Range1To2MHz:
-            return LL_RCC_PLLINPUTRANGE_1_2;
-        case stm32_boot::PllInputRange::Range2To4MHz:
-            return LL_RCC_PLLINPUTRANGE_2_4;
-        case stm32_boot::PllInputRange::Range4To8MHz:
-            return LL_RCC_PLLINPUTRANGE_4_8;
-        case stm32_boot::PllInputRange::Range8To16MHz:
-        default:
-            return LL_RCC_PLLINPUTRANGE_8_16;
+/// The row of `table` for a value of the clock plan. A value without a row fails the build.
+template <typename Row, size_t N, typename Key>
+consteval const Row& rowOf(const Row (&table)[N], Key key) {
+    for (const Row& row : table) {
+        if (row.key == key) {
+            return row;
+        }
     }
+    std::unreachable();  // evaluated at compile time only, where reaching this is an error
 }
 
-uint32_t mapPllVcoRange(stm32_boot::PllVcoRange range) noexcept {
-    return (range == stm32_boot::PllVcoRange::Medium150To420MHz) ? LL_RCC_PLLVCORANGE_MEDIUM
-                                                                 : LL_RCC_PLLVCORANGE_WIDE;
-}
+template <typename Key>
+struct Choice {
+    Key key;
+    uint32_t ll;  ///< the LL driver's value
+};
 
-uint32_t mapSysClkDiv(uint16_t div) noexcept {
-    switch (div) {
-        case 1u:
-            return LL_RCC_SYSCLK_DIV_1;
-        case 2u:
-            return LL_RCC_SYSCLK_DIV_2;
-        case 4u:
-            return LL_RCC_SYSCLK_DIV_4;
-        case 8u:
-            return LL_RCC_SYSCLK_DIV_8;
-        case 16u:
-            return LL_RCC_SYSCLK_DIV_16;
-        case 64u:
-            return LL_RCC_SYSCLK_DIV_64;
-        case 128u:
-            return LL_RCC_SYSCLK_DIV_128;
-        case 256u:
-            return LL_RCC_SYSCLK_DIV_256;
-        case 512u:
-        default:
-            return LL_RCC_SYSCLK_DIV_512;
-    }
-}
+using stm32_boot::PllInputRange;
+constexpr Choice<PllInputRange> kPllInputRanges[] = {
+    {PllInputRange::Range1To2MHz, LL_RCC_PLLINPUTRANGE_1_2},
+    {PllInputRange::Range2To4MHz, LL_RCC_PLLINPUTRANGE_2_4},
+    {PllInputRange::Range4To8MHz, LL_RCC_PLLINPUTRANGE_4_8},
+    {PllInputRange::Range8To16MHz, LL_RCC_PLLINPUTRANGE_8_16},
+};
 
-uint32_t mapAhbDiv(uint16_t div) noexcept {
-    switch (div) {
-        case 1u:
-            return LL_RCC_AHB_DIV_1;
-        case 2u:
-            return LL_RCC_AHB_DIV_2;
-        case 4u:
-            return LL_RCC_AHB_DIV_4;
-        case 8u:
-            return LL_RCC_AHB_DIV_8;
-        case 16u:
-            return LL_RCC_AHB_DIV_16;
-        case 64u:
-            return LL_RCC_AHB_DIV_64;
-        case 128u:
-            return LL_RCC_AHB_DIV_128;
-        case 256u:
-            return LL_RCC_AHB_DIV_256;
-        case 512u:
-        default:
-            return LL_RCC_AHB_DIV_512;
-    }
-}
+using stm32_boot::PllVcoRange;
+constexpr Choice<PllVcoRange> kPllVcoRanges[] = {
+    {PllVcoRange::Medium150To420MHz, LL_RCC_PLLVCORANGE_MEDIUM},
+    {PllVcoRange::Wide192To836MHz, LL_RCC_PLLVCORANGE_WIDE},
+};
 
-uint32_t mapApb1Div(uint8_t div) noexcept {
-    switch (div) {
-        case 1u:
-            return LL_RCC_APB1_DIV_1;
-        case 2u:
-            return LL_RCC_APB1_DIV_2;
-        case 4u:
-            return LL_RCC_APB1_DIV_4;
-        case 8u:
-            return LL_RCC_APB1_DIV_8;
-        case 16u:
-        default:
-            return LL_RCC_APB1_DIV_16;
-    }
-}
+struct CoreDivider {
+    uint16_t key;
+    uint32_t sysclk;
+    uint32_t ahb;
+};
+constexpr CoreDivider kCoreDividers[] = {
+    {1u, LL_RCC_SYSCLK_DIV_1, LL_RCC_AHB_DIV_1},
+    {2u, LL_RCC_SYSCLK_DIV_2, LL_RCC_AHB_DIV_2},
+    {4u, LL_RCC_SYSCLK_DIV_4, LL_RCC_AHB_DIV_4},
+    {8u, LL_RCC_SYSCLK_DIV_8, LL_RCC_AHB_DIV_8},
+    {16u, LL_RCC_SYSCLK_DIV_16, LL_RCC_AHB_DIV_16},
+    {64u, LL_RCC_SYSCLK_DIV_64, LL_RCC_AHB_DIV_64},
+    {128u, LL_RCC_SYSCLK_DIV_128, LL_RCC_AHB_DIV_128},
+    {256u, LL_RCC_SYSCLK_DIV_256, LL_RCC_AHB_DIV_256},
+    {512u, LL_RCC_SYSCLK_DIV_512, LL_RCC_AHB_DIV_512},
+};
 
-uint32_t mapApb2Div(uint8_t div) noexcept {
-    switch (div) {
-        case 1u:
-            return LL_RCC_APB2_DIV_1;
-        case 2u:
-            return LL_RCC_APB2_DIV_2;
-        case 4u:
-            return LL_RCC_APB2_DIV_4;
-        case 8u:
-            return LL_RCC_APB2_DIV_8;
-        case 16u:
-        default:
-            return LL_RCC_APB2_DIV_16;
-    }
-}
+struct ApbDivider {
+    uint8_t key;
+    uint32_t apb1;
+    uint32_t apb2;
+    uint32_t apb3;
+    uint32_t apb4;
+};
+constexpr ApbDivider kApbDividers[] = {
+    {1u, LL_RCC_APB1_DIV_1, LL_RCC_APB2_DIV_1, LL_RCC_APB3_DIV_1, LL_RCC_APB4_DIV_1},
+    {2u, LL_RCC_APB1_DIV_2, LL_RCC_APB2_DIV_2, LL_RCC_APB3_DIV_2, LL_RCC_APB4_DIV_2},
+    {4u, LL_RCC_APB1_DIV_4, LL_RCC_APB2_DIV_4, LL_RCC_APB3_DIV_4, LL_RCC_APB4_DIV_4},
+    {8u, LL_RCC_APB1_DIV_8, LL_RCC_APB2_DIV_8, LL_RCC_APB3_DIV_8, LL_RCC_APB4_DIV_8},
+    {16u, LL_RCC_APB1_DIV_16, LL_RCC_APB2_DIV_16, LL_RCC_APB3_DIV_16, LL_RCC_APB4_DIV_16},
+};
 
-uint32_t mapApb3Div(uint8_t div) noexcept {
-    switch (div) {
-        case 1u:
-            return LL_RCC_APB3_DIV_1;
-        case 2u:
-            return LL_RCC_APB3_DIV_2;
-        case 4u:
-            return LL_RCC_APB3_DIV_4;
-        case 8u:
-            return LL_RCC_APB3_DIV_8;
-        case 16u:
-        default:
-            return LL_RCC_APB3_DIV_16;
-    }
-}
+constexpr Choice<uint8_t> kFlashLatencies[] = {
+    {0u, LL_FLASH_LATENCY_0}, {1u, LL_FLASH_LATENCY_1}, {2u, LL_FLASH_LATENCY_2}, {3u, LL_FLASH_LATENCY_3},
+    {4u, LL_FLASH_LATENCY_4}, {5u, LL_FLASH_LATENCY_5}, {6u, LL_FLASH_LATENCY_6}, {7u, LL_FLASH_LATENCY_7},
+};
 
-uint32_t mapApb4Div(uint8_t div) noexcept {
-    switch (div) {
-        case 1u:
-            return LL_RCC_APB4_DIV_1;
-        case 2u:
-            return LL_RCC_APB4_DIV_2;
-        case 4u:
-            return LL_RCC_APB4_DIV_4;
-        case 8u:
-            return LL_RCC_APB4_DIV_8;
-        case 16u:
-        default:
-            return LL_RCC_APB4_DIV_16;
-    }
-}
+constexpr Choice<uint8_t> kFlashDelays[] = {
+    {0u, LL_FLASH_PROGRAMMING_DELAY_0},
+    {1u, LL_FLASH_PROGRAMMING_DELAY_1},
+    {2u, LL_FLASH_PROGRAMMING_DELAY_2},
+    {3u, LL_FLASH_PROGRAMMING_DELAY_3},
+};
 
-uint32_t mapFlashLatency(uint8_t ws) noexcept {
-    switch (ws) {
-        case 0u:
-            return LL_FLASH_LATENCY_0;
-        case 1u:
-            return LL_FLASH_LATENCY_1;
-        case 2u:
-            return LL_FLASH_LATENCY_2;
-        case 3u:
-            return LL_FLASH_LATENCY_3;
-        case 4u:
-            return LL_FLASH_LATENCY_4;
-        case 5u:
-            return LL_FLASH_LATENCY_5;
-        case 6u:
-            return LL_FLASH_LATENCY_6;
-        case 7u:
-        default:
-            return LL_FLASH_LATENCY_7;
-    }
-}
+using stm32_boot::VoltageScale;
+constexpr Choice<VoltageScale> kVoltageScales[] = {
+    {VoltageScale::Vos3, LL_PWR_REGU_VOLTAGE_SCALE3},
+    {VoltageScale::Vos2, LL_PWR_REGU_VOLTAGE_SCALE2},
+    {VoltageScale::Vos1, LL_PWR_REGU_VOLTAGE_SCALE1},
+    {VoltageScale::Vos0, LL_PWR_REGU_VOLTAGE_SCALE0},
+};
 
-uint32_t mapFlashDelay(uint8_t wrhighfreq) noexcept {
-    switch (wrhighfreq) {
-        case 0u:
-            return LL_FLASH_PROGRAMMING_DELAY_0;
-        case 1u:
-            return LL_FLASH_PROGRAMMING_DELAY_1;
-        case 2u:
-            return LL_FLASH_PROGRAMMING_DELAY_2;
-        case 3u:
-        default:
-            return LL_FLASH_PROGRAMMING_DELAY_3;
-    }
-}
+using stm32_boot::UsbClockSource;
+constexpr Choice<UsbClockSource> kUsbSources[] = {
+    {UsbClockSource::Disabled, LL_RCC_USB_CLKSOURCE_DISABLE},
+    {UsbClockSource::Pll1Q, LL_RCC_USB_CLKSOURCE_PLL1Q},
+    {UsbClockSource::Pll3Q, LL_RCC_USB_CLKSOURCE_PLL3Q},
+    {UsbClockSource::Hsi48, LL_RCC_USB_CLKSOURCE_HSI48},
+};
 
-uint32_t mapVoltageScale(stm32_boot::VoltageScale vos) noexcept {
-    switch (vos) {
-        case stm32_boot::VoltageScale::Vos3:
-            return LL_PWR_REGU_VOLTAGE_SCALE3;
-        case stm32_boot::VoltageScale::Vos2:
-            return LL_PWR_REGU_VOLTAGE_SCALE2;
-        case stm32_boot::VoltageScale::Vos1:
-            return LL_PWR_REGU_VOLTAGE_SCALE1;
-        case stm32_boot::VoltageScale::Vos0:
-        default:
-            return LL_PWR_REGU_VOLTAGE_SCALE0;
-    }
-}
+using stm32_boot::Spi123ClockSource;
+constexpr Choice<Spi123ClockSource> kSpi123Sources[] = {
+    {Spi123ClockSource::Pll1Q, LL_RCC_SPI123_CLKSOURCE_PLL1Q},
+    {Spi123ClockSource::Pll2P, LL_RCC_SPI123_CLKSOURCE_PLL2P},
+    {Spi123ClockSource::Pll3P, LL_RCC_SPI123_CLKSOURCE_PLL3P},
+    {Spi123ClockSource::I2sCkin, LL_RCC_SPI123_CLKSOURCE_I2S_CKIN},
+    {Spi123ClockSource::PerCk, LL_RCC_SPI123_CLKSOURCE_CLKP},
+};
 
-uint32_t mapUsbClockSource(stm32_boot::UsbClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::UsbClockSource::Pll1Q:
-            return LL_RCC_USB_CLKSOURCE_PLL1Q;
-        case stm32_boot::UsbClockSource::Pll3Q:
-            return LL_RCC_USB_CLKSOURCE_PLL3Q;
-        case stm32_boot::UsbClockSource::Hsi48:
-            return LL_RCC_USB_CLKSOURCE_HSI48;
-        case stm32_boot::UsbClockSource::Disabled:
-        default:
-            return LL_RCC_USB_CLKSOURCE_DISABLE;
-    }
-}
+using stm32_boot::Spi45ClockSource;
+constexpr Choice<Spi45ClockSource> kSpi45Sources[] = {
+    {Spi45ClockSource::Pclk2, LL_RCC_SPI45_CLKSOURCE_PCLK2},
+    {Spi45ClockSource::Pll2Q, LL_RCC_SPI45_CLKSOURCE_PLL2Q},
+    {Spi45ClockSource::Pll3Q, LL_RCC_SPI45_CLKSOURCE_PLL3Q},
+    {Spi45ClockSource::Hsi, LL_RCC_SPI45_CLKSOURCE_HSI},
+    {Spi45ClockSource::Csi, LL_RCC_SPI45_CLKSOURCE_CSI},
+    {Spi45ClockSource::Hse, LL_RCC_SPI45_CLKSOURCE_HSE},
+};
 
-uint32_t mapSpi123Source(stm32_boot::Spi123ClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::Spi123ClockSource::Pll2P:
-            return LL_RCC_SPI123_CLKSOURCE_PLL2P;
-        case stm32_boot::Spi123ClockSource::Pll3P:
-            return LL_RCC_SPI123_CLKSOURCE_PLL3P;
-        case stm32_boot::Spi123ClockSource::I2sCkin:
-            return LL_RCC_SPI123_CLKSOURCE_I2S_CKIN;
-        case stm32_boot::Spi123ClockSource::PerCk:
-            return LL_RCC_SPI123_CLKSOURCE_CLKP;
-        case stm32_boot::Spi123ClockSource::Pll1Q:
-        default:
-            return LL_RCC_SPI123_CLKSOURCE_PLL1Q;
-    }
-}
+using stm32_boot::I2c1235ClockSource;
+constexpr Choice<I2c1235ClockSource> kI2c1235Sources[] = {
+    {I2c1235ClockSource::Pclk1, LL_RCC_I2C1235_CLKSOURCE_PCLK1},
+    {I2c1235ClockSource::Pll3R, LL_RCC_I2C1235_CLKSOURCE_PLL3R},
+    {I2c1235ClockSource::Hsi, LL_RCC_I2C1235_CLKSOURCE_HSI},
+    {I2c1235ClockSource::Csi, LL_RCC_I2C1235_CLKSOURCE_CSI},
+};
 
-uint32_t mapSpi45Source(stm32_boot::Spi45ClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::Spi45ClockSource::Pll2Q:
-            return LL_RCC_SPI45_CLKSOURCE_PLL2Q;
-        case stm32_boot::Spi45ClockSource::Pll3Q:
-            return LL_RCC_SPI45_CLKSOURCE_PLL3Q;
-        case stm32_boot::Spi45ClockSource::Hsi:
-            return LL_RCC_SPI45_CLKSOURCE_HSI;
-        case stm32_boot::Spi45ClockSource::Csi:
-            return LL_RCC_SPI45_CLKSOURCE_CSI;
-        case stm32_boot::Spi45ClockSource::Hse:
-            return LL_RCC_SPI45_CLKSOURCE_HSE;
-        case stm32_boot::Spi45ClockSource::Pclk2:
-        default:
-            return LL_RCC_SPI45_CLKSOURCE_PCLK2;
-    }
-}
+using stm32_boot::I2c4ClockSource;
+constexpr Choice<I2c4ClockSource> kI2c4Sources[] = {
+    {I2c4ClockSource::Pclk4, LL_RCC_I2C4_CLKSOURCE_PCLK4},
+    {I2c4ClockSource::Pll3R, LL_RCC_I2C4_CLKSOURCE_PLL3R},
+    {I2c4ClockSource::Hsi, LL_RCC_I2C4_CLKSOURCE_HSI},
+    {I2c4ClockSource::Csi, LL_RCC_I2C4_CLKSOURCE_CSI},
+};
 
-uint32_t mapI2c1235Source(stm32_boot::I2c1235ClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::I2c1235ClockSource::Pll3R:
-            return LL_RCC_I2C1235_CLKSOURCE_PLL3R;
-        case stm32_boot::I2c1235ClockSource::Hsi:
-            return LL_RCC_I2C1235_CLKSOURCE_HSI;
-        case stm32_boot::I2c1235ClockSource::Csi:
-            return LL_RCC_I2C1235_CLKSOURCE_CSI;
-        case stm32_boot::I2c1235ClockSource::Pclk1:
-        default:
-            return LL_RCC_I2C1235_CLKSOURCE_PCLK1;
-    }
-}
-
-uint32_t mapI2c4Source(stm32_boot::I2c4ClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::I2c4ClockSource::Pll3R:
-            return LL_RCC_I2C4_CLKSOURCE_PLL3R;
-        case stm32_boot::I2c4ClockSource::Hsi:
-            return LL_RCC_I2C4_CLKSOURCE_HSI;
-        case stm32_boot::I2c4ClockSource::Csi:
-            return LL_RCC_I2C4_CLKSOURCE_CSI;
-        case stm32_boot::I2c4ClockSource::Pclk4:
-        default:
-            return LL_RCC_I2C4_CLKSOURCE_PCLK4;
-    }
-}
-
-uint32_t mapUsart16910Source(stm32_boot::UsartClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::UsartClockSource::Pll2Q: return LL_RCC_USART16910_CLKSOURCE_PLL2Q;
-        case stm32_boot::UsartClockSource::Pll3Q: return LL_RCC_USART16910_CLKSOURCE_PLL3Q;
-        case stm32_boot::UsartClockSource::Hsi: return LL_RCC_USART16910_CLKSOURCE_HSI;
-        case stm32_boot::UsartClockSource::Csi: return LL_RCC_USART16910_CLKSOURCE_CSI;
-        case stm32_boot::UsartClockSource::Pclk:
-        default: return LL_RCC_USART16910_CLKSOURCE_PCLK2;
-    }
-}
-
-uint32_t mapUsart234578Source(stm32_boot::UsartClockSource src) noexcept {
-    switch (src) {
-        case stm32_boot::UsartClockSource::Pll2Q: return LL_RCC_USART234578_CLKSOURCE_PLL2Q;
-        case stm32_boot::UsartClockSource::Pll3Q: return LL_RCC_USART234578_CLKSOURCE_PLL3Q;
-        case stm32_boot::UsartClockSource::Hsi: return LL_RCC_USART234578_CLKSOURCE_HSI;
-        case stm32_boot::UsartClockSource::Csi: return LL_RCC_USART234578_CLKSOURCE_CSI;
-        case stm32_boot::UsartClockSource::Pclk:
-        default: return LL_RCC_USART234578_CLKSOURCE_PCLK1;
-    }
-}
+using stm32_boot::UsartClockSource;
+struct UsartSource {
+    UsartClockSource key;
+    uint32_t usart16910;
+    uint32_t usart234578;
+};
+constexpr UsartSource kUsartSources[] = {
+    {UsartClockSource::Pclk, LL_RCC_USART16910_CLKSOURCE_PCLK2, LL_RCC_USART234578_CLKSOURCE_PCLK1},
+    {UsartClockSource::Pll2Q, LL_RCC_USART16910_CLKSOURCE_PLL2Q, LL_RCC_USART234578_CLKSOURCE_PLL2Q},
+    {UsartClockSource::Pll3Q, LL_RCC_USART16910_CLKSOURCE_PLL3Q, LL_RCC_USART234578_CLKSOURCE_PLL3Q},
+    {UsartClockSource::Hsi, LL_RCC_USART16910_CLKSOURCE_HSI, LL_RCC_USART234578_CLKSOURCE_HSI},
+    {UsartClockSource::Csi, LL_RCC_USART16910_CLKSOURCE_CSI, LL_RCC_USART234578_CLKSOURCE_CSI},
+};
 
 }  // namespace
 
@@ -361,14 +225,14 @@ bool initClocks() noexcept {
     }
 
     // 3. Voltage scaling before raising frequencies.
-    LL_PWR_SetRegulVoltageScaling(mapVoltageScale(kClockPlan.vos));
+    LL_PWR_SetRegulVoltageScaling(rowOf(kVoltageScales, kClockPlan.vos).ll);
     if (!waitUntil([]() { return LL_PWR_IsActiveFlag_VOS() != 0u; })) {
         return false;
     }
 
     // 4. Flash latency and WRHIGHFREQ derived from the validated AXI clock and VOS.
-    const uint32_t target_ws = mapFlashLatency(kClockSummary.flash.wait_states);
-    const uint32_t target_delay = mapFlashDelay(kClockSummary.flash.wrhighfreq);
+    const uint32_t target_ws = rowOf(kFlashLatencies, kClockSummary.flash.wait_states).ll;
+    const uint32_t target_delay = rowOf(kFlashDelays, kClockSummary.flash.wrhighfreq).ll;
     LL_FLASH_SetLatency(target_ws);
     LL_FLASH_SetProgrammingDelay(target_delay);
     if (!waitUntil([target_ws, target_delay]() {
@@ -387,8 +251,8 @@ bool initClocks() noexcept {
 
     // 6. Configure and lock PLL1 from kClockPlan.
     LL_RCC_PLL_SetSource(LL_RCC_PLLSOURCE_HSE);
-    LL_RCC_PLL1_SetVCOInputRange(mapPllInputRange(kClockPlan.pll1.input_range));
-    LL_RCC_PLL1_SetVCOOutputRange(mapPllVcoRange(kClockPlan.pll1.vco_range));
+    LL_RCC_PLL1_SetVCOInputRange(rowOf(kPllInputRanges, kClockPlan.pll1.input_range).ll);
+    LL_RCC_PLL1_SetVCOOutputRange(rowOf(kPllVcoRanges, kClockPlan.pll1.vco_range).ll);
     LL_RCC_PLL1_SetM(kClockPlan.pll1.m);
     LL_RCC_PLL1_SetN(kClockPlan.pll1.n);
     LL_RCC_PLL1_SetP(kClockPlan.pll1.p);
@@ -418,8 +282,8 @@ bool initClocks() noexcept {
 
     // 6b. PLL2 (multi_controller/D-163), from the same HSE source, when the plan runs it.
     if (kClockPlan.pll2.enabled) {
-        LL_RCC_PLL2_SetVCOInputRange(mapPllInputRange(kClockPlan.pll2.input_range));
-        LL_RCC_PLL2_SetVCOOutputRange(mapPllVcoRange(kClockPlan.pll2.vco_range));
+        LL_RCC_PLL2_SetVCOInputRange(rowOf(kPllInputRanges, kClockPlan.pll2.input_range).ll);
+        LL_RCC_PLL2_SetVCOOutputRange(rowOf(kPllVcoRanges, kClockPlan.pll2.vco_range).ll);
         LL_RCC_PLL2_SetM(kClockPlan.pll2.m);
         LL_RCC_PLL2_SetN(kClockPlan.pll2.n);
         LL_RCC_PLL2_SetP(kClockPlan.pll2.p);
@@ -448,12 +312,12 @@ bool initClocks() noexcept {
     }
 
     // 7. Program all domain dividers BEFORE switching SYSCLK to PLL1.
-    LL_RCC_SetSysPrescaler(mapSysClkDiv(kClockPlan.dividers.d1cpre));
-    LL_RCC_SetAHBPrescaler(mapAhbDiv(kClockPlan.dividers.hpre));
-    LL_RCC_SetAPB1Prescaler(mapApb1Div(kClockPlan.dividers.d2ppre1));
-    LL_RCC_SetAPB2Prescaler(mapApb2Div(kClockPlan.dividers.d2ppre2));
-    LL_RCC_SetAPB3Prescaler(mapApb3Div(kClockPlan.dividers.d1ppre));
-    LL_RCC_SetAPB4Prescaler(mapApb4Div(kClockPlan.dividers.d3ppre));
+    LL_RCC_SetSysPrescaler(rowOf(kCoreDividers, kClockPlan.dividers.d1cpre).sysclk);
+    LL_RCC_SetAHBPrescaler(rowOf(kCoreDividers, kClockPlan.dividers.hpre).ahb);
+    LL_RCC_SetAPB1Prescaler(rowOf(kApbDividers, kClockPlan.dividers.d2ppre1).apb1);
+    LL_RCC_SetAPB2Prescaler(rowOf(kApbDividers, kClockPlan.dividers.d2ppre2).apb2);
+    LL_RCC_SetAPB3Prescaler(rowOf(kApbDividers, kClockPlan.dividers.d1ppre).apb3);
+    LL_RCC_SetAPB4Prescaler(rowOf(kApbDividers, kClockPlan.dividers.d3ppre).apb4);
     __DSB();
 
     // 8. Switch SYSCLK to PLL1.
@@ -463,16 +327,16 @@ bool initClocks() noexcept {
     }
 
     // 9. Select USB kernel clock source (48 MHz from PLL1Q).
-    LL_RCC_SetUSBClockSource(mapUsbClockSource(kClockPlan.usb_source));
+    LL_RCC_SetUSBClockSource(rowOf(kUsbSources, kClockPlan.usb_source).ll);
 
     // 10. SPI, I2C and USART kernel clocks (SPI123SEL = pll2_p, SPI45SEL = pll2_q).
     // No SPI, I2C or USART unit runs yet, so switching their kernel clocks is safe.
-    LL_RCC_SetSPIClockSource(mapSpi123Source(kClockPlan.kernel.spi123));
-    LL_RCC_SetSPIClockSource(mapSpi45Source(kClockPlan.kernel.spi45));
-    LL_RCC_SetI2CClockSource(mapI2c1235Source(kClockPlan.kernel.i2c1235));
-    LL_RCC_SetI2CClockSource(mapI2c4Source(kClockPlan.kernel.i2c4));
-    LL_RCC_SetUSARTClockSource(mapUsart16910Source(kClockPlan.kernel.usart16910));
-    LL_RCC_SetUSARTClockSource(mapUsart234578Source(kClockPlan.kernel.usart234578));
+    LL_RCC_SetSPIClockSource(rowOf(kSpi123Sources, kClockPlan.kernel.spi123).ll);
+    LL_RCC_SetSPIClockSource(rowOf(kSpi45Sources, kClockPlan.kernel.spi45).ll);
+    LL_RCC_SetI2CClockSource(rowOf(kI2c1235Sources, kClockPlan.kernel.i2c1235).ll);
+    LL_RCC_SetI2CClockSource(rowOf(kI2c4Sources, kClockPlan.kernel.i2c4).ll);
+    LL_RCC_SetUSARTClockSource(rowOf(kUsartSources, kClockPlan.kernel.usart16910).usart16910);
+    LL_RCC_SetUSARTClockSource(rowOf(kUsartSources, kClockPlan.kernel.usart234578).usart234578);
 
     SystemCoreClockUpdate();
     const ClockRates actual = queryClockRates();

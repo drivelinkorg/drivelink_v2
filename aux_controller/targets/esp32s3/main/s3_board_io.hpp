@@ -26,9 +26,9 @@ public:
     /// The driver enable as an output, low (off), and the straps as inputs
     /// with pull-downs (an unfitted strap reads 0). Call once at boot,
     /// before LinkSlave::init().
-    esp_err_t init();
+    [[nodiscard]] esp_err_t init();
 
-    core_os::Err setDriverEnable(bool on) override;
+    [[nodiscard]] core_os::Err setDriverEnable(bool on) override;
     uint8_t readStraps() override;
     /// Back to the reset state: input, no pull-up, a weak pull-down (as
     /// servo_hal releases its pin), so high-Z reads as off.

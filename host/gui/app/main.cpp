@@ -1,10 +1,12 @@
 #include "app_settings.hpp"
 #include "connection.hpp"
+#include "file_picker.hpp"
 #include "register.hpp"
 #include "safety_keys.hpp"
 #include "style.hpp"
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
@@ -64,9 +66,9 @@ int main(int argc,char **argv) {
     parser.addOption({"live-edit","live-edit screen: change this live param (KEY=VALUE, KEY as type:instance:item) and capture the held confirmation.","edit"});
     parser.addOption({"settings","Keep recent devices in this INI file instead of the user's.","file"});
     parser.addOption({"out","Render the shell in both sizes and themes, then disconnect.","directory"});
-    parser.addOption({"screen","connect, settings (both also without --endpoint), device, layout, tune, monitor, drawer, dialog, rename, reset, unsaved, notice, update, "
-                      "update-writing, update-confirmed, update-rolledback (unsaved, notice and update-* change a tcp:// vdev), "
-                      "aux-controllers, aux-update, aux-update-writing or aux-update-failed (the first aux controller; the last two update it, on a tcp:// vdev), "
+    parser.addOption({"screen","connect, settings (both also without --endpoint), device, layout, tune, monitor, drawer, dialog, rename, reset, unsaved, notice, "
+                      "update-picker, update (both only choose --image), update-writing, update-confirmed, update-rolledback (unsaved, notice and these three change a tcp:// vdev), "
+                      "aux-controllers, aux-update-picker, aux-update, aux-update-writing or aux-update-failed (the first aux controller; the last two update it, on a tcp:// vdev), "
                       "device-settings (Device, scrolled to the Device settings card; this window changes status.rate_hz live), "
                       "layout-review, layout-add-instance, layout-add-loop, layout-auto-assign, layout-assign-all, layout-assign-all-review, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
                       "Remote screens (through --agent): agent-connect (the Agent tab's listing; --agent/--token optional, no --device), agent-failure (the failed connect), "
@@ -88,7 +90,7 @@ int main(int argc,char **argv) {
     parser.addOption({"identify","Tune screens: arm, show Plant identification, confirm, run the step and wait for the fit (a vdev only; the tune-identify screen implies it)."});
     parser.addOption({"identify-response","Plant identification screens: show the response whose name starts with this text.","text"});
     parser.addOption({"select","Layout screens: select this node (type:instance, e.g. 5:0).","key"});
-    parser.addOption({"image","Image for the update and aux-update screens (vdev fixtures).","file"});
+    parser.addOption({"image","Image that the update and aux-update screens choose in the file picker (vdev fixtures).","file"});
     parser.addOption({"expect-state","Capture when ready, fault, safe or lost.","state","ready"});
     parser.addOption({"settle","Wait this long (ms) after the screen is ready before capturing.","ms","0"});
     parser.addOption({"action","Layout screens: run this action of the selected instance once (an item key, no arguments).","key"});
@@ -100,8 +102,8 @@ int main(int argc,char **argv) {
     // Pages first (their index is the nav index plus one; Settings is the last,
     // the rail's footer item), then shell states.
     const QStringList pages={"connect","device","layout","tune","monitor","aux-controllers","settings"};
-    const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update","update-writing","update-confirmed","update-rolledback",
-                              "aux-update","aux-update-writing","aux-update-failed",
+    const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update-picker","update","update-writing","update-confirmed","update-rolledback",
+                              "aux-update-picker","aux-update","aux-update-writing","aux-update-failed",
                               "layout-review","layout-add-instance","layout-add-loop","layout-auto-assign","layout-assign-all","layout-assign-all-review","monitor-paused","monitor-budget",
                               "tune-running","tune-disarm","tune-ab","tune-identify",
                               "agent-connect","agent-failure","lease-take","lease-release","live-edit","revoked"};
@@ -182,9 +184,11 @@ int main(int argc,char **argv) {
     if(!standalone && !linked) {
         std::fprintf(stderr,"This screen needs --endpoint or --agent; use host/gui/tests/scenarios.py for isolated vdev fixtures\n");return 2;
     }
-    // These screens rename (and reboot) the device: vdev only, never a board.
-    if((screen=="unsaved" || screen=="notice" || (update && screen!="update") ||
-        (auxUpdate && screen!="aux-update")) && (agentLink || !parser.value("endpoint").startsWith("tcp://"))) {
+    // Choosing an image changes nothing; its other screens start the update.
+    const bool pickerScreen=screen=="update-picker" || screen=="aux-update-picker";
+    const bool updates=(update || auxUpdate) && !pickerScreen && screen!="update" && screen!="aux-update";
+    // These screens rename (and reboot) or update the device: vdev only, never a board.
+    if((screen=="unsaved" || screen=="notice" || updates) && (agentLink || !parser.value("endpoint").startsWith("tcp://"))) {
         std::fprintf(stderr,"--screen %s changes the device; use a vdev tcp:// endpoint\n",qPrintable(screen));return 2;
     }
     QDir directory(parser.value("out"));if(!directory.mkpath(".")) {return 2;}
@@ -269,27 +273,47 @@ int main(int argc,char **argv) {
         if(screen=="unsaved" || screen=="notice") {connection.rename(QStringLiteral("bench-left"));}
         // A live change made by this window (Unsaved), next to the staged limit.
         if(screen=="device-settings") {connection.setParamText(QStringLiteral("0:0:3"),QStringLiteral("20"));}
-        if(update) {
-            const auto choice=connection.inspectImage(parser.value("image"));
-            if(screen=="update") {window->property("otaDialog").value<QObject *>()->setProperty("choice",choice);}
-            else {
+    }});
+    // --image as a user chooses it: the shell's picker, then the review once the
+    // file has been read. `start` begins the update from the reviewed image.
+    auto chooseImage=[&](std::function<bool()> allowed,std::function<void()> open,const char *review,std::function<void()> start) {
+        auto *picker=window->property("fileSelection").value<drivelink::gui::FilePicker *>();
+        auto *dialog=window->property(review).value<QObject *>();
+        stages.push_back({std::move(allowed),std::move(open)});
+        stages.push_back({[picker] {return picker->active() && !picker->loading();},
+                          [&,picker] {picker->enterPath(QFileInfo(parser.value("image")).absoluteFilePath());}});
+        stages.push_back({[picker] {return picker->canAccept();},[&,picker] {if(!pickerScreen) {picker->accept();}}});
+        if(pickerScreen) {return;}
+        const auto choice=[dialog] {return dialog->property("choice").toMap();};
+        stages.push_back({[choice] {return choice().contains("fileName") && !choice().value("reading").toBool();},[&,dialog,choice,start] {
+            if(!choice().value("ok").toBool()) {
+                std::fprintf(stderr,"The image can't be used: %s\n",qPrintable(choice().value("problem").toString()));app.exit(2);return;
+            }
+            if(updates) {dialog->setProperty("choice",QVariantMap());start();}
+        }});
+    };
+    const auto noLauncher=QVariant::fromValue<QObject *>(nullptr);
+    if(update) {
+        // The firmware state is read after the link is up.
+        chooseImage([&] {return connection.firmware().value("known").toBool() && connection.updateBlocked().isEmpty();},
+            [&] {QMetaObject::invokeMethod(window,"chooseFirmware",Q_ARG(QVariant,noLauncher));},"otaDialog",[&] {
                 if(screen=="update-writing") {connection.setOtaPauseAt(62);}
                 connection.startUpdate(screen!="update-rolledback");
-            }
-        }
-    }});
+            });
+    }
     if(auxUpdate) {
-        // Ready once the link is up and the update state is read, then as the user's picker leaves it.
+        // Ready once the link is up and the update state is read.
         const auto card=[&] {return connection.auxControllers();};
-        stages.push_back({[card] {
+        chooseImage([card] {
             const auto rows=card().value("rows").toList();
             return !rows.isEmpty() && card().value("updateBlocked").toString().isEmpty() && rows.first().toMap().value("conditions").toString().isEmpty();
         },[&,card] {
-            const auto choice=connection.inspectAuxImage(card().value("rows").toList().first().toMap().value("key").toString(),parser.value("image"));
-            if(screen=="aux-update") {window->property("auxUpdateDialog").value<QObject *>()->setProperty("choice",choice);return;}
+            QMetaObject::invokeMethod(window,"chooseAuxImage",Q_ARG(QVariant,card().value("rows").toList().first().toMap().value("key")),
+                                      Q_ARG(QVariant,noLauncher));
+        },"auxUpdateDialog",[&] {
             if(screen=="aux-update-writing") {connection.setAuxUpdatePauseAt(40);}
             connection.startAuxUpdate(false);
-        }});
+        });
         if(screen=="aux-update-writing") {
             stages.push_back({[&] {return connection.auxUpdate().value("percent").toInt()>=40;},[] {}});
         }
@@ -326,10 +350,10 @@ int main(int argc,char **argv) {
                 return;
             }
             QMetaObject::invokeMethod(dialogs,"openHardwareAllocation");
-            QStringList keys;
+            QStringList fieldKeys;
             const auto fields=connection.layout().value("hardware").toMap().value("fields").toList();
-            for(const auto &field:fields) {keys<<field.toMap().value("key").toString();}
-            connection.previewHardwareAllocation(keys);
+            for(const auto &field:fields) {fieldKeys<<field.toMap().value("key").toString();}
+            connection.previewHardwareAllocation(fieldKeys);
         }});
         if(screen!="layout-assign-all") {
             stages.push_back({[&] {return connection.layout().contains("hardwareProposal");},[&] {
@@ -365,10 +389,7 @@ int main(int argc,char **argv) {
     if(agentLink && screen=="device") {
         stages.push_back({[&] {return !connection.clients().isEmpty();},[] {}});
     }
-    // The update screens wait for the firmware state, then for their phase.
-    if(update) {
-        stages.insert(stages.begin(),{[&] {return connection.ready() && connection.firmware().value("known").toBool();},[] {}});
-    }
+    // The update screens wait for their phase.
     if(screen=="update-writing") {
         stages.push_back({[&] {return connection.ota().value("percent").toInt()>=62;},[] {}});
     }

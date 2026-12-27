@@ -71,9 +71,9 @@ public:
     AuxPwmDirOutput(AuxLinkEngine &engine, Lifetime alive, size_t channel, const core_os::DiagCode &rejected,
                     uint8_t instance);
 
-    core_os::Err write(float duty) override;
-    core_os::Err forceLow() override;
-    core_os::Err releaseForce() override;
+    [[nodiscard]] core_os::Err write(float duty) override;
+    [[nodiscard]] core_os::Err forceLow() override;
+    [[nodiscard]] core_os::Err releaseForce() override;
     void poll() override;
     /// Pass the PWM and DIR pins' drive settings to the node.
     void setDrives(std::span<const core::DrivenPin> pins);
@@ -99,7 +99,7 @@ public:
     AuxQuadratureCounter(AuxLinkEngine &engine, Lifetime alive, size_t channel, const core_os::DiagCode &rejected,
                          uint8_t instance);
 
-    core_os::Err read(mod_motor::hw::QuadratureSample &sample) override;
+    [[nodiscard]] core_os::Err read(mod_motor::hw::QuadratureSample &sample) override;
     mod_motor::hw::SampleTiming timing() const override { return mod_motor::hw::SampleTiming::Measured; }
     void poll() override;
 
@@ -125,9 +125,9 @@ public:
     AuxServoOutput(AuxLinkEngine &engine, Lifetime alive, size_t channel, uint16_t pwm_freq_hz,
                    const core_os::DiagCode &rejected, uint8_t instance);
 
-    core_os::Err writeDuty(uint32_t duty_ticks) override;
-    core_os::Err stop() override;
     uint32_t resolutionBits() const override { return mod_servo::hw::kDutyResolutionBits; }
+    [[nodiscard]] core_os::Err writeDuty(uint32_t duty_ticks) override;
+    [[nodiscard]] core_os::Err stop() override;
     void setFallback(uint32_t duty_ticks) override;
     void poll() override;
     /// Pass the PWM pin's drive setting to the node.

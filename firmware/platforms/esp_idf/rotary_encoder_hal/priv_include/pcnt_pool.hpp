@@ -38,13 +38,13 @@ public:
     /// @param out        Filled with allocated handles on success
     /// @return ESP_OK on success, ESP_ERR_INVALID_STATE if the unit is taken,
     ///         ESP_ERR_INVALID_ARG if it does not exist, or the driver error
-    static esp_err_t allocate(int slot, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glitch_ns, PcntUnit &out);
+    [[nodiscard]] static esp_err_t allocate(int slot, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glitch_ns, PcntUnit &out);
 
     /// Release a PCNT unit. Performs the full teardown sequence:
     /// stop unit, disable unit, remove watch points, delete channels, delete unit.
     /// @param unit  The unit to release (from a previous allocate() call)
     /// @return ESP_OK on success
-    static esp_err_t deallocate(const PcntUnit &unit);
+    [[nodiscard]] static esp_err_t deallocate(const PcntUnit &unit);
 
 private:
     PcntPool() = delete; // static-only class, no instances

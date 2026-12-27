@@ -11,6 +11,8 @@ import ci_result
 from github_rest import GitHub, Refused, Response
 
 OLD, NEW = 'a' * 40, 'b' * 40
+NIGHTLY_GREEN = (('images', 'success'), ('Native', 'success'))
+NIGHTLY_ISSUE = {'number': 7, 'body': f'text\n<!-- red since {OLD} 40 -->'}
 
 
 def needs(**results):
@@ -67,24 +69,29 @@ class FakeGitHub:
     repo = 'o/r'
     open_issue = GitHub.open_issue  # over the pages() below
 
-    def __init__(self, jobs, issues=(), conclusion=None, head=NEW):
+    def __init__(self, jobs, issues=(), conclusion=None, head=NEW, label='main-broken', runs=()):
+        self.label = label
+        self.runs = list(runs)
         self.jobs = [{'name': name, 'conclusion': result, 'html_url': f'https://github.com/o/r/job/{name}'}
                      for name, result in jobs]
         self.issues = list(issues)
-        self.run = {'head_sha': NEW, 'conclusion': conclusion}
+        self.run = {'head_sha': NEW, 'conclusion': conclusion, 'workflow_id': 3}
         self.head = head
         self.writes = []
 
     def get(self, path, params=None):
         if path == 'commits/main':
             return Response(200, {}, {'sha': self.head})
+        if path == 'actions/workflows/3/runs':
+            assert params['branch'] == 'main'
+            return Response(200, {}, {'workflow_runs': self.runs})
         if path.endswith('/jobs'):
             start = (params['page'] - 1) * 2  # two jobs a page, to test paging
             return Response(200, {}, {'total_count': len(self.jobs), 'jobs': self.jobs[start:start + 2]})
         return Response(200, {}, self.run)
 
     def pages(self, path, params):
-        assert (path, params) == ('issues', {'labels': 'main-broken', 'state': 'open'})
+        assert (path, params) == ('issues', {'labels': self.label, 'state': 'open'})
         return iter(self.issues)
 
     def post(self, path, body):
@@ -151,6 +158,50 @@ class MainIssueTest(unittest.TestCase):
                 github = FakeGitHub(jobs, [{'number': 7, 'body': ''}], **state)
                 ci_result.main_issue(github, 50)
                 self.assertEqual(github.writes, [])
+
+    def test_a_run_without_the_gate_is_red(self):
+        github = FakeGitHub([('Lint', 'success')], [{'number': 7, 'body': ''}])  # such as a renamed gate
+        self.assertEqual(ci_result.main_issue(github, 50), 'updated issue 7')
+        self.assertIn('- none is named: see the run', github.writes[0][2]['body'])
+
+    def nightly(self, jobs, *issues, runs=(), results=None, **state):
+        """What a nightly run with these jobs writes. `results` are those of NEEDS, else the jobs' own."""
+        github = FakeGitHub([*jobs, ('Issue', None)], issues, label='nightly-x', runs=runs, **state)
+        results = results or [result for _, result in jobs]
+        env = {'NEEDS': json.dumps({str(index): {'result': result} for index, result in enumerate(results)})}
+        with mock.patch.dict('os.environ', env), mock.patch('sys.stdout', io.StringIO()):
+            self.assertEqual(ci_result.main(
+                ['nightly-issue', '50', '--label', 'nightly-x', '--name', 'The nightly X run'], github), 0)
+        return github.writes
+
+    def test_the_issue_of_a_nightly_run(self):
+        for result in ('failure', 'timed_out', 'cancelled', 'skipped'):  # a skipped job checked nothing
+            red = [('images', 'success'), ('Native', result)]
+            [(method, path, body)] = self.nightly(red, head=OLD)  # main may have moved on: the night's result stands
+            self.assertEqual((method, path, body['title'], body['labels']),
+                             ('POST', 'issues', 'The nightly X run fails on main', ['nightly-x']))
+            self.assertIn('- [Native](', body['body'])
+            self.assertNotIn('[images]', body['body'])
+            [(method, path, body)] = self.nightly(red, NIGHTLY_ISSUE)
+            self.assertEqual((method, path), ('PATCH', 'issues/7'))
+            self.assertIn(f'<!-- red since {OLD} 40 -->', body['body'])
+        self.assertEqual(self.nightly(NIGHTLY_GREEN), [])
+        self.assertEqual([(method, path) for method, path, _ in self.nightly(NIGHTLY_GREEN, NIGHTLY_ISSUE)],
+                         [('POST', 'issues/7/comments'), ('PATCH', 'issues/7')])
+
+    def test_a_job_that_github_has_not_concluded_yet_is_not_green(self):
+        [(method, path, body)] = self.nightly([('Native', None)], NIGHTLY_ISSUE, results=['failure'])
+        self.assertEqual((method, path), ('PATCH', 'issues/7'))
+        self.assertIn('see the run', body['body'])
+
+    def test_an_older_nightly_run_changes_nothing(self):
+        def run(number, event='schedule', conclusion='failure'):
+            return {'id': number, 'event': event, 'conclusion': conclusion}
+
+        for newer in (run(60), run(60, conclusion='success'), run(60, conclusion=None)):
+            self.assertEqual(self.nightly(NIGHTLY_GREEN, NIGHTLY_ISSUE, runs=[newer, run(50)]), [])
+        for other in (run(60, conclusion='cancelled'), run(60, event='pull_request'), run(40)):
+            self.assertEqual(len(self.nightly(NIGHTLY_GREEN, NIGHTLY_ISSUE, runs=[other, run(50)])), 2)
 
     def test_a_refusal_is_a_message(self):
         github = mock.Mock()

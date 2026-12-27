@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <initializer_list>
 
 #include "doctest.h"
 
@@ -28,10 +29,10 @@ void checkS3Board(const S3Board &s, const hw::Board &hb, hw::LinkTransport trans
     CHECK(checkBoard(b) == BoardError::None);
     CHECK(b.hardware == &hb);
     CHECK(hb.link_transport == transport);
-    for (uint8_t pin : {0, 3, 45, 46}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{0, 3, 45, 46}) {
         CHECK((hw::pinFlags(hb, pin) & hw::pin_flag::kUnsafeAtReset) != 0U);
     }
-    for (uint8_t pin : {4, 5, 10, 11, 12, 13, 14, 15, 16, 38, 48}) {
+    for (uint8_t pin : std::initializer_list<uint8_t>{4, 5, 10, 11, 12, 13, 14, 15, 16, 38, 48}) {
         CHECK_FALSE(hw::isModulePinAllowed(hb, pin));
     }
     REQUIRE(hw::findPool(*hb.mcu, hw::PeripheralKind::Mcpwm) != nullptr);

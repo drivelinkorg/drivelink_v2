@@ -10,29 +10,25 @@ cmake_minimum_required(VERSION 3.20)
 
 # protocol/ and hwcaps/ take their version from here (a sibling include is not seen).
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 project(drivelink_aux_native_tests LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkSanitize.cmake)
 
 set(REPO_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
 add_subdirectory(${REPO_DIR}/protocol ${CMAKE_CURRENT_BINARY_DIR}/protocol)
-target_compile_options(drivelink_protocol PRIVATE -Werror)
 # hwcaps builds here under strict C++20 too (no extensions, warnings as errors).
 add_subdirectory(${REPO_DIR}/hwcaps ${CMAKE_CURRENT_BINARY_DIR}/hwcaps)
-target_compile_options(drivelink_hwcaps PRIVATE -Werror -pedantic-errors)
+drivelink_warnings(drivelink_hwcaps -pedantic-errors)
 add_subdirectory(${REPO_DIR}/aux_controller/common ${CMAKE_CURRENT_BINARY_DIR}/common)
-target_compile_options(drivelink_aux_common PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/aux_controller/runtime ${CMAKE_CURRENT_BINARY_DIR}/runtime)
-target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/firmware/components/fw_update ${CMAKE_CURRENT_BINARY_DIR}/fw_update)
 add_subdirectory(${REPO_DIR}/aux_controller/bootloader ${CMAKE_CURRENT_BINARY_DIR}/bootloader)
-target_compile_options(drivelink_aux_bootloader PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/aux_controller/test/support ${CMAKE_CURRENT_BINARY_DIR}/support)
-target_compile_options(drivelink_aux_test_support PRIVATE -Werror)
-target_compile_options(drivelink_aux_seam_fakes PRIVATE -Werror)
 
 add_executable(aux_native_tests
     # The STM32 TIM driver's pure math: the F411 board limits are checked
@@ -75,7 +71,7 @@ target_include_directories(aux_native_tests PRIVATE
 )
 target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_seam_fakes drivelink::aux_runtime drivelink::hwcaps
     drivelink::aux_bootloader)
-target_compile_options(aux_native_tests PRIVATE -Wall -Wextra -Werror)
+drivelink_warnings(aux_native_tests)
 
 enable_testing()
 add_test(NAME aux_native_tests COMMAND aux_native_tests)

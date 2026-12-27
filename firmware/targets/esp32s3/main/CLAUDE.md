@@ -2,8 +2,8 @@
 
 These add to [firmware rules](../../../CLAUDE.md). The images, partitions and
 source map are in the [target README](../README.md).
-The bench and its ports are in [bench.md](../../../../docs/bench.md), the board's
-current state in the [hardware checklist](../../../../plans/hardware-checklist.md#board-state).
+The bench and its ports are in [bench.md](../../../../docs/bench.md); `python tools/hil.py status --all` shows the
+board's current state.
 
 - Preserve startup order: diag, crash/safe-mode decision, NVS, link settings, UART,
   core, CoreLink, then Reporter. The UART opens on the link `core::loadBoot()` chose,
@@ -19,7 +19,7 @@ current state in the [hardware checklist](../../../../plans/hardware-checklist.m
 - Core and other large startup objects belong on the heap. Instance `start()`
   runs on the main task's small stack. Measure its high-water mark on hardware
   when a change could increase peak stack use or reduce the available stack.
-  If hardware is unavailable, record the pending measurement in the hardware checklist.
+  If hardware is unavailable, add the pending measurement to `plans/hardware-checks/`.
 - Stack reads (`GetTaskStats`) inspect registered handles rather than calling
   `uxTaskGetSystemState()`: scanning stacks in its critical section stalls the
   other core's control loop.

@@ -66,12 +66,9 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
     if (slots > kSlots || stm32_spi::findUnit(unit) == nullptr) {
         return stm32_bus::kErrInvalidArg;
     }
-    uint8_t sclk_af = 0;
-    uint8_t mosi_af = 0;
-    uint8_t miso_af = 0;
-    if (!stm32_module_adapters::findAltFunction(sclk, hc::PinFunction::SpiSclk, hc::PeripheralKind::Spi, unit, sclk_af) ||
-        !stm32_module_adapters::findAltFunction(mosi, hc::PinFunction::SpiMosi, hc::PeripheralKind::Spi, unit, mosi_af) ||
-        !stm32_module_adapters::findAltFunction(miso, hc::PinFunction::SpiMiso, hc::PeripheralKind::Spi, unit, miso_af)) {
+    std::array<stm32_module_adapters::AltPin, 3> alt{
+        {{sclk, hc::PinFunction::SpiSclk}, {mosi, hc::PinFunction::SpiMosi}, {miso, hc::PinFunction::SpiMiso}}};
+    if (!stm32_module_adapters::findAltFunctions(hc::PeripheralKind::Spi, unit, alt)) {
         return stm32_bus::kErrInvalidArg;
     }
     const auto free = std::find_if(g_units.begin(), g_units.end(), [](const Unit &u) { return !u.used; });
@@ -87,9 +84,9 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
     using stm32_gpio::Drive;
     using stm32_gpio::Pull;
     using stm32_gpio::Speed;
-    stm32_gpio::setAlternate(stm32_gpio::fromCode(sclk), sclk_af, Pull::None, Drive::PushPull, Speed::Medium);
-    stm32_gpio::setAlternate(stm32_gpio::fromCode(mosi), mosi_af, Pull::None, Drive::PushPull, Speed::Medium);
-    stm32_gpio::setAlternate(stm32_gpio::fromCode(miso), miso_af, Pull::None, Drive::PushPull, Speed::Medium);
+    for (const auto &pin : alt) {
+        stm32_gpio::setAlternate(stm32_gpio::fromCode(pin.code), pin.af, Pull::None, Drive::PushPull, Speed::Medium);
+    }
     m_host = static_cast<int>(free - g_units.begin());
     m_clock_hz = hz;
     m_actual_hz = free->driver.actualHz();

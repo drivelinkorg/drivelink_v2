@@ -217,6 +217,8 @@ until #331 merges (D-45).
 
 ## X5 — STM32 platform and the H723 target
 
+**Plan:** [phase-x5.md](phase-x5.md).
+
 **Area:** `firmware/platforms/stm32/`, `firmware/targets/stm32h723/`. 86
 `existing` groups on `74691afc`. The F411 aux app and its two bootloader
 images build many of the platform's parts too (`boot`, `flash`, `cortex_m`,
@@ -331,6 +333,8 @@ hand.
 ---
 
 ## X8 — HIL fixture
+
+**Plan:** [phase-x8.md](phase-x8.md).
 
 **Area:** `fixture/`.
 

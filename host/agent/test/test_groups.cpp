@@ -50,7 +50,7 @@ TEST_CASE("classify: lease routes, DISARM paths and virtualized group ops")
     CHECK(classify(msg::kDisarm, kGroup, 3) == Route::Malformed);
     CHECK(classify(msg::kCoreCommand, kGroup, 4) == Route::CmdGroup);      // CMD_CONFIG
     CHECK(classify(msg::kCoreCommand, kGroup, 5) == Route::CmdGroup);      // CMD_CLEAR
-    for (uint8_t op : {1, 2, 3, 6}) { CHECK(classify(msg::kCoreCommand, kGroup, op) == Route::Group); }
+    for (uint8_t op : std::initializer_list<uint8_t>{1, 2, 3, 6}) { CHECK(classify(msg::kCoreCommand, kGroup, op) == Route::Group); }
     CHECK(classify(msg::kCoreCommand, kGroup, 99) == Route::Forward);
     CHECK(classify(msg::kDiagQuery) == Route::Diag);
     CHECK(classify(msg::kAgentCommand) == Route::Agent);

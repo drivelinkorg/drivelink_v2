@@ -11,10 +11,10 @@ namespace drivelink::aux_runtime::idf {
 /// An esp_timer that only notifies the task (`rtos_util::TaskTimer`).
 class IdfWakeTimer final : public WakeTimer {
 public:
-    core_os::Err create(rtos_util::StoppableTask &task, const char *name) override;
-    core_os::Err startPeriodic(uint32_t period_us) override;
-    core_os::Err startOnce(uint32_t delay_us) override;
-    core_os::Err stop() override;
+    [[nodiscard]] core_os::Err create(rtos_util::StoppableTask &task, const char *name) override;
+    [[nodiscard]] core_os::Err startPeriodic(uint32_t period_us) override;
+    [[nodiscard]] core_os::Err startOnce(uint32_t delay_us) override;
+    [[nodiscard]] core_os::Err stop() override;
     void destroy() override;
 
 private:

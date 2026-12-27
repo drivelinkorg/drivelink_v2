@@ -150,7 +150,7 @@ struct ConfigApplyOptions
     bool skip_state_guards_for_tests = false;
 };
 
-struct ConfigVerifyResult
+struct [[nodiscard]] ConfigVerifyResult
 {
     ConfigIssues issues;
     std::optional<ConfigPlan> residual;
@@ -165,7 +165,7 @@ struct ConfigVerifyResult
 enum class ConfigApplyStage { Preflight, Discard, Operations, Save, Verify };
 enum class ConfigRollbackState { NotNeeded, Restored, Failed, SkippedUncertain };
 
-struct ConfigApplyResult
+struct [[nodiscard]] ConfigApplyResult
 {
     size_t completed_operations = 0; // Accepted prefix of ConfigPlan::operations.
     bool discarded_pending = false;

@@ -45,7 +45,7 @@ void resetFakeSeams();
 
 class FakeBoardIo final : public drivelink::aux_runtime::BoardIo {
 public:
-    core_os::Err setDriverEnable(bool on) override;
+    [[nodiscard]] core_os::Err setDriverEnable(bool on) override;
     uint8_t readStraps() override { return straps; }
     void releasePin(uint8_t pin) override;
     void openRefused(Channel kind, uint8_t channel, const drivelink::protocol::aux_link::ChannelConfig &config,

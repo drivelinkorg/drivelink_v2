@@ -86,7 +86,7 @@ TEST_CASE("missing metrics say why")
     const std::vector<double> shortT{0.0};
     CHECK(stepMetrics(shortT, y, 0, 0, 1).problem == "time and response lengths differ");
     // NaN samples are skipped, not propagated.
-    auto gappy = sample(1.0, [](double t) { return 1 - std::exp(-t / 0.1); });
+    auto gappy = sample(1.0, [](double at) { return 1 - std::exp(-at / 0.1); });
     gappy.y[500] = NAN;
     const auto g = stepMetrics(gappy.t, gappy.y, 0, 0, 1);
     REQUIRE(g.steady_error); CHECK(std::isfinite(*g.steady_error));

@@ -151,7 +151,7 @@ Status CommandService::ota(cw::Header h,wire::Reader &r,wire::Writer &w)
         (void)ota.refresh();const auto &boot=ota.bootInfo();
         w.appendU8(static_cast<uint8_t>(ota.state()));w.appendU8(boot.running);w.appendU8(boot.selected);w.appendU8(boot.pending);
         w.appendU32Le(ota.size());w.appendU32Le(ota.offset());w.appendU32Le(boot.capacity);
-        w.appendU16Le(std::min<uint16_t>(drivelink::protocol::kOtaChunkBytes,m_info.max_payload-10U));
+        w.appendU16Le(std::min<uint16_t>(drivelink::protocol::kOtaChunkBytes,static_cast<uint16_t>(m_info.max_payload-10U)));
         w.appendU8(std::clamp<uint8_t>(m_info.ota_window,1,drivelink::protocol::kOtaWindow));
         w.appendU8(static_cast<uint8_t>(core_os::otaErrorCategory(ota.lastError())));
         w.appendU32Le(static_cast<uint32_t>(ota.lastError()));w.appendU8(static_cast<uint8_t>(ota.stage()));
@@ -189,7 +189,7 @@ Status CommandService::auxUpdate(cw::Header h, wire::Reader &r, wire::Writer &w)
     case defs::AuxUpdateOp::Status: {
         if (w.remaining() < au::kStatusBytes) { return bad(Detail::BufferTooSmall); }
         auto status = update.progress();
-        status.chunk = std::min<uint16_t>(au::kChunkBytes, m_info.max_payload - 10U);
+        status.chunk = std::min<uint16_t>(au::kChunkBytes, static_cast<uint16_t>(m_info.max_payload - 10U));
         au::writeStatus(w, status);
         return {};
     }

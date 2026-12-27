@@ -33,6 +33,6 @@
   },
   "main_stack": {
     "app_bytes": 2048,
-    "boot_bytes": 24576
+    "boot_bytes": 8192
   }
 }

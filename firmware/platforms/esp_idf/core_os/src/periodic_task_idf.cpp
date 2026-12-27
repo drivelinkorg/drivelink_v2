@@ -7,7 +7,6 @@
 #include "esp_err.h"
 #include "tick_util.hpp"
 #include "esp_task_wdt.h"
-#include "core_os/realtime.hpp"
 
 #if !defined(CONFIG_ESP_TASK_WDT_EN) || !defined(CONFIG_ESP_TASK_WDT_INIT) || !defined(CONFIG_ESP_TASK_WDT_PANIC)
 #error "Core real-time loops require the initialized, panic-reset Task WDT"
@@ -167,11 +166,5 @@ drivelink::protocol::TaskPlacement PeriodicTask::placement() const
     }
     return out;
 }
-
-bool enterRealtime(bool) noexcept { return false; }
-void leaveRealtime(bool) noexcept {}
-bool realtimeActive() noexcept { return false; }
-void recordRealtimeViolation() noexcept {}
-uint64_t realtimeViolations() noexcept { return 0; }
 
 } // namespace core_os

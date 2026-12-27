@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
+
 idf_component_register(
     SRCS "app_main.cpp"
          "i2c_slave.cpp"
@@ -9,3 +11,4 @@ idf_component_register(
              esp_driver_gpio esp_driver_spi esp_timer esp_hw_support esp_rom esp_system
              esp_app_format log
 )
+drivelink_warnings(${COMPONENT_LIB})

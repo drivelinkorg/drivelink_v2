@@ -123,10 +123,10 @@ DriveView driveView(const PlanningCatalogue &catalogue, const DeviceSnapshot &sn
     // A mismatch is about the aux's own pins only; the bus and nrst are on the main.
     const auto unknown = editor.known_mismatch ? tr("The aux reports another board than it should have, so its levels aren't described")
         : editor.remote && !editor.aux ? editor.blocked : tr("Choose the aux's board to see what the levels mean");
-    const auto describe = [&](uint16_t id, const hw::Board *board, hw::PinFunction function, uint8_t shown, uint8_t running) {
+    const auto describe = [&](uint16_t id, const hw::Board *board, hw::PinFunction function, uint8_t shown, uint8_t running_pin) {
         const auto bits = entry->params.find(id);
         if (!editor.entry || bits == entry->params.end()) { return; }
-        const Setting setting{type.config.items.at(id), board ? board->mcu : nullptr, unknown, function, shown, running, clock_hz};
+        const Setting setting{type.config.items.at(id), board ? board->mcu : nullptr, unknown, function, shown, running_pin, clock_hz};
         out.details[itemKey(key.first, key.second, id)] = setting.describe(valueBits(bits->second));
     };
     for (const auto &pin : type.pins) {

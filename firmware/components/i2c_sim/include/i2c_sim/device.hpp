@@ -18,9 +18,9 @@ class Device {
 public:
     virtual ~Device() = default;
     /// A register write: the register byte, then `data` (auto-increment).
-    virtual core_os::Err write(uint8_t reg, std::span<const uint8_t> data) = 0;
+    [[nodiscard]] virtual core_os::Err write(uint8_t reg, std::span<const uint8_t> data) = 0;
     /// A register-select read of `out.size()` bytes from `reg`.
-    virtual core_os::Err read(uint8_t reg, std::span<uint8_t> out) = 0;
+    [[nodiscard]] virtual core_os::Err read(uint8_t reg, std::span<uint8_t> out) = 0;
     /// A bus sleep, for a device on a simulated clock (a host whose clock
     /// already includes its sleeps doesn't forward them).
     virtual void sleep(uint32_t ms) = 0;

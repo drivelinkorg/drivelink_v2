@@ -65,6 +65,14 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       standard layout ([components/CLAUDE.md](../firmware/components/CLAUDE.md)):
       a factory, an `Instance` that binds the generated ids to its storage in
       `start()`, and `tick()`.
+- [ ] Give the component a row in [`tools/layers.yaml`](../tools/layers.yaml)
+      ([layers](../firmware/README.md#layers)): `layer: 5`. A header of another module
+      type, such as `mod_bus`'s, and the catalog's use of the new one each need an entry
+      under `exceptions` with a reason. `python tools/layers.py` names both.
+- [ ] Call `drivelink_warnings()` on the component's targets, for ESP-IDF and natively
+      ([compiler warnings](development.md#compiler-warnings-cmakedrivelinkwarningscmake)).
+      Mark its functions that return `core_os::Err` and its own result types
+      `[[nodiscard]]`.
 - [ ] Keep its logic pure (only `core`, `core_os`, `protocol/` and std) and
       reach hardware through a small seam with a backend per platform
       ([ESP-IDF](../firmware/platforms/esp_idf/module_adapters_idf/README.md),
@@ -125,8 +133,8 @@ never renumber or reuse it. Removing a whole type lists its id and name in
 - [ ] On a bare board, an instance can be added, configured, saved and
       reloaded, and a missing device fails cleanly (`InitFailed`, ARM refused).
 - [ ] Checks that need the real hardware get a script with a mock mode and,
-      until they have run, an entry in the
-      [hardware checklist](../plans/hardware-checklist.md) with their pass
+      until they have run, a file in
+      [plans/hardware-checks](../plans/hardware-checks/README.md) with their pass
       criteria.
 - [ ] Measure the loop's longest tick and the stack marks if the type adds
       real-time work or a task.
