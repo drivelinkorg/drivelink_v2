@@ -84,9 +84,9 @@ what this initiative adds.
   hold here. Q1 and Q4 add to `quick`, which must stay near one minute.
 - [Aux controller](../aux_controller/workflow.md): Q4's table covers its firmware, so
   a new aux target joins the table in its own PR.
-- [HIL automation](../hil_automation/workflow.md): Q8 uses its suites and runner as
-  they are. Its phases D and E add to the fixture and then follow Q2a's warnings and
-  Q2b's limit.
+- [HIL automation](../hil_automation/workflow.md): its phase D adds to the fixture and
+  then follows Q2a's warnings and Q2b's limit.
+- [Hardware tests](../hw_tests/workflow.md): Q8 uses the runner as its T8 and T11 leave it.
 - [Pin drive](../pin_drive/workflow.md): its bench phase P5 uses the same boards. Run
   it from a commit before Q2a, Q2b and Q4 merge, or record which of them it includes, so a
   failure can be traced.

@@ -1,6 +1,7 @@
 ---
 title: Private two-board bench dispatch
 boards: esp32s3, h723
+phase: hw_tests:T6
 ---
 
 ## Run

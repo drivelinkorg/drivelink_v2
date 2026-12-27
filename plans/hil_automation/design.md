@@ -412,7 +412,7 @@ covers it, and add a dedicated HIL test when behaviour needs more than this.
 | Plant emulator | Closed-loop velocity and position tracking, testgen step and chirp, Tune and plant identification against a known plant, `--stall` with physical effect visible (the encoder stops) |
 | I2C target (BNO055) | IMU signals and scaling (#136), missing and late sensor, NACK, clock stretch, held lines, calibration save and restore |
 | UART endpoint | Runtime settings 5b real pin-change trial |
-| Aux bus tap and faults | Phase 12 digital fixture rows |
+| Aux bus tap and faults | Moved to [hw_tests](../hw_tests/roadmap.md) T15 to T17 (hw_tests/D-15) |
 
 ## 9. Safety model: standing harness approval
 
@@ -474,7 +474,7 @@ Two passive loops remain:
    measures its own generated PWM and quadrature and fails if the error
    exceeds its stated resolution. Phase 12 already asks for this ("verify
    the fixture's timing and clean pass-through").
-2. **The S3↔S3 aux bus harness** (Phase 7). It stays. Phase E has the
+2. **The S3↔S3 aux bus harness** (Phase 7). It stays. T16 of [hw_tests](../hw_tests/roadmap.md) has the
    fixture tap or sit between the boards on it.
 
 ## 12. Fixture — RP2350
@@ -558,7 +558,7 @@ aux I2C pins. 10–13 are aux SPI, and 14/15 are the buses' `boot0` lines in
 
 Decided on 2026-12-10: the RP2350 is the only fixture. Its PIO captures
 and injects faults on 10 MHz SPI and 100–400 kHz I2C, and the H723 is
-dropped from the aux Phase 12 plan. Phase E qualifies the RP2350 at those
+dropped from the aux Phase 12 plan. T16 of [hw_tests](../hw_tests/roadmap.md) qualifies the RP2350 at those
 rates.
 
 ## 13. Self-hosted runner (Phase B1)

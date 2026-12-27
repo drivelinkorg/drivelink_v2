@@ -1,15 +1,17 @@
 # Hardware testing audit
 
 An evidence-based audit of all hardware-related testing in DriveLink. It is the
-input for a later initiative and **contains no plan, no phases and no decisions**.
+evidence behind this folder's initiative and **contains no plan, no phases and no
+decisions** itself: those are in [design.md](design.md), [roadmap.md](roadmap.md) and
+[decisions.md](decisions.md).
 Nothing in tests, tools, CI or docs was changed for it, apart from this folder and
 its line in the [docs index](../../docs/README.md).
 
 - **Revision:** `d5d388d030810bfd36d83bd637b05d115836dd6b` (`main`, 2026-12-27).
   Line numbers refer to it.
 - **Private repository:** `drivelinkorg/drivelink-hil-ops`, `main` on the same day.
-- **Not an initiative yet:** there is no `workflow.md`, so `tools/phases.py` does
-  not list it.
+- **Frozen:** the audit documents aren't updated. The initiative's
+  [status](status.md) shows what has been done about the findings.
 
 ## Scope
 

@@ -2,7 +2,7 @@
 title: Aux bus timing and faults measured by the fixture
 boards: esp32s3, s3-aux
 needs: fixture
-phase: hil_automation:E
+phase: hw_tests:T17
 ---
 
 ## Run

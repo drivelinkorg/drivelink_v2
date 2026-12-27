@@ -1,6 +1,7 @@
 ---
 title: H723 loader and app pairing (boot ABI 1)
 boards: h723
+phase: hw_tests:T13b
 ---
 
 ## Run

@@ -1,7 +1,7 @@
 ---
 title: F411 I2C held lines after the I2C master change
 boards: h723, f411
-phase: aux_controller:12
+phase: hw_tests:T15
 ---
 
 The H723 I2C master now resets its unit when BUSY is set before a START; these cases last ran before that.

@@ -29,4 +29,4 @@ and importance ratings (1–10) of the agent workflow.
 | Q7c | Splits in the firmware and `hwcaps` | Q5a, Q2b | 7 | 8 | planned | |
 | Q7d | Splits in the ROS packages | Q5b | 7 | 6 | planned | |
 | Q7e | Splits in the GUI | Q5b, Q7a | 6 | 6 | planned | |
-| Q8 | Bench run of the changed firmware | Q2b, Q3, Q4, Q5b, Q6a, Q6b, Q7a, Q7b, Q7c, Q7d, Q7e | 5 | 9 | planned | |
+| Q8 | Bench run of the changed firmware | Q2b, Q3, Q4, Q5b, Q6a, Q6b, Q7a, Q7b, Q7c, Q7d, Q7e, hw_tests:T8, hw_tests:T11 | 5 | 9 | planned | |

@@ -2,6 +2,7 @@
 title: S3 main with an aux on I2C at 400 kHz
 boards: esp32s3, s3-aux
 needs: pull-ups
+phase: hw_tests:T12
 ---
 
 Without external pull-ups the bus lost 1,627 of 10,268 exchanges.

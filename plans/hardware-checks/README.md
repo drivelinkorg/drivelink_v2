@@ -26,7 +26,7 @@ could not run it. `python tools/hwchecks.py list` shows them;
 title: Physical servo motion and failsafe
 boards: esp32s3
 needs: servo
-phase: aux_controller:12
+phase: hw_tests:T18
 ---
 
 Why it is open, or how to wire it (optional).
