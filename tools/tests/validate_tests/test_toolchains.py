@@ -230,8 +230,7 @@ class ArmToolchainTest(unittest.TestCase):
     def test_linux_requires_pinned_arm_toolchain(self):
         with mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(toolchains, 'need') as need, \
-                mock.patch.object(Path, 'is_file', return_value=False), \
-                mock.patch.dict(os.environ, {'PATH': '/usr/bin'}, clear=True):
+                windows_toolchains(arm_bin=None):  # not found, also where it is installed
             with self.assertRaisesRegex(config.Unavailable, 'setup_linux.sh arm'):
                 toolchains.arm_toolchain_env()
             need.assert_called_once_with('cmake', 'ninja')
