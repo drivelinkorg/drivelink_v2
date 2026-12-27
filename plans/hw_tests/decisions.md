@@ -6,7 +6,7 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
-| D-1 | 2026-12-27 | Approval | Flashing a wired board needs no question. |
+| D-1 | 2026-12-27 | Approval | Flashing a wired board needs no question. *Narrowed by D-57.* |
 | D-2 | 2026-12-27 | Approval | Running a wired test asks the user first, because only the user can tell whether the wiring is right. |
 | D-3 | 2026-12-27 | ST-Link | ST-Link may be used for anything without approval while no motor or driver supply is connected. Option bytes are not included until the user says so; until then nobody writes them. |
 | D-4 | 2026-12-27 | Release | A release needs no hardware evidence for now. No release gate is planned. |
@@ -62,6 +62,7 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-54 | 2026-12-27 | Locks | `aux_hil_bench.py` holds the F411's lock for a run with that aux, except while one of its own prompts asks the user to flash the F411. Then it takes the lock again; if another process holds it, the run fails and restores the layout. The main's lock stays held throughout. |
 | D-55 | 2026-12-27 | Locks | `aux_bus_bench.py`, which every recovery hint names, takes the main's lock too. A run refuses a pending recovery record; `--restore` works with one, because recovery by hand uses it (`docs/bench.md`). |
 | D-56 | 2026-12-27 | Approval | Until T9a stores confirmations, an agent asks the user in chat before each run with wired cases, on both mains. The runner itself doesn't ask for the S3 fixture. Applies D-2 and D-14 to that time. |
+| D-57 | 2026-12-27 | Approval | A flash needs no question only while no motor or driver supply is connected. With one declared, an agent asks first, by any route: a flash reboots the board, so its outputs restart. Narrows D-1, as D-51 does D-3. From the review of the T1 PR. |
 
 ## What these replace
 
@@ -71,6 +72,7 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | Decision | Replaces or changes |
 |---|---|
 | D-1 | `docs/bench.md` "H723 main with an aux" ("ask before every flash") and the same rule in the `/bench-run` skill; part of multi_controller/D-74 |
+| D-2, D-14, D-56 | `hil_automation` design §9 (the standing approval of a qualified harness), for agents |
 | D-2, D-11 | The question at every case in `aux_hil_bench.py` and "ask before every run that drives pins" in `docs/bench.md` (multi_controller/D-74) |
 | D-3 | multi_controller/D-30, multi_controller/D-37 (last sentence) and multi_controller/D-39 (no probe on hand); aux_controller/D-1 ("no SWD probe"). `docs/bench.md` has no SWD rules yet. Option bytes: see D-13 |
 | D-4 | `docs/development.md` "before a `v*` tag" and `docs/bench.md`: `hil.py release-check` as a release step |

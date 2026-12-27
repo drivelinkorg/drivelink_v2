@@ -327,7 +327,7 @@ Log: [plans/hw_tests/decisions.md](../../plans/hw_tests/decisions.md) (live).
 
 | Id | Date | Area | Decision | Status | Cited by |
 |---|---|---|---|---|---|
-| hw_tests/D-1 | 2026-12-27 | Approval | Flashing a wired board needs no question. | active | [docs/bench.md](../bench.md) |
+| hw_tests/D-1 | 2026-12-27 | Approval | Flashing a wired board needs no question. *Narrowed by D-57.* | active | [docs/bench.md](../bench.md) |
 | hw_tests/D-2 | 2026-12-27 | Approval | Running a wired test asks the user first, because only the user can tell whether the wiring is right. | active | [docs/bench.md](../bench.md) |
 | hw_tests/D-3 | 2026-12-27 | ST-Link | ST-Link may be used for anything without approval while no motor or driver supply is connected. Option bytes are not included until the user says so; until then nobody writes them. | active | [docs/bench.md](../bench.md) |
 | hw_tests/D-4 | 2026-12-27 | Release | A release needs no hardware evidence for now. No release gate is planned. | active |  |
@@ -383,6 +383,7 @@ Log: [plans/hw_tests/decisions.md](../../plans/hw_tests/decisions.md) (live).
 | hw_tests/D-54 | 2026-12-27 | Locks | `aux_hil_bench.py` holds the F411's lock for a run with that aux, except while one of its own prompts asks the user to flash the F411. Then it takes the lock again; if another process holds it, the run fails and restores the layout. The main's lock stays held throughout. | active | [docs/bench.md](../bench.md), [host/test/aux_hil_bench.py](../../host/test/aux_hil_bench.py), [host/test/test_aux_hil_bench.py](../../host/test/test_aux_hil_bench.py) |
 | hw_tests/D-55 | 2026-12-27 | Locks | `aux_bus_bench.py`, which every recovery hint names, takes the main's lock too. A run refuses a pending recovery record; `--restore` works with one, because recovery by hand uses it (`docs/bench.md`). | active | [host/test/test_aux_bus_bench.py](../../host/test/test_aux_bus_bench.py) |
 | hw_tests/D-56 | 2026-12-27 | Approval | Until T9a stores confirmations, an agent asks the user in chat before each run with wired cases, on both mains. The runner itself doesn't ask for the S3 fixture. Applies D-2 and D-14 to that time. | active | [docs/bench.md](../bench.md) |
+| hw_tests/D-57 | 2026-12-27 | Approval | A flash needs no question only while no motor or driver supply is connected. With one declared, an agent asks first, by any route: a flash reboots the board, so its outputs restart. Narrows D-1, as D-51 does D-3. From the review of the T1 PR. | active | [docs/bench.md](../bench.md) |
 
 ## imu_i2c
 

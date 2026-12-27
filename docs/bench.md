@@ -156,7 +156,7 @@ bound to `127.0.0.1`, as above, never does.
   that of the board's last run in the [run log](../plans/hardware-log.md), with
   `kVersion` in
   `protocol/include/drivelink/protocol/core_codec.hpp`. Flashing the checkout's
-  firmware fixes it (`python tools/bench_fw.py normal` on the S3); ask first.
+  firmware fixes it (`python tools/bench_fw.py normal` on the S3).
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
   each CLI process first sends GET_INFO (`disarm` sends DISARM) at 921600. If no answer comes within
   200 ms, it tries the seven other rates for 200 ms each and hears nothing
@@ -211,12 +211,14 @@ Use `python tools/jtag.py` ([commands](development.md#jtag-debugging-toolsjtagpy
 
 | An agent | Actions |
 |---|---|
-| **Needs no question** | Flashing a board, wired or not (hw_tests/D-1). An [unwired run](#unwired-runs), also a direct test (hw_tests/D-14). [ST-Link](#st-link) for anything but option bytes, while no motor or driver supply is connected (hw_tests/D-3) |
-| **Asks the user in chat, each time** | A [wired run](#wired-runs) (hw_tests/D-2). Every rewiring. Toggling a board's `EN` or `GPIO0` outside an approved run. Any SWD connection while a motor or driver supply is declared (hw_tests/D-51). A powered run, which also needs the user at the bench (hw_tests/D-9) |
+| **Needs no question** | Flashing a board, wired or not, while no motor or driver supply is connected (hw_tests/D-1, hw_tests/D-57). An [unwired run](#unwired-runs), also a direct test (hw_tests/D-14). [ST-Link](#st-link) for anything but option bytes, while no motor or driver supply is connected (hw_tests/D-3) |
+| **Asks the user in chat, each time** | A [wired run](#wired-runs) (hw_tests/D-2). Every rewiring. Toggling a board's reset or boot line (`EN`, `GPIO0`, the H723's NRST) outside an approved run. Any flash and any SWD connection while a motor or driver supply is declared (hw_tests/D-51, hw_tests/D-57). A powered run, which also needs the user at the bench (hw_tests/D-9) |
 | **Never does** | Write option bytes, not even after a question (hw_tests/D-13) |
 
-If it isn't certain that nothing is wired to a pin, ask. A section of this file that names a
-question of its own (JTAG, a wiped layout, a disabled USB device) keeps it.
+If it isn't certain that nothing is wired to a pin, ask. Three other questions stay: before
+JTAG writes and resets ([JTAG](#jtag)), before a saved layout is wiped, and before a USB
+device of the PC is disabled. An F411 on the harness is flashed only while the H723's aux
+buses are idle ([why](#stm32f411-aux-black-pill)).
 
 ### Unwired runs
 
@@ -242,24 +244,20 @@ pass them for an unwired run when the list above holds.
 ### Wired runs
 
 Only the user can tell whether the wiring is right. Until the runner stores wiring
-confirmations, an agent asks before each run with wired cases (hw_tests/D-56):
+confirmations, an agent asks before each run with wired cases (hw_tests/D-56). Any run that
+uses a wired pin counts, also one that this table doesn't name:
 
 | Harness | Runs | What the tool asks itself |
 |---|---|---|
-| Fixture on the S3 | Every suite that includes `test_fixture.py`, such as `nightly` | Nothing: these cases run as soon as the inventory holds the qualified `fixture_roles`. **The agent asks all the same** |
-| Fixture on the H723 | `fixture`, `nightly`, `recovery`, `nightly-recovery` | `--confirm-pins` for the measured cases. An agent passes it only after the user's yes |
+| Fixture on the S3 | Every selection that includes `test_fixture.py`: `fixture`, `nightly`, and `--affected` when it picks one of them | Nothing: these cases run as soon as the inventory holds the qualified `fixture_roles`. **The agent asks all the same** |
+| Fixture on the H723, measured cases | `fixture`, `nightly`, `nightly-recovery` | `--confirm-pins`. An agent passes it only after the user's yes |
+| Fixture on the H723, NRST and LED lines | `recovery`, `nightly-recovery`, and `hil.py recover`, which may send a double NRST when the inventory binds the fixture | Nothing. **The agent asks all the same** |
 | Main and aux | Every case of `aux_hil_bench.py` but `bare` | The wiring, at the start of the case |
+| Main and aux | `pin_drive_bench.py aux-drive` and `f411-boot` | `--confirm-pins`, with no question about the wiring |
 | UART link | `h723_uart_bench.py` | `--confirm-pins` |
 
 A yes covers one run and the runner's own rerun of a failed case. A new harness needs its own
 qualification first.
-
-### ST-Link
-
-- Flash, reset, halt and read freely while no motor or driver supply is connected.
-- **Never write option bytes** or change the read protection, with any tool.
-- With a motor or driver supply declared, ask before every connection, also to read: reading
-  core registers halts the core, and motor outputs then hold their last value.
 
 **Pins on a wired Harness v1 bench:**
 
@@ -276,6 +274,13 @@ disarmed S3 whose identity matches `inventory.boards.main` may use one
 unattended open-drain `EN` reset pulse (`GP18` via `open_fixture_for_reset`,
 holding `bench.lock` before `fixture.lock`) strictly after an intentional
 `bench-stall`. Unexpected loss of communication never authorizes a pulse.
+
+### ST-Link
+
+- Flash, reset, halt and read freely while no motor or driver supply is connected.
+- **Never write option bytes** or change the read protection, with any tool.
+- With a motor or driver supply declared, ask before every connection, also to read: reading
+  core registers halts the core, and motor outputs then hold their last value.
 
 ## HIL runner and recovery
 
@@ -303,7 +308,8 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 - Smoke scripts that call the shared `preflight` on a physical board, and
   `bench_fw.py` flashes, refuse while another live process owns the lock. They
   accept the runner's pytest children and the command a `wsl_serial.py run`
-  lends the adapter to.
+  lends the adapter to. `aux_bus_bench.py` takes the lock itself, so it doesn't run
+  under such a lend.
 - GUI bench tests fail, rather than skip, when the lock file or a recovery
   record is present.
 - `hil.py lock` shows the owner. `hil.py unlock` only clears a provably stale
@@ -1058,8 +1064,9 @@ speaking [Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
   fixture, which the host refuses, needs BOOTSEL entered on the Pico.
 - **Reset lines:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`) and `GP20`/`GP21` (aux
   `EN`/`GPIO0`) initialize Hi-Z with pulls disabled and only toggle low ↔ Hi-Z;
-  they never drive 3.3 V. **Ask before toggling `EN`/`GPIO0` on a
-  board** outside an approved run ([approvals](#approvals)). For a fixture-driven reset, acquire the target's `bench.lock` before
+  they never drive 3.3 V. **Ask before toggling a board's reset or boot
+  line** (`EN`, `GPIO0`, the H723's NRST) outside an approved run
+  ([approvals](#approvals)). For a fixture-driven reset, acquire the target's `bench.lock` before
   `fixture.lock` and use the inventory reset binding: the S3 main, the S3 aux,
   or the WeAct H723 (NRST on `GP22`, target 2, LED read on `GP26`).
 - **Harness v1:** every signal and reset line carries a 330 Ω series resistor

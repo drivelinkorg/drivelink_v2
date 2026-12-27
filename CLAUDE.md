@@ -126,12 +126,12 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
   the ones for the affected area when firmware behavior on the device changes
   (not for comments, docs or a new descriptor hash alone). Restore the
   configuration afterwards.
-- [Approvals](docs/bench.md#approvals). **No question:** flashing any board; a run
-  whose pins the inventory declares unconnected, with the lock held, the matching board
-  clean and disarmed, and motor and driver supply off; ST-Link while no motor or
-  driver supply is connected. **Ask each time:** a run on a wired harness, also where
-  the runner itself doesn't ask; rewiring; toggling reset lines outside an approved
-  run; SWD with a motor or supply declared; powered runs. **Never** write option bytes.
+- [Approvals](docs/bench.md#approvals). **No question,** while no motor or driver supply is
+  connected: flashing any board, ST-Link, and a run on an unloaded bench whose pins the
+  inventory declares unconnected, with the lock held and the matching board clean and
+  disarmed. **Ask each time:** a run on a wired harness, also where the runner itself
+  doesn't ask; rewiring; toggling reset or boot lines outside an approved run; a flash
+  or SWD with a motor or supply declared; powered runs. **Never** write option bytes.
   If unsure whether something is wired, ask.
 - If the port is missing or the board is unresponsive, stop hardware-dependent work,
   report the blocker and pending checks, and continue independent work. A

@@ -162,9 +162,9 @@ Rules:
 - H723 inventories need the documented signal map
   ([bench instructions](../../../docs/bench.md)) and an unconnected bare
   `dir_b`.
-- Direct pytest fixture cases and all H723 fixture cases through the runner
-  require `--confirm-pins` for each approved run. The runner starts the S3 fixture cases
-  without it, but an agent asks the user first
+- Direct pytest fixture cases and the measured H723 cases (`test_h723_fixture.py`) through
+  the runner require `--confirm-pins` for each approved run. The runner starts the S3
+  fixture cases and the H723 recovery cases without it, but an agent asks the user first
   ([wired runs](../../../docs/bench.md#wired-runs)).
 - The runner defers the H723 fixture suite without confirmation, and defers
   fixture coverage on inventories without `fixture`.

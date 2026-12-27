@@ -110,7 +110,7 @@ inventory label. It refuses an override that names another board's lock or
 | WeAct H723 | `bench-h723.lock` |
 | Black Pill F411 | `bench-f411.lock` |
 | Fixture | `fixture.lock`, taken after the board lock |
-| Wired aux bench cases | `bench-aux-peer.lock`, taken after the main's lock and before `bench-f411.lock` |
+| Wired aux bench cases | `bench-aux-peer.lock`, taken after the main's lock |
 
 - `BenchLock` takes over only provably stale owners.
 - Each main-board recovery record blocks its own resource. `main_board_lock(kind)` takes

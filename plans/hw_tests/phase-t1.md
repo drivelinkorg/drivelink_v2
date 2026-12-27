@@ -1,7 +1,7 @@
 # T1 — Lock fix and bench rules
 
 [Roadmap](roadmap.md#t1--lock-fix-and-bench-rules) · Decisions D-1 to D-3, D-13, D-14, D-51,
-D-54 to D-56. Fixes issues #511, #437, #494 and #433.
+D-54 to D-57. Fixes issues #511, #437, #494 and #433.
 
 ## Steps
 
