@@ -249,7 +249,7 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   threads) and 13 in 45 aux files. The host has 167 with the profile, in 95 files
   ([Q5b](phase-q5b.md#what-was-measured)). None is a confirmed live bug.
 - **On a pull request** that changes a file it reads, it analyses everything (D-56). The aim
-  is four minutes for each job. The host gets one of its own, which may take eight (D-63), and
+  is four minutes for each job. The host gets one of its own, which may take ten (D-63), and
   ROS another.
 - **The program** is a pinned download (D-58).
 - **cppcheck** ran once while Q5a was planned (D-24). Its real finding is in

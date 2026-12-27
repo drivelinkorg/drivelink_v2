@@ -54,7 +54,7 @@ At `3cce4b5d` with clang-tidy 22.1.8 and the profile of Q5a, with a prototype on
    `validate_tests/test_tidy_check.py`.
 4. **Docs.** `docs/development.md`, the validator README, `docs/cloud.md`, `.vscode/tasks.json`.
 
-**Stop and ask** when a finding turns out to be a live bug, when the host job takes over 8 minutes (D-63), or
+**Stop and ask** when a finding turns out to be a live bug, when the host job takes over 10 minutes (D-63), or
 when the same CI job still fails after two attempts.
 
 ## Gate
