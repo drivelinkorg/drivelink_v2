@@ -286,3 +286,57 @@ plugged in and neither is wired to a board. The USB hubs report one ST-Link and 
 with a failed device, so the second probe doesn't reach the PC at all (cable, port or
 probe). It is not a serial conflict. **Still open for the bench:** the second probe's
 serial, and whether both work together.
+
+## Topic 6 — Aux matrix and stand-ins for hands
+
+Findings HWT-05, 06, 16, 17; open questions Q5a, Q10.
+
+**One harness that stays wired.** `docs/bench.md` already lets the F411 keep its SPI wires
+and its reset line while it shares the I2C bus with the S3 aux; the F411's image picks its
+bus. So these can stay together:
+
+| Harness | Wires | Covers |
+|---|---|---|
+| A (standing) | H723 with the F411 on SPI and I2C, the S3 aux on I2C, and the fixture | H723 × F411 on both buses, H723 × S3 on I2C, two aux on one bus, all H723 fixture cases |
+| B | SPI wires moved from the F411 to the S3 aux | H723 × S3 on SPI |
+| C | S3 main with an aux | S3 × S3, S3 × F411 |
+
+**Which case runs on which pair.** The full product is near 100 runs before rates. Each
+case states what it exercises, and that gives its pairs:
+
+| Kind | Cases | Runs once for each | Runs |
+|---|---|---|---|
+| Pair | `steady`, `hello`, disarmed closed loop | supported pair and bus | 3 × 8 |
+| Aux | `reset`, `watchdog`, `link-loss`, `reject`, `peer`; F411: `boot`, `hold`, `update`, `recover` | aux and bus, on one main | about 25 |
+| Main bus driver | `sda-held`, `sda-release`, `scl-held`, `i2c-abort`, `request-cut` | main and bus, with one aux | about 12 |
+
+About 60 in place of 100, and a third aux adds about 20, a third main about 18
+(*estimates*). A changed path selects by kind too. Coverage that this drops: an aux fault
+that shows only with the second main, or a main bus fault that shows only with the second
+aux. `steady` on every pair is the net for both.
+
+**Pairs**
+
+| Option | Cost and risk |
+|---|---|
+| A. All four, S3 × F411 included | One more pair on harness C: three cases for each bus |
+| B. Without S3 × F411 | Untested combination, though both halves are tested; the code would still allow it |
+
+Recommended: A, with S3 × F411 as `steady` and closed loop only.
+
+**Stand-ins for hands.** Cases ask a *bench action* for an effect, and the inventory says
+who provides it. A person stays the fallback, and the report names who did it.
+
+| Action | Today | Provided by |
+|---|---|---|
+| Flash an aux, erase its record | BOOT0 and NRST buttons | ST-Link (F411), esptool (S3) |
+| Unexpected aux reset, hold in reset | Finger on the button | Fixture reset line: one wire to each aux. The fixture already has the S3 aux target; the F411 needs a second. A real pin reset, unlike SWD |
+| F411 BOOT0 for the ROM recovery | Button at the right moment | The main's `boot0` wire with a pull-down (feature under test) |
+| Hold SDA or SCL low, cut the request | Finger or wire | Fixture lines, open-drain; the cut needs a switch in the line |
+| Read a level | Meter | The main's own pins, already wired to the F411's motor and encoder lines |
+| Power cycle | Pull the plug | Topic 10 (switched USB) |
+| Waveform | Scope, absent | The fixture's bus capture, late phase |
+
+**Verdicts.** 19 runs with good device checks stay "pending" for a trace that this bench
+can't take. Proposal: the device checks give the verdict, and the report lists the
+waveform as "not measured", with `aux-scope-waveforms` still open for it.
