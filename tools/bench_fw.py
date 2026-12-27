@@ -451,6 +451,13 @@ def run_fixture(args):
     return 0
 
 
+def swd_module():
+    """The ST-Link access of host/test/bench (hw_tests/D-24, hw_tests/D-27)."""
+    bench_lock_module()  # puts host/test on the path
+    from bench import swd
+    return swd
+
+
 def h723_memory_map(firmware_dir=None):
     base = Path(firmware_dir) if firmware_dir is not None else H723_FIRMWARE
     return json.loads((base / 'memory_map.json').read_text(encoding='utf-8'))
@@ -1062,10 +1069,11 @@ def run_h723(args):
 
 
 # --- F411 Black Pill (aux_controller/targets/stm32f411, phases 9a and 10a) ----------------------
-# The ROM DFU loader writes the aux bootloader of the image's bus at 0x08000000, the app at
-# 0x0800C000 and the installed-image record naming it at 0x08008000 (aux_controller/D-25), then starts the
-# bootloader, which checks the record and starts the app. The user puts the board in DFU (hold
-# BOOT0, press NRST); the command only selects the DFU device by its serial, never the H723's.
+# A flash writes the aux bootloader of the image's bus at 0x08000000, the app at 0x0800C000 and the
+# installed-image record naming it at 0x08008000 (aux_controller/D-25), then starts the bootloader, which
+# checks the record and starts the app. ST-Link is the default route (hw_tests/D-24): the probe whose chip
+# has the inventory entry's unique ID. With --dfu the ROM loader writes: the user puts the board in DFU (hold
+# BOOT0, press NRST), and the command selects the DFU device by its serial, never the H723's.
 F411_STARTUP_TESTS = config.F411_STARTUP_TESTS
 F411_STARTUP_OPTION = 'DRIVELINK_F411_BENCH_STARTUP'
 F411_LINK_IMAGES = config.F411_LINK_IMAGES
@@ -1178,6 +1186,31 @@ def f411_programmer_args(programmer, port, serial, mmap, files):
     return args + ['-s', mmap['flash']['boot']['origin']]
 
 
+def f411_dfu_write(args, programmer, serial, source, mmap, files, log):
+    """Write `files` over ROM DFU (or, without any, erase the bootloader). Returns where the board was found."""
+    with bench_lock_module().BenchLock(f411_lock_path(), command='bench_fw.py f411'):
+        port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
+        log.write(f'F411 DFU device {port}, serial {serial} ({source})\n')
+        f411_check_chip(programmer, port, serial, log)
+        cmd = (f411_programmer_args(programmer, port, serial, mmap, files) if files else
+               f411_erase_boot_args(programmer, port, serial))
+        runner.run_step('bench_fw', config.Step('flash', cmd, cwd=F411_FIRMWARE, warning_free=False),
+                        log, verbose=False)
+    return f'{port} ({serial})'
+
+
+def f411_swd_write(args, programmer, mmap, files, log):
+    """The same over ST-Link. The reset at the end starts the bootloader."""
+    with swd_module().open_probe('f411', inventory=bench_port.inventory_path(), programmer=programmer,
+                                 allow_powered=args.allow_powered, command='bench_fw.py f411', log=log) as probe:
+        if files:
+            probe.program(files)
+        else:
+            boot = mmap['flash']['boot']
+            probe.erase_sectors(boot['first_sector'], boot['first_sector'] + boot['sectors'] - 1)
+        return f'ST-Link {probe.info}'
+
+
 def f411_erase_boot_args(programmer, port, serial):
     """Erase the aux bootloader (sectors 0-1) and nothing else, for aux_hil_bench.py's `recover`: the record and
     the app stay, and nothing starts until a recovery or a flash."""
@@ -1273,7 +1306,12 @@ def run_f411(args):
         if args.serial is not None and not re.fullmatch(r'[0-9a-fA-F]{12}', args.serial):
             raise ValueError('--serial expects the 12 hex characters `STM32_Programmer_CLI -l usb` lists')
         mmap = f411_memory_map()
-        serial, source = f411_expected_serial(args.serial, stm32_inventory_boards())
+        if args.dfu and args.allow_powered:
+            raise ValueError('--allow-powered is for ST-Link; ROM DFU connects to no running core')
+        if not args.dfu and (args.serial is not None or args.port is not None):
+            raise ValueError('--serial and --port name a ROM DFU device: pass --dfu with them. '
+                             'ST-Link finds the board by the unique ID in the inventory')
+        serial, source = f411_expected_serial(args.serial, stm32_inventory_boards()) if args.dfu else (None, None)
         if args.dry_run:
             programmer = find_stm32_programmer(args.programmer)
             print(f'DRY RUN in {F411_FIRMWARE}')
@@ -1283,6 +1321,16 @@ def run_f411(args):
                       f'-D{F411_STARTUP_OPTION}={args.startup_test} -D{F411_LINK_OPTION}={image}')
                 print(f'cmake --build {build_dir}')
             print(f'lock: {f411_lock_path()}')
+            if not args.dfu:
+                print('ST-Link: under the locks of all STM32 boards, find the probe whose chip is an STM32F411 with the '
+                      "unique ID of the inventory's f411 entry; refuses without one")
+                if erase_boot:
+                    print('erase the bootloader sectors 0-1 and reset')
+                    return 0
+                for file, origin in f411_flash_files(mmap, build_dir, image, flash, write=False):
+                    print(f'write and verify {file} at {origin}')
+                print('reset')
+                return 0
             print(subprocess.list2cmdline([programmer, '-l', 'usb']) + '; '
                   + (f'flash the one DFU device with serial {serial} ({source})' if serial
                      else 'refuses: no --serial and no F411 inventory entry'))
@@ -1310,28 +1358,21 @@ def run_f411(args):
                     runner.run_step('bench_fw', step, log, verbose=False)
             if not erase_boot:
                 f411_check_app(mmap, build_dir, args.startup_test, image, flash)
-            lock = bench_lock_module()
-            with lock.BenchLock(f411_lock_path(), command='bench_fw.py f411'):
-                port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
-                log.write(f'F411 DFU device {port}, serial {serial} ({source})\n')
-                f411_check_chip(programmer, port, serial, log)
-                cmd = (f411_erase_boot_args(programmer, port, serial) if erase_boot else
-                       f411_programmer_args(programmer, port, serial, mmap,
-                                            f411_flash_files(mmap, build_dir, image, flash)))
-                runner.run_step('bench_fw', config.Step('flash', cmd, cwd=F411_FIRMWARE, warning_free=False),
-                                log, verbose=False)
+            files = [] if erase_boot else f411_flash_files(mmap, build_dir, image, flash)
+            where = (f411_dfu_write(args, programmer, serial, source, mmap, files, log) if args.dfu else
+                     f411_swd_write(args, programmer, mmap, files, log))
         except (config.Unavailable, config.Failed, OSError, RuntimeError, ValueError,
                 subprocess.SubprocessError) as error:
             log.write(f'FAIL: {error}\n')
             print(f'FAIL f411: {error}\nLog: {path}')
             return 1
     if erase_boot:
-        print(f'PASS f411: aux bootloader erased on {port} ({serial}); its record and app are untouched\nLog: {path}')
+        print(f'PASS f411: aux bootloader erased on {where}; its record and app are untouched\nLog: {path}')
         return 0
     written = {'all': 'with its bootloader and record', 'no-record': 'with its bootloader and no record',
                'app-only': 'alone'}[flash]
     print(f'PASS f411: {f411_image_name(args.startup_test, image)} image written {written}, verified and its '
-          f'bootloader started on {port} ({serial})\nLog: {path}')
+          f'bootloader started on {where}\nLog: {path}')
     return 0
 
 
@@ -1389,11 +1430,16 @@ def main(argv=None):
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
 
     f411_cmd = sub.add_parser('f411', help='build the F411 Black Pill app and flash its bus\'s bootloader, the app '
-                                           'and its record over ROM USB DFU (put the board in DFU first: hold '
-                                           'BOOT0, press NRST)')
-    f411_cmd.add_argument('--serial', help='the ROM DFU serial `STM32_Programmer_CLI -l usb` lists for the F411 '
+                                           'and its record over ST-Link, or with --dfu over ROM USB DFU')
+    f411_cmd.add_argument('--dfu', action='store_true',
+                          help='write over ROM USB DFU: put the board in DFU first (hold BOOT0, press NRST)')
+    f411_cmd.add_argument('--serial', help='with --dfu: the serial `STM32_Programmer_CLI -l usb` lists for the F411 '
                                            '(default: its bench.local.toml entry)')
-    f411_cmd.add_argument('--port', help='STM32_Programmer_CLI port (USBn); must be the device with the serial')
+    f411_cmd.add_argument('--port', help='with --dfu: STM32_Programmer_CLI port (USBn); must be the device with the '
+                                         'serial')
+    f411_cmd.add_argument('--allow-powered', action='store_true',
+                          help='connect over ST-Link although the inventory declares a motor or driver supply; an '
+                               'agent passes it only after the user\'s yes')
     f411_cmd.add_argument('--programmer', help='path to STM32_Programmer_CLI executable')
     f411_cmd.add_argument('--image', choices=F411_LINK_IMAGES, default='spi',
                           help='the aux link the image runs (default: spi): i2c at 400 kHz or i2c_100khz, '

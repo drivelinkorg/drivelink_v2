@@ -257,7 +257,8 @@ def bench_locks(args):
 
 def flash_checkpoint(args, message):
     """A checkpoint that asks for a bench_fw.py f411 flash. It needs the F411's lock, so give that up until the
-    answer (hw_tests/D-54)."""
+    answer (hw_tests/D-54). The prompts name ROM DFU: a probe search would need the main's lock too, which this
+    script keeps (hw_tests/D-62)."""
     lock = args.f411_lock
     if lock:
         lock.release()
@@ -795,7 +796,7 @@ class Bench:
                     (event.get('source'), event.get('instance'), event.get('code')) == (LINK, instance, BOOTLOADER_HOLD)]
 
         with event_stream(self.cli, events_path):
-            flash_checkpoint(self.args, 'Flash the F411 without a record: python tools/bench_fw.py f411 --image '
+            flash_checkpoint(self.args, 'Flash the F411 without a record: python tools/bench_fw.py f411 --dfu --image '
                              f'{image} --no-record (BOOT0 released after the write, so its bootloader runs)')
             try:
                 records = wait_until(hold_records, 'BootloaderHold', timeout=30)
@@ -812,7 +813,7 @@ class Bench:
         state = wait_until(held, 'AuxInBootloader', timeout=30)
         require(state['state'] != CYCLIC, f'a held aux must keep the link down: {state}')
         require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
-        flash_checkpoint(self.args, f'Flash the F411 in full: python tools/bench_fw.py f411 --image {image}')
+        flash_checkpoint(self.args, f'Flash the F411 in full: python tools/bench_fw.py f411 --dfu --image {image}')
         cleared = self.cycle()
         require(not self.active('hil_node', AUX_IN_BOOTLOADER), 'the app\'s HELLO must clear AuxInBootloader')
         self.report['hold'] = dict(held=state, cleared=cleared, records=records, events='events.ndjson')
@@ -1512,13 +1513,13 @@ def run(args, report):
     # DFU runs before the layout: the F411's ROM may answer on an active aux bus instead of USB.
     app_down = args.hung or args.case == 'recover'
     if args.hung:
-        flash_checkpoint(args, 'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image '
+        flash_checkpoint(args, 'Flash the F411 with the hang image: python tools/bench_fw.py f411 --dfu --image '
                          f'{flash_image(args)} --startup-test hang')
     if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
     if args.case == 'recover':
         flash_checkpoint(args, 'Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: '
-                         f'python tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power '
+                         f'python tools/bench_fw.py f411 --dfu --image {flash_image(args)} --erase-bootloader. Then power '
                          'the F411 through a cable without data wires (not a data cable to a charger), and '
                          'power-cycle it')
     if args.case in ('hello', 'reject'):

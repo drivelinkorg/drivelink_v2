@@ -549,7 +549,7 @@ class F411BootloaderTest(F411Inventory):
                 patch.object(runner, 'active', side_effect=active_call), \
                 patch.object(runner, 'cycle', side_effect=cycle_call):
             runner.hold()
-        self.assertIn('--image i2c_100khz --no-record', checkpoint.call_args_list[0].args[0])
+        self.assertIn('f411 --dfu --image i2c_100khz --no-record', checkpoint.call_args_list[0].args[0])
         self.assertEqual([is_open for _, is_open in checkpoint_stream], [True, False])
         self.assertEqual(args.f411_lock.mock_calls, [call.release(), call.acquire()] * 2)
         cli.assert_called_once_with('arm', code=5)
@@ -976,7 +976,7 @@ class RomRecoveryTest(PairInventory):
     def test_the_bootloader_is_erased_before_the_layout(self):
         for transport in ('spi', 'i2c'):
             with self.subTest(transport=transport):
-                fake_bench, boot_check = self.run_order(self.runner(transport), f'--image {transport} --erase-bootloader')
+                fake_bench, boot_check = self.run_order(self.runner(transport), f'f411 --dfu --image {transport} --erase-bootloader')
                 self.assertEqual(boot_check.called, transport == 'i2c')
                 fake_bench.recover.assert_called_once()
 
