@@ -45,6 +45,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-37 | 2026-12-27 | Run time | A run for both mains takes one board after the other. A later phase runs them in parallel once, compares the timing results and switches if they match. Fixture cases always run one after the other. |
 | D-38 | 2026-12-27 | VS Code | **Our own VS Code extension** shows and runs the hardware tests in the Testing panel through the runner (not the recommended pytest bridge). |
 | D-39 | 2026-12-27 | VS Code | Unwired tests start at once when the selection is expected to take less than about 5 minutes. Above that, the extension first shows boards, number of tests and expected time, with "start" or "skip hardware". Wired tests always need the confirmation of D-11. |
+| D-40 | 2026-12-27 | Approval | The wiring question comes where the run was started: a dialog in VS Code, a prompt in a terminal. An agent asks in chat and records the user's yes with a command; the report says that an agent entered it. |
+| D-41 | 2026-12-27 | VS Code | **The extension is TypeScript without a build step,** in `.vscode/extensions/`. VS Code's own Node (24.22 in 1.151) runs `.ts` files by stripping the types, so only syntax that can be stripped is used, and CI checks the types. If a real extension host refuses it, the setup script compiles it instead. |
+| D-42 | 2026-12-27 | VS Code | Every other test of the repository joins the panel in the last phases here: Python and vdev tests in one, C++ tests in another, each shown case by case. Nothing waits for them. |
 
 ## What these replace
 

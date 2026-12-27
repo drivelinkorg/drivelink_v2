@@ -18,7 +18,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | decided (D-24 to D-27); the second probe is still to be seen |
 | 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | decided (D-28 to D-31) |
 | 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | decided (D-32 to D-35) |
-| 8 | VS Code: the Testing panel | HWT-21, 13 | open |
+| 8 | VS Code: the Testing panel | HWT-21, 13 | decided (D-36 to D-42) |
 | 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | open |
 | 10 | Equipment to buy, parallel runs, GUI and ROS tests, unstable cases | HWT-17, 23, 27, 28 | open |
 
@@ -491,3 +491,44 @@ that an agent entered it.
 Python (unittest and pytest), C++ (doctest and Qt list their cases by name), vdev.
 Recommended: the last phases here, optional, since the extension is then fresh and nothing
 waits for them.
+
+**Answer:** TypeScript, but without the build (D-41). Tested 2026-12-27 with `Code.exe` as
+Node: 24.22.3, type stripping on, a `.ts` file with typed imports loads through `require`
+and `import`. Not tested yet: a real extension host with the `vscode` module. That is the
+first step of the extension's phase. Node's limits: no enums, namespaces or parameter
+properties, and no files below `node_modules`
+([Node](https://nodejs.org/en/learn/typescript/run-natively)).
+
+## Topic 9 — Schedule, private repository, evidence
+
+Findings HWT-18, 19, 20, 25, 26; open questions Q3, Q9.
+
+The schedule ends (D-5). It is still on: the variable `HIL_NIGHTLY_ENABLED` is `true`.
+
+**The private repository** `drivelink-hil-ops` holds the schedule, a manual start from
+GitHub (last used 2026-12-08), the runner's registration, artifacts for 30 days and the App
+that comments on PRs. It exists because a public repository must not run PR code on the
+bench PC.
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. **Retire it:** variable off, runner service removed, App key revoked, repository archived with its open PR closed | Nothing left to maintain; no service that can take the bench; one key less | No start from another place, except through a Claude session on the PC |
+| B. Keep the manual start | Remote runs | Service, App and a second repository for something unused |
+
+Recommended: A. `hil.py` then loses `--build-host` and `--ci-result`, and `release-check`
+goes too (D-4), since it reads a suite that no longer exists. The user does the steps on
+GitHub and the PC's service; an agent prepares the list.
+
+**A reminder in its place.** `hil.py status` and the panel show for each board and group when
+it last passed and how many commits ago. Nothing starts by itself.
+
+**Evidence.** Reports get one format with times, also for aux runs. The raw folders stay in
+`C:/hil/state`.
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. As now: keep everything on the bench PC | No work | No backup; grows without limit |
+| B. **Compact summary in the repository, raw data pruned:** the hardware log row stays; raw folders older than 90 days are removed by a command, except failures and runs that an open check names | Clear rule | Old raw traces are gone |
+| C. Copy raw folders elsewhere | Backup | Needs a place; contains device IDs |
+
+Recommended: B, pruning only when the user runs the command, with a list first.
