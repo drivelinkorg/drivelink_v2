@@ -308,9 +308,10 @@ class RunTest(Folder):
         return self.main(name, answers=answers, built=(name,))[:2]
 
     def test_complexity_is_only_reported_where_it_is_not_split_yet(self):
-        code, out = self.complexity('protocol/src/a.cpp')
+        self.HOST = ('host/gui/backend/e.cpp',)
+        code, out = self.complexity(*self.HOST)
         self.assertEqual(code, 0)
-        self.assertIn("    protocol/src/a.cpp:3: function 'f' has 80", out)
+        self.assertIn("    host/gui/backend/e.cpp:3: function 'f' has 80", out)
         self.assertIn('no findings', out)
 
     def test_complexity_fails_everywhere_else(self):
