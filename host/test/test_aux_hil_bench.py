@@ -11,8 +11,9 @@ from unittest.mock import Mock, call, patch
 
 import aux_hil_bench as bench
 from bench import PortSpec
-from bench.lock import LOCK_ENV
-from bench.tests.fakes import BenchCli
+from bench.cli import CdcDevice
+from bench.lock import BenchLock, BenchLockError, board_lock_path
+from bench.tests.fakes import BenchCli, held_locks, private_locks
 from test_aux_bus_bench import h723_inventory
 
 
@@ -120,9 +121,7 @@ class H723Inventory(unittest.TestCase):
 
     def run_report(self, *extra):
         """main() up to its first device step, for the report it writes."""
-        with patch.object(bench, 'BenchLock'), patch.object(bench, 'require_recovered'), \
-                patch.object(bench, 'resource_lock_path'), \
-                patch.object(PortSpec, 'resolve', return_value='COM7'), \
+        with patch.object(bench, 'bench_locks'), patch.object(PortSpec, 'resolve', return_value='COM7'), \
                 patch.object(bench, 'run', side_effect=bench.Pending('stop')), redirect_stdout(StringIO()):
             self.assertEqual(bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
                                          '--out', str(self.out), *extra]), 2)
@@ -501,6 +500,7 @@ class F411BootloaderTest(F411Inventory):
     def test_hold_reports_the_reason_refuses_arm_and_clears(self):
         args = self.parse('--case', 'hold', '--transport', 'i2c', '--i2c-hz', '100000')
         self.assertEqual(bench.flash_image(args), 'i2c_100khz')
+        args.f411_lock = Mock()
         stream_open = [False]
         checkpoint_stream = []
 
@@ -551,6 +551,7 @@ class F411BootloaderTest(F411Inventory):
             runner.hold()
         self.assertIn('--image i2c_100khz --no-record', checkpoint.call_args_list[0].args[0])
         self.assertEqual([is_open for _, is_open in checkpoint_stream], [True, False])
+        self.assertEqual(args.f411_lock.mock_calls, [call.release(), call.acquire()] * 2)
         cli.assert_called_once_with('arm', code=5)
         self.assertEqual(runner.report['hold']['records'], [record])
         # Another reason, or none recorded: fails fast before the second flash.
@@ -591,6 +592,7 @@ class PairInventory(H723Inventory):
         no app to answer after it. Returns the fake Bench and check_f411_boot."""
         args = runner.args
         args.device_id, args.out, args.recovery_file = 'abc', Path('out'), Path('recovery.json')
+        args.f411_lock = Mock()
         events, report = [], {}
         fake_bench = Mock(loop=1)
         fake_bench.diagnostics.return_value = []
@@ -612,6 +614,7 @@ class PairInventory(H723Inventory):
             bench.run(args, report)
         self.assertIn(prompt, events[0])
         self.assertEqual(events[1:], ['layout'])
+        self.assertEqual(args.f411_lock.mock_calls, [call.release(), call.acquire()])
         fake_bench.cycle.assert_not_called()
         self.assertEqual(report['aux'], fake_bench.link.return_value)
         return fake_bench, boot_check
@@ -1042,11 +1045,115 @@ class RomRecoveryTest(PairInventory):
         self.assertEqual(self.report['recovery_failure'], dict(progress=['aux entering 0%'], output='{"error": "x"}'))
 
 
+class LockTest(F411Inventory):
+    """A run and --restore hold the locks of the boards they use (#511, hw_tests/D-54)."""
+
+    H723_F411 = {'bench-h723.lock', 'bench-aux-peer.lock', 'bench-f411.lock'}
+
+    def setUp(self):
+        super().setUp()
+        self.locks = self.inventory.parent
+        self.enterContext(patch.dict('os.environ', private_locks(self.locks)))
+        self.enterContext(patch.object(PortSpec, 'resolve', return_value='COM7'))
+        self.enterContext(redirect_stdout(StringIO()))
+        self.h723 = ('--main', 'h723', '--inventory', str(self.inventory))
+
+    def run_main(self, *extra, verdict=2):
+        """main() up to its first device step; the locks held there and the report."""
+        held = []
+
+        def device_step(*_args):
+            held.append(held_locks(self.locks))
+            raise bench.Pending('stop')
+
+        out = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'run'
+        with patch.object(bench, 'run', side_effect=device_step):
+            self.assertEqual(bench.main(['--cli', 'cli', '--out', str(out), *extra]), verdict)
+        self.assertEqual(held_locks(self.locks), set())
+        return held, bench.read_json(out / 'report.json')
+
+    def restore(self, *extra):
+        record, held = self.locks / 'layout.json', []
+        record.write_text(json.dumps(BenchCli().preflight(None)[1].to_json()), encoding='utf-8')
+        with patch.object(bench, 'restore', side_effect=lambda *_a, **_kw: held.append(held_locks(self.locks))):
+            bench.main(['--cli', 'cli', *extra, '--restore', str(record)])
+        self.assertFalse(record.exists())
+        self.assertEqual(held_locks(self.locks), set())
+        return held
+
+    def test_a_run_holds_the_selected_boards(self):
+        steady = ('--case', 'steady', '--transport', 'spi')
+        s3 = {'bench.lock', 'bench-aux-peer.lock'}
+        for expected, extra in ((self.H723_F411, (*self.h723, *steady)), ({'bench-h723.lock'}, (*self.h723, '--case', 'bare')),
+                                (s3, steady), ({'bench.lock'}, ('--case', 'bare')),
+                                ({'bench-aux-peer.lock'}, ('--case', 'agent', '--transport', 'spi'))):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_main(*extra)[0], [expected])
+
+    def test_a_restore_holds_the_selected_boards(self):
+        self.assertEqual(self.restore(*self.h723), [self.H723_F411])
+        self.assertEqual(self.restore(), [{'bench.lock', 'bench-aux-peer.lock'}])
+
+    def test_only_the_selected_mains_pending_recovery_refuses(self):
+        steady = ('--case', 'steady', '--transport', 'spi')
+        for record, refused, free in (('bench-h723-recovery.json', self.h723, ()), ('bench-recovery.json', (), self.h723)):
+            path = self.locks / record
+            path.write_text('{}', encoding='utf-8')
+            with self.subTest(record=record):
+                held, report = self.run_main(*refused, *steady, verdict=1)
+                self.assertEqual(held, [])
+                self.assertIn(record, report['detail'])
+                with self.assertRaisesRegex(RuntimeError, 'unresolved bench recovery'):
+                    self.restore(*refused)
+                self.assertEqual(len(self.run_main(*free, *steady)[0]), 1)
+                self.assertEqual(len(self.restore(*free)), 1)
+            path.unlink()
+
+    def test_a_flash_prompt_frees_only_the_f411(self):
+        args, held = self.parse('--case', 'hold', '--transport', 'spi'), []
+        with bench.bench_locks(args), patch.object(
+                bench, 'checkpoint', side_effect=lambda _message: held.append(held_locks(self.locks))):
+            bench.flash_checkpoint(args, 'flash')
+            held.append(held_locks(self.locks))
+        self.assertEqual(held, [self.H723_F411 - {'bench-f411.lock'}, self.H723_F411])
+        self.assertEqual(held_locks(self.locks), set())
+
+    def test_an_f411_taken_at_the_prompt_fails_the_run_and_restores_the_layout(self):
+        args, cli, audit = self.parse('--case', 'hold', '--transport', 'spi'), HilCli(), {}
+        other = BenchLock(board_lock_path('f411'), command='bench_fw.py f411')
+        self.addCleanup(other.release)
+        with patch.object(bench, 'checkpoint', side_effect=lambda _message: other.acquire()), \
+                self.assertRaisesRegex(BenchLockError, 'bench_fw.py f411'), bench.bench_locks(args), \
+                bench.saved_layout(cli, self.locks / 'layout.json', audit, [(bench.LINK, 'hil_node')], 'test-board'):
+            cli.pending.append(dict(type=bench.LINK, instance=0, loop=0, label='hil_node', state=0))
+            cli.reboot()
+            bench.flash_checkpoint(args, 'flash')
+        self.assertTrue(audit['restored'])
+        self.assertEqual(cli.running, cli.original)
+        self.assertEqual(held_locks(self.locks), {'bench-f411.lock'})  # the other process's
+
+    def test_a_leftover_record_of_the_h723_prints_how_to_restore_it(self):
+        path = self.locks / 'layout.json'
+        path.write_text('retain me', encoding='utf-8')
+        args = self.parse('--case', 'steady', '--transport', 'spi')
+        device = bench.main_device(args)
+        self.assertIsInstance(device, CdcDevice)
+        with self.assertRaisesRegex(RuntimeError, 'Recovery record retained') as failure:
+            with bench.saved_layout(device, path, {}, [], args.device_id):
+                self.fail('must never run the stimulus')
+        self.assertIn(str(self.inventory.resolve()), str(failure.exception))
+        self.assertNotIn('--endpoint', str(failure.exception))
+
+    def test_the_configured_inventory_is_the_default(self):
+        with patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(self.inventory)}):
+            args = bench.parse_args(['--cli', 'cli', '--main', 'h723', '--case', 'bare', '--out', str(self.out)])
+        self.assertEqual(args.inventory.path, self.inventory)
+
+
 class RecoveryTest(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
-        lock_path = Path(directory).resolve() / 'bench.lock'
-        self.enterContext(patch.dict('os.environ', {LOCK_ENV: str(lock_path)}))
+        self.enterContext(patch.dict('os.environ', private_locks(directory)))
 
     def test_drive_sends_values_before_prefix_only_keepalives(self):
         cli = Mock()

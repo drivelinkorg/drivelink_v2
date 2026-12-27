@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import pin_drive_bench as pdb
+from test_aux_bus_bench import h723_inventory
 
 
 class RegisterDecodeTest(unittest.TestCase):
@@ -153,6 +154,16 @@ class BenchFlowAndSafeguardTest(unittest.TestCase):
             self.assertEqual(saved['verdict'], 'fail')
             self.assertIn('error', saved)
             self.assertEqual(saved['checks']['drive_not_applied_state'], pdb.DIAG_OCCURRED)
+
+    def test_the_configured_inventory_is_the_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = h723_inventory(tmp)
+            args = SimpleNamespace(confirm_pins=True, board='h723', inventory=None)
+            with patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(path)}), \
+                    patch.object(pdb, 'main_bare_layout', side_effect=RuntimeError('stop')) as layout, \
+                    self.assertRaisesRegex(RuntimeError, 'stop'):
+                pdb.run_main_bare(args)
+            self.assertEqual(layout.call_args.args[1].path, path)
 
 
 if __name__ == '__main__':

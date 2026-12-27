@@ -64,6 +64,10 @@ class Device:
         self.transcript = transcript
         self.env = env
 
+    def restore_target(self):
+        """The arguments that name this board to a bench script's --restore."""
+        return ['--endpoint', self.endpoint]
+
     def argv(self, *command, json_mode=True):
         return [str(self.cli_path), '--endpoint', self.endpoint,
                 *(['--baud', str(self.baud)] if self.baud else []),
@@ -196,9 +200,17 @@ class Device:
 class CdcDevice(Device):
     """Resolve the same USB identity anew when CDC re-enumerates after reboot."""
 
-    def __init__(self, cli_path, port_spec, **kwargs):
+    def __init__(self, cli_path, port_spec, *, inventory=None, **kwargs):
         super().__init__(cli_path, None, **kwargs)
         self.port_spec = port_spec
+        self.inventory = inventory
+
+    def restore_target(self):
+        # Never the endpoint: it is None until the first command, and another port after a reboot.
+        if self.inventory is None:
+            return ['--main', 'h723']
+        return ['--main', 'h723', '--inventory', str(self.inventory.path.resolve()),
+                '--board', self.inventory.main.name]
 
     def _run(self, command, timeout):
         try:

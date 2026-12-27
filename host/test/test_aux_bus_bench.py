@@ -9,7 +9,7 @@ from unittest.mock import Mock, call, patch
 
 import aux_bus_bench as bench
 from bench import h723_pins
-from bench.tests.fakes import BenchCli
+from bench.tests.fakes import BenchCli, held_locks, private_locks
 
 
 EXAMPLE_TOML = Path(__file__).resolve().parents[2] / 'docs' / 'bench.example.toml'
@@ -153,7 +153,7 @@ class RecoveryTest(unittest.TestCase):
             args = bench.main_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(inventory),
                                     '--confirm-bare-board'])
             self.assertEqual(args.pins['aux_nrst'], 0x3A)
-            self.assertEqual(args.port.usb_serial, '0123456789ABCDEF01234567')
+            self.assertEqual(args.inventory.main.protocol.usb_serial, '0123456789ABCDEF01234567')
             for extra in (['--endpoint', 'serial://COM9'], ['--board', 'main']):
                 with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                     bench.main_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(inventory),
@@ -162,6 +162,13 @@ class RecoveryTest(unittest.TestCase):
         for argv in (['--cli', 'cli'], ['--cli', 'cli', '--confirm-bare-board', '--endpoint', 'vdev://x']):
             with self.subTest(argv=argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 bench.main_args(argv)
+
+    def test_the_configured_inventory_is_the_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = h723_inventory(directory)
+            with patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(inventory)}):
+                args = bench.main_args(['--cli', 'cli', '--main', 'h723', '--confirm-bare-board'])
+            self.assertEqual(args.inventory.path, inventory)
 
     def test_arm_blockers_include_only_active_arm_interlocks(self):
         def cli(op):
@@ -175,6 +182,57 @@ class RecoveryTest(unittest.TestCase):
             }[op]
 
         self.assertEqual(bench.arm_blockers(cli), {(1, 2, 8), (1, 3, 9)})
+
+
+class LockTest(unittest.TestCase):
+    """A run and --restore hold the lock of the board they use (hw_tests/D-55)."""
+
+    def setUp(self):
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict('os.environ', private_locks(self.directory)))
+        self.inventory = h723_inventory(self.directory)
+        self.record = self.directory / 'layout.json'
+        _, snapshot = BenchCli().preflight(None)
+        bench.saved.save_recovery(self.record, snapshot)
+
+    def main(self, *extra, h723):
+        """main() with the board access replaced; the locks held during it."""
+        held = []
+
+        def access(*_args, **_kwargs):
+            held.append(held_locks(self.directory))
+
+        target = ('--main', 'h723', '--inventory', str(self.inventory)) if h723 else ()
+        with patch.object(bench, 'run', side_effect=access), patch.object(bench.saved, 'restore', side_effect=access):
+            bench.main(['--cli', 'cli', *target, *extra])
+        self.assertEqual(held_locks(self.directory), set())
+        return held
+
+    def test_a_run_and_a_restore_hold_only_their_own_board(self):
+        for h723, lock in ((False, 'bench.lock'), (True, 'bench-h723.lock')):
+            with self.subTest(lock=lock):
+                self.assertEqual(self.main('--confirm-bare-board', h723=h723), [{lock}])
+                record = self.directory / 'copy.json'
+                record.write_bytes(self.record.read_bytes())
+                self.assertEqual(self.main('--restore', str(record), h723=h723), [{lock}])
+                self.assertFalse(record.exists())
+
+    def test_a_pending_recovery_refuses_a_run_but_not_the_restore_by_hand(self):
+        (self.directory / 'bench-h723-recovery.json').write_text('{}', encoding='utf-8')
+        with self.assertRaisesRegex(RuntimeError, 'unresolved bench recovery'):
+            self.main('--confirm-bare-board', h723=True)
+        self.assertEqual(self.main('--confirm-bare-board', h723=False), [{'bench.lock'}])
+        self.assertEqual(self.main('--restore', str(self.record), h723=True), [{'bench-h723.lock'}])
+
+    def test_a_failed_h723_restore_names_the_board_without_its_port(self):
+        with patch.object(bench.saved, 'restore', side_effect=RuntimeError('no port')), \
+                redirect_stderr(StringIO()) as errors, self.assertRaisesRegex(RuntimeError, 'no port'):
+            bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
+                        '--restore', str(self.record)])
+        for word in ('--main', 'h723', '--inventory', self.inventory.name, '--board', '--restore'):
+            self.assertIn(word, errors.getvalue())
+        self.assertNotIn('--endpoint', errors.getvalue())
+        self.assertTrue(self.record.exists())
 
 
 if __name__ == '__main__':

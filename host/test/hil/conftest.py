@@ -528,7 +528,7 @@ def verify_hardware_case(request):
         yield
         return
     if ctx.inventory.main.kind == 'h723':
-        dev = CdcDevice(ctx.cli_path, ctx.inventory.main.protocol)
+        dev = CdcDevice(ctx.cli_path, ctx.inventory.main.protocol, inventory=ctx.inventory)
     else:
         dev = Device(ctx.cli_path, as_endpoint(ctx.protocol_port))
     snap_path = config.getoption('--run-snapshot')
@@ -563,7 +563,7 @@ def device(request: pytest.FixtureRequest, bench: BenchContext) -> Device:
 
     assert bench.protocol_port is not None and bench.inventory is not None
     if bench.inventory.main.kind == 'h723':
-        dev = CdcDevice(bench.cli_path, bench.inventory.main.protocol)
+        dev = CdcDevice(bench.cli_path, bench.inventory.main.protocol, inventory=bench.inventory)
     else:
         dev = Device(bench.cli_path, as_endpoint(bench.protocol_port))
     info = dev.connect()
