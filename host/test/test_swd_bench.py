@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 import swd_bench
 from bench import swd, swd_dump
+from bench.lock import board_lock_path, recovery_path
 from bench.tests.fake_swd import F411_UID, H723_UID, FakeProgrammer, FakeTarget, private_bench
 from bench.tests.test_swd_dump import boot_record, memory
 
@@ -69,6 +70,14 @@ class SwdBenchTest(unittest.TestCase):
         self.programmer.fail = lambda call: 'mismatch' if '-w' in call and 'freq=4000' in call else None
         code, report, _ = self.run_bench(*arguments, '--khz', '950', '4000')
         self.assertEqual((code, [row['failed'] for row in report['flash']]), (1, [0, 4]))
+
+    def test_flash_leaves_an_h723_alone_that_waits_for_its_recovery(self):
+        image = self.root / 'app.bin'
+        image.write_bytes(b'app')
+        recovery_path(board_lock_path('h723'), 'h723').write_text('{"run": "x"}', encoding='utf-8')
+        code, _, error = self.run_bench('flash', '--board', 'h723', '--write', str(image), '0x08020000')
+        self.assertEqual((code, self.programmer.calls), (1, []), error)
+        self.assertIn('recover', error)
 
     def test_halt_tells_a_restart_from_a_board_that_ran_on(self):
         def restart(seconds):

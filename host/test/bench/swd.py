@@ -300,7 +300,6 @@ class Probe:
         text = self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt', '-coreReg', *CORE_REGISTERS, '-run'])
         return parse_registers(text), text
 
-
     def halt(self) -> None:
         """Stop the core and leave it so, as far as the programmer does when it disconnects. For measurements only."""
         self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt'])

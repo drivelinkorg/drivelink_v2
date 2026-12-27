@@ -237,6 +237,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Gate:** each replaced hand step is shown once beside the hand (design §8). The group `aux`
   runs on harness A from start to end with nobody at the bench after the confirmation, apart
   from the attended cases, which it lists and doesn't start.
+- **Notes from earlier phases:** T3: the flash prompts of `aux_hil_bench.py` name ROM DFU, because
+  the search for a probe takes the H723's lock, which the script holds (D-62). A provider inside
+  the runner has both locks: `bench.swd.open_probe('f411')` then uses them as they are.
 - **Bench:** harness A. **User:** one session for the comparison by hand and the attended cases,
   and the `boot0` wire with its pull-down.
 - **Coverage:** old script and runner on the same firmware for each case. Closes
@@ -286,6 +289,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   NCS, WP# and HOLD# lines, a reset during the scratch erase and a littlefs compaction.
 - **Depends on:** T5, T11.
 - **Gate:** the pass criteria of each check that it closes.
+- **Notes from earlier phases:** T3: `bench.swd.open_probe('h723')` and `Probe.program` write an old
+  loader. An app or loader written that way passes the update journal by, as over DFU.
 - **Bench:** H723, F411 and S3, no supply. **User:** the attended cases in one session. The blank
   NOR wipes the saved layout: record it and ask first.
 - **Coverage:** adds only. Closes `h723-loader-pairing`, `h723-install-power-cut`,
@@ -364,6 +369,9 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Scope:** OpenOCD configurations, launch entries and `jtag.py`-style commands for the H723 and the
   F411 (D-25), with the watchdog behavior measured in T3. Not related to any test.
 - **Depends on:** T3.
+- **Notes from earlier phases:** T3: `host/test/swd_bench.py halt` measures what a halt does to the
+  watchdog; the results are in its PR and in `docs/bench.md`. OpenOCD picks an ST-Link by serial number, and
+  the two probes share theirs: with both connected the launch entry needs another way to choose.
 - **Gate:** break, step and detach on both boards; the firmware runs on afterwards, and the
   reset cause is as documented.
 - **Bench:** both probes, both boards. No user, once wired.

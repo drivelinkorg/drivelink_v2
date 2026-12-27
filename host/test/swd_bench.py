@@ -22,7 +22,7 @@ import time
 
 from bench import write_json
 from bench.inventory import inventory_path
-from bench.lock import workspace
+from bench.lock import board_lock_path, require_recovered, workspace
 from bench.swd import (CHIPS, Probe, ProbeNotFound, SwdError, list_probes, open_probe, resolve_programmer,
                        stm32_boards)
 from bench.swd_dump import REGISTERS, SCB, WATCHDOG_FREEZE, read_boot_record, reset_causes
@@ -75,6 +75,8 @@ def reads(args) -> dict:
 def flash(args) -> dict:
     """Write, verify and reset, `--count` times at each speed."""
     writes = [(Path(path), address) for path, address in args.write]
+    if args.board == 'h723':  # a board that waits for `hil.py recover` isn't written by anything else
+        require_recovered(board_lock_path('h723'), 'h723')
     with open_board(args) as probe:
         rows = []
         for khz in args.khz:
