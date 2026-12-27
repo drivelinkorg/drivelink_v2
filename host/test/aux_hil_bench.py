@@ -16,13 +16,13 @@ from threading import Event
 import time
 import tomllib
 
-from aux_bus_bench import I2C, SPI, assignments, run as bare_board
+from aux_bus_bench import I2C, SPI, assignments, h723_inventory_arg, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
                               resume_update)
-from bench import (Device, capture, h723_pins, is_vdev, load_inventory, main_board_lock, read_json,
-                   run_json, stacks, wait_until, write_json)
+from bench import (Device, capture, h723_pins, is_vdev, main_board_lock, read_json, run_json,
+                   stacks, wait_until, write_json)
 from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
@@ -1584,13 +1584,7 @@ def h723_args(parser, args):
         parser.error(f'--main h723 runs only {", ".join(sorted(H723_CASES))}')
     if args.i2c_hz != 400_000 and args.transport != 'i2c':
         parser.error('--i2c-hz applies only to --transport i2c')
-    try:
-        inventory = load_inventory(args.inventory, args.board)
-    except (OSError, ValueError) as error:
-        parser.error(f'bench inventory: {error}')
-    if inventory.main.kind != 'h723':
-        parser.error(f'{args.board} is not an H723 board in {inventory.path}')
-    args.inventory = inventory
+    args.inventory = inventory = h723_inventory_arg(parser, args)
     args.device_id = inventory.main.device_id
     if args.case not in (None, 'bare'):
         try:

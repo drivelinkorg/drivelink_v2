@@ -208,6 +208,17 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
         report.write_text(json.dumps(result, indent=2))
 
 
+def h723_inventory_arg(parser, args):
+    """The inventory of --main h723, from --inventory and --board; a usage error unless it names an H723."""
+    try:
+        inventory = load_inventory(args.inventory, args.board)
+    except (OSError, ValueError) as error:
+        parser.error(f'bench inventory: {error}')
+    if inventory.main.kind != 'h723':
+        parser.error(f'{args.board} is not an H723 board in {inventory.path}')
+    return inventory
+
+
 def main_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True)
@@ -230,14 +241,8 @@ def main_args(argv=None):
     if args.main == 'h723':
         if args.endpoint:
             parser.error('--main h723 takes its port from the inventory')
-        try:
-            inventory = load_inventory(args.inventory, args.board)
-        except (OSError, ValueError) as error:
-            parser.error(f'bench inventory: {error}')
-        if inventory.main.kind != 'h723':
-            parser.error(f'{args.board} is not an H723 board in {inventory.path}')
-        args.inventory = inventory
-        args.pins = dict(inventory.harness.aux_roles) or None
+        args.inventory = h723_inventory_arg(parser, args)
+        args.pins = dict(args.inventory.harness.aux_roles) or None
     else:
         args.endpoint = args.endpoint or 'serial://COM3'
         if not is_serial(args.endpoint):

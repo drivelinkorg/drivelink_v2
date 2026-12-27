@@ -513,6 +513,13 @@ def vdev(request: pytest.FixtureRequest, bench: BenchContext):
         yield process
 
 
+def bench_device(ctx: BenchContext) -> Device:
+    """The bench board of the run: the H723's port is found anew after each reboot."""
+    if ctx.inventory.main.kind == 'h723':
+        return CdcDevice(ctx.cli_path, ctx.inventory.main.protocol, inventory=ctx.inventory)
+    return Device(ctx.cli_path, as_endpoint(ctx.protocol_port))
+
+
 @pytest.fixture(autouse=True)
 def verify_hardware_case(request):
     config = request.config
@@ -527,10 +534,7 @@ def verify_hardware_case(request):
     if not (config._hil_owner or metadata['drives'] or metadata['pool'] or ctx.inventory.main.kind == 'h723'):
         yield
         return
-    if ctx.inventory.main.kind == 'h723':
-        dev = CdcDevice(ctx.cli_path, ctx.inventory.main.protocol, inventory=ctx.inventory)
-    else:
-        dev = Device(ctx.cli_path, as_endpoint(ctx.protocol_port))
+    dev = bench_device(ctx)
     snap_path = config.getoption('--run-snapshot')
     snapshot = Snapshot.from_json(read_json(snap_path)) if config._hil_owner else None
 
@@ -562,10 +566,7 @@ def device(request: pytest.FixtureRequest, bench: BenchContext) -> Device:
         return dev
 
     assert bench.protocol_port is not None and bench.inventory is not None
-    if bench.inventory.main.kind == 'h723':
-        dev = CdcDevice(bench.cli_path, bench.inventory.main.protocol, inventory=bench.inventory)
-    else:
-        dev = Device(bench.cli_path, as_endpoint(bench.protocol_port))
+    dev = bench_device(bench)
     info = dev.connect()
     check_identity(info, bench.inventory.main.device_id, bench.inventory.main.kind)
     if info['flags'] & 11:
