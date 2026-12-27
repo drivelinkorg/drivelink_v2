@@ -48,6 +48,8 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-40 | 2026-12-27 | Approval | The wiring question comes where the run was started: a dialog in VS Code, a prompt in a terminal. An agent asks in chat and records the user's yes with a command; the report says that an agent entered it. |
 | D-41 | 2026-12-27 | VS Code | **The extension is TypeScript without a build step,** in `.vscode/extensions/`. VS Code's own Node (24.22 in 1.151) runs `.ts` files by stripping the types, so only syntax that can be stripped is used, and CI checks the types. If a real extension host refuses it, the setup script compiles it instead. |
 | D-42 | 2026-12-27 | VS Code | Every other test of the repository joins the panel in the last phases here: Python and vdev tests in one, C++ tests in another, each shown case by case. Nothing waits for them. |
+| D-43 | 2026-12-27 | Schedule | **The private bench repository is retired:** schedule off, runner service removed, App key revoked, its open PR closed, repository archived. The user does these steps from a list. The runner loses `--build-host`, `--ci-result` and `release-check`. `status` and the panel show when each board and group last passed. |
+| D-44 | 2026-12-27 | Evidence | Raw run folders stay on the bench PC. A command lists those older than 90 days and deletes them only after the user's yes; failed runs and runs that an open check names stay. The hardware log row is permanent. All reports share one format with times. |
 
 ## What these replace
 
@@ -77,3 +79,4 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-31 | The hand steps of `reset`, `pair`, `sda-held`, `sda-release` and `scl-held` in `docs/bench.md` |
 | D-33 | The full repeat on `generic` in `nightly` and `--generic` (`docs/bench.md`, "S3 images and suites") |
 | D-35 | `AFFECTED_RULES`, `H723_AFFECTED` and the related lists in `tools/hil.py`; fixes issue #512 |
+| D-43 | `hil_automation` design §13, `docs/bench.md` "Scheduled Windows bench", `docs/development.md` on the two-board workflow, `tools/tests/test_hil_workflows.py` where it guards that workflow (the rule that no public workflow uses the bench stays) |

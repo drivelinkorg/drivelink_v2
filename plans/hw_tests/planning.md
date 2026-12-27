@@ -19,7 +19,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | decided (D-28 to D-31) |
 | 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | decided (D-32 to D-35) |
 | 8 | VS Code: the Testing panel | HWT-21, 13 | decided (D-36 to D-42) |
-| 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | open |
+| 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | decided (D-43, D-44) |
 | 10 | Equipment to buy, parallel runs, GUI and ROS tests, unstable cases | HWT-17, 23, 27, 28 | open |
 
 ## Common causes
@@ -532,3 +532,29 @@ it last passed and how many commits ago. Nothing starts by itself.
 | C. Copy raw folders elsewhere | Backup | Needs a place; contains device IDs |
 
 Recommended: B, pruning only when the user runs the command, with a list first.
+
+## Topic 10 — Equipment, GUI and ROS, unstable cases
+
+Findings HWT-17, 23, 27, 28; open question Q7.
+
+**Power cuts.** Needed by the F411 `boot` case (power-up half), `h723-install-power-cut`
+and little else. A debugger or NRST can't stand in (D-10).
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. **Stay by hand,** as attended cases | Nothing to buy; a few minutes, rarely | Not in unattended runs |
+| B. USB hub with switchable ports (about 30 to 60 EUR, *estimate*) | Power cycle for all USB-powered boards | The F411 also gets current through its bus wires; must be proven for each board |
+| C. Load switch driven by the fixture | Exact cut time during an install | Wiring and a small board |
+
+Recommended: A now. The power action exists in the interface, so B or C needs no new test.
+
+**Second fixture, logic analyzer, scope.** None. The fixture's bus capture (D-15) gives
+digital timing. Analog edges stay with the scope checks.
+
+**GUI, agent, ROS.** Two GUI functions are worth running with a board: OTA and the link
+trial, since their dialogs are the part no other test reaches. Recommended: bring those two
+in as cases that need the built GUI; the others stay documented and listed (D-18).
+
+**Unstable cases.** Issues #419, #420, #437 and #493. Recommended: one phase that finds the
+causes, early, because each false red costs trust in every later comparison. No limit is
+loosened without a cause. The runner counts reruns for each case from then on.
