@@ -227,3 +227,51 @@ runs must show the same measurements within the present limits before the old fi
 
 **S3 OTA.** The runner builds the image pair, as it does for the H723, and the case joins
 `update`. No choice to make.
+
+## Topic 5 — ST-Link
+
+Findings HWT-14, 15, 16.
+
+**Facts checked (2026-12-27)**
+
+- `STM32_Programmer_CLI --help` (the installed one): a probe is chosen by `sn=` or by
+  `index=`, default 0. ST says not to combine them
+  ([command lines](https://dev.st.com/stm32cube-docs/prog/2.23.0/en/docs/markup/CubeProg_Command_Lines.html)).
+  An index can change when a probe is plugged in again
+  ([forum](https://community.st.com/t5/stm32cubeprogrammer-mcus/stm32cubeprogrammer-cli-lack-of-options/td-p/396105)).
+- OpenOCD has `adapter usb location`
+  ([manual](https://openocd.org/doc-release/html/Debug-Adapter-Configuration.html)). No
+  source confirms it for two ST-Links with one serial: **to test on the bench**.
+- `UID_BASE` is 0x1FF1E800 on the H723 and 0x1FFF7A10 on the F411 (`vendor/` headers).
+  The inventory's `device_id` is that UID.
+- The F411 bootloader treats an NRST pulse (`PINRSTF` alone) differently from other
+  resets (aux_controller/D-26). A software reset over SWD sets another flag, so it can't
+  stand in for the button.
+
+**Telling the probes apart**
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. By serial, as the code does now | Usual way | Fails if both clones report `000000000001` |
+| B. By index or USB port in the inventory | Works with equal serials | Changes when a cable moves |
+| C. **By the chip behind it:** try each probe, read the UID, use the one that matches the inventory's `device_id`. No match: refuse, nothing written | Can't write to the wrong board, whatever the probes report; no new inventory entry | About a second for each probe; needs both probes to open at once |
+| D. Buy two probes with real serials | Also better signals | Money; the UID check is still wanted |
+
+Recommended: C, with the read done before every write. D only if the bench shows that the
+clones can't be opened together or lose data.
+
+**What the probes do**
+
+| Use | Proposal |
+|---|---|
+| F411 flash, bootloader and record; F411 hang image | ST-Link becomes the default route. ROM DFU stays as its own case |
+| H723 flash before tests | Stays OTA: it tests the update path (D-10) |
+| H723 rescue, old loader for `h723-loader-pairing` | ST-Link, offered by `hil.py recover` after the present ways fail |
+| Failure evidence | When a board stops answering: read PC, fault registers, reset flags and the crash record before recovery, into the report |
+| Register reads of the pin drive cases | The shared module, moved out of `pin_drive_bench.py` |
+| Verdicts of watchdog, stall and timing cases | Never by halting |
+| Debugging from VS Code | OpenOCD configurations for both chips, like the S3's JTAG set |
+
+**Bench measurements before relying on it** (audit M1 to M5): both probes listed; the UID
+read through each; 20 flash cycles for each board at a few speeds; the effect of a 10 s halt
+on the watchdog. About 30 min, both probes connected, no wiring question.
