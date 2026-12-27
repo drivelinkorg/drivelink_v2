@@ -344,8 +344,10 @@ void Collector::add(std::span<const uint8_t> packet, uint32_t from)
         {
             if (name != serviceType()) { return 0; }
             const auto s = mdns_record_parse_ptr(data, size, record_offset, record_length, buffer.data(), buffer.size());
-            const auto target = canonical(std::string_view(s.str ? s.str : "", s.length));
-            if (!instanceLabel(target)) { return 0; }
+            // The label is checked in the form that is stored: canonical() would change what it sees.
+            const std::string raw(s.str ? s.str : "", s.length);
+            if (!instanceLabel(raw)) { return 0; }
+            const auto target = canonical(raw);
             const auto it = std::find_if(c.m_instances.begin(), c.m_instances.end(),
                                          [&](const auto &e) { return canonical(e.first) == target; });
             if (ttl == 0)
@@ -354,7 +356,7 @@ void Collector::add(std::span<const uint8_t> packet, uint32_t from)
             }
             else if (it == c.m_instances.end())
             {
-                c.m_instances.emplace_back(std::string(s.str ? s.str : "", s.length), ctx.from);
+                c.m_instances.emplace_back(raw, ctx.from);
             }
         }
         else if (rtype == kTypeSrv)
@@ -411,12 +413,13 @@ std::vector<FoundAgent> Collector::agents() const
     std::vector<FoundAgent> out;
     for (const auto &[full, from] : m_instances)
     {
+        const auto label = instanceLabel(full);
+        if (!label) { continue; }
         const auto key = canonical(full);
         const auto srv = std::find_if(m_srv.begin(), m_srv.end(), [&](const Srv &s) { return s.name == key; });
         if (srv == m_srv.end() || srv->port == 0) { continue; }
         FoundAgent agent;
-        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): only names with a label are added to m_instances
-        agent.instance = *instanceLabel(full);
+        agent.instance = *label;
         agent.host = srv->target + ".";
         agent.port = srv->port;
         agent.from = from ? formatIpv4(from) : std::string();

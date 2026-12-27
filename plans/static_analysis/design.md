@@ -247,7 +247,8 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   aren't covered. Q5b adds every product file under `host/`, the ROS packages included (D-64).
 - **Measured** with a wider profile: about 106 findings in 146 firmware files (70 s on 12
   threads) and 13 in 45 aux files. The host has 167 with the profile, in 95 files
-  ([Q5b](phase-q5b.md#what-was-measured)). None is a confirmed live bug.
+  ([Q5b](phase-q5b.md#what-was-measured)). One was a bug, fixed there: discovery took
+  the label of a malformed service name.
 - **On a pull request** that changes a file it reads, it analyses everything (D-56). The aim
   is four minutes for each job. The host gets one of its own, which may take ten (D-63), and
   ROS another.

@@ -27,7 +27,8 @@ At `3cce4b5d` with clang-tidy 22.1.8 and the profile of Q5a, with a prototype on
   should take 5 to 6 minutes.
 - **`agent.cpp` doesn't compile** under clang: the constructor of `Agent::Impl` is defined where `Device` is
   incomplete.
-- **None that was read is a live bug.** One finding shows on Windows only, three on Linux only.
+- **One is a bug:** discovery took the label of a malformed service name. The review found it, and it
+  is fixed here with a test. One finding shows on Windows only, three on Linux only.
 - **By rule,** host build: unchecked optionals 54, unused results 28 (all of asio, with the error in `ec`),
   empty catches 22, values passed by copy 20, widened multiplications 13, and 17 of eleven other rules.
 

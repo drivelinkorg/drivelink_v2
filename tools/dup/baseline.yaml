@@ -5588,7 +5588,7 @@ groups:
       - host/libdrivelink/src/discovery.cpp
       - host/libdrivelink/src/discovery.cpp
     keys:
-      - "bcac06865b89d9ff"
+      - "5fef2c53a097d197"
     category: coincidental
     reason: "TTL add and remove for two record lists (service instances, A records) with different keys and types."
   - kind: renamed

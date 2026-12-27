@@ -1646,7 +1646,7 @@ jobs:
     if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['clang-tidy-host']
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}

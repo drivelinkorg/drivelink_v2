@@ -36,7 +36,7 @@ struct AllocationDomain
     uint8_t closed_groups = hwcaps::pin_group::kAll;
 };
 
-// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without a default the compiler refuses one that leaves the budget out
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): every use passes the budget, which has no useful default
 struct AllocationBudget
 {
     size_t remaining;

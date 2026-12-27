@@ -533,7 +533,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
                               {"rx_pin", state.running.rx_pin},
                               {"transport", hwcaps::nameOf(state.running.transport)}};
         }
-        // NOLINTNEXTLINE(bugprone-empty-catch): an older device has no link state; the rest is still shown
+        // NOLINTNEXTLINE(bugprone-empty-catch): without a link state (an older device, no answer) the rest is still shown
         catch (const Error &)
         {
         }
@@ -548,7 +548,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
             const auto state = linkState(client);
             if (state.changed()) { expected = expectLinkTrial(state); }
         }
-        // NOLINTNEXTLINE(bugprone-empty-catch): an older device has no link state and no trial to expect
+        // NOLINTNEXTLINE(bugprone-empty-catch): without a link state (an older device, no answer) the reboot goes ahead and no trial is shown
         catch (const Error &)
         {
         }
