@@ -236,12 +236,15 @@ images before and after the flag, and the tool on Windows.
 
 ---
 
-## Q7a — Splits in the CLI and the GUI
+## Q7a — Splits in the CLI and vdev
 
-**Scope:** the 16 functions design §6 lists for Q7a. The complexity limit
-then blocks for `host/cli`, `host/gui`, `host/vdev`, `host/agent` and `host/config_yaml`.
+**Scope:** the 5 functions design §6 lists for Q7a. The complexity limit
+then blocks for `host/cli`, `host/vdev`, `host/agent` and `host/config_yaml`: everywhere but in the
+folders that `tools/tidy.py` lists as not split yet (D-67).
 
-**Size:** about 3000 to 4000 lines, mostly moved. Its planning decides whether the GUI is a phase of its own.
+**Plan:** [phase-q7a.md](phase-q7a.md)
+
+**Size:** about 2500 to 3000 lines, mostly moved.
 
 **Depends on:** Q5b.
 
@@ -297,6 +300,19 @@ what runs on the real-time thread, to the lifecycle or to the order of ARM, DISA
 **Depends on:** Q5b.
 
 **Gate:** the affected checks, whose `ros` job runs the integration tests on both distributions.
+
+---
+
+## Q7e — Splits in the GUI
+
+**Scope:** the 11 functions design §6 lists for Q7e (D-66). The limit then blocks for `host/gui`. No
+change to the order of close, ARM, DISARM and lease steps, to what a stale reply may do, or to a text.
+
+**Size:** about 2000 to 2500 lines, mostly moved.
+
+**Depends on:** Q5b, and Q7a for the list of D-67.
+
+**Gate:** the affected checks. `gui-screenshots` renders the same screens as before.
 
 ---
 

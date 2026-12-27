@@ -6,7 +6,7 @@ interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in th
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
 Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
-Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, D-60 to D-62 while planning Q6b, and D-63 to D-65 while planning Q5b. The evidence is in [design.md](design.md).
+Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, D-60 to D-62 while planning Q6b, D-63 to D-65 while planning Q5b, and D-66 and D-67 while planning Q7a. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -75,3 +75,5 @@ Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, 
 | D-63 | 2026-12-27 | clang-tidy | The host is one job, which may take up to 10 minutes on GitHub's runner instead of the 4 that design §6 aimed for. It was 8 until the first run took 9:09. The two host test jobs take 10, so CI gets no longer. Chosen over two parallel jobs and over leaving the path analyser out for the GUI, where it takes most of the time. |
 | D-64 | 2026-12-27 | clang-tidy | Every product file under `host/` is covered, also `config_yaml` and the ROS packages, which the roadmap didn't name. ROS gets a small job of its own in the Lyrical image, also on drafts. Chosen over a named exception for ROS, and over a step in the `ros` job, which runs twice and not on drafts. |
 | D-65 | 2026-12-27 | Complexity | The ROS packages have 10 functions above the limit of D-5. A new phase Q7d splits them, after measuring without the logging macros, which may raise the numbers. Chosen over adding them to Q7a, which grew from 5 functions to 16, and over leaving ROS without the limit. |
+| D-66 | 2026-12-27 | Complexity | Q7a splits the CLI and vdev only. The 11 functions of the GUI are a phase of their own, Q7e, so that the code for close, ARM and the lease gets its own review. Chosen over one PR of about 5,000 lines, and over two phases for the GUI. |
+| D-67 | 2026-12-27 | Complexity | The limit of D-5 blocks everywhere but in the folders that `tools/tidy.py` lists as not split yet. Each phase of Q7 removes its folders from that list, so a new folder has the limit from the start. Chosen over a list of the folders that have it. |
