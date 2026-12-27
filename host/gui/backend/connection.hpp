@@ -957,14 +957,27 @@ private:
     uint64_t m_setupGeneration=0,m_subsGeneration=0;
     bool m_setupAttempted=false;
     std::optional<uint16_t> m_statusCounter;
+    // refresh() and its parts, in their order.
     void refresh(const std::shared_ptr<Context> &,bool metadataEvent=false);
+    void startBoot(Context &c,uint64_t generation);
+    void notePendingSave(bool newBoot);
+    void followStatus();
+    void recordDevice();
+    void settleReconnect();
+    void followLinkTrial();
+    void setUpDueGroups(Context &c);
     void setupGroups();
     // connection_loop_stats.cpp
     struct LoopStatsSetup;
     void setupLoopStats();
     void loopStatsFailed(Context &c,const Error &error);
     void pollLoopStats();
+    struct OpRequest;
     void runOp(Op,const QString &name={});
+    void expectReboot(Op op);
+    void opFailed(const OpRequest &request,const Error &e);
+    void opDone(const OpRequest &request);
+    void rebootAccepted();
     void showRebootNotice(std::optional<uint8_t> reason,bool dirty,const QString &deviceId);
     void reconnectAfterReboot();
     void report(const Error &);

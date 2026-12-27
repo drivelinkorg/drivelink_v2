@@ -47,6 +47,12 @@ std::optional<LinkSettings> readLink(const std::map<uint16_t,Value> &params) {
     if(!rate || txv>255 || rxv>255 || !known) {return std::nullopt;}
     return LinkSettings{rate,uint8_t(txv),uint8_t(rxv),static_cast<hwcaps::LinkTransport>(tv)};
 }
+bool sameDiagnostics(const DeviceSnapshot *a,const DeviceSnapshot &b) {
+    return a && std::equal(a->diagnostics.begin(),a->diagnostics.end(),b.diagnostics.begin(),b.diagnostics.end(),
+        [](const DiagEntry &x,const DiagEntry &y) {
+            return x.source==y.source && x.instance==y.instance && x.code==y.code && x.state==y.state && x.count==y.count;
+        });
+}
 std::optional<LinkState> snapshotLink(const DeviceSnapshot &s) {
     const auto running=readLink(s.system_params);
     if(!running) {return std::nullopt;}
@@ -260,25 +266,7 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
         m_snapshot->ready!=snapshot->ready || m_snapshot->reloading!=snapshot->reloading;
     const auto before=m_snapshot;
     const bool booted=before && before->generation!=snapshot->generation;
-    if(!m_snapshot || m_snapshot->generation!=snapshot->generation) {
-        // Boot released every group on the device, including loop statistics.
-        // A subscription record already under the new boot is a stray slot
-        // from a setup that crossed the Boot (releaseStray); keep it.
-        c->stopKeepers();
-        {std::lock_guard lock(c->mutex);c->owned.clear();std::erase_if(c->subs,[&](const OwnedSub &o){return o.generation!=snapshot->generation;});}
-        m_groupsReady=false;m_setupAttempted=false;m_subsAttempted=false;m_statusCounter.reset();++c->safety;
-        m_arming=false;m_armReplied=false;m_ownArm=false;m_waitingDisarm=false;
-        if(m_snapshot) {m_explicitDisarmAcknowledged=false;}
-        // Row states belong to the previous boot's layout.
-        m_edits.clear();
-        m_auxDeclarations.clear();cancelHardwareAllocation();
-        resetLive();resetMonitorGroups();m_command.clearGroups();
-        // The groups and the capture went with the boot: so does a run.
-        if(m_tuneRun) {endTuneRun(tr("The device rebooted during the run; nothing was recorded"),TuneEnd::DeviceGone);}
-        m_tuneRelease.reset(); // the reboot ended the signal; clearGroups ended the hold
-        dropModeRestore();     // and restored the saved mode
-        dropActionOutcomes();
-    }
+    if(!before || booted) {startBoot(*c,snapshot->generation);}
     // Another client staged or dropped a setting: the reboot flag moved, but the
     // pending values only change with a configuration read.
     const bool stagedElsewhere=before && !booted && before->status && snapshot->status &&
@@ -286,92 +274,18 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
     m_snapshot=std::move(snapshot);
     if(!m_snapshot->connected) {finishClose(true);return;}
     if(stagedElsewhere && ready()) {refreshConfig();}
-    // A reboot pending with nothing unsaved: a SAVE wrote pending settings. It
-    // holds until the reboot, whatever is staged or discarded afterwards.
-    if(!before || booted || !pendingReboot()) {m_savedPending=false;}
-    if(pendingReboot() && m_snapshot->status && !unsaved()) {m_savedPending=true;}
+    notePendingSave(!before || booted);
     if(metadata) {m_instances.reset(m_snapshot);m_loops.reset(m_snapshot);}
-    const auto sameDiagnostics=[&] {
-        if(!before || before->diagnostics.size()!=m_snapshot->diagnostics.size()) {return false;}
-        return std::equal(before->diagnostics.begin(),before->diagnostics.end(),m_snapshot->diagnostics.begin(),
-            [](const DiagEntry &a,const DiagEntry &b) {
-                return a.source==b.source && a.instance==b.instance && a.code==b.code && a.state==b.state && a.count==b.count;
-            });
-    };
-    if(metadata || !sameDiagnostics()) {m_faults.reset(m_snapshot);updateHardware();}
+    if(metadata || !sameDiagnostics(before.get(),*m_snapshot)) {m_faults.reset(m_snapshot);updateHardware();}
     if(booted) {
         const int reason=c->bootReason.exchange(-1);
         showRebootNotice(reason>=0?std::optional<uint8_t>(uint8_t(reason)):std::nullopt,
             before->status && (before->status->flags&8),QString::fromStdString(hex(before->info.device_id)));
     }
-    if(m_snapshot->status && (!m_statusCounter || *m_statusCounter!=m_snapshot->status->counter)) {
-        m_statusCounter=m_snapshot->status->counter;m_seen.restart();
-        // A status after the ARM reply ends "arming" whatever it shows: a
-        // fault or watchdog can disarm before any status reports Armed.
-        if(armState()==1 || (m_armReplied && !m_armPending)) {m_arming=false;m_armReplied=false;}
-        if(armState()!=1 && !m_armPending) {m_ownArm=false;}
-        if(armState()==0) {m_waitingDisarm=false;}
-        m_loops.setStatus(&*m_snapshot->status);
-    }
-    if(ready() && (!m_recorded || m_recordedName!=deviceName())) {
-        const bool first=!m_recorded;m_recorded=true;m_recordedName=deviceName();
-        if(m_agent) {
-            m_recentAgents.remember(m_agent->address,m_agent->device,deviceId(),deviceName(),m_agent->token,m_agent->rememberToken);
-        } else {
-            const int savedBaud=m_baud>0?m_baud:(m_lastBaud>0?m_lastBaud:921600);
-            m_recent.remember(deviceId(),deviceName(),m_endpoint,savedBaud,QString::fromStdString(m_snapshot->info.firmware_version));
-        }
-        emit recentDevicesChanged();
-        if(first && (m_reconnecting || m_afterLoss)) {
-            // A reconnect after a requested reboot, or a Retry that finds the
-            // same device with less uptime than the outage: it rebooted.
-            const bool same=m_previous && m_previous->id==deviceId();
-            bool rebooted=m_reconnecting;
-            // Uptime lower than the device's uptime at the loss means it booted.
-            if(!rebooted && same && m_diag) {
-                rebooted=m_previous->uptimeUs?m_diag->uptime_us<*m_previous->uptimeUs
-                                             :m_diag->uptime_us/1000<uint64_t(m_lossElapsed.elapsed())+3000;
-            }
-            if(same && rebooted) {
-                showRebootNotice(m_diag?std::optional<uint8_t>(m_diag->reset_reason):std::nullopt,m_previous->dirty,deviceId());
-            }
-            if(!same) {clearRebootExpectation();}
-            // Stale statistics records apply only when the same device is
-            // known not to have rebooted; otherwise another client may have
-            // configured an identical group since.
-            const bool provenSameBoot=same && m_previous && m_diag && m_previous->uptimeUs && m_diag->uptime_us>=*m_previous->uptimeUs;
-            if(!provenSameBoot) {m_staleSubs.clear();m_staleId.clear();}
-            m_reconnecting=false;m_afterLoss=false;m_previous.reset();
-        }
-    }
-    if(ready() && m_snapshot) {
-        if(m_snapshot->info.link_trial_ms!=m_linkTrialBaseMs || m_snapshot->generation!=m_linkTrialGen) {
-            m_linkTrialBaseMs=m_snapshot->info.link_trial_ms;
-            m_linkTrialGen=m_snapshot->generation;
-            if(m_linkTrialBaseMs>0) {m_linkTrialElapsed.restart();}
-            else {m_linkTrialElapsed.invalidate();}
-        }
-        if(m_linkExpectation && !m_linkSettlePending &&
-           (m_connectionSerial!=m_linkRebootSerial || m_snapshot->generation!=m_linkRebootGeneration)) {
-            settlePendingLinkTrial();
-        }
-    }
-    if(!m_groupsReady && !m_setupPending && !c->owns() &&
-       (c->armedSeen==m_snapshot->generation || (m_snapshot->status && armState()==1))) {
-        m_observingArmed=true;
-    }
-    // Through an agent, command groups exist only while this window holds the lease.
-    if(ready() && (!m_agent || m_lease.mine()) && m_snapshot->status && armState()==0 && !safeMode() && !m_setupPending &&
-       (!m_observingArmed || m_explicitDisarmAcknowledged) &&
-       (!m_setupAttempted || m_setupGeneration!=m_snapshot->generation)) {setupGroups();}
-    // Loop statistics follow command setup so the two never interleave
-    // group mutations; an observer (no command setup) starts them at once.
-    const bool commandsSettled=!m_setupPending &&
-        ((m_setupAttempted && m_setupGeneration==m_snapshot->generation) || m_observingArmed || armState()!=0 ||
-         // A remote observer sets up no command groups: nothing to wait for.
-         (m_agent && !m_lease.mine()));
-    if(ready() && m_snapshot->status && !safeMode() && !m_subsPending && commandsSettled &&
-       (!m_subsAttempted || m_subsGeneration!=m_snapshot->generation)) {setupLoopStats();}
+    followStatus();
+    if(ready() && (!m_recorded || m_recordedName!=deviceName())) {recordDevice();}
+    if(ready() && m_snapshot) {followLinkTrial();}
+    setUpDueGroups(*c);
     otaRefresh();auxRefresh();
     rebuildLayout(metadata);
     if(m_agent && metadata) {rebuildHistory();}
@@ -384,6 +298,106 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
     // The live view follows every refresh: Boot, safe mode, reload, run
     // states and staged targets all change it, not only new samples.
     emit changed();emit liveChanged();
+}
+// The first snapshot of a connection, or of a new boot: what belonged to the last boot goes.
+void LocalConnection::startBoot(Context &c,uint64_t generation) {
+    // Boot released every group on the device, including loop statistics.
+    // A subscription record already under the new boot is a stray slot
+    // from a setup that crossed the Boot (releaseStray); keep it.
+    c.stopKeepers();
+    {std::lock_guard lock(c.mutex);c.owned.clear();std::erase_if(c.subs,[&](const OwnedSub &o){return o.generation!=generation;});}
+    m_groupsReady=false;m_setupAttempted=false;m_subsAttempted=false;m_statusCounter.reset();++c.safety;
+    m_arming=false;m_armReplied=false;m_ownArm=false;m_waitingDisarm=false;
+    if(m_snapshot) {m_explicitDisarmAcknowledged=false;}
+    // Row states belong to the previous boot's layout.
+    m_edits.clear();
+    m_auxDeclarations.clear();cancelHardwareAllocation();
+    resetLive();resetMonitorGroups();m_command.clearGroups();
+    // The groups and the capture went with the boot: so does a run.
+    if(m_tuneRun) {endTuneRun(tr("The device rebooted during the run; nothing was recorded"),TuneEnd::DeviceGone);}
+    m_tuneRelease.reset(); // the reboot ended the signal; clearGroups ended the hold
+    dropModeRestore();     // and restored the saved mode
+    dropActionOutcomes();
+}
+// A reboot pending with nothing unsaved: a SAVE wrote pending settings. It
+// holds until the reboot, whatever is staged or discarded afterwards.
+void LocalConnection::notePendingSave(bool newBoot) {
+    if(newBoot || !pendingReboot()) {m_savedPending=false;}
+    if(pendingReboot() && m_snapshot->status && !unsaved()) {m_savedPending=true;}
+}
+void LocalConnection::followStatus() {
+    if(!m_snapshot->status || (m_statusCounter && *m_statusCounter==m_snapshot->status->counter)) {return;}
+    m_statusCounter=m_snapshot->status->counter;m_seen.restart();
+    // A status after the ARM reply ends "arming" whatever it shows: a
+    // fault or watchdog can disarm before any status reports Armed.
+    if(armState()==1 || (m_armReplied && !m_armPending)) {m_arming=false;m_armReplied=false;}
+    if(armState()!=1 && !m_armPending) {m_ownArm=false;}
+    if(armState()==0) {m_waitingDisarm=false;}
+    m_loops.setStatus(&*m_snapshot->status);
+}
+// The device is ready, or its name changed: the recent list keeps it, and the
+// first time after a reconnect says whether it rebooted meanwhile.
+void LocalConnection::recordDevice() {
+    const bool first=!m_recorded;m_recorded=true;m_recordedName=deviceName();
+    if(m_agent) {
+        m_recentAgents.remember(m_agent->address,m_agent->device,deviceId(),deviceName(),m_agent->token,m_agent->rememberToken);
+    } else {
+        const int savedBaud=m_baud>0?m_baud:(m_lastBaud>0?m_lastBaud:921600);
+        m_recent.remember(deviceId(),deviceName(),m_endpoint,savedBaud,QString::fromStdString(m_snapshot->info.firmware_version));
+    }
+    emit recentDevicesChanged();
+    if(first && (m_reconnecting || m_afterLoss)) {settleReconnect();}
+}
+void LocalConnection::settleReconnect() {
+    // A reconnect after a requested reboot, or a Retry that finds the
+    // same device with less uptime than the outage: it rebooted.
+    const bool same=m_previous && m_previous->id==deviceId();
+    bool rebooted=m_reconnecting;
+    // Uptime lower than the device's uptime at the loss means it booted.
+    if(!rebooted && same && m_diag) {
+        rebooted=m_previous->uptimeUs?m_diag->uptime_us<*m_previous->uptimeUs
+                                     :m_diag->uptime_us/1000<uint64_t(m_lossElapsed.elapsed())+3000;
+    }
+    if(same && rebooted) {
+        showRebootNotice(m_diag?std::optional<uint8_t>(m_diag->reset_reason):std::nullopt,m_previous->dirty,deviceId());
+    }
+    if(!same) {clearRebootExpectation();}
+    // Stale statistics records apply only when the same device is
+    // known not to have rebooted; otherwise another client may have
+    // configured an identical group since.
+    const bool provenSameBoot=same && m_previous && m_diag && m_previous->uptimeUs && m_diag->uptime_us>=*m_previous->uptimeUs;
+    if(!provenSameBoot) {m_staleSubs.clear();m_staleId.clear();}
+    m_reconnecting=false;m_afterLoss=false;m_previous.reset();
+}
+void LocalConnection::followLinkTrial() {
+    if(m_snapshot->info.link_trial_ms!=m_linkTrialBaseMs || m_snapshot->generation!=m_linkTrialGen) {
+        m_linkTrialBaseMs=m_snapshot->info.link_trial_ms;
+        m_linkTrialGen=m_snapshot->generation;
+        if(m_linkTrialBaseMs>0) {m_linkTrialElapsed.restart();}
+        else {m_linkTrialElapsed.invalidate();}
+    }
+    if(m_linkExpectation && !m_linkSettlePending &&
+       (m_connectionSerial!=m_linkRebootSerial || m_snapshot->generation!=m_linkRebootGeneration)) {
+        settlePendingLinkTrial();
+    }
+}
+// Command groups while disarmed and allowed to; the loop statistics after them.
+void LocalConnection::setUpDueGroups(Context &c) {
+    if(!m_groupsReady && !m_setupPending && !c.owns() &&
+       (c.armedSeen==m_snapshot->generation || (m_snapshot->status && armState()==1))) {
+        m_observingArmed=true;
+    }
+    if(!ready() || !m_snapshot->status || safeMode()) {return;}
+    // Through an agent, command groups exist only while this window holds the lease.
+    const bool observer=m_agent && !m_lease.mine();
+    const auto generation=m_snapshot->generation;
+    if(!observer && armState()==0 && !m_setupPending && (!m_observingArmed || m_explicitDisarmAcknowledged) &&
+       (!m_setupAttempted || m_setupGeneration!=generation)) {setupGroups();}
+    // Loop statistics follow command setup so the two never interleave
+    // group mutations; an observer (no command setup) starts them at once.
+    const bool commandsSettled=!m_setupPending &&
+        ((m_setupAttempted && m_setupGeneration==generation) || m_observingArmed || armState()!=0 || observer);
+    if(!m_subsPending && commandsSettled && (!m_subsAttempted || m_subsGeneration!=generation)) {setupLoopStats();}
 }
 void LocalConnection::showRebootNotice(std::optional<uint8_t> reason,bool dirty,const QString &id) {
     QStringList lost;
@@ -846,113 +860,53 @@ void LocalConnection::reboot() {runOp(Op::Reboot);}
 void LocalConnection::saveAndReboot() {runOp(Op::SaveAndReboot);}
 void LocalConnection::factoryReset() {runOp(Op::FactoryReset);}
 void LocalConnection::exitSafeMode() {runOp(Op::ExitSafeMode);}
+// One configuration action, and what it needs to know once the device answered.
+struct LocalConnection::OpRequest {
+    Op op;
+    bool reboots=false;
+    QString id,oldName,name;
+
+    // On the service executor.
+    SystemResult send(Client &client,Context &c) const;
+};
+SystemResult LocalConnection::OpRequest::send(Client &client,Context &c) const {
+    using defs::SystemOp;
+    switch(op) {
+    case Op::Rename:return client.setName(name.toStdString());
+    case Op::Save:return client.system(uint8_t(SystemOp::Save));
+    case Op::Revert:return client.system(uint8_t(SystemOp::Revert));
+    case Op::Reboot:return client.system(uint8_t(SystemOp::Reboot));
+    case Op::SaveAndReboot:
+        client.system(uint8_t(SystemOp::Save));
+        c.savedBeforeReboot=true;
+        return client.system(uint8_t(SystemOp::Reboot));
+    case Op::FactoryReset:return client.system(uint8_t(SystemOp::FactoryReset));
+    case Op::ExitSafeMode:return client.system(uint8_t(SystemOp::ExitSafeMode));
+    }
+    throw Error(ErrorKind::Usage,"unknown configuration action");
+}
 void LocalConnection::runOp(Op op,const QString &name) {
     static const char *actions[]={"rename","save","revert","reboot","saveAndReboot","factoryReset","exitSafeMode"};
-    static const char *causes[]={"","","",QT_TR_NOOP("Reboot"),QT_TR_NOOP("Save and reboot"),QT_TR_NOOP("Factory reset"),QT_TR_NOOP("Exit safe mode")};
     const QString action=QString::fromLatin1(actions[int(op)]);
     if(const auto blocked=actionBlocked().value(action).toString();!blocked.isEmpty()) {
         report(Error(ErrorKind::Usage,blocked.toStdString()));return;
     }
     const bool reboots=op==Op::Reboot || op==Op::SaveAndReboot || op==Op::FactoryReset || op==Op::ExitSafeMode;
     auto c=m_context;auto session=c->getSession();const QPointer<LocalConnection> self(this);
-    const auto id=deviceId();const auto oldName=deviceName();const auto utf8=name.toStdString();
+    const OpRequest request{op,reboots,deviceId(),deviceName(),name};
     m_configAction=action;
     // Intent precedes sending: a link that drops after a reboot reply leads
     // to a reconnect, never to a repeated REBOOT.
-    if(reboots) {
-        m_expectReboot=true;m_rebootCause=tr(causes[int(op)]);
-        m_linkExpectation.reset();m_linkOutcome.clear();m_linkNotReachable=false;
-        if((op==Op::SaveAndReboot || (op==Op::Reboot && (!unsaved() || m_savedPending))) && m_snapshot) {
-            if(const auto ls=snapshotLink(*m_snapshot);ls && ls->changed()) {
-                if(auto exp=expectLinkTrial(*ls)) {
-                    m_linkExpectation=*exp;
-                    // A change of transport never answers on this endpoint:
-                    // wait only for a reboot, then send the user to the new
-                    // one with the trial's time left (multi_controller/D-169).
-                    m_linkWaitMs=transportChange(exp->trial,exp->confirmed) ? m_reconnectWindowMs : int(exp->window().count());
-                    m_linkWaitElapsed.restart();
-                    m_linkRebootSerial=m_connectionSerial;
-                    m_linkRebootGeneration=m_snapshot->generation;
-                }
-            }
-        }
-    }
+    if(reboots) {expectReboot(op);}
     emit changed();
-    using defs::SystemOp;
     try {
         c->savedBeforeReboot=false;
-        Client(*session).async([c,op,utf8](Client &client) {
-            switch(op) {
-            case Op::Rename:return client.setName(utf8);
-            case Op::Save:return client.system(uint8_t(SystemOp::Save));
-            case Op::Revert:return client.system(uint8_t(SystemOp::Revert));
-            case Op::Reboot:return client.system(uint8_t(SystemOp::Reboot));
-            case Op::SaveAndReboot:
-                client.system(uint8_t(SystemOp::Save));
-                c->savedBeforeReboot=true;
-                return client.system(uint8_t(SystemOp::Reboot));
-            case Op::FactoryReset:return client.system(uint8_t(SystemOp::FactoryReset));
-            case Op::ExitSafeMode:return client.system(uint8_t(SystemOp::ExitSafeMode));
-            }
-            throw Error(ErrorKind::Usage,"unknown configuration action");
-        },[self,c,op,reboots,id,oldName,name](std::expected<SystemResult,Error> result) {
+        Client(*session).async([c,request](Client &client) {return request.send(client,*c);},
+            [self,c,request](std::expected<SystemResult,Error> result) {
             if(!self || !self->current(c)) {return;}
             self->m_configAction.clear();
-            if(!result) {
-                const auto &e=result.error();
-                // A refused or unsent request did not reboot; an unanswered one
-                // may have, so the reconnect follow-up stays armed. A failed
-                // SAVE before Save and reboot never sent REBOOT.
-                const bool rebootSent=reboots && e.outcome_unknown &&
-                    !(op==Op::SaveAndReboot && e.op==uint8_t(SystemOp::Save));
-                // SAVE succeeded when only the REBOOT of Save and reboot failed.
-                if(op==Op::SaveAndReboot && e.op==uint8_t(SystemOp::Reboot)) {self->forgetChanges(id);self->m_savedBeforeReboot=true;}
-                if(reboots && !rebootSent) {self->clearRebootExpectation();self->m_linkExpectation.reset();}
-                if(rebootSent) {self->m_rebootElapsed.start();}
-                self->report(e);
-                if(rebootSent) {
-                    emit self->notification(tr("No reply to the reboot request; it is not repeated. Waiting for the device."),0);
-                }
-                emit self->changed();return;
-            }
-            const auto model=c->getModel();
-            switch(op) {
-            case Op::Rename:
-                if(name!=oldName) {
-                    self->m_changes[id]<<tr("Device name: \"%1\" to \"%2\"").arg(oldName.isEmpty()?id:oldName,name.isEmpty()?id:name);
-                }
-                if(model) {model->reloadAsync();}
-                emit self->notification(tr("Device renamed"),1);
-                break;
-            case Op::Save:
-                self->forgetChanges(id);emit self->notification(tr("Configuration saved"),1);break;
-            case Op::Revert:
-                // REVERT restores live params only; staged layout changes stay
-                // pending and would still be lost at a reboot without SAVE.
-                self->m_changedParams.remove(id);
-                if(const auto staged=self->m_stagedLines.value(id);staged.isEmpty()) {self->m_changes.remove(id);}
-                else {self->m_changes[id]=staged;}
-                if(model) {model->reloadAsync();}
-                emit self->notification(tr("Unsaved changes reverted"),1);break;
-            case Op::SaveAndReboot:
-                self->forgetChanges(id);self->m_savedBeforeReboot=true;[[fallthrough]];
-            default:
-                self->m_rebootElapsed.start();
-                if(self->m_linkExpectation) {self->m_linkWaitElapsed.restart();}
-                emit self->notification(tr("The device is rebooting"),0);
-                // Direct serial baud change: the open session is still on the
-                // old rate, so close it after a short grace and probe the new one.
-                if(self->m_linkExpectation && !self->m_agent && self->m_endpoint.startsWith(QLatin1String("serial://")) &&
-                   self->m_linkExpectation->trial.baud!=self->m_linkExpectation->confirmed.baud) {
-                    const auto serial=self->m_connectionSerial;
-                    QTimer::singleShot(250,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_expectReboot && self->m_linkExpectation) {
-                            self->finishClose(true);
-                        }
-                    });
-                }
-                break;
-            }
+            if(!result) {self->opFailed(request,result.error());return;}
+            self->opDone(request);
             // SAVE and REVERT clear the Unsaved marks of the param rows.
             self->updateParams();
             emit self->changed();
@@ -962,6 +916,86 @@ void LocalConnection::runOp(Op op,const QString &name) {
         if(reboots) {clearRebootExpectation();m_linkExpectation.reset();}
         report(e);
     }
+}
+void LocalConnection::expectReboot(Op op) {
+    static const char *causes[]={"","","",QT_TR_NOOP("Reboot"),QT_TR_NOOP("Save and reboot"),QT_TR_NOOP("Factory reset"),QT_TR_NOOP("Exit safe mode")};
+    m_expectReboot=true;m_rebootCause=tr(causes[int(op)]);
+    m_linkExpectation.reset();m_linkOutcome.clear();m_linkNotReachable=false;
+    // Only a saved change of the serial link takes effect.
+    const bool saved=op==Op::SaveAndReboot || (op==Op::Reboot && (!unsaved() || m_savedPending));
+    if(!saved || !m_snapshot) {return;}
+    const auto ls=snapshotLink(*m_snapshot);
+    if(!ls || !ls->changed()) {return;}
+    const auto exp=expectLinkTrial(*ls);
+    if(!exp) {return;}
+    m_linkExpectation=*exp;
+    // A change of transport never answers on this endpoint:
+    // wait only for a reboot, then send the user to the new
+    // one with the trial's time left (multi_controller/D-169).
+    m_linkWaitMs=transportChange(exp->trial,exp->confirmed) ? m_reconnectWindowMs : int(exp->window().count());
+    m_linkWaitElapsed.restart();
+    m_linkRebootSerial=m_connectionSerial;
+    m_linkRebootGeneration=m_snapshot->generation;
+}
+void LocalConnection::opFailed(const OpRequest &request,const Error &e) {
+    using defs::SystemOp;
+    const bool saveAndReboot=request.op==Op::SaveAndReboot;
+    // A refused or unsent request did not reboot; an unanswered one
+    // may have, so the reconnect follow-up stays armed. A failed
+    // SAVE before Save and reboot never sent REBOOT.
+    const bool rebootSent=request.reboots && e.outcome_unknown && !(saveAndReboot && e.op==uint8_t(SystemOp::Save));
+    // SAVE succeeded when only the REBOOT of Save and reboot failed.
+    if(saveAndReboot && e.op==uint8_t(SystemOp::Reboot)) {forgetChanges(request.id);m_savedBeforeReboot=true;}
+    if(request.reboots && !rebootSent) {clearRebootExpectation();m_linkExpectation.reset();}
+    if(rebootSent) {m_rebootElapsed.start();}
+    report(e);
+    if(rebootSent) {
+        emit notification(tr("No reply to the reboot request; it is not repeated. Waiting for the device."),0);
+    }
+    emit changed();
+}
+void LocalConnection::opDone(const OpRequest &request) {
+    const auto &id=request.id;
+    const auto model=m_context->getModel();
+    switch(request.op) {
+    case Op::Rename:
+        if(request.name!=request.oldName) {
+            m_changes[id]<<tr("Device name: \"%1\" to \"%2\"").arg(request.oldName.isEmpty()?id:request.oldName,request.name.isEmpty()?id:request.name);
+        }
+        if(model) {model->reloadAsync();}
+        emit notification(tr("Device renamed"),1);
+        break;
+    case Op::Save:
+        forgetChanges(id);emit notification(tr("Configuration saved"),1);break;
+    case Op::Revert:
+        // REVERT restores live params only; staged layout changes stay
+        // pending and would still be lost at a reboot without SAVE.
+        m_changedParams.remove(id);
+        if(const auto staged=m_stagedLines.value(id);staged.isEmpty()) {m_changes.remove(id);}
+        else {m_changes[id]=staged;}
+        if(model) {model->reloadAsync();}
+        emit notification(tr("Unsaved changes reverted"),1);break;
+    case Op::SaveAndReboot:
+        forgetChanges(id);m_savedBeforeReboot=true;[[fallthrough]];
+    default:
+        rebootAccepted();
+        break;
+    }
+}
+void LocalConnection::rebootAccepted() {
+    m_rebootElapsed.start();
+    if(m_linkExpectation) {m_linkWaitElapsed.restart();}
+    emit notification(tr("The device is rebooting"),0);
+    // Direct serial baud change: the open session is still on the
+    // old rate, so close it after a short grace and probe the new one.
+    if(!m_linkExpectation || m_agent || !m_endpoint.startsWith(QLatin1String("serial://")) ||
+       m_linkExpectation->trial.baud==m_linkExpectation->confirmed.baud) {return;}
+    const QPointer<LocalConnection> self(this);
+    QTimer::singleShot(250,this,[self,serial=m_connectionSerial] {
+        if(self && self->m_connectionSerial==serial && self->m_expectReboot && self->m_linkExpectation) {
+            self->finishClose(true);
+        }
+    });
 }
 bool LocalConnection::linkTrialActive() const {
     return ready() && m_snapshot && m_snapshot->info.link_trial_ms!=0 &&
