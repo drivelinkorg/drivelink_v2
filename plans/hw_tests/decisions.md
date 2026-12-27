@@ -22,6 +22,10 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-14 | 2026-12-27 | Approval | An agent may start any run on boards with nothing wired, on the unloaded bench. For a wired run it asks the user in chat, unless the session confirmation of that harness is still valid. |
 | D-15 | 2026-12-27 | Boundaries | **`hil_automation` phase E and `aux_controller` phase 12 move here in full:** the aux cases in the runner, the fixture on the aux bus (held lines, cuts, injected replies, decoding), the open aux device checks, captured timing and the powered aux acceptance. Both rows are removed there with a link to the phases here (not the recommended split). |
 | D-16 | 2026-12-27 | Boundaries | `static_analysis` Q8 runs after the phases here that bring ST-Link flashing and the aux cases into the runner, as their first real use. The old script runs once beside the runner for each pair, so that a failure can be placed. |
+| D-17 | 2026-12-27 | Front end | **`tools/hil.py` is the one front end.** The aux cases become pytest cases that call the present bodies of `aux_hil_bench.py`. The runner supplies locks, recovery, rerun, restore and the report. The script's own command line, report and recovery file go away once every case has moved. |
+| D-18 | 2026-12-27 | Front end | The other bench programs enter the runner too: pin drive, UART link, H723 startup images. Steps that need a person become **attended** cases: listed and started the same way, but only with a person at the terminal. GUI, Pi and robot checks stay documented and appear in `hil.py list`. |
+| D-19 | 2026-12-27 | Front end | **Names by purpose:** a target (`s3`, `h723`, `all`, or a pair such as `h723+f411:spi`) and a group (`core`, `safety`, `outputs`, `clock`, `update`, `recovery`, `measured`, `aux`, `uart-link`, `everything`). The old suite names go in the same PR, without aliases. The exact group list is set in the design. |
+| D-20 | 2026-12-27 | Boundaries | `hil_automation` phase D (motor, BNO055 and UART emulators) stays there. |
 
 ## What these replace
 
@@ -42,3 +46,5 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-14 | The approval lines of the `/bench-run` skill and the root `CLAUDE.md` "Hardware checks" ("direct tests still ask per run") for unwired boards |
 | D-15 | `hil_automation` roadmap phase E, design §8.3 (last row) and its status row; `aux_controller` implementation plan phase 12 and its status row; the `phase:` of the checks that name either |
 | D-16 | `static_analysis` roadmap Q8 ("depends on every other phase") gains a dependency here |
+| D-17 | multi_controller/D-166 and aux_controller/D-10 where they name `aux_hil_bench.py` as the tool; its sections in `docs/bench.md` |
+| D-19 | The suite names of `hil_automation` design §7 (`bare`, `bare-bench`, `nightly`, `aux-pair`, `fixture`, `recovery`, `nightly-recovery`); multi_controller/D-153 keeps its content under the name `recovery` |

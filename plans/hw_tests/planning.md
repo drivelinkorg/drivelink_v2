@@ -12,8 +12,8 @@ down here and in `decisions.md`, commit, then start the next.
 | # | Topic | Findings | State |
 |---|---|---|---|
 | 1 | Approval: scope of a wiring confirmation, option bytes, what starting a task approves | HWT-22, 05 | decided (D-11 to D-14) |
-| 2 | Boundaries with `hil_automation` D and E, `aux_controller` 12, `static_analysis` Q8 and the open checks | HWT-05, 17 | decided (D-15, D-16); whether D moves too is asked with topic 3 |
-| 3 | One front end: how the aux cases and other bench scripts enter the runner | HWT-13, 05, 06, 07, 25 | open |
+| 2 | Boundaries with `hil_automation` D and E, `aux_controller` 12, `static_analysis` Q8 and the open checks | HWT-05, 17 | decided (D-15, D-16, D-20) |
+| 3 | One front end: how the aux cases and other bench scripts enter the runner | HWT-13, 05, 06, 07, 25 | decided (D-17 to D-19) |
 | 4 | Main-controller parity: board adapter, capabilities, which behaviors on both | HWT-01, 02, 03, 04, 24 | open |
 | 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | open |
 | 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | open |
