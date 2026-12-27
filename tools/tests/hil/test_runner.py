@@ -177,6 +177,9 @@ class HilTest(unittest.TestCase):
                 self.assertEqual(hil.select_affected('origin/main', files=[path], kind='h723')['suite'],
                                  'nightly-recovery')
                 self.assertEqual(hil.select_affected('origin/main', files=[path])['suite'], 'fixture')
+        shared_checks = 'host/test/hil/_fixture_checks.py'
+        self.assertEqual(hil.select_affected('origin/main', files=[shared_checks], kind='h723')['suite'], 'nightly')
+        self.assertEqual(hil.select_affected('origin/main', files=[shared_checks])['suite'], 'fixture')
         self.assertEqual(hil.select_affected('origin/main', files=[tim_change, recovery_change],
                                              kind='h723')['suite'], 'nightly-recovery')
         self.assertEqual(hil.select_affected('origin/main', files=['fixture/src/capture_hw.cpp',

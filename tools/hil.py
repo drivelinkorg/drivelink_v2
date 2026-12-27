@@ -71,7 +71,8 @@ S3_HWCAPS = ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp3
 # (patterns, suite, pytest -k terms or None for the full suite); the first match wins.
 # A pattern ending in / is a prefix; * matches within one path segment.
 AFFECTED_RULES = (
-    (('fixture/', 'host/test/bench/fixture.py', 'host/test/hil/test_fixture.py'), 'fixture', None),
+    (('fixture/', 'host/test/bench/fixture.py', 'host/test/hil/_fixture_checks.py',
+      'host/test/hil/test_fixture.py'), 'fixture', None),
     (('host/test/hil/test_uart_comm.py', 'host/test/bench/uart_hil.py'), 'nightly', ('test_uart_comm',)),
     (('firmware/components/link/', 'firmware/platforms/esp_idf/uart_comm/',
       'firmware/test/uart_comm/', 'firmware/components/rtos_util/', 'firmware/components/os_base/',
@@ -158,7 +159,8 @@ H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/st
                          'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
                          'firmware/components/mod_servo/', 'fixture/', 'host/test/bench/fixture.py',
                          'host/test/bench/inventory.py', 'host/test/bench/h723_pins.py',
-                         'host/test/hil/conftest.py', 'host/test/hil/test_h723_fixture.py')
+                         'host/test/hil/conftest.py', 'host/test/hil/_fixture_checks.py',
+                         'host/test/hil/test_h723_fixture.py')
 # H723 paths whose changes need the recovery suite: the loader, the shared update library, the
 # OTA backend and the fixture's reset and LED paths. Not in the nightly.
 H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
