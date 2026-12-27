@@ -373,7 +373,7 @@ initiative on 2026-12-27 (hw_tests/D-15). There:
 | Part | Phase |
 |---|---|
 | Device checks left by 9c, 9d and 11 (D-16, D-21, D-48) | [T11](../hw_tests/roadmap.md#t11--bench-actions-and-the-other-aux-cases) |
-| Held lines | [T15](../hw_tests/roadmap.md#t15--the-fixture-holds-aux-lines) |
+| Held lines | [T11](../hw_tests/roadmap.md#t11--bench-actions-and-the-other-aux-cases) by hand, [T15](../hw_tests/roadmap.md#t15--the-fixture-holds-aux-lines) |
 | Captures, injected replies, timing | [T16](../hw_tests/roadmap.md#t16--the-fixture-reads-the-aux-buses), [T17](../hw_tests/roadmap.md#t17--injected-replies-and-captured-timing) |
 | Powered acceptance | [T18](../hw_tests/roadmap.md#t18--powered-aux-acceptance) |
 

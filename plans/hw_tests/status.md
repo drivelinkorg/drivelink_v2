@@ -23,11 +23,13 @@ and importance ratings (1–10) of the agent workflow.
 | T6 | Names, list, events; the scheduled bench removed | T4 | 5 | 8 | planned | |
 | T7 | VS Code extension | T6 | 6 | 7 | planned | |
 | T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
-| T9 | Pairs in the runner, wiring confirmation, traffic cases | T3, T6 | 8 | 9 | planned | |
-| T10 | Selection by changed paths, evidence pruning | T8, T9 | 5 | 6 | planned | |
-| T11 | Bench actions and the other aux cases | T9 | 7 | 8 | planned | |
-| T12 | S3 main pairs, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
-| T13 | The other bench programs and attended cases | T11 | 5 | 5 | planned | |
+| T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
+| T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
+| T10 | Selection by changed paths, evidence pruning | T8, T9b | 5 | 6 | planned | |
+| T11 | Bench actions and the other aux cases | T9b | 7 | 8 | planned | |
+| T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
+| T13a | The other bench programs | T11 | 4 | 5 | planned | |
+| T13b | Attended and loader checks | T5, T11 | 5 | 6 | planned | |
 | T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | planned | |
 | T15 | The fixture holds aux lines | T11 | 6 | 6 | planned | |
 | T16 | The fixture reads the aux buses | T15 | 9 | 5 | planned | |

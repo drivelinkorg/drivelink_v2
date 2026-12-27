@@ -340,8 +340,9 @@ bench PC, from one `main` commit.
 
 **Depends on:** every other phase, and [hw_tests](../hw_tests/roadmap.md) T8 and T11
 (hw_tests/D-16): the runner then holds the aux cases and flashes the F411 through ST-Link.
-For each main and aux pair, run the old `aux_hil_bench.py` once beside the runner, so that a
-failure can be placed.
+For the pairs of its harness A (the H723 with the F411 on both buses and with the S3 aux on
+I2C), run the old `aux_hil_bench.py` once beside the runner, so that a failure can be placed.
+The S3 aux on SPI and the S3 main's pairs follow in hw_tests T12 (hw_tests/D-50).
 
 **Gate:** the bench runs. Equipment that is missing leaves its check deferred in the
 checklist.
