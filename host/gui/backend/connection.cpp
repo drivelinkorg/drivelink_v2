@@ -310,8 +310,9 @@ void LocalConnection::open(const QString &endpoint,int baud,int lastBaud) {
             SessionOptions options;options.dispatcher=[queue](Task task){post(queue,std::move(task));};
             options.baud=unsigned(openBaud);
             options.last_baud=unsigned(std::max(0,hintBaud));
-            // Keep auto-detect bounded short in a reconnect loop (blocks ctor).
-            options.detect_timeout=reconnecting?std::chrono::milliseconds(2000):std::chrono::milliseconds(5000);
+            // Keep auto-detect bounded short in a reconnect loop (blocks ctor), but
+            // longer than a full round of the rates, about 2 s.
+            options.detect_timeout=reconnecting?std::chrono::milliseconds(2500):std::chrono::milliseconds(5000);
             std::string target=address;
             if(hello) {
                 // Through drivelink-agent: a typed host name resolves here,

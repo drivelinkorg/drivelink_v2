@@ -1,4 +1,5 @@
 """Invoke the shipped CLI and preserve the distinction between refusal and uncertainty."""
+from collections import deque
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,11 @@ from .endpoints import LINK_BAUD_RATES, as_endpoint, is_serial
 from .inventory import PortUnavailable
 
 DEFAULT_TIMEOUT = 30
+# The calls of a command loop. On a serial link their reads get a short request
+# timeout: the library repeats a lost read, and the default 1.5 s before that
+# outlasts the 1 s command watchdog (hw_tests/D-57).
+LOOP_COMMANDS = ('cmd-send', 'sub-stream')
+LOOP_REQUEST_TIMEOUT_MS = 300
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024
 # Beside the transcript: one line per failed SAVE (issue 319).
 SAVE_FAILURES = 'save-failures.jsonl'
@@ -63,14 +69,18 @@ class Device:
         self.baud = baud  # None: the CLI finds the rate (--baud auto)
         self.transcript = transcript
         self.env = env
+        self.recent = deque(maxlen=8)  # (command, seconds) of the last calls
 
     def argv(self, *command, json_mode=True):
+        short = is_serial(self.endpoint) and command and command[0] in LOOP_COMMANDS
         return [str(self.cli_path), '--endpoint', self.endpoint,
                 *(['--baud', str(self.baud)] if self.baud else []),
+                *(['--timeout-ms', str(LOOP_REQUEST_TIMEOUT_MS)] if short else []),
                 *(['--json'] if json_mode else []), *map(str, command)]
 
     def _run(self, command, timeout):
         argv = self.argv(*command)
+        began = time.monotonic()
         try:
             result = subprocess.run(argv, capture_output=True, encoding='utf-8', env=self.env,
                                     timeout=DEFAULT_TIMEOUT if timeout is None else timeout)
@@ -87,6 +97,8 @@ class Device:
         except UnicodeDecodeError as error:
             record_cli(self.transcript, argv, error='invalid UTF-8')
             raise CliError(command, None, None, '', 'invalid UTF-8 from CLI') from error
+        finally:
+            self.recent.append((command[0], round(time.monotonic() - began, 2)))
 
     def _record_save_failure(self, command, result):
         """Keep a failed SAVE's diag before anything reboots or recovers the board.

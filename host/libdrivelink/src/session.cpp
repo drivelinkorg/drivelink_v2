@@ -469,9 +469,14 @@ struct Session::Impl
         // still be on their way.
         sequence=static_cast<unsigned>(monotonicUs()%256);
         const auto deadline=std::chrono::steady_clock::now()+options.detect_timeout;
-        for(;;) {
+        // The first rate is almost always right, so no answer there more likely
+        // means a lost frame than a wrong rate. The first round asks it twice: the
+        // other rates take longer than the 1 s command watchdog (hw_tests/D-57).
+        rates.insert(rates.begin(),rates.front());
+        for(bool first=true;;first=false) {
             bool any=false;
-            for(const auto rate:rates) {
+            for(size_t i=first ? 0 : 1;i<rates.size();++i) {
+                const auto rate=rates[i];
                 const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now());
                 if(left.count()<=0) {throw detectError(ErrorKind::Timeout,"no device answered at any baud rate");}
                 asio::error_code ec;

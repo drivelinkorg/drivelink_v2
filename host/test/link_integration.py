@@ -5,12 +5,18 @@ device cannot be reached at another rate. TCP runs the same trials without them
 (the only transport on Windows).
 """
 import argparse
+import os
+import select
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
+
+if sys.platform.startswith('linux'):
+    import termios
+    import tty
 
 from bench import CliError, Device, Vdev
 from bench.endpoints import LINK_BAUD_RATES
@@ -299,6 +305,88 @@ def check_pins(device):
     assert device.state().text('RUNNING') == '921600 43 44'
 
 
+class LossyLink:
+    """PTY only: a pseudo-terminal in front of vdev's that loses chosen frames of the host.
+
+    As on a wire, nothing passes in either direction while the host is at another
+    rate than the device's 921600.
+    """
+
+    def __init__(self, endpoint):
+        self.frames, self.lose = [], None  # frames: (time, whether at 921600, family and op)
+        self.device = os.open(endpoint.removeprefix('serial://'), os.O_RDWR | os.O_NOCTTY)
+        self.master, self.slave = os.openpty()
+        self.endpoint = f'serial://{os.ttyname(self.slave)}'
+        tty.setraw(self.slave)
+        tty.setraw(self.device)
+        mode = termios.tcgetattr(self.device)
+        mode[4] = mode[5] = termios.B921600
+        termios.tcsetattr(self.device, termios.TCSANOW, mode)
+        self.done = threading.Event()
+        self.worker = threading.Thread(target=self.serve, daemon=True)
+
+    def __enter__(self):
+        self.worker.start()
+        return self
+
+    def __exit__(self, *_):
+        self.done.set()
+        self.worker.join(timeout=10)
+        for handle in (self.device, self.master, self.slave):
+            os.close(handle)
+
+    def serve(self):
+        data = b''
+        while not self.done.is_set():
+            for handle in select.select([self.master, self.device], [], [], .1)[0]:
+                chunk = os.read(handle, 4096)
+                right_rate = termios.tcgetattr(self.slave)[5] == termios.B921600
+                if handle == self.device:
+                    if right_rate:
+                        os.write(self.master, chunk)
+                    continue
+                data += chunk
+                while len(data) >= 7 and len(data) >= (size := 9 + int.from_bytes(data[4:6], 'little')):
+                    frame, data = data[:size], data[size:]
+                    lost = len(self.frames) == self.lose
+                    self.frames.append((time.monotonic(), right_rate, frame[9:11]))
+                    if right_rate and not lost:
+                        os.write(self.device, frame)
+
+    def run(self, cli, *command, lose):
+        """Run a CLI command, lose frame `lose` of it (0 is the first) and return its frames."""
+        self.frames, self.lose = [], lose
+        cli(*command)
+        assert len(self.frames) > lose + 1, self.frames
+        return self.frames
+
+
+def check_lost_frames(args, device):
+    """PTY only: a lost frame costs less than the 1 s command watchdog (issues 420 and 493).
+
+    A busy PC can also delay a run, so one of a few has to show it. The old rate
+    search never does: it tries all the other rates before it asks 921600 again.
+    """
+    def one_of(runs, check, what):
+        seen = []
+        for _ in range(5):
+            seen.append(runs())
+            if check(seen[-1]):
+                return
+        raise AssertionError((what, seen))
+
+    with LossyLink(device.endpoint) as link:
+        cli = Device(args.cli, link.endpoint)
+        one_of(lambda: link.run(cli, 'info', lose=0), lambda frames: all(right for _, right, _ in frames),
+               'a lost first frame starts a search through the other rates')
+        cli('sub-config', 0, 0, 10, '5:0:259')
+        # Frame 0 finds the rate; 1 is the first request of the session.
+        one_of(lambda: link.run(cli, 'sub-stream', 0, lose=1),
+               lambda frames: frames[1][2] == frames[2][2] and frames[2][0] - frames[1][0] < .9,
+               'a lost read is not repeated within the watchdog')
+        cli('sub-clear', 0)
+
+
 def check_transport(device):
     """TCP, the WeAct H723 (multi_controller/D-169): USB CDC by default, a UART option on PD8/PD9 (56/57)."""
     out = device.state()
@@ -336,6 +424,8 @@ def main():
                 if pty:
                     check_rates(device)
                     check_pins(device)
+                    if args.cli:
+                        check_lost_frames(args, device)
         print('PASS', 'PTY' if pty else 'TCP', flush=True)
     with tempfile.TemporaryDirectory(prefix='drivelink-link-') as root:
         device = LinkScenario(args, Path(root), False, board='weact_mini_stm32h723')
