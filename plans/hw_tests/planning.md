@@ -12,7 +12,7 @@ down here and in `decisions.md`, commit, then start the next.
 | # | Topic | Findings | State |
 |---|---|---|---|
 | 1 | Approval: scope of a wiring confirmation, option bytes, what starting a task approves | HWT-22, 05 | decided (D-11 to D-14) |
-| 2 | Boundaries with `hil_automation` D and E, `aux_controller` 12, `static_analysis` Q8 and the open checks | HWT-05, 17 | open |
+| 2 | Boundaries with `hil_automation` D and E, `aux_controller` 12, `static_analysis` Q8 and the open checks | HWT-05, 17 | decided (D-15, D-16); whether D moves too is asked with topic 3 |
 | 3 | One front end: how the aux cases and other bench scripts enter the runner | HWT-13, 05, 06, 07, 25 | open |
 | 4 | Main-controller parity: board adapter, capabilities, which behaviors on both | HWT-01, 02, 03, 04, 24 | open |
 | 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | open |
@@ -131,3 +131,50 @@ failure can be placed.
 **Open checks.** Device-side checks that only wait for bench time or a probe are closed
 by phases here; those that need a capture, a scope, a motor, a sensor, a Pi or another
 board stay where they are.
+
+**Answer:** A for E and phase 12, B for Q8. The bus decoder and the powered tests go
+into late phases, so that they don't hold up the hands-free aux cases.
+
+## Topic 3 — One front end
+
+Findings HWT-13, 05, 06, 07, 25.
+
+**How the aux cases enter the runner**
+
+| Option | Benefit | Cost and risk | Coverage and later controllers |
+|---|---|---|---|
+| A. Leave the script, document it better | No work | Prompts, lock bug family and separate report stay | None |
+| B. `hil.py` starts the script as a child and converts its report | Small | Two recovery files, two safety rules, no rerun; every new case needs both sides | Weak |
+| C. **pytest cases that call the script's existing bodies**, as the S3 smokes are wrapped today. The runner gives them locks, recovery, rerun, restore and the report; the script's own `main`, report and recovery file go away once every case has moved | One set of safety rules; the working test bodies stay | The runner must hold two boards; done in steps, case group by case group | A new aux adds data, not a script |
+| D. Rewrite the aux tests | Cleanest | Throws away the most productive tests | Risky |
+
+Recommended: C.
+
+**The other bench scripts**
+
+| Program | Proposal |
+|---|---|
+| `pin_drive_bench.py` | Its hands-free cases become runner cases; its SWD reader becomes the shared ST-Link module |
+| `h723_uart_bench.py` | Its steps become a `uart-link` group; K1 gesture stays an attended case |
+| H723 startup images, F411 hang image | Runner cases (topic 4) |
+| `h723_conformance.py` | Removed: the runner has the same case |
+| `aux_bus_bench.py`, smokes | Stay as the bodies that cases wrap |
+| USB-loss disarm, power cuts, K1, meter readings | *Attended* cases: listed with the rest, start only with a person at the terminal |
+| GUI, Pi, ROS and robot checks | Stay documented; `hil.py list` shows them with their command (topic 10) |
+
+**Finding and selecting.** `hil.py list` prints every case with board or pair, wiring,
+attended or not, typical time, and when it last passed on which commit. It is generated
+from the markers and the reports, so no page has to be kept by hand.
+
+**Names.** Suites are named after history (`bare-bench` is an image, `nightly` is
+started by hand). Proposal: name groups by what they test, and wiring and depth
+separately:
+
+| Axis | Values |
+|---|---|
+| Target | `s3`, `h723`, `all`, or a pair such as `h723+f411:spi` |
+| Group | `core`, `safety`, `outputs`, `clock`, `update`, `recovery`, `measured` (fixture), `aux`, `uart-link`, `everything` |
+| Depth | `normal`, `long` (topic 7) |
+
+**Size of the runner.** `tools/hil.py` has 1506 lines. Selection, board handling and
+reports move to their own modules when a phase needs to change them; the run loop stays.

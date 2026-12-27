@@ -20,6 +20,8 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-12 | 2026-12-27 | Approval | The fixture harness follows the same session confirmation on both mains. It replaces the unasked S3 fixture run and the H723's `--confirm-pins` for each run. |
 | D-13 | 2026-12-27 | ST-Link | **Option bytes are never written**, by any tool, person's task or agent, not even after a question. Reading them is allowed. The shared SWD code refuses the write. Completes D-3. |
 | D-14 | 2026-12-27 | Approval | An agent may start any run on boards with nothing wired, on the unloaded bench. For a wired run it asks the user in chat, unless the session confirmation of that harness is still valid. |
+| D-15 | 2026-12-27 | Boundaries | **`hil_automation` phase E and `aux_controller` phase 12 move here in full:** the aux cases in the runner, the fixture on the aux bus (held lines, cuts, injected replies, decoding), the open aux device checks, captured timing and the powered aux acceptance. Both rows are removed there with a link to the phases here (not the recommended split). |
+| D-16 | 2026-12-27 | Boundaries | `static_analysis` Q8 runs after the phases here that bring ST-Link flashing and the aux cases into the runner, as their first real use. The old script runs once beside the runner for each pair, so that a failure can be placed. |
 
 ## What these replace
 
@@ -38,3 +40,5 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-12 | `docs/bench.md` "HIL pin approval": the per-run approval of the measured H723 harness; settles the wording reported in issue #433 |
 | D-13 | multi_controller/D-77 (never without asking) becomes never. The hardware-IWDG part of the check `h723-blank-nor-and-iwdg` is dropped |
 | D-14 | The approval lines of the `/bench-run` skill and the root `CLAUDE.md` "Hardware checks" ("direct tests still ask per run") for unwired boards |
+| D-15 | `hil_automation` roadmap phase E, design §8.3 (last row) and its status row; `aux_controller` implementation plan phase 12 and its status row; the `phase:` of the checks that name either |
+| D-16 | `static_analysis` roadmap Q8 ("depends on every other phase") gains a dependency here |
