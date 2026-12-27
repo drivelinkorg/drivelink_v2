@@ -154,18 +154,39 @@ def testgen_wait(cli):
     pid = f"{PID}:{cli('add', PID, 'pid', 0)['instance']}"
     motor_id = (MOCK_ACT << 8) | motor
     cli('set', f'{MOCK_FB}:{encoder}:1={motor_id}', f'{pid}:1={motor_id}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
-    cli('set', '0:0:4=1000')
+    # 50 Hz: at the default 1000 Hz a pause of 8 ms on a busy PC counts as a stalled loop and disarms.
+    cli('set', '0:0:4=1000', '5:0:1=50', '5:1:1=50')
     cli.reboot()
     cli('cmd-config', 0, 0, f'{pid}:514')
-    for _ in range(5):
-        cli('arm')
-        started = cli('testgen-start', 0, f'{pid}:514', 'step', 0, .1, 0, 0, 60000, 1)
-        done = cli('testgen-wait', 0)  # until the watchdog disarms, as nothing feeds it
-        assert (done['status']['run'], done['status']['reason']) == (started['run'], 'disarmed'), done
-        if done['event']:
-            break  # None: it had ended before `testgen-wait` connected
-    assert (done['event']['run'], done['event']['reason']) == (started['run'], 'disarmed'), done
+    for _ in range(10):
+        done = testgen_attempt(cli, f'{pid}:514')
+        if done and done['event']:
+            break
+    assert done and done['event'], done
+    cli('disarm')
     print('PASS testgen-wait on a running test')
+
+
+def testgen_attempt(cli, target):
+    """What `testgen-wait` returns for a short test, or None when the device refused to start it.
+
+    A paused vdev can disarm at any point here. The event is None when the test ended before
+    `testgen-wait` connected, or when STATUS told its end first.
+    """
+    cli('disarm')
+    cli('status')  # a START is refused until the last test's event is out: vdev sends it before a STATUS frame
+    cli('ack-fault')
+    if cli.outcome('arm')[0]:
+        return None
+    code, started = cli.outcome('testgen-start', 0, target, 'step', 0, .1, 0, 0, 700, 1)
+    if code:
+        assert started['detail'] in (42, 46), started  # DisarmRaced, WrongState: not armed any more
+        return None
+    done = cli('testgen-wait', 0)
+    assert (done['status']['run'], done['status']['state']) == (started['data']['run'], 'done'), done
+    if done['event']:
+        assert (done['event']['run'], done['event']['reason']) == (started['data']['run'], done['status']['reason']), done
+    return done
 
 
 def ota_confirm(cli):
