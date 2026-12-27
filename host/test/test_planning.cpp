@@ -7,6 +7,7 @@
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "model_types.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -19,6 +20,7 @@ using namespace drivelink;
 namespace hw = hwcaps;
 namespace defs = protocol::defs;
 using Json = nlohmann::json;
+using drivelink_test::paramDefaults;
 
 Json shipped()
 {
@@ -97,13 +99,107 @@ uint32_t expectedDescriptorHash(const PlanningCatalogue &catalogue, const Device
     return crc;
 }
 
+// The result of an allocation whose input must be accepted.
+AllocationResult allocated(std::expected<AllocationResult, ConfigIssues> result)
+{
+    REQUIRE_MESSAGE(result, (result ? "" : result.error().front().path + ": " + result.error().front().message));
+    return *std::move(result);
+}
+
 // The layouts of a plan that must succeed.
 AllocationLayouts planned(const PlanningCatalogue &catalogue, const DeviceConfig &patch, const AllocationOptions &options)
 {
-    const auto result = allocateConfig(catalogue, patch, options);
-    REQUIRE_MESSAGE(result, (result ? "" : result.error().front().path + ": " + result.error().front().message));
-    REQUIRE(result->layouts);
-    return *result->layouts;
+    const auto result = allocated(allocateConfig(catalogue, patch, options));
+    REQUIRE(result.layouts);
+    return *result.layouts;
+}
+
+void setBoard(DeviceSnapshot &device, const hw::Board &board, hw::LinkTransport transport)
+{
+    device.info.platform.board_id = static_cast<uint16_t>(board.id);
+    device.info.platform.hwcaps_hash = board.hash;
+    device.info.platform.link_transport = static_cast<uint8_t>(transport);
+}
+
+// The device's own params at their defaults, and one loop "control".
+void addSystemAndLoop(DeviceSnapshot &device)
+{
+    device.system_params = paramDefaults(device.types.at(defs::kSystemTypeId));
+    device.pending_system_params = device.system_params;
+    device.pending.emplace(InstanceKey{defs::kLoopTypeId, 0},
+                           ModelInstance{{defs::kLoopTypeId, 0, 0, 0, "control"},
+                                         paramDefaults(device.types.at(defs::kLoopTypeId))});
+}
+
+// The UART pins the device runs on, and the ones it will use after a reboot.
+void setLinkPins(DeviceSnapshot &device, std::array<uint8_t, 2> running, std::array<uint8_t, 2> pending)
+{
+    device.system_params[defs::system::kLinkTxPin] = running[0];
+    device.system_params[defs::system::kLinkRxPin] = running[1];
+    device.pending_system_params[defs::system::kLinkTxPin] = pending[0];
+    device.pending_system_params[defs::system::kLinkRxPin] = pending[1];
+}
+
+// The shipped catalogue with known type hashes.
+PlanningCatalogue hashedCatalogue(std::initializer_list<std::pair<std::string_view, uint32_t>> hashes)
+{
+    auto data = shipped();
+    data["common_hash"] = 0x1234;
+    for (const auto &[name, hash] : hashes) { typeNamed(data, name)["hash"] = hash; }
+    auto catalogue = parsePlanningCatalogue(data.dump());
+    REQUIRE(catalogue.has_value());
+    return *std::move(catalogue);
+}
+
+ConfigValue automatic() { return textValue("auto"); }
+
+InstanceConfig autoServo(uint64_t hz)
+{
+    return {"actuator.servo_pwm", "control", {
+        {"pwm_pin", automatic()}, {"unit", automatic()}, {"ledc_timer", automatic()}, {"pwm_freq_hz", integer(hz)},
+    }};
+}
+
+InstanceConfig autoEncoder()
+{
+    return {"feedback.quadrature", "control", {{"pin_a", automatic()}, {"pin_b", automatic()}, {"unit", automatic()}}};
+}
+
+// A device whose firmware has the system, loop and actuator.pwm_dir types, and the catalogue it matches.
+struct MotorDevice
+{
+    PlanningCatalogue catalogue = hashedCatalogue({{"system", 42}, {"loop", 77}, {"actuator.pwm_dir", 99}});
+    DeviceSnapshot snapshot;
+
+    MotorDevice(const hw::Board &board, hw::LinkTransport transport)
+    {
+        for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::actuator_pwm_dir::kTypeId})
+        {
+            snapshot.types.emplace(id, catalogue.types.at(id).config);
+        }
+        snapshot.info.descriptor_hash = 0x57a9e08cU; // zlib over the three records above.
+        setBoard(snapshot, board, transport);
+        addSystemAndLoop(snapshot);
+    }
+
+    // Plans a motor "drive" as a patch on this device.
+    AllocationResult plan(InstanceConfig drive)
+    {
+        DeviceConfig patch;
+        patch.version = 1;
+        patch.instances.emplace().emplace("drive", std::move(drive));
+        return allocated(allocateConfig(catalogue, patch, {.snapshot = &snapshot, .patch = true}));
+    }
+};
+
+// The only diagnostic: `pin` is reserved.
+void checkReserved(const AllocationResult &result, uint8_t pin)
+{
+    REQUIRE(result.status == AllocationStatus::Infeasible);
+    CHECK_FALSE(result.layouts.has_value());
+    REQUIRE(result.diagnostics.size() == 1);
+    CHECK(result.diagnostics[0].resource.pin == pin);
+    CHECK(result.diagnostics[0].resource.conflict == hw::ConflictKind::PinReserved);
 }
 } // namespace
 
@@ -201,7 +297,7 @@ TEST_CASE("selected allocation plans several instances together and can drop the
     patch.instances->emplace("remote", InstanceConfig{"actuator.aux_servo_pwm", "control", {
         {"pwm_pin", textValue("auto")}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
     }});
-    patch.instances->emplace("moved", motor(textValue("auto"), textValue("auto"), textValue("auto")));
+    patch.instances->emplace("moved", motor(automatic(), automatic(), automatic()));
     AllocationOptions opts{.board = &hw::kBoardEsp32s3Devkit, .baseline = &base, .patch = true,
                            .target_instances = {"bus", "remote", "moved"}};
     opts.aux_boards.emplace("node", PlanningAuxBoard{&hw::kBoardEsp32s3AuxDevkitSpi, false});
@@ -485,15 +581,14 @@ TEST_CASE("allocation SDK reserves omitted patch entries and preserves baseline 
     patch.instances.emplace().emplace("edited", InstanceConfig{
         "actuator.pwm_dir", "control", {{"pwm_pin", textValue("auto")}},
     });
-    patch.instances->emplace("added", motor(textValue("auto"), textValue("auto"), textValue("auto")));
+    patch.instances->emplace("added", motor(automatic(), automatic(), automatic()));
     const AllocationOptions options{.board = &hw::kBoardEsp32s3Devkit, .aux_boards = {},
                                     .baseline = &base, .patch = true, .work_limit = {}};
-    const auto result = allocateConfig(*catalogue, patch, options);
-    REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
-    REQUIRE(result->status == AllocationStatus::Optimal);
-    REQUIRE(result->layouts.has_value());
-    const auto &resolved = result->layouts->resolved;
-    const auto &effective = result->layouts->effective;
+    const auto result = allocated(allocateConfig(*catalogue, patch, options));
+    REQUIRE(result.status == AllocationStatus::Optimal);
+    REQUIRE(result.layouts.has_value());
+    const auto &resolved = result.layouts->resolved;
+    const auto &effective = result.layouts->effective;
     CHECK_FALSE(resolved.loops.has_value());
     CHECK_FALSE(resolved.instances->contains("existing"));
     CHECK(resolved.instances->at("edited").params.size() == 1);
@@ -562,15 +657,14 @@ TEST_CASE("allocation SDK applies pin completeness and separates auxiliary claim
     }
     SUBCASE("optional explicit null and same aux pin on separate nodes")
     {
-        const auto result = allocateConfig(*catalogue, config, options);
-        REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
-        REQUIRE(result->status == AllocationStatus::Optimal);
-        const auto &resolved = result->layouts->resolved;
+        const auto result = allocated(allocateConfig(*catalogue, config, options));
+        REQUIRE(result.status == AllocationStatus::Optimal);
+        const auto &resolved = result.layouts->resolved;
         CHECK(std::holds_alternative<std::monostate>(resolved.instances->at("first").params.at("nrst").value));
         CHECK_FALSE(resolved.instances->at("spi").params.contains("cs0"));
         CHECK(valueOf(resolved, "servo_a", "pwm_pin") == valueOf(resolved, "servo_b", "pwm_pin"));
         CHECK(valueOf(resolved, "servo_a", "unit") == valueOf(resolved, "servo_b", "unit"));
-        CHECK(result->work_used < 10'000);
+        CHECK(result.work_used < 10'000);
     }
 }
 
@@ -582,12 +676,11 @@ TEST_CASE("allocation SDK resolves the unavailable LEDC timer to none on WeAct")
     config.instances->emplace("servo", InstanceConfig{"actuator.servo_pwm", "control", {
         {"pwm_pin", integer(hw::stm32Pin('A', 8))}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
     }});
-    const auto result = allocateConfig(*catalogue, config, {
+    const auto result = allocated(allocateConfig(*catalogue, config, {
         .board = &hw::kBoardWeactMiniStm32h723, .aux_boards = {}, .work_limit = {},
-    });
-    REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
-    REQUIRE(result->status == AllocationStatus::Optimal);
-    const auto &resolved = result->layouts->resolved;
+    }));
+    REQUIRE(result.status == AllocationStatus::Optimal);
+    const auto &resolved = result.layouts->resolved;
     CHECK(valueOf(resolved, "servo", "unit") == 1);
     CHECK(std::holds_alternative<std::monostate>(resolved.instances->at("servo").params.at("ledc_timer").value));
 }
@@ -595,139 +688,48 @@ TEST_CASE("allocation SDK resolves the unavailable LEDC timer to none on WeAct")
 TEST_CASE("planning checks exact registry subsets and board hashes independently")
 {
     // zlib over canonical records in sorted ID order with common seed 0x1234.
-    auto data = shipped();
-    data["common_hash"] = 0x1234;
-    typeNamed(data, "system")["hash"] = 42;
-    typeNamed(data, "loop")["hash"] = 77;
-    const auto catalogue = parsePlanningCatalogue(data.dump());
-    REQUIRE(catalogue.has_value());
+    const auto catalogue = hashedCatalogue({{"system", 42}, {"loop", 77}});
     DeviceSnapshot snapshot;
-    snapshot.types.emplace(defs::kLoopTypeId, catalogue->types.at(defs::kLoopTypeId).config);
-    snapshot.types.emplace(defs::kSystemTypeId, catalogue->types.at(defs::kSystemTypeId).config);
+    snapshot.types.emplace(defs::kLoopTypeId, catalogue.types.at(defs::kLoopTypeId).config);
+    snapshot.types.emplace(defs::kSystemTypeId, catalogue.types.at(defs::kSystemTypeId).config);
     snapshot.info.descriptor_hash = 0x0efd6c06U;
     const auto &board = hw::kBoardWeactMiniStm32h723;
     snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
     snapshot.info.platform.hwcaps_hash = board.hash;
-    CHECK(verifyPlanningDevice(*catalogue, snapshot).value_or(nullptr) == &board);
+    CHECK(verifyPlanningDevice(catalogue, snapshot).value_or(nullptr) == &board);
     SUBCASE("stale hash") { ++snapshot.info.descriptor_hash; }
     SUBCASE("unknown type") { snapshot.types[255].descriptor.name = "unknown"; }
     SUBCASE("unknown board") { snapshot.info.platform.board_id = 1234; }
     SUBCASE("wrong board hash") { ++snapshot.info.platform.hwcaps_hash; }
     SUBCASE("different declared board")
     {
-        CHECK_FALSE(verifyPlanningDevice(*catalogue, snapshot, hw::BoardId::Esp32s3Devkit));
+        CHECK_FALSE(verifyPlanningDevice(catalogue, snapshot, hw::BoardId::Esp32s3Devkit));
         return;
     }
     SUBCASE("unavailable snapshot") { snapshot.ready = false; }
-    CHECK_FALSE(verifyPlanningDevice(*catalogue, snapshot));
+    CHECK_FALSE(verifyPlanningDevice(catalogue, snapshot));
 }
 
 TEST_CASE("allocation SDK uses the pending snapshot and reserves both UART pin pairs")
 {
-    auto data = shipped();
-    data["common_hash"] = 0x1234;
-    typeNamed(data, "system")["hash"] = 42;
-    typeNamed(data, "loop")["hash"] = 77;
-    typeNamed(data, "actuator.pwm_dir")["hash"] = 99;
-    const auto catalogue = parsePlanningCatalogue(data.dump());
-    REQUIRE(catalogue.has_value());
-    DeviceSnapshot snapshot;
-    for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::actuator_pwm_dir::kTypeId})
-    {
-        snapshot.types.emplace(id, catalogue->types.at(id).config);
-    }
-    const auto &board = hw::kBoardEsp32s3Devkit;
-    snapshot.info.descriptor_hash = 0x57a9e08cU; // zlib over the three records above.
-    snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
-    snapshot.info.platform.hwcaps_hash = board.hash;
-    snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::Uart);
-    const auto loadDefaults = [&](uint8_t type, std::map<uint16_t, Value> &params) {
-        for (const auto &[id, item] : snapshot.types.at(type).items)
-        {
-            if (item.descriptor.kind == ItemKind::Param)
-            {
-                params.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
-            }
-        }
-    };
-    loadDefaults(defs::kSystemTypeId, snapshot.system_params);
-    snapshot.pending_system_params = snapshot.system_params;
-    snapshot.system_params[defs::system::kLinkTxPin] = uint8_t{1};
-    snapshot.system_params[defs::system::kLinkRxPin] = uint8_t{2};
-    snapshot.pending_system_params[defs::system::kLinkTxPin] = uint8_t{4};
-    snapshot.pending_system_params[defs::system::kLinkRxPin] = uint8_t{5};
-    ModelInstance loop{{defs::kLoopTypeId, 0, 0, 0, "control"}, {}};
-    loadDefaults(defs::kLoopTypeId, loop.params);
-    snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
-    auto patch = fullConfig();
-    patch.loops.reset();
+    MotorDevice device(hw::kBoardEsp32s3Devkit, hw::LinkTransport::Uart);
+    setLinkPins(device.snapshot, {1, 2}, {4, 5});
     for (const uint8_t reserved : std::array<uint8_t, 4>{1, 2, 4, 5})
     {
-        patch.instances->insert_or_assign("drive", motor(integer(reserved), integer(6), integer(0)));
-        const auto result = allocateConfig(*catalogue, patch, {
-            .aux_boards = {}, .snapshot = &snapshot, .patch = true, .work_limit = {},
-        });
-        REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
-        REQUIRE(result->status == AllocationStatus::Infeasible);
-        CHECK_FALSE(result->layouts.has_value());
-        REQUIRE(result->diagnostics.size() == 1);
-        CHECK(result->diagnostics[0].resource.pin == reserved);
-        CHECK(result->diagnostics[0].resource.conflict == hw::ConflictKind::PinReserved);
+        checkReserved(device.plan(motor(integer(reserved), integer(6), integer(0))), reserved);
     }
 }
 
 TEST_CASE("allocation applies the pin groups the device reports closed in GET_INFO")
 {
-    auto data = shipped();
-    data["common_hash"] = 0x1234;
-    typeNamed(data, "system")["hash"] = 42;
-    typeNamed(data, "loop")["hash"] = 77;
-    typeNamed(data, "actuator.pwm_dir")["hash"] = 99;
-    auto catalogue = parsePlanningCatalogue(data.dump());
-    REQUIRE(catalogue.has_value());
-    DeviceSnapshot snapshot;
-    for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::actuator_pwm_dir::kTypeId})
-    {
-        snapshot.types.emplace(id, catalogue->types.at(id).config);
-    }
     const auto &board = hw::kBoardEsp32s3Devkit;
-    snapshot.info.descriptor_hash = 0x57a9e08cU; // zlib over the three records above.
-    snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
-    snapshot.info.platform.hwcaps_hash = board.hash;
-    snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::Uart);
-    for (const auto &[id, item] : snapshot.types.at(defs::kSystemTypeId).items)
-    {
-        if (item.descriptor.kind == ItemKind::Param)
-        {
-            snapshot.system_params.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
-        }
-    }
-    snapshot.pending_system_params = snapshot.system_params;
-    ModelInstance loop{{defs::kLoopTypeId, 0, 0, 0, "control"}, {}};
-    for (const auto &[id, item] : snapshot.types.at(defs::kLoopTypeId).items)
-    {
-        if (item.descriptor.kind == ItemKind::Param)
-        {
-            loop.params.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
-        }
-    }
-    snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
-    auto patch = fullConfig();
-    patch.loops.reset();
+    MotorDevice device(board, hw::LinkTransport::Uart);
+    auto &[catalogue, snapshot] = device;
     const auto plan = [&](uint8_t pwm, uint8_t closed) {
         snapshot.info.closed_groups = closed;
-        patch.instances->insert_or_assign("drive", motor(integer(pwm), integer(6), integer(0)));
-        const auto result = allocateConfig(*catalogue, patch, {
-            .aux_boards = {}, .snapshot = &snapshot, .patch = true, .work_limit = {},
-        });
-        REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
-        if (result->status == AllocationStatus::Infeasible)
-        {
-            REQUIRE(result->diagnostics.size() == 1);
-            CHECK(result->diagnostics[0].resource.pin == pwm);
-            CHECK(result->diagnostics[0].resource.conflict == hw::ConflictKind::PinReserved);
-        }
-        return result->status != AllocationStatus::Infeasible;
+        const auto result = device.plan(motor(integer(pwm), integer(6), integer(0)));
+        if (result.status == AllocationStatus::Infeasible) { checkReserved(result, pwm); }
+        return result.status != AllocationStatus::Infeasible;
     };
     using namespace hw::pin_group;
     // GPIO35 is octal PSRAM's SPIIO6, GPIO26 PSRAM's chip select.
@@ -743,7 +745,7 @@ TEST_CASE("allocation applies the pin groups the device reports closed in GET_IN
     // a board-used header. Even GPIO38 should win over open grouped pins.
     const auto motor_id = defs::actuator_pwm_dir::kTypeId;
     const auto pwm_id = defs::actuator_pwm_dir::kPwmPin;
-    auto &range = catalogue->types.at(motor_id).config.items.at(pwm_id).descriptor;
+    auto &range = catalogue.types.at(motor_id).config.items.at(pwm_id).descriptor;
     range.has_min = range.has_max = true;
     range.min_bits = 26;
     range.max_bits = 38;
@@ -751,12 +753,10 @@ TEST_CASE("allocation applies the pin groups the device reports closed in GET_IN
     snapshot.info.image = "esp32s3";
     const auto automaticPin = [&](uint8_t direction, uint8_t closed) {
         snapshot.info.closed_groups = closed;
-        patch.instances->insert_or_assign("drive", motor(textValue("auto"), integer(direction), integer(0)));
-        const auto result = allocateConfig(*catalogue, patch, {.snapshot = &snapshot, .patch = true});
-        REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
-        REQUIRE(result->status == AllocationStatus::Optimal);
-        REQUIRE(result->layouts.has_value());
-        return static_cast<uint8_t>(valueOf(result->layouts->resolved, "drive", "pwm_pin"));
+        const auto result = device.plan(motor(automatic(), integer(direction), integer(0)));
+        REQUIRE(result.status == AllocationStatus::Optimal);
+        REQUIRE(result.layouts.has_value());
+        return static_cast<uint8_t>(valueOf(result.layouts->resolved, "drive", "pwm_pin"));
     };
     CHECK(automaticPin(6, kPsram) == 38); // generic boot found no octal PSRAM
     CHECK(automaticPin(6, kNone) == 38);
@@ -803,40 +803,21 @@ TEST_CASE("planning resolves separate auxiliary board identities")
 
 TEST_CASE("allocation SDK covers online success, USB link non-reservation, and unverified-aux severities")
 {
-    auto data = shipped();
-    data["common_hash"] = 0x1234;
-    typeNamed(data, "system")["hash"] = 42;
-    typeNamed(data, "loop")["hash"] = 77;
-    typeNamed(data, "actuator.pwm_dir")["hash"] = 99;
-    typeNamed(data, "bus.spi")["hash"] = 101;
-    typeNamed(data, "link.aux")["hash"] = 102;
-    typeNamed(data, "actuator.aux_servo_pwm")["hash"] = 103;
-    auto catalogue = parsePlanningCatalogue(data.dump());
-    REQUIRE(catalogue.has_value());
-
-    const auto loadDefaults = [&](const ModelType &type, std::map<uint16_t, Value> &params) {
-        for (const auto &[id, item] : type.items)
-        {
-            if (item.descriptor.kind == ItemKind::Param)
-            {
-                params.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
-            }
-        }
-    };
+    const auto catalogue = hashedCatalogue({{"system", 42}, {"loop", 77}, {"actuator.pwm_dir", 99}, {"bus.spi", 101},
+                                            {"link.aux", 102}, {"actuator.aux_servo_pwm", 103}});
 
     SUBCASE("a known aux board mismatch holds only while its diagnostic is active")
     {
         DeviceSnapshot device;
         for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::bus_spi::kTypeId, defs::link_aux::kTypeId})
         {
-            device.types.emplace(id, catalogue->types.at(id).config);
+            device.types.emplace(id, catalogue.types.at(id).config);
         }
         const auto add = [&](uint8_t type, std::string label) -> ModelInstance & {
-            ModelInstance entry{{type, 0, 0, 0, std::move(label)}, {}};
-            loadDefaults(device.types.at(type), entry.params);
+            ModelInstance entry{{type, 0, 0, 0, std::move(label)}, paramDefaults(device.types.at(type))};
             return device.configured.emplace(InstanceKey{type, 0}, std::move(entry)).first->second;
         };
-        loadDefaults(device.types.at(defs::kSystemTypeId), device.system_params);
+        device.system_params = paramDefaults(device.types.at(defs::kSystemTypeId));
         add(defs::kLoopTypeId, "control");
         add(defs::bus_spi::kTypeId, "bus");
         add(defs::link_aux::kTypeId, "node").params[defs::link_aux::kBus] = defs::wiringRef(defs::bus_spi::kTypeId, 0);
@@ -860,34 +841,11 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
 
     SUBCASE("online UART pending preferences and four-pin link reservation on auto pins")
     {
-        auto subset_data = shipped();
-        subset_data["common_hash"] = 0x1234;
-        typeNamed(subset_data, "system")["hash"] = 42;
-        typeNamed(subset_data, "loop")["hash"] = 77;
-        typeNamed(subset_data, "actuator.pwm_dir")["hash"] = 99;
-        const auto sub_cat = parsePlanningCatalogue(subset_data.dump());
-        REQUIRE(sub_cat.has_value());
-        DeviceSnapshot snapshot;
-        for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::actuator_pwm_dir::kTypeId})
-        {
-            snapshot.types.emplace(id, sub_cat->types.at(id).config);
-        }
-        const auto &board = hw::kBoardEsp32s3Devkit;
-        snapshot.info.descriptor_hash = 0x57a9e08cU;
-        snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
-        snapshot.info.platform.hwcaps_hash = board.hash;
-        snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::Uart);
-        loadDefaults(snapshot.types.at(defs::kSystemTypeId), snapshot.system_params);
-        snapshot.pending_system_params = snapshot.system_params;
-        snapshot.system_params[defs::system::kLinkTxPin] = uint8_t{1};
-        snapshot.system_params[defs::system::kLinkRxPin] = uint8_t{2};
-        snapshot.pending_system_params[defs::system::kLinkTxPin] = uint8_t{4};
-        snapshot.pending_system_params[defs::system::kLinkRxPin] = uint8_t{5};
-        ModelInstance loop{{defs::kLoopTypeId, 0, 0, 0, "control"}, {}};
-        loadDefaults(snapshot.types.at(defs::kLoopTypeId), loop.params);
-        snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
-        ModelInstance existing{{defs::actuator_pwm_dir::kTypeId, 0, 0, 0, "drive"}, {}};
-        loadDefaults(snapshot.types.at(defs::actuator_pwm_dir::kTypeId), existing.params);
+        MotorDevice device(hw::kBoardEsp32s3Devkit, hw::LinkTransport::Uart);
+        auto &[motor_catalogue, snapshot] = device;
+        setLinkPins(snapshot, {1, 2}, {4, 5});
+        ModelInstance existing{{defs::actuator_pwm_dir::kTypeId, 0, 0, 0, "drive"},
+                               paramDefaults(snapshot.types.at(defs::actuator_pwm_dir::kTypeId))};
         existing.params[defs::actuator_pwm_dir::kPwmPin] = uint8_t{6};
         existing.params[defs::actuator_pwm_dir::kDirPin] = uint8_t{7};
         existing.params[defs::actuator_pwm_dir::kUnit] = uint8_t{2};
@@ -895,13 +853,12 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
 
         DeviceConfig desired;
         desired.version = 1;
-        desired.instances.emplace().emplace("drive", motor(textValue("auto"), textValue("auto"), textValue("auto")));
-        desired.instances->emplace("fresh", motor(textValue("auto"), textValue("auto"), textValue("auto")));
-        const auto res = allocateConfig(*sub_cat, desired, {.snapshot = &snapshot, .patch = true});
-        REQUIRE_MESSAGE(res.has_value(), (res ? "" : res.error()[0].path + ": " + res.error()[0].message));
-        REQUIRE(res->status == AllocationStatus::Optimal);
-        REQUIRE(res->layouts.has_value());
-        const auto &resolved = res->layouts->resolved;
+        desired.instances.emplace().emplace("drive", motor(automatic(), automatic(), automatic()));
+        desired.instances->emplace("fresh", motor(automatic(), automatic(), automatic()));
+        const auto res = allocated(allocateConfig(motor_catalogue, desired, {.snapshot = &snapshot, .patch = true}));
+        REQUIRE(res.status == AllocationStatus::Optimal);
+        REQUIRE(res.layouts.has_value());
+        const auto &resolved = res.layouts->resolved;
         CHECK(valueOf(resolved, "drive", "pwm_pin") == 6);
         CHECK(valueOf(resolved, "drive", "dir_pin") == 7);
         CHECK(valueOf(resolved, "drive", "unit") == 2);
@@ -914,51 +871,28 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
 
     SUBCASE("online USB CDC board reserves no UART link pins")
     {
-        auto subset_data = shipped();
-        subset_data["common_hash"] = 0x1234;
-        typeNamed(subset_data, "system")["hash"] = 42;
-        typeNamed(subset_data, "loop")["hash"] = 77;
-        typeNamed(subset_data, "actuator.pwm_dir")["hash"] = 99;
-        const auto sub_cat = parsePlanningCatalogue(subset_data.dump());
-        REQUIRE(sub_cat.has_value());
-        DeviceSnapshot snapshot;
-        for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::actuator_pwm_dir::kTypeId})
-        {
-            snapshot.types.emplace(id, sub_cat->types.at(id).config);
-        }
-        const auto &board = hw::kBoardWeactMiniStm32h723;
-        snapshot.info.descriptor_hash = 0x57a9e08cU;
-        snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
-        snapshot.info.platform.hwcaps_hash = board.hash;
-        snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::UsbCdc);
-        loadDefaults(snapshot.types.at(defs::kSystemTypeId), snapshot.system_params);
+        MotorDevice device(hw::kBoardWeactMiniStm32h723, hw::LinkTransport::UsbCdc);
+        auto &[motor_catalogue, snapshot] = device;
         // The board's USB link: the UART option's pins stay module pins (multi_controller/D-169).
         const auto &transport = snapshot.types.at(defs::kSystemTypeId).items.at(defs::system::kLinkTransport).descriptor;
-        snapshot.system_params[defs::system::kLinkTransport] =
-            decodeValue(transport.value_type, static_cast<uint32_t>(hw::LinkTransport::UsbCdc));
-        snapshot.pending_system_params = snapshot.system_params;
-        snapshot.system_params[defs::system::kLinkTxPin] = uint8_t{hw::stm32Pin('A', 0)};
-        snapshot.system_params[defs::system::kLinkRxPin] = uint8_t{hw::stm32Pin('A', 1)};
-        snapshot.pending_system_params[defs::system::kLinkTxPin] = uint8_t{hw::stm32Pin('A', 2)};
-        snapshot.pending_system_params[defs::system::kLinkRxPin] = uint8_t{hw::stm32Pin('A', 3)};
-        ModelInstance loop{{defs::kLoopTypeId, 0, 0, 0, "control"}, {}};
-        loadDefaults(snapshot.types.at(defs::kLoopTypeId), loop.params);
-        snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
+        const auto usb = decodeValue(transport.value_type, static_cast<uint32_t>(hw::LinkTransport::UsbCdc));
+        snapshot.system_params[defs::system::kLinkTransport] = usb;
+        snapshot.pending_system_params[defs::system::kLinkTransport] = usb;
+        setLinkPins(snapshot, {hw::stm32Pin('A', 0), hw::stm32Pin('A', 1)}, {hw::stm32Pin('A', 2), hw::stm32Pin('A', 3)});
 
         DeviceConfig desired;
         desired.version = 1;
         desired.instances.emplace().emplace(
             "drive", motor(integer(hw::stm32Pin('A', 0)), integer(hw::stm32Pin('A', 1)), integer(2)));
-        const auto res = allocateConfig(*sub_cat, desired, {.snapshot = &snapshot, .patch = true});
-        REQUIRE_MESSAGE(res.has_value(), (res ? "" : res.error()[0].path + ": " + res.error()[0].message));
-        CHECK_MESSAGE(res->status == AllocationStatus::Optimal,
-                      (res->diagnostics.empty() ? "" : res->diagnostics[0].path + ": " + res->diagnostics[0].message));
+        const auto res = allocated(allocateConfig(motor_catalogue, desired, {.snapshot = &snapshot, .patch = true}));
+        CHECK_MESSAGE(res.status == AllocationStatus::Optimal,
+                      (res.diagnostics.empty() ? "" : res.diagnostics[0].path + ": " + res.diagnostics[0].message));
     }
 
     SUBCASE("unverified aux emits Warning and Infeasible puts Error before Warning")
     {
         DeviceSnapshot snapshot;
-        for (const auto &[id, ptype] : catalogue->types)
+        for (const auto &[id, ptype] : catalogue.types)
         {
             const auto &name = ptype.config.descriptor.name;
             if (name == "system" || name == "loop" || name == "actuator.pwm_dir" ||
@@ -967,16 +901,9 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
                 snapshot.types.emplace(id, ptype.config);
             }
         }
-        const auto &board = hw::kBoardEsp32s3Devkit;
-        snapshot.info.descriptor_hash = expectedDescriptorHash(*catalogue, snapshot);
-        snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
-        snapshot.info.platform.hwcaps_hash = board.hash;
-        snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::UsbCdc);
-        loadDefaults(snapshot.types.at(defs::kSystemTypeId), snapshot.system_params);
-        snapshot.pending_system_params = snapshot.system_params;
-        ModelInstance loop{{defs::kLoopTypeId, 0, 0, 0, "control"}, {}};
-        loadDefaults(snapshot.types.at(defs::kLoopTypeId), loop.params);
-        snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
+        snapshot.info.descriptor_hash = expectedDescriptorHash(catalogue, snapshot);
+        setBoard(snapshot, hw::kBoardEsp32s3Devkit, hw::LinkTransport::UsbCdc);
+        addSystemAndLoop(snapshot);
 
         DeviceConfig config = fullConfig();
         config.instances->emplace("spi", InstanceConfig{"bus.spi", "control", {
@@ -994,17 +921,16 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
             .aux_boards = {{"aux0", {&hw::kBoardEsp32s3AuxDevkitSpi, false}}},
             .snapshot = &snapshot,
         };
-        const auto ok = allocateConfig(*catalogue, config, options);
-        REQUIRE_MESSAGE(ok.has_value(), (ok ? "" : ok.error()[0].path + ": " + ok.error()[0].message));
-        CHECK(ok->status == AllocationStatus::Optimal);
-        REQUIRE(ok->diagnostics.size() == 1);
-        CHECK(ok->diagnostics[0].severity == AllocationDiagnosticSeverity::Warning);
-        CHECK(ok->diagnostics[0].domain == "aux0");
-        CHECK(ok->diagnostics[0].message.find("no matching live identity") != std::string::npos);
+        const auto ok = allocated(allocateConfig(catalogue, config, options));
+        CHECK(ok.status == AllocationStatus::Optimal);
+        REQUIRE(ok.diagnostics.size() == 1);
+        CHECK(ok.diagnostics[0].severity == AllocationDiagnosticSeverity::Warning);
+        CHECK(ok.diagnostics[0].domain == "aux0");
+        CHECK(ok.diagnostics[0].message.find("no matching live identity") != std::string::npos);
 
         // Now force a pin conflict on the main board too: Error must precede Warning.
         config.instances->emplace("drive", motor(integer(4), integer(8), integer(0)));
-        const auto conflict = allocateConfig(*catalogue, config, options);
+        const auto conflict = allocateConfig(catalogue, config, options);
         REQUIRE(conflict.has_value());
         CHECK(conflict->status == AllocationStatus::Infeasible);
         REQUIRE(conflict->diagnostics.size() == 2);
@@ -1020,18 +946,10 @@ TEST_CASE("allocation SDK prevents main-domain starvation of aux nodes and handl
     REQUIRE(catalogue.has_value());
 
     DeviceConfig config = fullConfig();
-    config.instances->emplace("s0", InstanceConfig{"actuator.servo_pwm", "control", {
-        {"pwm_pin", textValue("auto")}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
-        {"pwm_freq_hz", integer(50)},
-    }});
-    config.instances->emplace("s1", InstanceConfig{"actuator.servo_pwm", "control", {
-        {"pwm_pin", textValue("auto")}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
-        {"pwm_freq_hz", integer(100)},
-    }});
-    config.instances->emplace("drive", motor(textValue("auto"), textValue("auto"), textValue("auto")));
-    config.instances->emplace("enc", InstanceConfig{"feedback.quadrature", "control", {
-        {"pin_a", textValue("auto")}, {"pin_b", textValue("auto")}, {"unit", textValue("auto")},
-    }});
+    config.instances->emplace("s0", autoServo(50));
+    config.instances->emplace("s1", autoServo(100));
+    config.instances->emplace("drive", motor(automatic(), automatic(), automatic()));
+    config.instances->emplace("enc", autoEncoder());
     config.instances->emplace("spi", InstanceConfig{"bus.spi", "control", {
         {"sclk", textValue("auto")}, {"mosi", textValue("auto")}, {"miso", textValue("auto")},
         {"unit", textValue("auto")}, {"cs0", textValue("auto")}, {"boot0", ConfigValue{}},
@@ -1048,16 +966,15 @@ TEST_CASE("allocation SDK prevents main-domain starvation of aux nodes and handl
     {
         // Tight budget big enough for aux0 (~866) + WeAct main feasibility, small enough that main hits budget.
         constexpr size_t limit = 20'000;
-        const auto res = allocateConfig(*catalogue, config, {
+        const auto res = allocated(allocateConfig(*catalogue, config, {
             .board = &hw::kBoardWeactMiniStm32h723,
             .aux_boards = {{"aux0", {&hw::kBoardEsp32s3AuxDevkitSpi, false}}},
             .work_limit = limit,
-        });
-        REQUIRE_MESSAGE(res.has_value(), (res ? "" : res.error()[0].path + ": " + res.error()[0].message));
-        CHECK((res->status == AllocationStatus::Optimal || res->status == AllocationStatus::Feasible));
-        CHECK(res->work_used <= limit);
-        REQUIRE(res->layouts.has_value());
-        CHECK(res->layouts->resolved.instances->at("aux_servo").params.at("pwm_pin").value != ConfigScalar{std::string("auto")});
+        }));
+        CHECK((res.status == AllocationStatus::Optimal || res.status == AllocationStatus::Feasible));
+        CHECK(res.work_used <= limit);
+        REQUIRE(res.layouts.has_value());
+        CHECK(res.layouts->resolved.instances->at("aux_servo").params.at("pwm_pin").value != ConfigScalar{std::string("auto")});
     }
 
     SUBCASE("budget outcomes at SDK level: Feasible, Exhausted, and zero-budget fixed")
@@ -1065,14 +982,9 @@ TEST_CASE("allocation SDK prevents main-domain starvation of aux nodes and handl
         auto weact_dense = fullConfig();
         for (int i = 0; i < 4; ++i)
         {
-            weact_dense.instances->emplace("s" + std::to_string(i), InstanceConfig{"actuator.servo_pwm", "control", {
-                {"pwm_pin", textValue("auto")}, {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
-                {"pwm_freq_hz", integer(i < 2 ? 50 : 100)},
-            }});
+            weact_dense.instances->emplace("s" + std::to_string(i), autoServo(i < 2 ? 50 : 100));
         }
-        weact_dense.instances->emplace("enc", InstanceConfig{"feedback.quadrature", "control", {
-            {"pin_a", textValue("auto")}, {"pin_b", textValue("auto")}, {"unit", textValue("auto")},
-        }});
+        weact_dense.instances->emplace("enc", autoEncoder());
 
         const auto zero_auto = allocateConfig(*catalogue, weact_dense, {
             .board = &hw::kBoardWeactMiniStm32h723, .work_limit = 0,
@@ -1162,22 +1074,21 @@ TEST_CASE("allocation SDK supports offline_link_pins, reset_defaults, and offlin
                 {"unit", integer(1)},
             },
         });
-        const auto patched = allocateConfig(*catalogue, patch, {
+        const auto patched = allocated(allocateConfig(*catalogue, patch, {
             .board = &hw::kBoardEsp32s3Devkit,
             .baseline = &base,
             .patch = true,
             .reset_defaults = true,
-        });
-        REQUIRE_MESSAGE(patched.has_value(), (patched ? "" : patched.error()[0].path + ": " + patched.error()[0].message));
-        CHECK(patched->status == AllocationStatus::Optimal);
-        REQUIRE(patched->layouts.has_value());
+        }));
+        CHECK(patched.status == AllocationStatus::Optimal);
+        REQUIRE(patched.layouts.has_value());
         // Inherited unlisted entry remains preserved in patch mode.
-        CHECK(patched->layouts->effective.instances->contains("kept"));
+        CHECK(patched.layouts->effective.instances->contains("kept"));
         // Omitted params on declared edited instance did not inherit non-default baseline values.
-        CHECK_FALSE(patched->layouts->effective.instances->at("edited").params.contains("pwm_freq_hz"));
-        CHECK_FALSE(patched->layouts->effective.instances->at("edited").params.contains("invert"));
+        CHECK_FALSE(patched.layouts->effective.instances->at("edited").params.contains("pwm_freq_hz"));
+        CHECK_FALSE(patched.layouts->effective.instances->at("edited").params.contains("invert"));
         // Prior wiring preference is still honored for explicit auto.
-        CHECK(valueOf(patched->layouts->resolved, "edited", "pwm_pin") == 4);
+        CHECK(valueOf(patched.layouts->resolved, "edited", "pwm_pin") == 4);
 
         // Omitting a required pin on a declared entry under reset_defaults fails cleanly.
         patch.instances->at("edited").params.erase("dir_pin");
@@ -1223,7 +1134,7 @@ TEST_CASE("allocation SDK supports offline_link_pins, reset_defaults, and offlin
             {"node", textValue("aux_b")}, {"pwm_pin", textValue("auto")},
             {"unit", textValue("auto")}, {"ledc_timer", textValue("auto")},
         }});
-        const auto res = allocateConfig(*catalogue, desired, {
+        const auto res = allocated(allocateConfig(*catalogue, desired, {
             .board = &hw::kBoardEsp32s3Devkit,
             .aux_boards = {
                 {"aux_a", {&hw::kBoardEsp32s3AuxDevkitSpi, false}},
@@ -1231,13 +1142,12 @@ TEST_CASE("allocation SDK supports offline_link_pins, reset_defaults, and offlin
             },
             .baseline = &base,
             .patch = false,
-        });
-        REQUIRE_MESSAGE(res.has_value(), (res ? "" : res.error()[0].path + ": " + res.error()[0].message));
-        CHECK(res->status == AllocationStatus::Optimal);
-        REQUIRE(res->layouts.has_value());
-        CHECK_FALSE(res->layouts->effective.instances->contains("unlisted"));
-        CHECK(valueOf(res->layouts->resolved, "reused", "unit") == 0); // 7 is invalid for MCPWM -> fresh auto picks 0.
-        CHECK(valueOf(res->layouts->resolved, "remote_servo", "pwm_pin") != 46); // Did not carry strap prior from aux_a.
+        }));
+        CHECK(res.status == AllocationStatus::Optimal);
+        REQUIRE(res.layouts.has_value());
+        CHECK_FALSE(res.layouts->effective.instances->contains("unlisted"));
+        CHECK(valueOf(res.layouts->resolved, "reused", "unit") == 0); // 7 is invalid for MCPWM -> fresh auto picks 0.
+        CHECK(valueOf(res.layouts->resolved, "remote_servo", "pwm_pin") != 46); // Did not carry strap prior from aux_a.
     }
 
     SUBCASE("input errors for invalid auto fields and auto unit without an active pin")

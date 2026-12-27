@@ -2,6 +2,7 @@
 #include "test_options.hpp"
 #include "test_dispatcher.hpp"
 #include "arm_retry.hpp"
+#include "peer.hpp"
 #include "drivelink/buffers.hpp"
 #include "drivelink/command.hpp"
 #include "drivelink/client.hpp"
@@ -19,30 +20,17 @@
 using namespace drivelink;
 namespace {
 namespace p=drivelink::protocol;
-using Socket=asio::ip::tcp::socket;
-struct Packet {uint8_t type;Bytes payload;};
-Packet read(Socket &socket) {
-    std::array<uint8_t,7> h{};asio::read(socket,asio::buffer(h));
-    const auto size=size_t(h[4])+(size_t(h[5])<<8);if(size>1024) {throw std::runtime_error("bad frame");}
-    Bytes b(size+2);asio::read(socket,asio::buffer(b));b.resize(size);return {h[3],std::move(b)};
-}
-void send(Socket &socket,uint8_t type,const Bytes &payload) {
-    Bytes b(p::frameSize(payload.size()));p::encodeFrame(b.data(),b.size(),type,payload.data(),payload.size());asio::write(socket,asio::buffer(b));
-}
-void answer(Socket &socket,const Packet &packet,const Bytes &body={}) {
-    const auto &r=packet.payload;Bytes b{p::core_wire::kVersion,r[1],r[2],r[3],0,0};b.insert(b.end(),body.begin(),body.end());send(socket,0x41,b);
-}
+using drivelink_test::GatedSession;
+using drivelink_test::Packet;
+using drivelink_test::Socket;
+Packet read(Socket &socket) {return drivelink_test::readPacket(socket);}
+void send(Socket &socket,uint8_t type,const Bytes &payload) {drivelink_test::sendFrame(socket,type,payload);}
+void answer(Socket &socket,const Packet &packet,const Bytes &body={}) {drivelink_test::answer(socket,packet.payload,body);}
 void untilClosed(Socket &socket) {try {for(;;) {(void)read(socket);}}catch(const asio::system_error &) {}}
-struct Peer {
-    asio::io_context io;asio::ip::tcp::acceptor acceptor{io,{asio::ip::address_v4::loopback(),0}};
-    std::exception_ptr error;std::thread worker; // The worker writes error, so it starts last.
-    explicit Peer(std::function<void(Socket &)> fn):worker([this,fn=std::move(fn)] {
-        try {Socket s(io);acceptor.accept(s);s.set_option(asio::ip::tcp::no_delay(true));fn(s);}
-        catch(...) {error=std::current_exception();}
-    }) {}
-    ~Peer() {worker.join();CHECK_NOTHROW(rethrow());}
+struct Peer:drivelink_test::Peer {
+    using drivelink_test::Peer::Peer;
+    ~Peer() {join();CHECK_NOTHROW(rethrow());}
     void rethrow() const {if(error) {std::rethrow_exception(error);}}
-    std::string endpoint() const {return "tcp://127.0.0.1:"+std::to_string(acceptor.local_endpoint().port());}
 };
 using drivelink_test::ManualDispatcher;
 Bytes boot() {Bytes b(17);p::wire::Writer w(b.data(),b.size());w.appendU8(p::diag_wire::kVersion);w.appendU16Le(1);w.appendU8(4);w.appendU8(0);w.appendU64Le(1);w.appendU8(0);w.appendU8(0);w.appendU8(0);w.appendU8(0);return b;}
@@ -352,7 +340,6 @@ TEST_CASE("close racing synchronous requests, time pings and agent requests ends
     }
 }
 TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames fill the queue") {
-    using namespace drivelink_test;
     std::promise<void> trigger,drained;auto start=trigger.get_future().share();auto all_sent=drained.get_future();
     Peer peer([&](Socket &s) {
         start.wait();send(s,0x80,{});
@@ -378,7 +365,6 @@ TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames 
     session.close();
 }
 TEST_CASE("DISARM cancels only older ARM requests that have not started writing") {
-    using namespace drivelink_test;
     namespace defs=p::defs;
     const auto system=static_cast<uint8_t>(defs::Family::System);
     const auto arm=static_cast<uint8_t>(defs::SystemOp::Arm);

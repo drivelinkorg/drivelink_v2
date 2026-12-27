@@ -109,6 +109,12 @@ template<class Plant> Capture capture(double pre, double preS, double to, double
     return c;
 }
 double fopdt(double k, double tc, double l, double du, double tau) { return tau <= l ? 0 : k * du * (1 - std::exp(-(tau - l) / tc)); }
+void checkModel(const FopdtFit &f, double k, double tc, double l)
+{
+    REQUIRE(f.gain); CHECK(*f.gain == doctest::Approx(k).epsilon(0.02));
+    REQUIRE(f.time_constant_s); CHECK(*f.time_constant_s == doctest::Approx(tc).epsilon(0.05));
+    REQUIRE(f.dead_time_s); CHECK(std::fabs(*f.dead_time_s - l) < 0.0015);
+}
 } // namespace
 
 TEST_CASE("FOPDT fit recovers K, T and L from a noisy step from 0")
@@ -120,9 +126,7 @@ TEST_CASE("FOPDT fit recovers K, T and L from a noisy step from 0")
     CHECK(f.settled);
     CHECK(f.step_time == doctest::Approx(0));
     CHECK(f.input_from == 0); CHECK(f.input_to == doctest::Approx(0.3));
-    REQUIRE(f.gain); CHECK(*f.gain == doctest::Approx(K).epsilon(0.02));
-    REQUIRE(f.time_constant_s); CHECK(*f.time_constant_s == doctest::Approx(Tc).epsilon(0.05));
-    REQUIRE(f.dead_time_s); CHECK(std::fabs(*f.dead_time_s - L) < 0.0015);
+    checkModel(f, K, Tc, L);
     REQUIRE(f.error_pct); CHECK(*f.error_pct < 2);
     CHECK(fitQuality(f) == FitQuality::Good);
     CHECK(fopdtValue(f, -0.01) == doctest::Approx(f.response_from));
@@ -142,9 +146,7 @@ TEST_CASE("FOPDT fit of a step from a held pre-level, and of a negative step")
     CHECK(f.step_time == doctest::Approx(1.0));
     CHECK(f.input_from == doctest::Approx(0.1)); CHECK(f.input_to == doctest::Approx(0.3));
     CHECK(f.response_from == doctest::Approx(1.0).epsilon(0.01));
-    REQUIRE(f.gain); CHECK(*f.gain == doctest::Approx(K).epsilon(0.02));
-    REQUIRE(f.time_constant_s); CHECK(*f.time_constant_s == doctest::Approx(Tc).epsilon(0.05));
-    REQUIRE(f.dead_time_s); CHECK(std::fabs(*f.dead_time_s - L) < 0.0015);
+    checkModel(f, K, Tc, L);
     // 0.3 then 0.1: the same plant, K stays positive.
     const auto down = capture(0.3, 1.0, 0.1, 1.0, [&](double t, double ts) {
         const double first = t < 0 ? 0 : fopdt(K, Tc, L, 0.3, t);

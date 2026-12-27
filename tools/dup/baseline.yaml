@@ -6127,15 +6127,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 83
-    files:
-      - host/test/config_apply_probe.cpp
-      - host/test/config_apply_probe.cpp
-    keys:
-      - "57933fc10a60994c"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 50
     files:
       - host/test/deploy_check.py
@@ -6390,23 +6381,14 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 107
-    files:
-      - host/test/test_agent_wire.cpp
-      - host/test/test_agent_wire.cpp
-    keys:
-      - "2d252623f3294ab2"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 96
     files:
       - host/test/test_agent_wire.cpp
       - host/test/test_agent_wire.cpp
     keys:
       - "52b257bb94316a70"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "requireSameRecord checks each field of a device record, one per line."
   - kind: renamed
     tokens: 50
     files:
@@ -6414,8 +6396,8 @@ groups:
       - host/test/test_agent_wire.cpp
     keys:
       - "68afe42b69836337"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case decodes its golden bytes step by step and checks the fields it is about."
   - kind: renamed
     tokens: 52
     files:
@@ -6423,8 +6405,8 @@ groups:
       - host/test/test_agent_wire.cpp
     keys:
       - "7818c1b5b0e25447"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The same damaged version byte in a command and in an event; the types and decoders under test differ."
   - kind: renamed
     tokens: 52
     files:
@@ -6432,8 +6414,8 @@ groups:
       - host/test/test_agent_wire.cpp
     keys:
       - "84c50cd28bcef287"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each list message refuses every cut and every wrong count; the bytes damaged are the case."
   - kind: renamed
     tokens: 60
     files:
@@ -6441,53 +6423,8 @@ groups:
       - host/test/test_agent_wire.cpp
     keys:
       - "b9e13f9665f343fd"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "482f87556c1d125c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 127
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "5eee7e002708a2ca"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 51
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "9a64b56aed6aae04"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 73
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "a0a4da7a60ecc157"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "af27fa299da43238"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Golden bytes of a device record written out by hand in two messages; sharing them would let one error pass both."
   - kind: renamed
     tokens: 62
     files:
@@ -6495,59 +6432,8 @@ groups:
       - host/test/test_allocation_solver.cpp
     keys:
       - "c258e2c69289ac2a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 73
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "1987a1a426369ec3"
-      - "95fce2ccc97d035f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "444a9c205cb4bb9f"
-      - "bcab33296504126d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 90
-    files:
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-      - host/test/test_allocation_solver.cpp
-    keys:
-      - "7cb85a2e0acfc3a0"
-      - "9439b3192200534a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    files:
-      - host/test/test_async.cpp
-      - host/test/test_host.cpp
-    keys:
-      - "6d2a414c96e8037e"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 91
-    files:
-      - host/test/test_async.cpp
-      - host/test/test_host.cpp
-    keys:
-      - "8c56a07e6f5d2321"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The same two roles on the S3 boards and on the WeAct; the board, the budget and the pins refused are the case."
   - kind: renamed
     tokens: 65
     files:
@@ -6567,23 +6453,14 @@ groups:
     category: test-arrange
     reason: "Each case sets up its own scripted device and session, then runs one update."
   - kind: renamed
-    tokens: 87
-    files:
-      - host/test/test_aux_update.cpp
-      - host/test/test_ota.cpp
-    keys:
-      - "c8473ef05065f607"
-    category: test-arrange
-    reason: "A scripted device's framed reply, small enough to read inline in each file."
-  - kind: renamed
     tokens: 50
     files:
       - host/test/test_config.cpp
       - host/test/test_config.cpp
     keys:
       - "23a7a1138c06ca80"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A plan that must hold one write; which item it writes is what each case checks."
   - kind: renamed
     tokens: 56
     files:
@@ -6591,8 +6468,8 @@ groups:
       - host/test/test_config.cpp
     keys:
       - "7b8504b9cff76d67"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The order of a four-operation plan, checked operation by operation."
   - kind: renamed
     tokens: 62
     files:
@@ -6600,107 +6477,8 @@ groups:
       - host/test/test_config.cpp
     keys:
       - "86aaeb2cf9fd3a99"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 70
-    files:
-      - host/test/test_config.cpp
-      - host/test/test_config.cpp
-    keys:
-      - "99b9580a85644dd8"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 159
-    files:
-      - host/test/test_config.cpp
-      - host/test/test_config_yaml.cpp
-    keys:
-      - "ebb0fed03dfb389b"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    files:
-      - host/test/test_config_yaml.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "8117c90399fcbd4c"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    files:
-      - host/test/test_host.cpp
-      - host/test/test_host.cpp
-    keys:
-      - "06555e876312a167"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    files:
-      - host/test/test_host.cpp
-      - host/test/test_host.cpp
-    keys:
-      - "3a3c128862b2e69d"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 63
-    files:
-      - host/test/test_host.cpp
-      - host/test/test_host.cpp
-    keys:
-      - "691f83cd2f49a33d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 111
-    files:
-      - host/test/test_ota.cpp
-      - host/test/test_ota.cpp
-    keys:
-      - "10842d861074ca48"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 86
-    files:
-      - host/test/test_ota.cpp
-      - host/test/test_ota.cpp
-    keys:
-      - "2a4991e652450902"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "048a3ef9b54635b6"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "28abe1ca0f5f7079"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 144
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "4bb28b90163f1f54"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case declares its unit items and starts from a device that has them saved."
   - kind: exact
     tokens: 68
     files:
@@ -6708,80 +6486,8 @@ groups:
       - host/test/test_planning.cpp
     keys:
       - "4fb03ff3d10ba8ba"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 80
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "51726c0f8e407ab9"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 74
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "5488348e8e49dda5"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "5d4a99c609073530"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "7fc19c5e52f9df72"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "b6fbf91766466055"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 105
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "c7507e05c5776be7"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 110
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "cf8ed4b53981c32a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 94
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "d939392b9b71c9a4"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "An aux servo behind a bus and a node; the fixed and the automatic pins are the case."
   - kind: renamed
     tokens: 52
     files:
@@ -6789,39 +6495,17 @@ groups:
       - host/test/test_planning.cpp
     keys:
       - "e960765f0159b85f"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two refused configs and the path each error must name."
   - kind: renamed
-    tokens: 198
+    tokens: 55
     files:
       - host/test/test_planning.cpp
       - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
     keys:
-      - "33658743fdb9fb56"
-      - "4bc9546aa2b75f71"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 53
-    files:
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-      - host/test/test_planning.cpp
-    keys:
-      - "71fb6c6693854fc0"
-      - "7a594b190fff037d"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 86
-    files:
-      - host/test/test_tuning.cpp
-      - host/test/test_tuning.cpp
-    keys:
-      - "9c9259cfd325874a"
-    category: existing
-    reason: ""
+      - "f0924b7dda0092e8"
+    category: test-arrange
+    reason: "Outcomes of a zero work budget on an automatic and on a fixed layout, checked in turn."
   - kind: renamed
     tokens: 60
     files:
@@ -6829,8 +6513,8 @@ groups:
       - host/test/test_tuning.cpp
     keys:
       - "fc705c78b0c56615"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each fit is checked on its own capture; the plant and the capture are the case."
   - kind: renamed
     tokens: 76
     files:
