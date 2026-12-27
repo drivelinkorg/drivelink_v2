@@ -47,6 +47,7 @@ struct Demand
 // The first two components keep wiring and unit changes lexicographically
 // ahead of the secondary goals. The first minimum visited breaks ties.
 using Cost = std::array<size_t, 4>;
+
 inline bool unassigned(const AllocationField &field)
 {
     return field.automatic && field.value == hw::kNoPin;

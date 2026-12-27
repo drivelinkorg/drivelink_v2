@@ -690,6 +690,24 @@ TEST_CASE("allocation names a fixed field that no pin choice can satisfy")
         checkRefusal(refusal(s3, {servo("s", fixed(4, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}, reserved),
                      PinReserved, "s.pin", "pin is reserved");
     }
+    SUBCASE("a pin that the chip doesn't have")
+    {
+        checkRefusal(refusal(s3, {servo("s", fixed(200, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}),
+                     NoSuchPin, "s.pin", "pin is unavailable on this board");
+    }
+    SUBCASE("a pin that only reads")
+    {
+        constexpr std::array pins{hw::PinDesc{1, "input", hw::pin_flag::kInputOnly}, hw::PinDesc{2}};
+        constexpr std::array pools{hw::PeripheralPool{hw::PeripheralKind::Ledc, 0, 8, 0, 4}};
+        const hw::Mcu mcu{.gpio_matrix = true, .pins = pins, .pools = pools};
+        checkRefusal(refusal({.mcu = &mcu}, {servo("s", fixed(1, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}),
+                     InputOnly, "s.pin", "pin only supports input");
+    }
+    SUBCASE("a pin that must not drive at reset")
+    {
+        checkRefusal(refusal(s3, {servo("s", fixed(0, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}),
+                     UnsafeAtReset, "s.pin", "pin is unsafe for output at reset");
+    }
     SUBCASE("a pin without the function")
     {
         checkRefusal(refusal(weact, {weactServo("s", fixed(hw::stm32Pin('C', 0), "s.pin"), automatic("s.unit"), 50)}),

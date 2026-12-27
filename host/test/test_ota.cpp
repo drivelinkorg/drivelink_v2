@@ -305,6 +305,84 @@ TEST_CASE("SDK stops when its upload is gone from the device") {
           "OTA state changed during upload; outcome uncertain; no update is staged");
     CHECK(peer.aborts==0);
 }
+namespace {
+// The fields of a STATUS reply that a test alters.
+constexpr size_t kStatusState=6,kStatusOffset=14,kStatusCapacity=18;
+uint32_t field(const Bytes &reply,size_t at) { return p::wire::Reader(reply.data()+at,4).readU32Le(); }
+void setField(Bytes &reply,size_t at,uint32_t value) { p::wire::Writer(reply.data()+at,4).appendU32Le(value); }
+Bytes busyWrite(const Bytes &req) { return refusedWrite(req,p::defs::Result::Busy,p::defs::Detail::StagingBusy); }
+}
+TEST_CASE("SDK refuses an image that the device has no room for before BEGIN") {
+    std::atomic<uint32_t> capacity{0};std::atomic<int> begins{0};
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Begin)) { ++begins; }
+        if (isOta(req,p::defs::OtaOp::Status)) { setField(reply,kStatusCapacity,capacity); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Rejected)=="device does not support OTA updates");
+    capacity=static_cast<uint32_t>(otaFixture().size()-1);
+    CHECK(failedUpload(client,ErrorKind::Usage)=="image exceeds device OTA capacity");
+    CHECK(begins==0);CHECK(peer.aborts==0);
+}
+TEST_CASE("SDK sends the rest of a batch again that the device took in part") {
+    bool busy=false;
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        // The first batch of four ends busy, and STATUS shows only its first chunk.
+        if (isOta(req,p::defs::OtaOp::Write) && !busy) { busy=true;reply=busyWrite(req); }
+        else if (busy && isOta(req,p::defs::OtaOp::Status) && field(reply,kStatusOffset)==4*p::kOtaChunkBytes) {
+            setField(reply,kStatusOffset,p::kOtaChunkBytes);
+        }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    std::vector<OtaProgress> seen;
+    const auto status=client.otaUpload(otaFixture(),4,[&](const OtaProgress &now) { seen.push_back(now);return true; });
+    CHECK(status.state==2);CHECK(peer.aborts==0);
+    REQUIRE(seen.size()>=3);
+    CHECK(seen[0].offset==0);CHECK(seen[0].retries==0);
+    CHECK(seen[1].offset==p::kOtaChunkBytes);CHECK(seen[1].retries==3);
+    CHECK(seen[2].offset==5*p::kOtaChunkBytes);CHECK(seen.back().retries==3);
+}
+TEST_CASE("SDK gives up when the upload makes no progress") {
+    std::atomic<int> writes{0};
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Write)) { ++writes;reply=busyWrite(req); }
+        else if (writes>0 && isOta(req,p::defs::OtaOp::Status)) { setField(reply,kStatusOffset,0); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Timeout,1)=="OTA upload made no progress; update aborted");
+    CHECK(writes==6);CHECK(peer.aborts==1);
+}
+TEST_CASE("SDK counts the attempts without progress anew after each step") {
+    int stalled=0;uint32_t shown=0;bool writing=false;
+    checkUploadPrepares([&](const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Write)) { writing=true;reply=busyWrite(req); }
+        else if (writing && isOta(req,p::defs::OtaOp::Status) && reply[kStatusState]==1) {
+            // Five attempts without progress are allowed before each batch counts.
+            if (stalled++<5) { setField(reply,kStatusOffset,shown); }
+            else { stalled=0;shown=field(reply,kStatusOffset); }
+        }
+        return true;
+    });
+}
+TEST_CASE("SDK aborts its upload when a FINISH without a usable reply was not applied") {
+    bool finished=false;
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Finish)) { finished=true;reply.push_back(0); }
+        else if (isOta(req,p::defs::OtaOp::Abort)) { finished=false; }
+        else if (finished && isOta(req,p::defs::OtaOp::Status)) { reply[kStatusState]=1; }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    try { client.otaUpload(otaFixture());FAIL("accepted a FINISH that was not applied"); }
+    catch (const Error &e) {
+        CHECK(e.kind==ErrorKind::Protocol);CHECK(e.op==3);CHECK(e.outcome_unknown);
+        CHECK(std::string(e.what())=="malformed OTA response; update aborted");
+    }
+    CHECK(peer.aborts==1);CHECK(client.otaStatus().state==0);
+}
 TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
     Device device([](Socket &s) {
         core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
