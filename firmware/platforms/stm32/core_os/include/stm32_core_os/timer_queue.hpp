@@ -23,7 +23,7 @@ public:
     static_assert(Capacity < kNoTimer);
 
     uint8_t reserve() {
-        for (uint8_t i = 0; i < Capacity; ++i) {
+        for (uint8_t i = 0; i < uint8_t{Capacity}; ++i) {
             if (!m_entries[i].allocated) {
                 m_entries[i].allocated = true;
                 return i;

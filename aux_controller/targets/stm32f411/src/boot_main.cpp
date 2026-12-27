@@ -232,6 +232,7 @@ ac::SlaveIdentity makeIdentity(uint32_t clock_cycles)
     id.fw_patch = v.patch;
     // The build ID: the CRC-32 of the bootloader's SRAM image in flash.
     id.build_id = fw_update::crc32(std::span<const uint8_t>(
+        // NOLINTNEXTLINE(clang-analyzer-security.PointerSub): linker symbols, the ends of one image
         _sram_image_load, static_cast<size_t>(_esram_image - _sram_image)));
     id.mcu = link::McuKind::Stm32f411;
     std::array<uint8_t, aux_f411::kUidBytes> uid{};

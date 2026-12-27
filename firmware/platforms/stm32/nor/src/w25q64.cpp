@@ -260,6 +260,7 @@ Result W25q64::program(uint32_t offset, std::span<const uint8_t> data)
     if (!m_ready) {
         return Result::NotReady;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): each pass fills what it compares
     std::array<uint8_t, kPageSize> scratch;
     while (!data.empty()) {
         const size_t count = std::min<size_t>(kPageSize - offset % kPageSize, data.size());
@@ -309,6 +310,7 @@ Result W25q64::eraseSector(uint32_t offset)
     if (result != Result::Ok) {
         return result;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): each read fills all of it
     std::array<uint8_t, kPageSize> scratch;
     for (uint32_t pos = 0; pos < kSectorSize; pos += kPageSize) {
         result = readSingle(offset + pos, scratch);

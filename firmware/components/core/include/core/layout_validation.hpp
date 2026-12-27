@@ -26,6 +26,7 @@ struct LayoutEntry {
 };
 
 /// What validation checks against.
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): without defaults the compiler refuses one that leaves a value out
 struct ValidationConfig {
     const drivelink::hwcaps::Board *board; ///< a pin must be one of its module pins
     drivelink::hwcaps::PinSet closed_pins;                    ///< and not one of these (the link's)

@@ -37,7 +37,7 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
 | Any build | Shared warnings, `[[nodiscard]]`, frame limit | Yes, as compile errors |
 | `quick` | `layers`, `lint` | Yes, in CI |
 | Pull request | The same, clang-tidy, qmllint, CodeQL for Python, JavaScript and workflows | Yes |
-| Nightly | Sanitizers; clang-tidy on everything; the size and stack trend | No. A sanitizer failure or a clang-tidy finding opens a tracking issue |
+| Nightly | Sanitizers; the size and stack trend | No. A sanitizer failure opens a tracking issue |
 | Weekly | CodeQL for C++ | No. A finding opens a tracking issue and goes to code scanning (D-52, D-53) |
 
 - **One system** (D-20). Each check is one `plan_*`, one `Check` and one CI job entry in
@@ -236,24 +236,25 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 
 ## 6. clang-tidy (Q5a, Q5b, Q7)
 
-- **Profile:** 15 to 20 named checks, not whole groups. Candidates that found something
-  worth fixing: uninitialised members and invalid enum defaults, unchecked optionals,
-  loop variables that are too small, wrong rounding, empty catches, unused results of
-  the standard library, throwing static initialisers, and the path analyser. Left out as
-  noise here: assignment in a condition, integer to pointer (registers), padding.
-- **Where:** product code in the native firmware, aux and host builds (D-16). Shared code
-  is analysed once, on Linux. Arm- and Xtensa-only drivers are not covered; Q5a tries the
-  Arm build and tells the user what it would add.
+- **Profile:** the path analyser and about 20 named rules, not whole groups
+  ([list](phase-q5a.md#the-profile), D-55): uninitialised members and variables, invalid enum
+  defaults, unchecked optionals, loop variables that are too small, widened multiplications,
+  wrong rounding, empty catches and unused results of the standard library. Left out as
+  noise here: assignment in a condition, integer to pointer and fixed addresses (registers),
+  padding, static initialisers.
+- **Where:** product code in the native firmware, aux and host builds (D-16), and in the
+  H723 and F411 builds (D-57). A file is analysed once. The 34 files that need ESP-IDF
+  aren't covered.
 - **Measured** with a wider profile: about 106 findings in 146 firmware files (70 s on 12
   threads), 13 in 45 aux files, 82 in 39 host files, 39 in a third of the GUI. None is a
   confirmed live bug.
-- **On a pull request** it analyses the files the change affects, headers included, and
-  everything when the profile or the build changes. The aim is four minutes. Nightly it
-  analyses everything, and a finding opens or updates a tracking issue as in §4.
-- **cppcheck** runs once while Q5a is planned (D-24). Its real finding is in
+- **On a pull request** that changes a file it reads, it analyses everything (D-56). The aim
+  is four minutes for each job; the host gets one of its own in Q5b.
+- **The program** is a pinned download (D-58).
+- **cppcheck** ran once while Q5a was planned (D-24). Its real finding is in
   `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
   checks it for zero. Both flash drivers return a constant, so it can't happen today;
-  Q5a moves the check up.
+  Q7c moves the check up (D-59).
 - **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks an area once its
   splits have merged. 19 functions are above it, with two thirds of the GUI unmeasured:
 

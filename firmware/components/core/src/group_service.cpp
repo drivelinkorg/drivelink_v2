@@ -229,7 +229,7 @@ bool GroupService::receiveCommand(uint8_t id, std::span<const uint8_t> payload, 
     const auto version = r.readU8(), epoch = r.readU8();
     (void)r.readU16Le(); // loss counter is not a replay/ordering guarantee
     if (!cfg.info.configured || version != drivelink::protocol::core_wire::kVersion ||
-        epoch != cfg.info.epoch || !r.ok() || (r.remaining() && r.remaining() != 4U * cfg.info.count)) {
+        epoch != cfg.info.epoch || !r.ok() || (r.remaining() && r.remaining() != size_t{4} * cfg.info.count)) {
         s->release(); return reject();
     }
     // Validate all entries before publishing any. Scratch is RX-only stack

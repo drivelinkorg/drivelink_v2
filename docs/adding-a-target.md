@@ -67,6 +67,9 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Add the build check in `tools/validation/checks.py`, `plans.py`,
       `ci_affected.py`, `ci_images.py` (when a new container profile is needed),
       and `.github/workflows/ci.yml` with a unit test covering check inputs.
+- [ ] Add the target's build to `BUILDS` in `tools/tidy.py`, so that
+      [clang-tidy](development.md#clang-tidy-toolstidypy) analyses the files that only this target
+      compiles, and what that build reads to the check's inputs.
 - [ ] Give each image a row in `IMAGES` of `tools/size_trend.py` and its build folder a
       place in `.github/workflows/size-trend.yml`
       ([size and stack trend](development.md#size-and-stack-trend-toolssize_trendpy)). Its

@@ -720,12 +720,12 @@ groups:
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
-    tokens: 69
+    tokens: 54
     files:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "537618283900a32e"
+      - "1e6fcaf1d671270d"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -7265,15 +7265,6 @@ groups:
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
-    tokens: 65
-    files:
-      - protocol/include/drivelink/protocol/aux_link/session.hpp
-      - protocol/include/drivelink/protocol/aux_link/session.hpp
-    keys:
-      - "0ff45ed2fec54913"
-    category: coincidental
-    reason: "Declarations of different functions with the same parameter shapes."
-  - kind: renamed
     tokens: 61
     files:
       - protocol/include/drivelink/protocol/aux_link/session.hpp
@@ -7291,6 +7282,15 @@ groups:
       - "4eb62216b863d7f2"
     category: coincidental
     reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
+  - kind: renamed
+    tokens: 65
+    files:
+      - protocol/include/drivelink/protocol/aux_link/session.hpp
+      - protocol/include/drivelink/protocol/aux_link/session.hpp
+    keys:
+      - "f2256600b2b6a5b3"
+    category: coincidental
+    reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
     tokens: 73
     files:

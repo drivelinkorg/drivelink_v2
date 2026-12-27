@@ -215,9 +215,9 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(url, 'https://github.com/github/codeql-action/releases/download/codeql-bundle-v1.2.3/'
                                   'codeql-bundle-python-linux64.tar.zst')
             target.write_bytes(data)
-        with mock.patch.object(codeql, 'download', side_effect=download) as downloads:
+        with mock.patch('pinned_download.download', side_effect=download) as downloads:
             with mock.patch.object(codeql, 'pins', return_value=('1.2.3', {'python': '0' * 64})), \
-                    self.assertRaisesRegex(codeql.CodeqlError, 'not the one in tools/codeql.json'):
+                    self.assertRaisesRegex(codeql.DownloadError, 'not the one in tools/codeql.json'):
                 codeql.install_one('python', self.home)
             self.assertEqual(list((self.home / '.cache/drivelink/codeql/1.2.3').iterdir()), [])
             with mock.patch.object(codeql, 'pins', return_value=('1.2.3', {'python': hashlib.sha256(data).hexdigest()})):
@@ -225,17 +225,6 @@ class InstallTest(unittest.TestCase):
                 self.assertEqual(codeql.program('python', self.home).read_bytes(), b'tool')
                 self.assertIn('there already', codeql.install_one('python', self.home))
         self.assertEqual(downloads.call_count, 2)
-
-    def test_a_download_that_was_cut_is_tried_again(self):
-        def response(length):
-            answer = mock.MagicMock(length=length)
-            answer.__enter__.return_value = answer
-            answer.read.side_effect = [b'data', b'']
-            return answer
-        with mock.patch.object(codeql.time, 'sleep'), \
-                mock.patch.object(codeql.urllib.request, 'urlopen', side_effect=[response(5), response(0)]) as calls:
-            codeql.download('https://example.test/x', self.home / 'x')
-        self.assertEqual((calls.call_count, (self.home / 'x').read_bytes()), (2, b'data'))
 
     def test_only_linux_installs(self):
         with mock.patch.object(codeql.sys, 'platform', 'win32'), mock.patch.object(codeql, 'install_one') as one, \

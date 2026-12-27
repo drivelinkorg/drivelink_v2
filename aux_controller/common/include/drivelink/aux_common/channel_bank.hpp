@@ -131,7 +131,7 @@ private:
 
     Hal &m_hal;
     Watchdog m_watchdog;
-    std::array<Channel, link::kMaxChannels> m_channels{};
+    std::array<Channel, link::kMaxChannels> m_channels;
     std::array<ClosedLoop, link::kMaxChannels> m_control{};
     ControlTiming m_control_timing;
     uint8_t m_count = 0;

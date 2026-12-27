@@ -12,7 +12,7 @@ happens underneath.
 | `python3 tools/validate.py quick` | Yes |
 | `python3 tools/dev.py native test`, `aux-native test` | Yes, with the session's own compiler |
 | `python3 tools/dev.py host configure`, `build`, `test` | Yes, in CI's `host` image |
-| `python3 tools/validate.py --only` with `host-linux`, `agent`, `fw-h723`, `fw-h723-package`, `aux-f411` or `fixture` | Yes, in the image of the check's CI job |
+| `python3 tools/validate.py --only` with `host-linux`, `agent`, `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture` or `clang-tidy` | Yes, in the image of the check's CI job |
 | The guide: `python3 tools/dev.py guide setup`, `build` | Yes, when the environment's network allows it ([below](#the-environment)) |
 | ESP-IDF builds, `ros`, `deb` and the package checks | Leave them to CI (ci_gate/D-17) |
 | Windows builds, the GUI on a screen, the bench | On the PC |

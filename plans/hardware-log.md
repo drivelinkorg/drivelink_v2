@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-27 | Q5a B0/B1 | `tools/compare_code.py` base `060cd69c` vs `5f5cb2fa` across `fw-s3`, `aux-s3` (SPI/I2C 400k/100k), `fw-s3-hil-app` (3,320 `.obj`, 128 rebuilt); Windows `validate.py --only clang-tidy --force` | pass (0 diffs; Windows clang-tidy 0 findings in 221 files, 90 s cold / 74 s warm after `stats_format.cpp` `va_list` NOLINT). Evidence: `C:/hil/state/q5a-bench-20261227/compare_results.txt`, `b1-clang-tidy-windows.txt` |
 | 2026-12-27 | Q6b B1 measure | tools/size_trend.py measure on Windows across all 12 images at 2547b421 vs CI run 51996638926 | pass (12/12 measured; max flash/RAM delta 0 B <= 256 B; all 12 top-5 frame sets match). Evidence: C:/hil/state/q6b-bench-20261227/b1-measure.txt, b1-windows-sizes.json, b1-compare-ci.txt |
 | 2026-12-27 | Q6b B0 compare | tools/compare_code.py base 060cd69c vs branch 2547b421 across fw-s3, aux-s3 SPI and I2C (2,058 .obj) | pass (0 functions/symbols differ; only version/timestamp in .rodata_desc). Evidence: C:/hil/state/q6b-bench-20261227/b0-compare.txt |
 | 2026-12-26 | HIL nightly-recovery | 20261226-191636-0b4179a, 0b4179a, 13003b000251353036343835 on COM10, normal b5ff6e28a7001a3d | pass (27 pass). Minimum free stack 1872 B. Normal image and layout restored. X8 B2 (H723) Evidence: C:/hil/state/20261226-191636-0b4179a/report.json |

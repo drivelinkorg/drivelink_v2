@@ -55,6 +55,7 @@ Each module imports only modules above it, `config` aside (all use it).
 | When a check runs again, or on which changes CI runs it | Its `inputs` in `checks.py`. Leaving a path out makes a stale pass count, so list every folder it reads. `.claude/`, `.agents/`, `.github/` and `plans/` count only when `reads_also` names them. A check that takes its files from `git ls-files` also lists the untracked ones (`--others --exclude-standard`): the pass is reused after the commit |
 | Checks that share a folder, or need another's output | `locks`; `after` and `artifacts_dir` |
 | A tool's location or version | An `Item` in `workspace.py` (with its rows in development.md and `docs/workspace.example.toml`), its environment in `toolchains.py` |
+| What clang-tidy analyses | `BUILDS` in [`tools/tidy.py`](../tidy.py), which takes the `configure` steps from `plans.py` |
 | A CI job, its needs, its architectures or whether a draft runs it | `ci.yml` (`needs` of `ci-passed` too) together with `CI_JOBS` (`draft`) or `CI_MATRICES` |
 
 A change here, to `tools/validate.py`, `tools/ci.Dockerfile` or `.github/`

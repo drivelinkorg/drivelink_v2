@@ -48,7 +48,7 @@ constexpr size_t kMaxResponseBody = kMaxPayload - protocol::kQueryResponseHeader
 
 /// After a failed event send (UART TX queue full), wait this long before
 /// trying again, so a congested link isn't hammered every poll.
-constexpr int64_t kTxBackoffUs = 100 * 1000;
+constexpr int64_t kTxBackoffUs = int64_t{100} * 1000;
 
 bool inRange(uint8_t value, uint8_t lo, uint8_t hi)
 {
@@ -295,7 +295,7 @@ void Reporter::Impl::drainLatched() {
         // raise and recovery happen before the reporter wakes (watchdog).
         for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
             if (!(dirty & bit)) { continue; }
-            size_t len;
+            size_t len = 0;
             if (bit == 1) {
                 protocol::RecordEvent ev{}; ev.timestamp_us = now_us;
                 ev.severity = static_cast<uint8_t>(code.severity); ev.source = static_cast<uint8_t>(code.source);

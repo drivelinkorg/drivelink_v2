@@ -68,7 +68,7 @@ size_t estimateRam(const CoreConfig &config, std::span<const LayoutEntry> entrie
     total += (static_cast<size_t>(c.subscription_groups) + c.command_groups) *
              (GroupService::slotBytes() + sizeof(void *) + kAlloc);
     total += c.subscription_groups *
-             (c.ram.stream_slot_bytes + (2U * (kGroupStreamPrefix + (4U * c.group_entries))) + (4U * kAlloc));
+             (c.ram.stream_slot_bytes + (2U * (kGroupStreamPrefix + (size_t{4} * c.group_entries))) + (4U * kAlloc));
     total += c.max_loops * (sizeof(core_os::PeriodicTask) + TestgenService::slotBytes());
     total += (static_cast<size_t>(c.max_instances) + c.max_loops) * 2U * sizeof(void *);
 
@@ -83,7 +83,7 @@ size_t estimateRam(const CoreConfig &config, std::span<const LayoutEntry> entrie
         total += sizeof(persist::StoredInstance) + (e.desc->items.size() * sizeof(ParamPair)) + kAlloc; // SAVE, boot
         if (e.type_id == defs::kLoopTypeId) {
             // Tick entries (two words) and end-of-tick pointers per instance.
-            total += sizeof(Loop) + (c.max_instances * 3U * sizeof(void *)) + kLoopTask + stackBytes(e) + (5U * kAlloc);
+            total += sizeof(Loop) + (size_t{c.max_instances} * 3U * sizeof(void *)) + kLoopTask + stackBytes(e) + (5U * kAlloc);
         } else {
             const ModuleType *type = registry ? registry->find(e.type_id) : nullptr;
             const size_t module_bytes = type && type->ram_bytes != 0U ? type->ram_bytes : kModuleRamBytes;

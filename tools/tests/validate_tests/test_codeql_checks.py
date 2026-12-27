@@ -53,7 +53,7 @@ class SelectionTest(unittest.TestCase):
         files = lint.listed_files(config.ROOT)
         for name, languages in (('codeql', codeql.PULL_REQUEST), ('codeql-cpp', ('cpp',))):
             read = {file for file in files for key in languages if codeql.wanted(codeql.LANGUAGES[key], file)}
-            read |= {'tools/codeql.py', 'tools/codeql.json', 'tools/lint.py'}
+            read |= {'tools/codeql.py', 'tools/codeql.json', 'tools/lint.py', 'tools/pinned_download.py'}
             self.assertGreater(len(read), 100)
             spec = checks.check_pathspec(CHECKS[name])
             # Documentation and plans don't select the C++; a source file there would.
@@ -101,7 +101,7 @@ class WorkflowTest(unittest.TestCase):
         jobs = workflow['jobs']
         self.assertEqual(sorted(workflow[True]['pull_request']['paths']),   # YAML 1.1 reads the key `on` as true
                          ['.github/workflows/codeql.yml', 'tools/codeql.json', 'tools/codeql.py', 'tools/lint.py',
-                          'tools/validation/**'])
+                          'tools/pinned_download.py', 'tools/validation/**'])
         self.assertEqual(workflow['permissions'], {'contents': 'read'})
         writes = {name: [scope for scope, access in job['permissions'].items() if access == 'write']
                   for name, job in jobs.items()}

@@ -127,11 +127,12 @@ public:
 
 private:
     struct Entry {
+        // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): no class until add(), and never read before it
         ChannelClass cls{};
         Telemetry telemetry = Telemetry::Basic;
         bool operator==(const Entry &) const = default;
     };
-    std::array<Entry, kMaxChannels> m_channels{};
+    std::array<Entry, kMaxChannels> m_channels;
     size_t m_count = 0;
 };
 
