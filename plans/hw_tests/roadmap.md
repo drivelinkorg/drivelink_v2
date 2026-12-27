@@ -70,6 +70,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   user.
 - **Bench:** S3 and H723, nothing wired to them. No user.
 - **Coverage:** the assertions of the three cases stay or get stricter.
+- **Plan:** [phase-t2.md](phase-t2.md)
 
 ## T3 — ST-Link
 
