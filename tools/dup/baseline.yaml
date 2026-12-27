@@ -4929,14 +4929,23 @@ groups:
     category: test-arrange
     reason: "Two cases connect, inspect an image and wait; each checks something else on the way"
   - kind: renamed
-    tokens: 97
+    tokens: 69
     files:
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
     keys:
-      - "008053141767e571"
+      - "2459d6c3e5159901"
     category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+    reason: "Each case starts its own link trial from outside the window."
+  - kind: renamed
+    tokens: 79
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "296424e403197797"
+    category: test-arrange
+    reason: "Each case connects to its own simulated device and collects its messages."
   - kind: exact
     tokens: 52
     files:
@@ -5037,6 +5046,15 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
+    tokens: 53
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "e8f6057b037d14f5"
+    category: test-arrange
+    reason: "Each case connects to its own simulated device and collects its messages."
+  - kind: renamed
     tokens: 55
     files:
       - host/gui/tests/test_backend.cpp
@@ -5046,11 +5064,22 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 71
+    tokens: 53
     files:
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
     keys:
+      - "f6c98688c7003eef"
+    category: test-arrange
+    reason: "Each case looks up its own rows of the system settings."
+  - kind: renamed
+    tokens: 71
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "09709894f6934a57"
       - "f07d9fc9dc2444ae"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
@@ -5159,6 +5188,15 @@ groups:
       - "2641a1900cfdbd65"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+  - kind: exact
+    tokens: 62
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_tune.cpp
+    keys:
+      - "0eb57fe03ce76dd5"
+    category: test-arrange
+    reason: "A few lines that find a param row by its key, in two test programs."
   - kind: renamed
     tokens: 73
     files:
@@ -5204,6 +5242,15 @@ groups:
       - "c078dfbadb1c1b15"
     category: test-arrange
     reason: "Both Shell cases lay out one mock PWM, open the Shell and connect before what they check; the shared parts are already Fixture::configure and ShellWindow."
+  - kind: exact
+    tokens: 55
+    files:
+      - host/gui/tests/test_monitor.cpp
+      - host/gui/tests/test_monitor.cpp
+    keys:
+      - "df73830d69f53b91"
+    category: test-arrange
+    reason: "Each case connects to its own simulated device with one more module."
   - kind: renamed
     tokens: 95
     files:
@@ -5335,15 +5382,6 @@ groups:
       - "4e6b05515087c34c"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 60
-    files:
-      - host/gui/tests/test_tune.cpp
-      - host/gui/tests/test_tune.cpp
-    keys:
-      - "5116cc56666eff3d"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 67
     files:
@@ -5351,6 +5389,15 @@ groups:
       - host/gui/tests/test_tune.cpp
     keys:
       - "543a443419d7dd64"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 57
+    files:
+      - host/gui/tests/test_tune.cpp
+      - host/gui/tests/test_tune.cpp
+    keys:
+      - "6a7fa8186b210e62"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact

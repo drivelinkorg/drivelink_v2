@@ -1656,6 +1656,55 @@ private slots:
         QVERIFY(!iv.result()["available"].toBool());
     }
 
+    // The connection ends before the step's mode was written back: by a lost
+    // link and by closing, during the step and with the write-back on its way.
+    // The toast names the mode it should have.
+    void identifyCutShort() {
+        const auto sets=[](Fixture &fixture) {
+            const auto stats=fixture.stats();const auto at=stats.indexOf("sets ");
+            return at<0?-1:stats.mid(at+5,stats.indexOf('\n',at)-at-5).toInt();
+        };
+        for(const bool lost:{true,false}) {
+            for(const bool writing:{false,true}) {
+                Fixture fixture;
+                uint8_t drive=0;
+                fixture.configureAndReboot([&](Client &cl) {
+                    drive=addPlant(cl).drive;at100Hz(cl);
+                    setParams(cl,{{{32,drive,pid::kVelKp},std::bit_cast<uint32_t>(0.05f)},{{32,drive,pid::kMode},1}});
+                });
+                QTemporaryDir dir;auto c=std::make_unique<LocalConnection>();c->setSettingsPath(dir.filePath("gui.ini"));
+                QStringList toasts;connect(c.get(),&Connection::notification,this,[&](const QString &text,int) {toasts<<text;});
+                c->connectTo(fixture.endpoint);
+                QVERIFY(waitFor([&]{return c->armEnabled() && c->snapshot()->configured.contains({32,drive});},15000));
+                auto &tv=c->tuneView();auto &iv=tv.identifyView();
+                tv.selectController(nodeKey(32,drive));iv.setShown(true);
+                QVERIFY(armAndWait(*c,[&]{return c->commandView().enabled();}));
+                iv.setConfirmed(true);
+                QVERIFY(iv.setField("to","0.3").isEmpty());QVERIFY(iv.setField("seconds","3").isEmpty());
+                iv.startStep();
+                QVERIFY2(waitFor([&]{return iv.phase()==IdentifyView::Phase::Running;}),qPrintable(toasts.join("; ")));
+                if(writing) {
+                    // The write-back lands, but its reply never comes.
+                    fixture.command("drop-set-reply 1");
+                    const auto before=sets(fixture);iv.stopStep();
+                    QVERIFY2(waitFor([&]{return sets(fixture)>before;}),qPrintable(toasts.join("; ")));
+                }
+                QVERIFY(tv.identifying());toasts.clear();
+                if(lost) {
+                    fixture.process.kill();
+                    QVERIFY(waitFor([&]{return c->linkLost();},6000));
+                    QVERIFY(!tv.identifying());QVERIFY(!c->tuneRunning());
+                } else {
+                    c.reset();
+                }
+                const auto expected=lost
+                    ?QString("The link was lost before plant identification wrote back mode: velocity: check the mode after reconnecting (unsaved)")
+                    :QString("Disconnected before plant identification wrote back mode: velocity: check the mode when you connect again (unsaved)");
+                QCOMPARE(toasts.count(expected),1);
+            }
+        }
+    }
+
     // The page in the shell: Run disabled with "Arm first", F5, a gain drag
     // with the mouse sends, Esc during a run disarms and ends it.
     void tuneInShell() {

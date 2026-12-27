@@ -1381,6 +1381,190 @@ private slots:
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled();}));
         QCOMPARE(c.armState(),0);c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
+    // A close cuts requests short: a DISARM without its reply is reported as
+    // unconfirmed. Only the close can see it here, so the window is destroyed.
+    void closeReportsUnconfirmedDisarm() {
+        Fixture fixture;auto c=std::make_unique<LocalConnection>();
+        QVariantMap error;QStringList toasts;
+        connect(c.get(),&Connection::notification,this,[&,window=c.get()](const QString &text,int) {toasts<<text;error=window->lastError();});
+        c->connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c->armEnabled();}));
+        fixture.command("drop-disarm 1");toasts.clear();
+        c->disarm();c.reset();
+        QCOMPARE(toasts.size(),1);
+        QVERIFY2(error["message"].toString()=="Connection closed before DISARM was confirmed",qPrintable(toasts.join("; ")));
+        QVERIFY(error["outcomeUnknown"].toBool());
+        QCOMPARE(error["family"].toInt(),1);QCOMPARE(error["op"].toInt(),3);
+    }
+    // Closing while an update's reboot is expected ends the update; it isn't
+    // taken for the loss that a reconnect follows.
+    void closeWhileRebootExpected() {
+        Fixture fixture;QTemporaryDir dir;auto c=std::make_unique<LocalConnection>();c->setSettingsPath(dir.filePath("gui.ini"));
+        QStringList toasts;connect(c.get(),&Connection::notification,this,[&](const QString &text,int) {toasts<<text;});
+        c->connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c->armEnabled() && c->firmware()["known"].toBool();}));
+        fixture.command("drop-reboot 1");
+        inspected(*c,writeImage(dir,"small.bin",33,"3.0.2"));c->startUpdate(true);
+        QVERIFY2(waitFor([&]{return c->ota()["phase"]=="rebooting";},20000),qPrintable(otaText(*c)));
+        QVERIFY(waitFor([&]{return fixture.stats().contains("reboots 1\n");}));
+        toasts.clear();c.reset();
+        QCOMPARE(toasts.size(),1);
+        QVERIFY2(toasts[0].contains("The connection closed.") && toasts[0].contains("may be running unconfirmed"),qPrintable(toasts[0]));
+        QVERIFY(fixture.stats().contains("reboots 1\n"));
+    }
+    // A Retry that finds no device keeps the link-lost overlay and the device's name.
+    void failedRetryKeepsLinkLost() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        const auto id=c.deviceId();
+        fixture.process.kill();fixture.process.waitForFinished(5000);
+        QVERIFY(waitFor([&]{return c.linkLost();},6000));
+        QSignalSpy closed(&c,&Connection::disconnected);
+        c.retry();QVERIFY(c.loading());QVERIFY(!c.linkLost());
+        QVERIFY(waitFor([&]{return !c.loading();},15000));
+        QVERIFY(c.linkLost());QVERIFY(!c.reconnecting());QVERIFY(!c.linked());QCOMPARE(closed.count(),1);
+        QCOMPARE(c.lastError()["kind"].toInt(),int(ErrorKind::Connection));
+        QCOMPARE(c.deviceId(),id);QVERIFY(c.rebootNotice().isEmpty());
+        c.disconnectDevice();QVERIFY(!c.linkLost());
+    }
+    // The device refuses SAVE and REBOOT when it was armed after the window
+    // looked: the changes stay unsaved, and no reboot is waited for.
+    void refusedSaveAndReboot() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));
+        c.rename("kept");QVERIFY(waitFor([&]{return c.deviceName()=="kept" && c.unsaved() && !c.configBusy();}));
+        const auto changes=c.unsavedChanges();QCOMPARE(changes.size(),1);
+        QStringList toasts;connect(&c,&Connection::notification,this,[&](const QString &text,int) {toasts<<text;});
+        for(const auto &send:std::initializer_list<std::function<void()>>{[&]{c.save();},[&]{c.reboot();},[&]{c.saveAndReboot();}}) {
+            // One turn: the service queue sends the ARM first, before a status can show it.
+            toasts.clear();
+            QVERIFY(c.runOnDevice([](Client &client) {armDevice(client);},[](const QString &) {}));
+            send();QVERIFY2(c.configBusy(),qPrintable(c.lastError()["message"].toString()));
+            QVERIFY(waitFor([&]{return !c.configBusy();}));
+            QCOMPARE(c.lastError()["kind"].toInt(),int(ErrorKind::Rejected));
+            QCOMPARE(c.lastError()["result"].toInt(),int(defs::Result::Armed));
+            QCOMPARE(toasts,QStringList{c.lastError()["text"].toString()});
+            QVERIFY(!c.actionBlocked()["reboot"].toString().contains("rebooting"));
+            QCOMPARE(c.unsavedChanges(),changes);
+            QVERIFY(waitFor([&]{return c.armState()==1;}));
+            c.disarm();QVERIFY(waitFor([&]{return c.armState()==0 && c.armEnabled();}));
+        }
+        QVERIFY(c.unsaved());QVERIFY(c.linked());QVERIFY(!c.reconnecting());QVERIFY(c.rebootNotice().isEmpty());
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // REBOOT without a reply: it may have been applied, so the window waits
+    // for the device and never sends it again. The SAVE before it counts.
+    void unansweredReboot() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));c.setReconnectWindow(1000);
+        QStringList toasts;connect(&c,&Connection::notification,this,[&](const QString &text,int) {toasts<<text;});
+        for(const bool saves:{false,true}) {
+            c.rename(saves?"second":"first");
+            QVERIFY(waitFor([&]{return c.deviceName()==(saves?"second":"first") && c.unsaved() && !c.configBusy();}));
+            fixture.command("drop-reboot 1");toasts.clear();
+            if(saves) {c.saveAndReboot();} else {c.reboot();}
+            // The reads before it are answered: only the REBOOT times out.
+            QVERIFY(waitFor([&]{return !c.configBusy();}));
+            QVERIFY(c.lastError()["outcomeUnknown"].toBool());
+            QVERIFY2(toasts.size()==2 && toasts[1].contains("No reply to the reboot request; it is not repeated"),qPrintable(toasts.join("; ")));
+            QCOMPARE(c.armBlockedReason(),QString("The device is rebooting"));
+            QCOMPARE(c.unsavedChanges().isEmpty(),saves);
+            QVERIFY(waitFor([&]{return toasts.size()==3 && c.armEnabled();}));
+            QCOMPARE(toasts[2],QString("The device did not reboot; it was not asked again"));
+            QVERIFY(c.linked());QVERIFY(!c.reconnecting());
+        }
+        QVERIFY(waitFor([&]{return !c.unsaved();}));
+        QVERIFY(fixture.stats().contains("reboots 2\n"));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // A session with a full request queue takes no more: each request is
+    // refused before it is sent, says so, and leaves nothing half done.
+    void fullQueueTakesNoRequest() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));
+        c.rename("changed");QVERIFY(waitFor([&]{return c.deviceName()=="changed" && c.unsaved() && !c.configBusy();}));
+        c.selectNode("5:0");QVERIFY(waitFor([&]{return c.liveSubscription().has_value();}));
+        const auto sets=setCount(fixture);
+        // No event is handled until the last check below, so no reply makes room.
+        int queued=0;
+        while(queued<1000 && c.runOnDevice([](Client &) {},[](const QString &) {})) {++queued;}
+        QVERIFY2(queued>0 && queued<1000,qPrintable(QString::number(queued)));
+        const auto refused=[&] {return c.lastError()["kind"].toInt()==int(ErrorKind::Usage) && c.lastError()["message"].toString().contains("capacity exhausted");};
+        c.save();QVERIFY(refused());QVERIFY(!c.configBusy());QCOMPARE(c.unsavedChanges().size(),1);
+        c.reboot();QVERIFY(refused());QVERIFY(!c.configBusy());
+        QVERIFY(c.actionBlocked()["reboot"].toString().isEmpty()); // no reboot is waited for
+        c.setParamText("5:0:1","20");
+        const auto *params=c.params();int row=0;
+        while(row<params->rowCount() && params->index(row,0).data(ParamTable::Key).toString()!="5:0:1") {++row;}
+        QVERIFY(row<params->rowCount());
+        QCOMPARE(params->index(row,0).data(ParamTable::EditState).toString(),QString("rejected"));
+        QCOMPARE(params->index(row,0).data(ParamTable::EditNote).toString(),c.lastError()["text"].toString());
+        c.setPage("monitor");
+        QCOMPARE(c.monitorView().link()["note"].toString(),c.lastError()["text"].toString());
+        // With room again the same requests go through.
+        QTest::qWait(300);QCOMPARE(setCount(fixture),sets);
+        c.save();QVERIFY(waitFor([&]{return !c.unsaved() && !c.configBusy();}));
+        QVERIFY(fixture.stats().contains("reboots 0\n"));
+        c.setPage("device");c.setPage("monitor");
+        QVERIFY(waitFor([&]{return c.monitorView().link()["note"].toString().isEmpty() && c.monitorView().link()["total"].toInt()==8;}));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
+    }
+    // A param edit that is blocked before it is sent: the same value again
+    // while it is on its way, and a link setting during a trial.
+    void blockedParamEdits() {
+        Fixture fixture(false,false,false,8000);LocalConnection c;QTemporaryDir dir;QVERIFY(connectReady(c,dir,fixture));
+        QVERIFY(waitFor([&]{return c.armEnabled();}));
+        const auto system=[&](const QString &key,int role) {
+            const auto *table=c.systemParams();
+            for(int i=0;i<table->rowCount();++i) {if(table->index(i,0).data(ParamTable::Key).toString()==key) {return table->index(i,0).data(role).toString();}}
+            return QString();
+        };
+        const auto sets=setCount(fixture);
+        c.setParamText("0:0:3","20");QCOMPARE(system("0:0:3",ParamTable::EditState),QString("sending"));
+        c.setParamText("0:0:3","20");QCOMPARE(system("0:0:3",ParamTable::EditState),QString("rejected"));
+        QCOMPARE(system("0:0:3",ParamTable::EditNote),QString("The previous value is still being sent"));
+        // The first one lands and settles the row.
+        QVERIFY(waitFor([&]{return system("0:0:3",ParamTable::EditState)=="applied";}));
+        QCOMPARE(setCount(fixture),sets+1);
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+        {
+            Session s(fixture.endpoint.toStdString());Client client(s);client.info();
+            setParams(client,{{{0,0,defs::system::kLinkBaud},*protocol::linkBaudValue(115200)}});client.system(5);client.system(8);
+        }
+        QTest::qWait(250);
+        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.linkTrial()["active"].toBool();},15000));
+        const auto before=setCount(fixture);
+        c.setParamText("0:0:49","17");
+        QCOMPARE(system("0:0:49",ParamTable::EditState),QString("rejected"));
+        QCOMPARE(system("0:0:49",ParamTable::EditNote),QString("Confirm or wait for the active link trial to finish"));
+        QTest::qWait(200);QCOMPARE(setCount(fixture),before);
+        c.confirmLink();QVERIFY(waitFor([&]{return c.linkTrial()["outcome"].toString()=="confirmed";},10000));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // A loop that misses its claim window refuses its statistics group: only
+    // that loop stays without run time. After a loss, a refused clear of the
+    // group left behind stops nothing either: it stays, and other slots are used.
+    void refusedLoopStatistics() {
+        Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
+        const auto row=[&](int loop,int role) {
+            for(int i=0;i<c.loops()->rowCount();++i) {if(c.loops()->index(i,0).data(LoopTable::LoopId).toInt()==loop) {return c.loops()->index(i,0).data(role);}}
+            return QVariant();
+        };
+        const auto configured=[](const GroupList &list) {
+            return std::count_if(list.groups.begin(),list.groups.end(),[](const Group &g){return g.kind==GroupKind::Subscription && g.configured;});
+        };
+        fixture.command("loop-stall 1 3000");
+        c.setPage("device"); // no live group beside them
+        c.connectTo(fixture.endpoint);
+        QVERIFY(waitFor([&]{return !row(1,LoopTable::RunTimeNote).toString().isEmpty();}));
+        QCOMPARE(row(1,LoopTable::RunTimeNote).toString(),QString("The loop did not take the change in time; nothing changed. Try again"));
+        QVERIFY(waitFor([&]{return row(0,LoopTable::HasRunTime).toBool();}));
+        QVERIFY(!row(1,LoopTable::HasRunTime).toBool());QVERIFY(c.ready());
+        QCOMPARE(c.ownedSubscriptions().size(),size_t(1));
+        // The link stalls: the group of loop 0 is left on the device.
+        fixture.command("stall");QVERIFY(waitFor([&]{return c.linkLost();},6000));
+        fixture.command("resume");fixture.command("loop-stall 0 3000");
+        c.retry();QVERIFY(waitFor([&]{return c.ready() && row(1,LoopTable::HasRunTime).toBool();}));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
+        QCOMPARE(configured(fixture.groupsAfterDisconnect()),1);
+    }
     void observerCloseWaitsForExplicitDisarm() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
