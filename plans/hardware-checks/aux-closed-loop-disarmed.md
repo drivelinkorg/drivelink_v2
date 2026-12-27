@@ -1,7 +1,7 @@
 ---
 title: Aux closed loop, disarmed, full telemetry
 boards: esp32s3, h723, s3-aux, f411
-phase: aux_controller:12
+phase: hw_tests:T12
 ---
 
 Older builds passed with the H723: the S3 aux on both buses and the F411 on SPI.

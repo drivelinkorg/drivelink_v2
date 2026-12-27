@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, diag_active, wiring
-from bench import DEFAULT_INVENTORY_PATH, Device, h723_pins, is_serial, is_vdev, load_inventory, wait_until
+from bench import Device, h723_pins, is_serial, is_vdev, load_inventory, main_board_lock, wait_until
 from bench.cli import CdcDevice
 from bench import layout as saved
 
@@ -208,12 +208,24 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
         report.write_text(json.dumps(result, indent=2))
 
 
+def h723_inventory_arg(parser, args):
+    """The inventory of --main h723, from --inventory and --board; a usage error unless it names an H723."""
+    try:
+        inventory = load_inventory(args.inventory, args.board)
+    except (OSError, ValueError) as error:
+        parser.error(f'bench inventory: {error}')
+    if inventory.main.kind != 'h723':
+        parser.error(f'{args.board} is not an H723 board in {inventory.path}')
+    return inventory
+
+
 def main_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True)
     parser.add_argument('--main', choices=('s3', 'h723'), default='s3',
                         help='the main board; h723 takes its port and aux harness pins from the bench inventory')
-    parser.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH, help='bench inventory for --main h723')
+    parser.add_argument('--inventory', type=Path,
+                        help='bench inventory for --main h723 (default: the configured one)')
     parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
     parser.add_argument('--endpoint')
     parser.add_argument('--confirm-bare-board', action='store_true',
@@ -229,14 +241,8 @@ def main_args(argv=None):
     if args.main == 'h723':
         if args.endpoint:
             parser.error('--main h723 takes its port from the inventory')
-        try:
-            inventory = load_inventory(args.inventory, args.board)
-        except (OSError, ValueError) as error:
-            parser.error(f'bench inventory: {error}')
-        if inventory.main.kind != 'h723':
-            parser.error(f'{args.board} is not an H723 board in {args.inventory}')
-        args.port = inventory.main.protocol
-        args.pins = dict(inventory.harness.aux_roles) or None
+        args.inventory = h723_inventory_arg(parser, args)
+        args.pins = dict(args.inventory.harness.aux_roles) or None
     else:
         args.endpoint = args.endpoint or 'serial://COM3'
         if not is_serial(args.endpoint):
@@ -244,15 +250,24 @@ def main_args(argv=None):
     return args
 
 
-if __name__ == '__main__':
-    args = main_args()
-    cli = CdcDevice(args.cli, args.port) if args.main == 'h723' else Device(args.cli, args.endpoint)
-    if args.restore:
+def main(argv=None):
+    args = main_args(argv)
+    h723 = args.main == 'h723'
+    cli = (CdcDevice(args.cli, args.inventory.main.protocol, inventory=args.inventory) if h723
+           else Device(args.cli, args.endpoint))
+    # --restore is part of a recovery by hand (docs/bench.md), so a pending runner record doesn't refuse it.
+    with main_board_lock('h723' if h723 else 'esp32s3', allow_pending_recovery=bool(args.restore)):
+        if not args.restore:
+            run(cli, args.report, args.recovery_file, pins=args.pins, main=args.main)
+            return
         try:
-            saved.restore(cli, saved.Snapshot.from_json(json.loads(args.restore.read_text(encoding='utf-8'))), allow_safe_mode=True)
+            saved.restore(cli, saved.Snapshot.from_json(json.loads(args.restore.read_text(encoding='utf-8'))),
+                          allow_safe_mode=True)
         except Exception:
             print(saved.recovery_instruction(saved.RECOVERY_SCRIPT, cli, args.restore), file=sys.stderr, flush=True)
             raise
         args.restore.unlink()
-    else:
-        run(cli, args.report, args.recovery_file, pins=args.pins, main=args.main)
+
+
+if __name__ == '__main__':
+    main()

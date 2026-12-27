@@ -59,7 +59,7 @@ bench rules.
 
 ## Related initiatives
 
-- [Static analysis](../static_analysis/roadmap.md) Q5b, Q6a and Q7a can
+- [Static analysis](../static_analysis/roadmap.md) Q5b, Q6a and Q7e can
   affect the GUI backend or its checks. Use their landed rules and
   coordinate if they edit the same files. No phase dependency.
 - [IMU I²C](../imu_i2c/roadmap.md) owns the sensors and Apply behavior.

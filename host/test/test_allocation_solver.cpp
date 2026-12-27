@@ -648,6 +648,152 @@ TEST_CASE("allocation diagnostics blame exact conflicting unit, frequency, or ch
     }
 }
 
+namespace
+{
+// The refusal of a layout that has no solution.
+AllocationDiagnostic refusal(const hw::Board &board, std::vector<AllocationInstance> instances, hw::PinSet reserved = {})
+{
+    AllocationDomain domain{board, {}, reserved, std::move(instances)};
+    AllocationBudget budget{kDefaultAllocationWorkLimit};
+    auto result = solveAllocationDomain(domain, budget);
+    REQUIRE(result.status == AllocationStatus::Infeasible);
+    REQUIRE(result.diagnostic.has_value());
+    CHECK_FALSE(budget.exhausted);
+    return *result.diagnostic;
+}
+
+void checkRefusal(const AllocationDiagnostic &found, hw::ConflictKind kind, std::string_view path,
+                  std::string_view message, std::string_view competing = {})
+{
+    CHECK(found.resource.conflict == kind);
+    CHECK(found.path == path);
+    CHECK(found.message == message);
+    CHECK(found.competing_path == competing);
+}
+} // namespace
+
+TEST_CASE("allocation names a fixed field that no pin choice can satisfy")
+{
+    using enum hw::ConflictKind;
+    const auto &s3 = hw::kBoardEsp32s3Devkit;
+    const auto &weact = hw::kBoardWeactMiniStm32h723;
+    const auto s3Servo = [](const std::string &name, AllocationField unit, AllocationField timer, uint32_t hz = 50) {
+        return servo(name, automatic(name + ".pin"), std::move(unit), std::move(timer), hz);
+    };
+    const auto weactServo = [](const std::string &name, AllocationField pin, AllocationField unit, uint32_t hz) {
+        return servo(name, std::move(pin), std::move(unit), fixed(hw::kNoUnit, name + ".timer"), hz);
+    };
+    SUBCASE("a reserved pin")
+    {
+        hw::PinSet reserved;
+        reserved.insert(4);
+        checkRefusal(refusal(s3, {servo("s", fixed(4, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}, reserved),
+                     PinReserved, "s.pin", "pin is reserved");
+    }
+    SUBCASE("a pin that the chip doesn't have")
+    {
+        checkRefusal(refusal(s3, {servo("s", fixed(200, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}),
+                     NoSuchPin, "s.pin", "pin is unavailable on this board");
+    }
+    SUBCASE("a pin that only reads")
+    {
+        constexpr std::array pins{hw::PinDesc{1, "input", hw::pin_flag::kInputOnly}, hw::PinDesc{2}};
+        constexpr std::array pools{hw::PeripheralPool{hw::PeripheralKind::Ledc, 0, 8, 0, 4}};
+        const hw::Mcu mcu{.gpio_matrix = true, .pins = pins, .pools = pools};
+        checkRefusal(refusal({.mcu = &mcu}, {servo("s", fixed(1, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}),
+                     InputOnly, "s.pin", "pin only supports input");
+    }
+    SUBCASE("a pin that must not drive at reset")
+    {
+        checkRefusal(refusal(s3, {servo("s", fixed(0, "s.pin"), automatic("s.unit"), automatic("s.timer"), 50)}),
+                     UnsafeAtReset, "s.pin", "pin is unsafe for output at reset");
+    }
+    SUBCASE("a pin without the function")
+    {
+        checkRefusal(refusal(weact, {weactServo("s", fixed(hw::stm32Pin('C', 0), "s.pin"), automatic("s.unit"), 50)}),
+                     PinFunction, "s.pin", "pin cannot serve this function");
+    }
+    SUBCASE("a unit left out")
+    {
+        checkRefusal(refusal(s3, {s3Servo("s", fixed(hw::kNoUnit, "s.unit"), automatic("s.timer"))}),
+                     UnitRequired, "s.unit", "a peripheral unit or frequency unit is required");
+    }
+    SUBCASE("a unit beyond the pool")
+    {
+        checkRefusal(refusal(s3, {s3Servo("s", fixed(8, "s.unit"), automatic("s.timer"))}),
+                     InvalidUnit, "s.unit", "peripheral unit is invalid or reserved");
+    }
+    SUBCASE("a unit with too few chip selects")
+    {
+        checkRefusal(refusal(s3, {spiBus("spi", 4, fixed(3, "spi.unit"))}),
+                     CsLimit, "spi.unit", "SPI unit has too few chip selects");
+    }
+    SUBCASE("a unit that two instances ask for")
+    {
+        checkRefusal(refusal(s3, {s3Servo("s0", fixed(0, "s0.unit"), automatic("s0.timer")),
+                                  s3Servo("s1", fixed(0, "s1.unit"), automatic("s1.timer"))}),
+                     UnitBusy, "s1.unit", "peripheral unit is already claimed", "s0.unit");
+    }
+    SUBCASE("a shared timer at two frequencies")
+    {
+        const auto pin = [](const std::string &path) { return automatic(path); };
+        checkRefusal(refusal(weact, {weactServo("s0", pin("s0.pin"), fixed(2, "s0.unit"), 50),
+                                     weactServo("s1", pin("s1.pin"), fixed(2, "s1.unit"), 100)}),
+                     FrequencyConflict, "s1.unit", "timer is already used at a different frequency", "s0.unit");
+    }
+    SUBCASE("a frequency unit left out")
+    {
+        checkRefusal(refusal(s3, {s3Servo("s", automatic("s.unit"), fixed(hw::kNoUnit, "s.timer"))}),
+                     UnitRequired, "s.timer", "a peripheral unit or frequency unit is required");
+    }
+    SUBCASE("a frequency unit beyond the pool")
+    {
+        checkRefusal(refusal(s3, {s3Servo("s", automatic("s.unit"), fixed(4, "s.timer"))}),
+                     InvalidUnit, "s.timer", "peripheral unit is invalid or reserved");
+    }
+    SUBCASE("a frequency unit at two frequencies")
+    {
+        checkRefusal(refusal(s3, {s3Servo("s0", automatic("s0.unit"), fixed(0, "s0.timer")),
+                                  s3Servo("s1", automatic("s1.unit"), fixed(0, "s1.timer"), 100)}),
+                     FrequencyConflict, "s1.timer", "timer is already used at a different frequency", "s0.timer");
+    }
+}
+
+TEST_CASE("allocation counts shared timers and pins before it searches")
+{
+    const auto &weact = hw::kBoardWeactMiniStm32h723;
+    const auto onTim2 = [](const std::string &name, uint32_t hz) {
+        return servo(name, automatic(name + ".pin"), automatic(name + ".unit", {}, 2, 2),
+                     fixed(hw::kNoUnit, name + ".timer"), hz);
+    };
+    SUBCASE("more frequencies than timers")
+    {
+        checkRefusal(refusal(weact, {onTim2("s0", 50), onTim2("s1", 100)}), hw::ConflictKind::FrequencyConflict,
+                     "s1.unit", "Timer: 2 distinct frequencies needed, 1 timers available");
+    }
+    SUBCASE("an encoder and a servo on one timer")
+    {
+        checkRefusal(refusal(weact, {encoder("e", automatic("e.a"), automatic("e.b"), automatic("e.unit", {}, 2, 2)),
+                                     onTim2("s", 50)}),
+                     hw::ConflictKind::PoolExhausted, "e.unit", "Timer: 2 units needed, 1 available");
+    }
+    SUBCASE("a servo without a frequency still needs a timer")
+    {
+        AllocationDomain domain{weact, {}, {}, {onTim2("s", 0)}};
+        AllocationBudget budget{kDefaultAllocationWorkLimit};
+        CHECK(solveAllocationDomain(domain, budget).status == AllocationStatus::Optimal);
+        CHECK(domain.instances[0].fields.at(2).value == 2);
+    }
+    SUBCASE("two servos on one pin")
+    {
+        const auto onPin4 = [](const std::string &name) {
+            return servo(name, automatic(name + ".pin", {}, 4, 4), automatic(name + ".unit"), automatic(name + ".timer"), 50);
+        };
+        checkRefusal(refusal(hw::kBoardEsp32s3Devkit, {onPin4("s0"), onPin4("s1")}), hw::ConflictKind::PoolExhausted,
+                     "s1.pin", "GPIO: 2 pins needed, 1 available");
+    }
+}
+
 TEST_CASE("allocation respects alternate function groups and WeAct timer reservations")
 {
     AllocationDomain domain{hw::kBoardWeactMiniStm32h723, {}, {}, {}};

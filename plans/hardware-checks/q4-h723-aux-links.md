@@ -10,8 +10,10 @@ and diagnostic sink between components (static_analysis/D-39).
 ## Run
 
 On the wired [H723 aux harness](../../docs/bench.md#h723-main-with-an-aux) without
-driver supply, run `aux_hil_bench.py --main h723` with the F411 and then with the S3
-aux, on SPI and on I2C at 400 kHz: `steady`, `hello`, `reset` and `watchdog`.
+driver supply, run `aux_hil_bench.py --main h723` with the F411 on
+SPI and on I2C at 400 kHz, and with the S3 aux on I2C at 400 kHz: `steady`, `hello`, `reset`
+and `watchdog`. The S3 aux on SPI needs another harness and is part of
+[h723-s3-aux-shared-runtime](h723-s3-aux-shared-runtime.md).
 
 ## Pass
 

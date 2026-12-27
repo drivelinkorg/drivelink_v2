@@ -303,12 +303,25 @@ class RunTest(Folder):
         code, out, _, _ = self.main(answers={'protocol/src/a.cpp': shared, 'protocol/src/b.cpp': shared})
         self.assertEqual((code, out.count(f'protocol/include/x.hpp:3: {RULE}: bad')), (1, 1))
 
-    def test_complexity_is_only_reported(self):
-        answers = {'protocol/src/a.cpp': self.findings('protocol/src/a.cpp', tidy.REPORTED_ONLY, "function 'f' has 80")}
-        code, out, _, _ = self.main(answers=answers)
+    def complexity(self, name):
+        answers = {name: self.findings(name, tidy.COMPLEXITY, "function 'f' has 80")}
+        return self.main(name, answers=answers, built=(name,))[:2]
+
+    def test_complexity_is_only_reported_where_it_is_not_split_yet(self):
+        code, out = self.complexity('protocol/src/a.cpp')
         self.assertEqual(code, 0)
-        self.assertIn("protocol/src/a.cpp:3: function 'f' has 80", out)
+        self.assertIn("    protocol/src/a.cpp:3: function 'f' has 80", out)
         self.assertIn('no findings', out)
+
+    def test_complexity_fails_everywhere_else(self):
+        code, out = self.complexity('host/cli/src/c.cpp')
+        self.assertEqual(code, 1)
+        self.assertIn(f"host/cli/src/c.cpp:3: {tidy.COMPLEXITY}: function 'f' has 80", out)
+        self.assertNotIn('fail nothing yet', out)
+
+    def test_the_folders_not_split_yet_are_folders_that_are_analysed(self):
+        for folder in tidy.NOT_SPLIT_YET:
+            self.assertTrue((tidy.ROOT / folder).is_dir() and tidy.ours(folder + 'x.cpp'), folder)
 
     def test_a_file_that_fails_does_not_hide_the_others(self):
         answers = {'protocol/src/a.cpp': tidy.TidyError('a.cpp does not compile'),

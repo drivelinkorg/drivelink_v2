@@ -16,8 +16,8 @@ what the aux controller adds. Phases 0–8 went through the retired
 Phase 9 on, phases branch from `main` and PR into it.
 
 The STM32F411 (a WeAct Black Pill F411CEU6) is on the bench since
-2026-12-18. Phase 12 still waits for the RP2350 fixture's Phase E: start it
-only when the user says the fixture is on hand.
+2026-12-18. Phase 12 moved to the [hardware tests](../hw_tests/workflow.md)
+initiative (hw_tests/D-15).
 
 ## Read
 
@@ -66,8 +66,7 @@ table:
 ## Bench
 
 - Phases 9a–9d, 10a and 11 need their bench checks before the PR is ready,
-  run as Part 2 with `/bench-run` on the bench PC (D-9); Phase 12 needs its
-  fixture gate. Phase 10b1 runs its bench checks as Part 2.
+  run as Part 2 with `/bench-run` on the bench PC (D-9). Phase 10b1 runs its bench checks as Part 2.
 - The F411 bench main is the WeAct H723 with its M11 aux harness (D-5).
   The F411 is flashed over the ROM USB DFU with `bench_fw.py f411` (from
   9a) and reports on its USB CDC console.
@@ -75,9 +74,9 @@ table:
 
 ## Related initiatives
 
-- HIL automation Phase E provides Phase 12's RP2350 fixture. An aux phase
-  that changes what it assumes edits the
-  [HIL roadmap](../hil_automation/roadmap.md).
+- [Hardware tests](../hw_tests/workflow.md) runs the aux cases and took over Phase 12.
+  An aux phase that changes what they assume edits its
+  [roadmap](../hw_tests/roadmap.md).
 - HIL phases also PR into `main`: expect conflicts in `host/test/aux_*`,
   `tools/validate.py` and `docs/bench.md`.
 - [Code duplication](../code_duplication/workflow.md): its `dup` gate runs

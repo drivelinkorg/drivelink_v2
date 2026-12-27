@@ -1,7 +1,7 @@
 ---
 title: F411 ROM recovery with BOOT0 wired
 boards: h723, f411
-phase: aux_controller:12
+phase: hw_tests:T11
 ---
 
 ## Run

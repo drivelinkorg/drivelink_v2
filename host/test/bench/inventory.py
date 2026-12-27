@@ -11,6 +11,7 @@ import tomllib
 
 from . import h723_pins
 from .endpoints import find_port
+from .lock import workspace
 
 KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
 # Fixture `RESET_TARGET` ids per bound board (Fixture Protocol v4): the S3 main and aux EN lines and the
@@ -20,7 +21,6 @@ H723_FIXTURE_LED_PIN = 26
 H723_FIXTURE_ROLE_PINS = {
     'pwm': 'PD14', 'dir': 'PC2', 'pwm_b': 'PD15', 'servo': 'PA3', 'enc_a': 'PE9', 'enc_b': 'PA9',
 }
-DEFAULT_INVENTORY_PATH = Path('bench.local.toml')
 _DEVICE_ID_RE = re.compile(r'^[0-9a-fA-F]{12}$')
 _H723_UID_RE = re.compile(r'^[0-9a-fA-F]{24}$')
 _BOARD_ID_RE = re.compile(r'^[0-9a-fA-F]{16}$')
@@ -316,9 +316,17 @@ def _selected_digest(data: dict, main_board: MainBoard) -> str:
     return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
 
-def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None = None) -> Inventory:
-    """Load and validate a bench inventory TOML file."""
-    inv_path = Path(path)
+def inventory_path(override: Path | str | None = None) -> Path:
+    """The inventory to use: `override`, else the configured one, else bench.local.toml at the repository root."""
+    try:
+        return workspace.inventory_path(override)
+    except workspace.WorkspaceError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def load_inventory(path: Path | str | None = None, board: str | None = None) -> Inventory:
+    """Load and validate a bench inventory TOML file (`inventory_path` when `path` is None)."""
+    inv_path = inventory_path(path)
     raw_bytes = inv_path.read_bytes()
     try:
         data = tomllib.loads(raw_bytes.decode('utf-8'))

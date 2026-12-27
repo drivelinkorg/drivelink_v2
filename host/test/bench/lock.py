@@ -370,3 +370,12 @@ class BenchLock:
 
     def __exit__(self, *_exc):
         self.release()
+
+
+@contextmanager
+def main_board_lock(kind, *, allow_pending_recovery=False):
+    """Hold a main board's own lock; refuse while its runner recovery is pending, unless allowed."""
+    with BenchLock(board_lock_path(kind)) as lock:
+        if not allow_pending_recovery:
+            require_recovered(lock.path, kind)
+        yield lock

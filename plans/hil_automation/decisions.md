@@ -36,3 +36,10 @@ Decided with the user on 2026-12-26.
 - **The boards report their own state.** `hil.py status --all` replaces the
   written board state. What a board can't report is a `note` in the local
   inventory, outside the repository.
+
+Decided with the user on 2026-12-27.
+
+- **Phase E and the scheduled bench go to the hardware tests initiative.** Phase E moves there
+  in full (hw_tests/D-15). There are no scheduled or dispatched runs any more
+  (hw_tests/D-5, hw_tests/D-43). This supersedes "Where runs execute" as far as the self-hosted runner
+  goes. Phase D stays here (hw_tests/D-20).

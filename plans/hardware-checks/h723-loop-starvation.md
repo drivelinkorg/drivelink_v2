@@ -1,6 +1,7 @@
 ---
 title: H723 Core loop starvation and startup tests
 boards: h723
+phase: hw_tests:T5
 ---
 
 ## Run

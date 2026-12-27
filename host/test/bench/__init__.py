@@ -13,12 +13,12 @@ from .fixture import (BulkEdgeChunk, BulkEdgeFlag, CAPTURE_CYCLES_PER_TICK, Capa
                       ResetTargetResult, SelfQualResult, Status, check_disarm_to_safe, check_reversal_rule,
                       find_fixture_port, measure_watchdog_active_window, open_fixture_for_reset,
                       summarize_edges, verify_host_clock)
-from .inventory import (AuxBoard, DEFAULT_INVENTORY_PATH, Equipment, FixtureSpec, Harness,
-                        Inventory, KNOWN_TAGS, MainBoard, PortSpec, load_inventory)
+from .inventory import (AuxBoard, Equipment, FixtureSpec, Harness, Inventory, KNOWN_TAGS, MainBoard,
+                        PortSpec, inventory_path, load_inventory)
 from .layout import (Snapshot, layout_keys, preflight, preserve_layout, recovery_instruction,
                      require_saved_layout, restore, save_recovery)
 from .lock import (BenchLock, BenchLockError, DEFAULT_LOCK_PATH, FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV,
-                   LockInfo, fixture_lock_path, read_lock, require_bench_access, require_fixture_access,
+                   LockInfo, fixture_lock_path, main_board_lock, read_lock, require_bench_access, require_fixture_access,
                    resource_lock_path)
 from .stacks import STACK_MIN, parse, require_free
 from .vdev import Vdev
@@ -28,12 +28,12 @@ __all__ = [
     'as_endpoint', 'AuxBoard', 'BenchLock', 'BenchLockError', 'BulkEdgeChunk', 'BulkEdgeFlag', 'Capability',
     'capture', 'CAPTURE_CYCLES_PER_TICK', 'CapturedEdge', 'CaptureFlag', 'CaptureReadResult', 'CaptureStartResult',
     'CaptureStopResult', 'ChannelKind', 'ChannelRole', 'ChannelSummary', 'check_disarm_to_safe',
-    'check_reversal_rule', 'CliError', 'ClockReading', 'DecodedFrame', 'DEFAULT_INVENTORY_PATH',
-    'DEFAULT_LOCK_PATH', 'Device', 'Equipment', 'find_fixture_port', 'find_port', 'FIXTURE_LOCK_ENV',
+    'check_reversal_rule', 'CliError', 'ClockReading', 'DecodedFrame', 'DEFAULT_LOCK_PATH',
+    'Device', 'Equipment', 'find_fixture_port', 'find_port', 'FIXTURE_LOCK_ENV',
     'fixture_lock_path', 'FIXTURE_OWNER_ENV', 'FIXTURE_USB_PID', 'FIXTURE_USB_VID', 'FixtureChannel',
     'FixtureClient', 'FixtureError', 'FixtureHello', 'FixtureSpec', 'GpioConfigResult', 'GpioMode',
-    'GpioReadResult', 'GpioWriteResult', 'Harness', 'Inventory', 'is_serial', 'is_vdev', 'KNOWN_TAGS',
-    'layout_keys', 'load_inventory', 'LockInfo', 'MainBoard', 'MAX_BULK_EDGE_WORDS', 'MAX_CAPTURE_CHANNELS',
+    'GpioReadResult', 'GpioWriteResult', 'Harness', 'Inventory', 'inventory_path', 'is_serial', 'is_vdev', 'KNOWN_TAGS',
+    'layout_keys', 'load_inventory', 'LockInfo', 'main_board_lock', 'MainBoard', 'MAX_BULK_EDGE_WORDS', 'MAX_CAPTURE_CHANNELS',
     'measure_watchdog_active_window', 'MsgType', 'open_console', 'open_fixture_for_reset', 'parse', 'PortSpec',
     'preflight', 'preserve_layout', 'PROTO_VERSION', 'PwmQualMeasurement', 'QuadGlitchResult',
     'QuadQualMeasurement', 'QuadStartResult', 'QuadStatusResult', 'QuadStopResult', 'read_json', 'read_lock',

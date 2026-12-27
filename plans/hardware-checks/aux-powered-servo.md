@@ -2,7 +2,7 @@
 title: Powered servo on an aux
 boards: esp32s3, s3-aux
 needs: servo
-phase: aux_controller:12
+phase: hw_tests:T18
 ---
 
 ## Run

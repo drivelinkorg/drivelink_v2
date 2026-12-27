@@ -17,8 +17,8 @@ file of the area is analysed once, in the first of its builds that compiles it:
     ros        host/ros, on Linux with ROS 2 (static_analysis/D-64)
 
 Each finding is printed as `file:line: rule: message` with the rule's document, also
-those in our headers. After them it lists the functions above the complexity limit,
-which fail nothing yet.
+those in our headers. A function above the complexity limit is one of them, but in the
+folders of NOT_SPLIT_YET: those are listed at the end and fail nothing yet.
 
 The rules are in .clang-tidy (static_analysis/D-55). The program's version and hashes
 are in tools/tidy.json: the first run downloads it to ~/.cache/drivelink/clang-tidy
@@ -59,7 +59,12 @@ LOCK_TIMEOUT_S = 300     # another run in this checkout configures; that takes s
 SOURCES = ('.c', '.cc', '.cpp', '.cxx')
 # Not our product code: generated headers, tests (static_analysis/D-16), build folders.
 LEFT_OUT = frozenset({'build', 'gen', 'test', 'tests'})
-REPORTED_ONLY = 'readability-function-cognitive-complexity'   # its limit blocks from Q7 on (static_analysis/D-4)
+COMPLEXITY = 'readability-function-cognitive-complexity'
+# Where functions above the limit are not split yet, so it only reports them. The phase that
+# splits them removes the folder here (static_analysis/D-67).
+NOT_SPLIT_YET = ('aux_controller/', 'firmware/', 'hwcaps/', 'protocol/',     # Q7c
+                 'host/ros/',                                                # Q7d
+                 'host/gui/')                                                # Q7e
 
 
 class TidyError(Exception):
@@ -370,7 +375,7 @@ def write_commands(target, chosen):
 
 
 def run(root, out, area, names, only, jobs):
-    """(findings, complex functions, errors, how many files were analysed); `names` are the checkout's files."""
+    """(findings, complex functions that fail nothing yet, errors, how many files were analysed); `names` are the checkout's files."""
     place = root / out
     files = product_files(names, area)
     files = [name for name in files if (root / name).is_file()]     # a deleted one stays in git's list until the commit
@@ -396,7 +401,7 @@ def run(root, out, area, names, only, jobs):
                 findings |= future.result()
             except (TidyError, OSError, subprocess.SubprocessError) as error:
                 errors.append(str(error))
-    complexity = {finding for finding in findings if finding.rule == REPORTED_ONLY}
+    complexity = {finding for finding in findings if finding.rule == COMPLEXITY and finding.file.startswith(NOT_SPLIT_YET)}
     return sorted(findings - complexity), sorted(complexity), errors, len({name for name, _ in chosen})
 
 
@@ -433,7 +438,7 @@ def main(argv=None, root=ROOT):
     for finding in findings:
         print(finding)
     if complexity:
-        print('Functions above the complexity limit, which fail nothing yet:')
+        print('Functions above the complexity limit, which fail nothing yet in these folders:')
         for finding in complexity:
             print(f'    {finding.file}:{finding.line}: {finding.message}')
     sys.stdout.flush()

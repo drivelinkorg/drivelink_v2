@@ -365,52 +365,19 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34); 10b3 was added with D-41.
     I2C1 (PB6/PB7), I2C3 (PA8/PB4), SPI1 and SPI3. The straps (0x30–0x33)
     never reach 0x39.
 
-### Phase 12 — Three-microcontroller HIL
+### Phase 12 — moved
 
-- **Scope:** Run after Phase 11. Use the two S3 devkits as endpoints and
-  the RP2350 HIL fixture ([HIL automation](../hil_automation/design.md),
-  Phase E) for digital capture and fault injection. It replaced the
-  STM32H723 named here before (user decision, 2026-12-10).
-  Confirm the actual board's pin access and capture timing, and compare
-  clean baseline runs with and without the fixture before fault trials.
-  Keep the fixture firmware and repeatable host commands with the reports.
-- Capture and decode cyclic and packed exchanges on SPI and I2C. Time
-  I2C HELLO end to end and the last valid request to safe output levels
-  and the watchdog flag. Verify the first SPI replies after the trip
-  for at most one stale response. Measure unloaded servo command,
-  stop and park output timing on both buses.
-- On SPI, selectively drop the zero-duty frame during reversal while
-  capturing PWM, DIR and enable. Require a full PWM period at zero
-  before DIR changes. Verify the tripped output stays forced until
-  explicit re-arm. Keep motor power off.
-- On I2C, capture SDA held, SDA released during clear pulses, SCL held,
-  and a controlled abort with both lines high. Verify bounded waits,
-  at most nine clear pulses, STOP when permitted, and return to cyclic.
-  At each strap, inject a malformed reply and capture a healthy reply
-  within the same window. Check reopen suppression and retain the
-  abort, clear and reopen counts and recovery times.
-- **Gate:** the checks that name this phase (`python tools/hwchecks.py list --phase
-  aux_controller:12`), the [fixture check](../hardware-checks/aux-fixture-timing.md)
-  and applicable validation rows. Use measured fixture resolution and
-  a clean run at each chosen rate to qualify the evidence. Track the
-  nominal external-pull-up retest and other equipment-dependent checks
-  separately. Complete the [powered closed-loop acceptance](../hardware-checks/aux-powered-closed-loop.md)
-  on the S3 and F411 before promotion. Record stack margins, control
-  timing, step and mode responses, live gains, watchdog and link-loss
-  output traces, and physical Tune and ROS teardown.
-- **Notes from earlier phases:**
-  - From 9c planning (2026-12-20, D-16): `reject` and `request-cut` on
-    the F411 over SPI were deferred here from 9c's bench; run them with
-    the fixture's captures.
-  - From 9d planning (2026-12-20, D-21): I2C `hello`, `reset`,
-    `watchdog`, `link-loss` and the disarmed `closed-loop` on the F411,
-    the malformed peer reply at each F411 strap (0x30–0x33), and a
-    captured mid-reply cut on the shared bus with the S3 and the F411
-    (9d's bench shows the partial read only by reset holds and an SDA tap,
-    D-22) were deferred here from 9d's bench.
-  - From Phase 11 planning (2026-12-22, D-48): a ROM recovery over SPI and
-    over I2C with the main's `boot0` pin wired to the F411's BOOT0 was
-    deferred here from Phase 11's bench, where the user holds the button.
+The three-microcontroller HIL and the powered acceptance moved to the hardware tests
+initiative on 2026-12-27 (hw_tests/D-15). There:
+
+| Part | Phase |
+|---|---|
+| Device checks left by 9c, 9d and 11 (D-16, D-21, D-48) | [T11](../hw_tests/roadmap.md#t11--bench-actions-and-the-other-aux-cases) |
+| Held lines | [T11](../hw_tests/roadmap.md#t11--bench-actions-and-the-other-aux-cases) by hand, [T15](../hw_tests/roadmap.md#t15--the-fixture-holds-aux-lines) |
+| Captures, injected replies, timing | [T16](../hw_tests/roadmap.md#t16--the-fixture-reads-the-aux-buses), [T17](../hw_tests/roadmap.md#t17--injected-replies-and-captured-timing) |
+| Powered acceptance | [T18](../hw_tests/roadmap.md#t18--powered-aux-acceptance) |
+
+The pass criteria are in the [open checks](../hardware-checks/README.md).
 
 ### Promote
 

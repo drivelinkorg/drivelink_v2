@@ -1,0 +1,40 @@
+# Hardware tests — Status
+
+[Design](design.md) · [Roadmap](roadmap.md) · [Decisions](decisions.md) ·
+[Workflow](workflow.md) · [Audit](README.md).
+
+This file is the phase table only. The rules are in the
+[agent workflow](../../docs/agent-workflow.md#statusmd) and
+[workflow.md](workflow.md). A phase's progress, validation results and
+handoff live in its PR description, and
+`python tools/phases.py status hw_tests` derives its state from that PR.
+
+States: planned, in progress, paused, merged. D and I are the difficulty
+and importance ratings (1–10) of the agent workflow.
+
+| Phase | Scope | Depends on | D | I | State | PR |
+|---|---|---|---|---|---|---|
+| T0 | Audit, design, decisions, roadmap and status |  | 5 | 8 | merged | [#514](https://github.com/drivelinkorg/drivelink_v2/pull/514) |
+| T1 | Lock fix and bench rules | T0 | 3 | 8 | in progress | |
+| T2 | Causes of the unstable cases | T0 | 6 | 6 | planned | |
+| T3 | ST-Link: probe by chip ID, F411 flash, rescue, dump | T0 | 6 | 8 | planned | |
+| T4 | Board adapter, capabilities, coverage ledger | T2 | 7 | 9 | planned | |
+| T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | planned | |
+| T6 | Names, list, events; the scheduled bench removed | T4 | 5 | 8 | planned | |
+| T7 | VS Code extension | T6 | 6 | 7 | planned | |
+| T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
+| T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
+| T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
+| T10 | Selection by changed paths, evidence pruning | T8, T9b | 5 | 6 | planned | |
+| T11 | Bench actions and the other aux cases | T9b | 7 | 8 | planned | |
+| T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
+| T13a | The other bench programs | T11 | 4 | 5 | planned | |
+| T13b | Attended and loader checks | T5, T11 | 5 | 6 | planned | |
+| T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | planned | |
+| T15 | The fixture holds aux lines | T11 | 6 | 6 | planned | |
+| T16 | The fixture reads the aux buses | T15 | 9 | 5 | planned | |
+| T17 | Injected replies and captured timing | T16 | 8 | 5 | planned | |
+| T18 | Powered aux acceptance | T12 | 5 | 8 | planned | |
+| T19 | Debugging the STM32 boards from VS Code | T3 | 3 | 4 | planned | |
+| T20 | Panel: Python and vdev tests | T7 | 5 | 4 | planned | |
+| T21 | Panel: C++ tests | T20 | 6 | 4 | planned | |

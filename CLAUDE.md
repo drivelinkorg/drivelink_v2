@@ -44,7 +44,7 @@ the repository root through the file's containing directory.
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
 | Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
 | Embedded GUI file picker | [GUI file picker initiative](plans/gui_file_picker/) |
-| An initiative's work: [HIL automation](plans/hil_automation/) (bench harness, runner, fixture), [code duplication](plans/code_duplication/) (the `dup` check and reductions), [IMU I2C](plans/imu_i2c/) (MPU6050 and the combined `imu.i2c` type), [aux controller](plans/aux_controller/), [pin drive](plans/pin_drive/) (drive settings for output pins), [CI gate](plans/ci_gate/) (validation speed, CI stages, cloud sessions), [agent feedback](plans/agent_feedback/) (reports of problems outside a task, triage), [static analysis](plans/static_analysis/) (warnings, sanitizers, firmware layers, clang-tidy, lint) | Its folder: `status.md`, `workflow.md`, `design.md`, `roadmap.md` (`implementation.md` for the aux controller), `decisions.md` |
+| An initiative's work: [HIL automation](plans/hil_automation/) (bench harness, runner, fixture), [hardware tests](plans/hw_tests/) (test coverage of the boards, aux tests in the runner, ST-Link, VS Code test panel), [code duplication](plans/code_duplication/) (the `dup` check and reductions), [IMU I2C](plans/imu_i2c/) (MPU6050 and the combined `imu.i2c` type), [aux controller](plans/aux_controller/), [pin drive](plans/pin_drive/) (drive settings for output pins), [CI gate](plans/ci_gate/) (validation speed, CI stages, cloud sessions), [agent feedback](plans/agent_feedback/) (reports of problems outside a task, triage), [static analysis](plans/static_analysis/) (warnings, sanitizers, firmware layers, clang-tidy, lint) | Its folder: `status.md`, `workflow.md`, `design.md`, `roadmap.md` (`implementation.md` for the aux controller), `decisions.md` |
 
 ## Plans and phase records
 
@@ -124,14 +124,16 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
 
 - Follow the [bench instructions](docs/bench.md) for bare-board checks. A PR runs
   the ones for the affected area when firmware behavior on the device changes
-  (not for comments, docs or a new descriptor hash alone). Ask before driving
-  output pins and restore the configuration. The HIL runner has standing
-  approval only for GPIOs explicitly declared unconnected in its inventory,
-  with the shared lock held, the matching board clean and disarmed, and an
-  unloaded bench with motor and driver supply off; this covers the H723's
-  declared unconnected STM32 pins too. Direct tests still ask per run. A wired
-  harness needs its own qualification first. If the
-  port is missing or the board is unresponsive, stop hardware-dependent work,
+  (not for comments, docs or a new descriptor hash alone). Restore the
+  configuration afterwards.
+- [Approvals](docs/bench.md#approvals). **No question,** while no motor or driver supply is
+  connected: flashing any board, ST-Link, and a run on an unloaded bench whose pins the
+  inventory declares unconnected, with the lock held and the matching board clean and
+  disarmed. **Ask each time:** a run on a wired harness, also where the runner itself
+  doesn't ask; rewiring; toggling reset or boot lines outside an approved run; a flash
+  or SWD with a motor or supply declared; powered runs. **Never** write option bytes.
+  If unsure whether something is wired, ask.
+- If the port is missing or the board is unresponsive, stop hardware-dependent work,
   report the blocker and pending checks, and continue independent work. A
   missing board, motor or sensor does not block a PR: the check becomes deferred.
   An initiative's `workflow.md` may postpone bare-board checks to a named later

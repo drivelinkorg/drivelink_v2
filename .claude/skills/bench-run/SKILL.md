@@ -33,13 +33,17 @@ Hard rules). The code and the
    blocker and which steps are pending, and continue with what doesn't need
    it.
 4. Tell the user the bench state the steps need (boards, jumpers, supplies
-   off or on, what is held in reset) and wait for them to confirm it.
+   off or on, what is held in reset). Wait for them to confirm it if a step uses a
+   wired harness or power, or if the inventory and its notes don't settle what is
+   wired. Steps on unwired boards start without a question
+   ([approvals](../../../docs/bench.md#approvals)).
 
 ## 2. Run
 
-- Run the steps in order. Hold the shared lock. Ask before each step that
-  flashes a board, drives output pins, wires a harness or toggles reset
-  lines, unless a qualified standing approval covers exactly that step.
+- Run the steps in order. Hold the board's lock. Ask before each run on a wired
+  harness, each rewiring and each reset line toggled outside an approved run.
+  Flashing and unwired runs need no question. Never write option bytes
+  ([approvals](../../../docs/bench.md#approvals)).
 - Keep each run's evidence under the bench state folder and note its path.
 - A step that fails: find the cause before rerunning. A fix goes in a
   commit on the branch (`<id>: <what the bench found>`), with its tests, and

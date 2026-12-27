@@ -1,4 +1,4 @@
-# What ThreadSanitizer reports by mistake (static_analysis/D-68), read by tools/sanitizers.py.
+# What ThreadSanitizer reports by mistake (static_analysis/D-69), read by tools/sanitizers.py.
 # It has no marker for a line of source. Each entry names one function, with the reason above it.
 
 # An exception that a promise hands to another thread is freed by the thread that lets go of it

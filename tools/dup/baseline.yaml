@@ -689,7 +689,7 @@ groups:
       - firmware/components/core_os/backend/native/src/native_file.cpp
       - host/cli/src/main.cpp
     keys:
-      - "fb48ee1297437724"
+      - "b269923a46278ad4"
     category: coincidental
     reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: exact
@@ -725,7 +725,7 @@ groups:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "e07bdc958e04c303"
+      - "c02a1000a28b9193"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -2742,7 +2742,6 @@ groups:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
-      - host/cli/src/main.cpp
       - host/gui/app/main.cpp
       - host/gui/app/main.cpp
       - host/gui/app/main.cpp
@@ -2777,7 +2776,6 @@ groups:
       - "9194337040024c6a"
       - "945c5d8345430c0e"
       - "94a113bca0061936"
-      - "af94323468bb0d7b"
       - "c44887af6c22c36c"
       - "d0e74676a5e76144"
       - "da99853371bc85ef"
@@ -3977,6 +3975,24 @@ groups:
     category: test-arrange
     reason: "Each case drives the lease or its end through its own sequence of takes, leaves and DISARMs and checks every step."
   - kind: renamed
+    tokens: 61
+    files:
+      - host/cli/src/commands.hpp
+      - host/cli/src/commands.hpp
+    keys:
+      - "07b33849c61b3b07"
+    category: coincidental
+    reason: "The declarations of the CLI's command tables, one per topic."
+  - kind: renamed
+    tokens: 54
+    files:
+      - host/cli/src/config_command.cpp
+      - host/cli/src/main.cpp
+    keys:
+      - "f466a89bd968c799"
+    category: coincidental
+    reason: "Two files' include lists with the usual Windows NOMINMAX guard."
+  - kind: renamed
     tokens: 415
     files:
       - host/cli/src/format.hpp
@@ -3985,15 +4001,6 @@ groups:
       - "9c7cb334aef2f8ce"
     category: coincidental
     reason: "A list of toJson overload declarations."
-  - kind: renamed
-    tokens: 59
-    files:
-      - host/cli/src/main.cpp
-      - host/vdev/src/main.cpp
-    keys:
-      - "586b29aeb2fb314a"
-    category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the host CLI and the vdev program share no code and change for different reasons (X4)."
   - kind: renamed
     tokens: 62
     files:
@@ -5430,73 +5437,46 @@ groups:
     category: coincidental
     reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
-    tokens: 55
+    tokens: 54
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
     keys:
-      - "0c15349f32eafee0"
+      - "c78ff69416e30dbf"
     category: disproportionate-cost
-    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
+    reason: "The LEDC pass reads the frequency unit of GPIO-matrix chips, the timer pass the unit of fixed-pin chips with the exclusive rule; one pass would take a parameter for each, and the solver's tests cover each path on its own."
+  - kind: renamed
+    tokens: 67
+    files:
+      - host/libdrivelink/src/allocation_bounds.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
+    keys:
+      - "e613a91352c6b163"
+    category: disproportionate-cost
+    reason: "The LEDC pass reads the frequency unit of GPIO-matrix chips, the timer pass the unit of fixed-pin chips with the exclusive rule; one pass would take a parameter for each, and the solver's tests cover each path on its own."
   - kind: renamed
     tokens: 58
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
+      - host/libdrivelink/src/allocation_compatible.cpp
     keys:
-      - "2ebaf9633a9ea40a"
+      - "bb2e970161aaf92a"
     category: coincidental
-    reason: "Two counts of uncovered frequencies over different sets (one pass's own, the remaining-capacity check's)."
-  - kind: renamed
-    tokens: 57
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "3ac6c5a2f536ff73"
-    category: coincidental
-    reason: "Declarations of the solver's working sets, one per peripheral."
-  - kind: renamed
-    tokens: 64
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "7757892968d45c69"
-    category: disproportionate-cost
-    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
+    reason: "Two loops over the demands that skip another peripheral and a missing unit; one collects frequencies, the other compares a unit with those already taken."
   - kind: renamed
     tokens: 53
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
     keys:
       - "a607a2b5feffa98d"
     category: disproportionate-cost
     reason: "Copies a need's unit, then its sub-unit, into a demand that has none; a helper over a pair of member pointers would hide which field each line sets."
-  - kind: renamed
-    tokens: 115
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "a64636fd9902c798"
-    category: disproportionate-cost
-    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
-  - kind: renamed
-    tokens: 59
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "a96f3283ca79eb9b"
-    category: coincidental
-    reason: "Two loops over pin needs that skip the same kinds of need; one finds the variable's own need, the other checks other instances' pins."
   - kind: exact
     tokens: 69
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
     keys:
       - "ae7ecbab523575ec"
     category: coincidental
@@ -6025,15 +6005,6 @@ groups:
       - "d5f6e8898fa47ea8"
     category: existing
     reason: ""
-  - kind: exact
-    tokens: 50
-    files:
-      - host/test/aux_bus_bench.py
-      - host/test/aux_hil_bench.py
-    keys:
-      - "0b58022f811c8c7d"
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 52
     files:
@@ -6141,7 +6112,7 @@ groups:
       - host/test/deploy_check.py
       - host/test/h723_uart_bench.py
     keys:
-      - "e40ac4321f48b1f4"
+      - "0167f7fd98289794"
     category: existing
     reason: ""
   - kind: renamed

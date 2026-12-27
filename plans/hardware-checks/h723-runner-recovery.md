@@ -1,6 +1,7 @@
 ---
 title: HIL runner recovery on the H723
 boards: h723
+phase: hw_tests:T13b
 ---
 
 ## Run
