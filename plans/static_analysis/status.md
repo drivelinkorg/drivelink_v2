@@ -25,8 +25,8 @@ and importance ratings (1–10) of the agent workflow.
 | Q6a | CodeQL; qmllint for the style module | Q1 | 5 | 5 | merged | [#499](https://github.com/drivelinkorg/drivelink_v2/pull/499) |
 | Q6b | Size and stack trend | Q2b | 4 | 4 | merged | [#501](https://github.com/drivelinkorg/drivelink_v2/pull/501) |
 | Q7a | Splits in the CLI and vdev | Q5b | 4 | 5 | merged | [#507](https://github.com/drivelinkorg/drivelink_v2/pull/507) |
-| Q7b | Splits in the host library | Q5b | 6 | 6 | in progress | |
-| Q7c | Splits in the firmware and `hwcaps` | Q5a, Q2b | 7 | 8 | planned | |
+| Q7b | Splits in the host library | Q5b | 6 | 6 | merged | [#510](https://github.com/drivelinkorg/drivelink_v2/pull/510) |
+| Q7c | Splits in the firmware and `hwcaps` | Q5a, Q2b | 6 | 8 | in progress | |
 | Q7d | Splits in the ROS packages | Q5b | 7 | 6 | planned | |
 | Q7e | Splits in the GUI | Q5b, Q7a | 6 | 6 | planned | |
 | Q8 | Bench run of the changed firmware | Q2b, Q3, Q4, Q5b, Q6a, Q6b, Q7a, Q7b, Q7c, Q7d, Q7e, hw_tests:T8, hw_tests:T11 | 5 | 9 | planned | |

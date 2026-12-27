@@ -6,7 +6,7 @@ interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in th
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
 Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
-Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, D-60 to D-62 while planning Q6b, D-63 to D-65 while planning Q5b, D-66 and D-67 while planning Q7a, D-68 while planning Q7b, and D-69 after the first red nightly run. The evidence is in [design.md](design.md).
+Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, D-60 to D-62 while planning Q6b, D-63 to D-65 while planning Q5b, D-66 and D-67 while planning Q7a, D-68 while planning Q7b, D-69 after the first red nightly run, and D-70 to D-72 while planning Q7c. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -79,3 +79,6 @@ Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, 
 | D-67 | 2026-12-27 | Complexity | The limit of D-5 blocks everywhere but in the folders that `tools/tidy.py` lists as not split yet. Each phase of Q7 removes its folders from that list, so a new folder has the limit from the start. Chosen over a list of the folders that have it. |
 | D-68 | 2026-12-27 | Complexity | Q7b splits the host's OTA upload without a bench run. The rule on update code (D-18) is for what runs on a device. The upload is tested against a simulated device with lost, malformed and refused replies. Chosen over one update and rollback on the H723. |
 | D-69 | 2026-12-27 | Sanitizers | A false report of the thread sanitizer is suppressed in `cmake/thread_sanitizer.supp`, by the name of one function and with a reason: the tool has no inline form, so this is an exception to D-3. The first entry is the release of a `std::exception_ptr`, whose reference count in libstdc++ the sanitizer can't see. It also hides a real race with the freeing of an exception. Chosen over returning the errors of agent requests as values, which changes working code for the tool. |
+| D-70 | 2026-12-28 | Complexity | Q7c splits `dispatch` of the command service into files by topic, with one method per command family. Chosen over methods in the same file, which gives a diff that is easier to check. |
+| D-71 | 2026-12-28 | Complexity | Besides tests on the old code, Q7c compares the old and the new code on the same random commands, layouts, pin claims and start-ups, with a program that isn't committed. Chosen over tests alone, which miss a changed order of checks that no test names. |
+| D-72 | 2026-12-28 | Complexity | Q7c's bench part runs the bare suites on the S3 and the H723, the H723's recovery suite, and its safe mode by hand. The F411 aux, whose pin check changes too, waits for the wired harness of Q8. Chosen over wiring it in Q7c, and over start-up, update and rollback alone. |

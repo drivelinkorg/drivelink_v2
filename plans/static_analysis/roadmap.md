@@ -275,14 +275,16 @@ aux and shared libraries. No change to command order, validation order or reply 
 Also the zero check that `copyStoreToApp` in `fw_update/src/engine.cpp` makes after its division
 (D-59), moved up.
 
-**Size:** about 1000 to 2000 lines, mostly moved.
+**Plan:** [phase-q7c.md](phase-q7c.md)
+
+**Size:** about 1,500 to 2,000 lines, mostly moved.
 
 **Depends on:** Q5a and Q2b.
 
-**Gate:** the affected checks. Frames and image sizes before and after. A bench run of
-start-up and safe boot on the S3 and the H723 for the change to `boot` (D-18), and of one
-confirmed update and one rollback on the H723 for the change to its loader (D-59). The
-changed dispatch code goes to Q8's checklist rows.
+**Gate:** the affected checks. Frames and image sizes before and after. Part 2 on the bench PC runs
+start-up and safe mode on the S3 and the H723 for the change to `boot` (D-18), the bare suites for
+the command handling, and the H723's update and rollback for the change to its loader (D-59). The
+F411 aux, whose pin check changes too, goes to Q8's checklist rows (D-72).
 
 **Notes from earlier phases:**
 - (Q2a) A split changes the code of the function it splits.
