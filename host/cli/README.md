@@ -579,7 +579,10 @@ device armed or a group configured.
 ## Tests
 
 The CLI consumes typed library results and owns JSON formatting in
-`src/format.cpp`.
+`src/format.cpp`. `src/main.cpp` reads the global options and opens the session.
+Each command that runs in one is a function in the `src/commands_*.cpp` of its
+topic, listed in the table at the end of that file. A new command goes there and
+into `--help` in `src/main.cpp`.
 
 **`host-cli-replay`** (CTest) serves a synthetic descriptor from a fake peer.
 
@@ -595,6 +598,10 @@ The CLI consumes typed library results and owns JSON formatting in
 - Only documented dynamic fields are normalized, and `info`'s `protocol_version`
   is recorded as a placeholder.
 - Do not re-record fixtures to make a changed implementation pass.
+
+**`host-cli-commands`** runs the commands that no other test runs and compares
+the messages of most refusals of wrong arguments against vdev. A changed message
+changes there too.
 
 **`host-integration`** checks the JSON field names of the diagnostic commands
 against vdev. `host-config-cli` and `host-config-plan` cover the `config`
