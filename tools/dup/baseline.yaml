@@ -2742,9 +2742,6 @@ groups:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
-      - host/gui/app/main.cpp
-      - host/gui/app/main.cpp
-      - host/gui/app/main.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
@@ -2768,18 +2765,15 @@ groups:
       - "1f19ac9ec1066fd5"
       - "34ccd8da048914cb"
       - "46c048e009afc1b5"
-      - "5b31ae9827e472bd"
       - "6e69373412b2c4f1"
       - "703b892cd77e3d17"
       - "714c243fd488ff4b"
       - "8cd1d8957622c2b7"
       - "9194337040024c6a"
-      - "945c5d8345430c0e"
       - "94a113bca0061936"
       - "c44887af6c22c36c"
       - "d0e74676a5e76144"
       - "da99853371bc85ef"
-      - "dfb5eaee32c056a2"
       - "e39db4925a631446"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -4127,6 +4121,15 @@ groups:
       - "ba1f414e999cd747"
     category: coincidental
     reason: "Caption texts with their own visibility, text and objectName; a part would take as many properties as it saves lines."
+  - kind: renamed
+    tokens: 59
+    files:
+      - host/gui/app/screenshots.hpp
+      - host/gui/app/screenshots.hpp
+    keys:
+      - "af4e7350b54fbe3a"
+    category: coincidental
+    reason: "Lists of member functions without arguments; each line declares another stage."
   - kind: renamed
     tokens: 51
     files:
