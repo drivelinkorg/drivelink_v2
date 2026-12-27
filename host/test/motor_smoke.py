@@ -638,8 +638,8 @@ def main():
     args = ap.parse_args()
     if not 500 <= args.stall_ms <= 4000:
         ap.error('--stall-ms must be 500-4000')
-    if args.boots < 0 or args.boots and (args.stall or args.modules != 'mock'):
-        ap.error('--boots repeats the mock modules, without --stall')
+    if args.boots < 0 or args.boots and (args.stall or args.report or args.stack_wait or args.modules != 'mock'):
+        ap.error('--boots repeats the mock modules, without --stall, --report or --stack-wait')
     if args.modules == 'mock':
         run(args.cli, args.endpoint, args.loop_rate, args.report, args.stack_wait,
             args.stall_ms if args.stall else 0, args.boots)

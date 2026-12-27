@@ -61,7 +61,7 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-53 | 2026-12-27 | Aux | A case that drives pins as unconnected is refused on pins of a wired harness. The H723's cases for an aux bus without a peer and an absent IMU use the pins of harness A today: they get other free pins, or are reported as not run while A is wired. |
 | D-57 | 2026-12-27 | Unstable cases | **The rate search asks twice at the first baud rate** before it tries the others, in the library, so the CLI, the GUI and the agent gain too. One lost frame then costs 0.2 s, not about 1.8 s. The command loops of the tests use a 300 ms request timeout. The CLI processes stay (D-34). |
 | D-58 | 2026-12-27 | Unstable cases | A test whose board disarmed because the PC paused fails at once and names the disarm reason and the longest time between two commands. It doesn't repeat the step; the runner's one rerun does, and the rerun counts show how often. |
-| D-59 | 2026-12-27 | Unstable cases | The runner's H723 OTA install reboots once after the confirmation, so every case starts in an ordinary boot. The stack case, its baseline and its allowance stay. |
+| D-59 | 2026-12-27 | Unstable cases | The runner's H723 OTA install reboots once after the confirmation, so every case starts in an ordinary boot. For the same reason the runner reboots an H723 that already runs the image, and before it reruns another case after the recovery cases. The stack case, its baseline and its allowance stay. |
 
 ## What these replace
 

@@ -548,9 +548,16 @@ class HilTest(unittest.TestCase):
         run.flash = Mock()
         run.verify = Mock()
         run.active = 'a' * 64
+        run.device = Mock()
         run.switch('normal')
         run.flash.write.assert_not_called()
+        run.device.reboot.assert_not_called()
         self.assertFalse(report['boards']['main']['images'][0]['flashed'])
+        # An H723 may still be in the boot that confirmed this image (hw_tests/D-59).
+        run.kind = 'h723'
+        run.switch('normal')
+        run.flash.write.assert_not_called()
+        run.device.reboot.assert_called_once_with(save=False)
         run.active = 'b' * 64
         run.flash.write.side_effect = TimeoutError('interrupted')
         with self.assertRaises(TimeoutError):
@@ -913,6 +920,19 @@ class HilTest(unittest.TestCase):
         self.assertEqual(run.slot, 1)
         self.assertEqual(report['boards']['main']['images'][0]['slot'], 1)
         self.assertEqual(report['boards']['main']['images'][0]['via'], 'ota')
+
+    def test_a_rerun_after_recovery_cases_starts_in_a_new_boot(self):
+        stack, recovery = 'test_h723.py::test_h723_stack', hil.H723_RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
+        for ids, steps in (((stack, recovery), ['reboot', 'verify', stack, 'verify', recovery]),
+                           ((stack,), ['verify', stack])):
+            done = []
+            run = hil.Run(self.args, self.run, {})
+            run.reboot = lambda reason, done=done: done.append('reboot')
+            run.verify = lambda mode, done=done: done.append('verify')
+            run.run_group = lambda mode, rows, name, done=done: done.extend(row['id'] for row in rows)
+            passed = dict(id='test_h723.py::test_h723_cdc', verdict='pass')
+            run.rerun_failed('normal', [*(dict(id=case, verdict='fail') for case in ids), passed])
+            self.assertEqual(done, steps)
 
     def restore_run(self, mutated):
         report = {'errors': [], 'restore': {}, 'tests': []}

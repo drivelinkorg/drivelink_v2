@@ -382,7 +382,8 @@ def check_lost_frames(args, device):
         cli('sub-config', 0, 0, 10, '5:0:259')
         # Frame 0 finds the rate; 1 is the first request of the session.
         one_of(lambda: link.run(cli, 'sub-stream', 0, lose=1),
-               lambda frames: frames[1][2] == frames[2][2] and frames[2][0] - frames[1][0] < .9,
+               lambda frames: (all(right for _, right, _ in frames) and frames[1][2] == frames[2][2]
+                               and frames[2][0] - frames[1][0] < .9),
                'a lost read is not repeated within the watchdog')
         cli('sub-clear', 0)
 

@@ -70,6 +70,7 @@ class Device:
         self.transcript = transcript
         self.env = env
         self.recent = deque(maxlen=8)  # (command, seconds) of the last calls
+        self.armed_at = None  # when the last ARM was accepted
 
     def argv(self, *command, json_mode=True):
         short = is_serial(self.endpoint) and command and command[0] in LOOP_COMMANDS
@@ -85,6 +86,8 @@ class Device:
             result = subprocess.run(argv, capture_output=True, encoding='utf-8', env=self.env,
                                     timeout=DEFAULT_TIMEOUT if timeout is None else timeout)
             record_cli(self.transcript, argv, code=result.returncode, stdout=result.stdout, stderr=result.stderr)
+            if command[0] == 'arm' and result.returncode == 0:
+                self.armed_at = time.monotonic()
             if command and command[0] == 'save' and result.returncode != 0:
                 self._record_save_failure(command, result)
             return result
@@ -156,7 +159,7 @@ class Device:
 
         At a fixed `baud` (see `link_baud`) the CLI listens as soon as the port is
         open. Without one it first finds the rate with a GET_INFO: if the device
-        does not answer within 200 ms it tries every other rate, and misses about
+        does not answer twice within 200 ms it tries every other rate, and misses about
         2 s of frames.
         """
         return [frame.get('data', frame) for frame in

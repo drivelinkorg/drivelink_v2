@@ -196,8 +196,9 @@ class FlashTest(unittest.TestCase):
             'other slot': ({'ota-status': [*statuses, ota_status(elf_sha256=NEW)]}, 'confirmed in slot 1'),
         }
         for name, (answers, message) in cases.items():
-            with self.subTest(name), self.assertRaisesRegex(h723_ota.OtaFailed, message):
+            with self.subTest(name), self.assertRaisesRegex(h723_ota.OtaFailed, message) as caught:
                 self.flash(FakeDevice(**{'ota-status': list(statuses), **answers})).write(0, self.image)
+            self.assertNotIn('15 blinks', str(caught.exception))  # the image has already run
         self.dfu.write.assert_not_called()
 
     def test_dfu_runs_when_ota_is_unavailable_or_the_port_is_gone(self):

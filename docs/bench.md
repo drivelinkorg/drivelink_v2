@@ -141,8 +141,8 @@ bound to `127.0.0.1`, as above, never does.
 - **Lost frames.** Now and then a CLI call over the CH343 loses a frame (3 in about 11,000 kept calls).
   A smoke that commands an armed board then has to send again within the 1 s
   command watchdog: use `bench.Device`, which gives `cmd-send` and `sub-stream` a
-  short request timeout. `Disarmed: ... Watchdog` in a failure means that more
-  than 1 s passed between two commands; its `last_calls` show one slow call (a
+  short request timeout. `Disarmed` in a failure names the disarm reason and the
+  longest time without a command, over 1 s for a watchdog disarm; its `last_calls` show one slow call (a
   lost frame) or several (a busy PC). `host/test/link_loss.py` counts slow calls
   and reads the link counters, without changing the board.
 - **A CLI command that prints late.** Each command except `disarm` first waits for the board's
@@ -165,8 +165,8 @@ bound to `127.0.0.1`, as above, never does.
   `protocol/include/drivelink/protocol/core_codec.hpp`. Flashing the checkout's
   firmware fixes it (`python tools/bench_fw.py normal` on the S3); ask first.
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
-  each CLI process first sends GET_INFO (`disarm` sends DISARM) at 921600. If no answer comes within
-  200 ms, it tries the seven other rates for 200 ms each and hears nothing
+  each CLI process first sends GET_INFO (`disarm` sends DISARM) at 921600. If two attempts there get no
+  answer within 200 ms each, it tries the seven other rates for 200 ms each and hears nothing
   meanwhile; the board counts the probes as `uart_comm.DiscardedBytes`. A check
   that must receive frames from a short window reads them at a fixed rate:
   `Device.frames(..., baud=device.link_baud())`.
@@ -383,8 +383,10 @@ the HIL stack baseline with their run IDs in the hardware log. An empty map
 allows baseline collection and still applies the absolute floor. A seeded map
 additionally allows a decrease of up to 256 bytes. On the H723, the boot that
 confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
-allowance. The runner therefore reboots once after its OTA install
-(hw_tests/D-59). After an install of your own, reboot before reading the marks.
+allowance. The runner therefore reboots the H723 after its OTA install, before it
+tests a board that already runs the image, and before it reruns another case after
+the recovery cases (hw_tests/D-59). After an install of your own, reboot before
+reading the marks.
 
 ### Recovery record
 

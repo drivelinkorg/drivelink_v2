@@ -698,13 +698,22 @@ class Run:
                                 self.run_group(mode, recovery_rows, f'{mode}-recovery')
                         else:
                             self.run_group(mode, group, f'{mode}-initial')
-                        for index, row in enumerate(group, 1):
-                            if row['verdict'] == 'fail':
-                                self.verify(mode)
-                                self.run_group(mode, [row], f'{mode}-rerun-{index}')
+                        self.rerun_failed(mode, group)
             finally:
                 self.restore()
                 self.fixture_lock = None
+
+    def rerun_failed(self, mode, group):
+        """Run each failed case of the group once more."""
+        def recovery(row):
+            return row['id'].startswith(H723_RECOVERY_CASE)
+
+        for index, row in enumerate(group, 1):
+            if row['verdict'] == 'fail':
+                if not recovery(row) and any(map(recovery, group)):
+                    self.reboot('the recovery cases installed updates')
+                self.verify(mode)
+                self.run_group(mode, [row], f'{mode}-rerun-{index}')
 
     def prepare_flash(self, port, rows):
         logfile = self.directory / 'flash.log'
@@ -760,12 +769,19 @@ class Run:
             # A failed flash leaves the active app unknown until it is read back.
             self.active = None
             self.slot = self.flash.write(self.slot, image)
+        elif self.kind == 'h723':
+            self.reboot('it may still be in the boot that confirmed this image')
         self.verify(mode)
         self.active = image.elf_sha
         entry = dict(mode=mode, elf_sha=image.elf_sha, version=image.version, flashed=flashed, slot=self.slot)
         if flashed and self.flash.used:
             entry['via'] = self.flash.used
         self.report['boards']['main']['images'].append(entry)
+
+    def reboot(self, reason):
+        """Start an ordinary boot: one that confirmed an OTA update has less stack left (hw_tests/D-59)."""
+        self.note(f'Rebooting the board: {reason}')
+        self.device.reboot(save=False)
 
     def verify(self, mode):
         if mode == 'hil-app':

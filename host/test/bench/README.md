@@ -11,7 +11,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `cli` | `Device` runs the shipped CLI ([CLI calls](#cli-calls)) |
 | `endpoints` | Endpoint names, port lookup and vdev detection ([Endpoints](#endpoints)) |
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
-| `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms in such a loop, the failure is `Disarmed`, with the disarm reason and the longest time between two commands |
+| `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
 | `safety` | Read-only preflight and layout checks shared by the runner and pytest: board identity, a clean, disarmed, loops-only device with idle groups, capture and OTA, and snapshots |

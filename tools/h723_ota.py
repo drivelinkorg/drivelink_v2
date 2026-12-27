@@ -124,14 +124,18 @@ def ota_update(device, image_path, elf_sha, *, log=None, check=None):
                         '`drivelink-cli ota-status` before flashing again') from error
     if log:
         log.write(f'ota-upload: {result}\n')
-    slot = verify_installed(device, elf_sha, 1 - before['running_slot'], 'the upload finished', check)
+    slot = verify_installed(device, elf_sha, 1 - before['running_slot'], 'the upload finished',
+                            'It may run the new image in the other slot. ' + LOADER_TOO_OLD_HINT, check)
     if log:
         log.write(f'OTA done: slot {slot}, ELF {elf_sha}\n')
     return slot
 
 
-def verify_installed(device, elf_sha, expected_slot, done, check=None):
-    """Reconnect after `done` and return `expected_slot` if the board runs `elf_sha` confirmed in it."""
+def verify_installed(device, elf_sha, expected_slot, done, hint, check=None):
+    """Reconnect after `done` and return `expected_slot` if the board runs `elf_sha` confirmed in it.
+
+    `hint` says what an unreachable board may be doing.
+    """
     try:
         info = device.connect(timeout=RECONNECT_TIMEOUT_S)
         if check:
@@ -139,8 +143,8 @@ def verify_installed(device, elf_sha, expected_slot, done, check=None):
         after = device('ota-status')
     except (AssertionError, RuntimeError, ValueError) as error:
         raise OtaFailed(f'{done} but the board could not be verified afterwards: '
-                        f'{str(error)[:300]}. It may run the new image in the other slot; check '
-                        '`drivelink-cli ota-status` before flashing again. ' + LOADER_TOO_OLD_HINT) from error
+                        f'{str(error)[:300]}. Check `drivelink-cli ota-status` before flashing again. '
+                        + hint) from error
     if (after['elf_sha256'].lower() != elf_sha.lower() or after['pending_confirm'] or after['state'] != 0
             or after['running_slot'] != after['boot_slot'] or after['running_slot'] != expected_slot):
         raise OtaFailed(f'{done} but the board does not run the uploaded image confirmed in slot '
@@ -236,5 +240,6 @@ class H723OtaFlash:
         except AssertionError as error:
             raise OtaFailed(f'the update is confirmed in slot {slot}, but the reboot after it failed: '
                             f'{str(error)[:300]}') from error
-        verify_installed(self.device, elf_sha, slot, 'the board rebooted after the confirmed update', check)
+        verify_installed(self.device, elf_sha, slot, 'the board rebooted after the confirmed update',
+                         f'The update was confirmed in slot {slot} before the reboot.', check)
         log.write('Rebooted after the confirmation\n')
