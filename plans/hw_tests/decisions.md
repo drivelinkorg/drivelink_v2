@@ -59,6 +59,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-51 | 2026-12-27 | ST-Link | While a motor or a driver supply is declared, nothing connects to a board by SWD without the user's yes for that action: reading core registers halts the core, and motor outputs then hold their last value. Completes D-3. |
 | D-52 | 2026-12-27 | Approval | Recovery after an interrupted run is never blocked by an ended confirmation: it uses the USB routes first. If it needs the fixture's reset line and the confirmation has ended, it asks. |
 | D-53 | 2026-12-27 | Aux | A case that drives pins as unconnected is refused on pins of a wired harness. The H723's cases for an aux bus without a peer and an absent IMU use the pins of harness A today: they get other free pins, or are reported as not run while A is wired. |
+| D-54 | 2026-12-27 | Locks | `aux_hil_bench.py` holds the F411's lock for a run with that aux, except while one of its own prompts asks the user to flash the F411. Then it takes the lock again; if another process holds it, the run fails and restores the layout. The main's lock stays held throughout. |
+| D-55 | 2026-12-27 | Locks | `aux_bus_bench.py`, which every recovery hint names, takes the main's lock too. A run refuses a pending recovery record; `--restore` works with one, because recovery by hand uses it (`docs/bench.md`). |
+| D-56 | 2026-12-27 | Approval | Until T9a stores confirmations, an agent asks the user in chat before each run with wired cases, on both mains. The runner itself doesn't ask for the S3 fixture. Applies D-2 and D-14 to that time. |
 
 ## What these replace
 
