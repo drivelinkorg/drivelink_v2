@@ -111,7 +111,7 @@ QVariantMap MonitorView::readout() const {
         for(const auto &r:plot.series) {
             const auto signal=monitorSignal(*m_snapshot,r);
             const auto *data=signal?ring(signal->key):nullptr;
-            if(!data) {continue;}
+            if(!signal || !data) {continue;}
             const auto a=valueAt(*data,m_cursorA),b=valueAt(*data,m_cursorB);
             const auto text=[&](std::optional<double> v) {return v?plotValueText(signal->item.descriptor.value_type,*v):QString("–");};
             rows<<QVariantMap{{"key",signal->key},{"name",signal->owner+"."+signal->name},{"unit",signal->unit},

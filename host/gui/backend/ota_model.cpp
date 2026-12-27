@@ -2,6 +2,7 @@
 #include <drivelink/protocol/core_codec.hpp>
 #include <QCoreApplication>
 #include <QVariantList>
+#include <cmath>
 
 namespace drivelink::gui {
 namespace {
@@ -47,7 +48,7 @@ QString shortDigest(const protocol::Sha256Digest &digest) {
     return text.left(4)+QStringLiteral("…")+text.right(4);
 }
 QString byteSize(uint64_t bytes) {
-    if (bytes>=1024*1024) { return QStringLiteral("%1 MB").arg(double(bytes)/(1024.0*1024.0),0,'f',2); }
+    if (bytes>=uint64_t{1024}*1024) { return QStringLiteral("%1 MB").arg(double(bytes)/(1024.0*1024.0),0,'f',2); }
     if (bytes>=1024) { return QStringLiteral("%1 KB").arg((bytes+512)/1024); }
     return QStringLiteral("%1 B").arg(bytes);
 }
@@ -164,7 +165,7 @@ QVariantMap otaView(const OtaJob &job,const QString &runningVersion) {
             {"headline",headline},{"explanation",explanation},{"tone",tone},
             {"fileName",job.fileName},{"size",byteSize(size)},{"versions",versions},
             {"sha",job.image?shortDigest(job.image->sha256):QString()},{"steps",steps},
-            {"progress",progress},{"progressLabel",progressLabel},{"percent",progress<0?0:int(progress*100+0.5)},
+            {"progress",progress},{"progressLabel",progressLabel},{"percent",progress<0?0:int(std::lround(progress*100))},
             {"note",note},{"details",details},{"confirm",job.confirm},
             {"canAbort",(job.phase==Phase::Writing || job.phase==Phase::Verifying) && !job.cancelRequested},
             {"canClose",job.terminal()},

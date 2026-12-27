@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QVariantList>
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace drivelink::gui {
@@ -132,7 +133,7 @@ QVariantMap auxUpdateView(const AuxUpdateJob &job) {
             {"fileName",job.fileName},{"size",byteSize(size)},
             {"versions",tr("image %1 · main controller %2").arg(version,job.mainVersion)},
             {"target",job.image?auxTargetText(job.image->target):QString()},{"sha",job.image?digest(*job.image):QString()},
-            {"steps",steps},{"progress",progress},{"percent",progress<0?0:int(progress*100+0.5)},{"progressLabel",progressLabel},
+            {"steps",steps},{"progress",progress},{"percent",progress<0?0:int(std::lround(progress*100))},{"progressLabel",progressLabel},
             {"note",note},{"details",details},{"canAbort",job.active() && !job.cancelRequested && job.reached!=State::Starting},{"canClose",!job.active()},
             {"canCopy",job.phase==Phase::Failed},{"canRetry",job.phase==Phase::Failed || job.phase==Phase::Aborted}};
 }

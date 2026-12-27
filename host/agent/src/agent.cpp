@@ -39,8 +39,8 @@ namespace msg = protocol::defs::msg;
 constexpr size_t kMaxClients = 64;          // accepted (helloed) connections
 constexpr size_t kMaxDeviceClients = 16;    // device connections per device (a ClientList fits one frame)
 constexpr size_t kMaxConnections = 128;     // including those still before Hello
-constexpr size_t kStreamQueueLimit = 256 * 1024; // drop stream frames above this
-constexpr size_t kQueueLimit = 4 * 1024 * 1024;  // close a client that falls this far behind
+constexpr size_t kStreamQueueLimit = size_t{256} * 1024; // drop stream frames above this
+constexpr size_t kQueueLimit = size_t{4} * 1024 * 1024;  // close a client that falls this far behind
 constexpr unsigned kClientInflight = 32;         // forwarded requests per client (DISARM exempt)
 constexpr auto kCloseDeadline = std::chrono::milliseconds(1000); // flush time for a Closing event
 // Shutdown: how long the DISARMs, the closing clients and the devices still
@@ -226,7 +226,7 @@ struct Device
           liveness_timer(a.io), history(a.config.history_size) {}
     ~Device() { if (connector.joinable()) { connector.join(); } }
     void open();
-    void connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList list, uint64_t observer_id, std::shared_ptr<bool> lost);
+    void connected(std::shared_ptr<Session> s, const DeviceInfo &info, const GroupList &list, uint64_t observer_id, const std::shared_ptr<bool> &lost);
     void failed(const std::string &why);
     void offline(const std::string &why);
     void resetGroupsAndLease(uint8_t subscriptions, uint8_t commands);
@@ -247,7 +247,7 @@ struct Device
     // Sends a CLEAR for every Dirty slot of `kind` without one in flight and
     // returns how many went out. `done` runs as each completes, answered or
     // not and also after a Boot, while the link is the same.
-    unsigned clearDirty(Kind kind, std::function<void()> done = {});
+    unsigned clearDirty(Kind kind, const std::function<void()> &done = {});
     void scheduleMaintenance();
     // Forwarding: completions run on the agent thread.
     // false: refused locally (answered Busy) without reaching the device.
@@ -262,7 +262,7 @@ struct Device
     void release(const std::shared_ptr<Connection> &c);
     void disarm(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t family, uint8_t op);
     void disarmInternal(std::function<void()> done);
-    bool sendDisarm(std::vector<Waiter> waiters); // false: not admitted
+    bool sendDisarm(const std::vector<Waiter> &waiters); // false: not admitted
     // Lease
     void leaseTake(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op);
     void leaseRelease(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op);
@@ -684,7 +684,7 @@ void Device::open()
             }
             list = client.groups();
             asio::post(*io, [this, opened, info = std::move(info), list = std::move(list), observer_id, lost]() mutable {
-                connected(std::move(opened), std::move(info), std::move(list), observer_id, std::move(lost));
+                connected(std::move(opened), info, list, observer_id, lost);
             });
         }
         catch (const std::exception &e)
@@ -694,7 +694,7 @@ void Device::open()
     });
 }
 
-void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList list, uint64_t observer_id, std::shared_ptr<bool> lost)
+void Device::connected(std::shared_ptr<Session> s, const DeviceInfo &info, const GroupList &list, uint64_t observer_id, const std::shared_ptr<bool> &lost)
 {
     connecting = false;
     observer = observer_id;
@@ -983,7 +983,8 @@ void Device::refreshIdentity(bool after_boot)
                 name = info->name;
             });
     }
-    catch (const Error &) { /* busy: the next Boot or rename refreshes it */ }
+    // NOLINTNEXTLINE(bugprone-empty-catch): busy: the next Boot or rename refreshes it
+    catch (const Error &) {}
 }
 
 void Device::scheduleLiveness()
@@ -1048,7 +1049,7 @@ void Device::cleanDirty()
     }
 }
 
-unsigned Device::clearDirty(Kind kind, std::function<void()> done)
+unsigned Device::clearDirty(Kind kind, const std::function<void()> &done)
 {
     const auto op = kind == Kind::Sub ? defs::GroupOp::SubClear : defs::GroupOp::CmdClear;
     auto &in_flight = clearing[static_cast<size_t>(kind)];
@@ -1216,7 +1217,7 @@ void Device::disarmInternal(std::function<void()> done)
     });
 }
 
-bool Device::sendDisarm(std::vector<Waiter> waiters)
+bool Device::sendDisarm(const std::vector<Waiter> &waiters)
 {
     auto answer = [](const std::vector<Waiter> &to, uint8_t result, uint8_t detail) {
         for (const auto &w : to)
@@ -1361,7 +1362,7 @@ void Device::finishLease()
     auto waiter = std::exchange(take_waiter, std::nullopt);
     if (!granted) { return; }
     auto c = waiter ? waiter->client.lock() : nullptr;
-    if (!c || c->id != *granted)
+    if (!waiter || !c || c->id != *granted)
     {
         // Cannot happen: leave() drops a waiting Take. Stay safe: nobody holds it.
         log("device " + config.alias + ": a granted lease has no client");

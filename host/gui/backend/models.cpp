@@ -78,7 +78,7 @@ QHash<int,QByteArray> InstanceTree::roleNames() const {
     return {{Key,"key"},{Type,"typeId"},{InstanceId,"instanceId"},{Label,"label"},
         {Loop,"loopId"},{Health,"health"},{IsLoop,"isLoop"}};
 }
-void InstanceTree::reset(std::shared_ptr<const DeviceSnapshot> s,bool pending) {
+void InstanceTree::reset(const std::shared_ptr<const DeviceSnapshot> &s,bool pending) {
     beginResetModel();m_nodes.clear();m_roots.clear();
     if(s) {
         const auto &layout=pending?s->pending:s->configured;
@@ -129,7 +129,7 @@ QHash<int,QByteArray> DescriptorRows::roleNames() const {
         {Description,"description"},{Flags,"flags"},{Minimum,"minimumBits"},{Maximum,"maximumBits"},
         {Enums,"enums"},{ValueBits,"valueBits"},{Pending,"pending"},{Arguments,"arguments"},{Results,"results"}};
 }
-void DescriptorRows::reset(std::shared_ptr<const DeviceSnapshot> s,uint8_t type,uint8_t instance,bool pending) {
+void DescriptorRows::reset(const std::shared_ptr<const DeviceSnapshot> &s,uint8_t type,uint8_t instance,bool pending) {
     beginResetModel();m_rows.clear();m_pending=pending;
     if(s && s->types.contains(type)) {
         const auto &layout=pending?s->pending:s->configured;

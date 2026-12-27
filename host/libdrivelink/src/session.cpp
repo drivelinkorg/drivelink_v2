@@ -83,7 +83,8 @@ class Executor {
             Task task;
             { std::unique_lock lock(s->mutex); s->cv.wait(lock,[&]{return s->stopped || !s->queue.empty();});
               if (s->queue.empty()) { return; } task=std::move(s->queue.front());s->queue.pop_front(); }
-            try { task(); } catch (...) { /* An application callback must not kill delivery. */ }
+            // NOLINTNEXTLINE(bugprone-empty-catch): an application callback must not kill delivery
+            try { task(); } catch (...) {}
         }
     }) {}
     void post(Task task) {
@@ -850,6 +851,7 @@ struct Session::Impl
         {std::lock_guard lock(box->mutex);batch.swap(box->queue);box->scheduled=false;
          for(auto &[id,observer]:box->observers) {(void)id;targets.push_back(observer);} }
         for(const auto &frame:batch) {
+            // NOLINTNEXTLINE(bugprone-empty-catch): an application callback must not kill delivery
             for(auto &observer:targets) {std::lock_guard lock(observer->mutex);if(observer->active) {try {observer->handler(frame);}catch(...) {}}}
         }
     }
@@ -906,6 +908,7 @@ struct Session::Impl
         auto it=agent_pending.find(response->seq);
         if(it==agent_pending.end() || it->second->op!=response->op || !it->second->sent) {return;}
         auto request=it->second;agent_pending.erase(it);request->completed=true;request->timer.cancel();
+        // NOLINTNEXTLINE(cppcoreguidelines-slicing): the version left out was checked above
         request->promise.set_value(static_cast<agent::Response>(*response));
     }
     void startAgentRequest(const std::shared_ptr<AgentPending> &request,Bytes body) {

@@ -371,6 +371,7 @@ AxisRange niceAxis(double lo, double hi, int maxTicks) {
     for(const double m:{1.0,2.0,5.0,10.0}) {if(raw<=m*magnitude) {step=m*magnitude;break;}}
     AxisRange axis;
     axis.min=std::floor(lo/step)*step;axis.max=std::ceil(hi/step)*step;
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): a few ticks; the slack covers the rounding
     for(double t=axis.min;t<=axis.max+step*1e-6;t+=step) {axis.ticks.push_back(std::abs(t)<step*1e-9?0.0:t);}
     return axis;
 }

@@ -665,7 +665,7 @@ QString TuneView::applyBlocked() const {
 }
 QString TuneView::applyGains(const ResolvedGains &set, const QString &note) {
     if(const auto why=applyBlocked();!why.isEmpty()) {return why;}
-    if(set.key!=*m_controller) {return tr("Select the controller the step ran on");}
+    if(!m_controller || set.key!=*m_controller) {return tr("Select the controller the step ran on");}
     for(const auto &[id,value]:set.values) {
         if(gainIndex(itemKey(set.key.first,set.key.second,id))<0) {return tr("%1 is not a gain of the selected controller").arg(id);}
     }
@@ -693,7 +693,7 @@ void TuneView::flush(bool force) {
         g.inflight=true;g.lastSent=now;
         const Ref ref{m_controller->first,m_controller->second,g.item};
         const auto key=g.key;
-        m_hooks.write({ref},{numberToBits(item->descriptor.value_type,value)},[this,key,value](QString error) {
+        m_hooks.write({ref},{numberToBits(item->descriptor.value_type,value)},[this,key,value](const QString &error) {
             const int index=gainIndex(key);
             if(index<0) {return;}
             auto &done=m_gains[size_t(index)];
@@ -738,9 +738,9 @@ void TuneView::selectController(const QString &key) {
 void TuneView::setEnum(const QString &key, int index) {
     const auto ref=parseItemKey(key);
     const auto *item=ref?itemOf(ref->item):nullptr;
-    if(!item || index<0 || size_t(index)>=item->enums.size() || !m_hooks.write || busy()) {return;}
+    if(!ref || !item || index<0 || size_t(index)>=item->enums.size() || !m_hooks.write || busy()) {return;}
     m_enumSending[key]=true;m_enumProblems.remove(key);emit changed();
-    m_hooks.write({*ref},{item->enums[size_t(index)].value},[this,key](QString error) {
+    m_hooks.write({*ref},{item->enums[size_t(index)].value},[this,key](const QString &error) {
         m_enumSending.remove(key);
         if(!error.isEmpty()) {m_enumProblems[key]=error;}
         emit changed();
@@ -825,7 +825,7 @@ QString TuneView::setWindow(const QString &key, const QString &lo, const QString
     return {};
 }
 void TuneView::revertGains() {
-    if(!revert()["enabled"].toBool() || !m_hooks.write) {return;}
+    if(!revert()["enabled"].toBool() || !m_hooks.write || !m_controller) {return;}
     // revert() is disabled while a gain write is in flight: never two writes of one gain.
     ResolvedGains set{*m_controller,{}};
     for(const auto &g:m_gains) {
@@ -856,7 +856,7 @@ void TuneView::writeSet(const ResolvedGains &set, HistorySource source, const QS
     updateGains();
     const auto what=source==HistorySource::Reverted?tr("Revert gains to saved"):source==HistorySource::Changed?
         tr("Apply suggested gains"):tr("Restore");
-    m_hooks.write(refs,bits,[this,refs,values,what](QString error) {
+    m_hooks.write(refs,bits,[this,refs,values,what](const QString &error) {
         // The controller may have changed meanwhile: only its own gains count.
         for(size_t i=0;i<refs.size();++i) {
             if(!m_controller || refs[i].type!=m_controller->first || refs[i].instance!=m_controller->second) {break;}

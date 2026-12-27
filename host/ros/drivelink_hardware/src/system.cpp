@@ -468,7 +468,7 @@ bool disarmDevice(Impl &m, const rclcpp::Logger &logger)
     return ok;
 }
 
-void workerLoop(Impl &m, rclcpp::Logger logger)
+void workerLoop(Impl &m, const rclcpp::Logger &logger)
 {
     for (;;)
     {
@@ -801,9 +801,9 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_configure(const rclcpp_li
                         watch->status(status->arm_state, status->last_disarm_reason);
                     }
                 }
+                // NOLINTNEXTLINE(bugprone-empty-catch): a malformed status frame says nothing about the arm state
                 catch (const std::exception &)
                 {
-                    // A malformed status frame says nothing about the arm state.
                 }
                 return;
             }

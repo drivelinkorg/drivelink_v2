@@ -189,7 +189,7 @@ void LocalConnection::pollMonitor() {
         // on the way (device skips, the link, a full host buffer).
         while(g.buffer->pop(sample)) {
             if(sample.generation!=g.generation) {continue;}
-            if(g.counter) {m_monitor.addLost(counterGap(*g.counter,sample.counter));}
+            if(const auto last_counter=g.counter) {m_monitor.addLost(counterGap(*last_counter,sample.counter));}
             g.counter=sample.counter;
             const auto n=std::min<size_t>(sample.count,sinks.size());
             for(size_t i=0;i<n;++i) {m_monitor.push(sinks[i],int64_t(sample.device_us),sample.values[i]);}

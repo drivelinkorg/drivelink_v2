@@ -179,11 +179,9 @@ QString testSignalProblem(const TestSignal &s, double rate, const ItemDescriptor
         }
     }
     // Every output stays inside the target's range: the device would clamp.
-    double lo=s.offset,hi=s.offset;
-    switch(s.waveform) {
-    case Waveform::Step:case Waveform::Ramp:lo=std::min(s.offset,s.offset+s.amplitude);hi=std::max(s.offset,s.offset+s.amplitude);break;
-    default:lo=s.offset-std::fabs(s.amplitude);hi=s.offset+std::fabs(s.amplitude);break;
-    }
+    const bool oneSided=s.waveform==Waveform::Step || s.waveform==Waveform::Ramp;
+    const double lo=oneSided?std::min(s.offset,s.offset+s.amplitude):s.offset-std::fabs(s.amplitude);
+    const double hi=oneSided?std::max(s.offset,s.offset+s.amplitude):s.offset+std::fabs(s.amplitude);
     const double min=rangeMin(target),max=rangeMax(target);
     if(lo<min || hi>max) {
         return tr("The signal leaves %1's range (%2 to %3)").arg(str(target.name),QLocale::c().toString(min,'g',6),QLocale::c().toString(max,'g',6));
@@ -249,8 +247,8 @@ CaptureSetup fitCapture(CaptureSetup c, double rate, double seconds, uint32_t ca
 }
 QString bytesText(uint64_t bytes) {
     if(bytes<1024) {return tr("%1 B").arg(bytes);}
-    if(bytes<1024*1024) {return tr("%1 KB").arg(QLocale::c().toString(double(bytes)/1024,'f',bytes<10*1024?1:0));}
-    return tr("%1 MB").arg(QLocale::c().toString(double(bytes)/1024/1024,'f',bytes<10*1024*1024?1:0));
+    if(bytes<uint64_t{1024}*1024) {return tr("%1 KB").arg(QLocale::c().toString(double(bytes)/1024,'f',bytes<uint64_t{10}*1024?1:0));}
+    return tr("%1 MB").arg(QLocale::c().toString(double(bytes)/1024/1024,'f',bytes<uint64_t{10}*1024*1024?1:0));
 }
 
 RunRecord makeRun(const DeviceSnapshot &s, const CaptureData &data, const CaptureSetup &capture, const TestSignal &signal) {

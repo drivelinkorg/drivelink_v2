@@ -47,7 +47,7 @@ QString LocalConnection::liveParamBlocked() const {
 void LocalConnection::refreshConfig() {
     auto c=m_context;if(!c) {return;}
     if(auto model=c->getModel()) {
-        // A Boot in between fails the refresh; the Boot reload replaces it.
+        // NOLINTNEXTLINE(bugprone-empty-catch): a Boot in between fails the refresh; the Boot reload replaces it
         try {model->refreshConfigAsync();} catch(const Error &) {}
     }
 }

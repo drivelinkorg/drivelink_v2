@@ -131,6 +131,7 @@ struct Diagnostics
         core_os::native::RecordedReport report;
         uint64_t timestamp;
     };
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): `count` says which records are written; only those are read
     std::array<Record, 128> records{};
     size_t head = 0, count = 0;
     uint32_t dropped = 0, tx_dropped = 0;
@@ -733,7 +734,7 @@ struct Server
                 const bool active = diag->slots.read(slot).state & dp::kStateActive;
                 for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
                     if (!(dirty & bit)) { continue; }
-                    size_t n;
+                    size_t n = 0;
                     if (bit == 1) {
                         dp::RecordEvent ev{static_cast<uint64_t>(now), static_cast<uint8_t>(code.severity),
                             static_cast<uint8_t>(code.source), diag->slots.instance(slot), code.code, 0, 0, 0};

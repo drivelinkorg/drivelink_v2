@@ -547,6 +547,7 @@ void Planner::fillParams(const ModelType &type, const ConfigParams *declared, co
             else if (const auto encoded = encodeScalar(item, *scalar))
             {
                 param.bits = *encoded;
+                // NOLINTNEXTLINE(bugprone-unchecked-optional-access): encodeScalar() made the bits, so they decode
                 param.scalar = *readScalar(snapshot, snapshot.pending, item, *encoded);
             }
             else
@@ -579,6 +580,7 @@ void Planner::fillParams(const ModelType &type, const ConfigParams *declared, co
                 if (preserved)
                 {
                     const auto key = bindingKey(desc, *preserved);
+                    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): readScalar() resolved the same bits to a target above
                     const auto &old = snapshot.pending.at(*key).instance;
                     if (matches.front().label != old.label)
                     {
@@ -772,6 +774,7 @@ void orderRemovals(const DeviceSnapshot &snapshot, Labels removed, ConfigPlan &p
                               "cannot order removals because the existing layout contains a ref cycle"});
             return;
         }
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): `cycle` was chosen for its source item
         plan.operations.emplace_back(ConfigWrite{oldAddress(*removed.at(cycle->from)), *cycle->source_item,
                                                  uint32_t{0}, ConfigWriteDomain::Pending, ConfigWritePhase::Clear, {}});
         edges.erase(cycle);

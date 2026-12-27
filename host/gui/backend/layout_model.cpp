@@ -301,6 +301,7 @@ std::vector<PendingChange> pendingChanges(const DeviceSnapshot &s,bool safeMode,
         } else if(c && !p) {
             result.push_back({"remove",key,label(*c),loop?tr("loop"):typeName(s,k.first),tr("removed"),{}});
             continue;
+        // NOLINTNEXTLINE(clang-analyzer-core.NonNullParamChecker): a key comes from one of the layouts, so both are set here
         } else if(c->instance.label!=p->instance.label) {
             result.push_back({"label",key,label(*p),label(*c),label(*p),{}});
         }

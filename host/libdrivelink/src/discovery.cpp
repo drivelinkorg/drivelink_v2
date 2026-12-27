@@ -415,6 +415,7 @@ std::vector<FoundAgent> Collector::agents() const
         const auto srv = std::find_if(m_srv.begin(), m_srv.end(), [&](const Srv &s) { return s.name == key; });
         if (srv == m_srv.end() || srv->port == 0) { continue; }
         FoundAgent agent;
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): only names with a label are added to m_instances
         agent.instance = *instanceLabel(full);
         agent.host = srv->target + ".";
         agent.port = srv->port;
