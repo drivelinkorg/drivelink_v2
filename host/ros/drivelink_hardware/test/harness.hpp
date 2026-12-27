@@ -31,6 +31,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace drivelink_hardware::test
 {
@@ -38,6 +39,19 @@ struct HarnessError : std::runtime_error
 {
     using std::runtime_error::runtime_error;
 };
+
+/// Polls `predicate` every `step`; false when it did not hold within `limit`.
+template <class F>
+bool waitFor(F predicate, std::chrono::milliseconds limit, std::chrono::milliseconds step = std::chrono::milliseconds(10))
+{
+    const auto deadline = std::chrono::steady_clock::now() + limit;
+    for (;;)
+    {
+        if (predicate()) { return true; }
+        if (std::chrono::steady_clock::now() >= deadline) { return false; }
+        std::this_thread::sleep_for(step);
+    }
+}
 
 enum class WheelLayout { Mock, RawAux, ClosedLoopAux };
 
