@@ -6,7 +6,7 @@ phase: hw_tests:T13b
 
 ## Run
 
-Unloaded and pinless; each flash needs approval
+Unloaded and pinless
 ([pairing](../../firmware/targets/stm32h723/README.md#loader-and-app-pairing)). Use
 a loader build from before boot ABI 1 for the first and last step.
 

@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 import aux_bus_bench as aux_bus
-from bench import Snapshot, preflight, preserve_layout, restore, save_recovery
+from bench import PortSpec, Snapshot, preflight, preserve_layout, recovery_instruction, restore, save_recovery
+from bench.cli import CdcDevice
 from bench.lock import LOCK_ENV
 from bench.tests.fakes import BenchCli
 
@@ -129,6 +130,13 @@ class LayoutTest(unittest.TestCase):
             legacy = snapshot.to_json()
             del legacy['pending_refs']
             self.assertEqual(Snapshot.from_json(legacy).pending_refs, [])
+
+    def test_the_recovery_hint_of_a_cdc_board_never_needs_its_port(self):
+        device = CdcDevice('cli', PortSpec('h723', usb_serial='1234'))
+        self.assertIsNone(device.endpoint)
+        text = recovery_instruction('restore.py', device, Path('record.json'))
+        self.assertRegex(text, r"--main'? '?h723'? '?--restore")
+        self.assertNotIn('--endpoint', text)
 
     def test_serial_record_exists_while_test_runs_and_failed_cleanup_retains_it(self):
         cli = BenchCli()

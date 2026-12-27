@@ -124,14 +124,16 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
 
 - Follow the [bench instructions](docs/bench.md) for bare-board checks. A PR runs
   the ones for the affected area when firmware behavior on the device changes
-  (not for comments, docs or a new descriptor hash alone). Ask before driving
-  output pins and restore the configuration. The HIL runner has standing
-  approval only for GPIOs explicitly declared unconnected in its inventory,
-  with the shared lock held, the matching board clean and disarmed, and an
-  unloaded bench with motor and driver supply off; this covers the H723's
-  declared unconnected STM32 pins too. Direct tests still ask per run. A wired
-  harness needs its own qualification first. If the
-  port is missing or the board is unresponsive, stop hardware-dependent work,
+  (not for comments, docs or a new descriptor hash alone). Restore the
+  configuration afterwards.
+- [Approvals](docs/bench.md#approvals). **No question,** while no motor or driver supply is
+  connected: flashing any board, ST-Link, and a run on an unloaded bench whose pins the
+  inventory declares unconnected, with the lock held and the matching board clean and
+  disarmed. **Ask each time:** a run on a wired harness, also where the runner itself
+  doesn't ask; rewiring; toggling reset or boot lines outside an approved run; a flash
+  or SWD with a motor or supply declared; powered runs. **Never** write option bytes.
+  If unsure whether something is wired, ask.
+- If the port is missing or the board is unresponsive, stop hardware-dependent work,
   report the blocker and pending checks, and continue independent work. A
   missing board, motor or sensor does not block a PR: the check becomes deferred.
   An initiative's `workflow.md` may postpone bare-board checks to a named later

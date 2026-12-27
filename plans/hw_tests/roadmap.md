@@ -57,6 +57,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Gate:** offline tests that fail on the old lock behavior, for a run and for `--restore`.
 - **Bench:** none.
 - **Coverage:** no case changes.
+- **Plan:** [phase-t1.md](phase-t1.md)
 
 ## T2 — Causes of the unstable cases
 

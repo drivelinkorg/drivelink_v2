@@ -6005,15 +6005,6 @@ groups:
       - "d5f6e8898fa47ea8"
     category: existing
     reason: ""
-  - kind: exact
-    tokens: 50
-    files:
-      - host/test/aux_bus_bench.py
-      - host/test/aux_hil_bench.py
-    keys:
-      - "0b58022f811c8c7d"
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 52
     files:
@@ -6121,7 +6112,7 @@ groups:
       - host/test/deploy_check.py
       - host/test/h723_uart_bench.py
     keys:
-      - "e40ac4321f48b1f4"
+      - "0167f7fd98289794"
     category: existing
     reason: ""
   - kind: renamed

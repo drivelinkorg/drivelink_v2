@@ -864,8 +864,7 @@ an optional `--only` run.
   a change to its Windows toolchain is tried with one filtered test on the PC.
 - **Run the bare-board checks** of the affected area when firmware behavior on
   the device changes, not for comments, docs or a new descriptor hash alone.
-  Follow the standing approval and per-run approval conditions in the
-  [bench rules](bench.md#hil-pin-approval), restore the configuration, and log
+  Follow the [approvals](bench.md#approvals), restore the configuration, and log
   the run. Without the board, motor or sensor the check becomes a file
   in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
   the PR.
