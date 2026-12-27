@@ -20,7 +20,7 @@ Owns one task with a cooperative stop and a real join, so a task is never delete
 |---|---|
 | `start(name, stack, priority, body[, core_id])` | Creates the task, optionally pinned to `core_id`. Returns `ESP_ERR_INVALID_STATE` if already running, `ESP_ERR_INVALID_ARG` for an empty body or invalid core, `ESP_ERR_NO_MEM` if creation fails. |
 | `requestStop()` | Sets the stop flag and wakes the body if it sleeps in a helper or `ulTaskNotifyTake()`. Does not wait; safe when not running. |
-| `stop()` | `requestStop()`, then waits until the body returns and deletes the task. Idempotent. Waits as long as it takes, logging a warning every second, so every blocking wait in the body must be bounded. Never call it from the task itself. |
+| `stop()` | `requestStop()`, then waits until the body returns and deletes the task. Idempotent. Waits as long as it takes, waking the body again every second and logging nothing, so every blocking wait in the body must be bounded. Never call it from the task itself. |
 | `stopRequested()`, `isRunning()` | The body polls `stopRequested()` and returns once it is true. `isRunning()` is true from a successful `start()` to the end of `stop()`. |
 | `sleepFor(ticks)`, `sleepUntil(last_wake, period)` | Body only. Return false early on a stop request. `sleepUntil` has `vTaskDelayUntil` semantics and treats a period of 0 as one tick, so it cannot spin. |
 | `notify()`, `stackHighWaterMark()` | Wake the task (`xTaskNotifyGive`; no-op when not running) and report its minimum free stack in bytes (0 when not running). Do not call either concurrently with `stop()`. |
