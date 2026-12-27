@@ -320,6 +320,23 @@ Log: [plans/hil_automation/decisions.md](../../plans/hil_automation/decisions.md
 
 No numbered decisions.
 
+## hw_tests
+
+Log: [plans/hw_tests/decisions.md](../../plans/hw_tests/decisions.md) (live).
+
+| Id | Date | Area | Decision | Status | Cited by |
+|---|---|---|---|---|---|
+| hw_tests/D-1 | 2026-12-27 | Approval | Flashing a wired board needs no question. | active |  |
+| hw_tests/D-2 | 2026-12-27 | Approval | Running a wired test asks the user first, because only the user can tell whether the wiring is right. | active |  |
+| hw_tests/D-3 | 2026-12-27 | ST-Link | ST-Link may be used for anything without approval while no motor or driver supply is connected. Option bytes are not included until the user says so; until then nobody writes them. | active |  |
+| hw_tests/D-4 | 2026-12-27 | Release | A release needs no hardware evidence for now. No release gate is planned. | active |  |
+| hw_tests/D-5 | 2026-12-27 | Schedule | No scheduled hardware runs. The user starts tests by hand from VS Code tasks: single tests, groups, one board, both boards, an aux pair, changed paths, or everything. | active |  |
+| hw_tests/D-6 | 2026-12-27 | Evidence | The bench was never properly set up for the nightly, so its pass rate is not evidence about the runner. | active |  |
+| hw_tests/D-7 | 2026-12-27 | Extensibility | Other main or aux controllers may come. Adding one must not need a copy of the tests. | active |  |
+| hw_tests/D-8 | 2026-12-27 | Scope | Software-only CI, the vdev tests and the offline harness tests stay. | active |  |
+| hw_tests/D-9 | 2026-12-27 | Safety | Powered motor tests stay attended. | active |  |
+| hw_tests/D-10 | 2026-12-27 | Coverage | Tests that must use the real path keep it: OTA, ROM DFU, physical reset and power loss. ST-Link doesn't replace them. | active |  |
+
 ## imu_i2c
 
 Log: [plans/imu_i2c/decisions.md](../../plans/imu_i2c/decisions.md) (live).
