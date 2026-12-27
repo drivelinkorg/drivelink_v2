@@ -747,6 +747,10 @@ private:
     // The Param item a QML key names while the device is ready, with its ref; null otherwise.
     const ModelItem *paramAt(const QString &itemKey,Ref &ref) const;
     void sendParam(const Ref &,uint32_t bits,const QString &text);
+    struct ParamWrite;
+    QString paramBlocked(const Ref &,const ItemDescriptor &,bool staged,const QString &key) const;
+    void paramReplied(const ParamWrite &write,const std::expected<ParamResult,Error> &result);
+    void paramApplied(const ParamWrite &write,uint32_t applied,bool pendingReboot);
     void refreshConfig();
     // `failed` can add to the message of a refused or uncertain op.
     void runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,

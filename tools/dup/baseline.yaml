@@ -4481,15 +4481,6 @@ groups:
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
-    tokens: 64
-    files:
-      - host/gui/backend/connection_layout.cpp
-      - host/gui/backend/connection_tune.cpp
-    keys:
-      - "91e7422ba491d951"
-    category: disproportionate-cost
-    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
-  - kind: renamed
     tokens: 57
     files:
       - host/gui/backend/connection_layout.cpp
