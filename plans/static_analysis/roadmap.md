@@ -257,7 +257,9 @@ folders that `tools/tidy.py` lists as not split yet (D-67).
 **Scope:** the functions design §6 lists for Q7b, most of them in the pin allocation. The
 limit then blocks for `host/libdrivelink`.
 
-**Size:** about 2000 to 3000 lines, mostly moved.
+**Plan:** [phase-q7b.md](phase-q7b.md)
+
+**Size:** about 3000 lines, mostly moved.
 
 **Depends on:** Q5b.
 
