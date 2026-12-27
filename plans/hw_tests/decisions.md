@@ -50,6 +50,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-42 | 2026-12-27 | VS Code | Every other test of the repository joins the panel in the last phases here: Python and vdev tests in one, C++ tests in another, each shown case by case. Nothing waits for them. |
 | D-43 | 2026-12-27 | Schedule | **The private bench repository is retired:** schedule off, runner service removed, App key revoked, its open PR closed, repository archived. The user does these steps from a list. The runner loses `--build-host`, `--ci-result` and `release-check`. `status` and the panel show when each board and group last passed. |
 | D-44 | 2026-12-27 | Evidence | Raw run folders stay on the bench PC. A command lists those older than 90 days and deletes them only after the user's yes; failed runs and runs that an open check names stay. The hardware log row is permanent. All reports share one format with times. |
+| D-45 | 2026-12-27 | Equipment | Nothing is bought. Real power cuts stay attended cases that tell the person when to pull the plug. The bench-action interface has a power action, so a switch can be added without new tests. |
+| D-46 | 2026-12-27 | Unstable cases | Issues #419, #420, #437 and #493 are solved early here, before the cases move to the new structure. No limit is loosened without a cause. The runner counts reruns for each case. |
+| D-47 | 2026-12-27 | GUI | The GUI's board tests for OTA and for the link trial join the runner. The other GUI, agent and ROS checks stay documented and listed. |
 
 ## What these replace
 

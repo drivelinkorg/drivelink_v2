@@ -20,7 +20,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | decided (D-32 to D-35) |
 | 8 | VS Code: the Testing panel | HWT-21, 13 | decided (D-36 to D-42) |
 | 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | decided (D-43, D-44) |
-| 10 | Equipment to buy, parallel runs, GUI and ROS tests, unstable cases | HWT-17, 23, 27, 28 | open |
+| 10 | Equipment to buy, parallel runs, GUI and ROS tests, unstable cases | HWT-17, 23, 27, 28 | decided (D-45 to D-47) |
 
 ## Common causes
 
@@ -558,3 +558,95 @@ in as cases that need the built GUI; the others stay documented and listed (D-18
 **Unstable cases.** Issues #419, #420, #437 and #493. Recommended: one phase that finds the
 causes, early, because each false red costs trust in every later comparison. No limit is
 loosened without a cause. The runner counts reruns for each case from then on.
+
+## Phase draft, for the go-ahead
+
+One PR for each phase, prefix `T`. "Bench" says what must be connected; "you" marks where
+the user is needed at the bench. D and I are difficulty and importance (1 to 10).
+
+| Phase | Content | Depends on | D | I | Bench |
+|---|---|---|---|---|---|
+| T1 | Right lock in `aux_hil_bench.py` (HWT-07, #511), #437, #494; the approval rules in the bench doc, `CLAUDE.md` and skills | – | 3 | 8 | none |
+| T2 | Causes of #419, #420 and #493; rerun counts | – | 6 | 6 | S3 and H723, bare |
+| T3 | ST-Link: probe by chip ID, F411 flash, H723 rescue, register dump; measurements | – | 6 | 8 | both probes, H723, F411; you: wire SWD |
+| T4 | Board adapter, capability markers, made-up third board, coverage ledger. No change in behavior | T2 | 7 | 9 | S3 and H723, bare |
+| T5 | H723 stall, crash, watchdog, safe mode and startup images; S3 OTA pair | T4 | 6 | 10 | S3 and H723, bare, fixture LED and reset |
+| T6 | Targets and groups, `list`, event stream, last passed; nightly options removed; private repository retired | T4 | 5 | 8 | S3 and H723, bare; you: the GitHub steps |
+| T7 | VS Code extension: tree, run, stop, dialogs | T6 | 6 | 7 | one board |
+| T8 | The other shared cases on both mains; clock 75 s; generic set | T5, T6 | 5 | 7 | S3 and H723, bare |
+| T9 | Pairs in the runner: harness entries, wiring confirmation, two-board recovery; traffic cases; device verdict apart from the waveform | T3, T6 | 8 | 9 | harness A; you: wire it once |
+| T10 | Selection by CI map and table (#512); evidence pruning | T8, T9 | 5 | 6 | none |
+| T11 | Bench actions; fixture resets for both aux; the other aux cases | T9 | 7 | 8 | harness A with the fixture lines |
+| – | `static_analysis` Q8 runs here | T8, T11 | | | harness A |
+| T12 | S3 main pairs with both aux, S3 aux on SPI; the old script goes | T11 | 6 | 6 | harnesses B and C; you: rewire |
+| T13 | Pin drive, UART link, GUI OTA and link trial; attended cases (K1, USB loss, power cut) | T11 | 5 | 5 | several; you |
+| T14 | One fixture suite for both mains, requalified; parallel trial | T8 | 6 | 6 | S3 and H723 on the fixture |
+| T15 | Fixture holds SDA and SCL, cuts the request | T11 | 6 | 6 | harness A |
+| T16 | Fixture captures and decodes both buses, qualified at 10 MHz and 400 kHz | T15 | 9 | 5 | harness A |
+| T17 | Injected replies, captured timing cases | T16 | 8 | 5 | harness A |
+| T18 | Powered aux acceptance | T12 | 5 | 8 | motor, servo, supply; you, attended |
+| T19 | H723 and F411 debugging from VS Code | T3 | 3 | 4 | probes |
+| T20 | Panel: Python and vdev tests | T7 | 5 | 4 | none |
+| T21 | Panel: C++ tests case by case | T20 | 6 | 4 | none |
+
+**Order with at most three sessions**
+
+| Wave | Sessions |
+|---|---|
+| 1 | T1, T2, T3 |
+| 2 | T4 |
+| 3 | T5, T6 |
+| 4 | T7, T8, T9 |
+| 5 | T10, T11, T14 |
+| 6 | T12, T13, T19, then Q8 |
+| 7 | T15, T18, T20 |
+| 8 | T16, T21 |
+| 9 | T17 |
+
+**Bench visits.** (1) SWD wires on both STM32 boards, T3. (2) Harness A with the fixture's
+reset, SDA and SCL lines all at once, T9: it serves T11, T15 to T17 and Q8. (3) S3 on the
+fixture, T14. (4) Harnesses B and C, T12. (5) Motor, T18. Other bench runs need no hands.
+
+**No coverage lost.** T4 adds a ledger: every case names the checklist IDs it proves, and an
+offline test holds the set of ID and board. An ID may only disappear with a reason in the
+same change. When a case moves, its old and new form both run once on the same firmware, and
+the PR shows both results.
+
+**Findings**
+
+| Finding | Where |
+|---|---|
+| HWT-01 | T5, T8 |
+| HWT-02 | T4 |
+| HWT-03 | T14 |
+| HWT-04 | T5 |
+| HWT-05 | T9, T11, T12 |
+| HWT-06 | T9, T12 |
+| HWT-07 | T1 |
+| HWT-08 | T10 |
+| HWT-09 | T8, T14 (fixture clock case). The 35 s windows stay (D-34) |
+| HWT-10 | Not done: process starts cost 5 %, and both guards have a purpose (D-34) |
+| HWT-11, 12, 29 | T8 |
+| HWT-13 | T6, T9, T13 |
+| HWT-14, 15 | T3, T19 |
+| HWT-16 | T3 (flash), T11 (reset) |
+| HWT-17 | T15 to T17; power cuts stay by hand (D-45) |
+| HWT-18, 19 | T6 |
+| HWT-20 | Not done: no evidence is required for a release (D-4) |
+| HWT-21 | T7 |
+| HWT-22 | T1, T9 |
+| HWT-23 | Not done: no second fixture (D-45). The parallel trial in T14 covers bare runs |
+| HWT-24 | T5 |
+| HWT-25 | T6, T9, T10 |
+| HWT-26 | T1, T3, T6, each with its own documents |
+| HWT-27 | T13 for two GUI functions; the rest only listed (D-47) |
+| HWT-28 | T1 (#437), T2 |
+
+**Known risks**
+
+- **Fixture pins for T16.** Decoding SPI and I2C needs six inputs; GP28, GP12/13 and GP16/17
+  are free only while `hil_automation` D is not built. T16 starts with the pin plan.
+- **Second ST-Link.** It was not visible to the PC. T3 works with one probe at a time if needed.
+- **Extension host.** T7 first proves that it loads `.ts` files (D-41).
+- **T4 changes the code that guards the bench.** Its gate is unchanged offline tests and the
+  same verdicts on both boards before and after.
