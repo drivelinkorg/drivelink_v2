@@ -115,6 +115,7 @@ private:
     bool checkPeripheralBounds(Peripheral kind);
     bool chipSelectsFit(Peripheral kind, const hw::PeripheralPool &pool, const ExclusiveUse &exclusive);
     bool frequencyUnitsFit(Peripheral kind);
+    bool failClocks(const ClockUse &clocks, Peripheral kind);
     bool sharedTimersFit(const ExclusiveUse &exclusive);
     bool pinsFit();
     std::vector<uint8_t> fieldOptions(const AllocationField &field) const;

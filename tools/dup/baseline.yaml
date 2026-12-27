@@ -5437,73 +5437,46 @@ groups:
     category: coincidental
     reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
-    tokens: 55
+    tokens: 54
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
     keys:
-      - "0c15349f32eafee0"
+      - "c78ff69416e30dbf"
     category: disproportionate-cost
-    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
+    reason: "The LEDC pass reads the frequency unit of GPIO-matrix chips, the timer pass the unit of fixed-pin chips with the exclusive rule; one pass would take a parameter for each, and the solver's tests cover each path on its own."
+  - kind: renamed
+    tokens: 67
+    files:
+      - host/libdrivelink/src/allocation_bounds.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
+    keys:
+      - "e613a91352c6b163"
+    category: disproportionate-cost
+    reason: "The LEDC pass reads the frequency unit of GPIO-matrix chips, the timer pass the unit of fixed-pin chips with the exclusive rule; one pass would take a parameter for each, and the solver's tests cover each path on its own."
   - kind: renamed
     tokens: 58
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_bounds.cpp
+      - host/libdrivelink/src/allocation_compatible.cpp
     keys:
-      - "2ebaf9633a9ea40a"
+      - "bb2e970161aaf92a"
     category: coincidental
-    reason: "Two counts of uncovered frequencies over different sets (one pass's own, the remaining-capacity check's)."
-  - kind: renamed
-    tokens: 57
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "3ac6c5a2f536ff73"
-    category: coincidental
-    reason: "Declarations of the solver's working sets, one per peripheral."
-  - kind: renamed
-    tokens: 64
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "7757892968d45c69"
-    category: disproportionate-cost
-    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
+    reason: "Two loops over the demands that skip another peripheral and a missing unit; one collects frequencies, the other compares a unit with those already taken."
   - kind: renamed
     tokens: 53
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
     keys:
       - "a607a2b5feffa98d"
     category: disproportionate-cost
     reason: "Copies a need's unit, then its sub-unit, into a demand that has none; a helper over a pair of member pointers would hide which field each line sets."
-  - kind: renamed
-    tokens: 115
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "a64636fd9902c798"
-    category: disproportionate-cost
-    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
-  - kind: renamed
-    tokens: 59
-    files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
-    keys:
-      - "a96f3283ca79eb9b"
-    category: coincidental
-    reason: "Two loops over pin needs that skip the same kinds of need; one finds the variable's own need, the other checks other instances' pins."
   - kind: exact
     tokens: 69
     files:
-      - host/libdrivelink/src/allocation_solver.cpp
-      - host/libdrivelink/src/allocation_solver.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
+      - host/libdrivelink/src/allocation_candidates.cpp
     keys:
       - "ae7ecbab523575ec"
     category: coincidental

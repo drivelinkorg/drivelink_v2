@@ -100,7 +100,7 @@ CLANG_TIDY_INPUTS = (
     'aux_controller', ':(exclude)aux_controller/runtime/idf', ':(exclude)aux_controller/targets/esp32s3/main',
     ':(exclude)aux_controller/targets/esp32s3/CMakeLists.txt', ':(exclude,glob)aux_controller/targets/esp32s3/sdkconfig.*',
     f':(exclude){config.FW_H723}/notices', f':(exclude){config.AUX_F411}/notices',
-    'fixture/common', 'fixture/test/native', 'host/libdrivelink/src/allocation_solver.cpp',
+    'fixture/common', 'fixture/test/native', ':(glob)host/libdrivelink/src/allocation_*.cpp',
     'host/test/test_allocation_solver.cpp',
     'protocol', 'hwcaps', 'vendor', 'cmake', 'VERSION', *CLANG_TIDY_TOOL,
 )
@@ -223,8 +223,8 @@ CHECKS = [
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',
                          'fixture/common', 'fixture/test/native',
-                         'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
-                         'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
+                         'host/libdrivelink/include', ':(glob)host/libdrivelink/src/allocation_*',
+                         'host/test/test_allocation_solver.cpp',
                          'protocol', 'hwcaps', *SIM_INPUTS, 'aux_controller/test/support',
                          # the flash fake its update driver tests share
                          'aux_controller/test/native/tests/bootloader_fakes.hpp',

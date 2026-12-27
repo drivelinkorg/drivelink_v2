@@ -187,6 +187,15 @@ bool Search::chipSelectsFit(Peripheral kind, const hw::PeripheralPool &pool, con
     return true;
 }
 
+bool Search::failClocks(const ClockUse &clocks, Peripheral kind)
+{
+    setRootDiagnostic(clocks.last_path,
+                      peripheralName(kind) + ": " + std::to_string(clocks.all_freqs.size()) +
+                          " distinct frequencies needed, " + std::to_string(clocks.units.size()) + " timers available",
+                      {}, {hw::ConflictKind::FrequencyConflict, 0, hw::kNoPin, kind, hw::kNoUnit});
+    return false;
+}
+
 // GPIO-matrix shared frequency sub-units (e.g. LEDC timers).
 bool Search::frequencyUnitsFit(Peripheral kind)
 {
@@ -201,12 +210,7 @@ bool Search::frequencyUnitsFit(Peripheral kind)
         clocks.fixed_units.size() + uncoveredFrequencies(clocks.all_freqs, clocks.covered_freqs);
     if (min_timers_needed > clocks.units.size())
     {
-        setRootDiagnostic(clocks.last_path,
-                          peripheralName(kind) + ": " + std::to_string(clocks.all_freqs.size()) +
-                              " distinct frequencies needed, " + std::to_string(clocks.units.size()) +
-                              " timers available",
-                          {}, {hw::ConflictKind::FrequencyConflict, 0, hw::kNoPin, kind, hw::kNoUnit});
-        return false;
+        return failClocks(clocks, kind);
     }
     return true;
 }
@@ -231,11 +235,7 @@ bool Search::sharedTimersFit(const ExclusiveUse &exclusive)
     const size_t min_shared_units = clocks.fixed_units.size() + uncovered_pwm;
     if (min_shared_units > clocks.units.size())
     {
-        setRootDiagnostic(clocks.last_path,
-                          "Timer: " + std::to_string(clocks.all_freqs.size()) + " distinct frequencies needed, " +
-                              std::to_string(clocks.units.size()) + " timers available",
-                          {}, {hw::ConflictKind::FrequencyConflict, 0, hw::kNoPin, Peripheral::Timer, hw::kNoUnit});
-        return false;
+        return failClocks(clocks, Peripheral::Timer);
     }
     std::set<uint8_t> all_timer_union = exclusive.units;
     all_timer_union.insert(clocks.units.begin(), clocks.units.end());
@@ -307,14 +307,15 @@ struct Search::OpenChoices
 void Search::addAssigned(const Demand &d, OpenChoices &open) const
 {
     const auto &inst = domain.instances[d.instance];
+    const auto addFrequency = [&d](OpenChoices::Clocks &clocks, uint8_t unit) {
+        if (d.frequency_hz == 0) { return; }
+        (unit != hw::kNoUnit ? clocks.covered_freqs : clocks.uncovered_freqs).insert(d.frequency_hz);
+    };
     if (mcu.gpio_matrix && d.peripheral == Peripheral::Ledc && d.sub_unit_param_id != hw::kNoParamId)
     {
         const uint8_t su = inst.fields.at(d.sub_unit_param_id).value;
         if (su != hw::kNoUnit) { open.ledc.used.insert(su); }
-        if (d.frequency_hz != 0)
-        {
-            (su != hw::kNoUnit ? open.ledc.covered_freqs : open.ledc.uncovered_freqs).insert(d.frequency_hz);
-        }
+        addFrequency(open.ledc, su);
     }
     if (!mcu.gpio_matrix && d.peripheral == Peripheral::Timer && d.unit_param_id != hw::kNoParamId)
     {
@@ -322,11 +323,8 @@ void Search::addAssigned(const Demand &d, OpenChoices &open) const
         if (u != hw::kNoUnit) { open.timers.used.insert(u); }
         if (d.exclusive) { return; }
         if (u != hw::kNoUnit) { open.has_shared_timer = true; }
-        if (d.frequency_hz != 0)
-        {
-            (u != hw::kNoUnit ? open.timers.covered_freqs : open.timers.uncovered_freqs).insert(d.frequency_hz);
-        }
-        else if (u == hw::kNoUnit) { open.has_zero_freq_auto_pwm = true; }
+        addFrequency(open.timers, u);
+        if (d.frequency_hz == 0 && u == hw::kNoUnit) { open.has_zero_freq_auto_pwm = true; }
     }
 }
 
