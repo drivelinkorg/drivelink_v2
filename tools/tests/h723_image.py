@@ -7,7 +7,7 @@ import bench_fw
 
 
 def description(identity):
-    """The build description of an app for the STM32H723 DevEBox, version 0.3, with this 32-byte identity."""
+    """The build description of an app for the WeAct MiniSTM32H723, version 0.3, with this 32-byte identity."""
     data = bytearray(bench_fw.SIZE)
     data[:8] = bench_fw.MAGIC
     data[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))

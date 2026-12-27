@@ -1,7 +1,7 @@
 """Offline tests of the fixture measurements (host/test/hil/_fixture_checks.py) on a simulated board and Pico."""
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import struct
 import sys
 from types import SimpleNamespace
@@ -43,6 +43,11 @@ class Sim:
         self.client = self.proto = self.serial = self
         self.hello = SimpleNamespace(capture_tick_hz=TICK_HZ)
         self.pulses = None
+        self.metrics = {}
+
+    # the test's evidence
+    def metric(self, key, value):
+        self.metrics[key] = value
 
     # time
     def sleep(self, seconds):
@@ -221,7 +226,7 @@ def pwm_sweep(sim, board):
 
 
 def watchdog(sim, board):
-    return checks.measure_watchdog(sim, sim, board, MOTOR, clock_after=lambda _client: sim.get_clock())
+    return checks.measure_watchdog(sim, sim, board, MOTOR, sim, clock_after=lambda _client: sim.get_clock())
 
 
 def test_pwm_sweep(rig):
@@ -253,7 +258,8 @@ def test_servo_sweep(rig):
 
 def test_reversal(rig):
     sim, board = rig
-    result = checks.measure_reversal(sim, sim, board, MOTOR)
+    checks.measure_reversal(sim, sim, board, MOTOR, sim)
+    result = sim.metrics['reversal']
     assert result['dir_transitions'] == 3 and result['min_quiet_before_dir_s'] >= 1 / checks.SAFETY_PWM_HZ
     assert ('close',) in sim.log
 
@@ -262,19 +268,38 @@ def test_reversal_fails_without_the_quiet_period(rig):
     sim, board = rig
     sim.quiet_us = 50
     with pytest.raises(FixtureError, match='quiet gap'):
-        checks.measure_reversal(sim, sim, board, MOTOR)
+        checks.measure_reversal(sim, sim, board, MOTOR, sim)
 
 
 def test_disarm_latency(rig):
     sim, board = rig
-    assert 0.0 <= checks.measure_disarm_latency(sim, sim, board, MOTOR) < 0.001
+    checks.measure_disarm_latency(sim, sim, board, MOTOR, sim)
+    assert 0.0 <= sim.metrics['disarm_latency_s'] < 0.001
+
+
+@pytest.mark.parametrize(('metric', 'measure'), [
+    ('reversal', lambda sim, board: checks.measure_reversal(sim, sim, board, MOTOR, sim)),
+    ('disarm_latency_s', lambda sim, board: checks.measure_disarm_latency(sim, sim, board, MOTOR, sim)),
+    ('watchdog_active_s', watchdog),
+])
+def test_a_measurement_is_kept_when_the_layout_restore_fails(rig, monkeypatch, metric, measure):
+    @contextmanager
+    def failing_restore(*_args, **_kw):
+        yield
+        raise RuntimeError('restore failed')
+
+    sim, board = rig
+    monkeypatch.setattr(checks, 'preserve_layout', failing_restore)
+    with pytest.raises(RuntimeError, match='restore failed'):
+        measure(sim, board)
+    assert set(sim.metrics) == {metric}
 
 
 def test_disarm_latency_fails_when_late(rig):
     sim, board = rig
     sim.disarm_us = 20_000
     with pytest.raises(FixtureError, match='latency'):
-        checks.measure_disarm_latency(sim, sim, board, MOTOR)
+        checks.measure_disarm_latency(sim, sim, board, MOTOR, sim)
     assert ('close',) in sim.log
 
 
@@ -288,7 +313,8 @@ def test_watchdog(rig):
 def test_watchdog_reports_pwm_after_the_limit(rig):
     sim, board = rig
     sim.watchdog_us = 130_000
-    with pytest.raises((AssertionError, FixtureError)):
+    # Still pulsing at the 115 ms limit, where the active window ends.
+    with pytest.raises(FixtureError, match='lacks a complete active PWM interval'):
         watchdog(sim, board)
 
 

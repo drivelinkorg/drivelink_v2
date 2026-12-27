@@ -375,7 +375,7 @@ def safety_motor(device, board: Board, labels: Sequence[str], *settings: str):
         yield pid
 
 
-def measure_reversal(device, fixture, board: Board, labels: Sequence[str]) -> dict:
+def measure_reversal(device, fixture, board: Board, labels: Sequence[str], evidence) -> None:
     """DIR changes only while PWM is low, over three reversals at half duty."""
     fix = fixture.client
     with safety_motor(device, board, labels, '5:0:1=1000', '0:0:4=1000') as pid:
@@ -402,10 +402,10 @@ def measure_reversal(device, fixture, board: Board, labels: Sequence[str]) -> di
             expected_pwm_hz=board.cadence_hz,
         )
         assert reversal['dir_transitions'] >= 3, reversal
-    return reversal
+        evidence.metric('reversal', reversal)
 
 
-def measure_disarm_latency(device, fixture, board: Board, labels: Sequence[str]) -> float:
+def measure_disarm_latency(device, fixture, board: Board, labels: Sequence[str], evidence) -> None:
     """From the DISARM reply to PWM low, at most 10 ms."""
     fix, tick_hz = fixture.client, fixture.hello.capture_tick_hz
     with safety_motor(device, board, labels, '0:0:4=1000') as pid:
@@ -435,7 +435,7 @@ def measure_disarm_latency(device, fixture, board: Board, labels: Sequence[str])
         best_s = max(0, edges[-1].tick64 - reply.latest) / tick_hz
         if best_s <= 0.010 < worst_s:
             pytest.fail(f'DISARM reply uncertainty straddles 10 ms limit ({best_s*1e3:.3f}..{worst_s*1e3:.3f} ms)')
-        return check_disarm_to_safe(
+        evidence.metric('disarm_latency_s', check_disarm_to_safe(
             edges,
             disarm_reply_ticks=reply,
             capture_start_tick=0,
@@ -444,7 +444,7 @@ def measure_disarm_latency(device, fixture, board: Board, labels: Sequence[str])
             initial_level=(start.initial_levels >> board.pwm_chan) & 1,
             max_latency_s=0.010,
             expected_pwm_hz=board.cadence_hz,
-        )
+        ))
 
 
 class WatchdogRun(NamedTuple):
@@ -453,7 +453,7 @@ class WatchdogRun(NamedTuple):
     active_s: float        # from the earliest stimulus to the last falling edge
 
 
-def measure_watchdog(device, fixture, board: Board, labels: Sequence[str],
+def measure_watchdog(device, fixture, board: Board, labels: Sequence[str], evidence,
                      clock_after: Callable[[Client], ClockReading]) -> WatchdogRun:
     """One command, then silence with a 100 ms watchdog: the PWM stops and stays off.
 
@@ -491,6 +491,7 @@ def measure_watchdog(device, fixture, board: Board, labels: Sequence[str],
             observation_end_tick=us_to_capture_tick(stop.stop_uptime_us, start.start_uptime_us, tick_hz, margin_us=0),
             expected_pwm_hz=board.cadence_hz,
         )
+        evidence.metric('watchdog_active_s', active_s)
         assert stray == 0, stray
     return WatchdogRun(edges, stimulus, active_s)
 

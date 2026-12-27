@@ -256,8 +256,8 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
     checklist=('M10B-REVERSAL',),
 )
 def test_h723_fixture_reversal(device, fixture, bench, evidence):
-    evidence.metric('reversal', checks.measure_reversal(
-        device, fixture, _board(bench, fixture), ('h723_rev_fb', 'h723_rev_pwm', 'h723_rev_pid')))
+    checks.measure_reversal(device, fixture, _board(bench, fixture), ('h723_rev_fb', 'h723_rev_pwm', 'h723_rev_pid'),
+                            evidence)
 
 
 @pytest.mark.hil(
@@ -268,8 +268,8 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
     checklist=('M10B-DISARM',),
 )
 def test_h723_fixture_disarm(device, fixture, bench, evidence):
-    evidence.metric('disarm_latency_s', checks.measure_disarm_latency(
-        device, fixture, _board(bench, fixture), ('h723_dis_fb', 'h723_dis_pwm', 'h723_dis_pid')))
+    checks.measure_disarm_latency(device, fixture, _board(bench, fixture), ('h723_dis_fb', 'h723_dis_pwm', 'h723_dis_pid'),
+                                  evidence)
 
 
 @pytest.mark.hil(
@@ -286,13 +286,12 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
         return checks.ordered_time_and_pico_clock(client, fixture.client, 0x4201)[1]
 
     run = checks.measure_watchdog(device, fixture, _board(bench, fixture),
-                                  ('h723_wdt_fb', 'h723_wdt_pwm', 'h723_wdt_pid'), clock_after)
+                                  ('h723_wdt_fb', 'h723_wdt_pwm', 'h723_wdt_pid'), evidence, clock_after)
     last_fall, tick_hz = run.edges[-1].tick64, fixture.hello.capture_tick_hz
     elapsed_min = (last_fall - run.stimulus.latest) / tick_hz
     elapsed_max = (last_fall - run.stimulus.earliest) / tick_hz
     assert 0.098 <= elapsed_min <= elapsed_max <= 0.115, (elapsed_min, elapsed_max)
     evidence.metric('watchdog_stimulus_to_safe_s', (elapsed_min, elapsed_max))
-    evidence.metric('watchdog_active_s', run.active_s)
 
 
 @pytest.mark.hil(

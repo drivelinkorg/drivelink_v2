@@ -103,7 +103,7 @@ These apply to X2 to X9b, on top of design §11 and the workflow's Extra
 rules:
 - **Done means no `existing` left** (D-32): every baseline group the phase
   owns is removed, made smaller, or given a real category (design §6) and
-  its reason. The gate's summary shows the `existing` count falling.
+  its reason.
 - **Reported groups** (D-34): every near-miss or semantic group the phase
   owns that scores 5 or more in the latest deep report is reduced, or the
   PR says why not.

@@ -151,7 +151,7 @@ When each category applies is in
 | `disproportionate-cost` | `reason` |
 | `temporary` | `reason`, `issue` (the tracking issue URL) and `expires` (a date, `YYYY-MM-DD`, or an event) |
 
-An entry without a category, or with another one, is an error that names it. The
+An entry without a category, or with another one, is an error; one run names all of them. The
 nightly and deep runs list `temporary` entries whose date has passed; the gate
 never fails on a date.
 

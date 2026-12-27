@@ -5942,7 +5942,7 @@ groups:
       - host/test/test_agent_wire.cpp
     keys:
       - "b9e13f9665f343fd"
-    category: test-arrange
+    category: independent-implementation
     reason: "Golden bytes of a device record written out by hand in two messages; sharing them would let one error pass both."
   - kind: renamed
     tokens: 62
@@ -6124,8 +6124,8 @@ groups:
       - hwcaps/test/test_registry.cpp
     keys:
       - "7f3a958a6c780a0f"
-    category: test-arrange
-    reason: "The wire values of the MCU kinds and board ids, written out."
+    category: independent-implementation
+    reason: "The wire values of the MCU kinds and board ids, written out by hand to check the generated enums."
   - kind: renamed
     tokens: 56
     files:
@@ -6868,8 +6868,8 @@ groups:
       - tools/tests/validate_tests/_helpers.py
     keys:
       - "5f7a225dad5d3fda"
-    category: test-arrange
-    reason: "The small YAML parser stores a key in a list item and in a mapping; the levels it opens differ."
+    category: disproportionate-cost
+    reason: "A small YAML parser stores a key in a list item and in a mapping; the levels it opens differ, so a shared helper needs both sets of rules."
   - kind: exact
     tokens: 50
     files:

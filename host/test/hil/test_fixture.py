@@ -100,8 +100,8 @@ def test_fixture_servo(device, fixture, bench, evidence):
     checklist=('C2B-REVERSAL',),
 )
 def test_fixture_reversal(device, fixture, bench, evidence):
-    evidence.metric('reversal', checks.measure_reversal(
-        device, fixture, _board(bench), ('fix_rev_fb', 'fix_rev_pwm', 'fix_rev_pid')))
+    checks.measure_reversal(device, fixture, _board(bench), ('fix_rev_fb', 'fix_rev_pwm', 'fix_rev_pid'),
+                            evidence)
 
 
 @pytest.mark.hil(
@@ -111,8 +111,8 @@ def test_fixture_reversal(device, fixture, bench, evidence):
     checklist=('C2B-DISARM',),
 )
 def test_fixture_disarm(device, fixture, bench, evidence):
-    evidence.metric('disarm_latency_s', checks.measure_disarm_latency(
-        device, fixture, _board(bench), ('fix_dis_fb', 'fix_dis_pwm', 'fix_dis_pid')))
+    checks.measure_disarm_latency(device, fixture, _board(bench), ('fix_dis_fb', 'fix_dis_pwm', 'fix_dis_pid'),
+                                  evidence)
 
 
 @pytest.mark.hil(
@@ -123,13 +123,12 @@ def test_fixture_disarm(device, fixture, bench, evidence):
 )
 def test_fixture_watchdog(device, fixture, bench, evidence):
     run = checks.measure_watchdog(device, fixture, _board(bench), ('fix_wdt_fb', 'fix_wdt_pwm', 'fix_wdt_pid'),
-                                  clock_after=lambda _client: fixture.client.get_clock())
+                                  evidence, clock_after=lambda _client: fixture.client.get_clock())
     active_s = run.active_s
     bracket_s = (run.stimulus.latest - run.stimulus.earliest) / fixture.hello.capture_tick_hz
     if abs(active_s - 0.098) < bracket_s or abs(active_s - 0.115) < bracket_s:
         pytest.fail(f'watchdog bracket uncertainty {bracket_s*1e3:.3f} ms straddles limit at {active_s*1e3:.3f} ms')
     assert 0.098 <= active_s <= 0.115, active_s
-    evidence.metric('watchdog_active_s', active_s)
 
 
 @pytest.mark.hil(

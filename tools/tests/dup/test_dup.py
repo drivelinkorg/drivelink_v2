@@ -595,14 +595,16 @@ class CommandTest(Folder):
     def test_every_command_refuses_an_entry_without_a_real_category(self):
         self.init()
         path = self.dir / dup.BASELINE
-        path.write_text(path.read_text(encoding='utf-8').replace('category: coincidental', 'category: existing', 1),
+        path.write_text(path.read_text(encoding='utf-8').replace('category: coincidental', 'category: existing', 2),
                         encoding='utf-8')
         before = path.read_text(encoding='utf-8')
+        self.assertEqual(before.count('category: existing'), 2)
         for command in ('gate', 'update'):
             with self.subTest(command=command):
                 code, text = self.run_main(command)
                 self.assertEqual(code, 2)
                 self.assertIn("groups[0]: fw/core/a.cpp ~ fw/core/b.cpp: unknown category 'existing'", text)
+                self.assertIn('groups[1]: fw/core/c.cpp ~ ', text)   # all of them in one run
         self.assertEqual(path.read_text(encoding='utf-8'), before)
 
     def test_update_without_a_base_commit_drops_nothing(self):

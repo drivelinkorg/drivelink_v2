@@ -476,12 +476,12 @@ class Integration : public ::testing::Test
         }
     }
 
-    // The loop runs on and the component is still active.
-    static void expectStillActive(Rm &r, unsigned cycles = 20)
+    // The loop runs on and the component is still active after `what`.
+    static void expectStillActive(Rm &r, const char *what, unsigned cycles = 20)
     {
         EXPECT_TRUE(r.waitCycles(cycles));
-        EXPECT_FALSE(r.failed()) << r.failure();
-        EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << r.stateLabel();
+        EXPECT_FALSE(r.failed()) << what << " failed the component: " << r.failure();
+        EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << what << ": " << r.stateLabel();
     }
 
     // The fault source goes away and ACK_FAULT clears the latch.
@@ -973,7 +973,8 @@ double meanOver(Rm &r, const std::string &key, std::chrono::milliseconds window)
 
 // Both claimed wheels follow a velocity command.
 void expectWheelsTrack(Rm &r)
-{    const double p0 = state(r, "left_wheel/position");
+{
+    const double p0 = state(r, "left_wheel/position");
     ASSERT_TRUE(r.command(kLeftVel, 3.0));
     ASSERT_TRUE(r.command(kRightVel, 3.0));
     ASSERT_TRUE(waitFor([&] { return state(r, "left_wheel/position") > p0 + 1.0; }, 4s))
@@ -1101,7 +1102,7 @@ TEST_F(Integration, ClaimArmsAndVelocityMovesThePlant)
 
     ASSERT_TRUE(r.release({kLeftVel, kRightVel}));
     EXPECT_NO_THROW(h->waitArm(false));
-    expectStillActive(r, 30);
+    expectStillActive(r, "releasing the claims", 30);
 }
 
 TEST_F(Integration, ModeChangeWhileArmed)
@@ -1190,7 +1191,7 @@ TEST_F(Integration, TwoInterfacesOnOneJointRefused)
     EXPECT_FALSE(r.prepare({kLeftPos, kLeftVel}, {})) << "two interfaces of one joint were accepted";
     const auto status = h->waitArm(false);
     EXPECT_NE(status.arm_state, 1) << "the refused switch armed the device";
-    expectStillActive(r);
+    expectStillActive(r, "a refused switch");
 }
 
 TEST_F(Integration, GuiTakeFailsTheComponent)
@@ -1250,7 +1251,7 @@ TEST_F(Integration, RefusedArmFailsTheSwitch)
     Rm &r = *rm;
     EXPECT_FALSE(r.prepare({kLeftVel}, {})) << "the switch was accepted although the device refuses to arm";
     EXPECT_NE(h->waitArm(false).arm_state, 1);
-    expectStillActive(r);
+    expectStillActive(r, "a refused switch");
     ASSERT_EQ(r.deactivate(), return_type::OK) << r.stateLabel();
     h->action("left_act", "diagnostic", blockerArgs(h->gui(), false, false));
 }
@@ -1309,7 +1310,7 @@ TEST_F(Integration, ClaimFromTheRtThreadIsRefused)
     ASSERT_TRUE(r.onLoop([&r, accepted] { accepted->store(r.prepare({kLeftVel}, {})); })) << "the task did not run";
     EXPECT_FALSE(accepted->load()) << "a claim from the real-time thread was accepted";
     EXPECT_NE(h->waitArm(false).arm_state, 1);
-    expectStillActive(r);
+    expectStillActive(r, "a refused switch");
 }
 
 // ---------------------------------------------------------------------------

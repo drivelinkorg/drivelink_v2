@@ -823,7 +823,7 @@ def load_baseline(paths, reviews=True):
     if not isinstance(data, dict) or data.get('version') != BASELINE_VERSION \
             or not isinstance(data.get('groups', []), list):
         raise DupError(f'{where}: expected version: {BASELINE_VERSION} and a groups list')
-    entries = []
+    entries, unreviewed = [], []
     for number, raw in enumerate(data.get('groups') or []):
         def bad(message, number=number):
             return DupError(f'{where}: groups[{number}]: {message}')
@@ -846,9 +846,12 @@ def load_baseline(paths, reviews=True):
         extra = {name: str(raw[name]) for name in OPTIONAL_FIELDS if name in raw}
         problems = field_problems(category, reason, extra) if reviews else []
         if problems:
-            raise bad(f'{" ~ ".join(files)}: {"; ".join(problems)}')
+            unreviewed.append(f'groups[{number}]: {" ~ ".join(files)}: {"; ".join(problems)}')
         entries.append(Entry(sorted(normalize(file) for file in files), sorted(keys), raw['kind'], raw['tokens'],
                              category, reason, extra))
+    if unreviewed:
+        raise DupError(f'{where}: {len(unreviewed)} entries need a category and its fields (after a merge conflict: '
+                       'tools/dup/README.md)\n  ' + '\n  '.join(unreviewed))
     return entries
 
 
