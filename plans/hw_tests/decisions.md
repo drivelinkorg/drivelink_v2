@@ -10,7 +10,7 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-2 | 2026-12-27 | Approval | Running a wired test asks the user first, because only the user can tell whether the wiring is right. |
 | D-3 | 2026-12-27 | ST-Link | ST-Link may be used for anything without approval while no motor or driver supply is connected. Option bytes are not included until the user says so; until then nobody writes them. |
 | D-4 | 2026-12-27 | Release | A release needs no hardware evidence for now. No release gate is planned. |
-| D-5 | 2026-12-27 | Schedule | No scheduled hardware runs. The user starts tests by hand from VS Code tasks: single tests, groups, one board, both boards, an aux pair, changed paths, or everything. |
+| D-5 | 2026-12-27 | Schedule | No scheduled hardware runs. The user starts tests by hand from VS Code tasks: single tests, groups, one board, both boards, an aux pair, changed paths, or everything. *"From VS Code tasks" superseded by D-36.* |
 | D-6 | 2026-12-27 | Evidence | The bench was never properly set up for the nightly, so its pass rate is not evidence about the runner. |
 | D-7 | 2026-12-27 | Extensibility | Other main or aux controllers may come. Adding one must not need a copy of the tests. |
 | D-8 | 2026-12-27 | Scope | Software-only CI, the vdev tests and the offline harness tests stay. |
@@ -41,6 +41,8 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-33 | 2026-12-27 | Run time | The generic S3 image runs only the cases that memory and flash modes can change: startup, storage, stacks, clock and OTA. They run in `everything` and when code that differs between the images changed. |
 | D-34 | 2026-12-27 | Run time | The UART HIL app runs only when transport code changed and in `everything`. The duplicate loop-placement case stays on vdev only. The per-case guard, the CLI processes, the source-timing and the stack windows stay as they are. |
 | D-35 | 2026-12-27 | Selection | **Changed paths select in two steps:** the board from the CI path map in `tools/validation/checks.py`, the group from one table of code areas. A path that no hardware test covers is reported. The new selection is compared with the old over the last 50 merged PRs before it replaces it. |
+| D-36 | 2026-12-27 | VS Code | **No tasks for hardware tests.** They appear in VS Code's built-in Testing panel. The user is considering the same for every other test of the repository. Supersedes the tasks of D-5. |
+| D-37 | 2026-12-27 | Run time | A run for both mains takes one board after the other. A later phase runs them in parallel once, compares the timing results and switches if they match. Fixture cases always run one after the other. |
 
 ## What these replace
 

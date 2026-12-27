@@ -18,7 +18,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | decided (D-24 to D-27); the second probe is still to be seen |
 | 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | decided (D-28 to D-31) |
 | 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | decided (D-32 to D-35) |
-| 8 | VS Code tasks and presets | HWT-21, 13 | open |
+| 8 | VS Code: the Testing panel | HWT-21, 13 | open |
 | 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | open |
 | 10 | Equipment to buy, parallel runs, GUI and ROS tests, unstable cases | HWT-17, 23, 27, 28 | open |
 
@@ -413,3 +413,38 @@ command. A unit test keeps the pickers equal to the runner's targets and groups.
 absent ones as not run. In order at first. Running S3 and H723 at the same time saves
 about the shorter run, but the fixture is shared and nobody knows yet whether it disturbs
 timing cases (audit M8).
+
+**Answer:** no tasks. The user wants hardware tests in the built-in Testing panel, and is
+thinking about every other test there too (D-36).
+
+### The Testing panel
+
+**Facts checked** in the installed Python extension 2026.14.0
+(`python_files/vscode_pytest/`):
+
+- It lists tests with a plain pytest collection, and runs the chosen ones by passing their
+  node IDs to `pytest.main` in one process.
+- It takes results from the hooks `pytest_report_teststatus` and
+  `pytest_runtest_protocol`. So reports that arrive from elsewhere can be shown.
+- That process has no terminal to ask in: a prompt would hang or fail.
+- Plain pytest skips the runner: no build, flash, rerun or restore.
+
+**How hardware tests run from the panel**
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. **A bridge in the HIL `conftest.py`.** The tree shows each case once for each target, such as `test_safety.py::test_stall[h723]`. Running them hands the IDs to `hil.py`, which locks, builds, flashes, runs and restores as always; each result goes back to the panel as it comes | Small; runner, agents and panel share IDs and rules | "Changed paths" has no button: it stays a command. To prove early that replayed results show up |
+| B. The runner becomes a pytest plugin | One process | A rewrite of the code that guards the bench; a killed panel run would kill the restore too |
+| C. Our own VS Code extension | Buttons for changed paths, progress, any framework | A new TypeScript component to maintain and install |
+
+Recommended: A. The runner is a separate process, so when the panel's Stop button kills
+pytest, it notices and still restores the board.
+
+**Questions without a terminal.** The runner opens a small window on the bench PC: which
+harness, what will be driven, "the wiring is right" or cancel. It works the same from the
+panel, a terminal and an agent, and an agent can't answer it. `hil.py confirm` does the
+same from a terminal. Attended cases use the window for their steps.
+
+**Other tests in the panel.** Python tests (unittest and pytest) can share the same pytest
+collection. The C++ tests are CTest entries, which CMake Tools can show; one entry is a
+whole program today, not one test case. That is software-only work with its own questions.
