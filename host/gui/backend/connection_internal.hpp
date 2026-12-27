@@ -1,5 +1,5 @@
 #pragma once
-// Shared by the LocalConnection sources (connection.cpp, connection_ota.cpp);
+// Shared by the LocalConnection sources (connection.cpp, connection_*.cpp);
 // not part of the backend's interface.
 #include "connection.hpp"
 #include <drivelink/buffers.hpp>

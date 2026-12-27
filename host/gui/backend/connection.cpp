@@ -1,8 +1,6 @@
 #include "connection_internal.hpp"
-#include <drivelink/buffers.hpp>
 #include <drivelink/command.hpp>
 #include <drivelink/protocol/core_codec.hpp>
-#include <drivelink/protocol/gen/type_loop.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <drivelink/protocol/link.hpp>
 #include <QCoreApplication>
@@ -387,17 +385,18 @@ void LocalConnection::setUpDueGroups(Context &c) {
        (c.armedSeen==m_snapshot->generation || (m_snapshot->status && armState()==1))) {
         m_observingArmed=true;
     }
-    if(!ready() || !m_snapshot->status || safeMode()) {return;}
+    // Asked again after setupGroups(): a refused request reports at once, and a report can change them.
+    const auto allowed=[this] {return ready() && m_snapshot->status && !safeMode();};
     // Through an agent, command groups exist only while this window holds the lease.
-    const bool observer=m_agent && !m_lease.mine();
-    const auto generation=m_snapshot->generation;
-    if(!observer && armState()==0 && !m_setupPending && (!m_observingArmed || m_explicitDisarmAcknowledged) &&
-       (!m_setupAttempted || m_setupGeneration!=generation)) {setupGroups();}
+    const auto observer=[this] {return m_agent && !m_lease.mine();};
+    if(allowed() && !observer() && armState()==0 && !m_setupPending && (!m_observingArmed || m_explicitDisarmAcknowledged) &&
+       (!m_setupAttempted || m_setupGeneration!=m_snapshot->generation)) {setupGroups();}
     // Loop statistics follow command setup so the two never interleave
     // group mutations; an observer (no command setup) starts them at once.
-    const bool commandsSettled=!m_setupPending &&
-        ((m_setupAttempted && m_setupGeneration==generation) || m_observingArmed || armState()!=0 || observer);
-    if(!m_subsPending && commandsSettled && (!m_subsAttempted || m_subsGeneration!=generation)) {setupLoopStats();}
+    const auto commandsSettled=[&] {
+        return !m_setupPending && ((m_setupAttempted && m_setupGeneration==m_snapshot->generation) || m_observingArmed || armState()!=0 || observer());
+    };
+    if(allowed() && !m_subsPending && commandsSettled() && (!m_subsAttempted || m_subsGeneration!=m_snapshot->generation)) {setupLoopStats();}
 }
 void LocalConnection::showRebootNotice(std::optional<uint8_t> reason,bool dirty,const QString &id) {
     QStringList lost;

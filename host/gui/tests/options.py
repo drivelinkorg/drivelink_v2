@@ -97,6 +97,8 @@ def main():
             refused(gui, work, arguments, message)
         for arguments, message in SCREENSHOTS:
             refused(gui, work, ('--out', os.path.join(work, 'shots'), *arguments), message)
+        # The options are checked before anything is made (static_analysis/D-70).
+        assert not os.path.exists(os.path.join(work, 'shots'))
     print(f'PASS {len(START) + len(SCREENSHOTS)} refused command lines')
 
 

@@ -63,10 +63,7 @@ void addRemoteServo(Client &client,const char *label) {
     client.set(refs,values);
 }
 // The SETs the virtual device has answered.
-int setCount(Fixture &fixture) {
-    const auto stats=fixture.stats();const auto at=stats.indexOf("sets ");
-    return at<0?-1:stats.mid(at+5,stats.indexOf('\n',at)-at-5).toInt();
-}
+int setCount(Fixture &fixture) {return fixture.sets();}
 // Connects with its own settings file and waits for the first status.
 bool connectReady(LocalConnection &c,const QTemporaryDir &dir,const Fixture &fixture) {
     c.setSettingsPath(dir.filePath("gui.ini"));
@@ -1560,7 +1557,7 @@ private slots:
         QCOMPARE(c.ownedSubscriptions().size(),size_t(1));
         // The link stalls: the group of loop 0 is left on the device.
         fixture.command("stall");QVERIFY(waitFor([&]{return c.linkLost();},6000));
-        fixture.command("resume");fixture.command("loop-stall 0 3000");
+        fixture.command("resume");fixture.command("loop-stall 0 8000");
         c.retry();QVERIFY(waitFor([&]{return c.ready() && row(1,LoopTable::HasRunTime).toBool();}));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
         QCOMPARE(configured(fixture.groupsAfterDisconnect()),1);

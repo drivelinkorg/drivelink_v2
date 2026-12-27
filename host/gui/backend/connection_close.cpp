@@ -204,7 +204,7 @@ void LocalConnection::giveUpReconnect() {
     otaInterrupted(tr("The device did not reconnect after its reboot."));
     report(Error(ErrorKind::Connection,wasLink?linkOutcomeText(LinkOutcome::NotReachable):"The device did not reconnect after its reboot"));
 }
-// An update's completions were drained above without a current context.
+// endSession() drained an update's completions without a current context.
 void LocalConnection::endUpdateForClose() {
     if(m_reconnecting) {return;}
     otaInterrupted(m_linkLost && !m_expectReboot?tr("The link was lost."):tr("The connection closed."));

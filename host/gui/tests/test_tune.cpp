@@ -1660,10 +1660,6 @@ private slots:
     // link and by closing, during the step and with the write-back on its way.
     // The toast names the mode it should have.
     void identifyCutShort() {
-        const auto sets=[](Fixture &fixture) {
-            const auto stats=fixture.stats();const auto at=stats.indexOf("sets ");
-            return at<0?-1:stats.mid(at+5,stats.indexOf('\n',at)-at-5).toInt();
-        };
         for(const bool lost:{true,false}) {
             for(const bool writing:{false,true}) {
                 Fixture fixture;
@@ -1686,8 +1682,8 @@ private slots:
                 if(writing) {
                     // The write-back lands, but its reply never comes.
                     fixture.command("drop-set-reply 1");
-                    const auto before=sets(fixture);iv.stopStep();
-                    QVERIFY2(waitFor([&]{return sets(fixture)>before;}),qPrintable(toasts.join("; ")));
+                    const auto before=fixture.sets();iv.stopStep();
+                    QVERIFY2(waitFor([&]{return fixture.sets()>before;}),qPrintable(toasts.join("; ")));
                 }
                 QVERIFY(tv.identifying());toasts.clear();
                 if(lost) {

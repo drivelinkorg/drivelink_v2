@@ -4315,12 +4315,12 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 92
+    tokens: 79
     files:
       - host/gui/backend/connection.cpp
       - host/gui/tests/test_backend.cpp
     keys:
-      - "758032c8cf9ff53f"
+      - "8dcdf8a9fe3f0886"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -5056,7 +5056,7 @@ groups:
     keys:
       - "f6c98688c7003eef"
     category: test-arrange
-    reason: "Each case looks up its own rows of the system settings."
+    reason: "Each case disconnects the window and then talks to the device through its own session."
   - kind: renamed
     tokens: 71
     files:
@@ -5173,15 +5173,6 @@ groups:
       - "2641a1900cfdbd65"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: exact
-    tokens: 62
-    files:
-      - host/gui/tests/test_backend.cpp
-      - host/gui/tests/test_tune.cpp
-    keys:
-      - "0eb57fe03ce76dd5"
-    category: test-arrange
-    reason: "A few lines that find a param row by its key, in two test programs."
   - kind: renamed
     tokens: 73
     files:
