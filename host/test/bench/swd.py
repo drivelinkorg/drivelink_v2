@@ -257,6 +257,10 @@ class Probe:
     def read_words(self, addresses: Iterable[int], *, freq_khz: int | None = None) -> dict[int, int]:
         return self.read_blocks([(address, 1) for address in dict.fromkeys(addresses)], freq_khz=freq_khz)
 
+    def sample(self, address: int, count: int, freq_khz: int) -> dict[int, int]:
+        """One read that nothing confirms, to measure how often such a read is wrong."""
+        return parse_words(self._link.call(self.chip, HOTPLUG, freq_khz, ['-r32', f'0x{address:08x}', str(4 * count)]))
+
     def verify_board(self) -> None:
         """Refuse unless the inventory's board is still behind this probe: a cable may have moved."""
         found = parse_device_id(self._link.call(None, HOTPLUG, READ_KHZ))
@@ -295,6 +299,18 @@ class Probe:
         """PC, LR, the stack pointers and PSR with the programmer's output. **Halts the core** and lets it run again."""
         text = self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt', '-coreReg', *CORE_REGISTERS, '-run'])
         return parse_registers(text), text
+
+
+    def halt(self) -> None:
+        """Stop the core and leave it so, as far as the programmer does when it disconnects. For measurements only."""
+        self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt'])
+
+    def resume(self) -> None:
+        self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-run'])
+
+    def reset(self) -> None:
+        """A reset by software: no real reset pin, watchdog or power-up (hw_tests/D-10)."""
+        self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-rst'])
 
 
 def _device_text(device_id: int | None) -> str:
