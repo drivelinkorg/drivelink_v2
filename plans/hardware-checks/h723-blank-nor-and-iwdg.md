@@ -1,17 +1,16 @@
 ---
-title: H723 with a blank NOR, and with a hardware IWDG
+title: H723 with a blank NOR
 boards: h723
+phase: hw_tests:T13
 ---
 
-Ask first for each: the first format wipes the saved layout, and the hardware-IWDG
-boot needs an option-byte change. Record the layout and the option bytes before.
+Ask first: the first format wipes the saved layout. Record the layout before.
 
 ## Run
 
-- The first format of a blank NOR.
-- A boot with the IWDG started by the option bytes.
+The first format of a blank NOR.
 
 ## Pass
 
-The board formats and mounts its storage, saves and reloads a layout, and runs the
-normal app past the watchdog period. The option bytes and the layout are restored.
+The board formats and mounts its storage, and saves and reloads a layout. The layout is
+restored.

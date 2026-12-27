@@ -1,11 +1,8 @@
 # Hardware tests — Planning agenda
 
-Working page for the design discussion. It is frozen once the design is agreed.
-Answers go to [decisions.md](decisions.md); the evidence is the
-[audit](README.md). Until the user gives the go-ahead there is no design or roadmap.
-
-**To resume:** take the first topic below that isn't `decided`. Settle it, write it
-down here and in `decisions.md`, commit, then start the next.
+**Frozen on 2026-12-27**, when the user agreed to the phase draft. The options compared
+for each topic, with the answers in [decisions.md](decisions.md). What gets built is in
+[design.md](design.md) and [roadmap.md](roadmap.md), which win where they differ.
 
 ## Topics
 

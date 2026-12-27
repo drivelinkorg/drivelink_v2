@@ -1,7 +1,7 @@
 ---
 title: H723 with the S3 aux on the shared aux runtime
 boards: h723, s3-aux
-phase: aux_controller:12
+phase: hw_tests:T12
 ---
 
 ## Run

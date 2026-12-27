@@ -53,8 +53,8 @@ Harness v1 (qualified in C2b) or a newer qualified harness.
 
 ## Related initiatives
 
-- Aux Phase 12 uses this initiative's RP2350 fixture (Phase E). A HIL phase
-  that changes what it assumes edits the aux
-  [implementation plan](../aux_controller/implementation.md).
+- [Hardware tests](../hw_tests/workflow.md) took over Phase E and changes the runner,
+  the inventory and the fixture protocol that Phase D builds on. It retires the scheduled
+  bench of B1.
 - Aux phases also PR into `main`: expect conflicts in `host/test/aux_*`,
   `tools/validate.py` and `docs/bench.md`.

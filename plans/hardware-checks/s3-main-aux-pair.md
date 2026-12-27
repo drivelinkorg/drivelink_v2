@@ -1,7 +1,7 @@
 ---
 title: S3 main with the S3 aux on both buses
 boards: esp32s3, s3-aux
-phase: hil_automation:E
+phase: hw_tests:T12
 ---
 
 This pair last ran before the bus backends moved, before aux link v3 and v4 and

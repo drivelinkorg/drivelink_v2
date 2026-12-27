@@ -2,7 +2,7 @@
 title: F411 aux link timing and faults measured by the fixture
 boards: h723, f411, s3-aux
 needs: fixture
-phase: aux_controller:12
+phase: hw_tests:T17
 ---
 
 ## Run

@@ -236,7 +236,7 @@ the runner for each pair, so T12 waits for it with removing the script.
 - **Bench:** harness A, the UART jumpers, then the S3 alone. **User:** the attended cases.
 - **Coverage:** ledger as above. Closes `h723-loader-pairing`, `h723-install-power-cut`, `h723-runner-recovery`,
   `s3-interrupted-runs` and the rest of `h723-loader-hardware`; `h723-blank-nor-and-iwdg`
-  without its option-byte part (D-13).
+  (its option-byte part is dropped, D-13).
 
 ## T14 — One fixture suite
 

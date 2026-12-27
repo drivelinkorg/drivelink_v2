@@ -83,8 +83,8 @@ driven or a harness is changed.
 ## Related initiatives
 
 - [Aux controller](../aux_controller/workflow.md): Phase 11 is the base.
-  Phase 12's captures run with `auto` unless its plan says otherwise. P3 and
-  Phase 12 both touch the link session.
+  The captures of its Phase 12, now [hw_tests](../hw_tests/roadmap.md) T17, run with `auto`
+  unless its plan says otherwise.
 - [Code duplication](../code_duplication/workflow.md): X5 (the STM32
   platform) reworks the drivers P2 and P3 change, and X6 the GUI. Expect
   conflicts with whichever lands second.

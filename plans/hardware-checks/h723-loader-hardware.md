@@ -1,6 +1,7 @@
 ---
 title: H723 loader behaviour only the bench shows
 boards: h723
+phase: hw_tests:T13
 ---
 
 ## Run

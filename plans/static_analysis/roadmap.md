@@ -338,7 +338,10 @@ bench PC, from one `main` commit.
 
 **Size:** fixes only.
 
-**Depends on:** every other phase.
+**Depends on:** every other phase, and [hw_tests](../hw_tests/roadmap.md) T8 and T11
+(hw_tests/D-16): the runner then holds the aux cases and flashes the F411 through ST-Link.
+For each main and aux pair, run the old `aux_hil_bench.py` once beside the runner, so that a
+failure can be placed.
 
 **Gate:** the bench runs. Equipment that is missing leaves its check deferred in the
 checklist.

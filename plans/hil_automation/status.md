@@ -30,5 +30,4 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | | | | merged | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
 | C2b | [Harness v1 qualification and live fixture coverage in nightly](phase-c2b.md) | | | | merged | [#255](https://github.com/drivelinkorg/drivelink_v2/pull/255) |
 | D | Plant, BNO055 and UART emulators | C2b | 7 | 6 | planned | |
-| E | Aux bus tap and fault injection | C2b, aux_controller:7 | 8 | 7 | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
