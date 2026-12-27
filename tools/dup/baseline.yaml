@@ -1611,7 +1611,7 @@ groups:
     tokens: 72
     places:
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/led_code.hpp, lines: [12, 35]}
-      - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [117, 134]}
+      - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [118, 135]}
     keys:
       - {key: "8e9135b5825ea1c3", places: [0, 1]}
     category: coincidental
@@ -3592,74 +3592,14 @@ groups:
     category: disproportionate-cost
     reason: "Paging through the group list before a smoke run. The two scripts run only against a board and are read on their own; sharing four lines would need a bench run to check (X9a)."
   - kind: renamed
-    tokens: 84
+    tokens: 56
     places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [37, 45]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [40, 48]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [63, 69]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [68, 74]}
+      - {file: fixture/common/include/drivelink/fixture/payload.hpp, lines: [33, 39]}
+      - {file: fixture/common/include/drivelink/fixture/payload.hpp, lines: [39, 44]}
     keys:
-      - {key: "02327b1706439705", places: [1, 2]}
-      - {key: "15aa5c550b4dc52a", places: [0, 1]}
-      - {key: "9ffc37f6d4b71db8", places: [1, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 116
-    places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [37, 48]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [78, 88]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [91, 101]}
-    keys:
-      - {key: "586607d335c46e7e", places: [1, 2]}
-      - {key: "7677c6949ff9be98", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [39, 43]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [51, 55]}
-    keys:
-      - {key: "f10771ebb3268cd9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 102
-    places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [39, 48]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [57, 64]}
-    keys:
-      - {key: "70fdfb38936de8e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [40, 45]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [73, 77]}
-    keys:
-      - {key: "fd92fee24a27bd69", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 113
-    places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [40, 51]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [86, 96]}
-    keys:
-      - {key: "1fe145ac84abe7d9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    places:
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [45, 51]}
-      - {file: fixture/common/include/drivelink/fixture/codec.hpp, lines: [77, 83]}
-    keys:
-      - {key: "abaf650036998788", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "68525f290a6c885a", places: [0, 1]}
+    category: coincidental
+    reason: "CAPTURE_STOP and CAPTURE_READ responses: separate messages of fixture/docs/protocol.md whose layouts are alike today, each with its own fields"
   - kind: renamed
     tokens: 57
     places:
@@ -3676,8 +3616,8 @@ groups:
       - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [41, 73]}
     keys:
       - {key: "152d1e8897081fa0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The message ID list: requests and responses count up in the same steps, and each ID stays spelled out as in fixture/docs/protocol.md"
   - kind: renamed
     tokens: 51
     places:
@@ -3690,510 +3630,30 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [348, 360]}
-      - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [360, 372]}
+      - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [359, 371]}
+      - {file: fixture/common/include/drivelink/fixture/protocol.hpp, lines: [371, 383]}
     keys:
       - {key: "0a60f24ff1af51fc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [13, 17]}
-      - {file: fixture/common/src/codec.cpp, lines: [19, 23]}
-    keys:
-      - {key: "53d115f41b0ddd45", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of separate messages that happen to have fields of the same types; fixture/docs/protocol.md specifies each on its own"
   - kind: renamed
     tokens: 56
     places:
-      - {file: fixture/common/src/codec.cpp, lines: [60, 65]}
-      - {file: fixture/common/src/codec.cpp, lines: [289, 294]}
+      - {file: fixture/src/board_pins.hpp, lines: [65, 71]}
+      - {file: fixture/src/board_pins.hpp, lines: [78, 84]}
     keys:
-      - {key: "cf8c27ef633f8689", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "438b4cc3e9209ed9", places: [0, 1]}
+    category: coincidental
+    reason: "Rows of the fixture's channel table that happen to name pins of the same kinds in the same order"
   - kind: renamed
     tokens: 56
     places:
-      - {file: fixture/common/src/codec.cpp, lines: [62, 67]}
-      - {file: fixture/common/src/codec.cpp, lines: [299, 304]}
+      - {file: fixture/src/main.cpp, lines: [282, 288]}
+      - {file: fixture/src/main.cpp, lines: [284, 291]}
     keys:
-      - {key: "e29e0488dc6b0fea", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [76, 82]}
-      - {file: fixture/common/src/codec.cpp, lines: [327, 333]}
-    keys:
-      - {key: "80a1152192b891b2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [78, 84]}
-      - {file: fixture/common/src/codec.cpp, lines: [340, 346]}
-    keys:
-      - {key: "1718d1467390f5be", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [171, 177]}
-      - {file: fixture/common/src/codec.cpp, lines: [761, 767]}
-    keys:
-      - {key: "caad094035d0ecce", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [172, 178]}
-      - {file: fixture/common/src/codec.cpp, lines: [386, 392]}
-      - {file: fixture/common/src/codec.cpp, lines: [686, 692]}
-    keys:
-      - {key: "c1db31ef1ff745f1", places: [0, 1]}
-      - {key: "e1699cdd147ab20a", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [199, 206]}
-      - {file: fixture/common/src/codec.cpp, lines: [777, 784]}
-    keys:
-      - {key: "c7d6d765e5b6a1f1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [203, 208]}
-      - {file: fixture/common/src/codec.cpp, lines: [620, 625]}
-    keys:
-      - {key: "1215b73629da3ffc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [237, 245]}
-      - {file: fixture/common/src/codec.cpp, lines: [636, 644]}
-    keys:
-      - {key: "0e7b8064029798f5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [238, 245]}
-      - {file: fixture/common/src/codec.cpp, lines: [391, 398]}
-    keys:
-      - {key: "851db7ce109bfc32", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [250, 258]}
-      - {file: fixture/common/src/codec.cpp, lines: [650, 658]}
-    keys:
-      - {key: "060e9d5a550afe51", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [251, 261]}
-      - {file: fixture/common/src/codec.cpp, lines: [403, 413]}
-    keys:
-      - {key: "b5cb20ff09b611da", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [262, 272]}
-      - {file: fixture/common/src/codec.cpp, lines: [414, 424]}
-    keys:
-      - {key: "3b6b16f3aa31aa2a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [285, 292]}
-      - {file: fixture/common/src/codec.cpp, lines: [520, 527]}
-    keys:
-      - {key: "e214db2a1b516fcd", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [297, 303]}
-      - {file: fixture/common/src/codec.cpp, lines: [307, 313]}
-    keys:
-      - {key: "32a80b3be33d8eeb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [300, 305]}
-      - {file: fixture/common/src/codec.cpp, lines: [309, 314]}
-    keys:
-      - {key: "c36c6b78a51046a3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [326, 330]}
-      - {file: fixture/common/src/codec.cpp, lines: [536, 540]}
-    keys:
-      - {key: "c59335a2dcd1f612", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [336, 345]}
-      - {file: fixture/common/src/codec.cpp, lines: [349, 358]}
-    keys:
-      - {key: "f9ded19879d45501", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 148
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [380, 402]}
-      - {file: fixture/common/src/codec.cpp, lines: [470, 492]}
-    keys:
-      - {key: "44d0b6e568c0bbe4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [390, 398]}
-      - {file: fixture/common/src/codec.cpp, lines: [583, 591]}
-      - {file: fixture/common/src/codec.cpp, lines: [691, 699]}
-    keys:
-      - {key: "80f10d72d00ac1ee", places: [0, 1]}
-      - {key: "84b11eccb9d7cde3", places: [1, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [398, 404]}
-      - {file: fixture/common/src/codec.cpp, lines: [699, 705]}
-    keys:
-      - {key: "84409b720726523c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [402, 410]}
-      - {file: fixture/common/src/codec.cpp, lines: [704, 712]}
-    keys:
-      - {key: "f2fc18dc3a70830f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [403, 410]}
-      - {file: fixture/common/src/codec.cpp, lines: [493, 500]}
-    keys:
-      - {key: "e85c2705e5ce7313", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 198
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [493, 525]}
-      - {file: fixture/common/src/codec.cpp, lines: [705, 737]}
-    keys:
-      - {key: "4cfafec5a34c3500", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 136
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [495, 520]}
-      - {file: fixture/common/src/codec.cpp, lines: [791, 816]}
-    keys:
-      - {key: "2431c2bcb5c9ae18", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [514, 524]}
-      - {file: fixture/common/src/codec.cpp, lines: [680, 690]}
-    keys:
-      - {key: "68857a3772854df5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [526, 538]}
-      - {file: fixture/common/src/codec.cpp, lines: [692, 704]}
-    keys:
-      - {key: "8ed4e1b26b137f95", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [527, 539]}
-      - {file: fixture/common/src/codec.cpp, lines: [739, 751]}
-    keys:
-      - {key: "314c5c8cc36d7c81", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [572, 583]}
-      - {file: fixture/common/src/codec.cpp, lines: [598, 609]}
-    keys:
-      - {key: "89e79eb2e6d4171e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 91
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [584, 596]}
-      - {file: fixture/common/src/codec.cpp, lines: [610, 622]}
-    keys:
-      - {key: "e3be4e509f215d69", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [630, 636]}
-      - {file: fixture/common/src/codec.cpp, lines: [732, 738]}
-    keys:
-      - {key: "0a5ec6853b8e91ba", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [644, 651]}
-      - {file: fixture/common/src/codec.cpp, lines: [745, 752]}
-    keys:
-      - {key: "6da8f989b30f16e7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [664, 672]}
-      - {file: fixture/common/src/codec.cpp, lines: [737, 745]}
-    keys:
-      - {key: "c9384607e00d41e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 327
-    places:
-      - {file: fixture/common/src/codec.cpp, lines: [752, 796]}
-      - {file: fixture/common/src/codec.cpp, lines: [810, 854]}
-    keys:
-      - {key: "873a429aed5ceb07", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 115
-    places:
-      - {file: fixture/src/board_pins.hpp, lines: [58, 62]}
-      - {file: fixture/src/board_pins.hpp, lines: [59, 63]}
-      - {file: fixture/src/board_pins.hpp, lines: [72, 76]}
-    keys:
-      - {key: "9c75ad7702276989", places: [0, 1]}
-      - {key: "ca2315eeca262616", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 51
-    places:
-      - {file: fixture/src/gpio_hw.cpp, lines: [28, 32]}
-      - {file: fixture/src/gpio_hw.cpp, lines: [37, 41]}
-    keys:
-      - {key: "0835aa9504efba7b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    places:
-      - {file: fixture/src/main.cpp, lines: [187, 196]}
-      - {file: fixture/src/main.cpp, lines: [203, 212]}
-    keys:
-      - {key: "dd8d95567086ed74", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 107
-    places:
-      - {file: fixture/src/main.cpp, lines: [188, 202]}
-      - {file: fixture/src/main.cpp, lines: [375, 389]}
-    keys:
-      - {key: "7142bfb49f264fad", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: fixture/src/main.cpp, lines: [189, 197]}
-      - {file: fixture/src/main.cpp, lines: [230, 238]}
-    keys:
-      - {key: "62f2fc0746b98ce1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 86
-    places:
-      - {file: fixture/src/main.cpp, lines: [192, 202]}
-      - {file: fixture/src/main.cpp, lines: [270, 280]}
-    keys:
-      - {key: "8cb82bf5469e75b4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    places:
-      - {file: fixture/src/main.cpp, lines: [202, 212]}
-      - {file: fixture/src/main.cpp, lines: [226, 237]}
-    keys:
-      - {key: "da2b50d74d188acc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: fixture/src/main.cpp, lines: [208, 217]}
-      - {file: fixture/src/main.cpp, lines: [318, 327]}
-    keys:
-      - {key: "a9117a7603e7b57e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    places:
-      - {file: fixture/src/main.cpp, lines: [268, 274]}
-      - {file: fixture/src/main.cpp, lines: [280, 286]}
-      - {file: fixture/src/main.cpp, lines: [316, 322]}
-      - {file: fixture/src/main.cpp, lines: [327, 333]}
-      - {file: fixture/src/main.cpp, lines: [350, 356]}
-    keys:
-      - {key: "164fb94b7e3e7079", places: [0, 3]}
-      - {key: "25e967f1987de674", places: [0, 2]}
-      - {key: "647a12d2341e75f9", places: [2, 4]}
-      - {key: "fe81d3348bc359c6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    places:
-      - {file: fixture/src/main.cpp, lines: [269, 280]}
-      - {file: fixture/src/main.cpp, lines: [339, 350]}
-    keys:
-      - {key: "6896327ea2d969cf", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 158
-    places:
-      - {file: fixture/src/main.cpp, lines: [269, 286]}
-      - {file: fixture/src/main.cpp, lines: [351, 368]}
-    keys:
-      - {key: "af142ad45c682d2b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 266
-    places:
-      - {file: fixture/src/main.cpp, lines: [275, 304]}
-      - {file: fixture/src/main.cpp, lines: [287, 316]}
-    keys:
-      - {key: "fdaa52a947e56d0d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: fixture/src/main.cpp, lines: [311, 316]}
-      - {file: fixture/src/main.cpp, lines: [345, 350]}
-    keys:
-      - {key: "f309f74a94e49650", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    places:
-      - {file: fixture/src/main.cpp, lines: [317, 327]}
-      - {file: fixture/src/main.cpp, lines: [363, 373]}
-    keys:
-      - {key: "2c416cf4f19e000c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 145
-    places:
-      - {file: fixture/src/main.cpp, lines: [317, 333]}
-      - {file: fixture/src/main.cpp, lines: [328, 344]}
-    keys:
-      - {key: "a9ecdb22de6a34ef", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 81
-    places:
-      - {file: fixture/src/main.cpp, lines: [373, 382]}
-      - {file: fixture/src/main.cpp, lines: [389, 398]}
-    keys:
-      - {key: "568c5581f2f50daa", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 238
-    places:
-      - {file: fixture/src/main.cpp, lines: [415, 456]}
-      - {file: fixture/src/main.cpp, lines: [418, 459]}
-    keys:
-      - {key: "c71579a0b148cf44", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    places:
-      - {file: fixture/src/quad_hw.cpp, lines: [370, 378]}
-      - {file: fixture/src/quad_hw.cpp, lines: [420, 428]}
-    keys:
-      - {key: "ef7951c17aec5062", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: fixture/test/native/test_cobs.cpp, lines: [77, 83]}
-      - {file: fixture/test/native/test_cobs.cpp, lines: [80, 86]}
-    keys:
-      - {key: "1ee784225792a5b0", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d7f553392178bddb", places: [0, 1]}
+    category: coincidental
+    reason: "Cases of the request switch, one per message: each names its own request type and function"
   - kind: renamed
     tokens: 50
     places:
@@ -4203,8 +3663,8 @@ groups:
     keys:
       - {key: "417e6da277e6eda9", places: [0, 2]}
       - {key: "bb1a40f79c53d3ea", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The bytes fed and the results checked step by step in one test case read better inline than behind a helper"
   - kind: renamed
     tokens: 74
     places:
@@ -4212,64 +3672,28 @@ groups:
       - {file: fixture/test/native/test_cobs.cpp, lines: [99, 105]}
     keys:
       - {key: "32abbc1ac716448a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The bytes fed and the results checked step by step in one test case read better inline than behind a helper"
   - kind: renamed
-    tokens: 97
+    tokens: 59
     places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [27, 32]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [80, 85]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [93, 97]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [104, 108]}
     keys:
-      - {key: "b42d2b30b5963673", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "a243abdafa3b3d95", places: [0, 1]}
+    category: test-arrange
+    reason: "Each message's field values beside its expected bytes: the data of the golden wire test"
   - kind: renamed
-    tokens: 104
+    tokens: 83
     places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [27, 34]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [54, 61]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [301, 305]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [305, 309]}
+      - {file: fixture/test/native/test_codec.cpp, lines: [317, 320]}
     keys:
-      - {key: "c9475cb8231cde2f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [216, 220]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [222, 226]}
-    keys:
-      - {key: "337c333c7b031854", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [235, 239]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [323, 327]}
-    keys:
-      - {key: "6182c7574ff6322a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [242, 246]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [293, 297]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [302, 306]}
-    keys:
-      - {key: "0eb39f33977010d0", places: [0, 1]}
-      - {key: "3f87e97b56319d8a", places: [1, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: fixture/test/native/test_codec.cpp, lines: [264, 268]}
-      - {file: fixture/test/native/test_codec.cpp, lines: [270, 274]}
-    keys:
-      - {key: "9d06cea8d54d651d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "9da71d46291ecf64", places: [0, 2]}
+      - {key: "ea6121337757447a", places: [0, 1]}
+    category: test-arrange
+    reason: "Each message's field values beside its expected bytes: the data of the golden wire test"
   - kind: renamed
     tokens: 164
     places:
@@ -4583,7 +4007,7 @@ groups:
     tokens: 66
     places:
       - {file: host/gui/app/Card.qml, lines: [20, 30]}
-      - {file: host/gui/style/DLGainControl.qml, lines: [39, 49]}
+      - {file: host/gui/style/DLGainControl.qml, lines: [40, 50]}
     keys:
       - {key: "bee597632074d8a7", places: [0, 1]}
     category: coincidental
@@ -8795,7 +8219,7 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [293, 302]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [294, 303]}
       - {file: tools/validation/checks.py, lines: [44, 54]}
     keys:
       - {key: "73fa5b92e0ae9255", places: [0, 1]}
@@ -8804,8 +8228,8 @@ groups:
   - kind: exact
     tokens: 50
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [677, 681]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [721, 725]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [678, 682]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [722, 726]}
     keys:
       - {key: "31bea5dcb034a2d3", places: [0, 1]}
     category: existing
