@@ -960,8 +960,18 @@ private:
     void showRebootNotice(std::optional<uint8_t> reason,bool dirty,const QString &deviceId);
     void reconnectAfterReboot();
     void report(const Error &);
-    void finishClose(bool lost=false);
+    // connection_close.cpp; finishClose() calls the ones below it in this order.
     void clearAndClose();
+    void finishClose(bool lost=false);
+    void readClosingReason();
+    void endSession(Context *c);
+    void resetForClose(bool lost);
+    void endRunForClose(bool lost);
+    QString unrestoredMode() const;
+    void rememberLost(Context &c);
+    void followClose(bool lost);
+    void giveUpReconnect();
+    void endUpdateForClose();
     bool current(const std::shared_ptr<Context> &) const;
     QString commonBlock() const;
     FileJobs m_imageFiles; // last: its results use the members above
