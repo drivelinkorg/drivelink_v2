@@ -244,25 +244,27 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   padding, static initialisers.
 - **Where:** product code in the native firmware, aux and host builds (D-16), and in the
   H723 and F411 builds (D-57). A file is analysed once. The 34 files that need ESP-IDF
-  aren't covered.
+  aren't covered. Q5b adds every product file under `host/`, the ROS packages included (D-64).
 - **Measured** with a wider profile: about 106 findings in 146 firmware files (70 s on 12
-  threads), 13 in 45 aux files, 82 in 39 host files, 39 in a third of the GUI. None is a
-  confirmed live bug.
+  threads) and 13 in 45 aux files. The host has 167 with the profile, in 95 files
+  ([Q5b](phase-q5b.md#what-was-measured)). None is a confirmed live bug.
 - **On a pull request** that changes a file it reads, it analyses everything (D-56). The aim
-  is four minutes for each job; the host gets one of its own in Q5b.
+  is four minutes for each job. The host gets one of its own, which may take eight (D-63), and
+  ROS another.
 - **The program** is a pinned download (D-58).
 - **cppcheck** ran once while Q5a was planned (D-24). Its real finding is in
   `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
   checks it for zero. Both flash drivers return a constant, so it can't happen today;
   Q7c moves the check up (D-59).
 - **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks an area once its
-  splits have merged. 19 functions are above it, with two thirds of the GUI unmeasured:
+  splits have merged. 40 functions are above it:
 
 | Phase | Functions |
 |---|---|
-| Q7a | CLI `run` (536), `main` (145), `parseArguments` (91); GUI `main` (444), `otaView` (93) |
-| Q7b | `compatible` (204), `makeOperations` (185), `checkRootBounds` (175), `allocateConfig` (144), `candidates` (133), `validateFixedFields` (103), `fillParams` (95), `dynamicBoundsOk` (91), `otaUpload` (90), `receive` (78) |
+| Q7a | CLI `run` (536), `main` (145), `parseArguments` (91); GUI `main` (459), `open` (123) with a lambda (79), `refresh` (116), `syncMonitor` (102), `setupLoopStats` (98), `finishClose` (95), `otaView` (93), `sendParam` (85), `runOp` (83), `reset` of the layout model (81); vdev `scenario` (108), `tick` (95) |
+| Q7b | `compatible` (204), `makeOperations` (185), `checkRootBounds` (175), `allocateConfig` (144), `candidates` (133), `validateFixedFields` (103), `fillParams` (95), `dynamicBoundsOk` (91), `otaUpload` (90), `receive` (80) |
 | Q7c | `dispatch` (340), `validateLayout` (145), `boot` (79); `hwcaps` `resolveFixedAfGroup` (114) |
+| Q7d | ROS plugin `prepare_command_mode_switch` (632), `on_activate` (409), `on_error` (247), `armDevice` (210), `on_configure` (180), `release` (163), `on_deactivate` (116), `resolve` (116), `workerLoop` (98); bringup `tick` (78) |
 
 ## 7. Lint, CodeQL and QML (Q1, Q6a)
 
