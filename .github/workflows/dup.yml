@@ -37,6 +37,8 @@ concurrency:
 env:
   ISSUE_LABEL: duplication-report
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  # The commit the gate's kinds are compared with: main with itself, to show what is out of date there.
+  DRIVELINK_DUP_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
   # Posting to the issue happens only for runs on main (schedule or dispatch).
   POST_ISSUE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
@@ -56,6 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2   # a pull request is compared with the branch it goes into
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'

@@ -1,0 +1,181 @@
+name: Size and stack trend
+
+# The flash, static RAM and largest stack frames of every firmware image of main, each night
+# (static_analysis/D-60). The open issue labelled size-trend shows them; tools/size_trend.py
+# measures and writes it. A growth never fails the run: only a build that fails or an image that
+# can't be measured does. A pull request runs this only when it changes the files below, and
+# posts nothing (static_analysis/D-44): the text is in the job summary.
+
+on:
+  schedule:
+    - cron: '11 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/size-trend.yml'
+      - 'cmake/DriveLinkWarnings.cmake'
+      - 'tools/size_trend.py'
+
+permissions:
+  contents: read
+
+# One run at a time per ref, so two runs on main never edit the issue at once.
+concurrency:
+  group: size-trend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: Find the CI image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image-arm: ${{ steps.find.outputs.image-arm }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without this month's image it is Ubuntu's own, and the job installs the packages.
+      - name: Image ref
+        id: find
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          images=$(python3 tools/validate.py --ci-images --owner "$REPO_OWNER" --check-ghcr \
+            --jobs-json '{"jobs": {"fw-h723": true, "fixture": true}, "arches": ["amd64"]}')
+          IMAGE_JSON="$images" python3 -c \
+            'import json, os; print("image-arm=" + json.loads(os.environ["IMAGE_JSON"])["images"]["image-arm"])' >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: images
+    runs-on: ubuntu-latest
+    container: ${{ matrix.idf && 'espressif/idf:v5.5.2' || needs.images.outputs.image-arm }}  # zizmor: ignore[unpinned-images] the images of ci.yml; the images job picks the tag of our own
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # `job` is the job of ci.yml whose compiler cache this one reads.
+        include:
+          - name: ESP32-S3
+            job: firmware-package
+            checks: fw-s3-package
+            folders: >-
+              firmware/targets/esp32s3/build
+              firmware/targets/esp32s3/build_r8-xip
+              firmware/targets/esp32s3/build_r2-xip
+            idf: true
+            os: idf-v5.5.2
+            toolchain: idf-v5.5.2-fw-package
+            max-size: 500M
+          - name: ESP32-S3 aux
+            job: aux-s3
+            checks: aux-s3
+            folders: >-
+              aux_controller/targets/esp32s3/build/spi
+              aux_controller/targets/esp32s3/build/i2c
+            idf: true
+            os: idf-v5.5.2
+            toolchain: idf-v5.5.2-aux-s3
+            max-size: 500M
+          - name: STM32H723 and STM32F411 aux
+            job: fw-h723
+            checks: fw-h723-package aux-f411
+            folders: >-
+              firmware/targets/stm32h723/build
+              aux_controller/targets/stm32f411/build
+              aux_controller/targets/stm32f411/build/i2c
+            idf: false
+            os: ubuntu-26.04
+            toolchain: arm-14.3.rel1
+            toolchain-file: tools/setup_linux.sh
+            max-size: 300M
+          - name: RP2350 fixture
+            job: fixture
+            checks: fixture
+            folders: fixture/build
+            idf: false
+            os: ubuntu-26.04
+            toolchain: arm-14.3.rel1-pico-2.2.0
+            toolchain-file: tools/setup_linux.sh
+            max-size: 300M
+    steps:
+      - name: Bootstrap git for the checkout
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install the Arm toolchain and the Pico SDK
+        if: ${{ !matrix.idf }}
+        run: sh tools/setup_linux.sh --check arm || sh tools/setup_linux.sh arm
+      # Restored only: ci.yml's runs on main save it.
+      - name: Compiler cache
+        uses: ./.github/actions/ccache
+        with:
+          job: ${{ matrix.job }}
+          os: ${{ matrix.os }}
+          arch: amd64
+          toolchain: ${{ matrix.toolchain }}
+          toolchain-file: ${{ matrix.toolchain-file }}
+          max-size: ${{ matrix.max-size }}
+          idf: ${{ matrix.idf }}
+      - name: Build
+        shell: bash
+        env:
+          CHECKS: ${{ matrix.checks }}
+          IDF: ${{ matrix.idf }}
+        run: |
+          set -eo pipefail
+          # The checkout is owned by another user than the container's; the version needs git.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "$IDF" = true ]; then . "$IDF_PATH/export.sh"; fi
+          # shellcheck disable=SC2086 # each name is an argument of its own
+          python3 tools/validate.py --only $CHECKS
+          "$DRIVELINK_CCACHE_BIN" -s
+      # Also after a failed build: the images that are there still count.
+      - name: Measure
+        if: ${{ !cancelled() }}
+        env:
+          FOLDERS: ${{ matrix.folders }}
+        run: |
+          # shellcheck disable=SC2086 # each folder is an argument of its own
+          python3 tools/size_trend.py measure $FOLDERS --json build/sizes/sizes.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: sizes-${{ matrix.job }}
+          path: build/sizes/
+          if-no-files-found: error
+
+  issue:
+    name: Tracking issue
+    needs: [images, build]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write   # main only
+    env:
+      POST_ISSUE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sizes-*
+          path: build/sizes
+      - name: Write the issue
+        if: env.POST_ISSUE == 'true'
+        run: python3 tools/size_trend.py issue build/sizes --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" --post
+      - name: Show the text (posted only from main)
+        if: env.POST_ISSUE != 'true'
+        shell: bash   # with pipefail
+        run: python3 tools/size_trend.py issue build/sizes --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"

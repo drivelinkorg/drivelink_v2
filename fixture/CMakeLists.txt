@@ -101,6 +101,9 @@ target_link_libraries(drivelink_fixture PRIVATE
     pico_bootrom
     pico_unique_id
 )
+# For tools/size_trend.py, as the STM32 targets have it.
+target_link_options(drivelink_fixture PRIVATE
+    "-Wl,-Map=$<TARGET_FILE_DIR:drivelink_fixture>/drivelink_fixture.map")
 
 # Emit .bin via objcopy and .uf2 via tools/bin2uf2.py (PICO_NO_PICOTOOL=1).
 find_program(ARM_OBJCOPY arm-none-eabi-objcopy REQUIRED)

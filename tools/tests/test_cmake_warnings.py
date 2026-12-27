@@ -3,7 +3,7 @@
 - Every target that compiles sources calls drivelink_warnings() (cmake/DriveLinkWarnings.cmake).
 - No other CMake file sets a warning flag.
 - Every build that isn't for a desktop operating system has the stack-frame limit
-  (static_analysis/D-47).
+  (static_analysis/D-47) and writes the frames that tools/size_trend.py reads.
 - A function in a firmware header that returns core_os::Err or esp_err_t is [[nodiscard]]
   (static_analysis/D-32): both are plain integers, so a mark on the type can't cover them.
 """
@@ -21,7 +21,7 @@ SHARED_FLAGS = ['-Wall', '-Wextra', '-Werror', '-Wconversion', '-Wshadow', '-Wdo
                 '-Wunused-parameter']
 # What it adds for a microcontroller: a system it doesn't know counts as one.
 FRAME_LIMIT = ('if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows|Darwin)$") '
-               'list(APPEND _flags -Wstack-usage=1024) endif()')
+               'list(APPEND _flags -Wstack-usage=1024 -fstack-usage) endif()')
 # The one exception: a sanitizer build has no -Werror (static_analysis/D-42).
 SANITIZER_EXCEPTION = 'if(DRIVELINK_SANITIZE) list(REMOVE_ITEM _flags -Werror) endif()'
 
@@ -215,7 +215,7 @@ class CMakeWarningsTest(unittest.TestCase):
     def test_a_weaker_helper_fails(self):
         helper = self.files[HELPER]
         for old, new in ((' -Wshadow', ''), ('-Wsign-compare', '-Wno-sign-compare'), ('-Wextra -Werror', '-Wextra'),
-                         ('-Wstack-usage=1024', '-Wstack-usage=4096'), ('(Linux|', '(Generic|Linux|'),
+                         ('-Wstack-usage=1024', '-Wstack-usage=4096'), (' -fstack-usage', ''), ('(Linux|', '(Generic|Linux|'),
                          ('${ARGN})\n', '${ARGN} -Wno-stack-usage)\n'),
                          ('if(DRIVELINK_SANITIZE)', 'if(TRUE)'), ('_flags -Werror)', '_flags -Werror -Wshadow)')):
             with self.subTest(old):

@@ -6,7 +6,7 @@ interview and the planning round on 2026-12-25; D-19 to D-25 were proposed in th
 plan; D-26 and D-27 were taken with the user after the plan's review, D-28 to D-31 while
 planning Q1, D-32 to D-35 while planning Q2a, D-36 to D-39 while planning Q4, D-40 after
 Q4's review, D-41 to D-44 while planning Q3, D-45 to D-47 while planning Q2b, D-48 after
-Q2b's review, D-49 to D-54 while planning Q6a, and D-55 to D-59 while planning Q5a. The evidence is in [design.md](design.md).
+Q2b's review, D-49 to D-54 while planning Q6a, D-55 to D-59 while planning Q5a, and D-60 to D-62 while planning Q6b. The evidence is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -69,3 +69,6 @@ Q2b's review, D-49 to D-54 while planning Q6a, and D-55 to D-59 while planning Q
 | D-57 | 2026-12-26 | clang-tidy | It covers the files that only the STM32 builds compile, after a trial on all 76 without a compile error. The 34 files that need ESP-IDF stay uncovered: they need Espressif's own, older clang. Chosen over the native builds alone. |
 | D-58 | 2026-12-26 | clang-tidy | The program is PyPI's wheel, pinned with a hash per platform and downloaded by the check, on Linux and Windows alike. Chosen over Ubuntu's package, whose version moves and which Windows lacks, and over a new CI image. |
 | D-59 | 2026-12-26 | cppcheck | The division before the zero check in `copyStoreToApp`, the one real finding of D-24's run, is fixed in Q7c, which has a bench run of the H723 anyway. It can't happen today. Chosen over a fix in Q5a with a bench run of its own. |
+| D-60 | 2026-12-26 | Size trend | A nightly workflow of its own builds the images of `main` and measures them. Chosen over numbers from every CI run of `main`, as design §8 had it: a push cancels the run before it, so those have gaps, and the code could only be tried after the merge. A growth is then known to a day's commits, not to one merge. |
+| D-61 | 2026-12-26 | Size trend | A value is marked when it grew by over 1 % of its limit since the last run or by over 3 % in 30 days, and the largest frame when it grew by over 64 bytes. Chosen over a fixed number of bytes, since an app slot has 1,984 KB and a bootloader 32 KB, and over a share of the value itself. |
+| D-62 | 2026-12-26 | Size trend | The issue stays open and its text is edited. A new mark also adds a comment, because GitHub notifies nobody of an edit: each growth since the last run is a new mark, and the one for 30 days is new once and then stays. Chosen over the text alone, and over one mark per value, which hides a further growth for up to 30 days. |
