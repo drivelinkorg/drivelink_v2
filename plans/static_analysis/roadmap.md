@@ -294,11 +294,13 @@ changed dispatch code goes to Q8's checklist rows.
 
 ## Q7d — Splits in the ROS packages
 
-**Scope:** the functions design §6 lists for Q7d (D-65), first measured without the logging macros
-(`IgnoreMacros` of the rule), which is a decision for the whole profile. The limit then blocks for `host/ros`. No change to
-what runs on the real-time thread, to the lifecycle or to the order of ARM, DISARM and lease calls.
+**Scope:** the complexity rule ignores macros (D-70). Of the functions design §6 lists for Q7d (D-65), only the mapping's
+`resolve` is then above the limit: it is split, and the limit blocks for `host/ros`. No change to the plugin's lifecycle,
+real-time or command code.
 
-**Size:** about 1000 to 2000 lines, mostly moved.
+**Plan:** [phase-q7d.md](phase-q7d.md)
+
+**Size:** about 400 to 600 lines, mostly moved.
 
 **Depends on:** Q5b.
 
