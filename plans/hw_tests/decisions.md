@@ -37,6 +37,10 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-29 | 2026-12-27 | Aux | **Each aux case states what it exercises.** Traffic cases (`steady`, `hello`, disarmed closed loop) run for every pair and bus, aux cases once for each aux and bus, bus-driver cases once for each main and bus. |
 | D-30 | 2026-12-27 | Aux | S3 main with the F411 aux is supported, with the traffic cases only. |
 | D-31 | 2026-12-27 | Aux | The fixture pulls the reset lines of both aux boards, then in a later phase SDA and SCL, open-drain through 330 ohm. The fixture protocol gains what this needs. |
+| D-32 | 2026-12-27 | Run time | The clock cases run 75 s idle and 75 s under traffic on both mains. `--long` keeps 180 s. Basis: 105 recorded runs replayed with shorter windows ([planning.md](planning.md), facts); no recorded run failed, so the long run stays available. |
+| D-33 | 2026-12-27 | Run time | The generic S3 image runs only the cases that memory and flash modes can change: startup, storage, stacks, clock and OTA. They run in `everything` and when code that differs between the images changed. |
+| D-34 | 2026-12-27 | Run time | The UART HIL app runs only when transport code changed and in `everything`. The duplicate loop-placement case stays on vdev only. The per-case guard, the CLI processes, the source-timing and the stack windows stay as they are. |
+| D-35 | 2026-12-27 | Selection | **Changed paths select in two steps:** the board from the CI path map in `tools/validation/checks.py`, the group from one table of code areas. A path that no hardware test covers is reported. The new selection is compared with the old over the last 50 merged PRs before it replaces it. |
 
 ## What these replace
 
@@ -64,3 +68,5 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-27 | The `--main-stlink-sn` and `--aux-stlink-sn` options of `pin_drive_bench.py` |
 | D-29 | aux_controller/D-16 and aux_controller/D-21 where they name the pairs for deferred cases |
 | D-31 | The hand steps of `reset`, `pair`, `sda-held`, `sda-release` and `scl-held` in `docs/bench.md` |
+| D-33 | The full repeat on `generic` in `nightly` and `--generic` (`docs/bench.md`, "S3 images and suites") |
+| D-35 | `AFFECTED_RULES`, `H723_AFFECTED` and the related lists in `tools/hil.py`; fixes issue #512 |

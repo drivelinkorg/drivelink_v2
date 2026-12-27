@@ -17,7 +17,7 @@ down here and in `decisions.md`, commit, then start the next.
 | 4 | Main-controller parity: board adapter, capabilities, which behaviors on both | HWT-01, 02, 03, 04, 24 | decided (D-21 to D-23) |
 | 5 | ST-Link: telling the probes apart, tool, uses | HWT-14, 15, 16 | decided (D-24 to D-27); the second probe is still to be seen |
 | 6 | Aux matrix: supported pairs, which case runs on which pair, stand-ins for hands | HWT-05, 06, 16, 17 | decided (D-28 to D-31) |
-| 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | open |
+| 7 | Selection, test depth and run time | HWT-08, 09, 10, 11, 12, 29 | decided (D-32 to D-35) |
 | 8 | VS Code tasks and presets | HWT-21, 13 | open |
 | 9 | Retiring the schedule, the private repository, evidence | HWT-18, 19, 20, 25, 26 | open |
 | 10 | Equipment to buy, parallel runs, GUI and ROS tests, unstable cases | HWT-17, 23, 27, 28 | open |
@@ -380,3 +380,36 @@ that is no longer selected gets a reason.
 
 *Estimates*: S3 normal run 13 → about 12 min with the added traffic run; H723 9 min →
 about 10 min with all shared cases in; S3 with generic 33 → about 18 min.
+
+## Topic 8 — VS Code tasks
+
+Findings HWT-21, 13; open question Q6.
+
+A task can ask with a fixed list or a text box; a script can't fill the list. A task
+terminal is a real terminal, so prompts work there.
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. One task for each run (about 25) | One click | A long list to keep for each new board |
+| B. **About nine tasks with pickers**, and a menu from the runner for single tests | Short list; the menu is always current, since the runner builds it | One or two questions for each start |
+| C. Test Explorer with pytest | Familiar tree | Skips the runner's build, flash and restore |
+
+Recommended: B. Every task calls `tools/hil.py`, so an agent and a person run the same
+command. A unit test keeps the pickers equal to the runner's targets and groups.
+
+| Task | Asks |
+|---|---|
+| Hardware: run group | Target, group |
+| Hardware: run changed | – (compares with `origin/main`, working tree included) |
+| Hardware: pick tests | The runner's menu: filter, choose one or more |
+| Hardware: run everything | – |
+| Hardware: repeat last failed | – |
+| Hardware: status | – |
+| Hardware: confirm wiring | Harness |
+| Hardware: recover | – (finds the interrupted run itself) |
+| Hardware: last report | – |
+
+**Both boards.** `all` and "everything" take the boards that are connected and list the
+absent ones as not run. In order at first. Running S3 and H723 at the same time saves
+about the shorter run, but the fixture is shared and nobody knows yet whether it disturbs
+timing cases (audit M8).
