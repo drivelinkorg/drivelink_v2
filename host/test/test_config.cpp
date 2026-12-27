@@ -588,6 +588,55 @@ TEST_CASE("declarative configuration resolves dotted sources and rejects ambigui
     CHECK(issueAt(validateConfig(device, *config), "instances.reader.params.sensor", "would lose target"));
 }
 
+TEST_CASE("declarative configuration names values and links it cannot read")
+{
+    auto device = snapshot();
+    add(device, loop, 0, 255, "control");
+    add(device, motor, 0, 0, "drive");
+    add(device, controller, 0, 0, "pid");
+    add(device, fusion, 0, 0, "reader");
+    auto config = exportConfig(device, {.pending = true});
+    REQUIRE(config);
+    auto &instances = *config->instances;
+    SUBCASE("a stored enum value without a name")
+    {
+        device.pending.at({motor, 0}).params[mode] = EnumValue{7};
+        instances.at("drive").params.erase("mode");
+        CHECK(issueAt(validateConfig(device, *config), "instances.drive.params.mode",
+                      "stored value cannot be represented. Supply an explicit value"));
+    }
+    SUBCASE("a link that isn't text")
+    {
+        instances.at("pid").params["actuator"] = value(int64_t{5});
+        instances.at("reader").params["sensor"] = value(int64_t{5});
+        const auto issues = validateConfig(device, *config);
+        CHECK(issueAt(issues, "instances.pid.params.actuator", "expected an instance label or null"));
+        CHECK(issueAt(issues, "instances.reader.params.sensor", "expected a source name or null"));
+    }
+    SUBCASE("a source that nothing has")
+    {
+        instances.at("reader").params["sensor"] = value(std::string("pid.nothing"));
+        CHECK(issueAt(validateConfig(device, *config), "instances.reader.params.sensor", "unknown source 'pid.nothing'"));
+    }
+}
+
+TEST_CASE("declarative configuration refuses an instance when its type has no free ID")
+{
+    auto device = snapshot();
+    device.types.erase(system_type); // and with it the limit on instances
+    add(device, loop, 0, 255, "control");
+    for (unsigned id = 0; id < 255; ++id) { add(device, controller, static_cast<uint8_t>(id), 0, "c" + std::to_string(id)); }
+    DeviceConfig patch;
+    patch.version = 1;
+    patch.instances.emplace()["extra"] = {"controller.test", "control", {}};
+    CHECK(issueAt(validateConfig(device, patch, {.patch = true}), "instances.extra", "no available instance ID for this type"));
+    device.pending.erase({controller, 100});
+    const auto plan = planConfig(device, patch, {.patch = true});
+    REQUIRE(plan);
+    REQUIRE(plan->operations.size() == 1);
+    CHECK(std::get<ConfigAdd>(plan->operations.front()).target.label == "extra");
+}
+
 TEST_CASE("declarative configuration checks the combined ref and source tick graph")
 {
     auto device = snapshot();

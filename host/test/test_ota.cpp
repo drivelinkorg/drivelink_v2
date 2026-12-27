@@ -245,6 +245,66 @@ TEST_CASE("SDK never aborts another client's upload") {
     CHECK(refused.message.find("another update")!=std::string::npos);
     CHECK(refused.left.state==1);CHECK(refused.left.sha256==p::sha256(other));
 }
+namespace {
+// Alters the reply to the first WRITE of an upload, which the device has applied.
+ChangeReply changeFirstWrite(const std::function<void(const Bytes &,Bytes &)> &change) {
+    return [change,done=false](const Bytes &req,Bytes &reply) mutable {
+        if (isOta(req,p::defs::OtaOp::Write) && !done) { done=true;change(req,reply); }
+        return true;
+    };
+}
+Bytes refusedWrite(const Bytes &req,p::defs::Result result,p::defs::Detail detail) {
+    return {p::core_wire::kVersion,req[1],req[2],req[3],static_cast<uint8_t>(result),static_cast<uint8_t>(detail)};
+}
+Bytes wrongOffset(const Bytes &req,uint32_t expected) {
+    auto reply=refusedWrite(req,p::defs::Result::InvalidArgument,p::defs::Detail::OtaOffset);
+    for (unsigned i=0;i<4;++i) { reply.push_back(static_cast<uint8_t>(expected>>(8*i))); }
+    return reply;
+}
+// The message of an upload that must fail with `kind`.
+std::string failedUpload(Client &client,ErrorKind kind,uint8_t window=4) {
+    try { client.otaUpload(otaFixture(),window);FAIL("accepted the upload"); }
+    catch (const Error &e) { CHECK(e.kind==kind);return e.what(); }
+    return {};
+}
+}
+TEST_CASE("SDK refuses a wrong window and a device that already holds an update") {
+    CoreDevice peer([](core::Core &,const Bytes &,Bytes &) { return true; });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    for (const uint8_t window:{uint8_t{0},uint8_t{p::kOtaWindow+1}}) {
+        CHECK(failedUpload(client,ErrorKind::Usage,window)=="invalid OTA image/window");
+    }
+    CHECK(client.otaUpload(otaFixture()).state==2);
+    CHECK(failedUpload(client,ErrorKind::Rejected)=="OTA is not ready; inspect ota-status and confirm or abort explicitly");
+    CHECK(peer.aborts==0);CHECK(client.otaStatus().state==2);
+}
+TEST_CASE("SDK asks STATUS where to go on when a WRITE is busy or names another offset") {
+    checkUploadPrepares(changeFirstWrite([](const Bytes &req,Bytes &reply) {
+        reply=refusedWrite(req,p::defs::Result::Busy,p::defs::Detail::StagingBusy);
+    }));
+    checkUploadPrepares(changeFirstWrite([](const Bytes &req,Bytes &reply) { reply=wrongOffset(req,0); }));
+}
+TEST_CASE("SDK aborts its upload when a WRITE names an offset outside the batch") {
+    const auto change=changeFirstWrite([](const Bytes &req,Bytes &reply) { reply=wrongOffset(req,UINT32_MAX); });
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) { return change(req,reply); });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Protocol)=="malformed OTA response; update aborted");
+    CHECK(peer.aborts==1);CHECK(client.otaStatus().state==0);
+}
+TEST_CASE("SDK stops when its upload is gone from the device") {
+    bool gone=false;
+    CoreDevice peer([&](core::Core &core,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Write) && !gone) {
+            gone=true;CHECK(core.ota().abort().ok());
+            reply=refusedWrite(req,p::defs::Result::Busy,p::defs::Detail::StagingBusy);
+        }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Protocol,1)==
+          "OTA state changed during upload; outcome uncertain; no update is staged");
+    CHECK(peer.aborts==0);
+}
 TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
     Device device([](Socket &s) {
         core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
