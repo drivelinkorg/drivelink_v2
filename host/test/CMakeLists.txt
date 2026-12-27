@@ -37,6 +37,9 @@ add_test(NAME host-pin-drive-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_
 set_tests_properties(host-pin-drive-bench-script PROPERTIES TIMEOUT 30)
 add_test(NAME host-cli-replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay.py --cli $<TARGET_FILE:drivelink-cli>)
 set_tests_properties(host-cli-replay PROPERTIES TIMEOUT 90)
+add_test(NAME host-cli-commands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_commands.py
+  --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
+set_tests_properties(host-cli-commands PROPERTIES TIMEOUT 120)
 
 add_executable(model_probe model_probe.cpp)
 drivelink_warnings(model_probe)

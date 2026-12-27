@@ -596,6 +596,10 @@ The CLI consumes typed library results and owns JSON formatting in
   is recorded as a placeholder.
 - Do not re-record fixtures to make a changed implementation pass.
 
+**`host-cli-commands`** runs the commands that no other test runs and compares
+the message of each refusal of wrong arguments against vdev. A changed message
+changes there too.
+
 **`host-integration`** checks the JSON field names of the diagnostic commands
 against vdev. `host-config-cli` and `host-config-plan` cover the `config`
 commands. See [host/test](../test/README.md).

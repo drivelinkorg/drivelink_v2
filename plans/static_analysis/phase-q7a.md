@@ -26,15 +26,15 @@ At `6893bff6` with clang-tidy 22.1.8, the Windows build:
 
 `host/agent` and `host/config_yaml` have none. The 11 of the GUI are Q7e's.
 
-**Commands that no CI test runs:** `capture-arm`, `capture-trigger`, `capture-abort`, `capture-wait`,
-`testgen-stop`, `testgen-wait`, `ota-abort`, `ota-confirm`, `ota-finish`, `aux-update`, `aux-recover`,
-`aux-update-status`, `aux-update-abort`, `factory-reset`, `reboot-to-loader`.
+**Commands that no CI test runs:** `ota-confirm`, `factory-reset` and `reboot-to-loader`. By a gcov run of
+the CLI's tests, also `testgen-wait` on a test that still runs, and most refusals of wrong arguments.
+(The plan agreed on named 15 commands. It missed the smoke scripts that `integration.py` and the HIL suite
+run on vdev, which cover the other 12.)
 
 ## Steps
 
-1. **Tests on the old code,** in a commit of their own: the CTest test `host-cli-commands` runs each of
-   these commands against vdev, or against the replay peer where vdev can't answer, at least for its
-   result or its refusal.
+1. **Tests on the old code,** in a commit of their own: the CTest test `host-cli-commands` runs
+   these commands against vdev and compares the message of each refusal.
 2. **CLI commands.** `run()` looks the command up in a table of name and function. One function per command,
    in files by topic in `host/cli/src/`: device and items, groups and streams, testgen, capture, OTA and
    aux. Bodies move unchanged. An unknown command is still refused after connecting.
