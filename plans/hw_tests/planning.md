@@ -340,3 +340,43 @@ who provides it. A person stays the fallback, and the report names who did it.
 **Verdicts.** 19 runs with good device checks stay "pending" for a trace that this bench
 can't take. Proposal: the device checks give the verdict, and the report lists the
 waveform as "not measured", with `aux-scope-waveforms` still open for it.
+
+## Topic 7 — Selection, depth and run time
+
+Findings HWT-08, 09, 10, 11, 12, 29; issue #512.
+
+**Facts checked (2026-12-27)**
+
+- Starting `drivelink-cli` costs 17 ms (25 starts of the CLI kept with run
+  `20261226-111113-7dd33e5`). The about 2,200 calls of an S3 `bare` run spend 38 s of 770 s
+  on it. The transcripts hold no time for each command.
+- `tools/validation/checks.py` already maps every path to the builds it enters: `fw-s3`,
+  `fw-h723`, `aux-f411`, `aux-s3`, `fixture`. It decides CI today.
+
+**Selection**
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. Repair the hand-written lists | Smallest | They drift again with each new board |
+| B. **Two steps.** The board comes from the CI map: a path that enters no H723 build selects no H723 case. The group comes from one table of areas (motor, servo, bus, update, link …). A changed test file selects the cases that import it | The board part can't drift; a new board brings its build | The area table is still written by hand; an unknown path selects everything for its board |
+| C. Everything from compiler dependency files | Most exact | Needs a build first; core headers reach everything anyway |
+
+Recommended: B. A path that no hardware test covers is reported as such, not ignored.
+Offline tests compare old and new selection over the last 50 merged PRs, and each case
+that is no longer selected gets a reason.
+
+**Depth**
+
+| Item | Now | Proposal | Coverage |
+|---|---|---|---|
+| Clock (HWT-09) | S3 180 s idle; H723 180 s idle and 180 s traffic | 75 s idle and 75 s traffic on both; 180 s with `--long` | The replay gives the same verdict in all 105 runs. S3 gains the traffic run |
+| H723 fixture clock case | Fixed 60.5 s sleep | Counts the session time, as the S3 case does | Same 60 s window |
+| Source timing 2 × 35 s, stack windows 35 s | Fixed | Keep | No evidence yet that shorter is enough |
+| Duplicate loop placement (HWT-29) | Twice on the S3 | First case only on vdev | None lost: the second contains it |
+| Generic S3 image (HWT-11) | Every normal case again | Boot, storage, stacks, clock, OTA: the cases that memory and flash modes can change. When a path of `AFFECTED_GENERIC` changed, and in `everything` | An image-only fault in another case would be missed; none was ever seen |
+| UART HIL app (HWT-12) | In `nightly` | Only when transport code changed, and in `everything` | Same cases, run less often |
+| Many CLI processes (HWT-10) | About 2,200 a run | Leave: small gain, and it would hide reconnect faults | – |
+| Guard before and after each case (HWT-10) | About 0.9 min a run | Leave: it names the case that left the board dirty | – |
+
+*Estimates*: S3 normal run 13 → about 12 min with the added traffic run; H723 9 min →
+about 10 min with all shared cases in; S3 with generic 33 → about 18 min.
