@@ -4241,30 +4241,30 @@ groups:
     category: coincidental
     reason: "Reports the running and the next link settings field by field; the fields are the protocol's."
   - kind: renamed
-    tokens: 62
-    files:
-      - host/gui/backend/connection.cpp
-      - host/gui/backend/connection.cpp
-    keys:
-      - "680de3ace2eddc6f"
-    category: disproportionate-cost
-    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
-  - kind: renamed
-    tokens: 59
-    files:
-      - host/gui/backend/connection.cpp
-      - host/gui/backend/connection.cpp
-    keys:
-      - "9f38b5822308adf1"
-    category: disproportionate-cost
-    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
-  - kind: renamed
     tokens: 60
     files:
       - host/gui/backend/connection.cpp
       - host/gui/backend/connection.cpp
     keys:
       - "c076fa4f5e271bc1"
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
+  - kind: renamed
+    tokens: 56
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/backend/connection_loop_stats.cpp
+    keys:
+      - "1d4a2af2cbb3ccc8"
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
+  - kind: renamed
+    tokens: 62
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/backend/connection_loop_stats.cpp
+    keys:
+      - "4ed9490e8a09ad20"
     category: disproportionate-cost
     reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
   - kind: renamed
@@ -4506,27 +4506,9 @@ groups:
       - host/gui/backend/connection_live.cpp
       - host/gui/backend/connection_monitor.cpp
     keys:
-      - "3275e37ed5bfe680"
+      - "d1557c3f6e382a60"
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/gui/backend/connection_live.cpp
-      - host/gui/backend/connection_monitor.cpp
-    keys:
-      - "581646a23d48dee5"
-    category: disproportionate-cost
-    reason: "The opening of two session jobs (live group, Monitor groups): each sets its own pending flags and result type, so a shared helper would take as many parameters as it saves lines."
-  - kind: exact
-    tokens: 53
-    files:
-      - host/gui/backend/connection_monitor.cpp
-      - host/gui/backend/connection_monitor.cpp
-    keys:
-      - "d9be85f25b6a2504"
-    category: disproportionate-cost
-    reason: "Two clear passes over owned groups with different records and outcomes; the match and slot rules are already shared in connection_internal.hpp."
   - kind: renamed
     tokens: 92
     files:

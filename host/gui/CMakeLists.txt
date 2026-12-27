@@ -8,7 +8,7 @@ qt_standard_project_setup(REQUIRES 6.10)
 add_subdirectory(style)
 qt_add_library(drivelink_gui_backend STATIC
   backend/connection.cpp backend/connection.hpp backend/device_models.cpp backend/device_models.hpp
-  backend/connection_internal.hpp backend/connection_open.cpp backend/connection_close.cpp backend/connection_ota.cpp backend/connection_layout.cpp backend/connection_live.cpp
+  backend/connection_internal.hpp backend/connection_open.cpp backend/connection_close.cpp backend/connection_loop_stats.cpp backend/connection_ota.cpp backend/connection_layout.cpp backend/connection_live.cpp
   backend/layout_model.cpp backend/layout_model.hpp backend/live_model.cpp backend/live_model.hpp
   backend/connection_aux_page.cpp backend/connection_aux_update.cpp backend/aux_update_model.cpp backend/aux_update_model.hpp
   backend/aux_status_model.cpp backend/aux_status_model.hpp

@@ -792,7 +792,12 @@ private:
     bool m_monitorPending=false,m_monitorListStale=true;
     int m_monitorRetries=0;
     QTimer m_monitorTimer;
+    struct MonitorSetup;
+    struct MonitorPass;
     void syncMonitor();
+    void monitorSetupFailed(const std::shared_ptr<Context> &c,const Error &error);
+    void applyMonitorSetup(const MonitorSetup &setup);
+    void showLinkUse(const GroupList &list);
     void pollMonitor();
     void resetMonitorGroups();
     // Manual command (H2d-2): the card, its value groups after setup, and
@@ -954,7 +959,10 @@ private:
     std::optional<uint16_t> m_statusCounter;
     void refresh(const std::shared_ptr<Context> &,bool metadataEvent=false);
     void setupGroups();
+    // connection_loop_stats.cpp
+    struct LoopStatsSetup;
     void setupLoopStats();
+    void loopStatsFailed(Context &c,const Error &error);
     void pollLoopStats();
     void runOp(Op,const QString &name={});
     void showRebootNotice(std::optional<uint8_t> reason,bool dirty,const QString &deviceId);
