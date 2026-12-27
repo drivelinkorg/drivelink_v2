@@ -1365,10 +1365,11 @@ jobs:
   # Release with the firmware, the Windows installer and the Linux .deb.
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.guide-preview.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
-            linux-install, apt-install, firmware, aux-s3, firmware-package, fw-h723, native-tests, tools-linux,
-            tools-windows, guide-preview]
+            linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, fw-h723,
+            fixture, guide-preview, hil-unit, dup, lint, codeql, layers, clang-tidy, native-tests,
+            tools-linux, tools-windows, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

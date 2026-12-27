@@ -8,7 +8,7 @@
 namespace rtos_util {
 
 namespace {
-constexpr TickType_t kJoinWarnInterval = msToTicksCeil(1000);
+constexpr TickType_t kJoinWakeInterval = msToTicksCeil(1000);
 } // namespace
 
 StoppableTask::StoppableTask()
@@ -67,7 +67,7 @@ void StoppableTask::stop()
 
     requestStop();
 
-    while (xSemaphoreTake(m_state.done, kJoinWarnInterval) != pdTRUE) {
+    while (xSemaphoreTake(m_state.done, kJoinWakeInterval) != pdTRUE) {
         notify();
     }
 

@@ -239,6 +239,9 @@ CHECKS = [
                          'hwcaps', 'tools/hwcaps', 'tools/genlib',
                          # the F411 target's clock plan shares the H723's checks
                          'firmware/platforms/stm32/boot/include/stm32_boot/clock_plan_checks.hpp',
+                         # the F411 bootloader hands its updater the shared vector table check
+                         'firmware/platforms/stm32/boot/include/stm32_boot/app_vector.hpp',
+                         'firmware/platforms/stm32/boot/src/app_vector.cpp',
                          # the F411 board limits are checked against the TIM driver's math
                          'firmware/platforms/stm32/tim/include/stm32_tim/tim_math.hpp',
                          'firmware/platforms/stm32/tim/src/tim_math.cpp',
