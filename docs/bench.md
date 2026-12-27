@@ -138,6 +138,13 @@ bound to `127.0.0.1`, as above, never does.
   sees device events late. Judge timing from device data (timestamps, overrun
   counts), as `motor_smoke.py --stall` does. Never time anything with host
   clocks over the CH343.
+- **Lost frames.** Now and then a CLI call over the CH343 loses a frame (3 in about 11,000 kept calls).
+  A smoke that commands an armed board then has to send again within the 1 s
+  command watchdog: use `bench.Device`, which gives `cmd-send` and `sub-stream` a
+  short request timeout. `Disarmed: ... Watchdog` in a failure means that more
+  than 1 s passed between two commands; its `last_calls` show one slow call (a
+  lost frame) or several (a busy PC). `host/test/link_loss.py` counts slow calls
+  and reads the link counters, without changing the board.
 - **A CLI command that prints late.** Each command except `disarm` first waits for the board's
   GET_INFO reply and prints nothing before it, so a late first line can mean a
   late reply while the status frames arrived on time. Firmware without the fix
@@ -324,7 +331,7 @@ Select the WeAct with `hil.py run --board h723 --suite bare`.
 
   | Board | Action |
   |---|---|
-  | Answers with an idle engine, a confirmed app and enough capacity | Updates the app over OTA, follows the slot it lands in and writes it to the recovery record |
+  | Answers with an idle engine, a confirmed app and enough capacity | Updates the app over OTA, reboots once more, checks image and slot again, and writes the slot it landed in to the recovery record |
   | Refuses the preflight | Stops with nothing written |
   | CDC does not answer, or the app reports capacity 0 (an app without OTA, or a NOR that does not answer) | Falls back to ROM DFU, which keeps the logical slot |
 
@@ -363,6 +370,10 @@ suite on the S3 and `nightly-recovery` on the H723.
   `save-failures.jsonl` beside the transcript.
 - The summary line and drafted log row count the tests that passed only after
   a rerun; such a run still exits 0.
+- For each case that failed or was rerun, the report and the end of the run give
+  its runs, failures and reruns over the kept runs of that board kind.
+  `python tools/hil.py reruns [--board h723] [--all]` lists them for all cases. A
+  case that keeps needing reruns has a cause to look for.
 - The runner copies its host CLI into the run folder's `host-cli/` and records
   its SHA-256, so a later host build cannot change the binary recovery uses.
 
@@ -372,8 +383,8 @@ the HIL stack baseline with their run IDs in the hardware log. An empty map
 allows baseline collection and still applies the absolute floor. A seeded map
 additionally allows a decrease of up to 256 bytes. On the H723, the boot that
 confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
-allowance: reboot before reading its marks. The stack case fails its first attempt
-then and passes on the rerun.
+allowance. The runner therefore reboots once after its OTA install
+(hw_tests/D-59). After an install of your own, reboot before reading the marks.
 
 ### Recovery record
 

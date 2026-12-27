@@ -759,6 +759,41 @@ class HilTest(unittest.TestCase):
         self.assertEqual([item['verdict'] for item in row['attempts']], ['fail', 'pass'])
         self.assertEqual(len(list(self.run.glob('*/junit.xml'))), 2)
 
+    def write_history(self, name, *rows, kind='h723'):
+        (self.run / name).mkdir()
+        tests = [dict(id=case, verdict=verdict, rerun=rerun, attempts=[{}] * attempts)
+                 for case, verdict, rerun, attempts in rows]
+        report = {'run': {'board_kind': kind} if kind else {}, 'tests': tests}
+        write_json(self.run / name / 'report.json', report)
+        return report
+
+    def test_reruns_are_counted_for_each_case_over_the_kept_runs(self):
+        self.write_history('a', ('stack', 'pass-after-rerun', True, 2), ('time', 'pass', False, 1))
+        self.write_history('b', ('stack', 'fail', True, 2), ('time', 'deferred', False, 0))
+        self.write_history('c', ('stack', 'pass', False, 1), ('cdc', 'error', False, 1))
+        self.write_history('other-board', ('stack', 'fail', True, 2), kind=None)  # an old S3 report names no kind
+        for name, text in (('no-tests', '{"run": {"board_kind": "h723"}}'), ('cut-short', '{"run"'), ('list', '[]')):
+            (self.run / name).mkdir()
+            (self.run / name / 'report.json').write_text(text, encoding='utf-8')
+        history = hil.case_history(self.run, 'h723')
+        self.assertEqual(history, {'stack': dict(runs=3, failed=1, reruns=2), 'time': dict(runs=1, failed=0, reruns=0),
+                                   'cdc': dict(runs=1, failed=1, reruns=0)})
+        self.assertEqual(hil.case_history(self.run, 'esp32s3'), {'stack': dict(runs=1, failed=1, reruns=1)})
+
+        report = self.write_history('d', ('stack', 'pass-after-rerun', True, 2), ('time', 'pass', False, 1))
+        hil.add_history(report, self.run, 'h723')
+        self.assertEqual(report['tests'][0]['history'], dict(runs=4, failed=1, reruns=3))
+        self.assertNotIn('history', report['tests'][1])
+
+        for more, cases in ((False, ['stack', 'cdc']), (True, ['stack', 'cdc', 'time'])):
+            with patch.object(hil, 'selected_kind', return_value='h723'), \
+                    redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(hil.reruns_cmd(Namespace(lock_path=self.args.lock_path, all=more)), 0)
+            lines = printed.getvalue().splitlines()
+            self.assertEqual([line.split(':')[0] for line in lines[:-1]], cases)
+            self.assertEqual(lines[0], 'stack: 4 runs, 1 failed, 3 reruns')
+            self.assertEqual(lines[-1], '2 of 3 h723 cases failed or needed a rerun in the kept runs')
+
     def test_stricter_stack_baseline_and_floor(self):
         require_baseline({'diag': 1500}, {'diag': 1756})
         with self.assertRaisesRegex(AssertionError, 'regression'):
