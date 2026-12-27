@@ -105,8 +105,8 @@ motor = false
 
 # The WeAct Black Pill F411 aux (phase 9a, its link in 9c; docs/bench.md "STM32F411 aux Black Pill").
 # The console's first line prints its UID (device_id and the CDC USB serial) and its
-# ROM DFU serial; bench_fw.py f411 flashes the DFU device with dfu_serial (as
-# `STM32_Programmer_CLI -l usb` lists it) and never another. Selected as a board it
+# ROM DFU serial. bench_fw.py f411 finds the board's ST-Link by device_id, and with --dfu
+# the DFU device by dfu_serial (as `STM32_Programmer_CLI -l usb` lists it), never another. Selected as a board it
 # drives no pin; as the aux it is named by the aux table's board key (9c).
 [boards.f411]
 kind = "f411"

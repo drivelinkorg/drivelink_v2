@@ -1,8 +1,23 @@
 """A stand-in for STM32_Programmer_CLI with ST-Link probes, for every offline test of SWD access."""
+import os
 from pathlib import Path
 import subprocess
+import tempfile
+from unittest import mock
 
 from bench.swd import CHIPS
+from bench.tests.fakes import private_locks
+
+H723_UID, F411_UID = '0123456789abcdef01234567', '0123456789abcdef89abcdef'  # the example inventory's
+
+
+def private_bench(case):
+    """A folder for one test, with the bench locks in it."""
+    folder = tempfile.TemporaryDirectory()
+    case.addCleanup(folder.cleanup)
+    root = Path(folder.name).resolve()
+    case.enterContext(mock.patch.dict(os.environ, private_locks(root)))
+    return root
 
 
 class FakeTarget:

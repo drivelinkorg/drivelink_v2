@@ -280,7 +280,27 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 - Flash, reset, halt and read freely while no motor or driver supply is connected.
 - **Never write option bytes** or change the read protection, with any tool.
 - With a motor or driver supply declared, ask before every connection, also to read: reading
-  core registers halts the core, and motor outputs then hold their last value.
+  core registers halts the core, and motor outputs then hold their last value. The tools refuse
+  one when any board of the inventory declares a supply, until `--allow-powered` is passed.
+  An agent passes it only after the user's yes.
+- **Wiring:** SWDIO, SWCLK and GND from a probe to the board's debug header, and nothing else.
+  The board keeps its own USB supply; leave the probe's 3.3 V and NRST off.
+- **Which probe:** the ST-Link V2 clones share one serial number, so no tool takes one. The
+  tools connect to each probe in turn, read the chip's device ID and 96-bit unique ID, and take
+  the probe whose chip has the inventory entry's `device_id` (hw_tests/D-27). The entry is
+  therefore required. The unique ID is read again directly before each write.
+- **Locks:** the search touches every STM32 board, so it takes the locks of the H723 and the F411
+  and refuses while either is in use. Afterwards only the found board's lock stays held.
+- **No verdict from a halted core** on a watchdog, a stall or timing. A reset over SWD is a
+  software reset: it tests neither NRST nor power-up (hw_tests/D-10).
+
+| Command | ST-Link does |
+|---|---|
+| `bench_fw.py f411` | Flashes the F411 ([below](#stm32f411-aux-black-pill)) |
+| `hil.py recover RUN` | Rescues an H723 that nothing else reaches ([H723 recovery](#h723-recovery)) |
+| `hil.py run --board h723` | Reads the registers of an H723 that stopped answering ([register dump](#run-folders-and-reports)) |
+| `pin_drive_bench.py` | Reads the live pin-drive registers of either board, without halting it |
+| `swd_bench.py` | Lists the probes with the board behind each (`probes`), and measures reads, flash cycles and halts |
 
 ## HIL runner and recovery
 
@@ -301,6 +321,7 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 |---|---|
 | `bench.lock` | S3 runs: the runner, direct bench pytest, `wsl_serial.py run`, `bench_fw.py` while it flashes, `aux_hil_bench.py` and `aux_bus_bench.py` with the S3 as main |
 | `bench-h723.lock` (beside the S3 lock) | H723 runs, `bench_fw.py h723` and the two aux scripts with `--main h723`, so S3 runs are not blocked (multi_controller/D-53). Override with `DRIVELINK_H723_BENCH_LOCK`, the same absolute path for manual tools and the service |
+| `bench-h723.lock` and `bench-f411.lock` together | Every [ST-Link](#st-link) command while it looks for its probe |
 | `bench-f411.lock` | `bench_fw.py f411`, and `aux_hil_bench.py` with the F411 as aux, except while one of its prompts asks for a flash of the F411 (hw_tests/D-54) |
 | `bench-aux-peer.lock` | Wired cases of `aux_hil_bench.py`, for the shared aux |
 | `fixture.lock` (`DRIVELINK_FIXTURE_LOCK`) | Fixture runs and flashes, taken after the board's lock |
@@ -401,7 +422,13 @@ suite on the S3 and `nightly-recovery` on the H723.
 - The summary line and drafted log row count the tests that passed only after
   a rerun; such a run still exits 0.
 - The runner copies its host CLI into the run folder's `host-cli/` and records
-  its SHA-256, so a later host build cannot change the binary recovery uses.
+  its SHA-256, so a later host build cannot change the binary recovery uses. For
+  the H723 it keeps the loader (`loader.bin`) beside the app the same way.
+- **Register dump:** when an H723 no longer answers at the end of a run, the runner
+  reads it over ST-Link before it restores the board: fault registers, reset
+  flags, the loader's boot record with the last crash, then PC, LR, SP and PSR
+  from a short halt. `swd-dump.json` holds them, and the report's `dump` the
+  summary. Without a probe the run says so and goes on.
 
 **Stack floor:** more than 1,024 free bytes for every task. The normal and
 guarded S3 builds report stack marks through `task-stats`. Commit both maps in
@@ -442,15 +469,25 @@ board's entry leaves the other board's run and recovery valid.
 
 Use the printed recovery command for its board entry and lock. If CDC is
 absent and the validated board has entered ROM DFU, recovery uses the DFU
-serial derived from its saved UID. In two other states it stops, keeps the
-record and names the state:
+serial derived from its saved UID. In two other states neither reaches the board:
 
 - **Neither port is present.** The loader is holding, with a blink code other
   than the 1 s heartbeat (2 blinks: no valid app). It has no USB.
 - **CDC enumerates but does not answer.** The app is running but not
   responding.
 
-In either state:
+In either state `recover` goes on over [ST-Link](#st-link), when a write or test of
+the run could have changed the board (hw_tests/D-61):
+
+1. It saves a register dump as `recovery-swd-dump.json`.
+2. It writes the saved app, and the saved loader only when the board's own is missing
+   or too old for the app. The app's first sector goes last, so a rescue that is cut
+   short leaves an app the loader refuses: run it again.
+3. It clears the loader's boot record. After three failed starts the loader would
+   otherwise go on holding, also through a reset over SWD.
+4. The usual checks of image, layout and disarm decide, as after any flash.
+
+Without a probe it stops, keeps the record and names the reason. Then by hand:
 
 1. Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU.
 2. If that does not reach ROM DFU, hold BOOT0 while pressing NRST.
@@ -459,8 +496,8 @@ In either state:
 
 With the [fixture binding](#h723-recovery-through-the-fixture)
 (`[boards.h723.fixture]`, NRST on `GP22`), the runner reaches ROM DFU
-unattended through a double NRST inside the loader's window. BOOT0 is not
-wired, so without that binding these states need the steps above by hand.
+unattended through a double NRST inside the loader's window. `recover` tries
+that before ST-Link. BOOT0 is not wired.
 
 ### S3 recovery by hand
 
@@ -1008,8 +1045,9 @@ wired to the [aux harness](#h723-main-with-an-aux).
   the HSI, so detection can be unreliable at some frequencies. If the DFU
   device does not enumerate, note it in the hardware log.
 
-**Flash** with `python tools/bench_fw.py f411`. It builds, writes and verifies
-each part, then starts the bootloader, which checks the app and starts it:
+**Flash** with `python tools/bench_fw.py f411`, over [ST-Link](#st-link). It builds,
+writes and verifies each part, then starts the bootloader, which checks the app and
+starts it. `--dfu` does the same over ROM DFU, with the board in DFU first:
 
 | Part | Address |
 |---|---|
@@ -1023,13 +1061,16 @@ each part, then starts the bootloader, which checks the app and starts it:
 | `--no-record` | Writes an erased record, so the bootloader holds (reason NoRecord) |
 | `--app-only` | Writes the app alone. The bootloader then holds BadImage unless the record on the board still matches |
 | `--erase-bootloader` | Only erases the bootloader (sectors 0–1), for the [recovery case](#f411-recovery-case). Nothing starts until a recovery or a full flash |
-| `--startup-test hang` | The IWDG test image from `build/startup-hang/`, or with `--image i2c` the one with the I2C bootloader from `build/startup-hang-i2c/`. It stops feeding the watchdog after its third heartbeat (about 3 s after boot), so the board resets at least a second later and the CDC port drops and comes back, over and over. It starts no aux link. Restore the normal image from ROM DFU afterwards |
+| `--startup-test hang` | The IWDG test image from `build/startup-hang/`, or with `--image i2c` the one with the I2C bootloader from `build/startup-hang-i2c/`. It stops feeding the watchdog after its third heartbeat (about 3 s after boot), so the board resets at least a second later and the CDC port drops and comes back, over and over. It starts no aux link. Restore the normal image afterwards |
+| `--dfu` | The ROM DFU route. `--serial` and `--port` belong to it |
 | `--dry-run` | Prints the route |
 
-- **Device check:** it selects the DFU device by serial (`--serial`, else the
+- **Device check with `--dfu`:** it selects the DFU device by serial (`--serial`, else the
   inventory entry's `dfu_serial` or the serial its UID gives) and refuses one
   that belongs to an H723 entry. Before writing it reads the chip's device ID
   and refuses anything but `0x431` (STM32F411), with or without an inventory.
+- **In a run of `aux_hil_bench.py`** its prompts name `--dfu`: the script holds the
+  H723's lock, which the search for a probe needs too (hw_tests/D-62).
 - **Flashing on the harness:** while the F411 is wired to the H723, flash it
   only with the H723 on a layout without `link.aux`, so SPI2 (PB12–PB15), I2C1
   (PB8/PB9) and PD10 are idle. In ROM DFU the bootloader also listens as a
@@ -1290,8 +1331,8 @@ The F411 starts from its own
 [bootloader](../aux_controller/targets/stm32f411/README.md#the-bootloader)
 (sectors 0–1), one per bus. Wiring and rules are those of the SPI and I2C
 sections above; flash with the aux buses idle. A board that holds in its
-bootloader blinks its LED but enumerates no CDC port; ROM DFU (BOOT0) still
-reaches it, and a full `bench_fw.py f411` restores it.
+bootloader blinks its LED but enumerates no CDC port; ST-Link and ROM DFU (BOOT0)
+still reach it, and a full `bench_fw.py f411` restores it.
 
 Run both cases on each bus, with its image:
 
@@ -1300,7 +1341,7 @@ Run both cases on each bus, with its image:
   alone: PINRSTF and the 200 ms window), and waits for `link.aux` to reach
   cyclic again. It does not trigger a software reset or an IWDG reset: the
   `--startup-test hang` image shows the IWDG one by hand.
-- **`hold`** asks for `bench_fw.py f411 --no-record`, waits for `link.aux` to
+- **`hold`** asks for `bench_fw.py f411 --dfu --no-record`, waits for `link.aux` to
   report `program = 1` with `AuxInBootloader` raised, checks the link stays down
   and ARM is refused, then asks for a full flash and checks the app's HELLO
   clears it. The events must carry a `BootloaderHold` record with the NoRecord
@@ -1330,7 +1371,7 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
   `PRESS NRST NOW` appears. Too late, and the run is pending: repeat it. The
   proof of the first is one more aux restart than a full update has.
 - **`--hung`** asks for the `hang` image of the run's bus first (`bench_fw.py f411
-  --image spi|i2c --startup-test hang`) and only updates that hung app, through
+  --dfu --image spi|i2c --startup-test hang`) and only updates that hung app, through
   the NRST line.
 
 ### F411 recovery case
@@ -1375,7 +1416,7 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
   `RELEASE BOOT0 NOW` appears. Held to the end, the F411 starts its ROM again and
   the run is pending: repeat it.
 - **If a run stops halfway** the F411 has no bootloader: a full
-  `bench_fw.py f411` over DFU restores it.
+  `bench_fw.py f411` restores it.
 
 ### Two aux on one I2C bus
 

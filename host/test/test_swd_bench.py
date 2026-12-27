@@ -7,26 +7,20 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 import swd_bench
 from bench import swd, swd_dump
-from bench.tests.fake_swd import FakeProgrammer, FakeTarget
-from bench.tests.fakes import private_locks
+from bench.tests.fake_swd import F411_UID, H723_UID, FakeProgrammer, FakeTarget, private_bench
 from bench.tests.test_swd_dump import boot_record, memory
 
 ROOT = Path(__file__).resolve().parents[2]
-H723_UID, F411_UID = '0123456789abcdef01234567', '0123456789abcdef89abcdef'  # the example inventory's
 
 
 class SwdBenchTest(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name).resolve()
-        self.enterContext(patch.dict('os.environ', private_locks(self.root)))
+        self.root = private_bench(self)
         self.h723 = FakeTarget('h723', H723_UID, memory(boot_record(boot_seq=4, reset_flags=1 << 22)))
         self.f411 = FakeTarget('f411', F411_UID, {swd_bench.F411_SESSION: 7})
         self.programmer = FakeProgrammer(self.h723, self.f411)

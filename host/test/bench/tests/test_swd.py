@@ -1,28 +1,22 @@
 """Tests for bench.swd: which board a probe reaches, what may be written, and the locks."""
 import io
-import os
 from pathlib import Path
 import re
-import tempfile
 import unittest
 from unittest import mock
 
 from bench import swd
 from bench.lock import BenchLock, BenchLockError, board_lock_path
-from bench.tests.fake_swd import FakeProgrammer, FakeTarget
-from bench.tests.fakes import held_locks, private_locks
+from bench.tests.fake_swd import F411_UID, H723_UID, FakeProgrammer, FakeTarget, private_bench
+from bench.tests.fakes import held_locks
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
-H723_UID, F411_UID = '0123456789abcdef01234567', '0123456789abcdef89abcdef'  # the example inventory's
 
 
 class SwdTest(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name).resolve()
-        self.enterContext(mock.patch.dict(os.environ, private_locks(self.root)))
+        self.root = private_bench(self)
         self.inventory = self.root / 'bench.local.toml'
         self.inventory.write_text(EXAMPLE_TOML.read_text(encoding='utf-8'), encoding='utf-8')
         self.h723, self.f411 = FakeTarget('h723', H723_UID), FakeTarget('f411', F411_UID)
