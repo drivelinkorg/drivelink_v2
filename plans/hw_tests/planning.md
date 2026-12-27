@@ -66,3 +66,30 @@ HWT-23, 27 and 28 stand alone.
 - **Work in flight.** `static_analysis` Q8 is a planned bench run of all suites and
   aux cases, after Q7b–Q7e. PR 503 (`code_duplication` X9b) and PR 510 (Q7b) are
   open. `aux_controller` 12 is paused; `hil_automation` D and E are planned.
+
+## Topic 1 — Approval
+
+Findings HWT-22, 05; open questions Q1a, Q2a, Q6 (last part); issue #433.
+
+**Scope of one wiring confirmation**
+
+| Option | Benefit | Cost and risk | Coverage and later controllers |
+|---|---|---|---|
+| A. Every case, as today | Freshest answer | The same question for each case; blocks any group run | Aux cases stay rare |
+| B. Every run, whatever number of cases it has | Simple, no stored state | A rerun after a fix asks again | Groups become possible |
+| C. **A session:** stored by the runner for one named harness. It ends when the declared wiring changes, after a time limit, or when the user withdraws it | Reruns need nobody | A change of the wires that nobody declares is missed until the limit | Same rule for every new pair |
+| D. An electrical check in place of the question | No question | Can't prove that a wrong line isn't driven; against D-2 | – |
+
+Recommended: C, with the confirmation recorded in each report. An electrical check
+may be added as a help, never as the proof.
+
+**Same question for the fixture harness.** The S3 fixture suite runs without a
+question, the H723's needs `--confirm-pins` for each run. Same instrument, both
+qualified. Recommended: one rule for both, the session confirmation of C.
+
+**What starting a task approves.** Recommended: starting a run is the approval for
+what the runner prints that it will do, apart from the wiring question. An agent may
+start any run on unwired boards; for a wired one it asks the user in chat.
+
+**Option bytes.** Recommended: never written by a tool or an agent without a question
+that names the bytes, as multi_controller/D-77 says; the shared SWD code refuses them.
