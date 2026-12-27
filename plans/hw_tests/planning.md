@@ -11,7 +11,7 @@ down here and in `decisions.md`, commit, then start the next.
 
 | # | Topic | Findings | State |
 |---|---|---|---|
-| 1 | Approval: scope of a wiring confirmation, option bytes, what starting a task approves | HWT-22, 05 | open |
+| 1 | Approval: scope of a wiring confirmation, option bytes, what starting a task approves | HWT-22, 05 | decided (D-11 to D-14) |
 | 2 | Boundaries with `hil_automation` D and E, `aux_controller` 12, `static_analysis` Q8 and the open checks | HWT-05, 17 | open |
 | 3 | One front end: how the aux cases and other bench scripts enter the runner | HWT-13, 05, 06, 07, 25 | open |
 | 4 | Main-controller parity: board adapter, capabilities, which behaviors on both | HWT-01, 02, 03, 04, 24 | open |
@@ -93,3 +93,41 @@ start any run on unwired boards; for a wired one it asks the user in chat.
 
 **Option bytes.** Recommended: never written by a tool or an agent without a question
 that names the bytes, as multi_controller/D-77 says; the shared SWD code refuses them.
+
+## Topic 2 — Boundaries with other work
+
+Findings HWT-05, 17; open question Q11.
+
+What the neighbours still plan:
+
+| Where | Content | Needs |
+|---|---|---|
+| `hil_automation` D | Emulators: motor plant, BNO055, UART endpoint | New fixture features |
+| `hil_automation` E | Fixture holds SDA or SCL, cuts a request, injects a bad reply, and decodes 10 MHz SPI and 400 kHz I2C; prompts become fixture actions | Holding a line is small. Decoding is the hard part (difficulty 8) |
+| `aux_controller` 12 | The device checks its phases 9c, 9d and 11 left open, the captured timing, then the powered closed loop | E for the captures, a motor for the rest |
+| `static_analysis` Q8 | One run of every suite and the aux cases on one commit | Q7b to Q7e; bench hands |
+
+**`hil_automation` E and `aux_controller` 12**
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. Move both here in full | One owner of the aux harness | This initiative grows by the bus decoder and the powered tests, which its goals don't need |
+| B. Leave both, build only the runner here | Smallest scope | Bus-fault cases keep needing a finger on the wire until E |
+| C. **Split by need.** Here: aux cases in the runner, replacing prompts, holding lines through the fixture, and the open device checks. E keeps capture, decoding and injected replies. Phase 12 keeps captured timing and the powered acceptance | Hands-free aux tests early; the hard part doesn't hold them up | Two roadmaps to edit in the plans PR |
+
+Recommended: C. D stays as it is: it adds product coverage, not test structure.
+
+**`static_analysis` Q8**
+
+| Option | Benefit | Cost and risk |
+|---|---|---|
+| A. Q8 as planned, with the present tools | Closes that initiative soonest | About a day of hands on F411 buttons, repeated for this initiative |
+| B. **Q8 after the first phases here** (ST-Link, aux cases in the runner) | One bench session proves both: the changed firmware and the new runner. Little manual work | `static_analysis` stays open longer. A failure could come from either side |
+| C. Move Q8 here | One plan | Mixes two gates |
+
+Recommended: B, with the old script run once beside the runner for each pair, so that a
+failure can be placed.
+
+**Open checks.** Device-side checks that only wait for bench time or a probe are closed
+by phases here; those that need a capture, a scope, a motor, a sensor, a Pi or another
+board stay where they are.
