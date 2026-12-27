@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-27 | Q6b B1 measure | tools/size_trend.py measure on Windows across all 12 images at 2547b421 vs CI run 51996638926 | pass (12/12 measured; max flash/RAM delta 0 B <= 256 B; all 12 top-5 frame sets match). Evidence: C:/hil/state/q6b-bench-20261227/b1-measure.txt, b1-windows-sizes.json, b1-compare-ci.txt |
+| 2026-12-27 | Q6b B0 compare | tools/compare_code.py base 060cd69c vs branch 2547b421 across fw-s3, aux-s3 SPI and I2C (2,058 .obj) | pass (0 functions/symbols differ; only version/timestamp in .rodata_desc). Evidence: C:/hil/state/q6b-bench-20261227/b0-compare.txt |
 | 2026-12-26 | HIL nightly-recovery | 20261226-191636-0b4179a, 0b4179a, 13003b000251353036343835 on COM10, normal b5ff6e28a7001a3d | pass (27 pass). Minimum free stack 1872 B. Normal image and layout restored. X8 B2 (H723) Evidence: C:/hil/state/20261226-191636-0b4179a/report.json |
 | 2026-12-26 | HIL fixture | 20261226-184657-0b4179a, 0b4179a, 1cdbd446ff38 on COM3, normal 69db723d3a96bcde, bench d8388c1dadf3e348 | pass (9 pass). Normal image and layout restored. X8 B1 (S3) Evidence: C:/hil/state/20261226-184657-0b4179a/report.json |
 | 2026-12-27 | X8 B0 Pico fixture | Pico 2 4bda4c051b115dbb on COM11 (0b4179a): bench_fw.py fixture flash, HELLO v4, SELF_QUAL | pass (0.3.2+g0b4179a, proto v4, 23 ch, handoff/clk/4 PWM/2 quad pass, 0 underruns). Evidence: C:/hil/state/x8-bench-20261227/b0-pico-flash.log, b0-pico-qual.json |
