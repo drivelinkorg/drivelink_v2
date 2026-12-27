@@ -24,10 +24,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = 'sanitizer-reports'
 CONTROL = 'sanitizer_control'
+THREAD_SUPPRESSIONS = ROOT / 'cmake/thread_sanitizer.supp'
 OPTIONS = {
     'ASAN_OPTIONS': 'detect_stack_use_after_return=1',
     'UBSAN_OPTIONS': 'print_stacktrace=1',
-    'TSAN_OPTIONS': '',
+    'TSAN_OPTIONS': f"suppressions='{THREAD_SUPPRESSIONS.as_posix()}'",
 }
 # The first line of a report. The leaks of a process are one report with a part for each.
 START = re.compile(

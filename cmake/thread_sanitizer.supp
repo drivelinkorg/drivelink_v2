@@ -1,0 +1,7 @@
+# What ThreadSanitizer reports by mistake (static_analysis/D-68), read by tools/sanitizers.py.
+# It has no marker for a line of source. Each entry names one function, with the reason above it.
+
+# An exception that a promise hands to another thread is freed by the thread that lets go of it
+# last. Its reference count is in libstdc++.so, which is not instrumented, so the sanitizer does
+# not see that the other thread had finished reading it.
+race:std::__exception_ptr::exception_ptr::_M_release

@@ -1141,6 +1141,7 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 | cppcheck | `// cppcheck-suppress nullPointer ; checked by the caller` |
 | GCC | `#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows`, between `push` and `pop` |
 | CodeQL | `# codeql[py/path-injection] the path is the caller's own`, or with `//`, on a line of its own above the finding |
+| ThreadSanitizer | Not on the line: `race:<function>` in `cmake/thread_sanitizer.supp`, with the reason above it (static_analysis/D-68) |
 | qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
 
 `lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
@@ -1724,6 +1725,8 @@ python tools/validate.py --only san-native   # needs WSL on Windows
 - **The control:** first `sanitizer_control` runs one planted bug of each kind
   (`cmake/sanitizer_control.cpp`). One that goes unreported fails the run, because such a build
   would call every test clean.
+- **Known false reports** of the thread sanitizer are in `cmake/thread_sanitizer.supp`, one function
+  each with the reason (static_analysis/D-68). Everything else is a finding to fix.
 - **One test again:** `python3 tools/sanitizers.py <build folder> -- -R '^host-unit$'`, in WSL
   on Windows.
 - **The issue:** while the latest run on `main` fails, one issue labelled `nightly-sanitizers` is
