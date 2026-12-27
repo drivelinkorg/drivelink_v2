@@ -183,6 +183,10 @@ class FlashNotStarted(RuntimeError):
     """The guarded flash stopped before opening the port; the board is untouched."""
 
 
+class H723Unreachable(FlashNotStarted):
+    """Neither the app's USB nor ROM DFU reaches the H723; only ST-Link still can."""
+
+
 class H723LoaderTooOld(RuntimeError):
     """The H723 loader is older than the boot ABI the app needs. Nothing was written, but the board
     was left in ROM DFU, so it is not untouched (unlike FlashNotStarted)."""
@@ -841,14 +845,14 @@ class H723Flash:
             serial = stm32_dfu_serial(bytes.fromhex(self.board.device_id))
             devices = list_dfu_devices(programmer, log)
             if not any(found.upper() == serial.upper() for _, found in devices):
-                raise FlashNotStarted(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
+                raise H723Unreachable(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
                                       f'with serial {serial}, so the loader is probably holding. '
                                       + H723_HOLD_HELP) from None
             return select_dfu_device(devices, serial), serial
         try:
             info = self.device.connect(timeout=6)
         except AssertionError as error:
-            raise FlashNotStarted(f'H723 CDC {port} enumerates but does not answer '
+            raise H723Unreachable(f'H723 CDC {port} enumerates but does not answer '
                                   f'({str(error)[:200]}). ' + H723_HOLD_HELP) from error
         check_identity(info, self.board.device_id, 'h723')
         if self.device('status')['arm_state'] not in (0, 2):
@@ -897,6 +901,40 @@ class H723Flash:
             cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=())
             runner.run_step('bench_fw', config.Step('erase-app', cmd, cwd=H723_FIRMWARE,
                                                    warning_free=False), log, verbose=False)
+
+
+def h723_swd_rescue(probe, image_path, mmap, loader_path=None):
+    """Write the app over ST-Link, and the loader when the board's own is missing or too old for it (hw_tests/D-61).
+
+    The app's first sector goes last, as over DFU, so a rescue that is cut short leaves an app the loader
+    refuses. The loader then starts from an empty boot record: it would otherwise go on holding after three
+    failed starts, which a debugger's reset doesn't clear. Its journal in the NOR stays; it adopts the app as it
+    does after DFU. Returns whether the loader was written.
+    """
+    from bench.swd_dump import DISCARD_BOOT_RECORD
+
+    parts = list(h723_head_last_parts(image_path.read_bytes(), image_path, mmap))
+    try:
+        found = needed = 0
+        if 'loader_descriptor' in mmap:  # a memory map without one goes with an app that checks no loader
+            address = int(mmap['flash']['loader']['origin'], 0) + int(mmap['loader_descriptor']['offset'])
+            words = probe.read_blocks([(address, H723_LOADER_DESCRIPTOR_BYTES // 4)])
+            found = h723_loader_boot_abi(b''.join(words[key].to_bytes(4, 'little') for key in sorted(words)))
+            needed = int(mmap['loader_descriptor']['boot_abi'])
+        if found < needed:
+            have = f'has boot ABI {found}' if found else 'is missing or has no descriptor'
+            if loader_path is None or not loader_path.is_file():
+                raise H723LoaderTooOld(f'the H723 loader {have}, the app needs {needed}, and the run folder keeps no '
+                                       'loader; nothing was written. Hold BOOT0 while pressing NRST and run '
+                                       'python tools/bench_fw.py h723 --erase')
+            check_stm32_binary(loader_path, int(mmap['flash']['loader']['size_bytes']), 'H723', 'loader')
+            parts.insert(-1, (loader_path, mmap['flash']['loader']['origin']))
+        probe.program(parts, retained=DISCARD_BOOT_RECORD)
+        return found < needed
+    finally:
+        for path, _ in parts:
+            if path not in (image_path, loader_path):
+                path.unlink(missing_ok=True)
 
 
 def h723_wait_dfu(programmer, device_id, log, *, timeout=10.0, sleep=time.sleep, clock=time.monotonic):

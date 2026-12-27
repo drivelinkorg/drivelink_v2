@@ -34,7 +34,9 @@ from bench.inventory import list_boards
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
                         require_recovered, resource_lock_path)
+from bench import swd
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
+from bench.swd_dump import summarize, take_dump
 from bench.uart_hil import open_ready
 
 # Images a case's @pytest.mark.hil names; each suite runs the cases of its images.
@@ -718,6 +720,8 @@ class Run:
             self.images['normal'] = bench_fw.h723_app_image(normal)
             mmap_file = self.directory / 'memory_map.json'
             shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', mmap_file)
+            loader = self.directory / 'loader.bin'  # for a rescue of a board whose loader is gone (hw_tests/D-61)
+            shutil.copyfile(built.path.with_name('drivelink_h723_loader.bin'), loader)
             image_sha = file_sha(normal)
             if any(row['verdict'] == 'pending' and row['id'].startswith(H723_RECOVERY_CASE) for row in rows):
                 # Image B and the startup-fault images, beside normal.bin for --h723-images.
@@ -726,7 +730,8 @@ class Run:
                     built = bench_fw.build_h723_app(self.directory / f'build-{mode}.log', mode)
                     shutil.copyfile(built.path, self.directory / f'{mode}.bin')
             flash = h723_flash(board, self.device, logfile, self.lock, read_json(mmap_file), image_sha)
-            return flash, dict(memory_map_sha=file_sha(mmap_file), normal_bin_sha=image_sha)
+            return flash, dict(memory_map_sha=file_sha(mmap_file), normal_bin_sha=image_sha,
+                               loader_bin_sha=file_sha(loader))
         for name in RUN_IMAGES:
             if name == 'normal' or any(row['image'] == name and row['verdict'] == 'pending' for row in rows):
                 mode, image = BUILDS[name]
@@ -847,6 +852,7 @@ class Run:
                        disarmed=False, bench_refused=False)
         try:
             if self.kind == 'h723':
+                self.dump_silent_board()
                 self.flash.flash.allow_existing_dfu = self.recovery.get('mutated', True)
                 recovery_selected = any(row['id'].startswith(H723_RECOVERY_CASE) and row['verdict'] != 'deferred'
                                         for row in self.report['tests'])
@@ -867,6 +873,19 @@ class Run:
             raise
         else:
             self.guard.unlink()
+
+    def dump_silent_board(self):
+        """Read an H723 that stopped answering over ST-Link before the restore resets it (hw_tests/D-24)."""
+        try:
+            self.device.connect(timeout=6)
+            return
+        except AssertionError as exc:
+            if getattr(exc, 'exit_code', 3) not in (3, 4):
+                return  # it answered, with something the restore will name
+        name = 'swd-dump.json'
+        dump = dump_board(self.inventory.path, self.directory / name, 'hil.py dump', self.note)
+        if dump:
+            self.report['dump'] = dict(file=name, summary=summarize(dump))
 
     def unchanged(self):
         """Clear the record when nothing changed the board and it still matches preflight."""
@@ -1121,6 +1140,50 @@ def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=N
     return True
 
 
+def dump_board(inventory_path, path, command, note=print, *, open_probe=None):
+    """Save what the H723 still tells over ST-Link to `path`. A dump that isn't possible is noted, nothing more."""
+    try:
+        with path.with_suffix('.log').open('a', encoding='utf-8') as log, \
+                (open_probe or swd.open_probe)('h723', inventory=inventory_path, command=command, log=log) as probe:
+            dump = take_dump(probe)
+        write_json(path, dump)
+    except (swd.SwdError, BenchLockError, OSError, ValueError) as exc:
+        note(f'The H723 does not answer, and there is no register dump over ST-Link: {exc}')
+        return None
+    note(f'The H723 does not answer. {path.name}: {summarize(dump)}')
+    return dump
+
+
+def h723_rescue(record, device, directory, log_path, *, open_probe=None):
+    """Bring back over ST-Link an H723 that USB, ROM DFU and the fixture don't reach, as `recover`'s last step.
+
+    Writes the run's app, and its loader when the board's is missing or too old (hw_tests/D-61), then waits for the app.
+    The dump comes first, because the write discards the boot record it reads. The caller checks and restores
+    the board as after any other flash.
+    """
+    print('Nothing reaches the H723 over USB: writing the saved app over ST-Link.')
+    loader = directory / 'loader.bin'
+    if 'loader_bin_sha' not in record or not loader.is_file():
+        loader = None
+    elif file_sha(loader) != record['loader_bin_sha']:
+        raise ValueError('the saved H723 loader differs from the recorded one')
+    with Path(log_path).open('a', encoding='utf-8') as log, \
+            (open_probe or swd.open_probe)('h723', inventory=record['inventory'], command='hil.py recover',
+                                           log=log) as probe:
+        dump = take_dump(probe)
+        write_json(directory / 'recovery-swd-dump.json', dump)
+        print(f'recovery-swd-dump.json: {summarize(dump)}')
+        wrote_loader = bench_fw.h723_swd_rescue(probe, directory / 'normal.bin', read_json(directory / 'memory_map.json'),
+                                                loader)
+    print('Wrote the loader and the app.' if wrote_loader else 'Wrote the app; the board keeps its loader.')
+    try:
+        device.connect(timeout=60)  # the loader checks and adopts the app first
+    except AssertionError as error:
+        raise RuntimeError('the H723 was written over ST-Link but its app does not answer '
+                           f'({str(error)[:200]}). ' + bench_fw.H723_HOLD_HELP) from error
+    return dict(loader_written=wrote_loader, dump='recovery-swd-dump.json')
+
+
 def recover(args):
     directory = run_directory(args.run, args.lock_path)
     kind = selected_kind(args)
@@ -1145,8 +1208,11 @@ def recover(args):
             normal = bench_fw.h723_app_image(normal_file)
             flash = h723_flash(inventory.main, cli, flash_log, lock, read_json(mmap), record['normal_bin_sha'])
             flash.allow_existing_dfu = record.get('mutated', True)
-            if flash.allow_existing_dfu and h723_reach_dfu(inventory, lock, flash_log):
-                print('The loader was holding; the fixture double NRST brought it into ROM DFU (multi_controller/D-150).')
+            try:
+                if flash.allow_existing_dfu and h723_reach_dfu(inventory, lock, flash_log):
+                    print('The loader was holding; the fixture double NRST brought it into ROM DFU (multi_controller/D-150).')
+            except Exception as exc:  # the fixture is one route of several
+                print(f'The fixture did not bring the board into ROM DFU: {exc}')
         else:
             normal = bench_fw.app_image(normal_file)
             table = directory / 'partition-table.bin'
@@ -1159,7 +1225,15 @@ def recover(args):
         flash = GuardedFlash(flash, guard, record)
         restore = {}
         try:
-            restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
+            try:
+                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
+            except bench_fw.H723Unreachable as exc:
+                if not record.get('mutated', True):
+                    raise
+                print(exc)
+                rescue = h723_rescue(record, cli, directory, flash_log)
+                restore = {'rescue': rescue}
+                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.
