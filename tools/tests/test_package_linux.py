@@ -221,16 +221,19 @@ class SplitModeCliTest(unittest.TestCase):
                 self.assertEqual(
                     package_linux.main(['--build-dir', str(build_dir), '--out', str(out), '--pack-only']), 1)
 
+                def split(mode):
+                    """main() in one split mode, with the smoke tests and the packing faked."""
+                    with mock.patch.object(package_linux, 'smoke') as smoke, \
+                            mock.patch.object(package_linux, 'smoke_agent') as smoke_agent, \
+                            mock.patch.object(package_linux, 'make_deb') as make_deb:
+                        self.assertEqual(
+                            package_linux.main(['--build-dir', str(build_dir), '--out', str(out), mode]), 0)
+                    return smoke, smoke_agent, make_deb
+
                 with mock.patch.object(package_linux, 'build') as build_m, \
                         mock.patch.object(package_linux, 'stage', side_effect=lambda p, bd, v: bd / 'deb' / p.name) as stage_m, \
-                        mock.patch.object(package_linux, 'check_bundled') as bundled_m, \
-                        mock.patch.object(package_linux, 'smoke') as smoke_m, \
-                        mock.patch.object(package_linux, 'smoke_agent') as smoke_agent_m, \
-                        mock.patch.object(package_linux, 'make_deb') as deb_m:
-                    code = package_linux.main([
-                        '--build-dir', str(build_dir), '--out', str(out), '--stage-only',
-                    ])
-                self.assertEqual(code, 0)
+                        mock.patch.object(package_linux, 'check_bundled') as bundled_m:
+                    smoke_m, smoke_agent_m, deb_m = split('--stage-only')
                 build_m.assert_called_once()
                 self.assertEqual(stage_m.call_count, len(pkgs))
                 bundled_m.assert_called_once()
@@ -242,13 +245,7 @@ class SplitModeCliTest(unittest.TestCase):
                     (build_dir / 'deb' / p.name / 'usr/bin').mkdir(parents=True)
                     for prog in p.programs:
                         (build_dir / 'deb' / p.name / 'usr/bin' / prog).write_bytes(b'')
-                with mock.patch.object(package_linux, 'smoke') as smoke_m, \
-                        mock.patch.object(package_linux, 'smoke_agent') as smoke_agent_m, \
-                        mock.patch.object(package_linux, 'make_deb') as deb_m:
-                    code = package_linux.main([
-                        '--build-dir', str(build_dir), '--out', str(out), '--smoke-only',
-                    ])
-                self.assertEqual(code, 0)
+                smoke_m, smoke_agent_m, deb_m = split('--smoke-only')
                 smoke_m.assert_called_once()
                 smoke_agent_m.assert_called_once()
                 deb_m.assert_not_called()
@@ -256,14 +253,10 @@ class SplitModeCliTest(unittest.TestCase):
                 out.mkdir(parents=True, exist_ok=True)
                 stale = out / 'stale.deb'
                 stale.write_bytes(b'old')
-                with mock.patch.object(package_linux, 'smoke') as smoke_m, \
-                        mock.patch.object(package_linux, 'make_deb') as deb_m:
-                    code = package_linux.main([
-                        '--build-dir', str(build_dir), '--out', str(out), '--pack-only',
-                    ])
-                self.assertEqual(code, 0)
+                smoke_m, smoke_agent_m, deb_m = split('--pack-only')
                 self.assertFalse(stale.exists())
                 smoke_m.assert_not_called()
+                smoke_agent_m.assert_not_called()
                 self.assertEqual(deb_m.call_count, len(pkgs))
 
     def test_mutually_exclusive_split_flags_rejected(self):

@@ -3755,8 +3755,8 @@ groups:
       - guide/tests/figure-lightbox.test.mjs
     keys:
       - "cff08364d45cb6ea"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case names the sizes and the zoom it is about."
   - kind: renamed
     tokens: 50
     files:
@@ -3834,14 +3834,14 @@ groups:
     category: disproportionate-cost
     reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
-    tokens: 62
+    tokens: 65
     files:
       - host/agent/src/config.hpp
       - host/ros/drivelink_hardware/test/harness.hpp
     keys:
-      - "cf5ba45655136672"
+      - "d499d8db8c51723f"
     category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+    reason: "Two include lists and the start of a namespace."
   - kind: renamed
     tokens: 57
     files:
@@ -3920,6 +3920,24 @@ groups:
       - "eca249962608b395"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 50
+    files:
+      - host/agent/src/mdns.hpp
+      - host/ros/drivelink_hardware/test/harness.hpp
+    keys:
+      - "581c9629801d04c7"
+    category: coincidental
+    reason: "Two include lists and the start of a namespace."
+  - kind: renamed
+    tokens: 52
+    files:
+      - host/agent/src/mdns.hpp
+      - host/ros/drivelink_hardware/test/harness.hpp
+    keys:
+      - "c75564f64f1ee452"
+    category: coincidental
+    reason: "Two include lists and the start of a namespace."
   - kind: renamed
     tokens: 61
     files:
@@ -4886,24 +4904,6 @@ groups:
     category: test-arrange
     reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
   - kind: renamed
-    tokens: 56
-    files:
-      - host/gui/tests/remote_scenarios.py
-      - host/gui/tests/scenarios.py
-    keys:
-      - "70c19f975ac17979"
-    category: test-arrange
-    reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
-  - kind: renamed
-    tokens: 73
-    files:
-      - host/gui/tests/scenarios.py
-      - host/test/installed_gui_smoke.py
-    keys:
-      - "1ff74564c70e3732"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 55
     files:
       - host/gui/tests/test_aux_page.cpp
@@ -5177,8 +5177,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_mapping.cpp
     keys:
       - "528d652784d2bb19"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two include lists."
   - kind: renamed
     tokens: 61
     files:
@@ -5717,51 +5717,6 @@ groups:
       - "fa9ccdb118935517"
     category: coincidental
     reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
-  - kind: exact
-    tokens: 67
-    files:
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-    keys:
-      - "73a9a8e3bb5c746e"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    files:
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-    keys:
-      - "8ba76274ad863b86"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    files:
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-    keys:
-      - "d592bb9d1116f192"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    files:
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-    keys:
-      - "defe97b98192bedc"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    files:
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "5ec0813d5613fd27"
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 126
     files:
@@ -5769,53 +5724,17 @@ groups:
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
       - "7d745ea246bdd28d"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two include lists."
   - kind: renamed
-    tokens: 51
+    tokens: 67
     files:
       - host/ros/drivelink_hardware/test/test_integration.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
-      - "0ba82445b719b240"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 54
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "1b4b27d2c842b62e"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 137
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "5896df6808060285"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "5aa2cb81d391d625"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "5bd5fd71de93e906"
-    category: existing
-    reason: ""
+      - "1fa0b4460e65a756"
+    category: test-arrange
+    reason: "Drive, release and wait for the disarm; what happens after it is the case."
   - kind: renamed
     tokens: 54
     files:
@@ -5823,8 +5742,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
       - "613262361f6017e1"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One wrong value in the URDF and the refused configure; the value is the case."
   - kind: renamed
     tokens: 56
     files:
@@ -5832,53 +5751,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
       - "6c5350823b0c6274"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 91
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "84ac899282a3f516"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 86
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "a2daa1c8b7b9f75f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "abf935cb344c2441"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "b348a1c180879632"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 68
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "c1dd7efb3f2f2de2"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Configure, checked step by step, before what each case does next."
   - kind: renamed
     tokens: 78
     files:
@@ -5886,26 +5760,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
       - "cb49aa0a9c6633b8"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "da6ab1c9721afcc3"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "dfc268db2a44c19d"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "One-line forwards to the ResourceManager's prepare and perform, named as controller_manager's two halves of a switch."
   - kind: renamed
     tokens: 55
     files:
@@ -5913,64 +5769,10 @@ groups:
       - host/ros/drivelink_hardware/test/test_integration.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
-      - "2f219d6ad3067f4f"
-      - "fdb5cf2ae8e31b4f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "3da15f01ca5e12f9"
-      - "8c597d9b2d13250d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "d62d910c59767fd9"
-      - "e606db486ed8dc1e"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "11af635339d8dd49"
-      - "11af635339d8dd49"
-      - "11af635339d8dd49"
-      - "f691b44d843b634f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    files:
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/ros/drivelink_hardware/test/test_integration.cpp
-    keys:
-      - "56633c70427267d4"
-      - "571d94c1313439b0"
-      - "62a2a77247532fc2"
-      - "c749ca5e9b6d3421"
-      - "ce7300004c56df38"
-    category: existing
-    reason: ""
+      - "179dc509aeda277e"
+      - "1e7ab020051d6262"
+    category: test-arrange
+    reason: "Each case ends a running component in its own way; the event and the time allowed are the case."
   - kind: renamed
     tokens: 72
     files:
@@ -5978,8 +5780,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_mapping.cpp
     keys:
       - "81ee6ead628b55b2"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Where a position hold lies in the group, with and without a position state."
   - kind: exact
     tokens: 67
     files:
@@ -5987,17 +5789,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_mapping.cpp
     keys:
       - "8427a26cffa73966"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 98
-    files:
-      - host/ros/drivelink_hardware/test/test_mapping.cpp
-      - host/ros/drivelink_hardware/test/test_mapping.cpp
-    keys:
-      - "b42981e314b2d17c"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each device's item table is written out in full, so that a case's ids can be read off it."
   - kind: renamed
     tokens: 56
     files:
@@ -6005,8 +5798,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_mapping.cpp
     keys:
       - "ca817fd202f2cb7c"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "64 refs fit in a group and 65 are refused, for state and for command groups; the counts are the case."
   - kind: renamed
     tokens: 50
     files:
@@ -6014,44 +5807,8 @@ groups:
       - host/ros/drivelink_hardware/test/test_mapping.cpp
     keys:
       - "cdaeae294f8eb327"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 119
-    files:
-      - host/ros/drivelink_hardware/test/test_mapping.cpp
-      - host/ros/drivelink_hardware/test/test_mapping.cpp
-    keys:
-      - "d5f6e8898fa47ea8"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 50
-    files:
-      - host/test/aux_bus_bench.py
-      - host/test/aux_hil_bench.py
-    keys:
-      - "0b58022f811c8c7d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - host/test/aux_bus_bench.py
-      - host/test/bench/layout.py
-    keys:
-      - "28c44eac97d426d0"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    files:
-      - host/test/aux_smoke.py
-      - host/test/motor_smoke.py
-    keys:
-      - "51fda88d717447bc"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "A switch plan compared field by field."
   - kind: renamed
     tokens: 60
     files:
@@ -6059,8 +5816,8 @@ groups:
       - host/test/bench/tests/test_fixture.py
     keys:
       - "99e9fff92ce36809"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The package's re-exports and a test's import list name the same symbols."
   - kind: renamed
     tokens: 63
     files:
@@ -6068,8 +5825,8 @@ groups:
       - host/test/bench/fixture.py
     keys:
       - "2c2bcd7558ff5941"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Small result records of different fixture replies."
   - kind: renamed
     tokens: 52
     files:
@@ -6077,46 +5834,8 @@ groups:
       - host/test/bench/fixture.py
     keys:
       - "cd9c3ae75fcc7319"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 58
-    files:
-      - host/test/bench/h723_recovery.py
-      - host/test/bench/h723_recovery.py
-      - host/test/bench/h723_recovery.py
-    keys:
-      - "748e4640e9fbe9df"
-      - "81f489f17f726f94"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 64
-    files:
-      - host/test/bench/tests/test_fixture.py
-      - host/test/bench/tests/test_fixture.py
-    keys:
-      - "7a7a4d1af41eca42"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 52
-    files:
-      - host/test/bench/tests/test_fixture.py
-      - host/test/bench/tests/test_fixture.py
-    keys:
-      - "fd5b8160f30c382f"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - host/test/bench/tests/test_h723_pins.py
-      - host/test/bench/tests/test_h723_pins.py
-    keys:
-      - "8f6e3886067b5377"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Small result records of different fixture replies."
   - kind: renamed
     tokens: 50
     files:
@@ -6124,8 +5843,8 @@ groups:
       - host/test/bench/tests/test_inventory.py
     keys:
       - "a14db3d61ad833f4"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case writes the bad inventories it is about."
   - kind: renamed
     tokens: 50
     files:
@@ -6133,8 +5852,8 @@ groups:
       - host/test/h723_uart_bench.py
     keys:
       - "e40ac4321f48b1f4"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two import lists."
   - kind: renamed
     tokens: 72
     files:
@@ -6145,15 +5864,6 @@ groups:
     category: test-arrange
     reason: "The sweeps below the minimum and above the maximum are written alike on purpose, so each can be read on its own; Q1's strict=True made both 4 tokens longer."
   - kind: renamed
-    tokens: 53
-    files:
-      - host/test/hil/conftest.py
-      - host/test/hil/conftest.py
-    keys:
-      - "22233b9316456709"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 78
     files:
       - host/test/hil/test_aux.py
@@ -6162,33 +5872,6 @@ groups:
       - "a11c1908c5a8fbba"
     category: test-arrange
     reason: "Each HIL test declares its own marker and calls its own smoke script."
-  - kind: exact
-    tokens: 68
-    files:
-      - host/test/hil/test_h723_pins.py
-      - host/test/hil/test_motor.py
-    keys:
-      - "6983bf5a0e78f909"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - host/test/hil/test_loop_affinity.py
-      - host/test/hil/test_motor.py
-    keys:
-      - "1a5fcf9db946d634"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 59
-    files:
-      - host/test/hil/tests/test_conformance_unit.py
-      - host/test/hil/tests/test_conformance_unit.py
-    keys:
-      - "7d77e1eb33534194"
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 57
     files:
@@ -6196,35 +5879,8 @@ groups:
       - host/test/hil/tests/test_conformance_unit.py
     keys:
       - "c1a41d3032c31715"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 85
-    files:
-      - host/test/hil/tests/test_harness_unit.py
-      - host/test/hil/tests/test_harness_unit.py
-    keys:
-      - "166af150c06f2250"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 63
-    files:
-      - host/test/motor_smoke.py
-      - host/test/testgen_smoke.py
-    keys:
-      - "2dba326a7868230b"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    files:
-      - host/test/ota_cli_failure.py
-      - host/test/testgen_cli_failure.py
-    keys:
-      - "1f24370b32d751b5"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The same suite run, on a catalogue with and without the missing type."
   - kind: renamed
     tokens: 50
     files:
@@ -6232,134 +5888,8 @@ groups:
       - host/test/ota_smoke.py
     keys:
       - "339c0c0e922c64ca"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "10758c943e0c335d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "145d0a23dabab1cd"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "4c138d1d0c2536a5"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 119
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "6bc6059c55cb59b4"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 92
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "7b1f800ce07ab29f"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 67
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "8620249fc1c1264a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 130
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "a6216f0f9d79ce14"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 76
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "ac01945164e51e28"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "b869bd0a2681cc71"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 73
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "dccaa6bbc61f3d59"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 65
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "e1335f8f2d3961c8"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 90
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "f943f5da83f8fc1e"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 91
-    files:
-      - host/test/ros_command_check.py
-      - host/test/ros_state_check.py
-    keys:
-      - "f9fb6d31feacfe48"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 96
-    files:
-      - host/test/servo_smoke.py
-      - host/test/servo_smoke.py
-    keys:
-      - "5bc2f35b6723155d"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two steps of the campaign: upload, reboot and which image must run."
   - kind: renamed
     tokens: 52
     files:
@@ -6367,19 +5897,8 @@ groups:
       - host/test/servo_smoke.py
     keys:
       - "e71d4ca639218695"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 51
-    files:
-      - host/test/servo_smoke.py
-      - host/test/servo_smoke.py
-      - host/test/servo_smoke.py
-    keys:
-      - "1d8d02c406724669"
-      - "864fe2892c76e7e3"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The trim at its upper and its lower stop."
   - kind: renamed
     tokens: 96
     files:
@@ -6590,43 +6109,14 @@ groups:
     category: coincidental
     reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
-    tokens: 85
-    files:
-      - hwcaps/test/test_boards.cpp
-      - hwcaps/test/test_boards.cpp
-    keys:
-      - "aa80834b963f0904"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
+    tokens: 55
     files:
       - hwcaps/test/test_checker.cpp
       - hwcaps/test/test_checker.cpp
     keys:
-      - "42e8b2aa7bf29d8a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    files:
-      - hwcaps/test/test_checker.cpp
-      - hwcaps/test/test_checker.cpp
-    keys:
-      - "7bf49ff443c5060d"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 99
-    files:
-      - hwcaps/test/test_checker.cpp
-      - hwcaps/test/test_checker.cpp
-      - hwcaps/test/test_checker.cpp
-    keys:
-      - "1805f20d077da08d"
-      - "896e9d5e0dae4bf1"
-    category: existing
-    reason: ""
+      - "933aa970649669f1"
+    category: test-arrange
+    reason: "Each case writes out its pin claims; the pins and timers are the case."
   - kind: renamed
     tokens: 76
     files:
@@ -6634,8 +6124,8 @@ groups:
       - hwcaps/test/test_registry.cpp
     keys:
       - "7f3a958a6c780a0f"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The wire values of the MCU kinds and board ids, written out."
   - kind: renamed
     tokens: 56
     files:
@@ -7317,42 +6807,6 @@ groups:
       - "454d9f54f638de7a"
     category: coincidental
     reason: "The jscpd and ESP-IDF doctor lines check different tools against their own pins, with their own messages and fixes; only the resolve-then-compare shape repeats."
-  - kind: exact
-    tokens: 57
-    files:
-      - tools/gen/tests/test_gen.py
-      - tools/gen/tests/test_gen.py
-    keys:
-      - "89aebaed7a26c096"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    files:
-      - tools/gen/tests/test_gen.py
-      - tools/gen/tests/test_gen.py
-    keys:
-      - "c82b24302bf98e80"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 60
-    files:
-      - tools/gen/tests/test_gen.py
-      - tools/gen/tests/test_gen.py
-    keys:
-      - "ef3551bf731e4591"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    files:
-      - tools/hwcaps/tests/test_gen.py
-      - tools/hwcaps/tests/test_gen.py
-    keys:
-      - "9e69bc83c5480342"
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 54
     files:
@@ -7369,138 +6823,8 @@ groups:
       - tools/tests/hil/test_h723_recovery.py
     keys:
       - "0be8e5b086d6c8ea"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 76
-    files:
-      - tools/tests/hil/test_runner.py
-      - tools/tests/hil/test_runner.py
-    keys:
-      - "2eb0bbcef768109b"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 57
-    files:
-      - tools/tests/hil/test_runner.py
-      - tools/tests/hil/test_runner.py
-    keys:
-      - "561e28f3754edcb8"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - tools/tests/hil/test_runner.py
-      - tools/tests/hil/test_runner.py
-    keys:
-      - "716dcb37b277796e"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    files:
-      - tools/tests/hil/test_runner.py
-      - tools/tests/hil/test_runner.py
-    keys:
-      - "fcc0994bde1cf398"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 73
-    files:
-      - tools/tests/hil/test_runner.py
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "3cb7a791e0e2b962"
-      - "76fd3141c10a8230"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "056dbfb33b8729ca"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 58
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "3314a8e54c3eb93a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "540fcb1f5041fb74"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 67
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "721aecaf8bdff768"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 64
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "7fc8484062902174"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 90
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "856e4f30ce19656f"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 55
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "ab8fa4d113b7ba93"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "c2637abbf6b66c4c"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 59
-    files:
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-      - tools/tests/test_bench_fw.py
-    keys:
-      - "b654311de448ab4d"
-      - "dc4bbe6416d89a9f"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The reset offsets of the install and of the rollback, each with its own checks."
   - kind: renamed
     tokens: 51
     files:
@@ -7517,17 +6841,8 @@ groups:
       - tools/tests/validate_tests/test_slots.py
     keys:
       - "1be01bd317b26852"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    files:
-      - tools/tests/test_package_linux.py
-      - tools/tests/test_package_linux.py
-    keys:
-      - "f624cc9a7f955166"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two test classes start with a temporary folder."
   - kind: renamed
     tokens: 52
     files:
@@ -7535,8 +6850,8 @@ groups:
       - tools/tests/test_package_ros.py
     keys:
       - "80971a0c75a65265"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Dependencies present, then missing, and what is called in each."
   - kind: renamed
     tokens: 50
     files:
@@ -7547,65 +6862,14 @@ groups:
     category: coincidental
     reason: "The import header of two test files; each imports what it uses."
   - kind: renamed
-    tokens: 52
-    files:
-      - tools/tests/test_setup_windows.py
-      - tools/tests/test_setup_windows.py
-    keys:
-      - "e29b0a27ba0aede7"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 79
     files:
       - tools/tests/validate_tests/_helpers.py
       - tools/tests/validate_tests/_helpers.py
     keys:
       - "5f7a225dad5d3fda"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 71
-    files:
-      - tools/tests/validate_tests/_helpers.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "87325a2ea1b7a3d5"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 80
-    files:
-      - tools/tests/validate_tests/_helpers.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "ac0b9a141d3d694b"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    files:
-      - tools/tests/validate_tests/_helpers.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "18ee5f41775d3c9c"
-      - "6ffb5c93e41d035c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 95
-    files:
-      - tools/tests/validate_tests/_helpers.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "fb84d539886536b9"
-      - "fb84d539886536b9"
-      - "fb84d539886536b9"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The small YAML parser stores a key in a list item and in a mapping; the levels it opens differ."
   - kind: exact
     tokens: 50
     files:
@@ -7613,8 +6877,8 @@ groups:
       - tools/tests/validate_tests/test_affected.py
     keys:
       - "31bea5dcb034a2d3"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Everything is selected; each case has its own reason and arguments."
   - kind: renamed
     tokens: 59
     files:
@@ -7625,157 +6889,11 @@ groups:
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: renamed
-    tokens: 53
-    files:
-      - tools/tests/validate_tests/test_ccache.py
-      - tools/tests/validate_tests/test_ccache.py
-    keys:
-      - "2ceaf1454ae61d09"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 63
-    files:
-      - tools/tests/validate_tests/test_ccache.py
-      - tools/tests/validate_tests/test_ccache.py
-    keys:
-      - "fe3a291534a043ca"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 190
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "9bde83e0da903856"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 54
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "e3ce3668eb19ba42"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 206
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_deps.py
-    keys:
-      - "28d4b553d04c02e1"
-      - "d5fc329f79ac7e1b"
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 205
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_modes.py
-    keys:
-      - "02e0600c22215ecb"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 210
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_modes.py
-    keys:
-      - "1a1a78b394982b75"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_modes.py
-    keys:
-      - "4f7cbfc22c8b8928"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 190
-    files:
-      - tools/tests/validate_tests/test_scheduler_deps.py
-      - tools/tests/validate_tests/test_scheduler_modes.py
-    keys:
-      - "c47f25c127b1fb09"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 242
-    files:
-      - tools/tests/validate_tests/test_scheduler_modes.py
-      - tools/tests/validate_tests/test_scheduler_modes.py
-    keys:
-      - "2185c5288a5fcf6a"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    files:
-      - tools/tests/validate_tests/test_scheduler_modes.py
-      - tools/tests/validate_tests/test_scheduler_modes.py
-    keys:
-      - "33f88114baceb7fc"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 50
     files:
       - tools/tests/validate_tests/test_scheduler_modes.py
       - tools/tests/validate_tests/test_scheduler_modes.py
     keys:
       - "3cbe55f73a31174b"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - tools/tests/validate_tests/test_state.py
-      - tools/tests/validate_tests/test_state.py
-    keys:
-      - "0d0ed216f3826660"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    files:
-      - tools/tests/validate_tests/test_state.py
-      - tools/tests/validate_tests/test_state.py
-    keys:
-      - "1c7ec7f4bfa7390c"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    files:
-      - tools/tests/validate_tests/test_state.py
-      - tools/tests/validate_tests/test_state.py
-    keys:
-      - "947cee8fecac3ee1"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    files:
-      - tools/tests/validate_tests/test_state.py
-      - tools/tests/validate_tests/test_state.py
-    keys:
-      - "d4174860d9e8afe2"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    files:
-      - tools/tests/validate_tests/test_toolchains.py
-      - tools/tests/validate_tests/test_toolchains.py
-    keys:
-      - "7f0b9a5d97f21caa"
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Three checks of a build and a test step; names and mode are the case."

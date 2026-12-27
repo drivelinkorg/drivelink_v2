@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from ._helpers import Output, REAL_RUN_STEP, SchedulerHarnessMixin
-from validation import checks, cli, config, runner, scheduler, state
+from validation import config, scheduler, state
 
 
 class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
@@ -89,19 +89,8 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
                     with lock:
                         active_locked -= 1
 
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=counting_run_step), \
-                mock.patch('sys.stdout', Output()):
-            code = cli.main(['full', '--concurrency', 'builds', '--max-builds', '3'])
+        code, _ = self.run_cli(fake_checks, ['full', '--concurrency', 'builds', '--max-builds', '3'],
+                               run_step=counting_run_step)
 
         self.assertEqual(code, 0)
         self.assertEqual(peak_locked, 1)
@@ -127,22 +116,10 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
                 if name == 'a':
                     a_ended.set()
 
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=sync_run_step), \
-                mock.patch('sys.stdout', Output()):
-            code = cli.main(['full', '--concurrency', 'builds', '--max-builds', '2', '--fail-fast'])
+        code, report = self.run_cli(fake_checks, ['full', '--concurrency', 'builds', '--max-builds', '2', '--fail-fast'],
+                                    run_step=sync_run_step)
 
         self.assertEqual(code, 1)
-        report = json.loads((self.out / 'summary.json').read_text(encoding='utf-8'))
         by_name = {r['name']: r for r in report['checks']}
         self.assertEqual(by_name['a']['status'], 'failed')
         self.assertEqual(by_name['b']['status'], 'passed')
@@ -169,19 +146,8 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
                     fast_done.set()
 
         stdout = Output()
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=ordered_run_step), \
-                mock.patch('sys.stdout', stdout):
-            code = cli.main(['full', '--concurrency', 'builds', '--max-builds', '2', '-v'])
+        code, report = self.run_cli(fake_checks, ['full', '--concurrency', 'builds', '--max-builds', '2', '-v'],
+                                    run_step=ordered_run_step, stdout=stdout)
 
         self.assertEqual(code, 0)
         out_text = stdout.getvalue()
@@ -198,7 +164,6 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
 
         summary_txt = (self.out / 'summary.txt').read_text(encoding='utf-8')
         self.assertLess(summary_txt.index('  slow        pass'), summary_txt.index('  fast        pass'))
-        report = json.loads((self.out / 'summary.json').read_text(encoding='utf-8'))
         self.assertEqual([r['name'] for r in report['checks']], ['slow', 'fast'])
 
     def test_concurrent_state_passes_and_report_writes_preserve_all_checks(self):
@@ -227,22 +192,10 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
                 raise OSError('spawn error')
             return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
 
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=flaky_run_step), \
-                mock.patch('sys.stdout', Output()):
-            code = cli.main(['full', '--concurrency', 'builds', '--max-builds', '1'])
+        code, report = self.run_cli(fake_checks, ['full', '--concurrency', 'builds', '--max-builds', '1'],
+                                    run_step=flaky_run_step)
 
         self.assertEqual(code, 1)
-        report = json.loads((self.out / 'summary.json').read_text(encoding='utf-8'))
         by_name = {r['name']: r for r in report['checks']}
         self.assertEqual(by_name['boom']['status'], 'failed')
         self.assertIn('spawn error', by_name['boom']['failure_reason'])
@@ -264,20 +217,9 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
             ]
             # Seed a shared pass for 'c'.
             state.record_shared_pass('c', 'fp-c', {'execution': {'source': dict(self.source)}}, path=shared)
-            with mock.patch.object(config, 'ROOT', self.root), \
-                    mock.patch.object(config, 'OUT', out), \
-                    mock.patch.object(config, 'WINDOWS', False), \
-                    mock.patch.object(config, 'GROUPS', False), \
-                    mock.patch.object(config, 'CI', False), \
-                    mock.patch.object(checks, 'CHECKS', fake_checks), \
-                    mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                    mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                    mock.patch.object(state, 'shared_passes_path', return_value=shared), \
-                    mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                    mock.patch('sys.stdout', Output()):
-                code = cli.main(['full', '--concurrency', mode, '--fail-fast'])
+            code, report = self.run_cli(fake_checks, ['full', '--concurrency', mode, '--fail-fast'],
+                                        out=out, shared_passes=shared)
             self.assertEqual(code, 1)
-            report = json.loads((out / 'summary.json').read_text(encoding='utf-8'))
             results[mode] = {r['name']: r['status'] for r in report['checks']}
 
         expected = {'a': 'passed', 'b': 'unavailable', 'c': 'reused', 'd': 'skipped_after_failure'}

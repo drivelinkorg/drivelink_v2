@@ -1,4 +1,5 @@
 """Tests for check selection, env parsing, and toolchain planners."""
+import contextlib
 import os
 from pathlib import Path
 import subprocess
@@ -179,12 +180,18 @@ class ArmToolchainTest(unittest.TestCase):
             arm_bin = local / 'drivelink' / 'tools' / f'arm-gnu-toolchain-{config.ARM_TOOLCHAIN_VERSION}' / 'bin'
             arm_bin.mkdir(parents=True)
             (arm_bin / 'arm-none-eabi-gcc.exe').write_bytes(b'')
-            good = subprocess.CompletedProcess([], 0, stdout=config.ARM_GCC_VERSION + '\n', stderr='')
-            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(arm_bin=arm_bin), \
-                    mock.patch.object(Path, 'is_file', return_value=True), \
-                    mock.patch.object(toolchains.subprocess, 'run', return_value=good), \
-                    mock.patch.object(toolchains, 'ccache_env', side_effect=lambda env: env), \
-                    mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local), 'PATH': 'C:/Strawberry/c/bin'}):
+
+            @contextlib.contextmanager
+            def gcc_reports(version, path):
+                proc = subprocess.CompletedProcess([], 0, stdout=version + '\n', stderr='')
+                with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(arm_bin=arm_bin), \
+                        mock.patch.object(Path, 'is_file', return_value=True), \
+                        mock.patch.object(toolchains.subprocess, 'run', return_value=proc), \
+                        mock.patch.object(toolchains, 'ccache_env', side_effect=lambda env: env), \
+                        mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local), 'PATH': path}):
+                    yield
+
+            with gcc_reports(config.ARM_GCC_VERSION, 'C:/Strawberry/c/bin'):
                 steps = plans.plan_fw_h723('4')
             path = steps[0].env['PATH'].split(';')
             self.assertEqual(path[0], str(arm_bin))
@@ -194,11 +201,7 @@ class ArmToolchainTest(unittest.TestCase):
             self.assertTrue(steps[0].warning_free)
             self.assertTrue(steps[1].warning_free)
 
-            bad = subprocess.CompletedProcess([], 0, stdout='13.2.1\n', stderr='')
-            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(arm_bin=arm_bin), \
-                    mock.patch.object(Path, 'is_file', return_value=True), \
-                    mock.patch.object(toolchains.subprocess, 'run', return_value=bad), \
-                    mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local), 'PATH': ''}):
+            with gcc_reports('13.2.1', ''):
                 with self.assertRaisesRegex(config.Unavailable, config.ARM_GCC_VERSION):
                     toolchains.arm_toolchain_env()
 
