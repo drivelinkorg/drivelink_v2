@@ -275,3 +275,10 @@ clones can't be opened together or lose data.
 **Bench measurements before relying on it** (audit M1 to M5): both probes listed; the UID
 read through each; 20 flash cycles for each board at a few speeds; the effect of a 10 s halt
 on the watchdog. About 30 min, both probes connected, no wiring question.
+
+**Bench look, 2026-12-27 21:50, read-only.** The user reports the second probe connected and
+won't buy genuine ones. This PC shows **one** ST-Link: serial `000000000001`, firmware
+V2J38S7, on the bus since 17:53. `index=1` answers "only 1 probe detected". Through the
+visible one, hot-plug at 5 to 4000 kHz gives "Unable to get core ID" at 3.29 V, with the
+H723 running on COM10 and the F411 unplugged. Open: whether both are plugged in and Windows
+drops the second for its equal serial, or this is the second alone.

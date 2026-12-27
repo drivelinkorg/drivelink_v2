@@ -29,6 +29,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-21 | 2026-12-27 | Main parity | **A board adapter for each main** supplies endpoint, reboot, pins by role, images by purpose, flash and recovery. A shared case names the capabilities it needs and runs on every main that has them. An offline test with a made-up third board holds this. |
 | D-22 | 2026-12-27 | Main parity | **Everything shared runs on both mains.** Capture, test generator and mock-motor cases run only in full runs or when their code changed. Cases for hardware that one board lacks stay with their board. |
 | D-23 | 2026-12-27 | Main parity | The two fixture modules are merged onto the adapter, with a channel map and stated limits for each board. Both boards are requalified once before the old file goes. This comes after the safety gaps. |
+| D-24 | 2026-12-27 | ST-Link | ST-Link is the default way to flash the F411 aux, the last-resort rescue of the H723, and takes a register and crash dump into the report when a board stops answering. The H723 is still flashed by OTA before tests. Verdicts of watchdog, stall and timing cases never come from the probe. |
+| D-25 | 2026-12-27 | ST-Link | Debugging the H723 and F411 from VS Code comes as a small late phase. |
+| D-26 | 2026-12-27 | ST-Link | No genuine probe is bought. The two clones must do. |
 
 ## What these replace
 
@@ -52,3 +55,4 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-17 | multi_controller/D-166 and aux_controller/D-10 where they name `aux_hil_bench.py` as the tool; its sections in `docs/bench.md` |
 | D-19 | The suite names of `hil_automation` design §7 (`bare`, `bare-bench`, `nightly`, `aux-pair`, `fixture`, `recovery`, `nightly-recovery`); multi_controller/D-153 keeps its content under the name `recovery` |
 | D-23 | The separate H723 fixture module of `multi_controller` phase M10b; multi_controller/D-160 (own fixture channels) stays |
+| D-24 | aux_controller/D-1: ROM DFU as the F411's flash route becomes a case of its own |
