@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # The packages that install only static archives and headers; later builds need them installed.
 STATIC_PACKAGES = ('drivelink_protocol', 'drivelink_hwcaps', 'drivelink')
 # Seconds before each further attempt at a command that reads raw.githubusercontent.com.
-# Together under seven minutes: the CI job ends after 15 and needs up to three itself.
+# Each command gets them all, under seven minutes: the CI job ends after 15 and needs up to
+# three itself, so one long outage fits, two in one run may not.
 DOWNLOAD_RETRY_DELAYS = (10, 30, 60, 120, 180)
 
 
