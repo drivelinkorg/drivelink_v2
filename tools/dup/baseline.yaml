@@ -720,12 +720,12 @@ groups:
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
-    tokens: 54
+    tokens: 71
     files:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "1e6fcaf1d671270d"
+      - "e07bdc958e04c303"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -4458,7 +4458,7 @@ groups:
       - host/gui/backend/connection_aux_update.cpp
       - host/gui/backend/connection_ota.cpp
     keys:
-      - "4ed152c789569112"
+      - "4bade1ae99005187"
     category: coincidental
     reason: "Two short setters per update kind, on different jobs with different conditions"
   - kind: renamed
@@ -4630,17 +4630,6 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 63
-    files:
-      - host/gui/backend/device_models.hpp
-      - host/gui/backend/layout_model.hpp
-      - host/gui/backend/models.hpp
-    keys:
-      - "2dff0d9332779615"
-      - "edca3ad2235eb069"
-    category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
-  - kind: renamed
     tokens: 58
     files:
       - host/gui/backend/device_models.hpp
@@ -4650,6 +4639,17 @@ groups:
       - "562f8a59aae360ff"
       - "be3e96b466d9e0e9"
       - "e004dc6e4ab71e91"
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
+  - kind: renamed
+    tokens: 66
+    files:
+      - host/gui/backend/device_models.hpp
+      - host/gui/backend/layout_model.hpp
+      - host/gui/backend/models.hpp
+    keys:
+      - "edca3ad2235eb069"
+      - "fef69997012e603f"
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
