@@ -197,9 +197,12 @@ bool Engine::copyStoreToApp(uint32_t base, uint32_t sector, uint32_t image_size)
     const uint32_t unit = m_app.programUnit();
     const uint32_t start = sector * m_app.sectorSize();
     const uint32_t end = std::min(image_size, start + m_app.sectorSize());
-    const uint32_t chunk = static_cast<uint32_t>(m_scratch.size()) / unit * unit;
     m_platform.kick();
-    if (unit == 0u || unit > kMaxProgramUnit || chunk == 0u || !m_app.eraseSector(sector)) {
+    if (unit == 0u || unit > kMaxProgramUnit) {
+        return false;
+    }
+    const uint32_t chunk = static_cast<uint32_t>(m_scratch.size()) / unit * unit;
+    if (chunk == 0u || !m_app.eraseSector(sector)) {
         return false;
     }
     // The first program unit (the vector table's stack pointer and reset

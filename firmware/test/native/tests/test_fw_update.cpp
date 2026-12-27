@@ -923,7 +923,8 @@ TEST_CASE("fw_update: a program unit the copy can't use is refused before the se
     const Image neu = makeImage(2, 30000);
     Bench b;
     b.stage(neu);  // An empty board: nothing to back up.
-    b.app.unit = 128;  // Larger than the loader's buffers for one.
+    SUBCASE("zero") { b.app.unit = 0; }
+    SUBCASE("larger than the loader's buffers for one") { b.app.unit = 128; }
     const BootDecision failed = b.boot();
     CHECK_FALSE(failed.launch);
     CHECK(failed.hold == Hold::CorruptImage);
