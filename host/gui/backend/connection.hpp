@@ -630,7 +630,11 @@ private:
     // operator (G6); true when it was held.
     bool holdLiveEdit(const QString &key,const QString &what,std::function<void()> send,std::function<void()> cancel);
     void dropLiveEdit();
+    // connection_open.cpp
+    struct Opener;
     void open(const QString &endpoint,int baud,int lastBaud=0);
+    void chooseBaud(int baud,int lastBaud);
+    void resetForOpen();
     void pollAgentEvents();
     void agentEvent(const Frame &frame);
     void leaseGained();
