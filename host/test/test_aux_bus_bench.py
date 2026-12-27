@@ -20,7 +20,7 @@ def h723_inventory(directory):
     text = EXAMPLE_TOML.read_text(encoding='utf-8')
     commented = text[text.index('# [boards.h723.harness.aux_roles]'):text.index('[boards.h723.equipment]')]
     declared = '\n'.join(line[2:] for line in commented.splitlines()) + '\n'
-    path = Path(directory) / 'bench.local.toml'
+    path = Path(directory).resolve() / 'bench.local.toml'  # the long form of a Windows 8.3 folder name
     path.write_text(text.replace(commented, declared), encoding='utf-8')
     return path
 
