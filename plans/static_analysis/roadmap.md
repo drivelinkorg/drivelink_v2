@@ -319,6 +319,10 @@ change to the order of close, ARM, DISARM and lease steps, to what a stale reply
 
 **Gate:** the affected checks. `gui-screenshots` renders the same screens as before.
 
+**Notes from earlier phases:**
+- (Q7c) `test_tidy.py` tests the folders that only report with a file of `host/gui/`. When the last folder leaves
+  `NOT_SPLIT_YET`, that case goes with the list.
+
 ---
 
 ## Q8 — Bench run
