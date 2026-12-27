@@ -53,6 +53,12 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-45 | 2026-12-27 | Equipment | Nothing is bought. Real power cuts stay attended cases that tell the person when to pull the plug. The bench-action interface has a power action, so a switch can be added without new tests. |
 | D-46 | 2026-12-27 | Unstable cases | Issues #419, #420, #437 and #493 are solved early here, before the cases move to the new structure. No limit is loosened without a cause. The runner counts reruns for each case. |
 | D-47 | 2026-12-27 | GUI | The GUI's board tests for OTA and for the link trial join the runner. The other GUI, agent and ROS checks stay documented and listed. |
+| D-48 | 2026-12-27 | Approval | **A board or the fixture is confirmed for one harness at a time.** Confirming a harness withdraws every other confirmation that shares a board or the fixture with it, and the question says so. Narrows D-11: moving wires from one harness to another changes no inventory digest, so the old confirmation would have stayed valid. From the review of the plans PR, like D-49 to D-53. |
+| D-49 | 2026-12-27 | Approval | **Attended and powered cases never start by accident.** Only `--attended` starts attended cases: `--ids`, `--failed`, `--changed`, `everything` and the panel's "Run All" leave them out. Their questions take an answer only from a terminal or a dialog of the extension, never from an agent or another client of the event stream. Powered cases also need a separate yes for each run. Completes D-9 and D-18. |
+| D-50 | 2026-12-27 | Boundaries | Q8 compares the old aux script with the runner for the pairs of harness A. The other pairs enter the runner in T12, which compares them itself. Narrows D-16. |
+| D-51 | 2026-12-27 | ST-Link | While a motor or a driver supply is declared, nothing connects to a board by SWD without the user's yes for that action: reading core registers halts the core, and motor outputs then hold their last value. Completes D-3. |
+| D-52 | 2026-12-27 | Approval | Recovery after an interrupted run is never blocked by an ended confirmation: it uses the USB routes first. If it needs the fixture's reset line and the confirmation has ended, it asks. |
+| D-53 | 2026-12-27 | Aux | A case that drives pins as unconnected is refused on pins of a wired harness. The H723's cases for an aux bus without a peer and an absent IMU use the pins of harness A today: they get other free pins, or are reported as not run while A is wired. |
 
 ## What these replace
 
@@ -69,6 +75,7 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-9 | Nothing: confirms the present rule |
 | D-10 | Nothing: confirms the present practice |
 | D-12 | `docs/bench.md` "HIL pin approval": the per-run approval of the measured H723 harness; settles the wording reported in issue #433 |
+| D-48, D-52 | Nothing outside this folder: narrow D-11 |
 | D-13 | multi_controller/D-77 (never without asking) becomes never. The hardware-IWDG part of the check `h723-blank-nor-and-iwdg` is dropped |
 | D-14 | The approval lines of the `/bench-run` skill and the root `CLAUDE.md` "Hardware checks" ("direct tests still ask per run") for unwired boards |
 | D-15 | `hil_automation` roadmap phase E, design §8.3 (last row) and its status row; `aux_controller` implementation plan phase 12 and its status row; the `phase:` of the checks that name either |

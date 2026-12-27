@@ -44,7 +44,7 @@ One class for each main kind, in `host/test/bench/`, built from code that exists
 | Endpoint, device object, reopening after a reboot | Serial port, `Device` | CDC port found again by UID, `CdcDevice` |
 | Expected identity | MCU, cores, board, transport | same fields |
 | Images by purpose | `normal`, `fault` (the `bench` overlay), `update-pair`, `generic` | `normal`, `fault` (`crash`), `update-pair` (`variant`), startup images |
-| Flash, recovery | Slot write | OTA, then ROM DFU, then ST-Link |
+| Flash, recovery | Slot write | OTA, then ROM DFU; T3 adds ST-Link as the last step |
 | Pins by role, pools | GPIO numbers | STM32 pin names |
 | Lock, recovery record | `bench.lock` | `bench-h723.lock` |
 | Capabilities | see below | see below |
@@ -85,15 +85,18 @@ board. **Group:**
 | `update` | OTA with confirm and rollback | S3-22; the H723's OTA |
 | `recovery` | Interrupted installs, holds, rollback | H7-R1 to R7 |
 | `measured` | Outputs measured by the fixture | S3-F1 to F9, H7-F1 to F9 |
-| `aux` | Main and aux pairs | AX-01 to 20, BX-03, 04, 10 |
+| `aux` | Main and aux pairs, the F411's ROM DFU flash | AX-01 to 20, BX-03, 04, 10 |
 | `gui` | GUI OTA and link trial on a board | part of GU-01 |
 | `everything` | All of the above that the connected boards and the wiring allow | – |
 
 The old suite names go without aliases (D-19). **Depth:** `--long` uses 180 s clock runs.
 Capture, test generator and mock motor run in `everything` or when their code changed (D-22).
 
-**Attended cases** (D-18) carry `attended=True`. A group run lists them as "needs a person"
-and starts them only when they are chosen by name or with `--attended`.
+**Attended cases** (D-18) carry `attended=True`. Every run lists them as "needs a person" and
+starts them only with `--attended`, also when they are named: `--ids`, `--failed`, `--changed`,
+`everything` and the panel's "Run All" never start them alone (D-49). In the panel, running one
+attended case opens a dialog first, and its yes sets `--attended`. Powered cases also need
+`--powered` and a yes for that run.
 
 ## 5. Command and data contract
 
@@ -111,6 +114,11 @@ and starts them only when they are chosen by name or with `--attended`.
 evidence), `run-end`. Answers come as lines on stdin. The stream carries a version number.
 The runner, not the client, decides what needs a question.
 
+**Who may answer.** Questions about attended steps and power are answered only at a terminal
+(stdin is a TTY) or in a dialog of the extension, which names itself when it starts the run
+(D-49). A run started by an agent or by another client refuses these cases before anything
+is flashed. The name is no protection against a client that lies; it stops accidents.
+
 **Stop.** A stop line, Ctrl+C or a closed stdin ends the running case, restores the board and
 then ends the run. Killing the runner itself still leaves the recovery record, as now.
 
@@ -123,12 +131,19 @@ question. Typical times come from the last passing reports.
   The present `aux_roles`, `motor_roles` and `fixture_roles` move there.
 - `confirm` stores harness, digest of its declared wiring, time, and who entered it, beside
   the locks. It ends after 12 hours, with another digest, or by `--withdraw` (D-11).
+- **One harness at a time** (D-48): `confirm` withdraws every other confirmation that shares a
+  board or the fixture, and the question names them.
+- **Unwired cases on wired pins** (D-53): the inventory refuses a case that drives pins as
+  unconnected when a pin belongs to a harness that is declared as wired, on both mains.
+- **Recovery** (D-52) needs no valid confirmation for the USB routes. Before it uses the
+  fixture's reset line without one, it asks.
 - Each wired run checks it under the lock and copies it into the report. The fixture harness
   follows the same rule on both mains (D-12).
 - Where the question appears: a dialog in VS Code, a prompt in a terminal; an agent asks in
   chat and uses `--by-agent` (D-40). Without an answer, wired cases are reported as not run.
 - A powered inventory (`motor` or `driver_supply`) never uses a stored confirmation: those
-  cases stay attended (D-9).
+  cases stay attended (D-9, D-49). Today the runner refuses such a bench for every run and for
+  `recover`; T12 adds the powered path with its own restore and recovery.
 
 ## 7. Pairs
 
@@ -142,7 +157,7 @@ question. Typical times come from the last passing reports.
 |---|---|---|
 | `pair` | `steady`, `hello`, disarmed `closed-loop` | each supported pair and bus |
 | `aux` | `reset`, `watchdog`, `link-loss`, `reject`, `peer`, `pair` (two aux), `boot`, `hold`, `update`, `recover`, hang image | each aux and bus, with one main |
-| `main-bus` | `sda-held`, `sda-release`, `scl-held`, `i2c-abort`, `request-cut` | each main and bus, with one aux |
+| `main-bus` | `sda-held`, `sda-release`, `scl-held`, `i2c-abort`, `request-cut` | each main and bus, with one aux; the S3 main in T12 |
 
 - The bodies in `aux_hil_bench.py` stay. pytest cases call them; `main`, its report, its
   recovery file and its constants for ports and device IDs go (D-17).
@@ -166,7 +181,7 @@ A case asks for an effect; the inventory names the provider; the report records 
 |---|---|
 | `flash_aux`, `erase_aux_record` | ST-Link (F411), esptool (S3), person with ROM DFU |
 | `reset_aux`, `hold_aux_reset` | Fixture line, person. Not SWD: the F411 bootloader treats an NRST pulse (`PINRSTF` alone) differently (aux_controller/D-26) |
-| `hold_line` (SDA, SCL), `cut_request` | Fixture, person |
+| `hold_line` (SDA, SCL), `cut_request` | Person until T15, then the fixture. Releasing SDA inside a clear attempt (at most nine pulses in 1 ms) is triggered by SCL in the fixture's firmware: a USB command can't be timed for it |
 | `read_level` | A pin of the main that is wired to the line, person with a meter |
 | `power_cycle` | Person (D-45) |
 | `press` (K1, BOOT0) | Person; for the F411's ROM recovery the main's `boot0` wire |
@@ -180,13 +195,16 @@ both, and the PR shows both reports.
   `STM32_Programmer_CLI`, `index=` to go through the probes, and hot-plug for reads.
 - **Before any write** it reads the 96-bit UID (H723 `0x1FF1E800`, F411 `0x1FFF7A10`; `vendor/`
   headers) twice and compares it with the inventory's `device_id`. No match: refused (D-27).
-- **Refused always:** option bytes, read protection, mass erase (D-13). Refused while the
-  inventory declares a motor or driver supply: everything but reads (D-3).
+- **Refused always:** option bytes, read protection, mass erase (D-13). While the
+  inventory declares a motor or driver supply, every connection needs the user's yes, reads
+  too: core registers can only be read from a halted core (D-3, D-51).
 - **Uses** (D-24): F411 bootloader, app and record; H723 rescue as the last step of `recover`;
   a dump of PC, fault registers, reset flags and crash record when a board stops answering.
 - After a rescue the H723's update records are brought in line by the same rule as after DFU.
 - Verdicts of watchdog, stall and timing cases never come from a halted core.
-- The probe holds the lock of the board it is connected to.
+- **Locks.** Looking for a probe by chip ID touches every board with SWD wires, so the search
+  holds the locks of all of them, and is refused when one is taken. The locks of the other
+  boards are then released. The connection that writes reads the ID again first.
 
 ## 10. VS Code extension
 
@@ -206,11 +224,14 @@ both, and the PR shows both reports.
 ## 11. Selection by changed paths
 
 1. **Board:** the path map in `tools/validation/checks.py`: a path that enters `fw-s3`,
-   `fw-h723`, `aux-f411`, `aux-s3` or `fixture` concerns that board.
+   `fw-h723`, `aux-f411`, `aux-s3`, `fw-s3-hil-app` or `fixture` concerns that board.
 2. **Group:** one table from code areas to groups and cases, for all boards. A changed test
    file selects the cases that import it. An unknown path below a board's build selects all
    unwired groups of that board.
-3. **Report:** the selection, wired cases that would apply but have no confirmation, and paths
+3. **Shared code:** `host/cli/`, `host/libdrivelink/`, `host/test/bench/`, the harness files in
+   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py`, `tools/h723_ota.py` and what they import
+   enter no firmware build. They concern every board, and the same table names their groups.
+4. **Report:** the selection, wired cases that would apply but have no confirmation, and paths
    that no hardware test covers.
 
 Checked against the old rules over the last 50 merged PRs (D-35).
@@ -219,13 +240,16 @@ Checked against the old rules over the last 50 merged PRs (D-35).
 
 | Step | Adds | Pins |
 |---|---|---|
-| T9, T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28` proposed |
-| T15 | Hold SDA or SCL, cut the request line; open-drain through 330 Ω | `GP12`, `GP13` proposed |
-| T16 | Capture and decode SPI (4 lines) and I2C (2 lines) | Pin plan is the first step |
+| T9a | The pin plan for all steps below, before anything is wired | – |
+| T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28` proposed |
+| T15 | Hold SDA or SCL, open-drain through 330 Ω; release on SCL edges; cut the request line | `GP12`, `GP13` proposed, one more if the cut needs a switch |
+| T16 | Capture and decode SPI (4 lines) and I2C (2 lines) | By the pin plan |
 | T17 | Injected replies, timing from bus to output | – |
 
-`GP12`/`GP13` and `GP16`/`GP17` are reserved for `hil_automation` phase D. T15 and T16 settle
-with that roadmap who gets them. Each change of the fixture protocol is agreed with the user.
+Five pins are unused: `GP28`, and `GP12`/`GP13` and `GP16`/`GP17`, which are reserved for
+`hil_automation` phase D. That is too few for every step, so the plan looks at sharing the
+channels that capture the S3's outputs, and settles with that roadmap who gets what. If the
+pins don't suffice, T16 and T17 stop and their checks stay open. Each change of the fixture protocol is agreed with the user.
 
 ## 13. Coverage ledger
 
@@ -261,4 +285,6 @@ that must be moved, Pi, robot and most GUI checks, and wiring itself.
 | A real extension host loads `.ts` files | T7 |
 | Which shared S3 cases need other limits on the H723 | T5, T8 |
 | Whether parallel runs disturb timing cases (D-37) | T14 |
-| Fixture pins and bandwidth for the bus capture | T16 |
+| Fixture pins for T11, T15 and T16 together | T9a |
+| Fixture bandwidth for the bus capture | T16 |
+| Free pins for the H723's bus cases beside harness A (D-53) | T8 |
