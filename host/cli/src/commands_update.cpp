@@ -12,7 +12,6 @@ namespace
 {
 // --- OTA, step by step (`ota-upload` runs the whole update) -----------------------
 
-Json otaStatus(const Invocation &in) { in.count(0); return toJson(in.client.otaStatus()); }
 Json otaAbort(const Invocation &in) { in.count(0); return Json{{"aborted",in.client.otaAbort().ok}}; }
 Json otaConfirm(const Invocation &in) { in.count(0); return Json{{"confirmed",in.client.otaConfirm().ok}}; }
 Json otaFinish(const Invocation &in) { in.count(0); return Json{{"finished",in.client.otaFinish().ok}}; }
@@ -29,7 +28,6 @@ Json otaWrite(const Invocation &in)
 
 // --- Aux controllers --------------------------------------------------------------
 
-Json auxUpdateStatus(const Invocation &in) { in.count(0); return toJson(in.client.auxUpdateStatus()); }
 Json auxUpdateAbort(const Invocation &in) { in.count(0); return Json{{"aborted",in.client.auxUpdateAbort().ok}}; }
 // NODE: a running instance's label, or TYPE:INSTANCE.
 protocol::aux_update::NodeRef auxNode(Client &client, const std::string &text)
@@ -139,13 +137,13 @@ Json recoverAux(const Invocation &in)
 }
 
 constexpr Command kCommands[] = {
-    {"ota-status", otaStatus},
+    {"ota-status", show<&Client::otaStatus>},
     {"ota-abort", otaAbort},
     {"ota-confirm", otaConfirm},
     {"ota-finish", otaFinish},
     {"ota-begin", otaBegin},
     {"ota-write", otaWrite},
-    {"aux-update-status", auxUpdateStatus},
+    {"aux-update-status", show<&Client::auxUpdateStatus>},
     {"aux-update-abort", auxUpdateAbort},
     {"aux-update", updateAux},
     {"aux-recover", recoverAux},

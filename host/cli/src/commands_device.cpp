@@ -162,16 +162,6 @@ Json reboot(const Invocation &in)
 
 // --- Diagnostics ----------------------------------------------------------------
 
-Json diagInfo(const Invocation &in)
-{
-    in.count(0);
-    return toJson(in.client.diagInfo());
-}
-Json diagEntries(const Invocation &in)
-{
-    in.count(0);
-    return toJson(in.client.diagEntries());
-}
 Json diagClear(const Invocation &in)
 {
     in.count(0);
@@ -294,8 +284,8 @@ constexpr Command kCommands[] = {
     {"reboot", reboot},
     {"link-confirm", linkConfirm},
     {"bench-stall", benchStall},
-    {"diag-info", diagInfo},
-    {"diag-entries", diagEntries},
+    {"diag-info", show<&Client::diagInfo>},
+    {"diag-entries", show<&Client::diagEntries>},
     {"diag-clear", diagClear},
     {"time-ping", timePing},
     {"time-sync", timeSync},

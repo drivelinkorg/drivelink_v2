@@ -33,6 +33,13 @@ std::span<const Command> testgenCommands();
 std::span<const Command> captureCommands();
 std::span<const Command> updateCommands();
 
+// A command without arguments that shows what one call of the client returns.
+template <auto Call> Json show(const Invocation &in)
+{
+    in.count(0);
+    return toJson((in.client.*Call)());
+}
+
 // Runs the command that `in.args` names.
 Json runCommand(const Invocation &in);
 // `ota-upload`, which opens its own sessions.

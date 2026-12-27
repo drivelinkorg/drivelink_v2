@@ -42,10 +42,6 @@ Json config(const Invocation &in)
     if (refs.empty()) { usage("capture-config needs at least one REF"); }
     return toJson(in.client.captureConfig(loop, divider, samples, pre, trigger, refs));
 }
-Json arm(const Invocation &in) { in.count(0); return toJson(in.client.captureArm()); }
-Json trigger(const Invocation &in) { in.count(0); return toJson(in.client.captureTrigger()); }
-Json abort(const Invocation &in) { in.count(0); return toJson(in.client.captureAbort()); }
-Json status(const Invocation &in) { in.count(0); return toJson(in.client.captureStatus()); }
 
 Json wait(const Invocation &in)
 {
@@ -125,10 +121,10 @@ Json read(const Invocation &in)
 
 constexpr Command kCommands[] = {
     {"capture-config", config},
-    {"capture-arm", arm},
-    {"capture-trigger", trigger},
-    {"capture-abort", abort},
-    {"capture-status", status},
+    {"capture-arm", show<&Client::captureArm>},
+    {"capture-trigger", show<&Client::captureTrigger>},
+    {"capture-abort", show<&Client::captureAbort>},
+    {"capture-status", show<&Client::captureStatus>},
     {"capture-wait", wait},
     {"capture-read", read},
 };

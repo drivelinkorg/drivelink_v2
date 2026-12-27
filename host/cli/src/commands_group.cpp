@@ -7,7 +7,6 @@ namespace cli
 {
 namespace
 {
-Json groups(const Invocation &in) { in.count(0); return toJson(in.client.groups()); }
 std::vector<Ref> parseRefs(const Invocation &in, size_t first)
 {
     std::vector<Ref> refs;
@@ -142,7 +141,7 @@ Json keepalive(const Invocation &in)
 }
 
 constexpr Command kCommands[] = {
-    {"groups", groups},
+    {"groups", show<&Client::groups>},
     {"sub-config", subConfig},
     {"cmd-config", cmdConfig},
     {"sub-enable", subEnable},

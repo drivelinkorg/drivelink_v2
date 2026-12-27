@@ -579,7 +579,10 @@ device armed or a group configured.
 ## Tests
 
 The CLI consumes typed library results and owns JSON formatting in
-`src/format.cpp`.
+`src/format.cpp`. `src/main.cpp` reads the global options and opens the session.
+Each command that runs in one is a function in the `src/commands_*.cpp` of its
+topic, listed in the table at the end of that file. A new command goes there and
+into `--help` in `src/main.cpp`.
 
 **`host-cli-replay`** (CTest) serves a synthetic descriptor from a fake peer.
 

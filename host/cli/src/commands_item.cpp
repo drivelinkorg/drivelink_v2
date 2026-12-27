@@ -5,11 +5,6 @@ namespace cli
 {
 namespace
 {
-Json types(const Invocation &in)
-{
-    in.count(0);
-    return toJson(in.client.types());
-}
 Json items(const Invocation &in)
 {
     in.count(1);
@@ -19,11 +14,6 @@ Json enums(const Invocation &in)
 {
     in.count(2);
     return toJson(in.client.enums(static_cast<uint8_t>(in.id(1, 255)), static_cast<uint16_t>(in.id(2, 65535))));
-}
-Json codes(const Invocation &in)
-{
-    in.count(0);
-    return toJson(in.client.codes());
 }
 Json instances(const Invocation &in)
 {
@@ -52,10 +42,17 @@ Json label(const Invocation &in)
     in.count(3);
     return toJson(in.client.label(static_cast<uint8_t>(in.id(1, 255)), static_cast<uint8_t>(in.id(2, 254)), in.args[3]));
 }
-Json discard(const Invocation &in)
+
+// Raw values as their types read, under "typed_values".
+template <class Descriptors, class Values>
+Json withTypedValues(Json output, const Descriptors &descriptors, const Values &values)
 {
-    in.count(0);
-    return toJson(in.client.discard());
+    output["typed_values"] = Json::array();
+    for (size_t i = 0; i < descriptors.size(); ++i)
+    {
+        output["typed_values"].push_back(valueJson(descriptors[i].value_type, values[i]));
+    }
+    return output;
 }
 
 // --- Parameters -----------------------------------------------------------------
@@ -96,13 +93,7 @@ Batch parseBatch(const Invocation &in, bool set)
 }
 Json batchJson(const Batch &batch, const ParamResult &result)
 {
-    Json output=toJson(result);
-    output["typed_values"] = Json::array();
-    for (size_t i = 0; i < batch.refs.size(); ++i)
-    {
-        output["typed_values"].push_back(valueJson(batch.descriptors[i].value_type, result.values[i]));
-    }
-    return output;
+    return withTypedValues(toJson(result), batch.descriptors, result.values);
 }
 Json get(const Invocation &in)
 {
@@ -163,25 +154,19 @@ Json action(const Invocation &in)
         usage("wrong action argument count");
     }
     auto result = in.client.action(ref, values, blob);
-    Json output=toJson(result);
-    output["typed_values"] = Json::array();
-    for (size_t i = 0; i < d.results.size(); ++i)
-    {
-        output["typed_values"].push_back(valueJson(d.results[i].value_type, result.values[i]));
-    }
-    return output;
+    return withTypedValues(toJson(result), d.results, result.values);
 }
 
 constexpr Command kCommands[] = {
-    {"types", types},
+    {"types", show<&Client::types>},
     {"items", items},
     {"enums", enums},
-    {"codes", codes},
+    {"codes", show<&Client::codes>},
     {"instances", instances},
     {"add", add},
     {"remove", remove},
     {"label", label},
-    {"discard", discard},
+    {"discard", show<&Client::discard>},
     {"get", get},
     {"get-pending", getPending},
     {"set", set},

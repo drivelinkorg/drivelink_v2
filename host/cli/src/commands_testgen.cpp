@@ -144,15 +144,11 @@ Json runArmedTest(const Invocation &in)
     });
     return {{"status", toJson(status)}, {"interrupted", interrupted != 0}};
 }
-Json stop(const Invocation &in)
+// A command whose one argument is the loop.
+template <auto Call> Json onLoop(const Invocation &in)
 {
     in.count(1);
-    return toJson(in.client.testgenStop(static_cast<uint8_t>(in.id(1, 254))));
-}
-Json status(const Invocation &in)
-{
-    in.count(1);
-    return toJson(in.client.testgenStatus(static_cast<uint8_t>(in.id(1, 254))));
+    return toJson((in.client.*Call)(static_cast<uint8_t>(in.id(1, 254))));
 }
 Json wait(const Invocation &in)
 {
@@ -182,8 +178,8 @@ Json wait(const Invocation &in)
 constexpr Command kCommands[] = {
     {"testgen-start", start},
     {"testgen-run", runArmedTest},
-    {"testgen-stop", stop},
-    {"testgen-status", status},
+    {"testgen-stop", onLoop<&Client::testgenStop>},
+    {"testgen-status", onLoop<&Client::testgenStatus>},
     {"testgen-wait", wait},
 };
 } // namespace

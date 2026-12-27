@@ -689,7 +689,7 @@ groups:
       - firmware/components/core_os/backend/native/src/native_file.cpp
       - host/cli/src/main.cpp
     keys:
-      - "fb48ee1297437724"
+      - "b269923a46278ad4"
     category: coincidental
     reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: exact
@@ -725,7 +725,7 @@ groups:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "e07bdc958e04c303"
+      - "c02a1000a28b9193"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -2742,7 +2742,6 @@ groups:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
-      - host/cli/src/main.cpp
       - host/gui/app/main.cpp
       - host/gui/app/main.cpp
       - host/gui/app/main.cpp
@@ -2777,7 +2776,6 @@ groups:
       - "9194337040024c6a"
       - "945c5d8345430c0e"
       - "94a113bca0061936"
-      - "af94323468bb0d7b"
       - "c44887af6c22c36c"
       - "d0e74676a5e76144"
       - "da99853371bc85ef"
@@ -3977,6 +3975,24 @@ groups:
     category: test-arrange
     reason: "Each case drives the lease or its end through its own sequence of takes, leaves and DISARMs and checks every step."
   - kind: renamed
+    tokens: 61
+    files:
+      - host/cli/src/commands.hpp
+      - host/cli/src/commands.hpp
+    keys:
+      - "07b33849c61b3b07"
+    category: coincidental
+    reason: "The declarations of the CLI's command tables, one per topic."
+  - kind: renamed
+    tokens: 54
+    files:
+      - host/cli/src/config_command.cpp
+      - host/cli/src/main.cpp
+    keys:
+      - "f466a89bd968c799"
+    category: coincidental
+    reason: "Two files' include lists with the usual Windows NOMINMAX guard."
+  - kind: renamed
     tokens: 415
     files:
       - host/cli/src/format.hpp
@@ -3985,15 +4001,6 @@ groups:
       - "9c7cb334aef2f8ce"
     category: coincidental
     reason: "A list of toJson overload declarations."
-  - kind: renamed
-    tokens: 59
-    files:
-      - host/cli/src/main.cpp
-      - host/vdev/src/main.cpp
-    keys:
-      - "586b29aeb2fb314a"
-    category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the host CLI and the vdev program share no code and change for different reasons (X4)."
   - kind: renamed
     tokens: 62
     files:
