@@ -159,7 +159,7 @@ class H723OtaFlash:
     OTA install, unchanged by DFU (the loader adopts a DFU-flashed image).
     After an OTA install it reboots once more, so that every test starts in an
     ordinary boot: confirming the update takes about 450 bytes more of
-    core_cfg's stack for the rest of that boot (hw_tests/D-59).
+    core_cfg's stack for the rest of that boot (hw_tests/D-60).
     """
 
     def __init__(self, dfu, board, device, logfile, lock, mmap, image_sha):

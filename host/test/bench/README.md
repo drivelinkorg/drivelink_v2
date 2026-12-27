@@ -32,7 +32,7 @@ Only physical aux console capture and USB port discovery require pyserial.
 - `Device` runs the CLI in UTF-8 and defaults to a 30 s timeout.
 - On a serial endpoint `cmd-send` and `sub-stream` run with a request timeout of
   300 ms. The library then repeats a lost read within the 1 s command watchdog;
-  the CLI's default timeout is 1.5 s (hw_tests/D-57).
+  the CLI's default timeout is 1.5 s (hw_tests/D-58).
 - `frames` unwraps NDJSON; `run_json` returns the envelopes.
 - `CliError` retains the command, exit code, envelope and stderr tail.
 - `connect` retries only exit codes 3 and 4 and the device-reboot error on
@@ -78,15 +78,18 @@ Only physical aux console capture and USB port discovery require pyserial.
   path is `build/bench-recovery-<device-id>.json`. An existing record blocks
   another run at that path. A vdev can use the same guard without a record.
 - **To recover** the recorded device, follow the printed
-  `aux_bus_bench.py --restore` command.
+  `aux_bus_bench.py --restore` command. It names the board with
+  `Device.restore_target`: the endpoint, or for an H723 `--main h723` with its
+  inventory entry, since its port may be unknown or change.
 
-For pin approval, follow the [bench instructions](../../../docs/bench.md).
+Before a run that drives pins, follow the [approvals](../../../docs/bench.md#approvals).
 
 ## Inventory and locks
 
 `load_inventory(path, board)` validates the main-board identity, flash method,
 port, harness (`roles` and optional `fixture_roles`) and equipment. See the
-[template](../../../docs/bench.example.toml).
+[template](../../../docs/bench.example.toml). Without a path it reads `inventory_path()`:
+the configured inventory, else `bench.local.toml` at the repository root.
 
 - **Hash.** Its SHA-256 covers only the selected board's effective inventory:
   the S3 with the shared tables, or the WeAct with `[bench]` and its own entry.
@@ -111,10 +114,11 @@ inventory label. It refuses an override that names another board's lock or
 | WeAct H723 | `bench-h723.lock` |
 | Black Pill F411 | `bench-f411.lock` |
 | Fixture | `fixture.lock`, taken after the board lock |
-| Wired aux bench cases | `bench-aux-peer.lock` |
+| Wired aux bench cases | `bench-aux-peer.lock`, taken after the main's lock |
 
 - `BenchLock` takes over only provably stale owners.
-- Each main-board recovery record blocks its own resource.
+- Each main-board recovery record blocks its own resource. `main_board_lock(kind)` takes
+  the lock and checks that record.
 
 ## Fixture
 

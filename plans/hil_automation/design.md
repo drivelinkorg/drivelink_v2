@@ -416,6 +416,10 @@ covers it, and add a dedicated HIL test when behaviour needs more than this.
 
 ## 9. Safety model: standing harness approval
 
+> **For agents, replaced** by hw_tests/D-2, hw_tests/D-14, hw_tests/D-56 and hw_tests/D-57:
+> an agent asks before each run on a wired harness, also a qualified one. The rules are in
+> [Approvals](../../docs/bench.md#approvals). The checks of the runner below still hold.
+
 **Rule change**, approved in principle by the user on 2026-12-07. It is
 written into the root `CLAUDE.md` ("Hardware checks") and `docs/bench.md` in
 Phase A3. Until then, the present rule applies: ask before driving output

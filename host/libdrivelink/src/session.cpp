@@ -477,7 +477,7 @@ struct Session::Impl
         const auto deadline=std::chrono::steady_clock::now()+options.detect_timeout;
         // The first rate is almost always right, so no answer there more likely
         // means a lost frame than a wrong rate. The first round asks it twice: the
-        // other rates take longer than the 1 s command watchdog (hw_tests/D-57).
+        // other rates take longer than the 1 s command watchdog (hw_tests/D-58).
         rates.insert(rates.begin(),rates.front());
         for(bool first=true;;first=false) {
             bool any=false;

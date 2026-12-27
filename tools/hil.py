@@ -779,7 +779,7 @@ class Run:
         self.report['boards']['main']['images'].append(entry)
 
     def reboot(self, reason):
-        """Start an ordinary boot: one that confirmed an OTA update has less stack left (hw_tests/D-59)."""
+        """Start an ordinary boot: one that confirmed an OTA update has less stack left (hw_tests/D-60)."""
         self.note(f'Rebooting the board: {reason}')
         self.device.reboot(save=False)
 

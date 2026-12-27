@@ -119,6 +119,7 @@ Address and undefined behaviour share one build (D-41):
   the report files, and a test that starts a vdev can drop them. The build links both runtimes
   statically.
 - **Warnings** don't fail these builds (D-42).
+- **False reports** of the thread sanitizer are suppressed by function, in one file (D-69).
 - A failure opens or updates one tracking issue, as the red `main` issue does
   (ci_gate/D-11), and closes it when the run passes. Results are never retried
   (ci_gate/D-7).

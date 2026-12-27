@@ -12,7 +12,7 @@ from .inventory import PortUnavailable
 DEFAULT_TIMEOUT = 30
 # The calls of a command loop. On a serial link their reads get a short request
 # timeout: the library repeats a lost read, and the default 1.5 s before that
-# outlasts the 1 s command watchdog (hw_tests/D-57).
+# outlasts the 1 s command watchdog (hw_tests/D-58).
 LOOP_COMMANDS = ('cmd-send', 'sub-stream')
 LOOP_REQUEST_TIMEOUT_MS = 300
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024
@@ -71,6 +71,10 @@ class Device:
         self.env = env
         self.recent = deque(maxlen=8)  # (command, seconds) of the last calls
         self.armed_at = None  # when the last ARM was accepted
+
+    def restore_target(self):
+        """The arguments that name this board to a bench script's --restore."""
+        return ['--endpoint', self.endpoint]
 
     def argv(self, *command, json_mode=True):
         short = is_serial(self.endpoint) and command and command[0] in LOOP_COMMANDS
@@ -211,9 +215,17 @@ class Device:
 class CdcDevice(Device):
     """Resolve the same USB identity anew when CDC re-enumerates after reboot."""
 
-    def __init__(self, cli_path, port_spec, **kwargs):
+    def __init__(self, cli_path, port_spec, *, inventory=None, **kwargs):
         super().__init__(cli_path, None, **kwargs)
         self.port_spec = port_spec
+        self.inventory = inventory
+
+    def restore_target(self):
+        # Never the endpoint: it is None until the first command, and another port after a reboot.
+        if self.inventory is None:
+            return ['--main', 'h723']
+        return ['--main', 'h723', '--inventory', str(self.inventory.path.resolve()),
+                '--board', self.inventory.main.name]
 
     def _run(self, command, timeout):
         try:

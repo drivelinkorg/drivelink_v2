@@ -48,8 +48,8 @@ These hold in every skill.
   says in the question. A decision that changes the design goes into the
   initiative's `design.md` and `decisions.md` (next free D-n) in the same PR.
 - **Ask first** before changing the wire protocol or a safety rule, and
-  before driving output pins, wiring a harness or toggling reset lines on a
-  board (root `CLAUDE.md`, [bench](bench.md)). If the design turns out wrong
+  before a run on a wired harness, wiring one or toggling reset lines on a
+  board ([approvals](bench.md#approvals)). If the design turns out wrong
   or incomplete, stop and ask.
 - **Read each `CLAUDE.md`** along the path of every file before editing it.
 - Tracked files and directories must avoid Windows reserved device names
@@ -334,8 +334,8 @@ codes](../tools/feedback/README.md)). The user decides in triage what gets fixed
 ## Bench
 
 Bench work follows [docs/bench.md](bench.md) and the root `CLAUDE.md`:
-approvals before driving outputs (or a qualified standing approval), locks
-held, the configuration restored afterwards.
+[approvals](bench.md#approvals) before wired runs, locks held, the configuration
+restored afterwards.
 
 - A check the bench can't run yet is deferred: it becomes a file in
   [plans/hardware-checks](../plans/hardware-checks/README.md) with its pass

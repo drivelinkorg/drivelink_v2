@@ -2,3 +2,5 @@
 *.sh text eol=lf
 # The agent package's maintainer scripts, unit and rules run on Linux.
 host/agent/deploy/* text eol=lf
+# ThreadSanitizer refuses CRLF, also in WSL from the Windows checkout.
+cmake/*.supp text eol=lf

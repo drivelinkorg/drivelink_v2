@@ -12,7 +12,7 @@ Verify the sensor by itself on `bus.i2c` with [bno055-calibration](bno055-calibr
 the bench lock and with the motor and driver supply off, use one
 `bus.i2c` for `link.aux` and `imu.i2c` (model `bno055`) on the same non-real-time
 loop. Use distinct addresses and the clock the aux image expects. Follow
-the [bench rules](../../docs/bench.md#hil-pin-approval).
+the [bench rules](../../docs/bench.md#approvals).
 
 ## Pass
 

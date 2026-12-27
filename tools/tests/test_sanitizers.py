@@ -175,8 +175,16 @@ class RunTest(unittest.TestCase):
     def test_the_options_of_the_caller_stay(self):
         env = sanitizers.environment(self.build, {'ASAN_OPTIONS': 'detect_leaks=0', 'PATH': 'x'})
         self.assertTrue(env['ASAN_OPTIONS'].startswith('detect_leaks=0:detect_stack_use_after_return=1:'))
-        self.assertTrue(env['TSAN_OPTIONS'].startswith("log_path='"))
+        self.assertTrue(env['TSAN_OPTIONS'].startswith("suppressions='"))
         self.assertEqual(env['PATH'], 'x')
+
+    def test_each_thread_suppression_names_one_function_and_has_a_reason(self):
+        lines = sanitizers.THREAD_SUPPRESSIONS.read_text(encoding='utf-8').splitlines()
+        entries = [index for index, line in enumerate(lines) if line and not line.startswith('#')]
+        self.assertTrue(entries)
+        for index in entries:
+            self.assertRegex(lines[index], r'\Arace:[\w:~]+::[\w~]+\Z')
+            self.assertRegex(lines[index - 1], r'\A# \w')
 
 
 if __name__ == '__main__':

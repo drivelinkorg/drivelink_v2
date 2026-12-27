@@ -4,6 +4,19 @@ from pathlib import Path
 import aux_bus_bench as bench
 from bench import Snapshot
 from bench.layout import SAFE_MODE
+from bench.lock import LOCK_ENV
+
+
+def private_locks(directory):
+    """The environment that keeps every bench lock in `directory`, whatever the machine config names."""
+    root = Path(directory).resolve()
+    return {LOCK_ENV: str(root / 'bench.lock'), **{
+        f'DRIVELINK_{name}_BENCH_LOCK': str(root / f'bench-{name.lower().replace("_", "-")}.lock')
+        for name in ('H723', 'F411', 'AUX_PEER')}}
+
+
+def held_locks(directory):
+    return {path.name for path in Path(directory).glob('*.lock')}
 
 
 class BenchCli:
@@ -27,6 +40,9 @@ class BenchCli:
         self.removals = []
         self.fail_remove = False
         self.commands = []
+
+    def restore_target(self):
+        return ['--endpoint', self.endpoint]
 
     def connect(self):
         if self.offline:

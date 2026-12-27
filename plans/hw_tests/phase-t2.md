@@ -1,6 +1,6 @@
 # T2 — Causes of the unstable cases
 
-[Roadmap](roadmap.md#t2--causes-of-the-unstable-cases) · Decisions D-46, D-57 to D-59. Fixes
+[Roadmap](roadmap.md#t2--causes-of-the-unstable-cases) · Decisions D-46, D-58 to D-60. Fixes
 issues #419, #420 and #493.
 
 ## Causes
@@ -18,7 +18,7 @@ Where the frame is lost is not known. B0 measures it.
 ## Steps
 
 1. **Rate search in `libdrivelink`.** The first round asks twice at the first rate before the
-   other rates (D-57). The GUI's limit for a search while it reconnects rises from 2,000 to
+   other rates (D-58). The GUI's limit for a search while it reconnects rises from 2,000 to
    2,500 ms, the agent's value, so that a full round still fits.
    Tests: `host/test/link_integration.py` with a pseudo-terminal that drops a frame; it fails
    on the old search.
@@ -27,11 +27,11 @@ Where the frame is lost is not known. B0 measures it.
    The library then repeats a lost read in time.
    Tests: `host/test/bench/tests/test_cli.py`; the pseudo-terminal drops a later request too.
 3. **A disarm in a command loop is named.** The mock motor and servo loops stop once the board
-   has disarmed, and report the disarm reason and the longest time between two commands (D-58).
+   has disarmed, and report the disarm reason and the longest time between two commands (D-59).
    No assertion or limit changes.
    Tests: `host/test/bench/tests/test_motor_smoke.py` and one for the servo loop, on a fake clock.
 4. **Reboot after an H723 OTA install.** `tools/h723_ota.py` reboots once after the
-   confirmation and checks slot, image and OTA state again (D-59). The stack case, its baseline
+   confirmation and checks slot, image and OTA state again (D-60). The stack case, its baseline
    and the 256 B allowance stay.
    Tests: offline tests of the install, one with a board that does not come back.
 5. **Rerun counts.** For each case that failed or was rerun, `report.json` and the summary give

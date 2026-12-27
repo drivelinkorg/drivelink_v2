@@ -3,7 +3,7 @@
 Each command is a CLI process of its own, normally 0.3 to 0.5 s after the last. The
 command watchdog allows 1 s, so a paused PC makes the board disarm, correctly. The
 test then fails with the disarm reason and the longest time without a command,
-not with the first signal that looks wrong (hw_tests/D-58). The last calls show the
+not with the first signal that looks wrong (hw_tests/D-59). The last calls show the
 kind of pause: one slow call is a lost frame, several in a row are a busy PC.
 """
 from contextlib import contextmanager

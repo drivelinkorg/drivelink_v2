@@ -553,7 +553,7 @@ class HilTest(unittest.TestCase):
         run.flash.write.assert_not_called()
         run.device.reboot.assert_not_called()
         self.assertFalse(report['boards']['main']['images'][0]['flashed'])
-        # An H723 may still be in the boot that confirmed this image (hw_tests/D-59).
+        # An H723 may still be in the boot that confirmed this image (hw_tests/D-60).
         run.kind = 'h723'
         run.switch('normal')
         run.flash.write.assert_not_called()
