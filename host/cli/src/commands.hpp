@@ -23,7 +23,8 @@ struct Invocation
 struct Command
 {
     std::string_view name;
-    Json (*run)(const Invocation &in); // null: it wrote its output itself
+    // Returns the result to print, or null when it printed its output itself.
+    Json (*run)(const Invocation &in);
 };
 // The commands by topic, each from the source file of its name.
 std::span<const Command> deviceCommands();
