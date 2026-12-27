@@ -26,6 +26,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-18 | 2026-12-27 | Front end | The other bench programs enter the runner too: pin drive, UART link, H723 startup images. Steps that need a person become **attended** cases: listed and started the same way, but only with a person at the terminal. GUI, Pi and robot checks stay documented and appear in `hil.py list`. |
 | D-19 | 2026-12-27 | Front end | **Names by purpose:** a target (`s3`, `h723`, `all`, or a pair such as `h723+f411:spi`) and a group (`core`, `safety`, `outputs`, `clock`, `update`, `recovery`, `measured`, `aux`, `uart-link`, `everything`). The old suite names go in the same PR, without aliases. The exact group list is set in the design. |
 | D-20 | 2026-12-27 | Boundaries | `hil_automation` phase D (motor, BNO055 and UART emulators) stays there. |
+| D-21 | 2026-12-27 | Main parity | **A board adapter for each main** supplies endpoint, reboot, pins by role, images by purpose, flash and recovery. A shared case names the capabilities it needs and runs on every main that has them. An offline test with a made-up third board holds this. |
+| D-22 | 2026-12-27 | Main parity | **Everything shared runs on both mains.** Capture, test generator and mock-motor cases run only in full runs or when their code changed. Cases for hardware that one board lacks stay with their board. |
+| D-23 | 2026-12-27 | Main parity | The two fixture modules are merged onto the adapter, with a channel map and stated limits for each board. Both boards are requalified once before the old file goes. This comes after the safety gaps. |
 
 ## What these replace
 
@@ -48,3 +51,4 @@ frozen log stay as they are; the new decision is cited beside the rule.
 | D-16 | `static_analysis` roadmap Q8 ("depends on every other phase") gains a dependency here |
 | D-17 | multi_controller/D-166 and aux_controller/D-10 where they name `aux_hil_bench.py` as the tool; its sections in `docs/bench.md` |
 | D-19 | The suite names of `hil_automation` design §7 (`bare`, `bare-bench`, `nightly`, `aux-pair`, `fixture`, `recovery`, `nightly-recovery`); multi_controller/D-153 keeps its content under the name `recovery` |
+| D-23 | The separate H723 fixture module of `multi_controller` phase M10b; multi_controller/D-160 (own fixture channels) stays |
