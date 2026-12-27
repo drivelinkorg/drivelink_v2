@@ -4,6 +4,39 @@
 #include <iostream>
 namespace cli
 {
+// Planted for the gate of static_analysis Q7a: above the complexity limit. The next commit removes it.
+[[maybe_unused]] static int planted(int n)
+{
+    int sum = 0;
+    if (n > 0) {
+        if (n > 1) {
+            if (n > 2) {
+                if (n > 3) {
+                    if (n > 4) {
+                        if (n > 5) {
+                            if (n > 6) {
+                                if (n > 7) {
+                                    if (n > 8) {
+                                        if (n > 9) {
+                                            if (n > 10) {
+                                                if (n > 11) {
+                                                    if (n > 12) {
+                                                        ++sum;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return sum;
+}
 void Invocation::count(size_t n) const
 {
     if (args.size() != n + 1)
