@@ -950,75 +950,81 @@ struct Session::Impl
             complete(r,std::unexpected(std::move(refusal)),true);
         }
     }
+    // Everything known from before the boot is void: clocks, buffers, commands and requests.
+    void rebooted() {
+        {std::lock_guard lock(mutex);boot_generation=next_clock_generation.fetch_add(1);clock={};}
+        estimator.reset();started_us=monotonicUs();have_device_model=false;
+        for(auto &[id,buffer]:buffers) {(void)id;buffer->invalidate();}buffers.clear();
+        for(auto &[id,weak]:commands) {(void)id;if(auto command=weak.lock()) {command->stop();}}commands.clear();
+        if(ping) {Error e(ErrorKind::Protocol,"device reboot during ping");e.boot_changed=true;finishPing(std::unexpected(e),true);}
+        while(!pending.empty()) {
+            auto r=pending.begin()->second;auto e=error(r,ErrorKind::Protocol,"device reboot during request");e.boot_changed=true;
+            complete(r,std::unexpected(e),true);
+        }
+    }
+    // The ClockModel event updates the composed clock, then goes to
+    // consumers like every other agent event.
+    void agentClockModel(const p::Scanner::Frame &f) {
+        if(auto event=agent::decodeEvent({f.payload,f.len});
+           event && event->event==static_cast<uint8_t>(p::defs::AgentEvent::ClockModel)) {
+            if(auto model=agent::decodeClockModel(event->body)) {
+                device_model=*model;device_model_rx=monotonicUs();have_device_model=true;recompose();
+            }
+        }
+    }
+    void timeResponse(const p::Scanner::Frame &f) {
+        if(!ping || !ping->sent || f.len<3) {return;}
+        p::wire::Reader reader(f.payload+1,2);if(reader.readU16Le()!=ping->sample.id) {return;}
+        p::time_wire::Response reply;
+        if(!p::time_wire::decodeResponse(f.payload,f.len,reply)) {finishPing(std::unexpected(Error(ErrorKind::Protocol,"invalid time response")),true);return;}
+        auto sample=ping->sample;sample.esp_rx_us=reply.rx_us;sample.esp_tx_us=reply.tx_us;sample.host_rx_us=monotonicUs();
+        estimator.add(sample);{std::lock_guard lock(mutex);clock=estimator.model(sample.host_rx_us);}
+        finishPing(sample);
+    }
+    void response(const p::Scanner::Frame &f) {
+        auto it=pending.find(f.payload[1]);if(it==pending.end()) {return;}auto r=it->second;
+        if(!r->sent) {return;} // a late reply to the ID's previous request
+        const bool core=r->kind!=msg::kDiagQuery;
+        if(f.msg_type!=(core?msg::kCoreResponse:msg::kDiagQueryResponse)) {return;}
+        const uint8_t expected=core ? p::core_wire::kVersion : p::diag_wire::kVersion;
+        const bool truncated=f.len<(core?6U:4U);
+        const bool wrong_version=f.payload[0]!=expected;
+        if(truncated || wrong_version) {
+            auto bad_header=error(r,ErrorKind::Protocol,core && !truncated
+                ? detail::incompatibleCore(f.payload[0])
+                : "incompatible protocol version or truncated response header");
+            if(wrong_version) {bad_header.peer_version=f.payload[0];}
+            // A device applies nothing of a core version it doesn't read.
+            if(core && !truncated) {bad_header.outcome_unknown=false;}
+            complete(r,std::unexpected(bad_header),true);return;
+        }
+        if(core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}
+        if(r->ambiguous) {
+            complete(r,std::unexpected(error(r,ErrorKind::Protocol,
+                "DISARM was sent, but its reply cannot be told from an earlier DISARM's; check the arm state and reconnect")),true);
+            return;
+        }
+        complete(r,Bytes(f.payload,f.payload+f.len));
+    }
+    void publish(const p::Scanner::Frame &f) {
+        Frame frame{f.msg_type,Bytes(f.payload,f.payload+f.len)};
+        {std::lock_guard lock(mutex);frame.clock=clock;frame.generation=boot_generation;}
+        const auto now=monotonicUs();frame.clock.age_us=now>=frame.clock.updated_us?now-frame.clock.updated_us:0;
+        if(frame.clock.age_us>5000000) {frame.clock.offset_valid=false;frame.clock.drift_valid=false;}
+        if(frame.type>=p::defs::kSubGroupChannelFirst && frame.type<p::defs::kSubGroupChannelFirst+p::defs::kSubGroupChannelCount) {
+            const auto id=static_cast<uint8_t>(frame.type-p::defs::kSubGroupChannelFirst);
+            if(auto it=buffers.find(id);it!=buffers.end()) {it->second->receive(frame);}
+        }
+        notify(std::move(frame));
+    }
     void receive(const p::Scanner::Frame &f) {
-        if(f.msg_type==msg::kDiagEvent && f.len==17 && f.payload[0]==p::diag_wire::kVersion && f.payload[3]==4) {
-            {std::lock_guard lock(mutex);boot_generation=next_clock_generation.fetch_add(1);clock={};}
-            estimator.reset();started_us=monotonicUs();have_device_model=false;
-            for(auto &[id,buffer]:buffers) {(void)id;buffer->invalidate();}buffers.clear();
-            for(auto &[id,weak]:commands) {(void)id;if(auto command=weak.lock()) {command->stop();}}commands.clear();
-            if(ping) {Error e(ErrorKind::Protocol,"device reboot during ping");e.boot_changed=true;finishPing(std::unexpected(e),true);}
-            while(!pending.empty()) {
-                auto r=pending.begin()->second;auto e=error(r,ErrorKind::Protocol,"device reboot during request");e.boot_changed=true;
-                complete(r,std::unexpected(e),true);
-            }
-        }
+        if(f.msg_type==msg::kDiagEvent && f.len==17 && f.payload[0]==p::diag_wire::kVersion && f.payload[3]==4) {rebooted();}
         if(f.msg_type==msg::kAgentResponse) {agentResponse(f);return;}
-        if(f.msg_type==msg::kAgentEvent && agent_link) {
-            // The ClockModel event updates the composed clock, then goes to
-            // consumers like every other agent event.
-            if(auto event=agent::decodeEvent({f.payload,f.len});
-               event && event->event==static_cast<uint8_t>(p::defs::AgentEvent::ClockModel)) {
-                if(auto model=agent::decodeClockModel(event->body)) {
-                    device_model=*model;device_model_rx=monotonicUs();have_device_model=true;recompose();
-                }
-            }
-        }
-        if(f.msg_type==msg::kTimeResponse) {
-            if(!ping || !ping->sent || f.len<3) {return;}
-            p::wire::Reader reader(f.payload+1,2);if(reader.readU16Le()!=ping->sample.id) {return;}
-            p::time_wire::Response reply;
-            if(!p::time_wire::decodeResponse(f.payload,f.len,reply)) {finishPing(std::unexpected(Error(ErrorKind::Protocol,"invalid time response")),true);return;}
-            auto sample=ping->sample;sample.esp_rx_us=reply.rx_us;sample.esp_tx_us=reply.tx_us;sample.host_rx_us=monotonicUs();
-            estimator.add(sample);{std::lock_guard lock(mutex);clock=estimator.model(sample.host_rx_us);}
-            finishPing(sample);return;
-        }
+        if(f.msg_type==msg::kAgentEvent && agent_link) {agentClockModel(f);}
+        if(f.msg_type==msg::kTimeResponse) {timeResponse(f);return;}
         if(f.msg_type==msg::kCoreResponse && detail::refusesCoreVersion(f.payload,f.len)) {refusedVersion(f.payload[0]);return;}
-        if((f.msg_type==msg::kCoreResponse || f.msg_type==msg::kDiagQueryResponse) && f.len>=2) {
-            auto it=pending.find(f.payload[1]);if(it==pending.end()) {return;}auto r=it->second;
-            if(!r->sent) {return;} // a late reply to the ID's previous request
-            const bool core=r->kind!=msg::kDiagQuery;
-            if(f.msg_type!=(core?msg::kCoreResponse:msg::kDiagQueryResponse)) {return;}
-            const uint8_t expected=core ? p::core_wire::kVersion : p::diag_wire::kVersion;
-            const bool truncated=f.len<(core?6U:4U);
-            const bool wrong_version=f.payload[0]!=expected;
-            if(truncated || wrong_version) {
-                auto bad_header=error(r,ErrorKind::Protocol,core && !truncated
-                    ? detail::incompatibleCore(f.payload[0])
-                    : "incompatible protocol version or truncated response header");
-                if(wrong_version) {bad_header.peer_version=f.payload[0];}
-                // A device applies nothing of a core version it doesn't read.
-                if(core && !truncated) {bad_header.outcome_unknown=false;}
-                complete(r,std::unexpected(bad_header),true);return;
-            }
-            if(core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}
-            if(r->ambiguous) {
-                complete(r,std::unexpected(error(r,ErrorKind::Protocol,
-                    "DISARM was sent, but its reply cannot be told from an earlier DISARM's; check the arm state and reconnect")),true);
-                return;
-            }
-            complete(r,Bytes(f.payload,f.payload+f.len));return;
-        }
-        if(p::isStream(f.msg_type) || p::isEvent(f.msg_type)) {
-            Frame frame{f.msg_type,Bytes(f.payload,f.payload+f.len)};
-            {std::lock_guard lock(mutex);frame.clock=clock;frame.generation=boot_generation;}
-            const auto now=monotonicUs();frame.clock.age_us=now>=frame.clock.updated_us?now-frame.clock.updated_us:0;
-            if(frame.clock.age_us>5000000) {frame.clock.offset_valid=false;frame.clock.drift_valid=false;}
-            if(frame.type>=p::defs::kSubGroupChannelFirst && frame.type<p::defs::kSubGroupChannelFirst+p::defs::kSubGroupChannelCount) {
-                const auto id=static_cast<uint8_t>(frame.type-p::defs::kSubGroupChannelFirst);
-                if(auto it=buffers.find(id);it!=buffers.end()) {it->second->receive(frame);}
-            }
-            notify(std::move(frame));
-        }
+        if((f.msg_type==msg::kCoreResponse || f.msg_type==msg::kDiagQueryResponse) && f.len>=2) {response(f);return;}
+        if(p::isStream(f.msg_type) || p::isEvent(f.msg_type)) {publish(f);}
     }
     void read() {
         auto handler=[this](auto ec,size_t n) {

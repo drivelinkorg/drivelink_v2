@@ -259,7 +259,7 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   Q7c moves the check up (D-59).
 - **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks everywhere but in the
   folders that `NOT_SPLIT_YET` in `tools/tidy.py` lists, and each phase removes its own (D-67). The
-  functions above it, of which Q7a's are split:
+  functions above it, of which those of Q7a and Q7b are split:
 
 | Phase | Functions |
 |---|---|
