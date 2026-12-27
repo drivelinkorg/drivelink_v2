@@ -29,7 +29,7 @@ class FakeDevice:
 
     def __init__(self, **answers):
         self.answers = {'status': {'arm_state': 0}, 'ota-status': ota_status(), 'ota-abort': {'aborted': True},
-                        'ota-upload': {'rebooted': True, 'confirmed': True},
+                        'ota-upload': {'rebooted': True, 'confirmed': True}, 'reboot': {'accepted': True},
                         'connect': {'device_id': UID, 'firmware_version': '0.3', 'mcu_kind': 3, 'board_id': 4},
                         **answers}
         self.commands = []
@@ -180,6 +180,25 @@ class FlashTest(unittest.TestCase):
         self.dfu.write.assert_not_called()
         upload = next(command for command in device.commands if command[0] == 'ota-upload')
         self.assertEqual(Path(upload[1]).read_bytes(), b'app bytes')
+        # Not in the boot that confirmed it: one reboot, and the image and slot read again.
+        self.assertEqual([c[0] for c in device.commands][-6:],
+                         ['ota-upload', 'connect', 'ota-status', 'reboot', 'connect', 'ota-status'])
+
+    def test_a_board_that_does_not_come_back_from_the_last_reboot_fails(self):
+        installed = ota_status(running_slot=1, boot_slot=1, elf_sha256=NEW)
+        found = FakeDevice().answers['connect']
+        statuses = [ota_status(), ota_status(), installed]
+        cases = {
+            'refused': ({'reboot': AssertionError('refused')}, 'the reboot after it failed'),
+            'gone': ({'connect': [found, found, AssertionError('no answer')]}, 'could not be verified'),
+            'another board': ({'connect': [found, found, {**found, 'device_id': 'ff' * 12}]}, 'could not be verified'),
+            'rolled back': ({'ota-status': [*statuses, ota_status()]}, 'does not run the uploaded image'),
+            'other slot': ({'ota-status': [*statuses, ota_status(elf_sha256=NEW)]}, 'confirmed in slot 1'),
+        }
+        for name, (answers, message) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(h723_ota.OtaFailed, message):
+                self.flash(FakeDevice(**{'ota-status': list(statuses), **answers})).write(0, self.image)
+        self.dfu.write.assert_not_called()
 
     def test_dfu_runs_when_ota_is_unavailable_or_the_port_is_gone(self):
         flash = self.flash(FakeDevice(**{'ota-status': ota_status(capacity=0)}))
