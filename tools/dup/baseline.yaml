@@ -385,13 +385,29 @@ groups:
     category: coincidental
     reason: "A run of one-line members with different meanings."
   - kind: renamed
-    tokens: 86
+    tokens: 159
     files:
       - firmware/components/core/include/core/command_service.hpp
       - firmware/components/core/include/core/command_service.hpp
+    keys:
+      - "461b0c07349da726"
+    category: coincidental
+    reason: "A list of per-family handler declarations."
+  - kind: renamed
+    tokens: 109
+    files:
+      - firmware/components/core/include/core/command_service.hpp
       - firmware/components/core/include/core/command_service.hpp
     keys:
-      - "ad5b7abc240a8f8d"
+      - "5550829aeef52b31"
+    category: coincidental
+    reason: "A list of per-family handler declarations."
+  - kind: renamed
+    tokens: 84
+    files:
+      - firmware/components/core/include/core/command_service.hpp
+      - firmware/components/core/include/core/command_service.hpp
+    keys:
       - "e96971b1d2f460cb"
     category: coincidental
     reason: "A list of per-family handler declarations."
@@ -452,21 +468,21 @@ groups:
   - kind: renamed
     tokens: 72
     files:
-      - firmware/components/core/src/command_service.cpp
+      - firmware/components/core/src/command_groups.cpp
       - firmware/components/core/src/command_service.cpp
     keys:
-      - "08d1f817d4b364ff"
+      - "872d6717d3de1082"
     category: coincidental
-    reason: "The response branches return different capture metadata and reference sets."
-  - kind: exact
-    tokens: 60
+    reason: "The replies list different fields: a group with its references and the capture's settings."
+  - kind: renamed
+    tokens: 106
     files:
       - firmware/components/core/src/command_service.cpp
       - firmware/components/core/src/command_service.cpp
     keys:
-      - "095d5ef209ecbf6c"
-    category: disproportionate-cost
-    reason: "The per-page loops encode different record layouts and retain their own bounds handling."
+      - "1493cd241efaa967"
+    category: coincidental
+    reason: "The table of the families: one line per family, each with its own method."
   - kind: renamed
     tokens: 100
     files:

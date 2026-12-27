@@ -133,7 +133,8 @@ AFFECTED_GENERIC = (
     *(f'firmware/components/core/{name}' for name in (
         'include/core/core_config.hpp', 'include/core/boot.hpp', 'src/boot.cpp', 'src/core.cpp',
         'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
-        'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp')),
+        'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp',
+        'src/command_system.cpp', 'src/command_layout.cpp', 'src/command_groups.cpp', 'src/command_describe.cpp')),
     *S3_HWCAPS,
     'tools/bench_fw.py', 'tools/s3_images.py',
 )

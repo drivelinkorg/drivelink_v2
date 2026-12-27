@@ -44,6 +44,20 @@ private:
                      drivelink::protocol::wire::Writer &w);
     Status dispatch(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                     drivelink::protocol::wire::Writer &w, std::optional<uint32_t> received_generation);
+    Status system(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                  drivelink::protocol::wire::Writer &w, std::optional<uint32_t> received_generation);
+    Status getTaskStats(drivelink::protocol::wire::Writer &w);
+    Status getInfo(drivelink::protocol::wire::Writer &w);
+    Status layout(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                  drivelink::protocol::wire::Writer &w);
+    Status listInstances(drivelink::protocol::wire::Reader &r, drivelink::protocol::wire::Writer &w);
+    Status param(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                 drivelink::protocol::wire::Writer &w);
+    Status group(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                 drivelink::protocol::wire::Writer &w);
+    Status listGroups(drivelink::protocol::wire::Reader &r, drivelink::protocol::wire::Writer &w);
+    Status describe(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                    drivelink::protocol::wire::Writer &w);
     Status capture(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                    drivelink::protocol::wire::Writer &w);
     Status testgen(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
