@@ -63,6 +63,12 @@ def _item(
     }
 
 
+LOOPS_ONLY = {
+    (5, 0): {'type': 5, 'instance': 0, 'loop': 255, 'state': 0, 'label': 'fast'},
+    (5, 1): {'type': 5, 'instance': 1, 'loop': 255, 'state': 0, 'label': 'slow'},
+}
+
+
 class FakeDevice:
     """Stateful fake matching drivelink-cli JSON responses for conformance unit tests."""
 
@@ -77,10 +83,7 @@ class FakeDevice:
             {'id': 0, 'name': 'fast', 'rate_hz': 1000, 'flags': 1, 'realtime': True},
             {'id': 1, 'name': 'slow', 'rate_hz': 100, 'flags': 0, 'realtime': False},
         ]
-        self._saved_instances: dict[tuple[int, int], dict] = {
-            (5, 0): {'type': 5, 'instance': 0, 'loop': 255, 'state': 0, 'label': 'fast'},
-            (5, 1): {'type': 5, 'instance': 1, 'loop': 255, 'state': 0, 'label': 'slow'},
-        }
+        self._saved_instances: dict[tuple[int, int], dict] = {k: dict(v) for k, v in LOOPS_ONLY.items()}
         self._saved_values: dict[tuple[int, int], dict[int, int]] = {
             (5, 0): {1: 1000},
             (5, 1): {1: 100},
@@ -449,10 +452,6 @@ def test_loop_selection_and_value_codec() -> None:
 TEST_POLICY = {
     ('actuator.mock', 'ping'): conf.Run(),
     ('controller.cascade_pid', 'reset_integrators'): conf.Run(conf.DISARMED_REFUSAL),
-}
-LOOPS_ONLY = {
-    (5, 0): {'type': 5, 'instance': 0, 'loop': 255, 'state': 0, 'label': 'fast'},
-    (5, 1): {'type': 5, 'instance': 1, 'loop': 255, 'state': 0, 'label': 'slow'},
 }
 
 

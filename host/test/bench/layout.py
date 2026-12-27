@@ -178,6 +178,18 @@ def _setting(value):
     return str(value).lower() if isinstance(value, bool) else value
 
 
+def add_modules(cli, layout):
+    """Add each (type, label) of `layout` on loop 0. Returns their (type, instance) keys, in order."""
+    return [(type_id, cli('add', type_id, label, 0)['instance']) for type_id, label in layout]
+
+
+def note_cleanup(failure, cleanup):
+    """Keep a failed cleanup's error, with its notes, on the failure that came first."""
+    failure.add_note(f'Cleanup also failed: {cleanup}')
+    for note in getattr(cleanup, '__notes__', ()):
+        failure.add_note(note)
+
+
 @contextmanager
 def preserve_layout(cli, info, snapshot, *, recovery_file=None, message=RESTORED, abort_capture=False):
     """Write serial recovery evidence before mutation and always verify cleanup.
@@ -207,9 +219,7 @@ def preserve_layout(cli, info, snapshot, *, recovery_file=None, message=RESTORED
                 print(recovery_instruction(RECOVERY_SCRIPT, cli, path), file=sys.stderr, flush=True)
             if failure is None:
                 raise
-            failure.add_note(f'Cleanup also failed: {cleanup}')
-            for note in getattr(cleanup, '__notes__', ()):
-                failure.add_note(note)
+            note_cleanup(failure, cleanup)
         else:
             if path is not None:
                 path.unlink()

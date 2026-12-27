@@ -137,9 +137,7 @@ def isolated(cli, snapshot, recovery_file):
             print(saved.recovery_instruction(saved.RECOVERY_SCRIPT, cli, recovery_file), file=sys.stderr, flush=True)
             if failure is None:
                 raise
-            failure.add_note(f'Cleanup also failed: {cleanup}')
-            for note in getattr(cleanup, '__notes__', ()):
-                failure.add_note(note)
+            saved.note_cleanup(failure, cleanup)
         else:
             if failure is not None:
                 recovery_file.unlink()
@@ -208,6 +206,17 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
         report.write_text(json.dumps(result, indent=2))
 
 
+def h723_inventory(parser, args):
+    """The bench inventory of --board, which must be an H723."""
+    try:
+        inventory = load_inventory(args.inventory, args.board)
+    except (OSError, ValueError) as error:
+        parser.error(f'bench inventory: {error}')
+    if inventory.main.kind != 'h723':
+        parser.error(f'{args.board} is not an H723 board in {args.inventory}')
+    return inventory
+
+
 def main_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True)
@@ -229,12 +238,7 @@ def main_args(argv=None):
     if args.main == 'h723':
         if args.endpoint:
             parser.error('--main h723 takes its port from the inventory')
-        try:
-            inventory = load_inventory(args.inventory, args.board)
-        except (OSError, ValueError) as error:
-            parser.error(f'bench inventory: {error}')
-        if inventory.main.kind != 'h723':
-            parser.error(f'{args.board} is not an H723 board in {args.inventory}')
+        inventory = h723_inventory(parser, args)
         args.port = inventory.main.protocol
         args.pins = dict(inventory.harness.aux_roles) or None
     else:

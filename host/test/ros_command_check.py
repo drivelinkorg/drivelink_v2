@@ -95,41 +95,19 @@ mock plant, and runs every check:
 """
 import argparse
 import contextlib
-import json
 import os
 from pathlib import Path
-import secrets
-import shutil
-import signal
-import subprocess
 import sys
-import tempfile
-import threading
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-# The sibling H4a script owns the shared plumbing (child processes with
-# process-group teardown, PASS/FAIL printing, the vdev CLI helper, the
-# "component active" wait); this script adds the command path.
-from ros_state_check import (RESULTS, Fail, HW_NAME, PLUGIN, Proc, have_ros,
-                             mean, mock_cli, mock_reboot, parse_pair, report, stop_all, xml_escape)
+from ros_checks import (HW_NAME, MOCK_GAINS, Fail, Observer, Probe, Proc, add_arguments,
+                        component_active, make_urdf, manager_yaml, mean, report, require_device, run_check,
+                        run_spawner, start_control_node, start_mock_wheels)
 
 COMMAND_KINDS = ('velocity', 'position', 'duty')   # URDF order
 MODE_OF = {'velocity': 'velocity', 'position': 'position', 'duty': 'open_loop'}
-CLI_CLIENT = 'gui-take-sim'
 CTRL_TYPE = 'forward_command_controller/ForwardCommandController'
 NAN_HOLD = 'nan_hold'
-
-# controller.cascade_pid (type 0x20) item ids and the mock layout's tuning.
-PID_TYPE = 32
-ITEM_DUTY_LIMIT, ITEM_VEL_KP, ITEM_VEL_KI, ITEM_POS_KP, ITEM_POS_KI = 17, 32, 33, 48, 49
-# Chosen against actuator.mock (gain 10 rad/s per unit duty, tau 0.1 s, deadband
-# 0.02): velocity PI kp 0.12, ki 0.8 (closed loop poles about -6 and -12, 2 rad/s
-# settles within 0.5 s, the 0.2 steady duty is ten times the deadband); the
-# position loop is P 3 (a 1 rad step starts at 3 rad/s, time constant about
-# 0.3 s) with a small I 0.5 that pushes through the deadband. These are the
-# gains host/test/motor_smoke.py's mock run tracks with.
-MOCK_GAINS = {ITEM_VEL_KP: 0.12, ITEM_VEL_KI: 0.8, ITEM_POS_KP: 3.0, ITEM_POS_KI: 0.5}
 
 
 class Context:
@@ -145,199 +123,7 @@ class Context:
         self.lease_proc = None
 
 
-# ------------------------------------------------------------- mock topology
-
-def start_mock(args, tmp, token):
-    """vdev with the example layout and tracking gains behind drivelink-agent. Returns (agent url, alias)."""
-    for name in ('vdev', 'agent_bin', 'cli'):
-        path = getattr(args, name)
-        if not path or not os.path.isfile(path):
-            raise Fail(f'--mock needs --{name.replace("_", "-")} (or DRIVELINK_{name.split("_")[0].upper()}): {path!r}')
-    vdev = Proc('vdev', [args.vdev, '--port', '0', '--state', str(tmp / 'vdev')])
-    endpoint = vdev.next_line(15, 'READY ')[len('READY '):]
-    info = mock_cli(args.cli, endpoint, 'info')
-    control = next(loop for loop in info['loops'] if loop['realtime'])
-    # Per side an actuator.mock (112), a feedback.mock (113) and a
-    # controller.cascade_pid (32) on the control loop. (No IMU: unused here.)
-    act, fb, pid = 112, 113, PID_TYPE
-    made = {}
-    for side in ('left', 'right'):
-        made[side] = {kind: mock_cli(args.cli, endpoint, 'add', t, label, control['id'])['instance']
-                      for kind, t, label in (('act', act, f'{side}_act'), ('fb', fb, f'{side}_enc'))}
-        made[side]['pid'] = mock_cli(args.cli, endpoint, 'add', pid, side, control['id'])['instance']
-    sets = []
-    for m in made.values():
-        sets += [f'{fb}:{m["fb"]}:1={(act << 8) | m["act"]}',
-                 f'{pid}:{m["pid"]}:1={(act << 8) | m["act"]}', f'{pid}:{m["pid"]}:2={(fb << 8) | m["fb"]}']
-        sets += [f'{pid}:{m["pid"]}:{item}={gain}' for item, gain in MOCK_GAINS.items()]
-    mock_cli(args.cli, endpoint, 'set', *sets)
-    mock_cli(args.cli, endpoint, 'set', f'5:{control["id"]}:1={max(1000, int(args.state_rate))}')
-    mock_cli(args.cli, endpoint, 'save')
-    mock_reboot(args.cli, endpoint)
-    instances = mock_cli(args.cli, endpoint, 'instances')
-    bad = [i for i in instances if i['type'] != 5 and i['state'] != 0]
-    if bad:
-        raise Fail(f'mock layout instances not running: {bad}')
-    agent = Proc('agent', [args.agent_bin, '--port', '0', '--token', token, '--device', f'dev={endpoint}',
-                           '--retry-ms', '300', '--hello-timeout-ms', '500'])
-    url = agent.next_line(15, 'READY ')[len('READY '):]
-    return url, 'dev'
-
-
-# ----------------------------------------------------- the CLI as an observer
-
-class Observer:
-    """drivelink-cli through the agent: arm state, the mode param, DISARM, the lease."""
-
-    def __init__(self, cli, agent, device, token):
-        self.cli, self.agent, self.device = cli, agent, device
-        self.env = dict(os.environ, DRIVELINK_AGENT_TOKEN=token)
-
-    def argv(self, *command, device=True, lease=False):
-        argv = [self.cli, '--endpoint', self.agent]
-        if device:
-            argv += ['--device', self.device]
-        if lease:
-            argv += ['--client-name', CLI_CLIENT, '--lease']
-        return argv + ['--json', *map(str, command)]
-
-    def call(self, *command, device=True, code=0, timeout=15):
-        try:
-            run = subprocess.run(self.argv(*command, device=device), capture_output=True, text=True,
-                                 timeout=timeout, env=self.env)
-        except subprocess.TimeoutExpired:
-            raise Fail(f'drivelink-cli {" ".join(map(str, command))}: no answer within {timeout} s') from None
-        try:
-            envelope = json.loads(run.stdout.strip().splitlines()[-1])
-        except (ValueError, IndexError):
-            raise Fail(f'drivelink-cli {" ".join(map(str, command))}: no JSON on stdout (exit {run.returncode}): '
-                       f'{run.stderr.strip()}') from None
-        if run.returncode != code or envelope.get('ok') != (code == 0):
-            raise Fail(f'drivelink-cli {" ".join(map(str, command))}: exit {run.returncode}: '
-                       f'{run.stdout.strip()} {run.stderr.strip()}')
-        return envelope.get('data', envelope)
-
-    def wait_online(self, timeout=20):
-        """The agent refuses clients of a device it has not opened yet: retry `info` until it answers."""
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                return self.call('info')
-            except Fail as e:
-                if time.monotonic() > deadline:
-                    raise Fail(f'the device did not come online through the agent within {timeout} s: {e}') from None
-                time.sleep(0.3)
-
-    def arm_state(self):
-        """0 disarmed, 1 armed, 2 fault (the next status frame of the device, at 10 Hz)."""
-        return self.call('status')['arm_state']
-
-    def wait_arm(self, want, timeout):
-        """Poll the arm state until it is `want`. Returns (reached, seconds, last state)."""
-        start = time.monotonic()
-        state = None
-        while True:
-            state = self.arm_state()
-            if state == want:
-                return True, time.monotonic() - start, state
-            if time.monotonic() - start >= timeout:
-                return False, time.monotonic() - start, state
-            time.sleep(0.05)
-
-    def resolve(self, name, label):
-        """The refs of a joint's controller instance: mode, duty_limit, and the mode enum."""
-        instances = self.call('instances')
-        found = [i for i in instances if i.get('label') == label]
-        if len(found) != 1:
-            raise Fail(f'joint {name}: {len(found)} instances labelled {label!r} (labels: '
-                       f'{sorted(i.get("label") for i in instances)})')
-        inst = found[0]
-        items = {d['name']: d for d in self.call('items', inst['type'])}
-        for need in ('mode', 'duty_limit'):
-            if need not in items or items[need]['kind'] != 0:
-                raise Fail(f'joint {name}: instance {label!r} (type {inst["type"]}) has no param {need!r}: '
-                           f'this check needs controller.cascade_pid')
-        base = f'{inst["type"]}:{inst["instance"]}'
-        return JointRefs(name, label, f'{base}:{items["mode"]["id"]}', f'{base}:{items["duty_limit"]["id"]}',
-                         self.enum_names(inst['type'], items['mode']['id']))
-
-    def enum_names(self, type_, item):
-        """{value: name} of an enum item (the `enums TYPE ITEM` listing), {} when it cannot be read."""
-        try:
-            data = self.call('enums', type_, item)
-        except Fail:
-            return {}
-        rows = data if isinstance(data, list) else data.get('enums', data.get('values', []))
-        names = {}
-        for row in rows if isinstance(rows, list) else []:
-            if isinstance(row, dict) and 'name' in row and 'value' in row:
-                names[row['value']] = row['name']
-        return names
-
-    def mode(self, refs):
-        """The mode param's name ('velocity', ...), read live."""
-        raw = self.call('get', refs.mode)['typed_values'][0]
-        if isinstance(raw, str):
-            return raw
-        return refs.mode_names.get(raw, {0: 'open_loop', 1: 'velocity', 2: 'position'}.get(raw, str(raw)))
-
-    def duty_limit(self, refs):
-        return float(self.call('get', refs.duty_limit)['typed_values'][0])
-
-    def holder(self):
-        """The agent's record of this device: (holder_id, holder_name, holder_kind) or None."""
-        data = self.call('agent-devices', device=False)
-        for d in data['devices']:
-            if self.device in (d['alias'], d['device_id']):
-                return d['holder_id'], d['holder_name'], d['holder_kind']
-        return None
-
-    def ensure_disarmed(self):
-        """Last resort: DISARM (any client may) until the status says disarmed. Returns (ok, text)."""
-        last = 'no reading'
-        for _attempt in range(3):
-            try:
-                self.call('disarm', timeout=10)
-                reached, took, state = self.wait_arm(0, 3.0)
-            except Fail as e:
-                last = str(e)
-                time.sleep(0.5)
-                continue
-            if reached:
-                return True, f'DISARM sent; arm state 0 after {took:.2f} s'
-            last = f'arm state {state} {took:.1f} s after DISARM'
-        return False, f'could not verify the device is disarmed ({last})'
-
-
-class JointRefs:
-    def __init__(self, name, label, mode, duty_limit, mode_names):
-        self.name, self.label, self.mode, self.duty_limit, self.mode_names = name, label, mode, duty_limit, mode_names
-
-
 # ------------------------------------------------------------- ROS side
-
-def make_urdf(args, token):
-    p = [('agent', args.agent), ('device', args.device)]
-    if token is not None:
-        p.append(('token', token))
-    else:
-        p.append(('token_file', args.token_file))
-    p.append(('state_rate_hz', f'{args.state_rate:g}'))
-    out = ['<?xml version="1.0"?>', '<robot name="drivelink_command_check">', '  <link name="base_link"/>']
-    for name, _ in args.joint:
-        out += [f'  <link name="{name}_link"/>', f'  <joint name="{name}" type="continuous">',
-                f'    <parent link="base_link"/><child link="{name}_link"/><axis xyz="0 1 0"/>', '  </joint>']
-    out += [f'  <ros2_control name="{HW_NAME}" type="system">', '    <hardware>',
-            f'      <plugin>{PLUGIN}</plugin>']
-    out += [f'      <param name="{k}">{xml_escape(v)}</param>' for k, v in p]
-    out.append('    </hardware>')
-    for name, label in args.joint:
-        out += [f'    <joint name="{name}">', f'      <param name="instance">{xml_escape(label)}</param>']
-        out += [f'      <command_interface name="{k}"/>' for k in COMMAND_KINDS]
-        out += ['      <state_interface name="position"/>', '      <state_interface name="velocity"/>', '    </joint>']
-    out += ['  </ros2_control>', '</robot>', '']
-    return '\n'.join(out)
-
 
 def controller_name(joint, kind):
     return f'{joint}_{kind}'
@@ -352,117 +138,11 @@ def controller_table(args):
 
 def make_yaml(args):
     table = controller_table(args)
-    out = ['controller_manager:', '  ros__parameters:', f'    update_rate: {int(round(args.state_rate))}',
-           '    joint_state_broadcaster:', '      type: joint_state_broadcaster/JointStateBroadcaster']
+    out = manager_yaml(args)
     out += [f'    {name}:\n      type: {CTRL_TYPE}' for name, _, _ in table]
     for name, joint, kind in table:
         out += [f'{name}:', '  ros__parameters:', f'    joints: [{joint}]', f'    interface_name: {kind}']
     return '\n'.join(out) + '\n'
-
-
-class Probe:
-    """rclpy node: /robot_description, /joint_states, the command topics, the controller_manager services."""
-
-    def __init__(self, urdf, controllers):
-        import rclpy
-        from rclpy.signals import SignalHandlerOptions
-        from rclpy.executors import SingleThreadedExecutor
-        from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy, HistoryPolicy
-        from std_msgs.msg import String, Float64MultiArray
-        from sensor_msgs.msg import JointState
-        self.rclpy, self.Float64MultiArray = rclpy, Float64MultiArray
-        # rclpy's own SIGINT handler would shut the context down under the checks; Ctrl-C is ours.
-        rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
-        self.node = rclpy.create_node('drivelink_command_check')
-        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
-                             reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST)
-        if urdf is not None:
-            self.pub = self.node.create_publisher(String, '/robot_description', latched)
-            msg = String()
-            msg.data = urdf
-            self.pub.publish(msg)
-        self.command_pubs = {c: self.node.create_publisher(Float64MultiArray, f'/{c}/commands', 10)
-                             for c in controllers}
-        self.lock = threading.Lock()
-        self.joints = []   # (monotonic receive time, {'name', 'position', 'velocity'})
-        self.node.create_subscription(JointState, '/joint_states', self._joint, 100)
-        self.executor = SingleThreadedExecutor()
-        self.executor.add_node(self.node)
-        self.stop = False
-        self.thread = threading.Thread(target=self._spin, daemon=True)
-        self.thread.start()
-
-    def _spin(self):
-        while not self.stop:
-            self.executor.spin_once(timeout_sec=0.05)
-
-    def _joint(self, m):
-        with self.lock:
-            self.joints.append((time.monotonic(), {'name': list(m.name), 'position': list(m.position),
-                                                   'velocity': list(m.velocity)}))
-
-    def mark(self):
-        with self.lock:
-            return len(self.joints)
-
-    def since(self, mark):
-        with self.lock:
-            return list(self.joints[mark:])
-
-    def latest_joint(self):
-        with self.lock:
-            return self.joints[-1][1] if self.joints else None
-
-    def publish(self, controller, values):
-        msg = self.Float64MultiArray()
-        msg.data = [float(v) for v in values]
-        self.command_pubs[controller].publish(msg)
-
-    def call(self, srv, name, request, timeout):
-        client = self.node.create_client(srv, name)
-        try:
-            if not client.wait_for_service(timeout_sec=timeout):
-                raise Fail(f'{name} is not available')
-            future = client.call_async(request)
-            deadline = time.monotonic() + timeout
-            while not future.done():
-                if time.monotonic() > deadline:
-                    raise Fail(f'{name} did not answer within {timeout:g} s')
-                time.sleep(0.01)
-            return future.result()
-        finally:
-            self.node.destroy_client(client)
-
-    def hardware_components(self, timeout=10):
-        from controller_manager_msgs.srv import ListHardwareComponents
-        return self.call(ListHardwareComponents, '/controller_manager/list_hardware_components',
-                         ListHardwareComponents.Request(), timeout).component
-
-    def controllers(self, timeout=10):
-        from controller_manager_msgs.srv import ListControllers
-        return self.call(ListControllers, '/controller_manager/list_controllers',
-                         ListControllers.Request(), timeout).controller
-
-    def switch(self, activate, deactivate, timeout=15):
-        """The switch_controllers service, STRICT. Returns (ok, message)."""
-        from controller_manager_msgs.srv import SwitchController
-        req = SwitchController.Request()
-        req.activate_controllers, req.deactivate_controllers = list(activate), list(deactivate)
-        req.strictness = SwitchController.Request.STRICT
-        req.activate_asap = False
-        req.timeout.sec, req.timeout.nanosec = 10, 0
-        res = self.call(SwitchController, '/controller_manager/switch_controller', req, timeout)
-        return res.ok, res.message
-
-    def close(self):
-        self.stop = True
-        self.thread.join(timeout=2)
-        try:
-            self.executor.shutdown()
-            self.node.destroy_node()
-            self.rclpy.shutdown()
-        except Exception:
-            pass
 
 
 def series(samples, joint):
@@ -872,45 +552,12 @@ def wait_component(ctx, timeout=30):
             if 'configure failed' in line or 'activate failed' in line or 'Failed to set the initial state' in line:
                 return line.split(']: ')[-1] if 'failed:' in line else line
         seen = len(ctx.node.lines)
-        try:
-            for c in ctx.probe.hardware_components(timeout=2):
-                if c.name == HW_NAME and c.state.label == 'active':
-                    return None
-        except Fail:
-            pass
+        if component_active(ctx.probe):
+            return None
         if not ctx.node.alive():
             return 'ros2_control_node exited'
         time.sleep(0.3)
     return f'not active within {timeout} s'
-
-
-def spawn_inactive(names, yaml_path, node):
-    argv = ['ros2', 'run', 'controller_manager', 'spawner', *names, '--inactive', '-c', '/controller_manager',
-            '--controller-manager-timeout', '40', '--param-file', str(yaml_path)]
-    spawner = Proc('spawner-controllers', argv)
-    deadline = time.monotonic() + 90
-    while spawner.alive() and time.monotonic() < deadline and node.alive():
-        time.sleep(0.2)
-    if spawner.alive():
-        spawner.stop()
-        raise Fail('the controller spawner did not finish within 90 s:\n' + spawner.tail())
-    if spawner.p.returncode != 0:
-        raise Fail(f'the controller spawner failed ({spawner.p.returncode}):\n{spawner.tail()}\n'
-                   f'ros2_control_node:\n{node.tail(40)}')
-
-
-def spawn_active(name, yaml_path, node):
-    spawner = Proc(f'spawner-{name}', ['ros2', 'run', 'controller_manager', 'spawner', name, '-c', '/controller_manager',
-                                       '--controller-manager-timeout', '40', '--param-file', str(yaml_path)])
-    deadline = time.monotonic() + 60
-    while spawner.alive() and time.monotonic() < deadline and node.alive():
-        time.sleep(0.2)
-    if spawner.alive():
-        spawner.stop()
-        raise Fail(f'spawner {name} did not finish within 60 s:\n' + spawner.tail())
-    if spawner.p.returncode != 0:
-        raise Fail(f'spawner {name} failed ({spawner.p.returncode}):\n{spawner.tail()}\n'
-                   f'ros2_control_node:\n{node.tail(40)}')
 
 
 def skip_rest(why):
@@ -921,16 +568,9 @@ def skip_rest(why):
 def run(args, tmp, ctx):
     token = None
     if args.mock:
-        token = secrets.token_hex(12)
-        os.environ.setdefault('ROS_DOMAIN_ID', str(secrets.randbelow(100) + 1))
-        os.environ.setdefault('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
-        args.agent, args.device = start_mock(args, tmp, token)
-        args.joint = [('left_wheel', 'left'), ('right_wheel', 'right')]
+        token = start_mock_wheels(args, tmp, gains=MOCK_GAINS, include_imu=False)
     else:
-        if not args.joint:
-            raise Fail('give at least one --joint NAME=LABEL (or --mock)')
-        if not args.device:
-            raise Fail('--device ALIAS_OR_ID is required (or --mock)')
+        require_device(args)
         if not args.cli or not os.path.isfile(args.cli):
             raise Fail(f'drivelink-cli not found ({args.cli!r}): pass --cli or set DRIVELINK_CLI')
     if len({n for n, _ in args.joint}) != len(args.joint):
@@ -965,20 +605,20 @@ def run(args, tmp, ctx):
         preflight(ctx)
 
     urdf, yaml = tmp / 'drivelink.urdf', tmp / 'controllers.yaml'
-    urdf.write_text(make_urdf(args, token if args.mock or args.token else None))
+    urdf.write_text(make_urdf(args, token if args.mock or args.token else None, 'drivelink_command_check',
+                              commands=COMMAND_KINDS))
     yaml.write_text(make_yaml(args))
     table = controller_table(args)
-    ctx.probe = Probe(urdf.read_text(), [n for n, _, _ in table])
-    ctx.node = Proc('ros2_control_node', ['ros2', 'run', 'controller_manager', 'ros2_control_node',
-                                          '--ros-args', '--params-file', str(yaml)])
+    ctx.probe = Probe('drivelink_command_check', urdf.read_text(), [n for n, _, _ in table])
+    ctx.node = start_control_node(yaml)
     reason = wait_component(ctx)
     if reason is not None:
         report('1 active', 'FAIL', f'the hardware component "{HW_NAME}" did not become active: {reason}\n'
                f'ros2_control_node:\n{ctx.node.tail(12)}')
         skip_rest('check 1 failed')
         return False
-    spawn_active('joint_state_broadcaster', yaml, ctx.node)
-    spawn_inactive([n for n, _, _ in table], yaml, ctx.node)
+    run_spawner(['joint_state_broadcaster'], yaml, ctx.node)
+    run_spawner([n for n, _, _ in table], yaml, ctx.node, '--inactive', timeout=90)
     loaded = {c.name: c.state for c in ctx.probe.controllers()}
     missing = [n for n, _, _ in table if loaded.get(n) != 'inactive']
     if missing:
@@ -1036,14 +676,8 @@ def shutdown(ctx):
 
 
 def main():
-    env = os.environ.get
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--agent', default='tcp://127.0.0.1:47620')
-    ap.add_argument('--device', help='device alias or hex id behind the agent')
-    ap.add_argument('--token')
-    ap.add_argument('--token-file', default='/etc/drivelink/token')
-    ap.add_argument('--joint', type=parse_pair, action='append', default=[], metavar='NAME=LABEL')
-    ap.add_argument('--state-rate', type=float, default=100, help='controller_manager update_rate and state_rate_hz')
+    add_arguments(ap)
     ap.add_argument('--velocity', type=float, default=2.0, help='rad/s of the velocity check')
     ap.add_argument('--velocity-tolerance', type=float, default=0.3, help='fraction of --velocity (0.3 = 30%%)')
     ap.add_argument('--position-step', type=float, default=1.0, help='rad of the position check')
@@ -1055,53 +689,13 @@ def main():
                          'cap, hand on the power switch (skips the prompt)')
     ap.add_argument('--set-duty-limit', action='store_true',
                     help="write each controller's duty_limit down to --duty-cap live (not saved) for this run")
-    ap.add_argument('--report', help='write every measured value and verdict here as JSON')
-    ap.add_argument('--mock', action='store_true', help='run against drivelink-vdev behind drivelink-agent')
-    ap.add_argument('--vdev', default=env('DRIVELINK_VDEV'))
-    ap.add_argument('--agent-bin', dest='agent_bin', default=env('DRIVELINK_AGENT'))
-    ap.add_argument('--cli', default=env('DRIVELINK_CLI') or shutil.which('drivelink-cli'))
     args = ap.parse_args()
 
-    started = time.monotonic()
-    ok = False
     ctx = Context(args)
-
-    def interrupt(*_):
-        raise KeyboardInterrupt()
-    # explicit, so Ctrl-C and SIGTERM also work when started in the background (SIGINT ignored)
-    signal.signal(signal.SIGINT, interrupt)
-    signal.signal(signal.SIGTERM, interrupt)
-    with tempfile.TemporaryDirectory(prefix='drivelink-ros-command-') as tmp:
-        try:
-            print(f'plugin package: {have_ros()}', flush=True)
-            ok = run(args, Path(tmp), ctx)
-        except Fail as failure:
-            print(f'FAIL {failure}', file=sys.stderr, flush=True)
-            RESULTS.append({'check': 'setup', 'verdict': 'FAIL', 'detail': str(failure), 'values': {}})
-        except KeyboardInterrupt:
-            print('interrupted', file=sys.stderr, flush=True)
-            RESULTS.append({'check': 'run', 'verdict': 'FAIL', 'detail': 'interrupted', 'values': {}})
-        finally:
-            # The cleanup is bounded; a second Ctrl-C must not cut it short.
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            try:
-                ok = shutdown(ctx) and ok
-            except Exception as e:
-                ok = False
-                print(f'FAIL cleanup raised {e!r}', file=sys.stderr, flush=True)
-            stop_all()
-    verdict = 'PASS' if ok else 'FAIL'
-    print(f'{verdict} ros command check ({len(RESULTS)} results, {time.monotonic() - started:.0f} s)', flush=True)
-    if args.report:
-        Path(args.report).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.report).write_text(json.dumps({
-            'verdict': verdict, 'mock': args.mock, 'agent': args.agent, 'device': args.device,
-            'joints': args.joint, 'velocity': args.velocity, 'velocity_tolerance': args.velocity_tolerance,
-            'position_step': args.position_step, 'position_tolerance': args.position_tolerance,
-            'duty': min(args.duty, args.duty_cap), 'duty_cap': args.duty_cap,
-            'checks': RESULTS}, indent=2) + '\n')
-    return 0 if ok else 1
+    return run_check('ros command check', args, lambda tmp: run(args, tmp, ctx), lambda: {
+        'joints': args.joint, 'velocity': args.velocity, 'velocity_tolerance': args.velocity_tolerance,
+        'position_step': args.position_step, 'position_tolerance': args.position_tolerance,
+        'duty': min(args.duty, args.duty_cap), 'duty_cap': args.duty_cap}, cleanup=lambda: shutdown(ctx))
 
 
 if __name__ == '__main__':

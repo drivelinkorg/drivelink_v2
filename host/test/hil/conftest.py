@@ -423,26 +423,22 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
     evidence_root = Path(evidence_opt) if evidence_opt else tmp_path_factory.mktemp('hil-evidence')
     evidence_root.mkdir(parents=True, exist_ok=True)
 
+    options = {name: config.getoption(f'--{name.replace("_", "-")}') for name in (
+        'probe_async', 'probe_link', 'image', 'ota_baseline', 'ota_candidate', 'confirm_pins', 'allow_powered')}
+    options.update(cli_path=cli_path, evidence_root=evidence_root)
+
     if target == 'vdev':
         vdev_path = config.getoption('--vdev')
         if not vdev_path:
             pytest.fail('--vdev is required for --target vdev')
         yield BenchContext(
             target='vdev',
-            cli_path=cli_path,
             vdev_path=vdev_path,
-            probe_async=config.getoption('--probe-async'),
-            probe_link=config.getoption('--probe-link'),
             inventory=None,
             protocol_port=None,
             aux_console_port=None,
             fixture_port=None,
-            image=config.getoption('--image'),
-            evidence_root=evidence_root,
-            ota_baseline=config.getoption('--ota-baseline'),
-            ota_candidate=config.getoption('--ota-candidate'),
-            confirm_pins=config.getoption('--confirm-pins'),
-            allow_powered=config.getoption('--allow-powered'),
+            **options,
         )
         return
 
@@ -477,20 +473,12 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
         fixture_port = optional_fixture_port(inventory.fixture) if inventory.has_tag('fixture') else None
         context = BenchContext(
             target='bench',
-            cli_path=cli_path,
             vdev_path=None,
-            probe_async=config.getoption('--probe-async'),
-            probe_link=config.getoption('--probe-link'),
             inventory=inventory,
             protocol_port=protocol_port,
             aux_console_port=aux_console_port,
             fixture_port=fixture_port,
-            image=config.getoption('--image'),
-            evidence_root=evidence_root,
-            ota_baseline=config.getoption('--ota-baseline'),
-            ota_candidate=config.getoption('--ota-candidate'),
-            confirm_pins=config.getoption('--confirm-pins'),
-            allow_powered=config.getoption('--allow-powered'),
+            **options,
         )
         if lock is not None and inventory.main.kind == 'h723':
             with pytest.MonkeyPatch.context() as env:

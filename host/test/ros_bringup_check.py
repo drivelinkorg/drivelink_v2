@@ -13,8 +13,8 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-from ros_command_check import MOCK_GAINS, Observer, Probe
-from ros_state_check import Fail, Proc, RESULTS, report, start_mock, stop_all
+from ros_checks import (MOCK_GAINS, RESULTS, Fail, Observer, Probe, Proc, private_ros_domain, report, start_mock,
+                        stop_all)
 
 
 DRIVE = 'diff_drive_controller'
@@ -41,7 +41,7 @@ class BringupProbe(Probe):
         self.odom = self.imu = None
         self.description = None
         self.diagnostic = {}
-        super().__init__(None, [])
+        super().__init__('drivelink_bringup_check')
         self.twist_type = TwistStamped
         self.cmd = self.node.create_publisher(TwistStamped, '/cmd_vel', 10)
         self.node.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
@@ -376,10 +376,7 @@ def check_take(args, probe, obs):
 def run(args, tmp):
     scenario = tmp / 'scenario'
     has_imu = bool(args.imu_label)
-    if 'microsoft' in os.uname().release.lower() and not Path('/.dockerenv').exists():
-        os.environ.setdefault('FASTDDS_BUILTIN_TRANSPORTS', 'SHM')
-    os.environ.setdefault('ROS_DOMAIN_ID', str(secrets.randbelow(100) + 1))
-    os.environ.setdefault('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
+    private_ros_domain()
     require(args.cli, 'set --cli or DRIVELINK_CLI to the drivelink-cli executable')
     if args.mock:
         token = secrets.token_hex(16)
