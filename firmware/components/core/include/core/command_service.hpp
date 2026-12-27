@@ -58,6 +58,8 @@ private:
     Status listGroups(drivelink::protocol::wire::Reader &r, drivelink::protocol::wire::Writer &w);
     Status describe(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                     drivelink::protocol::wire::Writer &w);
+    Status action(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                  drivelink::protocol::wire::Writer &w);
     Status capture(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                    drivelink::protocol::wire::Writer &w);
     Status testgen(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,

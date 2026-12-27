@@ -238,6 +238,26 @@ size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t
     }
     return cw::kResponseHeader+((st.accepted() || offset_body || aux_body || ota_error) ? body.size() : 0);
 }
+Status CommandService::action(cw::Header h, wire::Reader &r, wire::Writer &w)
+{
+    if(h.op!=1) { return bad(Detail::Unsupported); }
+    const auto target=ref(r);ActionArgs args;
+    for(auto &v:args.values) { v=r.readU32Le(); }
+    const auto n=r.readU16Le();if(!r.ok() || n>kActionBlobBytes || r.remaining()!=n) { return bad(); }
+    args.blob={};
+    // Input remains valid until runAction returns, so no second blob buffer.
+    std::array<uint8_t,kActionBlobBytes> blob{};
+    for(size_t i=0;i<n;++i) { blob[i]=r.readU8(); }args.blob={blob.data(),n};
+    const auto *rec=m_core.findRecord(target.type,target.instance);
+    const auto *d=rec?defs::findItem(*rec->desc,target.id):nullptr;
+    const size_t max_out=d && (d->blob==defs::BlobDir::Out || d->blob==defs::BlobDir::Both)?kActionBlobBytes:0;
+    if(w.remaining()<18+max_out) { return bad(Detail::BufferTooSmall); }
+    m_action_out={};const auto st=m_core.runAction(target,args,m_action_out);
+    if(st.accepted()) {
+        for(auto v:m_action_out.values) { w.appendU32Le(v); }w.appendU16Le(static_cast<uint16_t>(m_action_out.blob_size));
+        w.appendBytes(m_action_out.blob.data(),m_action_out.blob_size);
+    }return st;
+}
 Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std::optional<uint32_t> received_generation)
 {
     switch (static_cast<defs::Family>(h.family)) {
@@ -250,25 +270,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w,std
     case defs::Family::Describe:return describe(h,r,w);
     case defs::Family::Capture: return capture(h,r,w);
     case defs::Family::Testgen: return testgen(h,r,w);
-    case defs::Family::Action: {
-        if(h.op!=1) { return bad(Detail::Unsupported); }
-        const auto target=ref(r);ActionArgs args;
-        for(auto &v:args.values) { v=r.readU32Le(); }
-        const auto n=r.readU16Le();if(!r.ok() || n>kActionBlobBytes || r.remaining()!=n) { return bad(); }
-        args.blob={};
-        // Input remains valid until runAction returns, so no second blob buffer.
-        std::array<uint8_t,kActionBlobBytes> blob{};
-        for(size_t i=0;i<n;++i) { blob[i]=r.readU8(); }args.blob={blob.data(),n};
-        const auto *rec=m_core.findRecord(target.type,target.instance);
-        const auto *d=rec?defs::findItem(*rec->desc,target.id):nullptr;
-        const size_t max_out=d && (d->blob==defs::BlobDir::Out || d->blob==defs::BlobDir::Both)?kActionBlobBytes:0;
-        if(w.remaining()<18+max_out) { return bad(Detail::BufferTooSmall); }
-        m_action_out={};const auto st=m_core.runAction(target,args,m_action_out);
-        if(st.accepted()) {
-            for(auto v:m_action_out.values) { w.appendU32Le(v); }w.appendU16Le(static_cast<uint16_t>(m_action_out.blob_size));
-            w.appendBytes(m_action_out.blob.data(),m_action_out.blob_size);
-        }return st;
-    }
+    case defs::Family::Action:return action(h,r,w);
     default:return bad(Detail::Unsupported);
     }
 }

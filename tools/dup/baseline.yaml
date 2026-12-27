@@ -390,16 +390,7 @@ groups:
       - firmware/components/core/include/core/command_service.hpp
       - firmware/components/core/include/core/command_service.hpp
     keys:
-      - "461b0c07349da726"
-    category: coincidental
-    reason: "A list of per-family handler declarations."
-  - kind: renamed
-    tokens: 109
-    files:
-      - firmware/components/core/include/core/command_service.hpp
-      - firmware/components/core/include/core/command_service.hpp
-    keys:
-      - "5550829aeef52b31"
+      - "c1770bcf4f8410aa"
     category: coincidental
     reason: "A list of per-family handler declarations."
   - kind: renamed
@@ -409,6 +400,17 @@ groups:
       - firmware/components/core/include/core/command_service.hpp
     keys:
       - "e96971b1d2f460cb"
+    category: coincidental
+    reason: "A list of per-family handler declarations."
+  - kind: renamed
+    tokens: 118
+    files:
+      - firmware/components/core/include/core/command_service.hpp
+      - firmware/components/core/include/core/command_service.hpp
+      - firmware/components/core/include/core/command_service.hpp
+    keys:
+      - "5550829aeef52b31"
+      - "bdc0e9b171dc1548"
     category: coincidental
     reason: "A list of per-family handler declarations."
   - kind: renamed
@@ -475,15 +477,6 @@ groups:
     category: coincidental
     reason: "The replies list different fields: a group with its references and the capture's settings."
   - kind: renamed
-    tokens: 106
-    files:
-      - firmware/components/core/src/command_service.cpp
-      - firmware/components/core/src/command_service.cpp
-    keys:
-      - "1493cd241efaa967"
-    category: coincidental
-    reason: "The table of the families: one line per family, each with its own method."
-  - kind: renamed
     tokens: 100
     files:
       - firmware/components/core/src/command_service.cpp
@@ -501,6 +494,15 @@ groups:
       - "ec9226f1be5ab2c1"
     category: coincidental
     reason: "The command cases decode and dispatch different OTA, capture or test generation operations."
+  - kind: renamed
+    tokens: 116
+    files:
+      - firmware/components/core/src/command_service.cpp
+      - firmware/components/core/src/command_service.cpp
+    keys:
+      - "f6aac7fefc09f6d8"
+    category: coincidental
+    reason: "The table of the families: one line per family, each with its own method."
   - kind: renamed
     tokens: 60
     files:
