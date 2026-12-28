@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "peer.hpp"
 #include "test_options.hpp"
+#include "drivelink/agent.hpp"
 #include "drivelink/client.hpp"
 #include "drivelink/ota.hpp"
 #include "drivelink/protocol/framing.hpp"
@@ -15,6 +16,7 @@
 #include <asio.hpp>
 #include <atomic>
 #include <future>
+#include <memory>
 #include <thread>
 
 static_assert(kOtaFixtureHwcapsHash==drivelink::hwcaps::kBoardEsp32s3DevkitHash,
@@ -539,18 +541,25 @@ TEST_CASE("OTA reboot outcome: a lost reply is uncertain and a refusal throws") 
         session.close();
     }
 }
+namespace {
+// Runs `first` on the first connection until the client closes it for the reboot, then
+// `rebooted`, which accepts the later connections itself.
+std::unique_ptr<Device> rebootingDevice(std::function<void(Socket &)> first,std::function<void(Device &)> rebooted) {
+    auto self=std::make_shared<std::promise<Device *>>();
+    auto device=std::make_unique<Device>([self,first=std::move(first),rebooted=std::move(rebooted)](Socket &s) {
+        try { first(s); } catch (const asio::system_error &) {} // the client closed it
+        rebooted(*self->get_future().get());
+    });
+    self->set_value(device.get());
+    return device;
+}
+}
 TEST_CASE("OTA update names the way back when the new image has another core version") {
-    std::unique_ptr<Device> device;
-    std::promise<void> assigned;auto ready=assigned.get_future();
-    device=std::make_unique<Device>([&](Socket &s) {
-        ready.wait();
-        try { serveCore(s,[](const Bytes &,Bytes &) { return true; }); }
-        catch (const asio::system_error &) {} // the reboot closed the first session
-        Socket next(device->io);device->acceptor.accept(next);
+    const auto device=rebootingDevice([](Socket &s) { serveCore(s,unchanged); },[](Device &rebooted) {
+        Socket next(rebooted.io);rebooted.acceptor.accept(next);
         readFrame(next);send(next,{uint8_t(p::core_wire::kVersion+1),0,0xFF,0xFF,1,1});
         readFrame(next); // until the client closes
     });
-    assigned.set_value();
     try { (void)otaUpdate(device->endpoint(),testOptions(),describeOtaImage(otaFixture(4096,5)),{});FAIL("confirmed an image it cannot read"); }
     catch (const Error &e) {
         CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==p::core_wire::kVersion+1);
@@ -649,6 +658,49 @@ TEST_CASE("OTA accepts an STM32H723 image by its descriptor and uploads it to an
     CHECK(status.state==2);CHECK(status.size==image.bytes.size());CHECK(status.sha256==image.sha256);
     client.otaAbort();CHECK(client.otaStatus().state==0);
     session.close();
+}
+namespace {
+// The agent's answer to the Hello that opens a connection.
+void answerHello(Socket &s,p::defs::Result result=p::defs::Result::Ok,p::defs::Detail detail=p::defs::Detail::None) {
+    const auto hello=agent::decodeCommand(readFrame(s));REQUIRE(hello);
+    agent::Response response{hello->seq,hello->op,static_cast<uint8_t>(result),static_cast<uint8_t>(detail),{}};
+    if (result==p::defs::Result::Ok) { response.body=agent::encodeHelloAccepted({1,false,{}}); }
+    drivelink_test::sendFrame(s,p::defs::msg::kAgentResponse,agent::encodeResponse(response));
+}
+// Updates an H723 with nothing but otaInstallAllowance() to wait for it. Through an
+// agent, that refuses `offline` connections first, as it does while the loader installs.
+OtaUpdateResult updateH723(const SessionOptions &options,int offline=0) {
+    const auto &board=hwcaps::kBoardWeactMiniStm32h723;
+    const bool through_agent=options.agent.has_value();
+    const auto image=describeOtaImage(h723Fixture());const auto build_id=image.buildId();
+    const auto device=rebootingDevice([&](Socket &s) {
+        if (through_agent) { answerHello(s); }
+        serveCore(s,unchanged,{},{"native","native",1024,false,4},&board);
+    },[&](Device &rebooted) {
+        for (int i=0;i<offline;++i) {
+            Socket refused(rebooted.io);rebooted.acceptor.accept(refused);
+            answerHello(refused,p::defs::Result::Busy,p::defs::Detail::DeviceOffline);
+        }
+        Socket next(rebooted.io);rebooted.acceptor.accept(next);
+        if (through_agent) { answerHello(next); }
+        serveCore(next,unchanged,[&](core::Core &core) { bootCandidate(core,image); },
+                  {"native",build_id.c_str(),1024,false,4},&board);
+    });
+    OtaUpdateOptions update;update.reconnect_window=std::chrono::milliseconds(0);
+    return otaUpdate(device->endpoint(),options,image,update);
+}
+}
+// Feedback 415
+TEST_CASE("OTA update waits for the loader of an H723, but not for an S3") {
+    CHECK(updateH723(testOptions()).confirmed);
+    Device s3([](Socket &s) { serveCore(s,unchanged); });
+    OtaUpdateOptions update;update.reconnect_window=std::chrono::milliseconds(0);
+    try { (void)otaUpdate(s3.endpoint(),testOptions(),describeOtaImage(otaFixture()),update);FAIL("waited for an S3"); }
+    catch (const Error &e) { CHECK(e.kind==ErrorKind::Timeout); }
+}
+TEST_CASE("OTA update through an agent goes on while the agent has the device offline") {
+    auto options=testOptions();options.agent=AgentHello{"token","robot"};
+    CHECK(updateH723(options,2).confirmed);
 }
 TEST_CASE("OTA boot classification follows the H723 logical slot flip") {
     // multi_controller/D-140: the loader flips the generation bit after an install, so the

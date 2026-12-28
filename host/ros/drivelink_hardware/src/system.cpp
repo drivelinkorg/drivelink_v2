@@ -156,7 +156,8 @@ struct Watch
     std::atomic<uint16_t> client_id{0};
     std::atomic<uint64_t> generation{0}; // the device boot the mapping belongs to
     std::atomic<bool> tracking{false};   // generation is set
-    std::atomic<bool> leased{false};     // a lease end naming us is a fault
+    std::atomic<bool> leased{false};     // from the Take on: the lease's end is a fault
+    std::atomic<bool> granted{false};    // the Lease event of that Take's grant has arrived
     std::atomic<uint64_t> dropped{0};    // the observer drops counted when leased was armed
     std::atomic<Fault> fault{Fault::None};
     std::atomic<uint8_t> stale_loop{0};
@@ -819,7 +820,9 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_configure(const rclcpp_li
             else if (event->event == uint8_t(defs::AgentEvent::Lease) && watch->leased)
             {
                 const auto lease = drivelink::agent::decodeLease(event->body);
-                if (lease && leaseLost(*lease, watch->client_id)) { watch->raise(Fault::LeaseLost); }
+                const auto news = lease ? leaseNews(*lease, watch->client_id, watch->granted) : LeaseNews::None;
+                if (news == LeaseNews::Granted) { watch->granted = true; }
+                if (news == LeaseNews::Lost) { watch->raise(Fault::LeaseLost); }
             }
         });
         {
@@ -941,8 +944,9 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
     // runs): closing is the only certain end of a Take whose answer was lost.
     try
     {
-        // Armed before the Take: a loss can only follow the grant. The event of an earlier
-        // release of ours may still arrive after this; leaseLost() leaves it out.
+        // Armed before the Take: a loss can only follow the grant. Events from before the
+        // Take may still arrive after this; leaseNews() leaves them out.
+        m.watch->granted = false;
         m.watch->dropped = m.session->droppedNotifications();
         m.watch->leased.store(true, std::memory_order_release);
         drivelink::agentLeaseTake(*m.session);

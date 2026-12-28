@@ -1142,10 +1142,12 @@ SwitchPlan planSwitch(const Resolved &resolved, const Claims &current, const std
     return plan;
 }
 
-bool leaseLost(const drivelink::agent::LeaseEvent &lease, uint16_t me) noexcept
+LeaseNews leaseNews(const drivelink::agent::LeaseEvent &lease, uint16_t me, bool granted) noexcept
 {
-    if (lease.holder_id != 0 && lease.holder_id != me)
-        return true;
-    return lease.previous_id == me && lease.reason != uint8_t(drivelink::protocol::defs::LeaseChange::Released);
+    if (lease.holder_id == me)
+        return LeaseNews::Granted;
+    const bool ended = lease.previous_id == me &&
+                       lease.reason != uint8_t(drivelink::protocol::defs::LeaseChange::Released);
+    return granted && (ended || lease.holder_id != 0) ? LeaseNews::Lost : LeaseNews::None;
 }
 } // namespace drivelink_hardware

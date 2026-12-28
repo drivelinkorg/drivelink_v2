@@ -59,9 +59,11 @@ std::string otaBootProblem(OtaBoot verdict);
 enum class OtaReboot { Accepted, Uncertain };
 OtaReboot requestOtaReboot(Client &client);
 
-// How much longer than an ordinary reboot the REBOOT of an update or a roll back
-// may take on `platform`. An H723's loader first copies the old app to the external
-// flash and programs the new one: 35 s for an app near the slot capacity. An
+// How much longer than an ordinary reboot the REBOOT of an update may take on
+// `platform`. An H723's loader first copies the old app to the external flash, then
+// programs the new one. With a small old app and a new one near the slot capacity,
+// 35 s from the reboot to the CONFIRM were measured; two apps near the capacity are
+// estimated at 50 s. A roll back only programs the old app and needs less. An
 // ESP32-S3 starts the other slot at once.
 std::chrono::milliseconds otaInstallAllowance(const protocol::PlatformIdentity &platform);
 

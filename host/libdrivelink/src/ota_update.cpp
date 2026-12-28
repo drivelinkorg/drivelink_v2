@@ -118,6 +118,15 @@ OtaConfirmation confirmOtaCandidate(Client &client,const OtaCandidate &candidate
     out.confirmed=!out.status.pending_confirm;
     return out;
 }
+namespace {
+// Whether a failed attempt to reach the rebooted device is worth another: no link, no
+// answer, a Boot in between, or an agent that hasn't got the device back yet.
+bool stillAway(const Error &e) {
+    return e.kind==ErrorKind::Connection || e.kind==ErrorKind::Timeout || e.boot_changed ||
+           (e.kind==ErrorKind::Rejected && e.result==static_cast<uint8_t>(p::defs::Result::Busy) &&
+            e.detail==static_cast<uint8_t>(p::defs::Detail::DeviceOffline));
+}
+}
 std::chrono::milliseconds otaInstallAllowance(const p::PlatformIdentity &platform) {
     return std::chrono::seconds(platform.mcu_kind==static_cast<uint8_t>(hwcaps::McuKind::Stm32h723)?60:0);
 }
@@ -163,7 +172,7 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &opti
                                        "to keep it, run ota-confirm from a CLI of its version");
                 throw unconfirmed;
             }
-            if (e.kind!=ErrorKind::Connection && e.kind!=ErrorKind::Timeout && !e.boot_changed) { throw; }
+            if (!stillAway(e)) { throw; }
             failure=e.what();client.reset();if (session) { session->close();session.reset(); }
         }
     }
