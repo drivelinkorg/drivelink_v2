@@ -9,7 +9,7 @@ import struct
 import time
 
 from protocol import CORE_PROTOCOL_VERSION, command_group_payload, decode_crash_record
-from smoke_core_firmware import Client
+from smoke_core_firmware import Client, add_link_args
 
 
 def get(c, refs):
@@ -48,14 +48,14 @@ def state(c, expected, reason=None, **kwargs):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--port', required=True)
+    add_link_args(ap)
     ap.add_argument('--bench', action='store_true')
     ap.add_argument('--wdt', action='store_true')
     ap.add_argument('--any-core', action='store_true', help='run the real-time control loop with automatic initial placement')
     ap.add_argument('--stack-wait', type=float, default=0, help='disarmed seconds before cleanup for stack observation')
     args = ap.parse_args()
     assert not args.wdt or args.bench, '--wdt requires --bench'
-    c = Client(args.port)
+    c = Client(args.port, args.baud, args.identity)
     motor = None
     settings = None
     original = c.connect()

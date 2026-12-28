@@ -8,9 +8,21 @@ import time
 import serial
 from protocol import UartCommProto, CORE_PROTOCOL_VERSION
 
+# What GET_INFO must report: MCU, cores, board, transport and the start of the image name.
+S3_DEVKIT="1,2,1,1,esp32s3"
+
+def add_link_args(parser):
+    """The port, and the board behind it: host/test/bench/boards.py gives both values for a HIL run."""
+    parser.add_argument("--port",required=True)
+    parser.add_argument("--baud",type=int,default=921600)
+    parser.add_argument("--identity",default=S3_DEVKIT,metavar="MCU,CORES,BOARD,TRANSPORT,IMAGE",
+                        help="the identity the board must report (default: the ESP32-S3 devkit)")
+
 class Client:
-    def __init__(self, port):
-        self.serial=serial.Serial(port,921600,timeout=.1)
+    def __init__(self, port, baud, identity):
+        *numbers,self.image=identity.split(",")
+        self.identity=tuple(map(int,numbers))
+        self.serial=serial.Serial(port,baud,timeout=.1)
         self.proto=UartCommProto(self.serial)
         self.seq=0
     def request(self,family,op,body=b"",accepted=(0,),msg_type=0x01):
@@ -47,7 +59,7 @@ class Client:
         image=p[offset:offset+image_len].decode("ascii");offset+=image_len
         closed_groups=p[offset];offset+=1
         assert id_len==6 and n<=16 and image_len<=16 and closed_groups&~3==0 and offset==len(p)
-        assert (mcu,cores,board,transport)==(1,2,1,1) and hwcaps_hash and image.startswith("esp32s3")
+        assert (mcu,cores,board,transport)==self.identity and hwcaps_hash and image.startswith(self.image),(mcu,cores,board,transport,image)
         return dict(hash=hash_,limit=limit,count=count,flags=flags,loops=loops,device_id=device_id,name=name,
                     link_trial_ms=link_trial_ms,image=image,closed_groups=closed_groups)
     def connect(self):
@@ -75,8 +87,8 @@ class Client:
 
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument("--port",required=True);ap.add_argument("--safe-mode",action="store_true")
-    args=ap.parse_args();c=Client(args.port)
+    ap=argparse.ArgumentParser();add_link_args(ap);ap.add_argument("--safe-mode",action="store_true")
+    args=ap.parse_args();c=Client(args.port,args.baud,args.identity)
     try:
         original=c.connect();print("GET_INFO",original,flush=True)
         if not args.safe_mode:
