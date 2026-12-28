@@ -59,6 +59,18 @@ class ScenarioTest(unittest.TestCase):
             send(self.path, 'fault', timeout=.1)
         self.assertFalse(self.path.exists())
 
+    def test_a_file_that_cannot_be_removed_does_not_hide_the_result(self):
+        denied = PermissionError()
+        denied.winerror = 32
+        with patch.object(scenario, 'wait_until', side_effect=lambda done, *_, **__: done() or self.fail('kept')), \
+                patch.object(Path, 'unlink', side_effect=denied):
+            with self.assertRaisesRegex(ScenarioTimeout, 'no vdev reads') as caught:
+                send(self.path, 'fault', timeout=.1)
+            self.assertRegex(caught.exception.__notes__[0], '^removing .*: another program keeps the file open$')
+            self.play(lambda n: [f'REFUSED {n} nonsense: unknown action\n'])
+            with self.assertRaises(ScenarioRefused):
+                send(self.path, 'nonsense')
+
     def test_a_missing_folder_fails_at_once(self):
         with self.assertRaisesRegex(ScenarioTimeout, 'no vdev reads'):
             send(self.path.parent / 'none' / 'scenario', 'fault', timeout=60)
@@ -102,6 +114,14 @@ class ScenarioTest(unittest.TestCase):
         with patch.object(Path, 'replace', busy_once):
             publish(self.path, 3, 'fault')
         self.assertEqual((self.path.read_text(encoding='ascii'), len(calls)), ('3 fault\n', 2))
+
+    def test_two_scenario_files_in_a_folder_do_not_share_the_new_one(self):
+        one, two = self.path.with_name('board.1'), self.path.with_name('board.2')
+        with patch.object(Path, 'replace') as replace:
+            publish(one, 1, 'fault')
+            publish(two, 1, 'stall')
+        self.assertEqual(replace.call_count, 2)
+        self.assertEqual({path.name for path in self.path.parent.iterdir()}, {'board.1.new', 'board.2.new'})
 
     def test_another_permission_error_is_raised(self):
         with patch.object(Path, 'replace', side_effect=PermissionError()), self.assertRaises(PermissionError):

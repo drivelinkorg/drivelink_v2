@@ -647,8 +647,18 @@ class DebugSettingsTest(unittest.TestCase):
         self.assertEqual(self.states(), ['info', 'info'])
         self.assertEqual([line.state for line in self.write()], ['ok', 'ok'])
         self.assertEqual(self.written(), {'editor.tabSize': 2, 'drivelink.jtagGdb': 'x',
-                                          **{key: gdb.as_posix() for key, gdb in self.gdbs.items()}})
+                                          **{key: gdb.as_posix() for key, gdb in self.gdbs.items()},
+                                          'drivelink.hostBin': str(self.gdbs['drivelink.hostGdb'].parent),
+                                          'drivelink.nativeBin': str(self.gdbs['drivelink.nativeGdb'].parent)})
         self.assertEqual(self.states(), ['ok', 'ok'])
+
+    def test_a_gdb_without_its_folder_is_wrong(self):
+        self.write()
+        data = self.written()
+        del data['drivelink.hostBin']
+        data['drivelink.nativeBin'] = str(self.root)
+        self.settings.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(self.states(), ['wrong', 'wrong'])
 
     def test_a_missing_gdb_is_reported_with_its_fix_and_the_other_one_written(self):
         self.gdbs['drivelink.nativeGdb'].unlink()

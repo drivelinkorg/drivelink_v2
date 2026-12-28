@@ -263,6 +263,7 @@ def scenario_file(board=None, state=None):
 def vdev_command(tools, args=()):
     """drivelink-vdev with the user's options, behind the defaults of those that dev.py fills in."""
     board, state = option(args, '--board'), option(args, '--state')
+    need_free(Path(state) if state else vdev_state(board))  # before its scenario file goes
     defaults = []
     if state is None:
         defaults += ['--state', str(vdev_state(board))]
@@ -277,15 +278,17 @@ def vdev_command(tools, args=()):
 
 def need_vdev_port(args=()):
     """Refuse a port in use: on Windows two vdevs would share it. vdev picks a free one for port 0."""
-    port = option(args, '--port') or str(VDEV_PORT)
-    if '--pty' in args or not port.isdecimal() or not 0 < int(port) < 65536:
-        return
-    if jtag.listening(int(port)):
+    text = option(args, '--port') or str(VDEV_PORT)
+    try:
+        port = int(text, 16 if text.startswith('0x') else 10)  # as vdev reads it
+    except ValueError:
+        return  # vdev says so
+    if '--pty' not in args and 0 < port < 65536 and jtag.listening(port):
         raise ToolError(f'port {port} is in use (another vdev? stop it first)')
 
 
 def state_in_use(state):
-    """Whether a vdev holds its lock on this state folder, whatever its port is."""
+    """Whether a vdev holds its lock on this state folder."""
     try:
         with (state / 'process.lock').open('r+b') as lock:  # Windows refuses it while vdev has it open
             if not WINDOWS:
@@ -298,21 +301,25 @@ def state_in_use(state):
     return False
 
 
-def reset_vdev(args):
-    if args and (len(args) != 2 or args[0] != '--board'):  # never a folder that the user named
-        raise ToolError('vdev --reset takes only --board ID')
-    need_vdev_port()
-    every = sorted(path for path in VDEV_STATES.glob('*') if path.is_dir()) + [OLD_VDEV_STATE]
-    states = [vdev_state(args[1])] if args else every
-    states = [state for state in states if state.exists()]
+def need_free(*states):
     busy = [str(state) for state in states if state_in_use(state)]
     if busy:
         raise ToolError(f'a running vdev uses {", ".join(busy)}; stop it first')
-    for state in states:
+
+
+def reset_vdev(args):
+    """Remove the state of one board, or everything in build/dev/vdev/ and the old folder."""
+    if args and (len(args) != 2 or args[0] != '--board'):  # so it never removes a folder elsewhere
+        raise ToolError('vdev --reset takes only --board ID')
+    every = sorted(path for path in VDEV_STATES.glob('*') if path.is_dir()) + [OLD_VDEV_STATE]
+    states = [vdev_state(args[1])] if args else every
+    kept = [state for state in states if state.exists()]
+    need_free(*kept)
+    for state in kept:
         shutil.rmtree(state)
         print(f'vdev state removed: {state}')
-    if not states:
-        print('no vdev state to remove')
+    if not kept:
+        print(f'no vdev state in {states[0] if args else VDEV_STATES}')
     return 0
 
 
@@ -340,7 +347,7 @@ def scenario(args):
     try:
         print(send(path, action))
     except (AssertionError, ValueError) as error:  # refused, no answer, or nothing that vdev could read
-        raise ToolError(error) from error
+        raise ToolError('; '.join([str(error), *getattr(error, '__notes__', [])])) from error
     if action.split()[0] in ('stats', 'aux-outputs'):
         print(Path(f'{path}.stats').read_text(encoding='utf-8'), end='')
     return 0

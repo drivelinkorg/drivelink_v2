@@ -344,20 +344,26 @@ need the C/C++ extension and no board, and build their program first (simulation
 
 - **Setup on Windows,** once: `python tools/doctor.py --write-debug` writes
   `drivelink.hostGdb` (Qt's MinGW, for vdev) and `drivelink.nativeGdb` (MSYS2 UCRT64, for
-  the tests) into `.vscode/settings.json`. A program needs the gdb of its own compiler,
-  whose folder also holds its runtime DLLs. UCRT64's comes from
+  the tests) into `.vscode/settings.json`. A program needs the gdb of its own compiler.
+  That folder also holds its runtime DLLs, so `drivelink.hostBin` and `drivelink.nativeBin`
+  name it and the entries put it first on the program's `PATH`. UCRT64's gdb comes from
   `pacman -S mingw-w64-ucrt-x86_64-gdb`, which the setup doesn't install. On Linux gdb comes
   from `PATH` and nothing has to be set. `python tools/doctor.py --for debug` checks both.
 - **The debug builds** are separate: `python tools/dev.py native debug-build` and
   `aux-native debug-build`. The normal test build has no debug information.
-- **The case's name** is part of it, and empty means every case. A comma in it needs a
-  backslash, as in `a\, b`, because doctest reads a bare one as the start of a second
-  pattern. `native_tests` holds every case but those of the STM32 driver programs and
+- **The case's name** is part of it, and empty means every case. Write `?`, which stands for
+  any character, in place of a comma: doctest reads a comma as the start of a second
+  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs and
   `host_allocation_tests`.
 - **An armed vdev disarms at a breakpoint.** The stop makes the control loops late, so the
   safety monitor disarms. Arm again afterwards.
-- **`dev.py scenario --board ID`** reaches the vdev under the debugger. Stop another vdev
-  first: both would use port 8765.
+- **`dev.py scenario --board ID`** reaches the vdev under the debugger. While it is stopped
+  at a breakpoint no answer comes, and the action may still run when it goes on. Stop
+  another vdev first: both would use port 8765.
+- **Stop in the debugger kills vdev,** which counts as a crash
+  ([persistence and crashes](../host/vdev/README.md#persistence-and-crashes)). The kept
+  state starts in safe mode after three in a row, each within 30 s of its start. Leave it with
+  the CLI's `exit-safe-mode`, or remove the state with `python tools/dev.py vdev --reset --board ID`.
 - **A breakpoint in vdev that doesn't bind** in a second worktree: ccache took the object
   from the first one, with its source paths. Set `CCACHE_RECACHE=1`, run
   `cmake --build <build folder> --target clean` and `python tools/dev.py host build

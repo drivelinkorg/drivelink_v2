@@ -37,6 +37,7 @@
     },
     {
       // With the defaults of `dev.py vdev`, so `dev.py scenario --board ID` reaches it.
+      // On Windows each entry puts its compiler's runtime DLLs before any other MinGW on PATH.
       "name": "vdev: debug",
       "type": "cppdbg",
       "request": "launch",
@@ -52,6 +53,7 @@
       ],
       "windows": {
         "program": "${workspaceFolder}/host/superbuild/build/windows-mingw/vdev/drivelink-vdev.exe",
+        "environment": [{ "name": "PATH", "value": "${config:drivelink.hostBin};${env:PATH}" }],
         "miDebuggerPath": "${config:drivelink.hostGdb}"
       }
     },
@@ -69,6 +71,7 @@
       ],
       "windows": {
         "program": "${workspaceFolder}/build/dev/debug/native/${input:nativeProgram}.exe",
+        "environment": [{ "name": "PATH", "value": "${config:drivelink.nativeBin};${env:PATH}" }],
         "miDebuggerPath": "${config:drivelink.nativeGdb}"
       }
     },
@@ -86,6 +89,7 @@
       ],
       "windows": {
         "program": "${workspaceFolder}/build/dev/debug/aux-native/aux_native_tests.exe",
+        "environment": [{ "name": "PATH", "value": "${config:drivelink.nativeBin};${env:PATH}" }],
         "miDebuggerPath": "${config:drivelink.nativeGdb}"
       }
     }
@@ -118,7 +122,7 @@
     {
       "id": "testCase",
       "type": "promptString",
-      "description": "Part of the case's name (empty: every case). Write \\, for a comma"
+      "description": "Part of the case's name (empty: every case). Write ? for a comma"
     }
   ]
 }

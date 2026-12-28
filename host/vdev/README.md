@@ -42,7 +42,7 @@ None of these options affect hardware firmware.
 python tools/dev.py vdev --board weact_mini_stm32h723            # any option above; --help lists them
 python tools/dev.py scenario --board weact_mini_stm32h723 fault  # to the vdev of that board
 python tools/dev.py scenario imu-motion -0.5                     # without --board: esp32s3_devkit
-python tools/dev.py vdev --reset                                 # remove every kept state (--board: one)
+python tools/dev.py vdev --reset                                 # remove all of build/dev/vdev/ (--board: one state)
 ```
 
 `dev.py vdev` passes every option on (simulation/D-55) and fills in three that are left out:

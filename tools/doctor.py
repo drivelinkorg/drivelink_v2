@@ -30,8 +30,9 @@ Every goal also checks that the AGENTS.md files are symlinks on disk.
   --write-jtag  write drivelink.jtagGdb into .vscode/settings.json (gitignored)
                 with the ESP-IDF GDB path for .vscode/launch.json
   --write-debug  on Windows, write drivelink.hostGdb (Qt's MinGW) and
-                drivelink.nativeGdb (MSYS2 UCRT64) there, for its vdev and native
-                test entries; on Linux they take gdb from PATH
+                drivelink.nativeGdb (MSYS2 UCRT64) there, with their folders
+                (hostBin, nativeBin), for its vdev and native test entries; on
+                Linux they take gdb from PATH
 
 Exit 0 when everything the goal needs is present, 2 otherwise.
 Standard library only; it needs Python 3.11 or newer and says so first.
@@ -710,17 +711,17 @@ def gdb_setting_line(what, key, option, purpose, root=None):
     return Line(what, 'wrong', f'{value} does not exist', command)
 
 
-def write_gdb_setting(what, key, option, gdb, root=None):
-    """Write a GDB path into .vscode/settings.json and keep every other setting."""
+def write_vscode_settings(what, option, values, root=None):
+    """Write these paths into .vscode/settings.json and keep every other setting."""
     path = Path(root or config.ROOT) / VSCODE_SETTINGS
     try:
         data = read_vscode_settings(path)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         return Line(what, 'wrong', f'{VSCODE_SETTINGS}: {error}', f'fix {VSCODE_SETTINGS} before running {option}')
-    data[key] = gdb
+    data.update(values)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
-    return Line(what, 'ok', f'wrote {key} in {VSCODE_SETTINGS}: {gdb}')
+    return Line(what, 'ok', f'wrote {", ".join(values)} in {VSCODE_SETTINGS}: {next(iter(values.values()))}')
 
 
 def jtag_gdb_line(root=None):
@@ -734,23 +735,26 @@ def write_jtag_setting(root=None, env=None):
         gdb = jtag.gdb_path(env)
     except (config.Unavailable, jtag.ToolError) as error:
         return Line(what, 'missing', str(error), 'run python tools/doctor.py --for fw')
-    return write_gdb_setting(what, JTAG_GDB_SETTING, '--write-jtag', gdb, root)
+    return write_vscode_settings(what, '--write-jtag', {JTAG_GDB_SETTING: gdb}, root)
 
 
 @dataclasses.dataclass(frozen=True)
 class DebugGdb:
-    """The gdb of one Windows compiler. Its folder also holds the runtime DLLs of what that compiler built."""
+    """The gdb of one Windows compiler. Its folder also holds the runtime DLLs of what that compiler built,
+    and launch.json puts it first on the program's PATH: the debugger only appends it, behind any other MinGW."""
     what: str
     setting: str
+    folder_setting: str
     item: str       # the workspace item of the toolchain
     program: str    # in the item's folder
     install: str
 
 
 DEBUG_GDBS = (
-    DebugGdb('VS Code host GDB', 'drivelink.hostGdb', 'qt.tools', f'{workspace.QT_TOOL_DIRS[0]}/gdb.exe',
+    DebugGdb('VS Code host GDB', 'drivelink.hostGdb', 'drivelink.hostBin', 'qt.tools',
+             f'{workspace.QT_TOOL_DIRS[0]}/gdb.exe',
              workspace.ITEMS['qt.tools'].install),
-    DebugGdb('VS Code native test GDB', 'drivelink.nativeGdb', 'msys2.ucrt_bin', 'gdb.exe',
+    DebugGdb('VS Code native test GDB', 'drivelink.nativeGdb', 'drivelink.nativeBin', 'msys2.ucrt_bin', 'gdb.exe',
              f'in the MSYS2 UCRT64 shell: pacman -S {UCRT_GDB_PACKAGE}'),
 )
 
@@ -765,10 +769,19 @@ def path_gdb_line():
 
 def debug_gdb_lines(root=None):
     """Check what the vdev and native test entries of .vscode/launch.json need. Missing only informs."""
-    if config.WINDOWS:
-        return [gdb_setting_line(gdb.what, gdb.setting, '--write-debug', 'VS Code debugging', root) for gdb in DEBUG_GDBS]
-    line = path_gdb_line()
-    return [line if line.state == 'ok' else dataclasses.replace(line, state='info')]
+    if not config.WINDOWS:
+        line = path_gdb_line()
+        return [line if line.state == 'ok' else dataclasses.replace(line, state='info')]
+    lines = []
+    for gdb in DEBUG_GDBS:
+        line = gdb_setting_line(gdb.what, gdb.setting, '--write-debug', 'VS Code debugging', root)
+        if line.state == 'ok':
+            data = read_vscode_settings(Path(root or config.ROOT) / VSCODE_SETTINGS)
+            if Path(str(data.get(gdb.folder_setting))) != Path(data[gdb.setting]).parent:
+                line = Line(gdb.what, 'wrong', f'{gdb.folder_setting} in {VSCODE_SETTINGS} is not the folder of its gdb',
+                            'python tools/doctor.py --write-debug')
+        lines.append(line)
+    return lines
 
 
 def write_debug_settings(settings, root=None):
@@ -782,7 +795,8 @@ def write_debug_settings(settings, root=None):
         if problem:
             lines.append(dataclasses.replace(problem, name=gdb.what))
         elif program.is_file():
-            lines.append(write_gdb_setting(gdb.what, gdb.setting, '--write-debug', program.as_posix(), root))
+            values = {gdb.setting: program.as_posix(), gdb.folder_setting: str(program.parent)}  # a PATH entry, so native
+            lines.append(write_vscode_settings(gdb.what, '--write-debug', values, root))
         else:
             lines.append(Line(gdb.what, 'missing', f'no {program.as_posix()}', gdb.install))
     return lines

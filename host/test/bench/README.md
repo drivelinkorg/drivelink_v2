@@ -66,14 +66,15 @@ Only physical aux console capture and USB port discovery require pyserial.
 | `scenario.send(path, action, timeout=10)` | `PATH.answer` | Any vdev, also one that a debugger started |
 
 - `send` returns vdev's answer line. It raises `ScenarioRefused` with vdev's reason, or
-  `ScenarioTimeout` when no vdev reads the file. An action that vdev would ignore without an
+  `ScenarioTimeout` when no answer comes: no vdev reads the file, or a debugger holds it,
+  which may then still run the action. An action that vdev would ignore without an
   answer (empty, more than one line, too long) is a `ValueError`.
 - Its sequence is the clock in ms, always above the last one it sent. After it, a small
   sequence of `Vdev.scenario` is ignored by the same vdev.
 - It removes the scenario file in every case, so the next vdev on that path doesn't run
   an old action. Only one sender may use a file at a time.
 - Both use `publish`, which replaces the file in one step and tries again while Windows
-  denies it because vdev has the file open.
+  denies it because another program has the file open.
 
 ## Board adapters
 
