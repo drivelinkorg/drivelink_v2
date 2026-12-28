@@ -609,8 +609,12 @@ struct Server
         auto outcome=setDrops(action,command);
         if(outcome==Outcome::Unknown) {outcome=i2cAction(action,command);}
         if(outcome==Outcome::Unknown) {outcome=runAction(action,command);}
-        std::cout<<(outcome==Outcome::Ran?"SCENARIO ":"REFUSED ")<<sequence<<' '<<action
-                 <<(outcome==Outcome::Ran?"":outcome==Outcome::Unknown?": unknown action":": bad arguments")<<std::endl;
+        std::ostringstream answer;
+        answer<<(outcome==Outcome::Ran?"SCENARIO ":"REFUSED ")<<sequence<<' '<<action
+              <<(outcome==Outcome::Ran?"":outcome==Outcome::Unknown?": unknown action":": bad arguments");
+        // For a sender that doesn't own this process (host/test/bench/scenario.py), before the printed line.
+        besideScenario(".answer")<<answer.str()<<'\n';
+        std::cout<<answer.str()<<std::endl;
     }
     // What became of a scenario action. Only one that ran is confirmed with SCENARIO.
     enum class Outcome {Unknown,Refused,Ran};
@@ -699,8 +703,8 @@ struct Server
         plain->run(*this);
         return Outcome::Ran;
     }
-    // The answers of `aux-outputs NODE` and `stats` go to a file beside the scenario file.
-    std::ofstream statsFile() const {return std::ofstream(scenario_file.string()+".stats",std::ios::trunc);}
+    // A file beside the scenario file, emptied: `.answer`, or `.stats` for what `aux-outputs NODE` and `stats` report.
+    std::ofstream besideScenario(const char *suffix) const {return std::ofstream(scenario_file.string()+suffix,std::ios::trunc);}
     // False without such a simulated aux.
     bool writeAuxOutputs(std::istream &command) const
     {
@@ -714,12 +718,12 @@ struct Server
             found = true;
             if (state.open) { lines << state.motor_magnitude << ' ' << state.driver_enabled << '\n'; }
         }
-        if (found) { statsFile() << lines.str(); }
+        if (found) { besideScenario(".stats") << lines.str(); }
         return found;
     }
     void writeStats() const
     {
-        auto output=statsFile();
+        auto output=besideScenario(".stats");
         output<<"prefix "<<prefix_commands<<"\nvalues "<<value_commands<<'\n';
         output<<"disarms "<<disarm_requests<<'\n';
         output<<"reboots "<<reboot_requests<<'\n';

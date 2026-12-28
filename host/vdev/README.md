@@ -193,6 +193,9 @@ vdev behaves normally.
   replace it with `2 fault-clear`. An action that ran prints
   `SCENARIO <sequence> <action>`. An unknown action, or one whose arguments vdev
   can't use or read in full, does nothing and prints `REFUSED <sequence> <action>: <reason>`.
+- **`PATH.answer`** gets the same line first, in place of the last one. A sender that
+  doesn't own vdev's output reads it there and skips an answer with another sequence
+  (simulation/D-56). `send()` in [`bench.scenario`](../test/bench/README.md#scenarios) does all of this.
 
 | Action | Effect |
 |---|---|
