@@ -42,6 +42,8 @@ The suite uses the same [command line program](/drivelink_v2/handbook/host/cli/)
 
 Each bench describes itself in one file, the **inventory**. It says which boards exist and how to recognize them, which pins are connected to what, and whether a motor or driver supply is present. The runner trusts nothing else. A pin that isn't declared as unconnected counts as connected. The file belongs to the bench and isn't part of the repository.
 
+`hil.py status --all` asks every board in the inventory what it is and what it runs, without changing anything. Beside the answer it shows a note from the inventory, for what a board can't know: its wires and its supply.
+
 ### One run
 
 ```mermaid
@@ -107,7 +109,7 @@ One group of tests deserves a mention. It asks the device for every module type 
 | Result | Meaning |
 | --- | --- |
 | Pass | The test passed at once |
-| Pass after rerun | The test failed, then passed alone. The report keeps both results. |
+| Pass after rerun | The test failed, then passed alone. The report keeps both results and says how often this test needed a rerun in earlier runs. |
 | Fail | The test failed twice |
 | Deferred | The bench lacks something the test needs. The report says what. |
 | Pending | A person has to look at something before there is a verdict |
@@ -130,7 +132,7 @@ A test that drives an output could damage something that is connected to it. The
 - the inventory says that the bench is unloaded, with the motor and the driver supply off;
 - the inventory declares every pin the test drives as unconnected.
 
-Everything else needs a person's approval for that run. This includes tests started without the runner, tests on wired pins and resets by hand. A wired set-up has to pass a test of its own before other tests may use it. For the STM32H723, the runner defers the tests that measure pins with the fixture until a person confirms the wires for that run. Powered tests exist, but only a person at a terminal can start them. The runner never does.
+Every run that uses a wired pin needs a person's approval, because only a person can see whether the wires are right. So does a change of the wires, or a reset by hand. Writing firmware needs no approval while no motor or driver supply is connected. The option bytes of an STM32, which can lock the chip, are never written. A wired set-up has to pass a test of its own before other tests may use it. For the STM32H723, the runner defers the tests that measure pins with the fixture until a person confirms the wires for that run. Powered tests exist, but only a person at a terminal can start them. The runner never does.
 
 ### What can go wrong
 
@@ -154,7 +156,7 @@ A passing run says nothing about a motor. Tracking, torque and heat need the [ch
 
   **Not yet**
 
-  - Tests with an [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) connected to a main board. The suite exists but has no tests.
+  - Tests with an [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) connected to a main board. The suite exists but has no tests. Until it does, a person starts a script of its own for them.
   - A simulated motor: encoder signals that react to the PWM output.
   - A simulated IMU.
 </Incomplete>
@@ -168,6 +170,7 @@ A release needs a full `nightly` run that passed on exactly the commit to be rel
 | | ESP32-S3 | STM32H723 |
 | --- | --- | --- |
 | How the runner writes firmware | Over the serial port, with the chip's own loader | As a [firmware update](/drivelink_v2/handbook/firmware/firmware-updates/), with the chip's USB loader as the fallback |
+| After writing | The board starts once | The board restarts once more, so that the tests see an ordinary start and not the one that confirms an update |
 | Images | Normal, bench, UART test app, generic | Normal, and the recovery images |
 | Resets through the fixture | One reset, only after a test has stalled the board on purpose | Part of the recovery tests |
 

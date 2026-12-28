@@ -1,0 +1,139 @@
+---
+title: Code analysis
+description: Which tools search DriveLink's own code for mistakes beside the ordinary tests, when each of them runs, and how a false alarm is marked.
+kind: subsystem
+sources:
+  - tools/lint.py
+  - tools/layers.py
+  - tools/layers.yaml
+  - tools/tidy.py
+  - tools/codeql.py
+  - tools/sanitizers.py
+  - tools/size_trend.py
+  - .clang-tidy
+  - ruff.toml
+  - cmake/DriveLinkWarnings.cmake
+  - .github/workflows/sanitizers.yml
+  - .github/workflows/codeql.yml
+  - .github/workflows/size-trend.yml
+  - firmware/README.md
+  - docs/development.md
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A test finds a mistake only if it takes the path on which the mistake lies. Some kinds of mistake can be found in another way: a tool reads the code and follows every path, or watches a program from the inside while the ordinary tests run. DriveLink uses several such tools. Most of them run for each proposed change and can stop it. The slow ones run at night or once a week on the main branch.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: When each kind of analysis runs
+  accDescr: For a proposed change, the compiler, lint, the layer check, clang-tidy and CodeQL read the code. A finding of any of them stops the change. After the change is on the main branch, the sanitizers and the size measurement run every night and CodeQL reads the C++ code every week. Their results go into issues or a private list.
+  change[Proposed change] --> now[Compiler, lint, layers, clang-tidy, CodeQL]
+  now -->|finding| stop[Change is stopped]
+  now -->|clean| main[Main branch]
+  main --> later[Sanitizers, sizes, CodeQL for C++]
+  later -->|finding| issue[Issue or private list]
+```
+
+## How it works
+
+### For each change
+
+| Tool | Reads | Looks for |
+| --- | --- | --- |
+| Compiler warnings | All of the project's own C++ | Lost digits, hidden names, a result that nobody looks at. Every warning is an error. |
+| `lint` | Python, shell scripts, the CI workflows | Likely bugs and unsafe workflow steps. It doesn't judge style. |
+| `layers` | The firmware | A part that uses something above it, two parts that need each other, and calls that are banned |
+| `clang-tidy` | The project's own C++ on all chips and on the host | About 20 kinds of likely bug, such as a value used before it is set, and functions that are too complex |
+| `codeql` | Python, JavaScript and the workflows | Security problems. It follows a value from where it enters a program to where it is used. |
+| `qmllint` | The style module of the desktop app | Mistakes in the QML code |
+
+`lint` is a group of four programs: ruff, shellcheck, actionlint and zizmor. `qmllint` isn't a check of its own. It is a step of the Linux host check.
+
+The layer check protects the structure that the [hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/) page describes. A table gives each firmware folder a layer from 1 to 7, and a part may use only lower ones. A folder without an entry in the table is a finding too.
+
+### The limit for the stack
+
+Each task in the firmware has a small piece of memory of its own, the [stack](/drivelink_v2/handbook/firmware/memory/). One function with a large local array can fill it. On every microcontroller, the compiler therefore refuses a function that needs more than 1,024 bytes of stack, or one whose need it can't tell.
+
+The limit covers one function and not a chain of calls. How much a task really uses is measured on the [bench](/drivelink_v2/handbook/testing/hil/).
+
+### Every night: sanitizers
+
+A **sanitizer** is a special build of a program that watches itself while it runs. The native tests and the host tests, without those of the desktop app, run in such builds every night:
+
+| Build | Finds |
+| --- | --- |
+| Memory and undefined behavior | A read past the end of an array, memory used after it was given back, memory that is never given back, calculations that C++ leaves undefined |
+| Threads | Two threads that use the same data without a lock |
+
+A report from any process fails the run, even if every test passed. Before the tests, the run starts a program with one planted mistake of each kind. If a mistake isn't reported, the build itself is broken and the run fails.
+
+### Every night: sizes
+
+Another run builds all firmware images and measures three things: flash, fixed RAM and the five largest stack frames. The result is one issue with the label `size-trend`, which is rewritten every night. It marks a value that grew noticeably since the last run or within 30 days and names the commits between which it grew. No growth stops a change.
+
+### Every week: CodeQL for C++
+
+CodeQL reads the C++ code once a week. Its findings are visible only to the maintainers, because the code is public already and a finding could be a weakness that others can use. The public log shows only their number.
+
+### A false alarm
+
+Such tools are sometimes wrong. A finding that isn't a mistake is marked in the code, on its own line, with the name of the rule and the reason. This is an example for `clang-tidy`:
+
+```cpp
+// NOLINTNEXTLINE(bugprone-use-after-move): moved back above
+```
+
+`lint` refuses a mark without a rule or without a reason, and one that covers a whole file. So a rule can't be switched off quietly.
+
+## Configuration
+
+| File | Contents |
+| --- | --- |
+| `cmake/DriveLinkWarnings.cmake` | The compiler warnings, in one place for all of the project's C++ |
+| `.clang-tidy`, `ruff.toml` | The rules of these two tools. Editors read them too, so they show the same findings. |
+| `tools/layers.yaml` | The layer of each folder and the few allowed exceptions, each with its reason |
+| `tools/requirements-lint.txt`, `tools/tidy.json`, `tools/codeql.json` | The exact version of each tool |
+
+The versions are fixed because a newer tool brings new rules. An update could otherwise fail a change that has nothing to do with it.
+
+One tool can run alone, also for a single file:
+
+```sh
+python tools/validate.py --only lint
+python tools/tidy.py firmware/components/core/src/core.cpp
+```
+
+## Limits and failures
+
+| Situation | What happens |
+| --- | --- |
+| A tool is missing or has another version | The check fails and names the version it needs. It never passes without having looked. |
+| A new C++ file isn't part of any build | `clang-tidy` can't read it, and the check fails |
+| A nightly or weekly run fails | One issue is open until the next good run closes it. The run isn't repeated. |
+| Code for ESP-IDF | `clang-tidy` doesn't read the folders that only ESP-IDF builds. The compiler warnings still apply there. |
+| Code that only Windows compiles | No check analyses it. A developer can run the tool on Windows by hand. |
+
+<Aside type="note" title="No proof">
+  These tools know typical mistakes. They can't tell whether a controller reacts correctly or a motor stops in time. That is the task of the [tests](/drivelink_v2/handbook/testing/test-layers/).
+</Aside>
+
+## Decisions
+
+- [static_analysis/D-3](/drivelink_v2/handbook/decisions/#static_analysis-D-3): a false alarm is marked on its line, with the rule and the reason.
+- [static_analysis/D-6](/drivelink_v2/handbook/decisions/#static_analysis-D-6): what runs for a change can stop it.
+- [static_analysis/D-7](/drivelink_v2/handbook/decisions/#static_analysis-D-7): the sanitizers run at night only.
+- [static_analysis/D-8](/drivelink_v2/handbook/decisions/#static_analysis-D-8): at most 1,024 bytes of stack for one function.
+- [static_analysis/D-9](/drivelink_v2/handbook/decisions/#static_analysis-D-9): the seven layers of the firmware.
+- [static_analysis/D-52](/drivelink_v2/handbook/decisions/#static_analysis-D-52): the weekly results are for the maintainers.
+
+## Related pages
+
+- [Automatic checks](/drivelink_v2/handbook/testing/ci/): how checks are chosen and what a failure means
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/): the structure that the layer check protects
+- [Duplication gate](/drivelink_v2/handbook/testing/duplication/): the search for copied code
+- [Test layers](/drivelink_v2/handbook/testing/test-layers/)
+- [Development tools](/drivelink_v2/handbook/testing/development-tools/)

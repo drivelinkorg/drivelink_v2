@@ -105,6 +105,7 @@ The secret key is available only to the one release step that signs. For all oth
 
 - Every package is built by the same script in CI and in a release.
 - Clean Ubuntu systems install the `drivelink` packages, upgrade them, remove them and install them again.
+- The desktop app is installed, from the Ubuntu package and from the Windows installer. It opens every screen against the virtual device, and a file is chosen in its file picker.
 - Clean ROS systems install the ROS packages from a test repository.
 - The real `apt` program checks the finished repository. It must accept it, and it must refuse three damaged copies: one signed with another key, one without a signature and one with a changed list.
 
