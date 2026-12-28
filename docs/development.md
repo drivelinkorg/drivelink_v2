@@ -896,14 +896,14 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
 
 | Suite | On the S3 |
 |---|---|
-| `bare` | Normal firmware |
+| `bare` | Normal firmware, with the OTA campaign |
 | `bare-bench` | Adds the crash, watchdog, stall and bench stack cases |
 | `nightly` | Also the UART HIL app and the qualified Harness v1, then the normal-image cases again on the generic S3 image (`normal` and `bench` are r8-xip builds) |
 
 - `--generic`, `hil.py release-check`, the other suites and the H723's suites are
   in [bench.md](bench.md#hil-runner-and-recovery). The H723's bare cases use the
-  normal app and run pinless conformance, CDC ping, clock checks and stack
-  checks.
+  normal app and run pinless conformance, CDC ping, the safety smoke, clock checks
+  and stack checks. Its `bare-bench` adds the crash, watchdog and safe-mode cases.
 - **One part alone:** `--suite nightly --only test_uart_comm` is the UART
   campaign, `--suite bare --only test_conformance` the descriptor-driven module
   conformance.

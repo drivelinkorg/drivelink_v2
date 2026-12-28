@@ -22,8 +22,6 @@ It refuses to start when the board cannot take an update:
 `H723OtaFlash` is the runner's flash object: OTA first, `bench_fw.H723Flash`
 when OTA is unavailable or the CDC port does not answer.
 """
-import hashlib
-
 # Generous: up to 896 KiB over CDC in 512-byte chunks, the install in the loader
 # (backup and program of up to seven 128 KB sectors) and the host's reconnect.
 UPLOAD_TIMEOUT_S = 600
@@ -162,9 +160,9 @@ class H723OtaFlash:
     core_cfg's stack for the rest of that boot (hw_tests/D-60).
     """
 
-    def __init__(self, dfu, board, device, logfile, lock, mmap, image_sha):
+    def __init__(self, dfu, board, device, logfile, lock, mmap, digests):
         self.dfu, self.board, self.device, self.logfile = dfu, board, device, logfile
-        self.lock, self.mmap, self.image_sha = lock, mmap, image_sha
+        self.lock, self.mmap, self.digests = lock, mmap, digests
         self.used = None  # 'ota' or 'dfu' after a write, for the report
 
     @property
@@ -181,10 +179,7 @@ class H723OtaFlash:
         if slot not in (0, 1) or not self.lock.info or bench_fw.bench_lock_module().require_board_access(
                 'h723', self.lock.path) != self.lock.info:
             raise bench_fw.FlashNotStarted('H723 requires a logical slot (0 or 1) and the live H723 bench lock')
-        data = image.path.read_bytes()
-        if (hashlib.sha256(data).hexdigest() != self.image_sha
-                or len(data) > self.mmap['flash']['app']['size_bytes']):
-            raise bench_fw.FlashNotStarted('H723 app differs from the validated app image')
+        data = bench_fw.h723_checked_app(image, self.digests, self.mmap)
         with self.logfile.open('a', encoding='utf-8') as log:
             new_slot = self.try_ota(slot, image, data, log)
         if new_slot is None:

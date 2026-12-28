@@ -130,6 +130,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   **User:** the wiring question for the LED and reset lines.
 - **Coverage:** adds only. Closes `h723-loop-starvation` and the startup part of
   `h723-loader-hardware`.
+- **Plan:** [phase-t5.md](phase-t5.md)
 - **Notes from earlier phases:**
   - T4: a case reaches the H723 when its line in `[gaps.h723]` of `coverage.toml` goes. The
     H723's `crash` build becomes the image `bench` of its adapter (D-65), with a `bench` row in
@@ -205,6 +206,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     T10a. Name the H723 suite in the PR when a gap goes.
   - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
     They move there with the shared case that needs them.
+  - T5: `HIL-LOOP-ATTRIBUTION` is a shared case with a gap for the S3. Check first that the S3's
+    watchdog record names the stalled loop.
 
 ## T9a — Harness entries and wiring confirmation
 
@@ -264,8 +267,10 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Gate:** as T10a, for the added cases.
 - **Bench:** none.
 - **Coverage:** a test fails when a case is reachable by no path.
-- **Notes from earlier phases:** `hil.py reruns` (T2) reads the `report.json` of the kept
-  runs. Deleting a run folder takes its runs out of the counts.
+- **Notes from earlier phases:**
+  - `hil.py reruns` (T2) reads the `report.json` of the kept runs. Deleting a run folder takes its
+    runs out of the counts.
+  - T5: the H723's rule for `bare-bench` (D-68) is a stopgap that this phase replaces.
 
 ## T11 — Bench actions and the other aux cases
 

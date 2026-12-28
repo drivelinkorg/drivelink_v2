@@ -34,6 +34,7 @@ from bench.ledger import LEDGER, load_ledger, parity, problems, update
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
                         require_recovered, resource_lock_path)
+from bench.ota_return import bring_back, is_home
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
 
@@ -42,14 +43,18 @@ IMAGES = ('normal', 'bench', 'hil-app')
 # The runner adds `generic`: the normal firmware on the generic S3 image, which
 # runs the normal-image cases. bench.boards names the build of each image.
 GENERIC = 'generic'
+# The S3's OTA campaign. The runner builds the second image that it installs into the run folder.
+OTA_CASES = 'test_ota.py::'
+OTA_CANDIDATE = 'ota-candidate.bin'
 S3 = adapter('esp32s3')
 RUN_IMAGES = tuple(S3.images)
 # A release tag needs a passing nightly of its commit on both of these runner images.
 RELEASE_IMAGES = ('normal', GENERIC)
-# `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, multi_controller/D-153).
+# `recovery` is the H723's: the cases of its `bare-bench` plus the fixture-driven recovery cases
+# (multi_controller/D-153, hw_tests/D-68).
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
-          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1], 'nightly-recovery': IMAGES[:1]}
-SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'fixture': 3, 'nightly': 4}
+          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:2], 'nightly-recovery': IMAGES[:2]}
+SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 3, 'fixture': 3, 'nightly': 4}
 RECOVERY_SUITES = ('recovery', 'nightly-recovery')
 # Changed paths that never select a suite: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
@@ -141,16 +146,14 @@ AFFECTED_NOTES = (
       'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'),
      'aux cases need the aux-pair suite (Phase E); deferred on a bare bench'),
 )
-# The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers,
-# and the pin cases (test_h723_pins.py) run motor_smoke.
+# The H723 suite and everything it imports, beside the paths of the next lists: smoke_h723_cdc.py loads
+# the uart_comm protocol helpers, and the pin cases (test_h723_pins.py) run motor_smoke.
 H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
-                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
                  'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
                  'host/test/motor_smoke.py',
-                 'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
-                 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
-                 'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
+                 'host/test/hil/pytest.ini', 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
+                 'tools/stamp_h723_descriptor.py')
 # H723 paths whose changes need the measured fixture suite (nightly, which also runs bare cases).
 H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
                          'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
@@ -159,12 +162,27 @@ H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/st
                          'host/test/hil/conftest.py', 'host/test/hil/_fixture_checks.py',
                          'host/test/hil/test_h723_fixture.py')
 # H723 paths whose changes need the recovery suite: the loader, the shared update library, the
-# OTA backend and the fixture's reset and LED paths. Not in the nightly.
-H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
+# OTA backend, the fixture's reset and LED paths, and the files that hold the startup images' code
+# (hw_tests/D-68). Not in the nightly.
+H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', f'{config.FW_H723}/app/main.cpp',
+                          f'{config.FW_H723}/src/m7b_bench.*', f'{config.FW_H723}/CMakeLists.txt',
+                          'firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp', 'firmware/platforms/stm32/boot/',
                           'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
                           'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
                           'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
-                          'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
+                          'host/test/bench/watchdog.py', 'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
+# H723 paths whose changes need its `bench` image (hw_tests/D-68): the core with its safety, crash and
+# watchdog code, the smokes and cases that inject their faults, with the helpers they import, and the
+# runner, which builds and flashes that image.
+H723_BENCH_AFFECTED = ('firmware/components/core/', 'firmware/components/core_os/', 'firmware/components/diag/',
+                       'firmware/platforms/stm32/core_os/', 'firmware/platforms/stm32/iwdg/',
+                       'firmware/platforms/stm32/cortex_m/', 'firmware/platforms/stm32/cortex_m7/',
+                       f'{config.FW_H723}/src/platform_hooks.*', f'{config.FW_H723}/config/core_link_platform_config.hpp',
+                       *(f'firmware/test/uart_comm/{name}.py' for name in (
+                           'smoke_core_firmware', 'smoke_safety_firmware', 'smoke_h723_cdc', 'protocol')),
+                       'host/test/bench/boards.py', 'host/test/hil/_helpers.py', 'host/test/hil/test_core.py',
+                       'host/test/hil/test_h723.py', 'host/test/hil/stack_baseline_h723.json',
+                       'tools/hil.py', 'tools/bench_fw.py')
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')
@@ -229,6 +247,7 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
     recovery = False
     rules = (((H723_FIXTURE_AFFECTED, 'nightly', None),
               (H723_RECOVERY_AFFECTED, 'recovery', None),
+              (H723_BENCH_AFFECTED, 'bare-bench', None),
               (H723_AFFECTED, 'bare', None)) if kind == 'h723'
              else AFFECTED_RULES)
     for path in paths:
@@ -344,8 +363,6 @@ def selected(case, suite, kind=DEFAULT_KIND):
         return suite in RECOVERY_SUITES and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
     if suite == 'fixture':
         return 'fixture' in needs and case['image'] in SUITES[suite]
-    if suite == 'recovery':  # the bare cases run in the same run, on the restored A
-        return case['image'] in SUITES[suite] and needs <= {'bare'}
     return (case['image'] in SUITES[suite]
             and (suite in ('nightly', 'nightly-recovery') or needs <= {'bare'}))
 
@@ -368,7 +385,7 @@ def case_deferrals(case, inventory, ports, args, image=None):
     board = adapter(inventory.main.kind)
     needs, drives, pool = case['needs'], case['drives'], case['pool']
     reasons = []
-    if image == GENERIC and case['nodeid'].startswith('test_ota.py::'):
+    if image == GENERIC and case['nodeid'].startswith(OTA_CASES):
         reasons.append('OTA runs from the r8-xip normal image only')
     if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or case['image'] not in IMAGES:
         reasons.append('equipment workflow outside the A3 main-board suite')
@@ -383,9 +400,12 @@ def case_deferrals(case, inventory, ports, args, image=None):
         reasons.extend(inventory.unattended_pin_reasons(drives))
     if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
         reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
-    if case['nodeid'].startswith('test_ota.py::') and not args.ota_baseline:
-        reasons.append('requires explicit IDF-built OTA baseline and candidate binaries')
     return reasons
+
+
+def needs_ota_candidate(rows):
+    """Whether a pending row is the OTA case, which needs a second image beside `normal`."""
+    return any(row['id'].startswith(OTA_CASES) and row['verdict'] != 'deferred' for row in rows)
 
 
 def test_row(case, reasons, image=None):
@@ -562,6 +582,7 @@ class Run:
         self.args, self.directory, self.report = args, directory, report
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
+        self.ota_image = None  # what the OTA case installs beside `normal`, when the run has that case
         self.active = None
         self.slot = None
         self.guard = None
@@ -589,8 +610,6 @@ class Run:
         if self.kind != self.report['run'].get('board_kind', DEFAULT_KIND):
             raise RuntimeError('selected board kind changed while acquiring the lock')
         require_recovered(lock.path, self.kind)
-        if args.ota_baseline and not self.board.explicit_ota_images:
-            raise ValueError('explicit OTA images are supported only on the ESP32-S3')
         self.report['bench'] = dict(name=inventory.name, inventory_sha=inventory.sha256,
                                     harness=inventory.harness.revision, tags=inventory.equipment.tags)
         owner = lock.info.to_dict()
@@ -678,7 +697,8 @@ class Run:
                              inventory_sha=inventory.sha256, device_id=board.device_id, board=board.name,
                              kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
                              normal_sha=self.images['normal'].elf_sha, original_sha=self.active, mutated=False,
-                             **artifacts, command=subprocess.list2cmdline(command))
+                             **artifacts, **({'ota_sha': self.ota_image.elf_sha} if self.ota_image else {}),
+                             command=subprocess.list2cmdline(command))
         write_json(self.guard, self.recovery)
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
         with ExitStack() as fix_stack:
@@ -721,18 +741,17 @@ class Run:
         pending = [row for row in rows if row['verdict'] == 'pending']
         self.images.update(self.board.build(self.directory, {row['image'] for row in pending}, self.note,
                                             recovery=any(self.board.is_recovery(row['id']) for row in pending)))
-        if self.args.ota_baseline:
+        if needs_ota_candidate(pending):
+            self.ota_image = self.board.build_ota_candidate(self.directory / OTA_CANDIDATE, self.note)
             self.check_ota_images()
         artifacts = self.board.artifacts(self.directory)
         flash = self.board.flash(self.inventory.main, self.device, port, self.directory, artifacts,
-                                 self.directory / 'flash.log', self.lock)
+                                 self.directory / 'flash.log', self.lock, images=tuple(self.images))
         return flash, artifacts
 
     def check_ota_images(self):
-        a, b = (bench_fw.app_image(path) for path in (self.args.ota_baseline, self.args.ota_candidate))
-        if (a.project != 'drivelink_v2' or b.project != a.project
-                or a.elf_sha != self.images['normal'].elf_sha or a.elf_sha == b.elf_sha
-                or a.version == b.version):
+        a, b = self.images['normal'], self.ota_image
+        if a.project != 'drivelink_v2' or b.project != a.project or a.elf_sha == b.elf_sha or a.version == b.version:
             raise ValueError('OTA requires the built normal baseline and a distinct production candidate')
 
     def switch(self, mode):
@@ -787,9 +806,9 @@ class Run:
             argv += ['--h723-images', str(self.directory)]
         if getattr(self.args, 'confirm_pins', False):
             argv.append('--confirm-pins')
-        if self.args.ota_baseline and mode != GENERIC:
-            argv += ['--ota-baseline', str(self.args.ota_baseline.resolve()),
-                     '--ota-candidate', str(self.args.ota_candidate.resolve())]
+        if needs_ota_candidate(rows):
+            argv += ['--ota-baseline', str(self.directory / 'normal.bin'),
+                     '--ota-candidate', str(self.directory / OTA_CANDIDATE)]
         argv += [str(HIL / row['id']) for row in rows]
         self.note(f'{name}: {len(rows)} selected')
         self.flash.mark(True)  # tests change the layout and may reboot the board
@@ -842,7 +861,7 @@ class Run:
                                             mutated=self.recovery.get('mutated', True), reset=reset):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
-                          recovery_root=self.directory, kind=self.kind)
+                          recovery_root=self.directory, kind=self.kind, ota_sha=self.recovery.get('ota_sha'))
         except Exception as exc:
             self.error(exc)
             if not self.recovery.get('mutated', True) and self.unchanged():
@@ -890,7 +909,12 @@ def repair_test_layout(device, recovery_root, device_id):
     return True
 
 
-def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind=DEFAULT_KIND):
+def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind=DEFAULT_KIND,
+                  ota_sha=None):
+    """Return the board to `normal` in `slot`, with the layout of `snapshot`, and verify all of it.
+
+    `ota_sha` is the ELF of the image that the run's OTA case installs, None for a run without that case.
+    """
     try:
         info = device.connect(timeout=6)
     except AssertionError:
@@ -906,8 +930,11 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
         if ota['state'] != 0:
             device('ota-abort')
             ota = device('ota-status')
-    if ota and (ota['running_slot'] != slot or ota['boot_slot'] != slot
-                or ota['state'] != 0 or ota['pending_confirm']):
+    if ota and ota_sha and not is_home(ota, ota['elf_sha256'], slot):
+        # The run was cut off in its OTA case, which left another state, slot or image (hw_tests/D-67).
+        bring_back(device, normal.path, normal.elf_sha, ota_sha, slot)
+        ota = device('ota-status')
+    if ota and not is_home(ota, ota['elf_sha256'], slot):
         raise RuntimeError('OTA state or active slot changed; inspect it before recovery')
     if not ota or ota['elf_sha256'] != normal.elf_sha:
         if info and device('status')['arm_state'] != 0:
@@ -926,9 +953,7 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
     info = device.connect()
     check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status')
-    if (ota['elf_sha256'] != normal.elf_sha
-            or ota['running_slot'] != slot or ota['boot_slot'] != slot or ota['pending_confirm']
-            or ota['state'] != 0):
+    if not is_home(ota, normal.elf_sha, slot):
         raise RuntimeError('normal app identity could not be verified')
     result['image_verified'] = True
     repair_test_layout(device, recovery_root, snapshot.device_id)
@@ -1133,7 +1158,8 @@ def recover(args):
         flash = GuardedFlash(flash, guard, record)
         restore = {}
         try:
-            restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
+            restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
+                          ota_sha=record.get('ota_sha'))
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.
@@ -1351,7 +1377,7 @@ def release_check(sha, root):
         passed = {image: {row['id'] for row in report['tests']
                           if row['image'] == image and row['verdict'] in ('pass', 'pass-after-rerun')}
                   for image in RELEASE_IMAGES}
-        missing = sorted(node for node in passed['normal'] - passed[GENERIC] if not node.startswith('test_ota.py::'))
+        missing = sorted(node for node in passed['normal'] - passed[GENERIC] if not node.startswith(OTA_CASES))
         if run['git']['dirty']:
             reasons.append(f'{name}: run from a checkout with uncommitted changes')
         elif only:
@@ -1440,8 +1466,6 @@ def main(argv=None):
             command.add_argument('--probe-async', type=Path)
             command.add_argument('--probe-link', type=Path)
             command.add_argument('--stack-baseline', type=Path)
-            command.add_argument('--ota-baseline', type=Path)
-            command.add_argument('--ota-candidate', type=Path)
             command.add_argument('--build-host', action='store_true',
                                  help='validate and build Windows host tools while holding the bench lock')
             command.add_argument('--confirm-pins', action='store_true',
@@ -1468,8 +1492,6 @@ def main(argv=None):
     if args.command == 'status' and args.all and (args.board or args.lock_path):
         parser.error('--all covers every board; leave out --board and --lock-path')
     if args.command == 'run':
-        if bool(args.ota_baseline) != bool(args.ota_candidate):
-            parser.error('--ota-baseline and --ota-candidate must be supplied together')
         if args.affected and (args.suite is not None or args.only is not None):
             parser.error('--affected cannot be combined with --suite or --only')
         if args.worktree and not args.affected:

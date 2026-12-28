@@ -1,6 +1,7 @@
 """F4b bare-board smoke; creates one mock and restores the saved layout/settings.
 
 Normal: --port COM3. Bench build: add --bench; --wdt also tests panic-reset.
+On the H723: --uid, --identity, --panic-cause 0x10000 and --watchdog-names-task (bench/boards.py).
 Nothing may be attached to the board. Do not run alongside another port owner.
 """
 import argparse
@@ -46,16 +47,39 @@ def state(c, expected, reason=None, **kwargs):
                       and (reason is None or p[-1] == reason), **kwargs)
 
 
-def main():
+def check_panic(record, cause):
+    """A panic with a PC and no fault address. `cause` holds the bits the board's cause must have; 0: no cause."""
+    assert record['kind'] == 1 and record['pc'] and int(record['elf_sha256'], 16), record
+    assert record['cause'] & cause if cause else not record['cause'], record
+    assert not record['address'], record
+
+
+def check_watchdog(record, names_task):
+    """A watchdog reset: the PC it stopped at, or on a board without one the task it names."""
+    assert record['kind'] == 2 and int(record['elf_sha256'], 16), record
+    if names_task:
+        # Which task is not settled: a busy control loop also starves the task that beats for the link,
+        # USB and the timer. HIL-LOOP-ATTRIBUTION checks the name.
+        assert record['reset_reason'] == 6 and record['task'] and not record['pc'], record
+    else:
+        assert record['pc'], record
+    assert not record['cause'] and not record['address'], record
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     add_link_args(ap)
+    ap.add_argument('--panic-cause', type=lambda text: int(text, 0), default=0, metavar='BITS',
+                    help='fault status bits that the crash record of a BenchCrash must have (default: no cause)')
+    ap.add_argument('--watchdog-names-task', action='store_true',
+                    help='the record of a watchdog reset names a task and has no PC')
     ap.add_argument('--bench', action='store_true')
     ap.add_argument('--wdt', action='store_true')
     ap.add_argument('--any-core', action='store_true', help='run the real-time control loop with automatic initial placement')
     ap.add_argument('--stack-wait', type=float, default=0, help='disarmed seconds before cleanup for stack observation')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     assert not args.wdt or args.bench, '--wdt requires --bench'
-    c = Client(args.port, args.baud, args.identity)
+    c = Client(args)
     motor = None
     settings = None
     original = c.connect()
@@ -149,24 +173,25 @@ def main():
                 print(f"PASS loop {target['id']} stall, independent monitor and heartbeat recovery",flush=True)
             if args.wdt:
                 c.request(1,2)
-                c.request(1,253,struct.pack('<BH',control['id'],10000))
-                p = state(c,2,reason=4); assert p[-1]==4,p.hex()
-                time.sleep(7)
-                info = c.connect()
+                stall = struct.pack('<BH',control['id'],10000)
+                if c.cores > 1:
+                    c.request(1,253,stall)
+                    p = state(c,2,reason=4); assert p[-1]==4,p.hex()
+                else:
+                    # The busy loop holds the only core until the reset, so the task that answers and
+                    # sends STATUS doesn't run. The short stalls above show the fault itself.
+                    c.send(1,253,stall)
+                info = c.restarted(7)
                 assert info['count']==original['count']+1 and not info['flags']&8,info
                 state(c,0)
                 record = decode_crash_record(c.request(1, 14))
-                assert record['kind'] == 2 and record['pc'] and int(record['elf_sha256'], 16), record
-                assert not record['cause'] and not record['address'], record
+                check_watchdog(record, args.watchdog_names_task)
                 print('PASS Task WDT reboot and crash record over the link', record, flush=True)
             else:
                 c.request(1, 3, msg_type=0x03)
-                c.request(1, 254)
-                time.sleep(2)
-                c.connect()
+                c.crash(2)
                 record = decode_crash_record(c.request(1, 14))
-                assert record['kind'] == 1 and record['pc'] and int(record['elf_sha256'], 16), record
-                assert not record['cause'] and not record['address'], record
+                check_panic(record, args.panic_cause)
                 print('PASS guarded panic and crash record over the link', record, flush=True)
         else:
             c.request(1,253,struct.pack('<BH',control['id'],10),accepted=(1,))
@@ -174,6 +199,10 @@ def main():
             time.sleep(args.stack_wait)
     finally:
         if motor is not None:
+            if c.uid is not None:
+                # A failure may have come with a reset, which leaves a handle that no longer works.
+                c.close()
+                c.connect()
             c.request(1,3,msg_type=0x03)
             for ref, value in zip(refs, settings, strict=True):
                 set_one(c,ref,value)
@@ -185,7 +214,7 @@ def main():
             assert restored['count']==original['count'],restored
             assert get(c, [core_ref]) == [original_core]
             print('PASS saved layout/settings restored; temporary groups removed by reboot',flush=True)
-        c.serial.close()
+        c.close()
 
 
 if __name__ == '__main__':

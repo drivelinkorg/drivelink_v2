@@ -59,6 +59,13 @@ def file_sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+@dataclass(frozen=True)
+class CrashRecords:
+    """What GET_CRASH_RECORD holds on a board, where the boards differ."""
+    panic_cause: int = 0  # fault status bits after a BenchCrash; 0: the board records no cause
+    watchdog_names_task: bool = False  # a watchdog reset leaves a task's name and no PC
+
+
 class Board:
     """The defaults: a main with a fixed serial port and nothing special."""
 
@@ -71,6 +78,7 @@ class Board:
     images: dict[str, Build] = {}
     pools: dict[str, tuple[int, ...]] = {}  # GPIOs a pool case may draw from, before the inventory's `unconnected`
     raw_baud = 921600
+    crash_records = CrashRecords()
     lock_env: str
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
@@ -80,7 +88,6 @@ class Board:
     logical_slot = False
     keeps_port = True  # the serial port stays when the board reboots
     checks_identity = True  # GET_INFO's MCU and board are compared, not only the device ID
-    explicit_ota_images = False  # the runner takes --ota-baseline and --ota-candidate
     checks_every_case = False  # direct pytest checks the board before every case, not only before one that drives pins
     reboot_before_tests = False  # also when the image already runs (hw_tests/D-60)
     recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
@@ -99,11 +106,19 @@ class Board:
         """Whether the runner may start this case only with --confirm-pins."""
         return self.confirms_measured_cases and 'fixture' in needs and not self.is_recovery(nodeid)
 
-    def raw_args(self):
-        """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board."""
+    def raw_args(self, port, device_id):
+        """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board: how to reach it, and
+        the identity it must report. A port that goes away at a reboot is found by the device ID."""
         found = self.identity
-        return ['--baud', str(self.raw_baud), '--identity',
+        return [*(('--port', port) if self.keeps_port else ('--uid', device_id)),
+                '--baud', str(self.raw_baud), '--identity',
                 f'{found.mcu},{found.cores},{found.board},{found.transport},{found.image}']
+
+    def crash_args(self):
+        """The arguments of `smoke_safety_firmware.py --bench`: what this board's crash records hold."""
+        records = self.crash_records
+        return [*(('--panic-cause', f'{records.panic_cause:#x}') if records.panic_cause else ()),
+                *(('--watchdog-names-task',) if records.watchdog_names_task else ())]
 
     def device(self, cli, board, port=None, **kwargs):
         """The CLI on the inventory's `board`. `port` is where it was found."""
@@ -119,6 +134,10 @@ class Board:
         """
         raise NotImplementedError
 
+    def build_ota_candidate(self, path, note):
+        """Build the image that the OTA case installs beside `normal`, copy it to `path` and return it."""
+        raise NotImplementedError
+
     def artifacts(self, directory):
         """The digests of the files a recovery needs, for the recovery record."""
         raise NotImplementedError
@@ -130,10 +149,11 @@ class Board:
     def read_image(self, path):
         raise NotImplementedError
 
-    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock, images=('normal',)):
         """The writer: `write(slot, image)` returns the slot the board runs then, or None for the same one.
 
         `artifacts` holds the digests as built: those of `artifacts()` in a run, the record in a recovery.
+        `images` names the images just built that it may write; a recovery writes only the normal one.
         """
         raise NotImplementedError
 
@@ -163,7 +183,6 @@ class Esp32S3(Board):
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
     checks_identity = False  # its device ID, the MAC address, is enough
-    explicit_ota_images = True
 
     def build(self, directory, wanted, note, *, recovery=False):
         import bench_fw
@@ -182,6 +201,15 @@ class Esp32S3(Board):
         shutil.copyfile(bench_fw.partition_table(self.images['normal'].firmware), directory / 'partition-table.bin')
         return built_images
 
+    def build_ota_candidate(self, path, note):
+        import bench_fw
+
+        firmware = self.images['normal'].firmware
+        note(f'Building the OTA candidate (ota-image on {firmware})')
+        built = bench_fw.build_app('ota-image', path.with_name(f'build-{path.stem}.log'), image=firmware)
+        shutil.copyfile(built.path, path)
+        return self.read_image(path)
+
     def artifacts(self, directory):
         return dict(partition_sha=file_sha(directory / 'partition-table.bin'))
 
@@ -194,7 +222,7 @@ class Esp32S3(Board):
 
         return bench_fw.app_image(path)
 
-    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock, images=('normal',)):
         import bench_fw
 
         return bench_fw.SlotFlash(port, board.device_id, directory / 'partition-table.bin', logfile, lock=lock)
@@ -205,22 +233,25 @@ class WeActH723(Board):
     title = 'H723'
     identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
     capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
-    images = {'normal': Build('off')}
+    images = {'normal': Build('off'), 'bench': Build('crash')}
     lock_env = 'DRIVELINK_H723_BENCH_LOCK'
     stack_baseline = 'stack_baseline_h723.json'
-    stack_images = ('normal',)
+    stack_images = ('normal', 'bench')
     conformance_target = 'h723'
     fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
     logical_slot = True
     keeps_port = False
+    # BenchCrash executes an undefined instruction: CFSR has UNDEFINSTR.
+    crash_records = CrashRecords(panic_cause=0x10000, watchdog_names_task=True)
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'
     confirms_measured_cases = True
     drives_only_bare = True  # it drives declared-unconnected pins only (multi_controller/D-159)
     missing_port_note = 'selected H723 CDC port unavailable'
-    # Image B and the startup-fault images of the recovery cases (`fault` is not fault injection, hw_tests/D-65).
-    recovery_images = ('variant', 'fault', 'hang')
+    # Image B, the startup-fault images and the other startup-test images of the recovery cases (`fault` is not
+    # fault injection, hw_tests/D-65).
+    recovery_images = ('variant', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall')
 
     def device(self, cli, board, port=None, **kwargs):
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot
@@ -228,17 +259,20 @@ class WeActH723(Board):
     def build(self, directory, wanted, note, *, recovery=False):
         import bench_fw
 
-        note('Building H723 normal app')
+        def build(name, mode):
+            note(f'Building H723 {name} app')
+            built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
+            shutil.copyfile(built.path, directory / f'{name}.bin')
+
         bench_fw.find_stm32_programmer()  # DFU is the fallback and the recovery path
-        built = bench_fw.build_h723_app(directory / 'build-normal.log')
-        shutil.copyfile(built.path, directory / 'normal.bin')
-        images = {'normal': self.read_image(directory / 'normal.bin')}
+        images = {}
+        for name, found in self.images.items():
+            if name == 'normal' or name in wanted:
+                build(name, found.mode)
+                images[name] = self.read_image(directory / f'{name}.bin')
         shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
-        for mode in self.recovery_images if recovery else ():
-            # Beside normal.bin, for --h723-images.
-            note(f'Building H723 {mode} app')
-            built = bench_fw.build_h723_app(directory / f'build-{mode}.log', mode)
-            shutil.copyfile(built.path, directory / f'{mode}.bin')
+        for name in self.recovery_images if recovery else ():
+            build(name, name)  # beside normal.bin, for --h723-images
         return images
 
     def artifacts(self, directory):
@@ -254,16 +288,18 @@ class WeActH723(Board):
 
         return bench_fw.h723_app_image(path)
 
-    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock, images=('normal',)):
         """OTA when the running app takes it, else reboot-to-loader and DFU (multi_controller/D-146)."""
         import bench_fw
         import h723_ota
 
         from .evidence import read_json
 
-        mmap, image_sha = read_json(directory / 'memory_map.json'), artifacts['normal_bin_sha']
-        dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
-        return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
+        mmap = read_json(directory / 'memory_map.json')
+        digests = {'normal.bin': artifacts['normal_bin_sha'],
+                   **{f'{name}.bin': file_sha(directory / f'{name}.bin') for name in images if name != 'normal'}}
+        dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, digests)
+        return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, digests)
 
     def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
         flash.allow_existing_dfu = mutated

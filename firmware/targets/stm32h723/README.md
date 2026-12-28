@@ -433,6 +433,7 @@ python tools/hil.py run --board h723 --suite recovery
   `hang`, `selftest`, `starve`, `late-start`, `tim5-stall`, `crash` (adds
   BenchCrash and BenchStall) and `variant` (the normal app with "+b" in its
   version, image B of the recovery cases). Each has its own build directory, and
-  the normal one refuses a bench mode.
+  the normal one refuses a bench mode. The runner builds and checks them all:
+  `crash` in `--suite bare-bench`, the others in `--suite recovery`.
 
 Bench procedure: [STM32H723 bare-board checks](../../../docs/bench.md#stm32h723-bare-board-checks).

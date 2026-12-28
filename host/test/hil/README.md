@@ -43,8 +43,8 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--confirm-pins` | Confirm bare-board pin driving on `--target bench` |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
 | `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
-| `--ota-baseline PATH`, `--ota-candidate PATH` | Firmware images for bench OTA checks |
-| `--h723-images DIR` | The H723 recovery images (`normal`, `variant`, `fault`, `hang` `.bin` and `memory_map.json`); the recovery cases defer without it |
+| `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the S3's OTA case, which defers without them. The runner builds and passes both |
+| `--h723-images DIR` | The H723 recovery images (`normal.bin`, one `.bin` for each of the adapter's `recovery_images`, and `memory_map.json`); the recovery cases defer without it |
 
 The runner's private lock and image options require the runner's live lock and
 its private owner token.
@@ -140,6 +140,11 @@ so a killed run can be restored from that record.
 - **Bare suite.** `tools/hil.py run --board h723 --suite bare` uses the same
   conformance logic under `bench-h723.lock`. It also records USB CDC pings, time
   sync at idle and under traffic, and stack and heap data.
+- **Crash and watchdog cases.** `--suite bare-bench` adds the `bench` image, the
+  app with BenchCrash and BenchStall. `test_core.py` runs the raw smokes of both
+  boards, told by the [board adapter](../bench/README.md#board-adapters) how to
+  reach the board and what its crash record holds. A smoke that is cut off leaves a
+  layout recovery record.
 - **Coverage.** The H723 registers the same hardware modules as the S3
   (`EXPECTED_UNREGISTERED['h723']` holds only `bus.sim`). Pinless conformance
   applies `BENCH_EXCLUSIONS` and skips GPIO module types, which
@@ -149,10 +154,10 @@ so a killed run can be restored from that record.
 - **Recovery suite.** `--suite recovery` adds `test_h723_recovery.py`: the
   fixture resets the WeAct through its NRST and reads the loader LED to check
   installs and rollbacks interrupted by a reset, the erased-app and
-  startup-fault holds and the double NRST into ROM DFU.
+  startup-fault holds, the double NRST into ROM DFU, and the watchdog and
+  self-test images.
   - Its marker is `needs=('bare', 'fixture')`, and the runner passes
-    `--h723-images` with image B, the `fault` and `hang` images and the memory
-    map.
+    `--h723-images` with image B, the startup images and the memory map.
   - The cases live in `host/test/bench/h723_recovery.py` and are tested offline
     against a fake board in `tools/tests/hil/test_h723_recovery.py`.
 

@@ -1,6 +1,6 @@
 """H723 recovery cases (M9c, multi_controller/D-153): the fixture's NRST and LED read on the unloaded, pinless WeAct.
 
-`hil.py run --board h723 --suite recovery` builds the images (A, B, fault, hang), holds
+`hil.py run --board h723 --suite recovery` builds the images (A and the adapter's `recovery_images`), holds
 `bench-h723.lock` then `fixture.lock`, and passes `--h723-images`. Every case starts and ends on A,
 confirmed, in the slot the run started in, with the saved layout; the conftest checks that between
 cases. The case logic lives in `bench.h723_recovery`.
@@ -16,12 +16,13 @@ import pytest
 
 from bench import h723_recovery as rec
 from bench import read_json
+from bench.boards import adapter
 from bench.fixture import open_fixture_for_reset
 from bench.lock import board_lock_path, require_board_access
 from bench.safety import check_identity
 
 TOOLS = Path(__file__).resolve().parents[3] / 'tools'
-IMAGES = ('normal', 'variant', 'fault', 'hang')
+IMAGES = ('normal', *adapter('h723').recovery_images)
 
 
 def recovery(*checklist):
@@ -65,7 +66,8 @@ def rig(request, bench, device, h723_fixture, evidence, calibration):
     programmer = bench_fw.find_stm32_programmer()
 
     def dfu(name):
-        return bench_fw.H723Flash(board, device, log_path, lock, mmap, file_sha(images[name].path))
+        return bench_fw.H723Flash(board, device, log_path, lock, mmap,
+                                  {f'{name}.bin': file_sha(images[name].path)})
 
     def wait_dfu(timeout):
         with log_path.open('a', encoding='utf-8') as log:
@@ -125,9 +127,20 @@ def test_h723_erased_app_hold(rig, evidence):
 
 
 @recovery('HIL-H723-STARTUP-HOLD')
-@pytest.mark.parametrize('mode', ('fault', 'hang'))
+@pytest.mark.parametrize('mode', rec.HOLD_FAULTS)
 def test_h723_startup_hold(rig, evidence, mode):
     record(evidence, f'{mode}_hold', rec.startup_hold(rig, mode, None))
+
+
+@recovery('HIL-H723-STARTUP-WATCHDOG')
+@pytest.mark.parametrize('mode', rec.WATCHDOG_TASKS)
+def test_h723_startup_watchdog(rig, evidence, mode):
+    record(evidence, f'{mode}_watchdog', rec.startup_watchdog(rig, mode, None))
+
+
+@recovery('HIL-H723-SELFTEST')
+def test_h723_startup_selftest(rig, evidence):
+    record(evidence, 'startup_selftest', rec.startup_selftest(rig, None))
 
 
 @recovery('HIL-H723-INSTALL-TIME')
