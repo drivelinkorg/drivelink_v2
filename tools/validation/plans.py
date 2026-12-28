@@ -55,6 +55,16 @@ def fw_image_check(image, env=None):
                        env=env)
 
 
+def build_folder_check(binary, env=None):
+    """Verify that an ESP32-S3 app image doesn't hold the path of its build folder (issue 429)."""
+    return config.Step(f'{Path(binary).stem} build folder', [config.python(), 'tools/s3_images.py', 'paths', binary],
+                       env=env)
+
+
+def s3_app(image):
+    return (s3_images.build_dir(image, config.FW_S3) / 'drivelink_v2.bin').as_posix()
+
+
 def fresh_step(image):
     """Delete an XiP image's build_<image>/sdkconfig (none for generic)."""
     if image == 'generic':
@@ -64,14 +74,14 @@ def fresh_step(image):
 
 
 def plan_fw_image(image):
-    """Build one ESP32-S3 image at zero warnings, then check its settings.
+    """Build one ESP32-S3 image at zero warnings, then check its settings and its paths.
 
     An XiP image's sdkconfig is rebuilt from its defaults every time, so a
     changed fragment is never hidden by the settings of an earlier build.
     """
     def plan(jobs):
         build = idf_build(config.FW_S3, *fw_image_options(image))(jobs)
-        return [*fresh_step(image), *build, fw_image_check(image)]
+        return [*fresh_step(image), *build, fw_image_check(image), build_folder_check(s3_app(image))]
     return plan
 
 
@@ -96,7 +106,7 @@ def plan_fw_package(jobs):
     """Build and package every ESP32-S3 image (generic, r8-xip, r2-xip), one after another.
 
     Each image reconfigures when its cached version differs (or in CI), builds
-    at zero warnings, has its settings checked, then is packaged.
+    at zero warnings, has its settings and paths checked, then is packaged.
     """
     steps = []
     for image in s3_images.IMAGES:
@@ -104,7 +114,7 @@ def plan_fw_package(jobs):
         build = [dataclasses.replace(step, title=f'{image} {step.title}')
                  for step in idf_build(config.FW_S3, *fw_image_options(image), *options)(jobs)]
         env = build[0].env
-        steps += [*fresh_step(image), *build, fw_image_check(image, env),
+        steps += [*fresh_step(image), *build, fw_image_check(image, env), build_folder_check(s3_app(image), env),
                   config.Step(f'{image} package', ['python', 'tools/package_fw.py', '--image', image],
                               env=env, kind='build')]
     return steps
@@ -679,8 +689,16 @@ def plan_guide(jobs):
 
 def plan_aux_s3(jobs):
     app = 'aux_controller/targets/esp32s3'
-    return [step for options in (AUX_S3_SPI, AUX_S3_I2C, AUX_S3_I2C_100KHZ)
-            for step in idf_build(app, *options)(jobs)]
+    steps = []
+    for options in (AUX_S3_SPI, AUX_S3_I2C, AUX_S3_I2C_100KHZ):
+        build = options[1]  # after -B
+        steps += [*idf_build(app, *options)(jobs), build_folder_check(f'{app}/{build}/drivelink_aux_s3.bin')]
+    return steps
+
+
+def plan_fw_s3_hil_app(jobs):
+    app = 'firmware/test/uart_comm'
+    return [*idf_build(app)(jobs), build_folder_check(f'{app}/build/uart_comm_test.bin')]
 
 
 def stm32_build_plan(jobs, source, build, defines, suffix=''):
