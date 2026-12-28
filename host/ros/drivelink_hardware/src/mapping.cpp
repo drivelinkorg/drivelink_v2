@@ -1,5 +1,4 @@
 #include "drivelink_hardware/mapping.hpp"
-#include <drivelink/protocol/gen/registry.hpp>
 #include <algorithm>
 #include <bit>
 #include <charconv>

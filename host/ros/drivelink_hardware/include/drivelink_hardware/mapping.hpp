@@ -7,7 +7,6 @@
 // what was found, so a robot's config error is clear from the log alone.
 //
 // See host/ros/drivelink_hardware/README.md for supported parameters.
-#include <drivelink/agent.hpp>
 #include <drivelink/model.hpp>
 #include <drivelink/types.hpp>
 #include <array>
