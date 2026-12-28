@@ -80,13 +80,13 @@ board. **Group:**
 | Group | Holds | Today |
 |---|---|---|
 | `core` | Protocol, layout, storage, identity, conformance, capture, test generator, stacks, placement | S3-01 to 03, 06 to 08, 16 to 19, 27; H7-01, 03, 04 |
-| `safety` | Arm, disarm, timeouts, stall, watchdog, crash record, safe mode, startup images | S3-04, 09, 23 to 26; BX-09 |
+| `safety` | Arm, disarm, timeouts, stall, watchdog, crash record, safe mode | S3-04, 09, 23 to 26; BX-09 |
 | `outputs` | Motor, encoder and servo paths, timers, pin drive | S3-10 to 13; H7-05, 06; BX-02 |
 | `buses` | Absent IMU, aux bus without a peer | S3-14, 15; BX-01 |
 | `clock` | Clock model, command sources and link timing | S3-05, 21; H7-02 |
 | `link` | Rate trial, UART app, H723 UART link | S3-20, 28; BX-06 |
 | `update` | OTA with confirm and rollback | S3-22; the H723's OTA |
-| `recovery` | Interrupted installs, holds, rollback | H7-R1 to R7 |
+| `recovery` | Interrupted installs, holds, rollback, startup images | H7-R1 to R7 |
 | `measured` | Outputs measured by the fixture | S3-F1 to F9, H7-F1 to F9 |
 | `aux` | Main and aux pairs, the F411's ROM DFU flash | AX-01 to 20, BX-03, 04, 10 |
 | `gui` | GUI OTA and link trial on a board | part of GU-01 |

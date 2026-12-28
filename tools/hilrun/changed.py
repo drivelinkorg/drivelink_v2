@@ -16,8 +16,6 @@ from validation import config, state
 from .selection import GENERIC, Selection
 
 UNWIRED_GROUPS = tuple(name for name in GROUPS if name not in ('measured', 'recovery'))
-
-
 IMAGE_ORDER = ('normal', 'bench', 'hil-app')
 
 
@@ -37,7 +35,7 @@ WHOLE = Scope(frozenset(GROUPS), frozenset(IMAGE_ORDER), generic=True)
 # Changed paths that never select a case: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
 IGNORED = ('*.md', 'firmware/test/native/', 'host/test/hil/tests/', 'host/test/bench/tests/',
-                    'host/test/test_*.py')
+           'host/test/test_*.py')
 # The S3 board and MCU in hwcaps, the code that checks their pins, and the
 # generator that emits their pin groups: compiled into the S3 firmware.
 S3_HWCAPS = ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
@@ -122,32 +120,43 @@ GENERIC_PATHS = (
 # The H723's cases and everything they import: smoke_h723_cdc.py loads the uart_comm protocol helpers,
 # and the pin cases (test_h723_pins.py) run motor_smoke.
 H723_PATHS = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
-                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
-                 'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
-                 'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
-                 'host/test/motor_smoke.py',
-                 'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
-                 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
-                 'tools/hil.py', 'tools/hilrun/', 'tools/bench_fw.py', 'tools/h723_ota.py',
-              'tools/stamp_h723_descriptor.py')
+              'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
+              'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
+              'host/test/motor_smoke.py', 'host/test/hil/pytest.ini', 'host/test/hil/*h723*',
+              'host/test/hil/*conformance*', 'tools/stamp_h723_descriptor.py')
+# H723 paths whose changes also need its `bench` image (hw_tests/D-68): the core with its safety, crash and
+# watchdog code, the smokes and cases that inject their faults, with the helpers they import, and the
+# runner, which builds and flashes that image.
+H723_BENCH_PATHS = ('firmware/components/core/', 'firmware/components/core_os/', 'firmware/components/diag/',
+                    'firmware/platforms/stm32/core_os/', 'firmware/platforms/stm32/iwdg/',
+                    'firmware/platforms/stm32/cortex_m/', 'firmware/platforms/stm32/cortex_m7/',
+                    f'{config.FW_H723}/src/platform_hooks.*', f'{config.FW_H723}/config/core_link_platform_config.hpp',
+                    *(f'firmware/test/uart_comm/{name}.py' for name in (
+                        'smoke_core_firmware', 'smoke_safety_firmware', 'smoke_h723_cdc', 'protocol')),
+                    'host/test/bench/boards.py', 'host/test/hil/_helpers.py', 'host/test/hil/test_core.py',
+                    'host/test/hil/test_h723.py', 'host/test/hil/stack_baseline_h723.json',
+                    'tools/hil.py', 'tools/hilrun/', 'tools/bench_fw.py')
 # H723 paths whose changes also need the measured cases.
 H723_MEASURED_PATHS = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
-                         'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
-                         'firmware/components/mod_servo/', 'fixture/', 'host/test/bench/fixture.py',
-                         'host/test/bench/inventory.py', 'host/test/bench/h723_pins.py',
-                         'host/test/hil/conftest.py', 'host/test/hil/_fixture_checks.py',
-                         'host/test/hil/test_h723_fixture.py')
+                       'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
+                       'firmware/components/mod_servo/', 'fixture/', 'host/test/bench/fixture.py',
+                       'host/test/bench/inventory.py', 'host/test/bench/h723_pins.py',
+                       'host/test/hil/conftest.py', 'host/test/hil/_fixture_checks.py',
+                       'host/test/hil/test_h723_fixture.py')
 # H723 paths whose changes also need the recovery cases: the loader, the shared update library, the
-# OTA backend and the fixture's reset and LED paths.
-H723_RECOVERY_PATHS = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
-                          'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
-                          'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
-                          'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
-                          'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
+# OTA backend, the fixture's reset and LED paths, and the files that hold the startup images' code
+# (hw_tests/D-68).
+H723_RECOVERY_PATHS = (f'{config.FW_H723}/bootloader/', f'{config.FW_H723}/app/main.cpp',
+                       f'{config.FW_H723}/src/m7b_bench.*', f'{config.FW_H723}/CMakeLists.txt',
+                       'firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp', 'firmware/platforms/stm32/boot/',
+                       'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
+                       'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
+                       'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
+                       'host/test/bench/watchdog.py', 'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
 # Every match counts here.
-H723_RULES = ((H723_PATHS, NORMAL, None),
-              (H723_MEASURED_PATHS, Scope(NORMAL.groups | {'measured'}, NORMAL.images), None),
-              (H723_RECOVERY_PATHS, Scope(NORMAL.groups | {'recovery'}, NORMAL.images), None))
+H723_RULES = ((H723_PATHS, NORMAL, None), (H723_BENCH_PATHS, UNWIRED, None),
+              (H723_MEASURED_PATHS, Scope(UNWIRED.groups | {'measured'}, UNWIRED.images), None),
+              (H723_RECOVERY_PATHS, Scope(UNWIRED.groups | {'recovery'}, UNWIRED.images), None))
 WIRED_AUX_NOTE = 'cases with a wired aux controller run with host/test/aux_hil_bench.py, not here'
 WIRED_AUX_PATHS = ('firmware/components/mod_bus/', 'firmware/components/mod_aux_link/',
                    'firmware/components/bus_master/', 'firmware/platforms/esp_idf/bus_master_idf/',
@@ -197,8 +206,6 @@ def _match_pattern(path, pattern):
     if '*' in pattern:
         return re.fullmatch('[^/]*'.join(map(re.escape, pattern.split('*'))), path) is not None
     return path == pattern
-
-
 
 
 def matches(path, patterns):

@@ -30,7 +30,7 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(len(link), 23)
         self.assertEqual(len(picked('measured')), 9)
         self.assertEqual(len(picked('measured', kind=H723)), 9)
-        self.assertEqual(len(picked('recovery', kind=H723)), 11)
+        self.assertEqual(len(picked('recovery', kind=H723)), 15)
         self.assertEqual(picked('recovery'), [])
 
     def test_the_groups_together_hold_every_case_of_a_board_once(self):
@@ -75,12 +75,10 @@ class ReasonTests(unittest.TestCase):
         self.assertEqual(not_run_reasons(case('a'), 'normal', inventory, {'main': None}),
                          ['main protocol port unavailable'])
 
-    def test_the_ota_case_runs_from_the_normal_image_with_its_pair_only(self):
+    def test_the_ota_case_runs_from_the_normal_image_only(self):
         ota, inventory = case('test_ota.py::test_ota', group='update'), load_inventory(EXAMPLE)
-        reasons = [not_run_reasons(ota, image, inventory, {'main': 'COM99'}, ota_pair=pair)
-                   for image, pair in (('normal', True), ('normal', False), ('generic', True))]
-        self.assertEqual([len(found) for found in reasons], [0, 1, 1])
-        self.assertIn('r8-xip normal image only', reasons[2][0])
+        reasons = [not_run_reasons(ota, image, inventory, {'main': 'COM99'}) for image in ('normal', 'generic')]
+        self.assertEqual(reasons, [[], ['OTA runs from the r8-xip normal image only']])
 
 
 class IdTests(FolderTest):

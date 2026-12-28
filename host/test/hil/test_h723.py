@@ -31,14 +31,23 @@ def test_h723_time(device, bench, evidence, traffic):
     evidence.metric('time', summary)
 
 
-@pytest.mark.hil(group='core', targets=('bench',), checklist=('HIL-H723-STACK',))
-def test_h723_stack(device, evidence):
+def check_stacks(device, evidence, image):
     fixed = {'main', 'link_rx', 'link_tx', 'diag', 'timer', 'core_cfg', 'usb_service', 'watchdog'}
     loops = {f"core_loop_{loop['id']}" for loop in device('info')['loops']}
     free = {row['name']: row['free_bytes'] for row in device('task-stats')}
     stacks.require_free(free, fixed | loops)
     path = os.environ.get('DRIVELINK_HIL_STACK_BASELINE')
     baseline = Path(path) if path else Path(__file__).with_name('stack_baseline_h723.json')
-    stacks.require_baseline(free, read_json(baseline)['normal'])
+    stacks.require_baseline(free, read_json(baseline)[image])
     evidence.metric('stacks', free)
     write_json(evidence.path('tasks-and-heap.json'), {'stacks': free, 'heap': device('heap-stats')})
+
+
+@pytest.mark.hil(group='core', targets=('bench',), checklist=('HIL-H723-STACK',))
+def test_h723_stack(device, evidence):
+    check_stacks(device, evidence, 'normal')
+
+
+@pytest.mark.hil(group='core', image='bench', targets=('bench',), checklist=('HIL-H723-STACK-BENCH',))
+def test_h723_stack_bench(device, evidence):
+    check_stacks(device, evidence, 'bench')

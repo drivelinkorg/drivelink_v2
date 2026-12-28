@@ -413,6 +413,9 @@ python host/test/ota_smoke.py --cli <cli> --endpoint serial://COM3 --baseline fi
 - It checks retried, conflicting and gapped chunks, incomplete and hash-invalid
   FINISH, partial reset, prepared cancellation, confirmed boot, unconfirmed
   rollback, NVS settings and baseline restoration.
+- After a failure it brings the board back to the confirmed baseline in its
+  slot. `tools/hil.py` runs the same campaign as a case and builds the candidate
+  itself.
 - `--stack-wait` pauses before reset while the candidate layout is active.
 - Host integration runs the same campaign on vdev with non-executable fixtures;
   those fixtures are never for hardware.

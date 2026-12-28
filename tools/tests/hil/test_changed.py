@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from runner_fakes import real_cases  # first: it puts tools/ on the path
+from hil import ROOT
 from hilrun import changed
 from hilrun.changed import UNWIRED_GROUPS, select_changed
 
@@ -110,9 +111,9 @@ class S3Tests(unittest.TestCase):
 
 
 class H723Tests(unittest.TestCase):
-    def groups(self, *files):
+    def groups(self, *files, images=BENCH):
         found = chosen(*files, kind=H723)
-        self.assertEqual(found[1:], (NORMAL, False, None))
+        self.assertEqual(found[1:], (images, False, None))
         self.assertLessEqual(set(UNWIRED_GROUPS), set(found[0]))
         return set(found[0]) - set(UNWIRED_GROUPS)
 
@@ -124,11 +125,36 @@ class H723Tests(unittest.TestCase):
         for path in ('fixture/src/capture_hw.cpp', 'host/test/bench/fixture.py'):
             self.assertEqual(self.groups(path), {'measured', 'recovery'})
         self.assertEqual(self.groups('host/test/hil/_fixture_checks.py'), {'measured'})
-        # The CDC smoke imports the uart_comm helpers, and the pin cases run motor_smoke.
-        for path in ('firmware/test/uart_comm/protocol.py', 'firmware/test/uart_comm/smoke_protocol_firmware.py',
-                     'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini', 'host/test/motor_smoke.py',
-                     'tools/bench_fw.py', 'tools/hilrun/selection.py'):
-            self.assertEqual(self.groups(path), set())
+        # The CDC smoke imports this helper, and the pin cases run motor_smoke.
+        for path in ('firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/test/hil/pytest.ini',
+                     'host/test/motor_smoke.py', 'firmware/targets/stm32h723/src/clocks.cpp'):
+            self.assertEqual(self.groups(path, images=NORMAL), set())
+
+    def test_safety_changes_select_the_images_that_inject_faults(self):
+        bench = ('firmware/components/core/src/safety.cpp', 'firmware/components/core_os/include/core_os/boot_info.hpp',
+                 'firmware/components/diag/backend/freertos/src/diag_reporter.cpp',
+                 'firmware/platforms/stm32/core_os/src/watchdog.cpp', 'firmware/platforms/stm32/iwdg/src/iwdg.cpp',
+                 'firmware/targets/stm32h723/config/core_link_platform_config.hpp',
+                 'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/smoke_safety_firmware.py',
+                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
+                 'firmware/platforms/stm32/cortex_m7/src/fault_handlers.cpp',
+                 'firmware/platforms/stm32/cortex_m/src/fault_trampolines.cpp',
+                 'firmware/targets/stm32h723/src/platform_hooks.cpp', 'host/test/bench/boards.py',
+                 'host/test/hil/_helpers.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
+                 'host/test/hil/stack_baseline_h723.json', 'tools/hil.py', 'tools/hilrun/selection.py', 'tools/bench_fw.py')
+        startup = ('firmware/targets/stm32h723/src/m7b_bench.cpp', 'firmware/targets/stm32h723/src/m7b_bench.hpp',
+                   'firmware/targets/stm32h723/app/main.cpp', 'firmware/targets/stm32h723/CMakeLists.txt',
+                   'firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp',
+                   'firmware/platforms/stm32/core_os/src/ota_stm32.cpp', 'host/test/bench/watchdog.py')
+        for paths, wired in ((bench, set()), (startup, {'recovery'})):
+            for path in paths:
+                with self.subTest(path=path):
+                    self.assertTrue((ROOT / path).is_file())
+                    self.assertEqual(self.groups(path), wired)
+        timer = 'firmware/platforms/stm32/tim/src/timer.cpp'
+        self.assertEqual(self.groups(bench[0], startup[0]), {'recovery'})
+        self.assertEqual(self.groups(bench[0], timer), {'measured'})
+        self.assertEqual(self.groups(startup[0], timer), {'measured', 'recovery'})
 
     def test_the_other_mains_firmware_selects_nothing(self):
         s3, h723 = 'firmware/targets/esp32s3/main/main.cpp', 'firmware/targets/stm32h723/app/main.cpp'

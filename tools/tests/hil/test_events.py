@@ -169,7 +169,7 @@ class RunTests(FolderTest):
         return bench_fw.AppImage(self.folder / 'x.bin', 'x' * 64, 'v', 'drivelink_v2')
 
     def image(self, path):
-        return bench_fw.AppImage(Path(path), Path(path).stem[0] * 64, 'v', 'drivelink_v2')
+        return bench_fw.AppImage(Path(path), Path(path).stem[0] * 64, Path(path).stem, 'drivelink_v2')
 
     def pytest(self, argv, logfile, *, link, **_):
         """A session as the pytest child runs it: records for each case, then the results. A stop cuts a case off."""
@@ -210,7 +210,7 @@ class RunTests(FolderTest):
             tests=[dict(id=f'test_{name}.py::test_{name}', image=image, verdict='pass', rerun=False,
                         attempts=[dict(duration_s=time)]) for name, time in seconds.items() for image in ('normal', 'bench')]))
 
-    def start(self, client, groups=('core', 'safety'), **options):
+    def start(self, client, groups=('core', 'safety'), cases=CASES, **options):
         """Run with this client and return the exit code and the newest report."""
         flash = Mock(used=None)
 
@@ -219,8 +219,8 @@ class RunTests(FolderTest):
             self.flashed.append(image.path.stem)
             self.board['elf_sha256'] = image.elf_sha
 
-        def restore(device, flash, slot, normal, snapshot, result, **_):
-            self.restored = self.board['elf_sha256']
+        def restore(device, flash, slot, normal, snapshot, result, *, ota_sha, **_):
+            self.restored, self.ota_sha = self.board['elf_sha256'], ota_sha
             result.update(image_verified=True, layout_verified=True, disarmed=True, bench_refused=True)
 
         @contextmanager
@@ -233,7 +233,7 @@ class RunTests(FolderTest):
         args = run_args(self.folder, EXAMPLE, groups=list(groups), events=True,
                         client=client.events.client, **options)
         with fake_bench(self.folder, None, self.board, build=self.build, image=self.image, pytest=self.pytest) as bench, \
-                patch.object(hil, 'collect', return_value=CASES), patch.object(hil, 'event_stream', side_effect=stream), \
+                patch.object(hil, 'collect', return_value=cases), patch.object(hil, 'event_stream', side_effect=stream), \
                 patch.object(bench_fw, 'SlotFlash', return_value=flash):
             bench.restore.side_effect = restore
             code = hil.run(args)
@@ -330,6 +330,16 @@ class RunTests(FolderTest):
         self.assertEqual(report['tests'][1]['reasons'], ['the run was stopped'])
         self.assertEqual(hil.history.load(self.folder, 'esp32s3')[A, 'normal'].counts['runs'], 1)
         self.assertNotIn((B, 'normal'), hil.history.load(self.folder, 'esp32s3'))
+
+    def test_a_stop_in_the_ota_case_lets_the_restore_bring_its_image_back(self):
+        """The case is cut off with either image in either slot; `restore_board` needs the second one's ELF for that
+        (hw_tests/D-67)."""
+        ota = 'test_ota.py::test_ota'
+        client = Client(on=self.stop_at('case-start'))
+        code, report = self.start(client, ['update'], cases=[case(ota, group='update')])
+        self.assertEqual((code, report['run']['stopped']['case']), (2, ota))
+        self.assertEqual([event['image'] for event in client.of('phase') if event['phase'] == 'build'], ['normal', 'ota-candidate'])
+        self.assertEqual((self.restored, self.ota_sha), ('n' * 64, 'o' * 64))
 
     def test_a_stop_in_a_rerun_leaves_the_failure(self):
         self.outcomes = {B: ['failed']}

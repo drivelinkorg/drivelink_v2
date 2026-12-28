@@ -12,6 +12,7 @@ from bench.groups import EVERYTHING, GROUPS
 
 ALL = 'all'  # the target that names every connected main
 GENERIC = 'generic'  # the normal firmware on the generic S3 image
+OTA_CASES = 'test_ota.py::'  # the S3's OTA campaign, which installs a second image
 WIRED = 'fixture'  # the equipment tag of the cases that drive or reset a board through its harness
 ATTENDED_REASON = 'needs a person: pass --attended at a terminal'
 WIRED_REASON = 'wired: verify the wiring, then pass --confirm-pins'
@@ -111,13 +112,12 @@ def read_ids(path, kinds, cases):
     return {kind: frozenset(ids) for kind, ids in found.items()}
 
 
-def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attended=False, ota_pair=False):
+def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attended=False):
     """Why this bench doesn't run a selected case now: an empty list when it does."""
     board = adapter(inventory.main.kind)
     needs, drives, pool = case['needs'], case['drives'], case['pool']
-    ota = case['nodeid'].startswith('test_ota.py::')
     reasons = []
-    if image == GENERIC and ota:
+    if image == GENERIC and case['nodeid'].startswith(OTA_CASES):
         reasons.append('OTA runs from the r8-xip normal image only')
     if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or image not in board.images:
         reasons.append('needs equipment that the runner does not handle yet')
@@ -134,6 +134,4 @@ def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attend
         reasons.extend(inventory.unattended_pin_reasons(drives))
     if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
         reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
-    if ota and not ota_pair:
-        reasons.append('requires explicit IDF-built OTA baseline and candidate binaries')
     return reasons

@@ -11,7 +11,7 @@ GROUPS = {
     'clock': 'Clock model, command sources and link timing',
     'link': 'Rate trial and the UART transport app',
     'update': 'OTA with confirm and rollback',
-    'recovery': 'Interrupted installs, holds and rollback, through the fixture',
+    'recovery': 'Interrupted installs, holds, rollback and startup images, through the fixture',
     'measured': 'Outputs measured by the fixture',
     'aux': 'Main and aux controller together',
 }

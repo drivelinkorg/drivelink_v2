@@ -3,11 +3,14 @@ import random
 import unittest
 
 from bench.h723_led import (BLINKS, DFU_ARMING, HEARTBEAT, INSTALL, OFF, ON, ROLLBACK, LedSegment, decode,
-                            find, summary)
+                            decode_groups, find, number, summary)
+from bench.tests.fakes import group_state
 
 
 def led_state(code, ms):
     """Python copy of `stm32_boot::ledStateAt()` (firmware/platforms/stm32/boot/src/led_code.cpp)."""
+    if isinstance(code, tuple):
+        return group_state(code, ms)
     if code == HEARTBEAT:
         return ms % 1000 < 120
     if code == DFU_ARMING:
@@ -111,6 +114,36 @@ class H723LedDecoderTests(unittest.TestCase):
         self.assertEqual(find(segments, INSTALL, after_us=40).repeats, 4)
         self.assertIsNone(find(segments, INSTALL, after_us=41))
         self.assertIn('7 blinks x2', segments[0].describe())
+
+    def test_digit_groups(self):
+        # A pass with the counter 120, equal neighbours, a failure with stage and error, all digits.
+        for groups in ((11, 1, 1, 2, 10), (11, 1, 1, 1), (12, 11, 2, 9, 10, 7), (13, 2, 4), tuple(range(1, 11))):
+            cycle = 2200 + sum(count * 300 + 1100 for count in groups)
+            with self.subTest(groups=groups):
+                reports = decode_groups(trace([(HEARTBEAT, 3000, 0), (groups, 3 * cycle + 300, 700)],
+                                              jitter_ms=2, drop=0.03))
+                self.assertEqual([report.groups for report in reports], [groups] * 2)  # the first is cut
+                self.assertGreater(reports[1].start_us, reports[0].end_us)
+
+    def test_a_report_counts_only_when_it_is_whole(self):
+        groups = (11, 1, 5)
+        cycle = 2200 + sum(count * 300 + 1100 for count in groups)
+        blinks = cycle - 3450  # from the first blink on to the last blink off
+        late = cycle - 3500  # just before the last blink of the report before
+        for name, plan, found in (
+                ('whole', [(groups, 3500 + blinks + 2000, late)], 1),
+                ('ended by the trace too early to tell', [(groups, 3500 + blinks + 1300, late)], 0),
+                ('cut at its end', [(groups, 3500 + blinks - 1000, late), (HEARTBEAT, 3000, 0)], 0),
+                ('cut at its start', [(groups, cycle - 700, 700)], 0),
+                ('after a pause of unknown length', [(groups, 2500 + blinks + 2000, cycle - 2500)], 0),
+                ('blink codes', [(8, 20_000, 0)], 0), ('heartbeat', [(HEARTBEAT, 20_000, 0)], 0),
+                ('off', [(OFF, 20_000, 0)], 0)):
+            with self.subTest(name):
+                self.assertEqual(len(decode_groups(trace(plan))), found)
+
+    def test_a_number_from_digit_groups(self):
+        self.assertEqual([number(groups) for groups in ((7,), (1, 2, 10), (10,), (), (11,), (1, 0))],
+                         [7, 120, 0, None, None, None])
 
 
 if __name__ == '__main__':

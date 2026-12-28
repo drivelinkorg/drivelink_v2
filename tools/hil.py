@@ -39,15 +39,17 @@ from bench.ledger import LEDGER, load_ledger, parity, problems, update
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
                         require_recovered, resource_lock_path)
+from bench.ota_return import bring_back, is_home
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
 from hilrun import child, history, listing
 from hilrun.changed import select_changed
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
-from hilrun.selection import (ALL, GENERIC, Selection, by_groups, case_id, images_of, is_wired, not_run_reasons, read_ids,
-                              target_kind)
+from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, case_id, images_of, is_wired, not_run_reasons,
+                              read_ids, target_kind)
 from hilrun.session import Session
 
+OTA_CANDIDATE = 'ota-candidate.bin'  # the second image of the S3's OTA case, which the runner builds into the run folder
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
@@ -118,6 +120,11 @@ def collect(directory, expression):
 def collected_cases(expression=None):
     with tempfile.TemporaryDirectory() as folder:
         return collect(Path(folder), expression)
+
+
+def needs_ota_candidate(rows):
+    """Whether a pending row is the OTA case, which needs a second image beside `normal`."""
+    return any(row['id'].startswith(OTA_CASES) and row['verdict'] != 'deferred' for row in rows)
 
 
 def test_row(case, image, reasons):
@@ -271,6 +278,7 @@ class Run:
         self.selection, self.cases = selection, cases
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
+        self.ota_image = None  # what the OTA case installs beside `normal`, when the run has that case
         self.active = None
         self.slot = None
         self.guard = None
@@ -309,8 +317,6 @@ class Run:
         inventory = inventory_of(self.kind, args.inventory)
         board = inventory.main
         require_recovered(lock.path, self.kind)
-        if args.ota_baseline and not self.board.explicit_ota_images:
-            raise ValueError('explicit OTA images are supported only on the ESP32-S3')
         self.report['bench'] = dict(name=inventory.name, inventory_sha=inventory.sha256,
                                     harness=inventory.harness.revision, tags=inventory.equipment.tags)
         owner = lock.info.to_dict()
@@ -332,8 +338,7 @@ class Run:
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended,
-                ota_pair=bool(args.ota_baseline))))
+                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended)))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
@@ -383,7 +388,8 @@ class Run:
                              inventory_sha=inventory.sha256, device_id=board.device_id, board=board.name,
                              kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
                              normal_sha=self.images['normal'].elf_sha, original_sha=self.active, mutated=False,
-                             **artifacts, command=subprocess.list2cmdline(command))
+                             **artifacts, **({'ota_sha': self.ota_image.elf_sha} if self.ota_image else {}),
+                             command=subprocess.list2cmdline(command))
         write_json(self.guard, self.recovery)
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
         with ExitStack() as fix_stack:
@@ -431,18 +437,17 @@ class Run:
         pending = [row for row in rows if row['verdict'] == 'pending']
         self.images.update(self.board.build(self.directory, {row['image'] for row in pending}, self.begin_build,
                                             recovery=any(self.board.is_recovery(row['id']) for row in pending)))
-        if self.args.ota_baseline:
+        if needs_ota_candidate(pending):
+            self.ota_image = self.board.build_ota_candidate(self.directory / OTA_CANDIDATE, self.begin_build)
             self.check_ota_images()
         artifacts = self.board.artifacts(self.directory)
         flash = self.board.flash(self.inventory.main, self.device, port, self.directory, artifacts,
-                                 self.directory / 'flash.log', self.lock)
+                                 self.directory / 'flash.log', self.lock, images=tuple(self.images))
         return flash, artifacts
 
     def check_ota_images(self):
-        a, b = (bench_fw.app_image(path) for path in (self.args.ota_baseline, self.args.ota_candidate))
-        if (a.project != 'drivelink_v2' or b.project != a.project
-                or a.elf_sha != self.images['normal'].elf_sha or a.elf_sha == b.elf_sha
-                or a.version == b.version):
+        a, b = self.images['normal'], self.ota_image
+        if a.project != 'drivelink_v2' or b.project != a.project or a.elf_sha == b.elf_sha or a.version == b.version:
             raise ValueError('OTA requires the built normal baseline and a distinct production candidate')
 
     def switch(self, mode):
@@ -503,9 +508,9 @@ class Run:
             argv.append('--confirm-pins')
         if self.args.attended:
             argv.append('--attended')
-        if self.args.ota_baseline and mode != GENERIC:
-            argv += ['--ota-baseline', str(self.args.ota_baseline.resolve()),
-                     '--ota-candidate', str(self.args.ota_candidate.resolve())]
+        if needs_ota_candidate(rows):
+            argv += ['--ota-baseline', str(self.directory / 'normal.bin'),
+                     '--ota-candidate', str(self.directory / OTA_CANDIDATE)]
         argv += [str(HIL / row['id']) for row in rows]
         self.flash.mark(True)  # tests change the layout and may reboot the board
         env = {**host_env(), OWNER_ENV: self.lock.info.token, self.board.lock_env: str(self.lock.path),
@@ -568,7 +573,7 @@ class Run:
                                             mutated=self.recovery.get('mutated', True), reset=reset):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
-                          recovery_root=self.directory, kind=self.kind)
+                          recovery_root=self.directory, kind=self.kind, ota_sha=self.recovery.get('ota_sha'))
         except Exception as exc:
             self.error(exc)
             if not self.recovery.get('mutated', True) and self.unchanged():
@@ -616,7 +621,12 @@ def repair_test_layout(device, recovery_root, device_id):
     return True
 
 
-def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind=DEFAULT_KIND):
+def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind=DEFAULT_KIND,
+                  ota_sha=None):
+    """Return the board to `normal` in `slot`, with the layout of `snapshot`, and verify all of it.
+
+    `ota_sha` is the ELF of the image that the run's OTA case installs, None for a run without that case.
+    """
     try:
         info = device.connect(timeout=6)
     except AssertionError:
@@ -632,8 +642,11 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
         if ota['state'] != 0:
             device('ota-abort')
             ota = device('ota-status')
-    if ota and (ota['running_slot'] != slot or ota['boot_slot'] != slot
-                or ota['state'] != 0 or ota['pending_confirm']):
+    if ota and ota_sha and not is_home(ota, ota['elf_sha256'], slot):
+        # The run was cut off in its OTA case, which left another state, slot or image (hw_tests/D-67).
+        bring_back(device, normal.path, normal.elf_sha, ota_sha, slot)
+        ota = device('ota-status')
+    if ota and not is_home(ota, ota['elf_sha256'], slot):
         raise RuntimeError('OTA state or active slot changed; inspect it before recovery')
     if not ota or ota['elf_sha256'] != normal.elf_sha:
         if info and device('status')['arm_state'] != 0:
@@ -652,9 +665,7 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
     info = device.connect()
     check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status')
-    if (ota['elf_sha256'] != normal.elf_sha
-            or ota['running_slot'] != slot or ota['boot_slot'] != slot or ota['pending_confirm']
-            or ota['state'] != 0):
+    if not is_home(ota, normal.elf_sha, slot):
         raise RuntimeError('normal app identity could not be verified')
     result['image_verified'] = True
     repair_test_layout(device, recovery_root, snapshot.device_id)
@@ -891,7 +902,7 @@ def make_plan(args, chosen):
         kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
         for case, image in selection.pick(cases):
             reasons = not_run_reasons(case, image, inventory, ports, confirm_pins=args.confirm_pins,
-                                      attended=args.attended, ota_pair=bool(args.ota_baseline))
+                                      attended=args.attended)
             rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
                              attended=case['attended'], reasons=reasons,
                              expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
@@ -1038,7 +1049,8 @@ def recover_board(kind, lock_path):
         flash = GuardedFlash(flash, guard, record)
         restore = {}
         try:
-            restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
+            restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
+                          ota_sha=record.get('ota_sha'))
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.
@@ -1325,8 +1337,6 @@ def main(argv=None):
             command.add_argument('--probe-async', type=Path)
             command.add_argument('--probe-link', type=Path)
             command.add_argument('--stack-baseline', type=Path)
-            command.add_argument('--ota-baseline', type=Path)
-            command.add_argument('--ota-candidate', type=Path)
         if name == 'ledger':
             command.add_argument('--write', action='store_true', help='write the counts of the collected cases')
         if name == 'log':
@@ -1356,8 +1366,6 @@ def main(argv=None):
 
 def check_selection(parser, args):
     """Refuse options that contradict each other, before anything is read."""
-    if args.command == 'run' and bool(args.ota_baseline) != bool(args.ota_candidate):
-        parser.error('--ota-baseline and --ota-candidate must be supplied together')
     if args.command == 'run' and args.client and not args.events:
         parser.error('--client requires --events')
     named = [option for option, value in (('--ids', args.ids), ('--changed', args.changed is not None),

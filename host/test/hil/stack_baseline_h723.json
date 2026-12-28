@@ -4,5 +4,6 @@
     "diag": 1940,
     "timer": 2780,
     "watchdog": 2704
-  }
+  },
+  "bench": {}
 }

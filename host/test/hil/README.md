@@ -43,8 +43,8 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--confirm-pins` | The pins and the wiring were verified for this run: start the cases that drive pins or use a harness |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
 | `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
-| `--ota-baseline PATH`, `--ota-candidate PATH` | Firmware images for bench OTA checks |
-| `--h723-images DIR` | The H723 recovery images (`normal`, `variant`, `fault`, `hang` `.bin` and `memory_map.json`); the recovery cases defer without it |
+| `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the S3's OTA case, which defers without them. The runner builds and passes both |
+| `--h723-images DIR` | The H723 recovery images (`normal.bin`, one `.bin` for each of the adapter's `recovery_images`, and `memory_map.json`); the recovery cases defer without it |
 
 The runner's private options for its lock and image require its live lock and
 its private owner token. `--runner-events` and `--attended` are the runner's too: it follows the
@@ -65,7 +65,7 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 | `clock` | Clock model, command sources and link timing |
 | `link` | Rate trial and the UART transport app |
 | `update` | OTA with confirm and rollback |
-| `recovery` | Interrupted installs, holds and rollback, through the fixture |
+| `recovery` | Interrupted installs, holds, rollback and startup images, through the fixture |
 | `measured` | Outputs measured by the fixture |
 | `aux` | Main and aux controller together; no case yet |
 | `everything` | Every group, and the cases of the normal image on the S3's generic image too |
@@ -240,6 +240,11 @@ so a killed run can be restored from that record.
 - **Unwired cases.** `tools/hil.py run h723 core clock outputs` uses the same
   conformance logic under `bench-h723.lock`. It also records USB CDC pings, time
   sync at idle and under traffic, and stack and heap data.
+- **Crash and watchdog cases.** The group `safety` runs most of its cases on the `bench` image, the
+  app with BenchCrash and BenchStall. `test_core.py` runs the raw smokes of both
+  boards, told by the [board adapter](../bench/README.md#board-adapters) how to
+  reach the board and what its crash record holds. A smoke that is cut off leaves a
+  layout recovery record.
 - **Coverage.** The H723 registers the same hardware modules as the S3
   (`EXPECTED_UNREGISTERED['h723']` holds only `bus.sim`). Pinless conformance
   applies `BENCH_EXCLUSIONS` and skips GPIO module types, which
@@ -249,10 +254,10 @@ so a killed run can be restored from that record.
 - **Recovery cases.** `run h723 recovery --confirm-pins` runs `test_h723_recovery.py`: the
   fixture resets the WeAct through its NRST and reads the loader LED to check
   installs and rollbacks interrupted by a reset, the erased-app and
-  startup-fault holds and the double NRST into ROM DFU.
+  startup-fault holds, the double NRST into ROM DFU, and the watchdog and
+  self-test images.
   - Its marker is `needs=('bare', 'fixture')`, and the runner passes
-    `--h723-images` with image B, the `fault` and `hang` images and the memory
-    map.
+    `--h723-images` with image B, the startup images and the memory map.
   - The cases live in `host/test/bench/h723_recovery.py` and are tested offline
     against a fake board in `tools/tests/hil/test_h723_recovery.py`.
 
