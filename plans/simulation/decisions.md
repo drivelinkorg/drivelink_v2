@@ -27,6 +27,7 @@ row and marks the old one "superseded by D-n".
 | D-20 | 2026-12-28 | Trials | **The trials may also use ArduPilot's patched build of Renode,** besides the official release. An exception to D-8, since the build comes from ArduPilot's server. It runs in a container without network, with its checksum recorded. Chosen over the official release alone. |
 | D-21 | 2026-12-28 | Trials | **SIM1c tries the S3 in Espressif's QEMU, and the H723, the F411 and the wired pair of both in Renode,** each with two or three driver faults in a local build that show what emulation notices. Chosen over the two main boards alone, over the H723 alone, and over trials that only boot. |
 | D-22 | 2026-12-28 | Audit | **"Adopt" needs a trial:** a gain shown on real DriveLink images, and licence, upkeep and CI time within D-9 and D-10. "Consider" is promising but unproven or costly, "reject" has no gain or breaks a rule. Chosen over verdicts from documentation alone. |
+| D-23 | 2026-12-28 | Trials | **SIM1c also tries LabWired** with the S3, H723 and F411 images, by the rules of D-7 and D-8. It turned up in the PR review and lists every controller of ours. Extends D-21. Chosen over a verdict from its documentation and over a phase of its own. |
 
 ## What these replace
 
