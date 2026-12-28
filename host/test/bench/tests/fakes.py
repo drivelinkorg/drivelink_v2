@@ -150,7 +150,8 @@ class OtaBoard:
     """A disarmed bare board with two app slots and rollback, as the OTA commands show it.
 
     `slots` holds the ELF of each slot. `fail_at` makes the command with that number fail, before it runs
-    or, with `lost_reply`, after it ran.
+    or, with `lost_reply`, after it ran. `unrecorded` is an unconfirmed image whose trial the H723's loader
+    could not record: the app refuses to confirm it, and the next boot starts the trial.
     """
     LOOPS = [{'id': 0, 'realtime': True}]
 
@@ -164,6 +165,7 @@ class OtaBoard:
         self.arm_state = 0
         self.commands, self.reboots = [], []
         self.fail_at, self.lost_reply = None, False
+        self.unrecorded = False
 
     @property
     def pending(self):
@@ -222,6 +224,8 @@ class OtaBoard:
     def do_ota_confirm(self):
         if self.arm_state or self.state:
             raise Refused(47)
+        if self.unrecorded:
+            raise Refused(46)
         self.confirmed = self.running
         return self.status()
 
@@ -279,5 +283,8 @@ class OtaBoard:
     def do_reboot(self):
         """An ordinary reset: an unconfirmed image rolls back."""
         self.state = self.size = self.offset = 0
+        if self.unrecorded:
+            self.unrecorded = False
+            return {}
         self.running = self.boot = self.confirmed
         return {}

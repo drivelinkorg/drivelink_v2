@@ -117,8 +117,6 @@ def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attend
     board = adapter(inventory.main.kind)
     needs, drives, pool = case['needs'], case['drives'], case['pool']
     reasons = []
-    if image == GENERIC and case['nodeid'].startswith(OTA_CASES):
-        reasons.append('OTA runs from the r8-xip normal image only')
     if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or image not in board.images:
         reasons.append('needs equipment that the runner does not handle yet')
     missing = inventory.missing_tags(needs)

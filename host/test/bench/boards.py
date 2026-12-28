@@ -74,6 +74,7 @@ class Board:
     target: str  # the name a run gives it (hw_tests/D-19)
     title: str
     identity: Identity
+    project: str  # what a production image of the board is called in its own description
     capabilities: frozenset[str] = frozenset()
     # Runner image -> build, in the order a run uses them. `normal` is what a run restores, `bench` has
     # fault injection (hw_tests/D-65).
@@ -155,8 +156,8 @@ class Board:
         """
         raise NotImplementedError
 
-    def build_ota_candidate(self, path, begin):
-        """Build the image that the OTA case installs beside `normal`, copy it to `path` and return it."""
+    def build_ota_candidate(self, directory, baseline, begin):
+        """Build the image that the OTA case installs beside the image `baseline` into the run folder and return it."""
         raise NotImplementedError
 
     def artifacts(self, directory):
@@ -194,6 +195,7 @@ class Esp32S3(Board):
     target = 's3'
     title = 'ESP32-S3'
     identity = Identity(mcu=1, cores=2, board=1, transport=1, image='esp32s3', name='an ESP32-S3 devkit')
+    project = 'drivelink_v2'
     capabilities = frozenset({'two-cores', 'uart-rate', 'uart-app', 'mcpwm-pool', 'ledc-pool', 'image-variants'})
     # Every image but `generic` is built on r8-xip, the image the bench board runs.
     images = {'normal': Build('normal', 'r8-xip'), 'bench': Build('bench', 'r8-xip'), 'hil-app': Build('hil-app'),
@@ -232,10 +234,11 @@ class Esp32S3(Board):
         shutil.copyfile(bench_fw.partition_table(self.images['normal'].firmware), directory / 'partition-table.bin')
         return built_images
 
-    def build_ota_candidate(self, path, begin):
+    def build_ota_candidate(self, directory, baseline, begin):
         import bench_fw
 
-        firmware = self.images['normal'].firmware
+        firmware = self.images[baseline].firmware
+        path = directory / ('ota-candidate.bin' if baseline == 'normal' else f'ota-candidate-{baseline}.bin')
         begin(path.stem, f'Building the OTA candidate (ota-image on {firmware})')
         built = bench_fw.build_app('ota-image', path.with_name(f'build-{path.stem}.log'), image=firmware)
         shutil.copyfile(built.path, path)
@@ -264,6 +267,7 @@ class WeActH723(Board):
     target = 'h723'
     title = 'H723'
     identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
+    project = 'drivelink_h723_app'
     capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
     images = {'normal': Build('off'), 'bench': Build('crash')}
     # Without PA15: it is JTDI at reset, so the firmware refuses it as an output.
@@ -309,21 +313,30 @@ class WeActH723(Board):
     def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
 
-        def build(name, mode):
-            begin(name, f'Building H723 {name} app')
-            built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
-            shutil.copyfile(built.path, directory / f'{name}.bin')
-
         bench_fw.find_stm32_programmer()  # DFU is the fallback and the recovery path
         images = {}
         for name, found in self.images.items():
             if name == 'normal' or name in wanted:
-                build(name, found.mode)
+                self.build_app(directory, name, found.mode, begin)
                 images[name] = self.read_image(directory / f'{name}.bin')
         shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
         for name in self.recovery_images if recovery else ():
-            build(name, name)  # beside normal.bin, for --h723-images
+            self.build_app(directory, name, name, begin)  # beside normal.bin, for --h723-images
         return images
+
+    def build_app(self, directory, name, mode, begin):
+        """Build the app in the startup-test `mode` into the run folder as `name`.bin."""
+        import bench_fw
+
+        begin(name, f'Building H723 {name} app')
+        built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
+        shutil.copyfile(built.path, directory / f'{name}.bin')
+
+    def build_ota_candidate(self, directory, baseline, begin):
+        path = directory / 'variant.bin'  # image B, which the recovery cases install too
+        if not path.is_file():
+            self.build_app(directory, 'variant', 'variant', begin)
+        return self.read_image(path)
 
     def artifacts(self, directory):
         return dict(memory_map_sha=file_sha(directory / 'memory_map.json'),

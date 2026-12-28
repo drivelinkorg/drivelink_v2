@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from bench.boards import ADAPTERS, adapter
-from hil import test_capture, test_motor, test_time
+from hil import test_capture, test_motor, test_ota, test_time
 
 BOTH = pytest.mark.parametrize('kind', ADAPTERS)
 
@@ -44,3 +44,39 @@ def test_the_cases_take_the_limits_of_the_board(monkeypatch, tmp_path, kind):
     assert (capture['min_capture'], capture['cli']) == (bench.board.min_capture_bytes, device)
     assert (stall['stall_ms'], stall['status_during_stall'], stall['cli']) == (
         bench.board.stall_ms, bench.board.status_during_stall, device)
+
+
+@BOTH
+@pytest.mark.parametrize('failure', (None, AssertionError('the campaign failed')))
+@pytest.mark.parametrize('pending', (False, True))
+def test_no_case_runs_in_the_boot_that_confirmed_an_update(monkeypatch, tmp_path, kind, failure, pending):
+    """hw_tests/D-60. A pending image stays: a reboot would roll it back before the runner has seen it."""
+    asked, commands = [], []
+
+    class Main:
+        endpoint = None
+
+        def __call__(self, op):
+            commands.append(op)
+            return {'pending_confirm': pending}
+
+        def reboot(self, **options):
+            commands.append('reboot')
+
+    def campaign(*args, cli):
+        asked.append((args, cli))
+        if failure:
+            raise failure
+
+    monkeypatch.setattr(test_ota.ota_smoke, 'run', campaign)
+    bench, _, evidence, _ = context(kind, tmp_path)
+    bench.ota_baseline, bench.ota_candidate = 'a.bin', 'b.bin'
+    main = Main()
+    if failure:
+        with pytest.raises(AssertionError, match='the campaign failed'):
+            test_ota.test_ota_bench(main, bench, evidence)
+    else:
+        test_ota.test_ota_bench(main, bench, evidence)
+    assert asked == [(('cli', None, 'a.bin', 'b.bin'), main)]
+    wanted = {'esp32s3': [], 'h723': ['ota-status'] if pending else ['ota-status', 'reboot']}
+    assert commands == wanted[kind]

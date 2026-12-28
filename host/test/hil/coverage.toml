@@ -40,7 +40,7 @@ HIL-MOTOR-FUNCTION = { esp32s3 = 1, h723 = 1 }
 HIL-MOTOR-MOCK = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-MOTOR-POOL = { esp32s3 = 1 }
 HIL-MOTOR-STALL = { vdev = 1, esp32s3 = 1, h723 = 1 }
-HIL-OTA = { esp32s3 = 1 }
+HIL-OTA = { esp32s3 = 1, h723 = 1 }
 HIL-OTA-VDEV = { vdev = 1 }
 HIL-PROTOCOL = { esp32s3 = 1, h723 = 1 }
 HIL-SAFE-MODE = { esp32s3 = 1, h723 = 1 }
@@ -87,7 +87,6 @@ C2B-PWM = "T14, until then M10B-PWM"
 C2B-RESET = "T14"
 C2B-REVERSAL = "T14, until then M10B-REVERSAL"
 C2B-WATCHDOG = "T14, until then M10B-WATCHDOG"
-HIL-OTA = "T8, until then HIL-H723-UNCONFIRMED-ROLLBACK and HIL-H723-INSTALL-RESET"
 S5-2 = "T14, until then M10B-SERVO"
 
 # "ID" or "ID@target" = why no case proves it any more.

@@ -43,7 +43,7 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--confirm-pins` | The pins and the wiring were verified for this run: start the cases that drive pins or use a harness |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
 | `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
-| `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the S3's OTA case, which defers without them. The runner builds and passes both |
+| `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the OTA case, which defers without them. The runner builds and passes both |
 | `--h723-images DIR` | The H723 recovery images (`normal.bin`, one `.bin` for each of the adapter's `recovery_images`, and `memory_map.json`); the recovery cases defer without it |
 
 The runner's private options for its lock and image require its live lock and

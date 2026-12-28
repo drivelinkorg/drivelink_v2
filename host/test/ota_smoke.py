@@ -150,7 +150,7 @@ def run(cli_path, endpoint, baseline, candidate, stack_wait=0, cli=None):
             print('The board is back on the confirmed baseline in its slot', flush=True)
         except Exception as error:
             print(f'OTA cleanup uncertain: {error}', flush=True)
-            print('Recovery: inspect ota-status; ota-abort before reboot, or reboot an unconfirmed candidate to roll back. Restore normal with tools/bench_fw.py normal.', flush=True)
+            print('Recovery: inspect ota-status; ota-abort before reboot, or reboot an unconfirmed candidate to roll back. Restore the normal image with tools/hil.py recover after a run of it, else with tools/bench_fw.py.', flush=True)
         raise
 
 

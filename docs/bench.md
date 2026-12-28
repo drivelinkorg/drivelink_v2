@@ -354,8 +354,7 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   `generic` is the normal firmware on the generic S3 image. Every run restores
   the r8-xip normal image.
 - **`everything`** runs each case on its own image, then every normal-image case again
-  on generic. `bench` and `hil-app` are not rebuilt on generic, and the OTA
-  case runs only on r8-xip.
+  on generic. `bench` and `hil-app` are not rebuilt on generic.
 - **`--changed`** stays on r8-xip unless a change touches what differs between the
   images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the unwired
   normal-image cases also run on generic, and `list --changed` shows them.
@@ -367,11 +366,12 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   holds `bench.lock` before `fixture.lock` and records both board identities
   in `report.json`.
 - r2-xip stays untested on hardware until an R2 board joins the bench.
-- **The OTA case** (`test_ota.py`) is the S3's group `update`
-  (hw_tests/D-67). The runner builds its second image, `ota-image` on r8-xip, only
-  when the case is due. The campaign ends on the normal image in the slot where it
-  started, also after a failure. [Recovery](#recovery-record) does the same after
-  a run that was cut off.
+- **The OTA case** (`test_ota.py`) is the group `update` of both mains
+  (hw_tests/D-67, hw_tests/D-83). It installs a second image beside the one that runs:
+  `ota-image` on r8-xip or on generic (hw_tests/D-82), and image B (`variant`) on the H723. The
+  runner builds it only when the case is due. The campaign ends on the image and in the slot where
+  it started, also after a failure. [Recovery](#recovery-record) does the same after a run that
+  was cut off.
 
 **Before a `v*` tag,** run `python tools/hil.py run all everything --confirm-pins` from a
 clean checkout of that commit on the bench PC, a manual step that no workflow runs.
@@ -445,8 +445,8 @@ additionally allows a decrease of up to 256 bytes. On the H723, the boot that
 confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
 allowance. The runner therefore reboots the H723 after its OTA install, before it
 tests a board that already runs the image, and before it reruns another case after
-the recovery cases (hw_tests/D-60). After an install of your own, reboot before
-reading the marks.
+the recovery cases (hw_tests/D-60). The OTA case ends with a reboot for the same reason. After an
+install of your own, reboot before reading the marks.
 
 ### Recovery record
 
@@ -469,10 +469,12 @@ also names the lock, for a run with an override. It:
 - uses the layout recovery record one test left, if any, to remove only that
   test's known temporary instances and restore its settings. Reconcile any
   remaining edits using the printed test recovery instructions before retrying;
-- brings an S3 back that the run left in its OTA case: it aborts an open upload,
-  rolls the second image back or installs the normal one over it, and confirms a
-  pending normal image. The record names the second image. Any other image or slot
-  is refused;
+- brings a board back that the run left in its OTA case: it aborts an open upload, rolls the
+  second image back or installs the case's own image over it, and confirms a pending one of
+  its own. Then it writes the normal image, if the case ran on generic. The record names both
+  images and their digests while the session with the case runs. Any other image is refused, and on
+  the S3 any other slot. The H723's slot is only a bit that each install flips
+  (multi_controller/D-140);
 - clears the record without flashing when no write or test began and the board
   still runs its preflight app, slot and saved layout, and reports that normal
   firmware was not restored (the runner does the same).

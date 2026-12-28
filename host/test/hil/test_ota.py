@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from bench import Vdev
+from bench.ota_return import reboot
 import ota_smoke
 
 
@@ -19,10 +20,20 @@ def test_ota_simulated(bench):
 def test_ota_bench(device, bench, evidence):
     if not bench.ota_baseline or not bench.ota_candidate:
         evidence.defer('missing --ota-baseline/--ota-candidate')
-    ota_smoke.run(
-        bench.cli_path,
-        device.endpoint,
-        bench.ota_baseline,
-        bench.ota_candidate,
-        cli=device,
-    )
+    failure = None
+    try:
+        ota_smoke.run(
+            bench.cli_path,
+            device.endpoint,
+            bench.ota_baseline,
+            bench.ota_candidate,
+            cli=device,
+        )
+    except Exception as error:
+        failure = error  # a stopped run is no Exception: it goes straight to the runner's restore
+    # The boot that confirmed an update has less stack left, so no other case may run in it (hw_tests/D-60).
+    # A reboot would roll an unconfirmed image back: that one is left for the runner.
+    if bench.board.reboot_before_tests and not device('ota-status')['pending_confirm']:
+        reboot(device)
+    if failure:
+        raise failure

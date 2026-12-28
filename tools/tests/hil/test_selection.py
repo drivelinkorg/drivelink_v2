@@ -75,10 +75,10 @@ class ReasonTests(unittest.TestCase):
         self.assertEqual(not_run_reasons(case('a'), 'normal', inventory, {'main': None}),
                          ['main protocol port unavailable'])
 
-    def test_the_ota_case_runs_from_the_normal_image_only(self):
+    def test_the_ota_case_runs_on_the_normal_and_the_generic_image(self):
         ota, inventory = case('test_ota.py::test_ota', group='update'), load_inventory(EXAMPLE)
         reasons = [not_run_reasons(ota, image, inventory, {'main': 'COM99'}) for image in ('normal', 'generic')]
-        self.assertEqual(reasons, [[], ['OTA runs from the r8-xip normal image only']])
+        self.assertEqual(reasons, [[], []])
 
 
 class IdTests(FolderTest):
