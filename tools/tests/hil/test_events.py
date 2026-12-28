@@ -83,7 +83,8 @@ class EventsTests(unittest.TestCase):
         self.assertEqual(len(client.of('error')), 8)
         self.assertIsNone(client.events.stopped)
         self.assertEqual(client.of('question')[0] | dict(time=''), dict(
-            v=1, event='question', time='', id=1, kind='long-run', text='Start?', choices=['start', 'skip'], case=None))
+            v=1, event='question', time='', id=1, kind='long-run', text='Start?', choices=['start', 'skip'], case=None,
+            harness=None))
         closed = client.of('question-closed')[0]
         self.assertEqual((closed['id'], closed['choice'], closed['by']), (1, 'start', 'panel'))
         self.assertEqual((client.events.questions[0]['choice'], client.events.questions[0]['by']), ('start', 'panel'))

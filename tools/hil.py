@@ -34,7 +34,7 @@ from bench import Snapshot, load_inventory, read_json, restore, save_recovery, w
 from bench.boards import ADAPTERS, DEFAULT_KIND, adapter, file_sha
 from bench.console import capture
 from bench.groups import EVERYTHING, GROUPS
-from bench.inventory import list_boards
+from bench.inventory import list_boards, read_bench
 from bench.ledger import LEDGER, load_ledger, parity, problems, update
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
@@ -43,7 +43,7 @@ from bench.ota_return import bring_back, is_home
 from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
-from hilrun import child, history, listing
+from hilrun import child, history, listing, wiring
 from hilrun.changed import select_changed
 from hilrun.child import GRACE_S
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
@@ -1243,6 +1243,8 @@ def status_all(args):
         lines += [f'last passed, {name}: {text}' for name, text in passes.items()]
         for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
             print(f'  {line}')
+    for state in wiring.states(read_bench(args.inventory)):
+        print(f'harness {wiring.state_line(state)}' + (f"\n  note: {state['note']}" if state['note'] else ''))
     return 0
 
 
@@ -1266,7 +1268,8 @@ def status(args):
         print(json.dumps(state, indent=2))
         return 2
     ports = available_ports(inventory)
-    state.update(bench=inventory.name, inventory_sha=inventory.sha256, ports=ports)
+    state.update(bench=inventory.name, inventory_sha=inventory.sha256, ports=ports,
+                 harnesses=wiring.states(read_bench(inventory.path)))
     try:
         with lock:
             require_recovered(lock.path, kind)
@@ -1281,6 +1284,10 @@ def status(args):
         state['probe'] = str(exc)
     print(json.dumps(state, indent=2))
     return 0
+
+
+def confirm_cmd(args):
+    return wiring.confirm_cmd(args, is_terminal(sys.stdin) and is_terminal(sys.stdout))
 
 
 def ledger_cmd(args):
@@ -1299,7 +1306,7 @@ def ledger_cmd(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
+    for name in ('run', 'list', 'confirm', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
         command = sub.add_parser(name)
         if name in ('review', 'log'):
             command.add_argument('run')
@@ -1317,7 +1324,15 @@ def main(argv=None):
                                                                              'every board with a pending recovery)')
         elif name in ('status', 'lock', 'unlock', 'reruns'):
             command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
-        if name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'reruns'):
+        elif name == 'confirm':
+            command.add_argument('name', nargs='?', metavar='NAME',
+                                 help='a harness of the bench file (default: list each harness and its state)')
+            command.add_argument('--by-agent', action='store_true', help='store the yes that the user gave an agent in chat')
+            command.add_argument('--client', choices=(wiring.VSCODE,), help='store the yes of a dialog of the VS Code extension')
+            command.add_argument('--withdraw', action='store_true',
+                                 help='take the confirmation back, also while a run uses it')
+            command.add_argument('--json', action='store_true', help='print what a dialog shows; stores nothing')
+        if name in ('run', 'list', 'confirm', 'status', 'lock', 'unlock', 'recover', 'reruns'):
             command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
         if name in ('run', 'status'):
             command.add_argument('--cli', type=Path)
@@ -1326,7 +1341,7 @@ def main(argv=None):
                                  help='every board: the firmware, layout and arm state it reports, and its inventory note')
         if name == 'reruns':
             command.add_argument('--all', action='store_true', help='also the cases that never failed')
-        if name != 'ledger':
+        if name not in ('confirm', 'ledger'):
             command.add_argument('--lock-path', type=Path, help='absolute shared lock; run folders sit beside it')
         if name in ('run', 'list'):
             command.add_argument('--ids', type=Path, metavar='FILE',
@@ -1365,6 +1380,8 @@ def main(argv=None):
         parser.error("--lock-path is one board's lock; name the TARGET")
     if args.command in ('run', 'list'):
         check_selection(parser, args)
+    if args.command == 'confirm':
+        check_confirm(parser, args)
     try:
         if args.command in ('lock', 'unlock'):
             kind = selected_kind(args)
@@ -1373,8 +1390,8 @@ def main(argv=None):
             print(json.dumps(dict(path=str(path), owner=owner.to_dict() if owner else None,
                                   recovery_pending=recovery_path(path, kind).exists()), indent=2))
             return 0
-        return {'run': run, 'list': list_cmd, 'status': status, 'review': review, 'log': log, 'recover': recover,
-                'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
+        return {'run': run, 'list': list_cmd, 'confirm': confirm_cmd, 'status': status, 'review': review, 'log': log,
+                'recover': recover, 'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
     except ERRORS as exc:
         print(f'ERROR {exc}', file=sys.stderr)
         return 3
@@ -1396,6 +1413,15 @@ def check_selection(parser, args):
         parser.error('--worktree requires --changed')
     if args.generic and named:
         parser.error(f'{named[0]} decides itself what runs on {GENERIC}')
+
+
+def check_confirm(parser, args):
+    ways = [option for option, value in (('--by-agent', args.by_agent), ('--client', args.client),
+                                         ('--withdraw', args.withdraw), ('--json', args.json)) if value]
+    if len(ways) > 1:
+        parser.error(f'{" and ".join(ways)} exclude each other')
+    if ways and ways != ['--json'] and not args.name:
+        parser.error(f'{ways[0]} needs the NAME of a harness')
 
 
 if __name__ == '__main__':

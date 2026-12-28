@@ -2,6 +2,7 @@
 from argparse import Namespace
 from contextlib import contextmanager
 import functools
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,16 +12,19 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import hil
 from bench import Snapshot, boards
-from bench.tests.fakes import bench_text
+from bench.tests.fakes import bench_text, private_locks
 
 
 class FolderTest(unittest.TestCase):
-    """A test with a folder of its own, for the lock and the run folders."""
+    """A test with a folder of its own, for the locks, the wiring confirmations and the run folders."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name).resolve()
+        private = patch.dict(os.environ, private_locks(self.folder))
+        private.start()
+        self.addCleanup(private.stop)
 
 
 def bench_file(folder, *wired, text=None):

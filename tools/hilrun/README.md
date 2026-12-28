@@ -13,6 +13,7 @@ package would hide `hil.py`.
 | `events` | What a run tells its client, the client's answers, and the stop |
 | `child` | A child process that is followed, answered, stopped, and killed if it must be |
 | `session` | One pytest session as events, and as the results of its cases |
+| `wiring` | `confirm`, and the wiring question of a run |
 
 The child's side of `events` and `child` is `host/test/bench/runner.py`.
 
