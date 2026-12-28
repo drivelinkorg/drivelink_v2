@@ -119,6 +119,7 @@ Address and undefined behaviour share one build (D-41):
   the report files, and a test that starts a vdev can drop them. The build links both runtimes
   statically.
 - **Warnings** don't fail these builds (D-42).
+- **False reports** of the thread sanitizer are suppressed by function, in one file (D-69).
 - A failure opens or updates one tracking issue, as the red `main` issue does
   (ci_gate/D-11), and closes it when the run passes. Results are never retried
   (ci_gate/D-7).
@@ -254,19 +255,21 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   ROS another.
 - **The program** is a pinned download (D-58).
 - **cppcheck** ran once while Q5a was planned (D-24). Its real finding is in
-  `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
-  checks it for zero. Both flash drivers return a constant, so it can't happen today;
-  Q7c moves the check up (D-59).
+  `fw_update/src/engine.cpp`: `copyStoreToApp` divided by the program unit before it
+  checked it for zero. Both flash drivers return a constant, so it couldn't happen;
+  Q7c moved the check up (D-59).
 - **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks everywhere but in the
-  folders that `NOT_SPLIT_YET` in `tools/tidy.py` lists, and each phase removes its own (D-67). The
-  functions above it, of which those of Q7a and Q7b are split:
+  folders that `NOT_SPLIT_YET` in `tools/tidy.py` lists, and each phase removes its own (D-67). Code
+  inside macros doesn't count (D-73): the logging macros of rclcpp alone put nine functions of the ROS
+  packages above the limit. The functions above it, all of which (Q7a to Q7e) are now split
+  (the numbers are from before D-73, which lowers a few of them by 2):
 
 | Phase | Functions |
 |---|---|
 | Q7a | CLI `run` (536), `main` (145), `parseArguments` (91); vdev `scenario` (108), `tick` (95) |
 | Q7b | `compatible` (204), `makeOperations` (185), `checkRootBounds` (175), `allocateConfig` (144), `candidates` (133), `validateFixedFields` (103), `fillParams` (95), `dynamicBoundsOk` (91), `otaUpload` (90), `receive` (80) |
 | Q7c | `dispatch` (340), `validateLayout` (145), `boot` (79); `hwcaps` `resolveFixedAfGroup` (114) |
-| Q7d | ROS plugin `prepare_command_mode_switch` (632), `on_activate` (409), `on_error` (247), `armDevice` (210), `on_configure` (180), `release` (163), `on_deactivate` (116), `resolve` (116), `workerLoop` (98); bringup `tick` (78) |
+| Q7d | Mapping of the ROS plugin `resolve` (116). With macros counted (D-65) also the plugin's `prepare_command_mode_switch` (632), `on_activate` (409), `on_error` (247), `armDevice` (210), `on_configure` (180), `release` (163), `on_deactivate` (116) and `workerLoop` (98), and the bringup's `tick` (78): without them at most 53, so not split |
 | Q7e | GUI `main` (459), `open` (123) with a lambda (79), `refresh` (116), `syncMonitor` (102), `setupLoopStats` (98), `finishClose` (95), `otaView` (93), `sendParam` (85), `runOp` (83), `reset` of the layout model (81) |
 
 ## 7. Lint, CodeQL and QML (Q1, Q6a)

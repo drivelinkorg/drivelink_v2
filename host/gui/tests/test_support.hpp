@@ -388,9 +388,12 @@ struct Fixture {
         return file.readAll().replace("\r\n","\n");
     }
     // DISARM requests so far. The other counters move by themselves (keepalives).
-    int disarms() {
-        const auto text=stats();const auto at=text.indexOf("disarms ");
-        return at<0?-1:text.mid(at+8,text.indexOf('\n',at)-at-8).toInt();
+    int disarms() {return counter("disarms ");}
+    // The SETs the virtual device has answered.
+    int sets() {return counter("sets ");}
+    int counter(const QByteArray &name) {
+        const auto text=stats();const auto at=text.indexOf(name);
+        return at<0?-1:text.mid(at+name.size(),text.indexOf('\n',at)-at-name.size()).toInt();
     }
     GroupList groupsAfterDisconnect() const {
         // The GUI has closed its socket, but vdev may still be releasing

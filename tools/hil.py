@@ -135,7 +135,9 @@ AFFECTED_GENERIC = (
     *(f'firmware/components/core/{name}' for name in (
         'include/core/core_config.hpp', 'include/core/boot.hpp', 'src/boot.cpp', 'src/core.cpp',
         'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
-        'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp')),
+        'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp',
+        'src/command_system.cpp', 'src/command_layout.cpp', 'src/command_groups.cpp', 'src/command_describe.cpp',
+        'priv_include/command_helpers.hpp')),
     *S3_HWCAPS,
     'tools/bench_fw.py', 'tools/s3_images.py',
 )
@@ -700,13 +702,22 @@ class Run:
                                 self.run_group(mode, recovery_rows, f'{mode}-recovery')
                         else:
                             self.run_group(mode, group, f'{mode}-initial')
-                        for index, row in enumerate(group, 1):
-                            if row['verdict'] == 'fail':
-                                self.verify(mode)
-                                self.run_group(mode, [row], f'{mode}-rerun-{index}')
+                        self.rerun_failed(mode, group)
             finally:
                 self.restore()
                 self.fixture_lock = None
+
+    def rerun_failed(self, mode, group):
+        """Run each failed case of the group once more."""
+        def recovery(row):
+            return row['id'].startswith(H723_RECOVERY_CASE)
+
+        for index, row in enumerate(group, 1):
+            if row['verdict'] == 'fail':
+                if not recovery(row) and any(map(recovery, group)):
+                    self.reboot('the recovery cases installed updates')
+                self.verify(mode)
+                self.run_group(mode, [row], f'{mode}-rerun-{index}')
 
     def prepare_flash(self, port, rows):
         logfile = self.directory / 'flash.log'
@@ -765,12 +776,19 @@ class Run:
             # A failed flash leaves the active app unknown until it is read back.
             self.active = None
             self.slot = self.flash.write(self.slot, image)
+        elif self.kind == 'h723':
+            self.reboot('it may still be in the boot that confirmed this image')
         self.verify(mode)
         self.active = image.elf_sha
         entry = dict(mode=mode, elf_sha=image.elf_sha, version=image.version, flashed=flashed, slot=self.slot)
         if flashed and self.flash.used:
             entry['via'] = self.flash.used
         self.report['boards']['main']['images'].append(entry)
+
+    def reboot(self, reason):
+        """Start an ordinary boot: one that confirmed an OTA update has less stack left (hw_tests/D-60)."""
+        self.note(f'Rebooting the board: {reason}')
+        self.device.reboot(save=False)
 
     def verify(self, mode):
         if mode == 'hil-app':
@@ -994,6 +1012,54 @@ def summary(report):
     return text + (f'; {reruns} rerun' + ('s' if reruns != 1 else '') if reruns else '')
 
 
+def case_history(root, kind):
+    """Count the runs, failures and reruns of every case over the kept runs of a board kind.
+
+    A run counts for a case that started, once for each image it ran on; `failed` is
+    its final verdict. A folder without a readable report is left out.
+    """
+    history = {}
+    for path in sorted(root.glob('*/report.json')):
+        try:
+            report = read_json(path)
+            if report['run'].get('board_kind', 'esp32s3') != kind:
+                continue
+            rows = [(row['id'], row['verdict'], bool(row.get('rerun'))) for row in report['tests'] if row['attempts']]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        for case, verdict, rerun in rows:
+            counts = history.setdefault(case, dict(runs=0, failed=0, reruns=0))
+            counts['runs'] += 1
+            counts['failed'] += verdict in ('fail', 'error')
+            counts['reruns'] += rerun
+    return history
+
+
+def add_history(report, root, kind):
+    """Give each case that failed or was rerun its counts over the kept runs, this one included."""
+    unstable = [row for row in report['tests'] if row['attempts'] and (row['rerun'] or row['verdict'] in ('fail', 'error'))]
+    history = case_history(root, kind) if unstable else {}
+    for row in unstable:
+        if row['id'] in history:
+            row['history'] = history[row['id']]
+
+
+def history_line(case, counts):
+    return f"{case}: {counts['runs']} runs, {counts['failed']} failed, {counts['reruns']} reruns"
+
+
+def reruns_cmd(args):
+    """List the cases of a board kind that failed or were rerun, the most reruns first."""
+    kind = selected_kind(args)
+    history = case_history(runs_root(args.lock_path), kind)
+    unstable = {case: counts for case, counts in history.items() if counts['failed'] or counts['reruns']}
+    for case, counts in sorted((history if args.all else unstable).items(),
+                               key=lambda item: (-item[1]['reruns'], -item[1]['failed'], item[0])):
+        print(history_line(case, counts))
+    print(f'{len(unstable)} of {len(history)} {kind} cases failed or needed a rerun in the kept runs')
+    return 0
+
+
 def run(args):
     affected_base = getattr(args, 'affected', None)
     selection = None
@@ -1052,6 +1118,11 @@ def run_with_report(args, selection, lock, *, kind='esp32s3', lock_error=None):
                                      for path in directory.rglob('*') if path.is_file()
                                      and path.name != 'report.json')
         write_json(directory / 'report.json', report)
+        add_history(report, directory.parent, kind)  # reads the report just written
+        write_json(directory / 'report.json', report)
+        for row in report['tests']:
+            if 'history' in row:
+                print('Kept runs of ' + history_line(row['id'], row['history']))
         print(f"{report['verdict']} ({summary(report)}): {directory / 'report.json'}")
     if ci_result := getattr(args, 'ci_result', None):
         write_json(ci_result, {'status': 'reported', 'report_dir': str(directory),
@@ -1539,9 +1610,10 @@ def affected_cmd(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('run', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'affected', 'release-check'):
+    for name in ('run', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'affected', 'release-check',
+                 'reruns'):
         command = sub.add_parser(name)
-        if name in ('run', 'status', 'lock', 'unlock', 'recover', 'affected'):
+        if name in ('run', 'status', 'lock', 'unlock', 'recover', 'affected', 'reruns'):
             command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
             command.add_argument('--board', help='main-board inventory entry (defaults to the ESP32-S3)')
         if name in ('run', 'status'):
@@ -1549,6 +1621,8 @@ def main(argv=None):
         if name == 'status':
             command.add_argument('--all', action='store_true',
                                  help='every board: the firmware, layout and arm state it reports, and its inventory note')
+        if name == 'reruns':
+            command.add_argument('--all', action='store_true', help='also the cases that never failed')
         if name != 'affected':
             command.add_argument('--lock-path', type=Path, help='absolute shared lock; run folders sit beside it')
         if name in ('recover', 'review', 'log'):
@@ -1609,7 +1683,7 @@ def main(argv=None):
             return 0
         return {'run': run, 'status': status, 'review': review, 'log': log,
                 'recover': recover, 'affected': affected_cmd,
-                'release-check': release_check_cmd}[args.command](args)
+                'release-check': release_check_cmd, 'reruns': reruns_cmd}[args.command](args)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError,
             config.Unavailable, subprocess.SubprocessError) as exc:
         print(f'ERROR {exc}', file=sys.stderr)

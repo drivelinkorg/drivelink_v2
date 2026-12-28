@@ -50,6 +50,7 @@ struct SessionOptions
     // nothing. kBaudAuto sends GET_INFO at one rate after another (last_baud,
     // 921600, then the other rates a device can have) until a device answers,
     // round after round for detect_timeout; with no answer it throws Timeout.
+    // The first round asks twice at its first rate, in case a frame is lost.
     // The refusal of a device with another core version throws Protocol with
     // peer_version.
     unsigned baud = 921600;

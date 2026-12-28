@@ -71,6 +71,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   user.
 - **Bench:** S3 and H723, nothing wired to them. No user.
 - **Coverage:** the assertions of the three cases stay or get stricter.
+- **Plan:** [phase-t2.md](phase-t2.md)
 
 ## T3 — ST-Link
 
@@ -147,6 +148,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   repository archived.
 - **Coverage:** the ledger doesn't change. The checks `s3-scheduled-nightly` and
   `two-board-dispatch` are deleted as obsolete (D-43).
+- **Notes from earlier phases:** `hil.py reruns` (T2) counts by node ID, so a renamed case
+  starts again at zero.
 
 ## T7 — VS Code extension
 
@@ -221,6 +224,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   `host/cli/`, `host/libdrivelink/` or `tools/hil.py` selects cases on every board.
 - **Bench:** none.
 - **Coverage:** a test fails when a case is reachable by no path.
+- **Notes from earlier phases:** `hil.py reruns` (T2) reads the `report.json` of the kept
+  runs. Deleting a run folder takes its runs out of the counts.
 
 ## T11 — Bench actions and the other aux cases
 

@@ -5,6 +5,7 @@ import math
 import unittest
 from unittest.mock import patch
 
+from bench.feed import Disarmed
 import motor_smoke
 
 PERIOD = .2  # one command and sample through the CLI
@@ -25,14 +26,17 @@ class TrackingTest(unittest.TestCase):
         self.clock = Clock()
         self.enterContext(patch('motor_smoke.time', self.clock))
         self.enterContext(patch('bench.wait.time', self.clock))
+        self.enterContext(patch('bench.feed.time', self.clock))
 
-    def groups(self, position, waiting=lambda t: False):
+    def groups(self, position, waiting=lambda t: False, disarmed=lambda t: False):
         """A command group whose shaft is at `position(t)`, t seconds from now."""
         start = self.clock.now
 
         def cli(command, *_):
             self.clock.sleep(PERIOD / 2)
             now = self.clock.now - start
+            if command == 'status':
+                return {'arm_state': 0 if disarmed(now) else 1, 'last_disarm_reason': 2}
             speed = (position(now) - position(now - .001)) / .001
             return {'epoch': 1, 'typed_values': [position(now), speed, .1, 2., waiting(now), .1]}
 
@@ -63,6 +67,15 @@ class TrackingTest(unittest.TestCase):
     def test_rejects_a_command_that_becomes_stale(self):
         with self.assertRaisesRegex(AssertionError, 'became stale'):
             self.track(lambda t: 2 * t, waiting=lambda t: not 1 < t < 3)
+
+    def test_names_a_disarm_instead_of_a_stale_command(self):
+        # Disarmed before the first sample (once a timeout after 20 s), or while tracking.
+        for start in (0, 3):
+            with self.subTest(start=start), self.assertRaisesRegex(Disarmed, 'command loop: Watchdog'):
+                began = self.clock.now
+                self.track(lambda t: 2 * t, waiting=lambda t, start=start: t > start,
+                           disarmed=lambda t, start=start: t > start)
+            self.assertLess(self.clock.now - began, start + 1)
 
     def position(self, shaft, target=1, tolerance=.15):
         # The real motor's condition in run_motor.

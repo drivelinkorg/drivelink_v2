@@ -72,16 +72,14 @@ class HostWindowsToolchainTest(unittest.TestCase):
         steps = self.plan('13.1.0')
         path = steps[0].env['PATH'].split(';')
         self.assertEqual(path[:3], list(map(str, QT_DIRS)))
-        self.assertEqual(steps[0].argv, ['cmake', '--preset', 'windows-mingw', '-DCMAKE_LINKER_TYPE=BFD',
-                                         '-DFETCHCONTENT_BASE_DIR=C:/deps'])
-        self.assertNotIn('DRIVELINK_QT_LLD', steps[0].env)
+        self.assertEqual(steps[0].argv, ['cmake', '--preset', 'windows-mingw', '-DFETCHCONTENT_BASE_DIR=C:/deps'])
+        self.assertEqual(steps[0].env['DRIVELINK_QT_LINKER'], 'BFD')
         self.assertEqual(steps[-1].title, 'installed packages')
 
     def test_lld_links_when_found_and_comes_last_on_path(self):
         lld = Path('C:/msys64/ucrt64/bin/ld.lld.exe')
         steps = self.plan('13.1.0', qt_lld=lld)
-        self.assertIn('-DCMAKE_LINKER_TYPE=LLD', steps[0].argv)
-        self.assertEqual(steps[0].env['DRIVELINK_QT_LLD'], lld.as_posix())
+        self.assertEqual(steps[0].env['DRIVELINK_QT_LINKER'], 'LLD')
         path = steps[0].env['PATH'].split(';')
         self.assertEqual(path[-1], str(lld.parent))
         self.assertEqual(path[:3], list(map(str, QT_DIRS)))

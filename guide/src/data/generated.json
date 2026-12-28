@@ -16362,7 +16362,7 @@
         "flags": [
           "persist"
         ],
-        "description": "Requested driver wait, rounded up to RTOS ticks with one added tick.",
+        "description": "Requested driver wait, rounded up to RTOS ticks with one added tick. It must cover a whole transfer: on an STM32H723, a closed-loop aux at 100 kHz takes about 14.4 ms and needs 20.",
         "itemId": 6,
         "typeId": 65,
         "moduleType": "bus.i2c",

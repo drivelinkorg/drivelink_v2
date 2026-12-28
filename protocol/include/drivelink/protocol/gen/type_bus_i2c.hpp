@@ -12,7 +12,7 @@
 
 namespace drivelink::protocol::defs::bus_i2c {
 
-/// I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit address.
+/// I2C master shared by aux links and I2C IMUs (BNO055, MPU6050). Each device claims one 7-bit address.
 /// Module type id of bus.i2c.
 inline constexpr uint8_t kTypeId = 0x41;
 
@@ -32,7 +32,7 @@ inline constexpr uint16_t kBoot0 = 0x0004;
 inline constexpr uint16_t kBoot0Drive = 0x0009;
 /// param clock_hz: Configured I2C clock rate for all attached devices.
 inline constexpr uint16_t kClockHz = 0x0005;
-/// param timeout_ms: Requested driver wait, rounded up to RTOS ticks with one added tick.
+/// param timeout_ms: Requested driver wait, rounded up to RTOS ticks with one added tick. It must cover a whole transfer: on an STM32H723, a closed-loop aux at 100 kHz takes about 14.4 ms and needs 20.
 inline constexpr uint16_t kTimeoutMs = 0x0006;
 
 namespace detail {
@@ -232,7 +232,7 @@ inline constexpr std::array<ItemDesc, 9> kItems{{
         .flags = flagBits(ItemFlag::Persist),
         .name = "timeout_ms",
         .unit = "ms",
-        .description = "Requested driver wait, rounded up to RTOS ticks with one added tick.",
+        .description = "Requested driver wait, rounded up to RTOS ticks with one added tick. It must cover a whole transfer: on an STM32H723, a closed-loop aux at 100 kHz takes about 14.4 ms and needs 20.",
         .min_bits = 0x0000000A,
         .max_bits = 0x00000014,
         .default_bits = 0x0000000A,

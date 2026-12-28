@@ -89,6 +89,7 @@ Usage, requirements and first-run rules of each script are in
 | `ota_smoke.py` | OTA campaign |
 | `loop_affinity_smoke.py` | Loop placement |
 | `time_smoke.py` | Clock model |
+| `link_loss.py` | Read-only: how often a CLI call over a real serial link is slow, and what the board's link counters say about it |
 
 A new smoke script uses the [bench library](bench/README.md) for CLI calls,
 readiness polling, vdev processes, layout recovery, task-stats queries and

@@ -4,7 +4,7 @@
 
 Type id `0x41`. Loops: non_realtime.
 
-I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit address.
+I2C master shared by aux links and I2C IMUs (BNO055, MPU6050). Each device claims one 7-bit address.
 
 ## Params
 
@@ -18,7 +18,7 @@ I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit 
 | 0x0004 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | 0x0009 | `boot0.drive` | enum (auto=0, low=1, medium=2, high=3, very_high=4) |  |  | auto | persist, locked_while_armed | Output drive level of the pin. auto: from its function and SPI clock. |
 | 0x0005 | `clock_hz` | u32 | Hz | 100000 .. 400000 | 400000 | reboot_required, persist | Configured I2C clock rate for all attached devices. |
-| 0x0006 | `timeout_ms` | u16 | ms | 10 .. 20 | 10 | persist | Requested driver wait, rounded up to RTOS ticks with one added tick. |
+| 0x0006 | `timeout_ms` | u16 | ms | 10 .. 20 | 10 | persist | Requested driver wait, rounded up to RTOS ticks with one added tick. It must cover a whole transfer: on an STM32H723, a closed-loop aux at 100 kHz takes about 14.4 ms and needs 20. |
 
 ## Pin needs
 

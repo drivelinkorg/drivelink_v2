@@ -891,6 +891,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
     python tools/hil.py run --affected origin/main
     python tools/hil.py review RUN
     python tools/hil.py log RUN
+    python tools/hil.py reruns
 
 | Suite | On the S3 |
 |---|---|
@@ -1140,6 +1141,7 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 | cppcheck | `// cppcheck-suppress nullPointer ; checked by the caller` |
 | GCC | `#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows`, between `push` and `pop` |
 | CodeQL | `# codeql[py/path-injection] the path is the caller's own`, or with `//`, on a line of its own above the finding |
+| ThreadSanitizer | Not on the line: `race:<function>` in `cmake/thread_sanitizer.supp`, with the reason above it (static_analysis/D-69) |
 | qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
 
 `lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
@@ -1217,6 +1219,7 @@ python tools/tidy.py --area host                                 # a whole area 
 - **A function above the complexity limit** of 75 is a finding too: split it. In the folders that `NOT_SPLIT_YET`
   in `tools/tidy.py` names, such functions are only listed at the end, until a phase of the
   [static analysis initiative](../plans/static_analysis/) has split them.
+  Code inside a macro and a macro's arguments don't count (`IgnoreMacros`, static_analysis/D-73).
 - **A finding:** fix it without changing what the code does, or
   [suppress it](#suppressing-a-finding). [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy)
   shows whether the machine code changed. A struct that is filled with a brace list keeps its members
@@ -1725,6 +1728,8 @@ python tools/validate.py --only san-native   # needs WSL on Windows
 - **The control:** first `sanitizer_control` runs one planted bug of each kind
   (`cmake/sanitizer_control.cpp`). One that goes unreported fails the run, because such a build
   would call every test clean.
+- **Known false reports** of the thread sanitizer are in `cmake/thread_sanitizer.supp`, one function
+  each with the reason (static_analysis/D-69). Everything else is a finding to fix.
 - **One test again:** `python3 tools/sanitizers.py <build folder> -- -R '^host-unit$'`, in WSL
   on Windows.
 - **The issue:** while the latest run on `main` fails, one issue labelled `nightly-sanitizers` is
@@ -1747,8 +1752,9 @@ python tools/validate.py --only san-native   # needs WSL on Windows
   flows), `gui-monitor`, `gui-tune`, `gui-panels` (custom panels on vdev),
   `gui-settings`, `gui-aux-page`, `gui-drive` and `gui-aux-update` (on vdev's simulated
   aux), `gui-remote` (the remote rules on both OSes; on Linux also through
-  `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device at both
-  sizes and themes). Linux also checks an in-place Boot over the vdev PTY.
+  `drivelink-agent` and vdev), `gui-screenshots` (Connect and Device at both
+  sizes and themes) and `gui-options` (the command lines that `drivelink-gui`
+  refuses). Linux also checks an in-place Boot over the vdev PTY.
 - **Run them alone:** `ctest --preset windows-mingw -R '^gui-'` (or `linux`) from
   `host/superbuild`. The full scenario render, which can repeat the backend tests
   and writes four dimension-checked PNGs per scenario, is in
@@ -1771,7 +1777,7 @@ python tools/validate.py --only san-native   # needs WSL on Windows
 | `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` (`host/test/hil/`) | The HIL suite against vdev, in four parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`). `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
 | `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving. On MinGW, `test_thread_exit.cpp` fills thread storage as libgcc frees it and fails if a service thread's exit reads it |
 | `host-async` | A separate real-vdev consumer of the async API |
-| `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires |
+| `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires, and where a lost first frame or read must cost less than the 1 s command watchdog |
 
 They run beside the unit, model, CLI replay, integration and install tests.
 

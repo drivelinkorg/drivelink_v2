@@ -25,6 +25,25 @@ QVariantList candidateList(const std::vector<Candidate> &items) {
     }
     return result;
 }
+// What a param edit changes, in words: the item, its value before and after.
+struct ParamChange { QString subject,before,after; };
+ParamChange paramChange(const DeviceSnapshot &s,const Ref &ref,const ModelItem &item,bool staged,uint32_t bits) {
+    const auto &d=item.descriptor;
+    const bool system=ref.type==defs::kSystemTypeId;
+    const auto shown=[&](uint32_t value) {
+        return d.isSource()?sourceText(s,value):isWiring(d)?wiringText(s,value):formatValue(item,value);
+    };
+    // The values the edit starts from: the pending ones for a reboot param.
+    const auto *entry=system?nullptr:anyEntry(s,{ref.type,ref.instance});
+    const auto &values=system?(staged && s.pending_system_params.contains(ref.item)?s.pending_system_params
+                                                                                   :s.system_params)
+                             :entry->params;
+    ParamChange change;
+    change.subject=(system?QString("system"):QString::fromStdString(entry->instance.label))+"."+QString::fromStdString(d.name);
+    if(const auto it=values.find(ref.item);it!=values.end()) {change.before=shown(valueBits(it->second));}
+    change.after=shown(bits);
+    return change;
+}
 }
 
 QString LocalConnection::layoutBlocked() const {
@@ -348,102 +367,113 @@ void LocalConnection::setParamValue(const QString &key,quint32 bits) {
     const auto &d=item->descriptor;
     sendParam(ref,bits,d.isSource()?sourceText(*m_snapshot,bits):isWiring(d)?wiringText(*m_snapshot,bits):formatValue(*item,bits));
 }
-void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text) {
-    const auto key=itemKey(ref.type,ref.instance,ref.item);
-    const auto *item=itemOf(*m_snapshot,ref);
-    const auto &d=item->descriptor;
-    // A system param has no instance: only its reboot flag stages it.
-    const bool system=ref.type==defs::kSystemTypeId;
-    const bool staged=flag(d,defs::ItemFlag::RebootRequired) || (!system && !configuredEntry(*m_snapshot,{ref.type,ref.instance}));
-    auto blocked=liveParamBlocked();
+// Why the device may not take this value now, for the card; empty when it may.
+QString LocalConnection::paramBlocked(const Ref &ref,const ItemDescriptor &d,bool staged,const QString &key) const {
+    if(auto blocked=liveParamBlocked();!blocked.isEmpty()) {return blocked;}
     // Reboot params are layout configuration: locked while armed like the
     // layout ops (G7b), although the device would stage them, and held back
     // for an observer of another client's lease (the card shows the reason).
-    if(blocked.isEmpty() && staged) {blocked=rebootBlocked();}
-    if(blocked.isEmpty() && (armState()==1 || m_arming) && flag(d,defs::ItemFlag::LockedWhileArmed)) {
-        blocked=tr("Locked while armed; disarm first");
+    if(auto blocked=staged?rebootBlocked():QString();!blocked.isEmpty()) {return blocked;}
+    if((armState()==1 || m_arming) && flag(d,defs::ItemFlag::LockedWhileArmed)) {
+        return tr("Locked while armed; disarm first");
     }
-    if(blocked.isEmpty() && system && ref.item>=defs::system::kLinkBaud && ref.item<=defs::system::kLinkRxPin && linkTrialActive()) {
-        blocked=tr("Confirm or wait for the active link trial to finish");
+    if(ref.type==defs::kSystemTypeId && ref.item>=defs::system::kLinkBaud && ref.item<=defs::system::kLinkRxPin && linkTrialActive()) {
+        return tr("Confirm or wait for the active link trial to finish");
     }
-    if(blocked.isEmpty() && flag(d,defs::ItemFlag::ReadOnly)) {blocked=tr("This value is read-only");}
-    if(const auto it=m_edits.find(key);blocked.isEmpty() && it!=m_edits.end() && it->state=="sending") {
-        blocked=tr("The previous value is still being sent");
+    if(flag(d,defs::ItemFlag::ReadOnly)) {return tr("This value is read-only");}
+    if(const auto it=m_edits.find(key);it!=m_edits.end() && it->state=="sending") {
+        return tr("The previous value is still being sent");
     }
-    if(!blocked.isEmpty()) {m_edits[key]={"rejected",blocked,text};updateParams();emit changed();return;}
-    // The values the edit starts from: the pending ones for a reboot param.
-    const auto *entry=system?nullptr:anyEntry(*m_snapshot,{ref.type,ref.instance});
-    const auto &values=system?(staged && m_snapshot->pending_system_params.contains(ref.item)?m_snapshot->pending_system_params
-                                                                                             :m_snapshot->system_params)
-                             :entry->params;
-    const auto subject=(system?QString("system"):QString::fromStdString(entry->instance.label))+"."+QString::fromStdString(d.name);
-    QString before;
-    if(const auto it=values.find(ref.item);it!=values.end()) {
-        before=d.isSource()?sourceText(*m_snapshot,valueBits(it->second)):isWiring(d)?wiringText(*m_snapshot,valueBits(it->second))
-                          :formatValue(*item,valueBits(it->second));
+    return {};
+}
+// A value on its way to the device, with what its reply needs.
+struct LocalConnection::ParamWrite {
+    Ref ref{};
+    uint32_t bits=0;
+    QString text,key,id;
+    uint64_t generation=0;
+    std::shared_ptr<const DeviceSnapshot> snapshot;
+    ModelItem item;
+    ParamChange change;
+    bool commanded=false;
+};
+void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text) {
+    const auto key=itemKey(ref.type,ref.instance,ref.item);
+    const auto *item=itemOf(*m_snapshot,ref);
+    // A system param has no instance: only its reboot flag stages it.
+    const bool system=ref.type==defs::kSystemTypeId;
+    const bool staged=flag(item->descriptor,defs::ItemFlag::RebootRequired) ||
+        (!system && !configuredEntry(*m_snapshot,{ref.type,ref.instance}));
+    if(const auto blocked=paramBlocked(ref,item->descriptor,staged,key);!blocked.isEmpty()) {
+        m_edits[key]={"rejected",blocked,text};updateParams();emit changed();return;
     }
-    const auto after=d.isSource()?sourceText(*m_snapshot,bits):isWiring(d)?wiringText(*m_snapshot,bits):formatValue(*item,bits);
+    const auto change=paramChange(*m_snapshot,ref,*item,staged,bits);
     // Another client holds the lease: the operator confirms first (G6);
     // nothing is sent until then.
-    if(holdLiveEdit(key,tr("%1: %2 to %3").arg(subject,before.isEmpty()?tr("(unset)"):before,after),
+    if(holdLiveEdit(key,tr("%1: %2 to %3").arg(change.subject,change.before.isEmpty()?tr("(unset)"):change.before,change.after),
                     [this,ref,bits,text,generation=m_snapshot->generation] {
                         if(m_snapshot && m_snapshot->generation==generation && itemOf(*m_snapshot,ref)) {sendParam(ref,bits,text);}
                     },
-                    [this,key] {m_edits.remove(key);updateParams();emit changed();})) {
+                    [this,key] {
+                        // Nothing was sent, so neither the value nor the edit's state
+                        // would change: the short "cancelled" makes the row drop its text.
+                        m_edits[key]={"cancelled",{},{}};updateParams();
+                        m_edits.remove(key);updateParams();emit changed();
+                    })) {
         return;
     }
     auto c=m_context;auto session=c?c->getSession():nullptr;
     if(!session) {return;}
     const QPointer<LocalConnection> self(this);
-    const auto id=deviceId();const auto generation=m_snapshot->generation;
-    const auto snapshot=m_snapshot;const auto modelItem=*item;
+    ParamWrite write{ref,bits,text,key,deviceId(),m_snapshot->generation,m_snapshot,*item,change};
     m_edits[key]={"sending",{},text};updateParams();emit changed();
     // Manual command (hold rule, user decisions 2026-11-18): an instance
     // this GUI commands goes to 0 and takes no command while the write is in
     // flight, and its queued values are discarded first; when the write ends,
     // whatever the outcome, its group sends a fresh frame with 0 for it.
-    const bool commanded=!system && holdCommands(ref.type,ref.instance);
+    write.commanded=!system && holdCommands(ref.type,ref.instance);
     try {
         Client(*session).async([ref,bits](Client &client) {
             const std::array refs{ref};const std::array newValues{bits};
             return client.set(refs,newValues);
-        },[self,c,key,ref,bits,text,id,generation,snapshot,modelItem,subject,before,after,commanded](std::expected<ParamResult,Error> result) {
+        },[self,c,write](std::expected<ParamResult,Error> result) {
             if(!self || !self->current(c)) {return;}
-            const bool sameBoot=self->m_snapshot && self->m_snapshot->generation==generation;
-            // After a Boot the card was set up again: this write began on the
-            // old groups and must not end a newer write's hold.
-            if(commanded && sameBoot) {self->m_command.endWrite(ref.type,ref.instance);}
-            if(!result) {
-                const auto &e=result.error();
-                if(sameBoot) {
-                    self->m_edits[key]={e.outcome_unknown?"uncertain":"rejected",
-                        e.outcome_unknown?tr("No reply in time; the device may have applied it. Shown as read back.")
-                                         :layoutRefusal(*snapshot,e,ref,bits),text};
-                }
-                if(e.outcome_unknown) {self->refreshConfig();}
-            } else {
-                const auto applied=result->values.empty()?bits:result->values.front();
-                if(sameBoot) {
-                    const auto line=tr("%1: %2 to %3").arg(subject,before,applied!=bits?formatValue(modelItem,applied):after);
-                    // A staged value shows as Pending; only live changes get
-                    // the Unsaved marker.
-                    if(result->pending_reboot) {self->m_edits.remove(key);self->noteStaged(id,line);}
-                    else {
-                        if(applied!=bits) {
-                            self->m_edits[key]={"clamped",tr("Clamped to %1").arg(formatValue(modelItem,applied)),{}};
-                        } else {self->m_edits[key]={"applied",{},{}};}
-                        self->m_changedParams[id].insert(key);self->m_changes[id]<<line;
-                    }
-                }
-                self->refreshConfig();
-            }
-            self->updateParams();emit self->changed();
+            self->paramReplied(write,result);
         });
     } catch(const Error &e) {
         // Not sent: the write ends here (a fresh frame with 0 for the instance).
-        if(commanded) {m_command.endWrite(ref.type,ref.instance);}
+        if(write.commanded) {m_command.endWrite(ref.type,ref.instance);}
         m_edits[key]={"rejected",errorText(e),text};updateParams();emit changed();
     }
+}
+void LocalConnection::paramReplied(const ParamWrite &write,const std::expected<ParamResult,Error> &result) {
+    const bool sameBoot=m_snapshot && m_snapshot->generation==write.generation;
+    // After a Boot the card was set up again: this write began on the
+    // old groups and must not end a newer write's hold.
+    if(write.commanded && sameBoot) {m_command.endWrite(write.ref.type,write.ref.instance);}
+    if(!result) {
+        const auto &e=result.error();
+        if(sameBoot) {
+            m_edits[write.key]={e.outcome_unknown?"uncertain":"rejected",
+                e.outcome_unknown?tr("No reply in time; the device may have applied it. Shown as read back.")
+                                 :layoutRefusal(*write.snapshot,e,write.ref,write.bits),write.text};
+        }
+        if(e.outcome_unknown) {refreshConfig();}
+    } else {
+        if(sameBoot) {paramApplied(write,result->values.empty()?write.bits:result->values.front(),result->pending_reboot);}
+        refreshConfig();
+    }
+    updateParams();emit changed();
+}
+void LocalConnection::paramApplied(const ParamWrite &write,uint32_t applied,bool pendingReboot) {
+    const bool clamped=applied!=write.bits;
+    const auto line=tr("%1: %2 to %3").arg(write.change.subject,write.change.before,clamped?formatValue(write.item,applied):write.change.after);
+    // A staged value shows as Pending; only live changes get
+    // the Unsaved marker.
+    if(pendingReboot) {m_edits.remove(write.key);noteStaged(write.id,line);return;}
+    if(clamped) {m_edits[write.key]={"clamped",tr("Clamped to %1").arg(formatValue(write.item,applied)),{}};}
+    else {m_edits[write.key]={"applied",{},{}};}
+    m_changedParams[write.id].insert(write.key);m_changes[write.id]<<line;
 }
 
 void LocalConnection::runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,

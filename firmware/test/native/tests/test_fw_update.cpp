@@ -57,7 +57,7 @@ public:
     explicit FakeApp(Power& power) : m_power(power), bytes(kSector * kSectors, 0xFF), poisoned(kSector * kSectors / kUnit) {}
     uint32_t capacity() const override { return kSector * kSectors; }
     uint32_t sectorSize() const override { return kSector; }
-    uint32_t programUnit() const override { return kUnit; }
+    uint32_t programUnit() const override { return unit; }
     bool read(uint32_t offset, std::span<uint8_t> out) override {
         if (offset > bytes.size() || out.size() > bytes.size() - offset) { return false; }
         for (uint32_t u = offset / kUnit; out.size() && u <= (offset + out.size() - 1) / kUnit; ++u) {
@@ -105,6 +105,7 @@ public:
     std::vector<bool> poisoned;
     int reads = 0;
     int erases = 0;
+    uint32_t unit = kUnit;
 };
 
 class FakeStore final : public Store {
@@ -916,6 +917,19 @@ TEST_CASE("fw_update: a failed install without a backup leaves no bootable mix")
     CHECK_FALSE(failed.launch);
     CHECK(failed.state.result == Result::ProgramFailed);
     CHECK(b.boot().hold == Hold::NoApp);
+}
+
+TEST_CASE("fw_update: a program unit the copy can't use is refused before the sector is erased") {
+    const Image neu = makeImage(2, 30000);
+    Bench b;
+    b.stage(neu);  // An empty board: nothing to back up.
+    SUBCASE("zero") { b.app.unit = 0; }
+    SUBCASE("larger than the loader's buffers for one") { b.app.unit = 128; }
+    const BootDecision failed = b.boot();
+    CHECK_FALSE(failed.launch);
+    CHECK(failed.hold == Hold::CorruptImage);
+    CHECK(failed.state.result == Result::ProgramFailed);
+    CHECK(b.app.erases == 1);  // Only the first sector, which makes sure that nothing boots.
 }
 
 TEST_CASE("fw_update: an installed image without a readable descriptor holds") {
