@@ -24,7 +24,7 @@ Status Core::pastStopGate(uint32_t generation, Attempt &&attempt) {
         const auto ticket = m_arm.ticket();
         result = generation == m_arm.disarmGeneration() ? attempt(ticket) : raced();
         return result.has_value();
-    }, m_gate_wait, kGateWaitUs);
+    }, m_gate_wait, kGateWaitUs, m_config.stop_gate_sleeps);
     return result.value_or(raced()); // still closed: a stop that has not finished
 }
 

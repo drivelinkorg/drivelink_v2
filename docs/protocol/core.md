@@ -974,9 +974,10 @@ Repeated ARM while already Armed succeeds without extending watchdog grace.
 | an active aux update | Busy/AuxUpdateActive (76) |
 
 An ARM that meets the monitor's [stop gate](#monitor-and-watchdog) is not refused
-for it: the core waits, about 200 ms at most, and then makes every check again. So
-Busy/DisarmRaced means that a stop came first. A client never repeats that ARM by
-itself, since it could arm the device after another client's DISARM.
+for it: the core waits, about 200 ms at most, and then makes every check again.
+Busy/DisarmRaced then means one of the three causes in the table, most often a
+disarm that came after the ARM. A client never repeats that ARM by itself, since it
+could arm the device after another client's DISARM.
 
 A monitor that cannot start fails Core startup with Fault/MonitorUnavailable
 (44).

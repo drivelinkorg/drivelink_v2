@@ -238,11 +238,18 @@ private:
     bool m_met = false;
     std::thread m_monitor;
 };
+// A held gate opens as soon as the monitor's thread runs again, which a loaded
+// machine can delay: here the bound is only a hang guard (about 10 s).
+core::CoreConfig patient() {
+    core::CoreConfig config;
+    config.stop_gate_sleeps = 1000;
+    return config;
+}
 const core::Status kRaced = core::Status::fail(core::Result::Busy, core::Detail::DisarmRaced);
 bool same(core::Status a, core::Status b) { return a.result == b.result && a.detail == b.detail; }
 }
 TEST_CASE("ARM waits out the disarmed monitor's sweep (#434)") {
-    Safety s(true, {}, true);
+    Safety s(true, patient(), true);
     SUBCASE("the gate is closed when the ARM runs") {
         HeldGate gate(s.c);
         CHECK(gate.answer([&] { return s.c.arm(); }).ok());
@@ -271,7 +278,7 @@ TEST_CASE("ARM waits out the disarmed monitor's sweep (#434)") {
     CHECK(s.c.armStatus() == core::ArmStatus::Armed);
 }
 TEST_CASE("A real DISARM cancels an ARM at the closed stop gate, which is not repeated (#434)") {
-    Safety s(true, {}, true);
+    Safety s(true, patient(), true);
     const auto received = s.c.disarmGeneration();
     SUBCASE("a DISARM before the ARM runs is answered without waiting") {
         s.c.disarm();
@@ -301,7 +308,7 @@ TEST_CASE("A real DISARM cancels an ARM at the closed stop gate, which is not re
     CHECK(s.c.arm({}, s.c.disarmGeneration()).ok()); // one received after it arms
 }
 TEST_CASE("A watchdog stop cancels an ARM received before it, not one received during it (#434)") {
-    Safety s(true, {}, true);
+    Safety s(true, patient(), true);
     REQUIRE(s.c.arm().ok());
     const auto before = s.c.disarmGeneration();
     s.ticks(); // the loops run: only the command watchdog expires
@@ -320,7 +327,7 @@ TEST_CASE("A watchdog stop cancels an ARM received before it, not one received d
     }
 }
 TEST_CASE("ACK_FAULT waits out the monitor's sweep but keeps a fault that latches meanwhile (#434)") {
-    Safety s(true, {}, true);
+    Safety s(true, patient(), true);
     latchMockFault();
     REQUIRE(s.c.armStatus() == core::ArmStatus::Fault);
     SUBCASE("only the sweep") {
@@ -347,6 +354,14 @@ TEST_CASE("ARM and ACK_FAULT give up on a stop gate that stays closed (#434)") {
     CHECK(same(acknowledge, kRaced));
     CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
     CHECK(s.c.arm().ok());
+}
+TEST_CASE("ARM on a stopped core is refused at once, not at its closed stop gate (#434)") {
+    Safety s(true, patient(), true);
+    const auto before = s.c.disarmGeneration();
+    s.c.stop();
+    CHECK(same(s.c.arm(), core::Status::fail(core::Result::Busy, core::Detail::NotAtBoot)));
+    CHECK(same(s.c.arm({}, before), kRaced)); // the stop disarmed after this one was received
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
 }
 
 namespace {
