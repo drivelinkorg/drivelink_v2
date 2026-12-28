@@ -421,7 +421,7 @@ python tools/validate.py --only fw-h723-package
 python tools/bench_fw.py h723 --app-only --erase --startup-test crash
 
 # The fixture-driven recovery cases (WeAct NRST on Pico GP22, PE3 read on GP26)
-python tools/hil.py run h723 recovery --confirm-pins
+python tools/hil.py run h723 recovery
 ```
 
 - `--app-only --via-port` and the H723 HIL runner update the app over OTA when

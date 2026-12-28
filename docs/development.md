@@ -907,8 +907,9 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   (default `origin/main`, plus uncommitted changes with `--worktree`). When
   no hardware test needs them, it prints the reason and exits 0 without a
   run folder or log row. A git error exits 3, so name the groups instead.
-- **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
-  a person `--attended`.
+- **Wired cases** need the user's confirmation of the harness, which holds for 12 hours: `confirm` lists the
+  harnesses, `confirm NAME` asks ([wiring confirmation](bench.md#wiring-confirmation)). Cases that need
+  a person need `--attended`.
 - **`--json` and `--events`** are for other programs: the
   [list](../host/test/hil/README.md#what-exists-and-when-it-last-ran) and the
   [event stream](../host/test/hil/README.md#event-stream) with answers and a stop.

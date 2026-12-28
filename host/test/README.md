@@ -107,7 +107,8 @@ evidence.
 | `hil/h723_conformance.py` | Pinless conformance on the H723, without pytest |
 
 `python tools/hil.py run TARGET GROUP...` runs the [hardware tests](hil/README.md) of a bench board,
-and `list` shows them.
+and `list` shows them. Those that use a harness need the user's `confirm NAME`
+([wiring confirmation](../../docs/bench.md#wiring-confirmation)); the scripts above keep their own questions.
 
 ## ROS checks
 
