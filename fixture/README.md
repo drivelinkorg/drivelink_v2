@@ -63,6 +63,7 @@ The firmware enforces the pin policy, whatever the host asks:
 | `GP6–8`, `GP4/5/11/27`, `GP2–3` | `ReadOnly`: output writes refused with `ERR_BAD_ARG` |
 | `GP18–22` | Open-drain `ResetOnly` (`GP22` is the WeAct H723 NRST, target 2) |
 | `GP26` | `ReadOnly` (the H723 LED, PE3) |
+| `GP12`, `GP13`, `GP16`, `GP17`, `GP28` | `Reserved` for the [planned lines](#planned-lines): every command refused with `ERR_BAD_ARG` |
 
 USB disconnect/suspend/`!dtr`/BOOTSEL stops PIO/DMA and returns `GP9`, `GP10`, `GP14`,
 `GP15`, and all driven GPIOs to `GPIO_IN` (Hi-Z, pulls disabled).
@@ -99,7 +100,7 @@ version, put that Pico in BOOTSEL and use the serial-scoped PICOBOOT command abo
 
 Target reset holds both locks: the target's, then `fixture.lock`.
 
-- `bench.open_fixture_for_reset(inventory)` binds the S3 reset line from inventory, acquires
+- `bench.open_fixture_for_reset(inventory)` binds the S3 reset line that the wired harness declares, acquires
   `bench.lock` before `fixture.lock`, and confirms the Pico identity.
 - `open_fixture_for_reset(inventory, 'h723')` binds the WeAct NRST the same way under
   `bench-h723.lock`.
@@ -127,7 +128,46 @@ still pulls NRST below 0.3 V with either).
 | `imu_sda`, `imu_scl` | `GP12`, `GP13` | S3 `GPIO8`, `9` (I2C target) | No; the firmware refuses these pins |
 | `uart_tx`, `uart_rx` | `GP16`, `GP17` | S3 `GPIO21` (RX), `47` (TX) | No; the firmware refuses these pins |
 | `led` | `GP25` | Onboard green LED | On board |
-| Spare | `GP28` | Unconnected | — |
+| `f411_nrst` | `GP28` | F411 `NRST` | No; the firmware refuses this pin |
+
+### Planned lines
+
+Agreed for the phases of `hw_tests` (hw_tests/D-86). `GP12`, `GP13`, `GP20` and `GP28` are wired in one go for T9b. Until
+the phase in the table the firmware takes no command on a refused pin, so a wired line can't be driven by mistake.
+
+| Pico | Line | Through | Used from | Firmware until then |
+|---|---|---|---|---|
+| `GP20` | S3 aux `EN` | 330 Ω | T11 | Reset target 1, released |
+| `GP28` | F411 `NRST` | 330 Ω | T11, as a new reset target | Refused (hw_tests/D-89), the pad's pull-down off |
+| `GP12` | SDA of the aux bus | 330 Ω | T15, hold | Refused |
+| `GP13` | SCL of the aux bus | 330 Ω | T15, hold and release on its edges; T17, edge capture | Refused |
+| `GP6`, `GP7`, `GP8` | The aux's motor PWM, DIR and servo, **in place of the S3 main's** `39`, `40`, `16` | 330 Ω | T17 | Capture channels 0 to 2 |
+| `GP16` | SPI CS of the aux | 330 Ω | T17, edge capture | Refused |
+| `GP17` | Control of a switch in the request line | – | T15, if there is a switch (hw_tests/D-45) | Refused |
+
+- **T17 moves three wires** from the S3 main to one aux, then to the other. That is a harness of its own in the bench
+  file, and the S3's `measured` cases don't run meanwhile. A capture starts its channels together only within one PIO
+  block, and `pio0` has `GP6` to `GP8`.
+- **The UART of `hil_automation` D** (`GP16`, `GP17`) and T17 are never wired together.
+- `GP21` (the S3 aux's `GPIO0`) stays free.
+
+**Levels.** A held line is a divider of its pull-up and the 330 Ω. The Pico's own output-low voltage comes on top.
+
+| Line | Pull-up | Level when held | Lowest limit on the line |
+|---|---|---|---|
+| SDA, SCL | 2 kΩ | 0.47 V | 0.83 V: S3 `VIL`, 0.25 VDD. F411 and H723: 0.99 V, 0.3 VDD |
+| F411 `NRST` | At least 30 kΩ inside; 10 kΩ if the board has one | 0.04 V; 0.11 V | 0.99 V, 0.3 VDD |
+| S3 aux `EN` | 10 kΩ on the devkit | 0.11 V | 0.83 V, `VIL_nRST`, 0.25 VDD |
+
+- **Sources:** ESP32-S3 datasheet v2.2, tables 5-4 and 2-13 (`EN` low for at least 50 µs); STM32F411 DS10314 Rev 8, tables 53
+  and 56 (pull-up 30 to 50 kΩ, a pulse of 300 ns is never filtered); STM32H723 datasheet, table 51.
+- **Not known yet:** the RP2350's output-low voltage (its datasheet, "Electrical specifications"), and the pull-ups and
+  capacitors on the two boards. SDA and SCL leave about 0.35 V for the Pico. The capacitor at an `EN` or `NRST` discharges through
+  330 Ω, so a pulse lasts milliseconds, not microseconds.
+- **To measure** with a meter once the lines are wired: the released levels in T9b, the held ones in T11 and T15. A pull-up
+  under 1 kΩ on the bus would lift the held level over 0.8 V: not with this resistor.
+- **RP2350-E9:** a released line keeps its input buffer off, as the reset lines do. `GP13` and `GP16` need theirs on to
+  capture. The bus's 2 kΩ and the driven CS are far stronger than the leakage.
 
 ## Onboard LED (`GP25`) Status Codes
 
