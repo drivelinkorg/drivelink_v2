@@ -53,9 +53,11 @@ The exit code tells a script what kind of failure it was:
 | 1 | An error inside the CLI | Report it |
 | 2 | Wrong input, or a file that can't be used | Correct the input |
 | 3 | No connection | Check the port or address, and try again |
-| 4 | No answer in time | [Check the device](/drivelink_v2/handbook/host/lost-answers/) before trying again. After `disarm`: assume that the device is still armed. |
+| 4 | No answer in time | [Check the device](/drivelink_v2/handbook/host/lost-answers/) before trying again. |
 | 5 | The device or the agent refused | Read the reason |
 | 6 | An answer that makes no sense or another protocol version, or the job was cancelled | Update the older side |
+
+After `disarm`, every code except 0 means that the device may still be armed. With 3, DISARM usually wasn't sent at all. With 6, a device of another version refused it.
 
 The planner for free pins uses 2 and 4 in its own way, see below.
 

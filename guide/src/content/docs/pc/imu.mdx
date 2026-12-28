@@ -57,7 +57,7 @@ An MPU6050 breakout uses the same `imu.i2c` type and the same bus. The board wor
 
 3. Lay the sensor flat, face up, and keep it still. Add the IMU’s `accel.z`, `gyro.x`, `gyro.y`, `gyro.z` and `sample_count` signals to a plot in **Monitor**. `accel.z` should read about `9.81` m/s², the three `gyro` signals should stay near `0`, and `sample_count` should keep rising.
 
-4. Open the instance’s **Calibration** tab. Keep the robot still and select **Capture gyro bias**. Answer **Is the robot standing still?** with **It stands still, start**. After about one second the **Bias in use** row shows the new values and the **Live rate** row stays close to 0. If the board says the sensor is moving, nothing changed: stop the movement and try again.
+4. Open the instance’s **Calibration** tab. Keep the robot still and select **Capture gyro bias**. Answer **Is the robot standing still?** with **It stands still, start**. The board pauses the IMU’s whole loop for about one second while it measures, so other instances on that loop stand still too. Then the **Bias in use** row shows the new values and the **Live rate** row stays close to 0. If the board says the sensor is moving, nothing changed: stop the movement and try again.
 
 5. Select **Save** to keep the bias across a restart. Then tilt the sensor by hand and check that the orientation follows. Repeat the capture once the board has warmed up, because the bias changes with temperature.
 

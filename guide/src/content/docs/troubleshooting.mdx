@@ -26,7 +26,7 @@ If the app hangs or lost its connection, close it so that the port is free, and 
 drivelink-cli --endpoint serial://COM3 --baud 921600 disarm
 ```
 
-If the command ends with exit code `4`, the board didn’t answer and may still be armed. Try again, or switch the motor supply off.
+If the command ends with any exit code other than `0`, the board may still be armed. Try again, or switch the motor supply off. The [CLI reference](/drivelink_v2/reference/cli/#disarm-a-board-that-doesnt-answer) says what each code means.
 
 ## Arm is refused
 

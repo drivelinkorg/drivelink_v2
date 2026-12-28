@@ -35,7 +35,7 @@ cp "$(ros2 pkg prefix --share drivelink_bringup)/config/controllers.yaml" "$HOME
    ros2 launch drivelink_bringup example.launch.py device:=base left_label:=left_drive right_label:=right_drive imu_label:=imu controllers_file:="$HOME/robot-controllers.yaml"
    ```
 
-   For a robot without an IMU, use `imu_label:="''"` in this command. For an MPU6050, [capture its gyro bias](/drivelink_v2/pc/imu/#use-an-mpu6050) first and add `imu_yaw_relative:=true`. For an IMU without orientation, such as a BNO055 in a mode without fusion, add `imu_orientation:=false`.
+   For a robot without an IMU, use `imu_label:="''"` in this command. For an MPU6050, [capture its gyro bias](/drivelink_v2/pc/imu/#use-an-mpu6050) first and add `imu_yaw_relative:=true`. A BNO055 in IMU mode needs that argument too. For an IMU without orientation, such as a BNO055 in a mode without fusion, add `imu_orientation:=false`.
 
 2. In a second terminal with ROS loaded, list the controllers. Expect `joint_state_broadcaster` to be `active` and `diff_drive_controller` to be `inactive`. If you configured an IMU, `imu_sensor_broadcaster` should also be `active`. The board should show **Disarmed**.
 

@@ -71,7 +71,7 @@ The last row is a safety rule: if the list of checks changes, its own answer can
 
 | Event | Jobs | Processor types |
 | --- | --- | --- |
-| Pull request that is still a draft | The selected ones, without the Windows, package and ROS jobs | `amd64` |
+| Pull request that is still a draft | The selected ones, without the host build on Windows and the package and ROS builds | `amd64` |
 | Pull request that is ready, or a draft with the label `ci:affected` | The selected ones | `amd64` |
 | Pull request with the label `ci:full` | All | `amd64` and `arm64` |
 | Push to `main`, a version tag, a start by hand | All | `amd64` and `arm64` |

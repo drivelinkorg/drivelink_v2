@@ -55,7 +55,7 @@ Use `command.INTERFACE` and `mode.INTERFACE` to override the input and mode. Use
 | `left_label`, `right_label` | `left`, `right` | Use the labels of your wheel controllers. |
 | `imu_label` | `imu` | Use the device IMU label. For a robot without an IMU, pass `imu_label:="''"` on the command line. |
 | `imu_orientation` | `true` | Set `false` for an IMU without orientation, such as a BNO055 in a mode without fusion. `/imu` then marks its orientation as unknown (`orientation_covariance[0]` is `-1`). |
-| `imu_yaw_relative` | `false` | Set `true` for an IMU whose yaw drifts, such as an MPU6050. `/imu` then gives yaw a very large variance, so a localization filter ignores the heading and still uses roll and pitch. The launch refuses it together with `imu_orientation:=false`. |
+| `imu_yaw_relative` | `false` | Set `true` for an IMU whose yaw drifts: an MPU6050, or a BNO055 in IMU mode, which doesn’t use its magnetometer. `/imu` then gives yaw a very large variance, so a localization filter ignores the heading and still uses roll and pitch. The launch refuses it together with `imu_orientation:=false`. |
 | `controllers_file` | Installed `config/controllers.yaml` | Use a copy with your measured wheel radius and separation. |
 | `recovery_controllers` | `joint_state_broadcaster,imu_sensor_broadcaster,diff_drive_controller` | Comma-separated list of controllers to restore on recovery. The launch skips `imu_sensor_broadcaster` when the IMU is disabled. Including the drive controller makes recovery arm the device. |
 

@@ -118,7 +118,7 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `arm` | — | Request `ARM`. Refusals exit with code `5` and report the wire `result` and `detail`. |
-| `disarm` | — | Send fast `DISARM` (`MSG_TYPE 0x03`) as the first request on the connection, with no check before it. The board handles it directly as it arrives. Exit code `4` means no answer: the board may still be armed. |
+| `disarm` | — | Send fast `DISARM` (`MSG_TYPE 0x03`) as the first request on the connection, with no check before it. The board handles it directly as it arrives. After any exit code other than `0`, the board may still be armed. |
 | `ack-fault` | — | Acknowledge a latched fault after its active condition has cleared while disarmed. |
 | `save` | — | Commit live parameters, device name, and pending layout/system settings to flash. |
 | `revert` | — | Revert live parameters and device name to the last saved configuration. |
@@ -134,8 +134,17 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 `disarm` also reaches a board that is too busy or too stuck to answer anything else. With `--baud auto` it tries `DISARM` itself at each serial rate for up to 5 seconds, until a board answers.
 
 <Aside type="danger" title="Safety">
-  Exit code `4` means that `DISARM` was sent but not answered, so the board may still be armed. Run `disarm` again, or cut the motor supply. Don’t go near the machine before one of the two worked.
+  After any exit code other than `0`, the board may still be armed. Run `disarm` again, or cut the motor supply. Don’t go near the machine before one of the two worked.
 </Aside>
+
+| Exit code | What happened to `DISARM` |
+| --- | --- |
+| `3` | The connection failed. Usually nothing was sent. Check the port, and close other programs that use it. |
+| `4` | It was sent, but no answer came. |
+| `6` | Usually the board runs firmware of another protocol version and refused it. Cut the motor supply, or use the CLI that belongs to that firmware. |
+
+The error message says whether `DISARM` was sent.
+
 
 - Name the rate with `--baud 921600` if you know it. The command then doesn’t have to search.
 - Leave out `--lease`. Anyone may disarm without it, and taking it first costs time.
