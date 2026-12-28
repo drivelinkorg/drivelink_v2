@@ -7,7 +7,7 @@ phase: hw_tests:T17
 
 T17 of `hw_tests` measures the time to safe outputs at the aux's pins, without decoding the bus
 (hw_tests/D-76). The parts marked *no phase* stay open: the HELLO duration needs a scope, and the
-malformed and cut replies go to the simulation and leave this check once those tests meet
+malformed and cut replies go to phase SIM12b of `simulation` and leave this check once those tests meet
 simulation/D-5.
 
 ## Run
@@ -27,8 +27,8 @@ matching `--i2c-hz`, with the fixture capturing.
   `hello` baseline, with at most one record per code per second.
 - **SPI `request-cut`:** as in
   [h723-aux-fault-injection](h723-aux-fault-injection.md).
-- **Malformed peer reply** (*no phase*) at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed
+- **Malformed peer reply** (`simulation` SIM12b) at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed
   part).
-- **Mid-reply cut** (*no phase*) with the F411 and the S3 on one bus (`pair`): the F411's
+- **Mid-reply cut** (`simulation` SIM12b) with the F411 and the S3 on one bus (`pair`): the F411's
   `partial` grows, its next reply starts at its first byte, both nodes return to
   clean cyclic and the other node loses no cycles.

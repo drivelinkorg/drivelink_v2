@@ -8,7 +8,7 @@ phase: hw_tests:T17
 T17 of `hw_tests` measures the time to safe outputs at the aux's pins, without decoding the bus
 (hw_tests/D-76). The parts marked *no phase* stay open: decoded frames and the counted
 clear pulses need a scope or an analyzer, and
-the malformed reply goes to the simulation and leaves this check once that test meets
+the malformed reply goes to phase SIM12b of `simulation` and leaves this check once that test meets
 simulation/D-5.
 
 ## Run
@@ -33,6 +33,6 @@ resolution. [Cases](../../docs/bench.md#aux-bench-on-the-s3-main).
   abort with both lines high. Waits are bounded, there are at most nine clear
   clocks, STOP comes when the lines permit it, and cyclic traffic resumes. Record
   clear and reopen counts and recovery times.
-- **Malformed peer reply** (*no phase*): at each strap, a malformed completed reply and a
+- **Malformed peer reply** (`simulation` SIM12b): at each strap, a malformed completed reply and a
   healthy reply in the same recreation window. The healthy reply suppresses
   reopens and keeps cyclic traffic.

@@ -256,8 +256,14 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   `host/cli/`, `host/libdrivelink/` or `tools/hil.py` selects cases on every board.
 - **Bench:** none.
 - **Coverage:** a test fails when an unwired case is reachable by no path.
-- **Notes from earlier phases:** simulation SIM1d: until this phase merges, no area can leave the PR bench,
-  whatever its software tests show (D-75).
+- **Notes from earlier phases:**
+  - simulation SIM1d: until this phase merges, no area can leave the PR bench, whatever its software tests show (D-75).
+  - simulation SIM2: SIM10 adds a field to the table that frees the portable part of an area
+    ([simulation design §11](../simulation/design.md#11-the-new-bench-rule)). So the table keeps the portable and the platform part of an area apart, and
+    splits the safety list into core safety, S3 update and H723 loader, so that a change of the monitor doesn't select the recovery cases.
+    It also needs every path that a firmware build reads: vendored FreeRTOS, ST drivers, TinyUSB and littlefs and `cmake/` select nothing today. SIM10
+    treats an unknown path as a bench run (simulation/D-43).
+    By [an estimate](../simulation/design.md#13-targets-and-limits) this phase alone takes the median from 29 to 11 bench minutes for a PR.
 
 ## T10b — Selection for pairs, and evidence
 
@@ -312,7 +318,7 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
     `agent` and `ros`: if those haven't merged, the script stays for these two cases alone, and its end moves
     to the PR that brings the tests.
 - **Depends on:** T11, `static_analysis` Q8. For the end of the script also the phase of `simulation` that brings
-  an aux layout to the agent and ROS tests; SIM2 names it.
+  an aux layout to the agent and ROS tests, SIM12a.
 - **Gate:** the pass criteria of the four checks below. Offline tests of the powered path,
   also for a run that is killed. No document or skill names the old command line.
 - **Bench:** harness B, then C with the S3 aux and with the F411, external pull-ups for 400 kHz,
