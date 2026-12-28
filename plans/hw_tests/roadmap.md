@@ -183,6 +183,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     of a whole run with both kinds of question is `tools/tests/hil/events.jsonl`; a test keeps it current.
   - T6: start a run with `--events --client vscode`. With another name, `--attended` is refused.
   - T6: `list --json` and the stream each have a version number. The IDs in both are what `--ids` takes.
+  - T9a: a run may first send a question of the kind `wiring`, whose `harness` field has the lines for the dialog. A
+    dialog outside a run uses `hil.py confirm --json` and `confirm NAME --client vscode`. With a confirmed harness a long wired run
+    starts without the 5 minute question, which D-39 has for unwired runs only.
 
 ## T8 — Shared cases on both mains, and depth
 
@@ -230,8 +233,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   after a changed declaration; confirming a harness withdraws those that share a board or the
   fixture; recovery works after a confirmation has ended. The group `measured` runs twice on
   one confirmation.
-- **Bench:** H723 on the fixture, as wired today. **User:** confirm once.
+- **Bench:** H723 and S3 on the fixture, as wired today. **User:** confirm once.
 - **Coverage:** no case changes.
+- **Plan:** [phase-t9a.md](phase-t9a.md)
 - **Notes from earlier phases:** T6: `--confirm-pins` guards every wired case on both mains, in the runner
   (`WIRED_REASON` in `tools/hilrun/selection.py`) and in direct pytest (`conftest.py`). The report holds it
   as `run.confirm_pins`.
@@ -251,6 +255,13 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   lines; confirm. The fixture's firmware keeps the new pins as inputs until T11 and T15.
 - **Coverage:** the ledger gains the aux cases with their old names. The H723 rows of
   `aux-closed-loop-disarmed` are done except the S3 aux on SPI.
+- **Notes from earlier phases:**
+  - T9a: harness A stands in the example bench file with `wired = false`. It must hold the H723's fixture lines too, and the S3 main's
+    if it stays on the fixture, because two wired harnesses may not share the fixture. Then it takes the place of `fixture`.
+  - T9a: wire the fixture's lines by the [pin plan](phase-t9a.md#the-pin-plan): `GP12`, `GP13`, `GP20` and `GP28`, each through 330 Ω.
+    Flash the fixture of T9a or later first, which refuses `GP28`. Measure the released levels, and look up the pull-ups on the F411
+    board and the S3 devkit.
+  - T9a: `aux_hil_bench.py` still asks for each case. A pair case in the runner uses the stored confirmation.
 
 ## T10a — Selection by case, unwired
 
@@ -310,7 +321,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   `f411-recovery-wired-boot0`.
 - **Notes:** aux_controller/D-16, aux_controller/D-21 and aux_controller/D-48 list what its phases left for here: `reject` on
   the F411, I2C `hello`, `reset`, `watchdog`, `link-loss` and `closed-loop`, and the recovery with
-  BOOT0 wired.
+  BOOT0 wired. From T9a: the F411's NRST is on `GP28`, which the firmware refuses until this phase makes it a reset target.
+  Measure the held levels against its [table](phase-t9a.md#levels).
 
 After this phase `static_analysis` Q8 can run (D-16). It runs the old script once beside
 the runner for the pairs of harness A (D-50), so T12 waits for it with removing the script.
@@ -392,7 +404,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Bench:** harness A. **User:** only if a line has to be added.
 - **Coverage:** ledger. Closes `f411-aux-i2c-recovery`.
 - **Notes:** the cut needs a switch in the line. If the parts at hand don't allow it, the case
-  stays attended and the PR says so.
+  stays attended and the PR says so. From T9a: SDA is on `GP12`, SCL on `GP13`, and `GP17` is kept for the switch. Held, the lines
+  are at about 0.47 V by calculation, and the S3's limit is 0.83 V: measure it first.
 
 ## T16 — dropped
 
@@ -414,7 +427,9 @@ The fixture doesn't decode the aux buses (D-76). Timing inside the frames is lef
 - **Coverage:** closes those parts. The others stay open without a phase.
 - **Notes:** from `hil_automation` E: a fixture message is a payload struct in wire order, its
   bytes in `test_codec.cpp` and one `answer<Request>()` line in `main.cpp`
-  ([Adding a message](../../fixture/README.md#adding-a-message)).
+  ([Adding a message](../../fixture/README.md#adding-a-message)). From T9a: the capture wires follow the
+  [pin plan](phase-t9a.md#the-pin-plan). The aux's PWM, DIR and servo take `GP6` to `GP8` from the S3 main, as a harness of its own in the
+  bench file, and the fourth state machine of `pio0` has to watch `GP13` or `GP16`.
 
 ## T18 — Powered aux acceptance
 

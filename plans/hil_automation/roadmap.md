@@ -168,7 +168,8 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
 **Notes from earlier phases:**
 - From hw_tests: T15 and T17 want free fixture pins. This phase needs only `GP16`/`GP17`;
   `GP12`/`GP13` can go to them; the fixture's firmware and its docs still reserve these for
-  the dropped I2C target. Whoever comes first agrees the pin plan with the user.
+  the dropped I2C target. The [pin plan](../hw_tests/phase-t9a.md#the-pin-plan) (hw_tests/D-80) leaves this phase `GP16` and `GP17`, but
+  T17 captures the SPI CS on `GP16`, and T15 may put a switch on `GP17`. So its wires are never fitted together with T17's.
 - From C2b: Harness v1 is wired and qualified in `C:\hil\bench.local.toml`
   (`revision = "v1"`, `tags = ["bare", "fixture"]`, bare `pwm=6`, `dir=7`,
   `imu_sda=8`, `imu_scl=9`, `fixture_roles = {pwm=39, dir=40, servo=16,
