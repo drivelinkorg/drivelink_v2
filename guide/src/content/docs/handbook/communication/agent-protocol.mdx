@@ -107,7 +107,7 @@ Every program on the device is told when the lease changes hands. The same steps
 ### When something is lost
 
 - **The device doesn't answer.** The agent sends no reply either. The program's own waiting time runs out, as on a direct connection.
-- **The device restarts.** Every program receives the device's start event and sets up its groups again. The lease stays with its holder.
+- **The device restarts.** Every program receives the device's start event and sets up its groups again. The lease stays with its holder. If the device now runs firmware with another protocol version, the agent takes it offline.
 - **The serial link breaks.** The agent tells every program that the device is offline and closes their connections. It tries to open the device again every 2 s. Each time it succeeds, it first disarms the device and clears all groups.
 - **A program reads too slowly.** The agent leaves out samples for it. If even replies pile up, it closes that connection. Other programs notice nothing.
 

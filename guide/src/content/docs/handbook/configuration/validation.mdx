@@ -52,6 +52,7 @@ The device checks each value against the description of its setting:
 - A number that isn't one, or is infinite, is refused.
 - A choice must be one of the listed ones.
 - Read-only settings, and those locked while the device is armed, are refused.
+- The [drive level](/drivelink_v2/handbook/platforms/pins/) of a pin must be one that this chip and this pin have. The device never replaces it with a similar one.
 
 A **configuration file** is judged more strictly. A number outside the range is an error there, and nothing is sent. Someone who moves a slider can see the corrected value at once, but a file should say what the device will do.
 

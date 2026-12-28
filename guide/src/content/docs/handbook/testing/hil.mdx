@@ -98,7 +98,7 @@ A suite selects tests by the image they need.
 | `nightly` | Everything above except `recovery`. On the ESP32-S3 also the UART test app, and the normal tests again on the generic image. |
 | `nightly-recovery` | On the STM32H723: `fixture` and `recovery` in one run |
 
-The nightly suites are meant to run every night. Today a person starts them, because no workflow does it yet.
+The names of the nightly suites come from an earlier plan. No run starts by a schedule: a person starts each one.
 
 `hil.py affected` picks a suite for a change, the way CI does it for its [checks](/drivelink_v2/handbook/testing/ci/). If the change can't affect a board, nothing runs.
 
