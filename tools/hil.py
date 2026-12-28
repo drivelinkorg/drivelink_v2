@@ -46,7 +46,7 @@ from hilrun.changed import select_changed
 from hilrun.selection import (ALL, GENERIC, Selection, by_groups, images_of, is_wired, not_run_reasons, read_ids,
                               target_kind)
 
-EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
+EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')
@@ -55,6 +55,11 @@ PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', '
 
 def timestamp():
     return datetime.datetime.now(datetime.timezone.utc)
+
+
+def utc(seconds):
+    """A time of the pytest child, in the form of the report's own."""
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat()
 
 
 def output(argv):
@@ -86,8 +91,9 @@ def begin_report(asked, runs):
             break
         except FileExistsError:
             sleep(.1)
-    return directory, {'schema': 2, 'run': {'id': run_id, 'git': git, **asked, 'started': now.isoformat(), 'ended': None},
-                       'bench': {}, 'boards': {}, 'tests': [], 'stacks': {}, 'artifacts': [],
+    return directory, {'schema': 2, 'run': {'id': run_id, 'git': git, **asked, 'started': now.isoformat(), 'ended': None,
+                                           'stopped': None},
+                       'bench': {}, 'boards': {}, 'tests': [], 'questions': [], 'stacks': {}, 'artifacts': [],
                        'restore': {'attempted': False}, 'errors': [], 'verdict': 'pending'}
 
 
@@ -213,7 +219,10 @@ def attempt_result(directory, batch, row, session, deferred):
                 files.append(path.relative_to(directory).as_posix())
             elif verdict == 'pass':
                 verdict = 'error'
-    return {'verdict': verdict, 'duration_s': sum(p['duration_s'] for p in phases),
+    waited = session.get('waited', {}).get(node, 0)
+    return {'verdict': verdict, 'started': utc(phases[0]['start']) if phases else None,
+            'ended': utc(phases[-1]['stop']) if phases else None,
+            'duration_s': sum(p['duration_s'] for p in phases) - waited, 'waiting_s': waited,
             'phases': phases, 'reasons': deferred.get(node, []), 'metrics': metrics,
             'evidence': files, 'batch': batch.name}
 
@@ -679,6 +688,8 @@ def overall(report):
         return 'error'
     if 'fail' in values:
         return 'fail'
+    if report['run'].get('stopped'):
+        return 'stopped'
     if 'pass-after-rerun' in values:
         return 'pass-after-rerun'
     if 'pass' in values:
@@ -950,6 +961,8 @@ def draft_log(report, directory, note=''):
     steps = ', '.join(f'{number} {name}' for name, number in sorted(counts.items()))
     lowest = [free for tasks in report['stacks'].get('main', {}).values() for free in tasks.values()]
     result = f"{report['verdict']} ({steps or 'no cases'})."
+    if run.get('stopped'):
+        result += f" Stopped in {run['stopped']['phase']}."
     reruns = sum(1 for row in report['tests'] if row.get('rerun'))
     if reruns:
         result += f" {reruns} test{'s' if reruns != 1 else ''} needed a rerun."

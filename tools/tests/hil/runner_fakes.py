@@ -32,3 +32,10 @@ def real_cases():
 
 def empty_report(**run):
     return dict(bench={}, boards={}, tests=[], run=run, errors=[], stacks={}, restore={})
+
+
+def phases(call='passed', *, seconds=1, start=1_800_000_000):
+    """The results of one case as the pytest child writes them, `seconds` for each phase."""
+    return [dict(phase=name, outcome=call if name == 'call' else 'passed', start=start + index * seconds,
+                 stop=start + (index + 1) * seconds, duration_s=seconds, detail='')
+            for index, name in enumerate(('setup', 'call', 'teardown'))]

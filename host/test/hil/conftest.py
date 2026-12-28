@@ -391,7 +391,8 @@ def pytest_runtest_makereport(item, call):
         # its stderr with that test, or not at all if that one passed.
         report.sections.append(('module vdev stderr', vdev.stderr_tail))
     item.config._hil_results.setdefault(item.nodeid, []).append({
-        'phase': report.when, 'outcome': report.outcome, 'duration_s': report.duration,
+        'phase': report.when, 'outcome': report.outcome, 'start': report.start, 'stop': report.stop,
+        'duration_s': report.duration,
         'detail': report.longreprtext[-6000:] if report.longrepr else '',
     })
 

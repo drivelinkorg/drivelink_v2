@@ -27,7 +27,7 @@ from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lo
 from bench.safety import checked_board
 from bench.stacks import require_baseline
 from hilrun.selection import WIRED_REASON, by_groups
-from runner_fakes import case, empty_report, real_cases, run_args
+from runner_fakes import case, empty_report, phases, real_cases, run_args
 
 RECOVERY_CASE = boards.WeActH723.recovery_cases
 RUN = dict(id='demo', target='s3', groups=['core'], filters=dict(ids=None, failed=False, changed=None, only=None, generic=False),
@@ -281,8 +281,7 @@ class HilTest(unittest.TestCase):
             dest = logfile.parent
             (dest / 'junit.xml').touch()
             node = 'test_fixture.py::test_fixture_self_qualification'
-            phases = [{'phase': p, 'outcome': 'passed', 'duration_s': 0.1} for p in ('setup', 'call', 'teardown')]
-            write_json(dest / 'session.json', {'results': {node: phases}, 'guard_errors': {}})
+            write_json(dest / 'session.json', {'results': {node: phases()}, 'guard_errors': {}})
             write_json(dest / 'deferred.json', {'deferred': []})
             return 0
 
@@ -382,6 +381,18 @@ class HilTest(unittest.TestCase):
         write_json(self.run / 'report.json', dict(report, schema=1))
         with self.assertRaisesRegex(ValueError, 'schema 1; review and log read schema 2 only'):
             hil.read_report(self.run)
+
+    def test_a_stopped_run_is_stopped_unless_a_case_failed_or_the_run_broke(self):
+        stopped = dict(phase='test')
+        for verdicts, errors, expected in ((('pass', 'stopped', 'pending'), [], 'stopped'), ((), [], 'stopped'),
+                                           (('pass', 'fail', 'stopped'), [], 'fail'),
+                                           (('pass', 'stopped'), ['restore failed'], 'error')):
+            report = dict(empty_report(stopped=stopped), errors=errors, tests=[dict(verdict=v) for v in verdicts])
+            self.assertEqual(hil.overall(report), expected)
+        self.assertEqual(hil.EXIT['stopped'], 2)
+        report = dict(empty_report(**dict(RUN, stopped=stopped)), verdict='stopped', tests=[dict(verdict='stopped')])
+        report['restore']['attempted'] = False
+        self.assertIn('Stopped in test.', hil.draft_log(report, self.run))
 
     def test_ota_data_refuses_pending_or_wrong_slot(self):
         self.assertEqual(bench_fw.active_slot(b'\xff' * 8192), 0)
@@ -668,12 +679,9 @@ class HilTest(unittest.TestCase):
         def fake_pytest(argv, logfile, **kwargs):
             destination = logfile.parent
             final = 'rerun' in destination.name
-            phases = [
-                {'phase': phase, 'outcome': 'passed' if final or phase != 'call' else 'failed',
-                 'duration_s': 1} for phase in ('setup', 'call', 'teardown')
-            ]
             (destination / 'junit.xml').touch()
-            write_json(destination / 'session.json', {'results': {node: phases}, 'guard_errors': {}})
+            write_json(destination / 'session.json', {
+                'results': {node: phases('passed' if final else 'failed')}, 'guard_errors': {}, 'waited': {node: 1.5}})
             write_json(destination / 'deferred.json', {'deferred': []})
             self.assertEqual(kwargs['env'][OWNER_ENV], 'owner')
             self.assertEqual(kwargs['env'][LOCK_ENV], str(self.args.lock_path))
@@ -687,6 +695,9 @@ class HilTest(unittest.TestCase):
         run.flash.mark.assert_called_with(True)
         self.assertEqual(row['verdict'], 'pass-after-rerun')
         self.assertEqual([item['verdict'] for item in row['attempts']], ['fail', 'pass'])
+        first = row['attempts'][0]
+        self.assertEqual((first['started'], first['ended']), ('2027-01-15T08:00:00+00:00', '2027-01-15T08:00:03+00:00'))
+        self.assertEqual((first['duration_s'], first['waiting_s']), (1.5, 1.5))  # a person's time doesn't count
         self.assertEqual(len(list(self.run.glob('*/junit.xml'))), 2)
 
     def test_stricter_stack_baseline_and_floor(self):
@@ -1093,20 +1104,17 @@ class HilTest(unittest.TestCase):
             dest = logfile.parent
             nodes = [Path(arg).name for arg in argv if arg.endswith(tuple(c['nodeid'] for c in cases))]
             if dest.name == 'generic-initial':  # fails once on generic, then passes on the rerun
-                phases = [{'phase': p, 'outcome': 'failed' if p == 'call' else 'passed', 'duration_s': 0.1}
-                          for p in ('setup', 'call', 'teardown')]
                 groups.append((dest.name, argv[argv.index('--image') + 1], argv[argv.index('--firmware') + 1],
                                argv[argv.index('--image-sha') + 1][0], '--ota-baseline' in argv, nodes))
                 (dest / 'junit.xml').touch()
-                write_json(dest / 'session.json', {'results': {n: phases for n in nodes}, 'guard_errors': {}})
+                write_json(dest / 'session.json', {'results': {n: phases('failed') for n in nodes}, 'guard_errors': {}})
                 write_json(dest / 'deferred.json', {'deferred': []})
                 return 1
             groups.append((dest.name, argv[argv.index('--image') + 1],
                            argv[argv.index('--firmware') + 1] if '--firmware' in argv else None,
                            argv[argv.index('--image-sha') + 1][0], '--ota-baseline' in argv, nodes))
             (dest / 'junit.xml').touch()
-            phases = [{'phase': p, 'outcome': 'passed', 'duration_s': 0.1} for p in ('setup', 'call', 'teardown')]
-            write_json(dest / 'session.json', {'results': {node: phases for node in nodes}, 'guard_errors': {}})
+            write_json(dest / 'session.json', {'results': {node: phases() for node in nodes}, 'guard_errors': {}})
             write_json(dest / 'deferred.json', {'deferred': []})
             return 0
 
