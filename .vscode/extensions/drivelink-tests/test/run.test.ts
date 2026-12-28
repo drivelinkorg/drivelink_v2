@@ -162,6 +162,19 @@ test('a stop is sent once, and the run stays open until its end', () => {
   assert.deepEqual(fake.view.of('alert'), []);
 });
 
+test('a stop that came from the runner skips the boards that it did not start', () => {
+  const fake = new Fake(SMOKE, PINS).plan(SMOKE, PINS);
+  fake.boardEnd({ verdict: 'stopped', stopped: { reason: 'stdin was closed', phase: 'test' } }).end({ code: 2, errors: '' });
+  assert.deepEqual([fake.last(SMOKE), fake.last(PINS)], [['skipped', SMOKE], ['skipped', PINS]]);
+});
+
+test('"skip" as an answer in an attended case explains no missing result', () => {
+  const fake = new Fake(LED).plan(LED);
+  fake.event('question', { id: 1, kind: 'attended', text: 'Is it on?', choices: ['yes', 'skip'], case: LED });
+  fake.event('question-closed', { id: 1, choice: 'skip', by: 'vscode' }).end();
+  assert.equal(fake.last(LED)?.[0], 'errored');
+});
+
 test('a run that breaks off after a stop is an error, since nobody knows the state of the board', () => {
   const fake = new Fake(SMOKE).plan(SMOKE);
   fake.run.stop();
