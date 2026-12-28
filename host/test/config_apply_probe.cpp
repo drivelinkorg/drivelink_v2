@@ -3,7 +3,6 @@
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_servo_pwm.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
-#include "arm_retry.hpp"
 #include "test_options.hpp"
 #include <algorithm>
 #include <iostream>
@@ -177,7 +176,7 @@ void armedGuard(Client &client)
     auto config = overlay({{"watchdog_ms", {uint64_t{500}, {}}}});
     prepareGuardFixture([&] { client.cmdConfigure(0, 0, {}); });
     const auto before_arm = snapshot(client);
-    drivelink_test::armDevice(client);
+    client.arm();
     checkRefused(applyConfig(client, before_arm, config, patch), ConfigApplyStage::Preflight, "disarmed");
     client.disarm();
     check(get(client, watchdog) == 1000, "armed refusal sent no SET");

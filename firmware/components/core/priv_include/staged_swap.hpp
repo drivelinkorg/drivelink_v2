@@ -16,30 +16,37 @@ namespace core::detail {
 enum class Swap : uint8_t { Idle, Ready, Applying, Applied };
 static_assert(core_os::lockFreeAtomic<Swap>());
 
-/// Config caller only. Takes an ownership flag that a loop tick, the link RX
-/// path or the stream reader holds for a moment, waiting a bounded time for
-/// it: those holders make one attempt and never wait, so only the config side
-/// may. Spins first; then sleeps on `wait` (never signalled), which lets a
+/// Config caller only. Repeats `attempt` until it returns true, for a bounded
+/// time: for something that a loop tick, the link RX path, the stream reader or
+/// the monitor holds for a moment. Those holders never wait, so only the config
+/// side may. Spins first; then sleeps on `wait` (never signalled), which lets a
 /// holder that was preempted on this core run again. On a single core, or a
 /// holder of lower priority, only the sleeps help. `sleeps` is the bound. On
-/// the device each 1 ms sleep rounds up to two ticks, so the default gives up
-/// after about 20 ticks (200 ms at 100 Hz); the caller's task does nothing
-/// else meanwhile (core_cfg also forwards the subscription streams).
-/// @return true with the flag taken, false if it stayed held.
-inline constexpr int kClaimSpins = 256;    // a holder keeps the flag for microseconds
-inline constexpr int kClaimSleeps = 10;
-inline constexpr uint32_t kClaimWaitUs = 1000;
-inline bool claimWait(std::atomic_flag &owned, core_os::Event &wait, int sleeps = kClaimSleeps)
+/// the device a sleep of up to 10 ms rounds up to two ticks, so the default
+/// gives up after about 20 ticks (200 ms at 100 Hz); the caller's task does
+/// nothing else meanwhile (core_cfg also forwards the subscription streams).
+/// @return true once an attempt did, false if none within the bound.
+inline constexpr int kWaitSpins = 256;    // a holder is done within microseconds
+inline constexpr int kWaitSleeps = 10;
+template <typename Attempt>
+bool boundedWait(Attempt &&attempt, core_os::Event &wait, uint32_t sleep_us, int sleeps = kWaitSleeps)
 {
-    const auto claim = [&owned] { return !owned.test_and_set(std::memory_order_acquire); };
-    for (int i = 0; i < kClaimSpins; ++i) {
-        if (claim()) { return true; }
+    for (int i = 0; i < kWaitSpins; ++i) {
+        if (attempt()) { return true; }
     }
     for (int i = 0; i < sleeps; ++i) {
-        (void)wait.wait(kClaimWaitUs);
-        if (claim()) { return true; }
+        (void)wait.wait(sleep_us);
+        if (attempt()) { return true; }
     }
     return false;
+}
+
+/// Config caller only. Takes an ownership flag with `boundedWait`.
+/// @return true with the flag taken, false if it stayed held.
+inline constexpr uint32_t kClaimWaitUs = 1000;
+inline bool claimWait(std::atomic_flag &owned, core_os::Event &wait, int sleeps = kWaitSleeps)
+{
+    return boundedWait([&owned] { return !owned.test_and_set(std::memory_order_acquire); }, wait, kClaimWaitUs, sleeps);
 }
 
 /// Config caller only. Waits until the loop has applied the staged data; the

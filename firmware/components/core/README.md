@@ -201,7 +201,10 @@ latches its groups.
 - Before acting on a timeout or stall, the monitor claims the exact arm
   generation it observed.
 - Its stop gate serializes ARM commits with emergency force, which repeats
-  while disarmed to cover stale releases.
+  while disarmed to cover stale releases. ARM and ACK_FAULT that meet the
+  closed gate wait a bounded time and make every check again
+  (`detail::boundedWait`). The disarm generation they compare with stays the
+  one from before the wait, so a disarm at any point still cancels them.
 - Concurrent emergency stops use hardware force or atomic state. Ordinary
   transition hooks run on the owning loop.
 - Overflow diagnostic bits preserve active safety conditions when report

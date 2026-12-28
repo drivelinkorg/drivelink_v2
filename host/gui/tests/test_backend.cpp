@@ -1364,7 +1364,7 @@ private slots:
     void disarmBeforeSessionPublication() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
         LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(!c.linked()); // opening is deferred to the next GUI turn
         c.disarm();QVERIFY(waitFor([&]{return c.armEnabled();}));
@@ -1435,7 +1435,7 @@ private slots:
         for(const auto &send:std::initializer_list<std::function<void()>>{[&]{c.save();},[&]{c.reboot();},[&]{c.saveAndReboot();}}) {
             // One turn: the service queue sends the ARM first, before a status can show it.
             toasts.clear();
-            QVERIFY(c.runOnDevice([](Client &client) {armDevice(client);},[](const QString &) {}));
+            QVERIFY(c.runOnDevice([](Client &client) {client.arm();},[](const QString &) {}));
             send();QVERIFY2(c.configBusy(),qPrintable(c.lastError()["message"].toString()));
             QVERIFY(waitFor([&]{return !c.configBusy();}));
             QCOMPARE(c.lastError()["kind"].toInt(),int(ErrorKind::Rejected));
@@ -1568,7 +1568,7 @@ private slots:
     void observerCloseWaitsForExplicitDisarm() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
         fixture.command("slow 100");fixture.command("drop-disarm 1");
         LocalConnection c;c.connectTo(fixture.endpoint);c.disarm();
         QVERIFY(waitFor([&]{return c.linked();}));
@@ -1605,7 +1605,7 @@ private slots:
     void observeAlreadyArmed() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client c(s);c.info();auto g=c.cmdConfigure(0,0,{});
-         c.command(0,g.epoch,0);armDevice(c);c.command(0,g.epoch,1);c.info();}
+         c.command(0,g.epoch,0);c.arm();c.command(0,g.epoch,1);c.info();}
         LocalConnection connection;
         ConnectionFailureLog log(connection);
         connection.connectTo(fixture.endpoint);
@@ -1650,7 +1650,7 @@ private slots:
     void observeDuringSlowDiscovery() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
         fixture.command("slow 50");LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();},15000));
         QVERIFY(waitFor([&]{return c.armState()==0 && c.reason()=="Command watchdog";}));

@@ -39,14 +39,9 @@ class CliTest(unittest.TestCase):
         sleep.assert_called_once_with(.02)
 
         run.reset_mock(side_effect=True)
-        run.side_effect = [completed(5, result=5, detail=42), completed(data={'armed': True})]
-        self.assertEqual(self.device('arm'), {'armed': True})
-        self.assertEqual(run.call_count, 2)
-
-        run.reset_mock(side_effect=True)
-        run.return_value = completed(5, result=5, detail=42)
+        run.return_value = completed(5, result=5, detail=42)  # a real DISARM cancelled the ARM (ci_gate/D-32)
         with self.assertRaises(CliError):
-            self.device('disarm')
+            self.device('arm')
         run.assert_called_once()
 
         run.reset_mock(side_effect=True)
