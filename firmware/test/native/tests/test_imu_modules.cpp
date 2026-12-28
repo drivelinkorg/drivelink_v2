@@ -86,12 +86,15 @@ struct Fixture {
         REQUIRE(r->object != nullptr); REQUIRE(i!=core::detail::kNoItem);
         return core::loadValue(r->desc->items[i].type,r->bindings[i].ptr);
     }
+    // Repeats `fn` while it is Withdrawn. A REVERT sets its params in several batches, so a
+    // later one can be withdrawn after an earlier one was applied: it then sets the same
+    // saved values again.
     template <typename Fn> core::Status configure(Fn fn) {
-        return imu_test::whileTicking(fn, [&] { tick(); });
+        return module_test::retryWithdrawn([&] { return imu_test::whileTicking(fn, [&] { tick(); }); });
     }
     core::Status action(uint16_t id, core::ActionOut &out, std::span<const uint8_t> blob={}, uint32_t value=0) {
         core::ActionArgs in; in.blob=blob; in.values[0]=value;
-        return module_test::retryWithdrawn([&] { return configure([&] { return c->runAction({type,0,id},in,out); }); });
+        return configure([&] { return c->runAction({type,0,id},in,out); });
     }
 };
 std::array<uint8_t,kCalibrationBlobBytes> blob(int value=123) {

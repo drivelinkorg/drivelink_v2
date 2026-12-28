@@ -239,10 +239,7 @@ TEST_CASE("Testgen terminal event cannot be replaced by a concurrent restart") {
         uint32_t run=0;
         // The writer thread may come too late for a start; a refusal for another reason stays one.
         const auto status=module_test::retryWithdrawn([&] { return f.g().start(f.cfg,run); });
-        if (!status.ok()) {
-            MESSAGE("start refused: result ",static_cast<int>(status.result)," detail ",static_cast<int>(status.detail));
-            valid=false; break;
-        }
+        if (!status.ok()) { MESSAGE("start refused"); valid=false; break; }
         uint8_t loop=255; core::TestgenSnapshot s;
         // A hang guard only: the writer thread may wait long for the CPU.
         const auto deadline=core_os::nowUs()+10000000;

@@ -70,10 +70,14 @@ def check_scenarios(path):
             sequence = itertools.count(1)
             for action, reason in (('nonsense', 'unknown action'), ('drop-set-replies 1', 'unknown action'),
                                    ('drop-set-reply', 'bad arguments'), ('drop-set-reply 33', 'bad arguments'),
-                                   ('slow 1001', 'bad arguments'), ('loop-stall 9 100', 'bad arguments'),
+                                   ('slow 1001', 'bad arguments'), ('slow 5x', 'bad arguments'),
+                                   ('slow 100 200', 'bad arguments'), ('drop-set-reply 1.9', 'bad arguments'),
+                                   ('fault now', 'bad arguments'), ('loop-stall 0 8s', 'bad arguments'),
+                                   ('loop-stall 9 100', 'bad arguments'),
                                    ('wires 64 1', 'bad arguments'), ('imu-motion fast', 'bad arguments'),
                                    ('i2c-fail 0 0x28 nak 1', 'bad arguments'), ('i2c-unplug 0 0x30', 'bad arguments'),
-                                   ('i2c-hold 8 on', 'bad arguments'), ('aux-outputs', 'bad arguments')):
+                                   ('i2c-hold 8 on', 'bad arguments'), ('i2c-hold 0 on off', 'bad arguments'),
+                                   ('aux-outputs', 'bad arguments'), ('aux-outputs 77', 'bad arguments')):
                 try:
                     vdev.scenario(control, next(sequence), action)
                 except AssertionError as error:
@@ -89,11 +93,14 @@ def check_scenarios(path):
                         pass
                     return reply[2:6]
 
-                arm_request = [(core_command, bytes([CORE_PROTOCOL_VERSION, seq, system, arm])) for seq in (1, 2)]
+                arm_request = [(core_command, bytes([CORE_PROTOCOL_VERSION, seq, system, arm])) for seq in (1, 2, 4)]
                 # Without a DISARM the delayed ARM gets as far as the missing command group.
                 assert answer(1, arm_request[0]) == bytes([system, arm, invalid_argument, no_command_group])
                 disarm_request = (fast_disarm, bytes([CORE_PROTOCOL_VERSION, 3, system, disarm]))
                 assert answer(2, arm_request[1], disarm_request) == bytes([system, arm, busy, disarm_raced])
+                # A DISARM sent as an ordinary command isn't delayed either.
+                disarm_request = (core_command, bytes([CORE_PROTOCOL_VERSION, 5, system, disarm]))
+                assert answer(4, arm_request[2], disarm_request) == bytes([system, arm, busy, disarm_raced])
     print('PASS refused scenario actions, and a delayed ARM that a DISARM passed')
 
 

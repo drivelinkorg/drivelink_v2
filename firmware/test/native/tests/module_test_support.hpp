@@ -166,11 +166,16 @@ core::Status retryWithdrawn(Op op)
     };
     const auto deadline = core_os::nowUs() + 10'000'000;
     core::Status st = op();
+    unsigned repeats = 0;
     while (withdrawn(st) && core_os::nowUs() < deadline) {
         st = op();
+        ++repeats;
     }
-    if (st.result == core::Result::Busy) {
-        MESSAGE("refused: Busy, detail ", static_cast<int>(st.detail));
+    if (repeats != 0) {
+        MESSAGE("withdrawn, repeated ", repeats, " times");
+    }
+    if (!st.ok()) {
+        MESSAGE("refused: result ", static_cast<int>(st.result), ", detail ", static_cast<int>(st.detail));
     }
     return st;
 }

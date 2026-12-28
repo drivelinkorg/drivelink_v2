@@ -192,13 +192,13 @@ vdev behaves normally.
   already consumed sequence is ignored. For example, write `1 fault`, then
   replace it with `2 fault-clear`. An action that ran prints
   `SCENARIO <sequence> <action>`. An unknown action, or one whose arguments vdev
-  can't use, does nothing and prints `REFUSED <sequence> <action>: <reason>`.
+  can't use or read in full, does nothing and prints `REFUSED <sequence> <action>: <reason>`.
 
 | Action | Effect |
 |---|---|
 | `fault`, `fault-clear` | Raise/clear the real `core.LoopStalled` condition for loop 0; acknowledgement still uses the real core service |
 | `stall`, `resume` | Stop/resume transport RX/TX while the core keeps running |
-| `slow N` | Delay ordinary core/diag request dispatch by 0..1000 ms; fast DISARM and time/status keep running, and an ARM that a DISARM passed is refused with `Busy/DisarmRaced`, as on a device; at most four delayed requests per peer |
+| `slow N` | Delay ordinary core/diag request dispatch by 0..1000 ms; DISARM and time/status keep running, and an ARM that a DISARM passed is refused with `Busy/DisarmRaced`, as on a device; at most four delayed requests per peer |
 | `reboot` | Rebuild the core, closing TCP or retaining the PTY and emitting Boot |
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |

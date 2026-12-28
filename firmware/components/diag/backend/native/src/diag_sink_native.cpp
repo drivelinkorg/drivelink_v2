@@ -129,6 +129,8 @@ uint64_t counterTotal(DiagCode code, uint8_t instance)
 {
     // countDiag() takes the first free entry, so a free one ends the search. A test that
     // polls a counter that nothing counted would otherwise read the whole array each time.
+    // That needs resetRecordedDiag() to run while nothing counts: during a countDiag() it
+    // could leave a free entry before a used one, whose count this would then miss.
     const uint32_t wanted = key(code, instance);
     for (const auto &counter : diagRecord().counters) {
         const uint32_t identity = counter.identity.load();
