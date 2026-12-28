@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import struct
+import sys
+from types import SimpleNamespace
 
 import pytest
 
 from bench.boards import ADAPTERS, adapter
 import hil.test_uart_comm  # noqa: F401  (puts firmware/test/uart_comm on the path)
 from protocol import UartCommProto, encode_frame
-import smoke_core_firmware
 
 
 def get_info(identity):
@@ -45,28 +47,36 @@ class FakeSerial:
         return data
 
 
-def client(monkeypatch, expected, reported):
-    monkeypatch.setattr(smoke_core_firmware.serial, 'Serial', FakeSerial)
+@pytest.fixture
+def smoke(monkeypatch):
+    """smoke_core_firmware on the fake port. pyserial needn't be installed."""
+    monkeypatch.setitem(sys.modules, 'serial', SimpleNamespace(Serial=FakeSerial))
+    monkeypatch.delitem(sys.modules, 'smoke_core_firmware', raising=False)
+    yield importlib.import_module('smoke_core_firmware')
+    sys.modules.pop('smoke_core_firmware', None)  # it holds the fake
+
+
+def client(smoke, monkeypatch, expected, reported):
     monkeypatch.setattr(FakeSerial, 'opened', [])
     monkeypatch.setattr(FakeSerial, 'identity', reported)
     parser = argparse.ArgumentParser()
-    smoke_core_firmware.add_link_args(parser)
+    smoke.add_link_args(parser)
     args = parser.parse_args(['--port', 'COM99', *expected])
-    return smoke_core_firmware.Client(args.port, args.baud, args.identity)
+    return smoke.Client(args.port, args.baud, args.identity)
 
 
 @pytest.mark.parametrize('kind', ADAPTERS)
-def test_a_smoke_accepts_the_board_of_its_adapter_only(monkeypatch, kind):
+def test_a_smoke_accepts_the_board_of_its_adapter_only(smoke, monkeypatch, kind):
     board = adapter(kind)
-    accepted = client(monkeypatch, board.raw_args(), board.identity)
+    accepted = client(smoke, monkeypatch, board.raw_args(), board.identity)
     assert accepted.info()['image'] == board.identity.image
     assert FakeSerial.opened == [('COM99', board.raw_baud)]
     other = next(entry for entry in ADAPTERS.values() if entry is not board)
     with pytest.raises(AssertionError):
-        client(monkeypatch, board.raw_args(), other.identity).info()
+        client(smoke, monkeypatch, board.raw_args(), other.identity).info()
 
 
-def test_by_hand_a_smoke_expects_the_s3(monkeypatch):
+def test_by_hand_a_smoke_expects_the_s3(smoke, monkeypatch):
     s3 = adapter('esp32s3')
-    assert ['--baud', '921600', '--identity', smoke_core_firmware.S3_DEVKIT] == s3.raw_args()
-    assert client(monkeypatch, [], s3.identity).info()['count'] == 0
+    assert ['--baud', '921600', '--identity', smoke.S3_DEVKIT] == s3.raw_args()
+    assert client(smoke, monkeypatch, [], s3.identity).info()['count'] == 0
