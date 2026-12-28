@@ -198,7 +198,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual(selected, bare | bench | fixture_cases)
         recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
         self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 15)
-        self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare)
+        self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare | bench)
         combined = {case['nodeid'] for case in cases if hil.selected(case, 'nightly-recovery', 'h723')}
         self.assertEqual(combined, recovery | fixture_cases)
         self.assertFalse(any(hil.selected(case, 'recovery', 'esp32s3') for case in cases))
@@ -222,17 +222,42 @@ class HilTest(unittest.TestCase):
                                                                   'host/test/testgen_smoke.py'])['suite'],
                          'nightly')
         s3_change = 'firmware/targets/esp32s3/main/main.cpp'
-        h723_change = 'firmware/targets/stm32h723/app/main.cpp'
+        h723_change = 'firmware/targets/stm32h723/src/clocks.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
         self.assertEqual((selection['suite'], selection['only']), ('bare', None))
         self.assertEqual(selection['matched'], [h723_change])
-        # The CDC smoke imports these helpers; a change to them must still select the H723 suite.
+        # The CDC smoke imports this helper; a change to it must still select the H723 suite.
         # The pin cases run motor_smoke.
-        for helper in ('firmware/test/uart_comm/protocol.py', 'firmware/test/uart_comm/smoke_protocol_firmware.py',
-                       'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini', 'host/test/motor_smoke.py'):
+        for helper in ('firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini', 'host/test/motor_smoke.py'):
             with self.subTest(helper=helper):
                 selection = hil.select_affected('origin/main', kind='h723', files=[helper])
                 self.assertEqual((selection['suite'], selection['matched']), ('bare', [helper]))
+
+    def test_h723_safety_changes_select_the_images_that_inject_faults(self):
+        def suite(*files):
+            selection = hil.select_affected('origin/main', kind='h723', files=list(files))
+            self.assertEqual((selection['only'], selection['matched']), (None, sorted(files)))
+            return selection['suite']
+
+        bench = ('firmware/components/core/src/safety.cpp', 'firmware/components/core_os/include/core_os/boot_info.hpp',
+                 'firmware/components/diag/backend/freertos/src/diag_reporter.cpp',
+                 'firmware/platforms/stm32/core_os/src/watchdog.cpp', 'firmware/platforms/stm32/iwdg/src/iwdg.cpp',
+                 'firmware/targets/stm32h723/config/core_link_platform_config.hpp',
+                 'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/smoke_safety_firmware.py',
+                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
+                 'host/test/bench/watchdog.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
+                 'host/test/hil/stack_baseline_h723.json')
+        startup = ('firmware/targets/stm32h723/src/m7b_bench.cpp', 'firmware/targets/stm32h723/src/m7b_bench.hpp',
+                   'firmware/targets/stm32h723/app/main.cpp', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp')
+        for paths, expected in ((bench, 'bare-bench'), (startup, 'recovery')):
+            for path in paths:
+                with self.subTest(path=path):
+                    self.assertTrue((hil.ROOT / path).is_file())
+                    self.assertEqual(suite(path), expected)
+        # The recovery suite holds the bench cases, so it wins; the fixture suite adds the recovery cases.
+        self.assertEqual(suite(bench[0], startup[0]), 'recovery')
+        self.assertEqual(suite(bench[0], 'firmware/platforms/stm32/tim/src/timer.cpp'), 'nightly')
+        self.assertEqual(suite(startup[0], 'firmware/platforms/stm32/tim/src/timer.cpp'), 'nightly-recovery')
 
     def test_defers_wired_missing_and_insufficient_pool_pins(self):
         case = dict(nodeid='test.py::test_real', image='normal', needs=['bare'],

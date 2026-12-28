@@ -16,6 +16,8 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
+| `ota_return` | `bring_back` returns a board that an OTA campaign left partway to its confirmed baseline and slot, for `ota_smoke.py` after a failure and for the runner's restore. It refuses an image or slot that isn't of the campaign |
+| `watchdog` | Watchdog resets and their cause: `Uptime` finds one reset and a steady board after it, `require_record` checks the task and image of a crash record, `loop_attribution` is the case that stalls one loop |
 | `safety` | Read-only preflight and layout checks shared by the runner and pytest: board identity, a clean, disarmed, loops-only device with idle groups, capture and OTA, and snapshots |
 | `console` | `open_console` sets DTR and RTS inactive before opening (used for the aux devkit console). `capture` closes the console before returning decoded text; it stops at the duration or event, and optionally streams the original bytes to a new file |
 | `uart_hil` | `open_ready` opens the standalone UART HIL app and verifies its readiness ping |
@@ -23,7 +25,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report |
 | `inventory`, `lock` | Which board and harness a run may use, and exclusive access to it ([Inventory and locks](#inventory-and-locks)) |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
-| `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `find` returns the first segment of a kind and `summary` prints a trace for evidence |
+| `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `decode_groups` reads the self-test's reports of digit groups, `find` returns the first segment of a kind and `summary` prints a trace for evidence |
 | `h723_pins` | WeAct MiniSTM32H723 pin codes and usable timer, encoder and bus lookups (`timer_for`, `pwm_timer`, `encoder_timer`, `bus_unit`), matching `hwcaps` and the vendor pin data |
 | `h723_recovery` | The H723 loader's recovery cases as plain functions on a `Rig` (device, fixture, DFU writer, OTA update, evidence), so the HIL tests and the offline fakes in `tools/tests/hil/` share them. Each case leaves image A running confirmed |
 
@@ -64,9 +66,9 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | `identity`, `raw_baud`, `keeps_port`, `raw_args()` | How the raw smokes in `firmware/test/uart_comm/` reach the board (its port, or the USB serial number where the port goes away at a reboot) and GET_INFO's MCU, cores, board, transport and image, which they check |
 | `crash_records`, `crash_args()` | What the crash record holds after a BenchCrash and after a watchdog reset, for `smoke_safety_firmware.py --bench` |
 | `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
-| `images`, `pools` | The runner's images and their builds; the pins a pool case may draw from |
+| `images`, `recovery_images`, `pools` | The runner's images and their builds; the images that only the H723's recovery cases flash; the pins a pool case may draw from |
 | `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
-| `build()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
+| `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
 | The flags with a default in `Board` | How the board differs, each with its reason |
 
 **A new main** adds a class to `ADAPTERS`, its inventory entry and its lock and recovery names in

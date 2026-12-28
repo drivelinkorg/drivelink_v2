@@ -335,7 +335,7 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
   the r8-xip normal image.
 - **Nightly** runs the full suite on r8-xip, then every normal-image case again
   on generic. `bench` and `hil-app` are not rebuilt on generic, and the OTA
-  case runs only from the r8-xip baseline. It includes the nine Harness v1
+  case runs only on r8-xip. It includes the nine Harness v1
   fixture cases (`test_fixture.py`, with `bench-stall` `EN` recovery on
   `normal` and `bench`) when the inventory declares `fixture` and qualified
   `harness.fixture_roles`.
@@ -351,6 +351,11 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
   holds `bench.lock` before `fixture.lock` and records both board identities
   in `report.json`.
 - r2-xip stays untested on hardware until an R2 board joins the bench.
+- **The OTA case** (`test_ota.py`) runs in every suite with the normal image
+  (hw_tests/D-67). The runner builds its second image, `ota-image` on r8-xip, only
+  when the case is due. The campaign ends on the normal image in the slot where it
+  started, also after a failure. [Recovery](#recovery-record) does the same after
+  a run that was cut off.
 
 **Before a `v*` tag,** run `python tools/hil.py release-check [REV]` on the
 bench PC (a manual step: no workflow runs it). It needs a nightly of that
@@ -388,11 +393,14 @@ Select the WeAct with `hil.py run --board h723 --suite bare`.
 |---|---|
 | `bare` | Pinless cases, with a three-minute clock check at idle and another under traffic. `test_h723_pins.py` drives the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`). A case with missing roles is deferred |
 | `fixture`, `nightly` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it measured cases are deferred |
-| `recovery` | [Recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]` |
-| `nightly-recovery` | The measured and recovery cases, in separate pytest sessions under the same board and fixture locks |
+| `bare-bench` | Adds the cases on the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog, the loop attribution and the stacks |
+| `recovery` | The `bare-bench` cases and those of the [recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]` |
+| `nightly-recovery` | The `nightly` and recovery cases, in separate pytest sessions under the same board and fixture locks |
 
 For shared fixture changes, the affected selector includes the measured S3
-suite on the S3 and `nightly-recovery` on the H723.
+suite on the S3 and `nightly-recovery` on the H723. A change to the core, the
+safety and watchdog code or their smokes picks `bare-bench` on the H723, and one to
+the files that hold the startup images' code picks `recovery` (hw_tests/D-68).
 
 ### Run folders and reports
 
@@ -443,6 +451,10 @@ If restoration fails, keep the board unloaded and follow the printed
 - uses the layout recovery record one test left, if any, to remove only that
   test's known temporary instances and restore its settings. Reconcile any
   remaining edits using the printed test recovery instructions before retrying;
+- brings an S3 back that the run left in its OTA case: it aborts an open upload,
+  rolls the second image back or installs the normal one over it, and confirms a
+  pending normal image. The record names the second image. Any other image or slot
+  is refused;
 - clears the record without flashing when no write or test began and the board
   still runs its preflight app, slot and saved layout, and reports that normal
   firmware was not restored (the runner does the same).
@@ -533,8 +545,13 @@ owns the self-hosted workflow and service setup.
 - `firmware/test/uart_comm/smoke_core_firmware.py`: the core with mock
   instances, which it removes again. `--safe-mode` needs a
   `CONFIG_CORE_BENCH_CRASH=y` build; flash the normal firmware again
-  afterwards. It expects the S3 devkit; for another board pass `--baud` and
+  afterwards. It takes `--port`, or `--uid` for a board whose USB port goes away
+  at a reboot. It expects the S3 devkit; for another board pass `--baud` and
   `--identity`, as the HIL cases do from the board adapter.
+- `firmware/test/uart_comm/smoke_safety_firmware.py`: arming, the command groups
+  and the loop limits, with the same options. `--bench` adds BenchStall and
+  BenchCrash, and `--wdt` a watchdog reset. What the crash record then holds
+  differs by board: `--panic-cause`, `--watchdog-names-task`.
 - `firmware/test/uart_comm/smoke_h723_cdc.py --port COMn --uid <uid>`: the
   H723's CDC identity and 100 pings, under the H723 lock. `--reconnect`
   repeats it across a host-side bus reset.
@@ -796,6 +813,11 @@ ROM DFU, with the matching loader installed. Each mode builds in
 injection marker, and check that it stays up without a USB host for at least
 two IWDG windows.
 
+With the fixture on NRST and the LED, the runner flashes and checks every mode
+but `crash` itself: `--suite recovery`
+([cases](#h723-recovery-through-the-fixture)). `crash` is its `bench` image. Use
+the steps here on a board without the fixture.
+
 | Mode | What it does | Pass |
 |---|---|---|
 | `fault` | Usage fault at each start | 7 blinks; the loader stops after three attempts and holds |
@@ -804,7 +826,7 @@ two IWDG windows.
 | `starve` | Withholds one Link RX heartbeat | One IWDG reset, then a repeated 8-blink code naming `link_rx`; no second reset over two watchdog windows. 12 blinks: failed attribution |
 | `late-start` | Delays setup by 6 s after its KV checkpoint | The loader holds after the third watchdog reset |
 | `tim5-stall` | Pauses TIM5 once while SysTick continues | 8 blinks attributed to `tim5_clock`; no second reset over two watchdog windows. 12 blinks: failed attribution |
-| `crash` | Adds BenchCrash and BenchStall | [Core, USB-loss and crash checks](#core-usb-loss-and-crash-checks) |
+| `crash` | Adds BenchCrash and BenchStall | [Core, USB-loss and crash checks](#core-usb-loss-and-crash-checks), or `--suite bare-bench` |
 | `variant` | The normal app with `+b` in its version, so its ELF differs | OTA candidate of the [recovery cases](#h723-recovery-through-the-fixture) |
 
 From a hold: NRST starts another set of attempts, and a long K1 press enters
@@ -881,6 +903,9 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
   4. If Windows sends neither a suspend nor a bus reset, stop and ask.
 - **Time:** run `host/test/time_smoke.py` idle and under traffic and keep the
   raw reports. If it misses its criteria, stop and ask (multi_controller/D-77).
+The runner's `bare-bench` suite covers the next two without a hand:
+`test_core.py::test_smoke_safety_bench` and `test_loop_attribution`.
+
 - **Crash identity:** flash `--startup-test crash` and trigger BenchCrash. On
   the next boot `drivelink-cli --json crash-record` gives the fault PC and the
   crashed image's ELF SHA. `python tools/jtag.py decode <file>` finds the
@@ -923,7 +948,8 @@ it rolls back.
   `--app-only --erase --start`. The loader adopts a DFU-flashed app without a
   rollback.
 - **Loader checks still open:** standalone BOOT0
-  recovery, `late-start` and `tim5-stall`, a reset during the NOR scratch
+  recovery, `late-start` and `tim5-stall` (now [cases of the
+  runner](#h723-recovery-through-the-fixture)), a reset during the NOR scratch
   erase, the NCS, WP# and HOLD# checks and a littlefs compaction run
   ([check](../plans/hardware-checks/h723-loader-hardware.md)).
 
@@ -979,8 +1005,8 @@ led = 26
 ```
 
 **Run** `python tools/hil.py run --board h723 --suite recovery`. It builds
-image B (the `variant` mode) and the `fault` and `hang` images, runs these cases
-in order, then the bare H723 cases:
+image B (the `variant` mode) and the [startup-test
+images](#startup-test-images), then runs these cases and those of `bare-bench`:
 
 | Case | Check |
 |---|---|
@@ -988,18 +1014,22 @@ in order, then the bare H723 cases:
 | `install_reset[early, middle, late]` | A calibration install of B times the install pattern, then an NRST at 15, 50 and 85 % of it. The next boot shows the install pattern again, the app reports `OtaLoaderResumed`, and B runs pending confirmation. |
 | `unconfirmed_rollback`, `rollback_reset[early, late]` | B uploaded with `--no-confirm`, one NRST starts the rollback, and a second NRST at 20 or 65 % of it. A runs confirmed in its earlier slot. |
 | `erased_app_hold` | App sectors erased over ROM DFU, NRST: 2 blinks and no CDC port. Two NRSTs 0.8 s apart, the second after the 0.5 s window, leave the loader holding with no ROM DFU device. A double NRST (two pulses 0.2 s apart) brings the loader into ROM DFU (multi_controller/D-150) and DFU restores A. |
-| `startup_hold[fault, hang]` | The image over DFU; after the third failed start the LED shows 7 blinks (usage fault) or 8 (watchdog). One NRST shows the window and holds again; for `hang` the hold returns at least 8 s after the window, which proves the three watchdog-length starts ran (a `fault` start is too short to see on the LED). The double NRST reaches ROM DFU and DFU restores A. |
+| `startup_hold[fault, hang, late-start]` | The image over DFU; after the third failed start the LED shows 7 blinks (usage fault) or 8 (watchdog). One NRST shows the window and holds again; for `hang` the hold returns at least 8 s after the window, which proves the three watchdog-length starts ran (a `fault` start is too short to see on the LED). `late-start` answers for a few seconds in each start and holds on 8 blinks, again at least 24 s after the window. The double NRST reaches ROM DFU and DFU restores A. |
+| `startup_watchdog[starve, tim5-stall]` | The image over DFU: one watchdog reset, a crash record that names `link_rx` or `tim5_clock` and this image, 8 blinks on the LED, and no second reset over two watchdog windows. DFU restores A. |
+| `startup_selftest` | The image over DFU: the LED reports a [pass](#nor-kv-and-timer-self-test) with the storage mounted. After one NRST the boot counter is one higher. A failure names its stage and error. DFU restores A. |
 | `install_time_capacity` | B padded to about 4 KB under the 896 KiB app capacity. The install time from the LED and the confirm are recorded against the CLI's 30 s reconnect window; a longer time is recorded, not failed. |
 
 - Each case saves its LED traces (`led-NN-*.json`) with its evidence and ends
   with A running confirmed. The harness brings A back from whatever a failed
-  check left (a hold, ROM DFU, B pending or A in the other slot), so one failure
+  check left (a hold, ROM DFU, a startup image, B pending or A in the other slot), so one failure
   does not fail the cases after it.
 - If a run stops with the loader holding (a blink code and no CDC port),
   `python tools/hil.py recover <run>` sends the double NRST itself when the
   inventory has the binding and the LED shows a loader blink code within 45 s,
   then restores A over ROM DFU. A board still installing or rolling back shows
-  no blink code and gets no pulse.
+  no blink code and gets no pulse. `late-start` answers now and then until it
+  holds, about half a minute after its start: if the recovery meets it there and
+  fails, run it again.
 - **By hand:** a real USB power cut during an install (the brown-out case),
   standalone BOOT0 recovery, the K1 hold into ROM DFU, and the open loader
   checks ([power cut](../plans/hardware-checks/h723-install-power-cut.md),

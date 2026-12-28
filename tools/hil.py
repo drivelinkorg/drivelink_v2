@@ -50,10 +50,11 @@ S3 = adapter('esp32s3')
 RUN_IMAGES = tuple(S3.images)
 # A release tag needs a passing nightly of its commit on both of these runner images.
 RELEASE_IMAGES = ('normal', GENERIC)
-# `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, multi_controller/D-153).
+# `recovery` is the H723's: the cases of its `bare-bench` plus the fixture-driven recovery cases
+# (multi_controller/D-153, hw_tests/D-68).
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
-          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1], 'nightly-recovery': IMAGES[:1]}
-SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'fixture': 3, 'nightly': 4}
+          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:2], 'nightly-recovery': IMAGES[:2]}
+SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 3, 'fixture': 3, 'nightly': 4}
 RECOVERY_SUITES = ('recovery', 'nightly-recovery')
 # Changed paths that never select a suite: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
@@ -145,10 +146,9 @@ AFFECTED_NOTES = (
       'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'),
      'aux cases need the aux-pair suite (Phase E); deferred on a bare bench'),
 )
-# The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers,
-# and the pin cases (test_h723_pins.py) run motor_smoke.
+# The H723 suite and everything it imports, beside the paths of the next lists: smoke_h723_cdc.py loads
+# the uart_comm protocol helpers, and the pin cases (test_h723_pins.py) run motor_smoke.
 H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
-                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
                  'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
                  'host/test/motor_smoke.py',
@@ -163,12 +163,23 @@ H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/st
                          'host/test/hil/conftest.py', 'host/test/hil/_fixture_checks.py',
                          'host/test/hil/test_h723_fixture.py')
 # H723 paths whose changes need the recovery suite: the loader, the shared update library, the
-# OTA backend and the fixture's reset and LED paths. Not in the nightly.
-H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
+# OTA backend, the fixture's reset and LED paths, and the files that hold the startup images' code
+# (hw_tests/D-68). Not in the nightly.
+H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', f'{config.FW_H723}/app/main.cpp',
+                          f'{config.FW_H723}/src/m7b_bench.*', 'firmware/platforms/stm32/boot/',
                           'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
                           'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
                           'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
                           'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
+# H723 paths whose changes need its `bench` image (hw_tests/D-68): the core with its safety, crash and
+# watchdog code, and the smokes and cases that inject their faults, with the helpers they import.
+H723_BENCH_AFFECTED = ('firmware/components/core/', 'firmware/components/core_os/', 'firmware/components/diag/',
+                       'firmware/platforms/stm32/core_os/', 'firmware/platforms/stm32/iwdg/',
+                       f'{config.FW_H723}/config/core_link_platform_config.hpp',
+                       *(f'firmware/test/uart_comm/{name}.py' for name in (
+                           'smoke_core_firmware', 'smoke_safety_firmware', 'smoke_h723_cdc', 'protocol')),
+                       'host/test/bench/watchdog.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
+                       'host/test/hil/stack_baseline_h723.json')
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')
@@ -233,6 +244,7 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
     recovery = False
     rules = (((H723_FIXTURE_AFFECTED, 'nightly', None),
               (H723_RECOVERY_AFFECTED, 'recovery', None),
+              (H723_BENCH_AFFECTED, 'bare-bench', None),
               (H723_AFFECTED, 'bare', None)) if kind == 'h723'
              else AFFECTED_RULES)
     for path in paths:
@@ -348,8 +360,6 @@ def selected(case, suite, kind=DEFAULT_KIND):
         return suite in RECOVERY_SUITES and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
     if suite == 'fixture':
         return 'fixture' in needs and case['image'] in SUITES[suite]
-    if suite == 'recovery':  # the bare cases run in the same run, on the restored A
-        return case['image'] in SUITES[suite] and needs <= {'bare'}
     return (case['image'] in SUITES[suite]
             and (suite in ('nightly', 'nightly-recovery') or needs <= {'bare'}))
 
