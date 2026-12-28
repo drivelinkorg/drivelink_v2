@@ -23,10 +23,11 @@ TICKS, LAST_RUN = 0x100, 0x102
 WRONG_STATE = 46
 
 
-def run(cli_path, endpoint, loop_rate=1000, expect_psram=False, stack_wait=0):
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, loop_rate=1000, expect_psram=False, stack_wait=0, cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
-    serial = is_serial(endpoint) and not is_vdev(info)
+    serial = is_serial(cli.endpoint) and not is_vdev(info)
     capacity = info['capture_capacity']
     assert capacity >= 32768, info
     if expect_psram:

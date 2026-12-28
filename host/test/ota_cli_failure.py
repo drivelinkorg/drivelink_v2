@@ -8,6 +8,7 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from bench.ota_return import reboot
 from frame_proxy import frames
 from protocol import UartCommProto, encode_frame, CORE_PROTOCOL_VERSION, DIAG_PROTOCOL_VERSION
 
@@ -205,6 +206,6 @@ def pipeline_reboot(cli, endpoint, baseline, candidate):
     reboot_then(4)
     state = cli('ota-status')
     assert state['elf_sha256'] == data[176:208].hex() and state['pending_confirm'], state
-    restored = cli.reboot()
+    restored = reboot(cli)
     assert restored['elf_sha256'] == Path(baseline).read_bytes()[176:208].hex() and not restored['pending_confirm'], restored
     print('PASS pipelined FINISH/ABORT cannot cross the REBOOT commit fence', flush=True)

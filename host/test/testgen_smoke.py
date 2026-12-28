@@ -13,13 +13,15 @@ from pathlib import Path
 import sys
 import time
 
-from bench import Device, is_vdev, preflight, preserve_layout
+from bench import Device, is_serial, is_vdev, preflight, preserve_layout
 from motor_smoke import (MOCK_ACT, MOCK_FB, MOTOR_RESTORED, PID, REAL_MOTOR_LAYOUT, add_mock_motor, set_rates,
                          setup_real)
 
 
-def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None, flash_write=False):
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None, flash_write=False,
+        cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    cli = cli or Device(cli_path, endpoint)
     if real and is_vdev(cli.connect()):
         raise AssertionError('real modules require a physical device; no configuration changed')
     info, snapshot = preflight(cli)
@@ -44,9 +46,9 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
         cli('testgen-start', 0, target, 'invalid', 0, amplitude, 0, 0, 1000, 1, code=2)
         cli('testgen-start', 0, target, 'step', 'nan', amplitude, 0, 0, 1000, 1, code=2)
         assert cli('testgen-start', 0, target, 'step', 0, amplitude, 0, 0, 1000, 1, code=5)['result'] == 7
-        if endpoint.startswith('tcp://'):
+        if cli.endpoint.startswith('tcp://'):
             from testgen_cli_failure import run as lost_arm_reply
-            lost_arm_reply(cli_path, endpoint, target)
+            lost_arm_reply(cli_path, cli.endpoint, target)
         columns = [target, f'{pid}:258', f'{pid}:257', f'{pid}:256',
                    f'{pid}:260', '5:0:256', '5:0:258', '5:0:257']
 
@@ -90,7 +92,7 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
                         late = slope * done['period_us'] * 1e-6 / 2
                         assert abs(row[0] - expected) < max(.003, amplitude * .03, late), (i, row[0], expected)
             ticks = [r[5] for r in rows]
-            if endpoint.startswith('serial://') and not info['firmware_version'].endswith('-vdev'):
+            if is_serial(cli.endpoint) and not is_vdev(info):
                 assert not done['irregular'], done
                 assert all(b - a == 1 for a, b in zip(ticks, ticks[1:], strict=False)), 'missing device tick'
                 assert rows[-1][7] == rows[0][7], 'control-loop overruns'
@@ -155,7 +157,7 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
                     0, amplitude, .5, 3, max(1, int(duration * 1000)), 1)
                 remaining -= duration
     if report:
-        Path(report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'results': results}, indent=2))
+        Path(report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'results': results}, indent=2))
 
 
 def main():

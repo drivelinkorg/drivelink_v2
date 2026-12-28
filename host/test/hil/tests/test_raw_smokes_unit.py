@@ -37,7 +37,8 @@ class Bench:
         monkeypatch.setitem(sys.modules, 'serial.tools', tools)
         self.core = importlib.import_module('smoke_core_firmware')
         self.safety = importlib.import_module('smoke_safety_firmware')
-        for module in (protocol, self.core, self.safety, importlib.import_module('smoke_h723_cdc')):
+        self.protocol = importlib.import_module('smoke_protocol_firmware')
+        for module in (protocol, self.core, self.safety, self.protocol, importlib.import_module('smoke_h723_cdc')):
             monkeypatch.setattr(module, 'time', self.clock)
 
     def serial(self, port=None, baudrate=None, **options):
@@ -195,6 +196,17 @@ def test_a_smoke_passes_on_the_normal_image(bench, kind, smoke):
 
 
 @BOTH
+def test_the_protocol_smoke_needs_every_answer(bench, monkeypatch, kind):
+    rig = bench(kind)
+    assert rig.protocol.main(rig.args()) == 0
+    answer = rig.board.receive
+    for silent in (0x23, 0x02):
+        monkeypatch.setattr(rig.board, 'receive', lambda msg_type, payload, silent=silent: (
+            b'' if msg_type == silent else answer(msg_type, payload)))
+        assert rig.protocol.main(rig.args()) == 1
+
+
+@BOTH
 @pytest.mark.parametrize('smoke, options, crashes', CASES)
 def test_a_smoke_passes_with_its_faults(bench, kind, smoke, options, crashes):
     rig = bench(kind)
@@ -250,7 +262,7 @@ def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
     assert calls == [
         ('smoke_safety_firmware.py', *link, '--bench', '--wdt', *board.crash_args()),
         ('smoke_core_firmware.py', *link, '--safe-mode'),
-        ('smoke_protocol_firmware.py', '--port', 'COM99', '--baud', str(board.raw_baud))]
+        ('smoke_protocol_firmware.py', *link)]
     assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]]
 
 

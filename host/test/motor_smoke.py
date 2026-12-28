@@ -309,9 +309,9 @@ def repeat_boots(cli, pid, motor, loop_rate, trace, boots):
     assert not failures, ('boots failed before or while tracking', failures)
 
 
-def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0):
-    """`boots`: only repeat the start and the velocity check, on that many boots."""
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None):
+    """`boots`: only repeat the start and the velocity check, on that many boots. `cli` as in `run_real`."""
+    cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
     loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
@@ -363,7 +363,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
             time.sleep(stack_wait)
         print('PASS cascade velocity/position, mode freshness, persistence, watchdog and re-arm')
     if report:
-        Path(report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2))
+        Path(report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2))
 
 
 def setup_real(cli, a, created):
@@ -394,7 +394,7 @@ def setup_real(cli, a, created):
 
 
 def run_real(cli_path, endpoint, a, cli=None):
-    """`cli`: a connected device to use instead of one on `endpoint` (the H723's CdcDevice)."""
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     cli = cli or Device(cli_path, endpoint)
     # Read-only, before any change: a vdev (TCP or a serial PTY) has no pins
     # and does not register the hardware types. The type list cannot tell: it
@@ -449,7 +449,7 @@ def run_real(cli_path, endpoint, a, cli=None):
     if a.freq_check:
         freq_check(cli, a, trace)
     if a.report:
-        Path(a.report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2))
+        Path(a.report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2))
 
 
 def run_no_motor(cli, io, a, bounded):

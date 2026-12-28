@@ -7,6 +7,13 @@ failure, and for the runner after a run that was cut off.
 from __future__ import annotations
 
 UPLOAD_TIMEOUT_S = 360
+# The H723's loader copies flash through its NOR before the board answers again.
+REBOOT_TIMEOUT_S = 45
+
+
+def reboot(device):
+    """REBOOT once and return OTA_STATUS of the next boot. A second one would roll back an unconfirmed image."""
+    return device.reboot(save=False, probe='ota-status', timeout=REBOOT_TIMEOUT_S)
 
 
 def is_home(ota, baseline_sha, slot):
@@ -35,7 +42,7 @@ def bring_back(device, baseline, baseline_sha, other_sha, slot):
         if ota['elf_sha256'] == baseline_sha:
             device('ota-confirm')
         else:
-            device.reboot(save=False)
+            reboot(device)
     elif ota['state'] != 0:
         device('ota-abort')
     ota = device('ota-status')

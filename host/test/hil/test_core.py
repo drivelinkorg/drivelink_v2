@@ -6,7 +6,7 @@ import pytest
 from bench import preflight, preserve_layout
 from bench.watchdog import loop_attribution
 import hardware_smoke
-from hil._helpers import endpoint_for, run_uart_comm_script
+from hil._helpers import run_uart_comm_script
 
 # (type, label) of the modules that a raw smoke saves while it runs.
 CORE_MODULES = [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]
@@ -29,17 +29,14 @@ def run_saving_smoke(bench, device, modules, script, *args):
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev', 'bench'),
                  checklist=('HIL-CORE-SMOKE',))
-def test_hardware_smoke(request, bench, evidence):
-    endpoint = endpoint_for(request, bench)
-    hardware_smoke.run(bench.cli_path, endpoint, report=str(evidence.path('hardware_smoke.json')))
+def test_hardware_smoke(device, bench, evidence):
+    hardware_smoke.run(bench.cli_path, device.endpoint, cli=device, report=str(evidence.path('hardware_smoke.json')))
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-PROTOCOL',))
 def test_smoke_protocol_firmware(bench):
-    assert bench.protocol_port is not None
-    run_uart_comm_script('smoke_protocol_firmware.py', '--port', bench.protocol_port,
-                         '--baud', str(bench.board.raw_baud))
+    run_smoke(bench, 'smoke_protocol_firmware.py')
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),

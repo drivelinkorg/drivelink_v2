@@ -33,9 +33,9 @@ class OtaReturnTest(unittest.TestCase):
 
     def campaign(self, board, candidate=None):
         out = io.StringIO()
-        with patch.object(ota_smoke, 'OtaDevice', return_value=board), redirect_stdout(out):
+        with patch.object(ota_smoke, 'Device', side_effect=AssertionError('opened its own device')), redirect_stdout(out):
             try:
-                ota_smoke.run('cli', 'serial://COM3', self.a, candidate or self.b)
+                ota_smoke.run('cli', None, self.a, candidate or self.b, cli=board)
             except (AssertionError, CliError) as error:
                 return error, out.getvalue()
         return None, out.getvalue()
@@ -96,6 +96,8 @@ class OtaReturnTest(unittest.TestCase):
             error, out = self.campaign(board)
             self.assertIsNone(error, out)
             self.assertIn('PASS', out)
+            # The H723's loader copies flash first, and a second REBOOT would roll an unconfirmed image back.
+            self.assertEqual(set(board.reboots), {(False, 'ota-status', 45)})
             self.assertTrue(is_home(board.status(), self.sha_a, slot))
 
     def test_the_campaign_fails_when_the_candidate_is_the_baseline(self):

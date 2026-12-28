@@ -1,0 +1,97 @@
+"""The whole bodies of the shared smokes on a made-up board of each kind (hw_tests T8).
+
+The H723's USB port goes away at each reboot and comes back under another name, so a smoke may use only the
+device it was given.
+"""
+import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from bench.boards import ADAPTERS
+from bench.tests.mock_board import Clock, MockBoard
+import capture_smoke
+import hardware_smoke
+import identity_smoke
+import imu_smoke
+import motor_smoke
+import testgen_smoke
+
+SMOKES = (capture_smoke, hardware_smoke, identity_smoke, imu_smoke, motor_smoke, testgen_smoke)
+
+
+class SharedSmokesTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.clock = Clock()
+        for name in (*(module.__name__ for module in SMOKES if hasattr(module, 'time')), 'bench.wait', 'bench.feed'):
+            self.enterContext(patch(f'{name}.time', self.clock))
+        for module in SMOKES:
+            # A device of its own would keep the endpoint it was given.
+            self.enterContext(patch.object(module, 'Device', side_effect=AssertionError('the smoke opened its own device')))
+        for name in ('require_bench_access', 'require_board_access'):
+            self.enterContext(patch(f'bench.layout.{name}'))
+        self.enterContext(patch.dict('os.environ', DRIVELINK_HIL_LAYOUT_RECOVERY=str(self.folder / 'layout.json')))
+
+    def on_every_board(self, body, **options):
+        for kind in ADAPTERS:
+            board = MockBoard(kind, self.clock, **options)
+            with self.subTest(kind=kind), contextlib.redirect_stdout(io.StringIO()):
+                body(board)
+                self.assert_restored(board)
+
+    def assert_restored(self, board):
+        self.assertEqual([label for label, _ in board.saved.values()], ['control', 'sensor'])
+        self.assertEqual((board.saved_values[5, 0, 1], board.arm, board.subs, board.group), (1000, 0, {}, None))
+        self.assertGreater(board.port, 8)  # it rebooted at least twice
+
+    def test_hardware(self):
+        self.on_every_board(lambda board: hardware_smoke.run('cli', None, cli=board))
+
+    def test_identity_gives_the_probe_the_port_of_the_last_boot(self):
+        def body(board):
+            def probe(argv, **_):
+                self.assertEqual(argv, ['async_probe', f'serial://COM{board.port}' if board.usb else 'serial://COM7'])
+                return Mock(returncode=0, stdout='')
+
+            with patch('identity_smoke.subprocess.run', side_effect=probe) as run:
+                identity_smoke.run('cli', None, probe='async_probe', cli=board)
+            run.assert_called_once()
+
+        self.on_every_board(body)
+
+    def test_imu_missing_reads_the_stage_after_the_port_is_back(self):
+        for model, stage in (('bno055', 2), ('mpu6050', 5)):
+            def body(board, model=model, stage=stage):
+                board.stage = stage
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    imu_smoke.run('cli', None, modules='real', missing_sensor=True, model=model, cli=board)
+                self.assertIn(f'InitFailed stage {stage}', out.getvalue())
+                board.stage = 1
+                with self.assertRaises(AssertionError):
+                    imu_smoke.run('cli', None, modules='real', missing_sensor=True, model=model, cli=board)
+
+            self.on_every_board(body)
+
+    def test_capture(self):
+        self.on_every_board(lambda board: capture_smoke.run('cli', None, cli=board),
+                            capacity=1 << 20)
+
+    def test_testgen(self):
+        def body(board):
+            report = self.folder / 'testgen.json'
+            testgen_smoke.run('cli', None, report=str(report), cli=board)
+            self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['endpoint'], board.endpoint)
+
+        self.on_every_board(body, capacity=1 << 20)
+
+    def test_motor(self):
+        self.on_every_board(lambda board: motor_smoke.run('cli', None, cli=board))
+
+
+if __name__ == '__main__':
+    unittest.main()

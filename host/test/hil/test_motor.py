@@ -5,25 +5,25 @@ import argparse
 
 import pytest
 
-from bench import Vdev, as_endpoint
-from hil._helpers import endpoint_for, no_motor_args
+from bench import Vdev
+from hil._helpers import no_motor_args
 import motor_smoke
 
 
 @pytest.mark.hil(group='safety', needs=('bare',), image='normal', targets=('vdev', 'bench'),
                  checklist=('HIL-MOTOR-MOCK',))
-def test_motor_mock(request, bench, evidence):
-    endpoint = endpoint_for(request, bench)
+def test_motor_mock(device, bench, evidence):
     motor_smoke.run(
         bench.cli_path,
-        endpoint,
+        device.endpoint,
         report=str(evidence.path('motor_mock.json')),
+        cli=device,
     )
 
 
 @pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('vdev', 'bench'),
                  checklist=('HIL-MOTOR-STALL',))
-def test_motor_mock_stall(bench, evidence):
+def test_motor_mock_stall(request, bench, evidence):
     if bench.target == 'vdev':
         assert bench.vdev_path is not None
         with Vdev(bench.vdev_path, '--allow-crash') as proc:
@@ -35,12 +35,13 @@ def test_motor_mock_stall(bench, evidence):
             )
         return
 
-    assert bench.protocol_port is not None
+    device = request.getfixturevalue('device')
     motor_smoke.run(
         bench.cli_path,
-        as_endpoint(bench.protocol_port),
+        device.endpoint,
         report=str(evidence.path('motor_stall.json')),
         stall_ms=2000,
+        cli=device,
     )
 
 
@@ -52,11 +53,9 @@ def test_motor_mock_stall(bench, evidence):
     checklist=('HIL-MOTOR-FUNCTION',),
     targets=('bench',),
 )
-def test_motor_real_no_motor(bench, evidence):
-    assert bench.protocol_port is not None and bench.inventory is not None
-    endpoint = as_endpoint(bench.protocol_port)
-    args = no_motor_args(bench.inventory, evidence, 'motor_real_no_motor.json', cli=bench.cli_path, endpoint=endpoint)
-    motor_smoke.run_real(bench.cli_path, endpoint, args)
+def test_motor_real_no_motor(device, bench, evidence):
+    args = no_motor_args(bench.inventory, evidence, 'motor_real_no_motor.json')
+    motor_smoke.run_real(bench.cli_path, device.endpoint, args, cli=device)
 
 
 @pytest.mark.hil(group='outputs', needs=('bare', 'mcpwm-pool'), image='normal', targets=('bench',),

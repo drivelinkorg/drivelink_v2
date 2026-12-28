@@ -152,7 +152,7 @@ class OtaBoard:
         self.info = dict(device_id='02444c010203', protocol_version=protocol_version, flags=0, loops=self.LOOPS,
                          firmware_version='0.3', mcu_kind=1, board_id=1)
         self.arm_state = 0
-        self.commands = []
+        self.commands, self.reboots = [], []
         self.fail_at, self.lost_reply = None, False
 
     @property
@@ -166,9 +166,10 @@ class OtaBoard:
     def connect(self, timeout=20, probe='info'):
         return self(probe)
 
-    def reboot(self, save=False):
+    def reboot(self, save=True, *, probe='info', timeout=20):
+        self.reboots.append((save, probe, timeout))
         self('reboot')
-        return self.connect(probe='ota-status')
+        return self.connect(timeout, probe)
 
     def __call__(self, op, *args, code=0, timeout=None):
         self.commands.append((op, *args))

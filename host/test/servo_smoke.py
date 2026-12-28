@@ -542,8 +542,9 @@ def run_pool_check(cli, args, *, pins=POOL_PINS):
               f'refused at SET ({overruns} overruns)', flush=True)
 
 
-def run(cli_path, endpoint, args):
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, args, cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    cli = cli or Device(cli_path, endpoint)
     info = cli.connect()
     if args.modules == 'real' and info['firmware_version'].endswith('-vdev'):
         sys.exit('servo_smoke.py: error: --modules real refused on vdev; no configuration was changed')
@@ -553,7 +554,7 @@ def run(cli_path, endpoint, args):
         run_pool_check(cli, args)
     if args.report:
         Path(args.report).write_text(
-            json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2),
+            json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2),
             encoding='utf-8',
         )
 

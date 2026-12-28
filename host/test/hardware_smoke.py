@@ -11,8 +11,9 @@ import time
 from bench import Device, as_endpoint, preflight, preserve_layout
 
 
-def run(cli_path, endpoint, *, stack_wait=0, report=None):
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, *, stack_wait=0, report=None, cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    cli = cli or Device(cli_path, endpoint)
     original_info, snapshot = preflight(cli, extra_refs=('0:0:3',), allow_existing_layout=True)
     original_layout = snapshot.instances
     rate_refs = [f"5:{loop['id']}:1" for loop in original_info['loops']] + ['0:0:3']

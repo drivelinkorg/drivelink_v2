@@ -38,8 +38,9 @@ def observe_tasks(cli, seconds, expected, bench):
     return {'stacks': free, 'affinities': observations}
 
 
-def run(cli_path, endpoint, check_stacks=False, stack_seconds=35, bench=False, report=None):
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, check_stacks=False, stack_seconds=35, bench=False, report=None, cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     assert cli('status')['arm_state'] == 0, 'requires a disarmed device'
     capture = cli('capture-status')

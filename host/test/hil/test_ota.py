@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from bench import Vdev, as_endpoint
+from bench import Vdev
 import ota_smoke
 
 
@@ -16,13 +16,13 @@ def test_ota_simulated(bench):
 
 @pytest.mark.hil(group='update', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-OTA',))
-def test_ota_bench(bench, evidence):
+def test_ota_bench(device, bench, evidence):
     if not bench.ota_baseline or not bench.ota_candidate:
         evidence.defer('missing --ota-baseline/--ota-candidate')
-    assert bench.protocol_port is not None
     ota_smoke.run(
         bench.cli_path,
-        as_endpoint(bench.protocol_port),
+        device.endpoint,
         bench.ota_baseline,
         bench.ota_candidate,
+        cli=device,
     )
