@@ -82,7 +82,7 @@ that answers everything else.
 - **Nothing is read first.** DISARM is the first request on the connection. A
   device of another core version refuses it, and its reply gives the same error
   as the version check (exit 6).
-- **Serial rate.** With `--baud auto`, DISARM itself goes out at 921600 and then
+- **Serial rate.** With `--baud auto`, DISARM itself goes out twice at 921600 and then
   at the other rates until a device answers, for up to 5 s. The one that is
   answered has disarmed the device; `disarm` then sends it once more for the
   result. With `--baud RATE` or `tcp://` it goes out once.

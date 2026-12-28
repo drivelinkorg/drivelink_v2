@@ -109,8 +109,8 @@ SessionOptions LocalConnection::Opener::options() const {
     SessionOptions options;options.dispatcher=[queue=queue](Task task){post(queue,std::move(task));};
     options.baud=unsigned(openBaud);
     options.last_baud=unsigned(std::max(0,hintBaud));
-    // Keep auto-detect bounded short in a reconnect loop (blocks ctor).
-    options.detect_timeout=reconnecting?std::chrono::milliseconds(2000):std::chrono::milliseconds(5000);
+    // Keep reconnect attempts short while allowing a full baud-rate search (about 2 s).
+    options.detect_timeout=reconnecting?std::chrono::milliseconds(2500):std::chrono::milliseconds(5000);
     if(hello) {options.agent=*hello;}
     return options;
 }

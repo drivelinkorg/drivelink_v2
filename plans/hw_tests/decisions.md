@@ -63,6 +63,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-55 | 2026-12-27 | Locks | `aux_bus_bench.py`, which every recovery hint names, takes the main's lock too. A run refuses a pending recovery record; `--restore` works with one, because recovery by hand uses it (`docs/bench.md`). |
 | D-56 | 2026-12-27 | Approval | Until T9a stores confirmations, an agent asks the user in chat before each run with wired cases, on both mains. The runner itself doesn't ask for the S3 fixture. Applies D-2 and D-14 to that time. |
 | D-57 | 2026-12-27 | Approval | A flash needs no question only while no motor or driver supply is connected. With one declared, an agent asks first, by any route: a flash reboots the board, so its outputs restart. Narrows D-1, as D-51 does D-3. From the review of the T1 PR. |
+| D-58 | 2026-12-27 | Unstable cases | **The rate search asks twice at the first baud rate** before it tries the others, in the library, so the CLI, the GUI and the agent gain too. One lost frame then costs 0.2 s, not about 1.8 s. The command loops of the tests use a 300 ms request timeout. The CLI processes stay (D-34). |
+| D-59 | 2026-12-27 | Unstable cases | A test whose board disarmed because the PC paused fails at once and names the disarm reason and the longest time between two commands. It doesn't repeat the step; the runner's one rerun does, and the rerun counts show how often. |
+| D-60 | 2026-12-27 | Unstable cases | The runner's H723 OTA install reboots once after the confirmation, so every case starts in an ordinary boot. For the same reason the runner reboots an H723 that already runs the image, and before it reruns another case after the recovery cases. The stack case, its baseline and its allowance stay. |
 
 ## What these replace
 

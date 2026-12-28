@@ -15,8 +15,8 @@ and importance ratings (1–10) of the agent workflow.
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
 | T0 | Audit, design, decisions, roadmap and status |  | 5 | 8 | merged | [#514](https://github.com/drivelinkorg/drivelink_v2/pull/514) |
-| T1 | Lock fix and bench rules | T0 | 3 | 8 | in progress | |
-| T2 | Causes of the unstable cases | T0 | 6 | 6 | planned | |
+| T1 | Lock fix and bench rules | T0 | 3 | 8 | merged | [#515](https://github.com/drivelinkorg/drivelink_v2/pull/515) |
+| T2 | Causes of the unstable cases | T0 | 5 | 6 | in progress | |
 | T3 | ST-Link: probe by chip ID, F411 flash, rescue, dump | T0 | 6 | 8 | planned | |
 | T4 | Board adapter, capabilities, coverage ledger | T2 | 7 | 9 | planned | |
 | T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | planned | |
