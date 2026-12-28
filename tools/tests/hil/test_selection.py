@@ -2,12 +2,10 @@
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import os
-from pathlib import Path
-import tempfile
 import unittest
 from unittest.mock import patch
 
-from runner_fakes import case, empty_report, real_cases, run_args  # first: it puts tools/ on the path
+from runner_fakes import FolderTest, case, empty_report, real_cases, run_args  # first: it puts tools/ on the path
 import hil
 from bench import boards, load_inventory, write_json
 from bench.groups import GROUPS
@@ -85,11 +83,9 @@ class ReasonTests(unittest.TestCase):
         self.assertIn('r8-xip normal image only', reasons[2][0])
 
 
-class IdTests(unittest.TestCase):
+class IdTests(FolderTest):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.folder = Path(temp.name).resolve()
+        super().setUp()
         self.cases = [case('test_a.py::test_a[x y@1]', boards=(S3, H723)), case('test_b.py::test_b', image='bench'),
                       case('test_v.py::test_v', targets=['vdev'], boards=())]
 
@@ -118,13 +114,11 @@ class IdTests(unittest.TestCase):
                 self.ids(text + '\n')
 
 
-class RunSelectionTests(unittest.TestCase):
+class RunSelectionTests(FolderTest):
     """`hil.run` down to the boards it would run, without a lock or a board."""
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.folder = Path(temp.name).resolve()
+        super().setUp()
         self.cases = [case('test_a.py::test_a', boards=(S3, H723)), case('test_b.py::test_b', group='safety', image='bench'),
                       case('test_w.py::test_w', group='measured', needs=('bare', 'fixture'))]
 

@@ -4,9 +4,19 @@ import functools
 from pathlib import Path
 import sys
 import tempfile
+import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import hil
+
+
+class FolderTest(unittest.TestCase):
+    """A test with a folder of its own, for the lock and the run folders."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name).resolve()
 
 
 def run_args(folder, inventory, **options):

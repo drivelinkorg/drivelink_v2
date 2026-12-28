@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run and review the DriveLink hardware tests.
 
-hilrun/ holds the parts: the selection, the changed paths and the kept runs.
+hilrun/ holds the parts: the selection, the changed paths, the kept runs and the list.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from collections import Counter
 from contextlib import ExitStack
 from dataclasses import replace
 import datetime
+import functools
 import json
 import os
 from pathlib import Path
@@ -41,7 +42,7 @@ from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLoc
                         require_recovered, resource_lock_path)
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
-from hilrun import history
+from hilrun import history, listing
 from hilrun.changed import select_changed
 from hilrun.selection import (ALL, GENERIC, Selection, by_groups, images_of, is_wired, not_run_reasons, read_ids,
                               target_kind)
@@ -131,6 +132,11 @@ def collect(directory, expression):
         tail = (directory / 'collect.log').read_text(encoding='utf-8', errors='replace').splitlines()[-15:]
         raise RuntimeError('\n'.join([f'pytest collection exited {code}', *tail]))
     return read_json(path)
+
+
+def collected_cases(expression=None):
+    with tempfile.TemporaryDirectory() as folder:
+        return collect(Path(folder), expression)
 
 
 def test_row(case, image, reasons):
@@ -718,7 +724,7 @@ def reruns_cmd(args):
 
 def print_groups():
     print('Name the groups to run, or pass --ids FILE, --failed or --changed [BASE]. The groups are:')
-    for name, text in {**GROUPS, EVERYTHING: 'All of them, and the cases of the normal image on generic too'}.items():
+    for name, text in {**GROUPS, EVERYTHING: listing.EVERYTHING_TEXT}.items():
         print(f'  {name:<11}{text}')
 
 
@@ -730,24 +736,24 @@ def run_targets(args):
     listed = {entry.kind: entry for entry in list_boards(path)}
     for kind, board in ADAPTERS.items():
         if kind not in listed:
-            print(f'{board.target}: not in {path}, skipped', flush=True)
+            say(f'{board.target}: not in {path}, skipped')
         elif connected_port(listed[kind].port.resolve) is None:
-            print(f'{board.target}: not connected, skipped', flush=True)
+            say(f'{board.target}: not connected, skipped')
         else:
             found.append(kind)
     return found
 
 
-def select(args, kinds):
-    """Yield (Selection, cases, what to put into the report) for each board that has something to run."""
-    collected = {}
+def say(message):
+    print(message, flush=True)
 
-    def cases(expression):
-        if expression not in collected:
-            with tempfile.TemporaryDirectory() as folder:
-                collected[expression] = collect(Path(folder), expression)
-        return collected[expression]
 
+def select(args, kinds, tell=say):
+    """Yield (Selection, cases, what to put into the report) for each board that has something to run.
+
+    `tell` gets what a person should know: notes of the rules, and why a board has nothing.
+    """
+    cases = functools.cache(collected_cases)
     ids = read_ids(args.ids, list(ADAPTERS) if args.target == ALL else kinds, cases(None)) if args.ids else {}
     for kind in kinds:
         asked = dict(ids=None, failed=args.failed, changed=None)
@@ -755,9 +761,9 @@ def select(args, kinds):
             changed = select_changed(args.changed, worktree=args.worktree, kind=kind)
             selection, asked['changed'] = changed.selection, changed.to_dict()
             for note in changed.notes:
-                print(f'NOTE {note}', flush=True)
+                tell(f'NOTE {note}')
             if selection is None:
-                print(f'{adapter(kind).target}: nothing to run, {changed.reason}', flush=True)
+                tell(f'{adapter(kind).target}: nothing to run, {changed.reason}')
                 continue
             if args.only:
                 both = f'({selection.only}) and ({args.only})' if selection.only else args.only
@@ -769,22 +775,60 @@ def select(args, kinds):
             selection = by_groups(kind, args.groups, generic=args.generic and GENERIC in adapter(kind).images,
                                   only=args.only)
             if args.failed:
-                selection = failed_last(args, selection, cases(None))
+                selection = failed_last(args, selection, cases(None), tell)
         found = cases(selection.only)
         if not selection.pick(found):
-            print(f'{adapter(kind).target}: no case matches this selection', flush=True)
+            tell(f'{adapter(kind).target}: no case matches this selection')
             continue
         yield selection, found, asked
 
 
-def failed_last(args, selection, cases):
+def failed_last(args, selection, cases, tell):
     """Narrow the selection to the cases whose last kept result is a failure or an error."""
     kept = history.load(kept_runs(selection.kind, args.lock_path), selection.kind)
     known = {(case['nodeid'], image) for case in cases for image in images_of(case, selection.kind)}
     failed = {key for key, case in kept.items() if case.last is not None and case.last.failed}
     for node, image in sorted(failed - known):
-        print(f'{adapter(selection.kind).target}: {node}@{image} failed last, but no case has that ID now', flush=True)
+        tell(f'{adapter(selection.kind).target}: {node}@{image} failed last, but no case has that ID now')
     return replace(selection, ids=frozenset(failed & known))
+
+
+def filtered(args):
+    return bool(args.groups or args.ids or args.failed or args.changed is not None or args.only)
+
+
+def list_cmd(args):
+    """Print the groups of each target, or the cases of a selection, with when they last passed."""
+    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
+    commits, notes, targets, changed = listing.Commits(), [], [], {}
+
+    def add(kind, cases, pairs=None):
+        kept = history.load(kept_runs(kind, args.lock_path), kind)
+        targets.append(listing.target_entry(kind, cases, kept, commits, pairs))
+
+    if filtered(args):
+        for selection, cases, asked in select(args, kinds, notes.append):
+            add(selection.kind, cases, selection.pick(cases))
+            if asked['changed']:
+                changed[targets[-1]['target']] = asked['changed']
+    else:
+        cases = collected_cases()
+        for kind in kinds:
+            add(kind, cases)
+    other = [] if filtered(args) or args.target not in (None, ALL) else listing.other_checks()
+    if args.json:
+        print(json.dumps(dict(version=listing.VERSION, head=output(['git', 'rev-parse', 'HEAD']), targets=targets,
+                              changed=changed, other=other, notes=notes), indent=2))
+        return 0
+    for note in notes:
+        print(note)
+    for name, found in changed.items():
+        print('\n'.join([f"{name}: {found['reason']}", *(f'  {path}' for path in found['matched'])]))
+    for entry in targets:
+        print('\n'.join(listing.case_lines(entry) if filtered(args) else [*listing.group_lines(entry), '']))
+    if other:
+        print('\n'.join(listing.other_lines(other)))
+    return 0
 
 
 def run(args):
@@ -1050,8 +1094,17 @@ def describe_entry(entry, port, args):
         return [f'busy: {exc}']
 
 
+def last_passes(kind, lock_path=None):
+    """{group: when it last passed} of a main board. A state is worth showing without it."""
+    try:
+        entry = listing.target_entry(kind, collected_cases(), history.load(kept_runs(kind, lock_path), kind), listing.Commits())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        return {'not read': str(exc)}
+    return {group['name']: listing.passed_text(group) for group in entry['groups'] if group['name'] != EVERYTHING}
+
+
 def status_all(args):
-    """One paragraph per inventory board: what it reports now and its note."""
+    """One paragraph per inventory board: what it reports now, when its groups last passed, and its note."""
     for entry in list_boards(workspace.inventory_path(args.inventory)):
         port, lines = None, []
         if entry.port is not None:
@@ -1062,6 +1115,8 @@ def status_all(args):
                 port, lines = port or 'not found', [f'not read: {exc}']
         state = f'the {entry.kind} entry' if entry.port is None else port or 'absent'
         print(f'{entry.name}{"" if entry.port is None or entry.kind == entry.name else f" ({entry.kind})"}: {state}')
+        passes = last_passes(entry.kind) if entry.main and entry.kind in ADAPTERS else {}
+        lines += [f'last passed, {name}: {text}' for name, text in passes.items()]
         for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
             print(f'  {line}')
     return 0
@@ -1074,7 +1129,7 @@ def status(args):
     lock = BenchLock(board_lock_path(kind, args.lock_path))
     latest = next((path for path in sorted(lock.path.parent.glob('*/report.json'), reverse=True)
                    if read_json(path)['run'].get('board_kind', DEFAULT_KIND) == kind), None)
-    state = {'latest': str(latest) if latest else None, 'board_kind': kind}
+    state = {'latest': str(latest) if latest else None, 'board_kind': kind, 'last_passed': last_passes(kind, args.lock_path)}
     owner = read_lock(lock.path)
     state['lock'] = owner.to_dict() if owner else None
     state['recovery_pending'] = recovery_path(lock.path, kind).exists()
@@ -1104,8 +1159,7 @@ def status(args):
 
 def ledger_cmd(args):
     """Print the shared IDs each main lacks, or bring the ledger's counts up to date."""
-    with tempfile.TemporaryDirectory() as folder:
-        cases = collect(Path(folder), None)
+    cases = collected_cases()
     if args.write:
         print(f'{"wrote" if update(cases) else "unchanged:"} {LEDGER.relative_to(ROOT).as_posix()}')
     ledger = load_ledger()
@@ -1119,7 +1173,7 @@ def ledger_cmd(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('run', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
+    for name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
         command = sub.add_parser(name)
         if name in ('recover', 'review', 'log'):
             command.add_argument('run')
@@ -1127,9 +1181,14 @@ def main(argv=None):
             command.add_argument('target', metavar='TARGET', help=f's3, h723, a main of the inventory, or {ALL} for '
                                                                   'each connected main in turn')
             command.add_argument('groups', nargs='*', metavar='GROUP', help='what to run; without one, prints the groups')
+        elif name == 'list':
+            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
+                                                                             'every one)')
+            command.add_argument('groups', nargs='*', metavar='GROUP', help='list the cases of these groups')
+            command.add_argument('--json', action='store_true')
         elif name in ('status', 'lock', 'unlock', 'recover', 'reruns'):
             command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
-        if name in ('run', 'status', 'lock', 'unlock', 'recover', 'reruns'):
+        if name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'reruns'):
             command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
         if name in ('run', 'status'):
             command.add_argument('--cli', type=Path)
@@ -1140,7 +1199,7 @@ def main(argv=None):
             command.add_argument('--all', action='store_true', help='also the cases that never failed')
         if name != 'ledger':
             command.add_argument('--lock-path', type=Path, help='absolute shared lock; run folders sit beside it')
-        if name == 'run':
+        if name in ('run', 'list'):
             command.add_argument('--ids', type=Path, metavar='FILE',
                                  help='the cases of a file, one ID on each line: TARGET NODE[@IMAGE]')
             command.add_argument('--failed', action='store_true', help='the cases whose last kept result is a failure')
@@ -1153,6 +1212,7 @@ def main(argv=None):
             command.add_argument('--generic', action='store_true',
                                  help=f'also run the unwired cases of the normal image on the {GENERIC} S3 image '
                                       f'({EVERYTHING} always does)')
+        if name == 'run':
             command.add_argument('--confirm-pins', action='store_true',
                                  help='the wiring was verified for this run: start the wired cases too')
             command.add_argument('--probe-async', type=Path)
@@ -1168,7 +1228,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == 'status' and args.all and (args.target or args.lock_path):
         parser.error('--all covers every board; leave out TARGET and --lock-path')
-    if args.command == 'run':
+    if args.command in ('run', 'list'):
         check_selection(parser, args)
     try:
         if args.command in ('lock', 'unlock'):
@@ -1178,8 +1238,8 @@ def main(argv=None):
             print(json.dumps(dict(path=str(path), owner=owner.to_dict() if owner else None,
                                   recovery_pending=recovery_path(path, kind).exists()), indent=2))
             return 0
-        return {'run': run, 'status': status, 'review': review, 'log': log, 'recover': recover, 'reruns': reruns_cmd,
-                'ledger': ledger_cmd}[args.command](args)
+        return {'run': run, 'list': list_cmd, 'status': status, 'review': review, 'log': log, 'recover': recover,
+                'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError,
             config.Unavailable, subprocess.SubprocessError) as exc:
         print(f'ERROR {exc}', file=sys.stderr)
@@ -1188,7 +1248,7 @@ def main(argv=None):
 
 def check_selection(parser, args):
     """Refuse options that contradict each other, before anything is read."""
-    if bool(args.ota_baseline) != bool(args.ota_candidate):
+    if args.command == 'run' and bool(args.ota_baseline) != bool(args.ota_candidate):
         parser.error('--ota-baseline and --ota-candidate must be supplied together')
     named = [option for option, value in (('--ids', args.ids), ('--changed', args.changed is not None),
                                           ('--failed', args.failed)) if value]

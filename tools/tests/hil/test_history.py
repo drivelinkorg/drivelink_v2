@@ -2,11 +2,9 @@
 from argparse import Namespace
 from contextlib import redirect_stdout
 import io
-from pathlib import Path
-import tempfile
 import unittest
 
-from runner_fakes import empty_report  # first: it puts tools/ on the path
+from runner_fakes import FolderTest, empty_report  # first: it puts tools/ on the path
 import hil
 from bench import write_json
 from hilrun import history
@@ -14,12 +12,7 @@ from hilrun import history
 H723 = 'h723'
 
 
-class HistoryTests(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-
+class HistoryTests(FolderTest):
     def keep(self, name, *rows, kind=H723, schema=2, **run):
         """A run folder with rows of (case, verdict, seconds of each attempt)."""
         report = empty_report(id=name, started=f'{name}T00', git=dict(sha=name * 8, dirty=False), **run)
@@ -28,12 +21,12 @@ class HistoryTests(unittest.TestCase):
         report.update(schema=schema, tests=[
             dict(id=node, image='normal', verdict=verdict, rerun=len(seconds) == 2 and verdict != 'stopped',
                  attempts=[dict(duration_s=each) for each in seconds]) for node, verdict, *seconds in rows])
-        (self.root / name).mkdir()
-        write_json(self.root / name / 'report.json', report)
+        (self.folder / name).mkdir()
+        write_json(self.folder / name / 'report.json', report)
         return report
 
     def cases(self, kind=H723):
-        return {node: case for (node, image), case in history.load(self.root, kind).items()}
+        return {node: case for (node, image), case in history.load(self.folder, kind).items()}
 
     def test_runs_failures_and_reruns_count_over_both_schemas(self):
         self.keep('a', ('stack', 'pass-after-rerun', 5, 6), ('time', 'pass', 1), schema=1, suite='bare')
@@ -44,8 +37,8 @@ class HistoryTests(unittest.TestCase):
         self.keep('later', ('stack', 'fail', 1), schema=3)
         for name, text in (('no-tests', '{"schema": 2, "run": {"board_kind": "h723"}}'), ('cut-short', '{"run"'),
                            ('list', '[]'), ('aux', '{"cases": [], "verdict": "pass"}')):
-            (self.root / name).mkdir()
-            (self.root / name / 'report.json').write_text(text, encoding='utf-8')
+            (self.folder / name).mkdir()
+            (self.folder / name / 'report.json').write_text(text, encoding='utf-8')
         self.assertEqual({node: case.counts for node, case in self.cases().items()}, {
             'stack': dict(runs=3, failed=1, reruns=2), 'time': dict(runs=1, failed=0, reruns=0),
             'cdc': dict(runs=1, failed=1, reruns=0)})
@@ -57,8 +50,8 @@ class HistoryTests(unittest.TestCase):
         self.keep('a', ('stack', 'pass', 1))
         report = self.keep('b', ('stack', 'fail', 1))
         report['tests'][0]['image'] = 'generic'
-        write_json(self.root / 'b' / 'report.json', report)
-        found = history.load(self.root, H723)
+        write_json(self.folder / 'b' / 'report.json', report)
+        found = history.load(self.folder, H723)
         self.assertTrue(found['stack', 'normal'].last.passed)
         self.assertTrue(found['stack', 'generic'].last.failed)
         self.assertIsNone(found['stack', 'generic'].last_pass)
@@ -82,7 +75,7 @@ class HistoryTests(unittest.TestCase):
     def test_an_unstable_case_gets_its_counts_in_the_report(self):
         self.keep('a', ('stack', 'pass-after-rerun', 5, 6))
         report = self.keep('b', ('stack', 'pass-after-rerun', 5, 6), ('time', 'pass', 1))
-        history.add_counts(report, self.root, H723)
+        history.add_counts(report, self.folder, H723)
         self.assertEqual(report['tests'][0]['history'], dict(runs=2, failed=0, reruns=2))
         self.assertNotIn('history', report['tests'][1])
 
@@ -90,7 +83,7 @@ class HistoryTests(unittest.TestCase):
         self.keep('a', ('time', 'pass', 1), ('cdc', 'fail', 1), ('stack', 'pass-after-rerun', 5, 6))
         for more, names in ((False, ['stack', 'cdc']), (True, ['stack', 'cdc', 'time'])):
             with redirect_stdout(io.StringIO()) as out:
-                args = Namespace(command='reruns', target='h723', inventory=None, lock_path=self.root / 'bench-h723.lock', all=more)
+                args = Namespace(command='reruns', target='h723', inventory=None, lock_path=self.folder / 'bench-h723.lock', all=more)
                 self.assertEqual(hil.reruns_cmd(args), 0)
             *lines, total = out.getvalue().splitlines()
             self.assertEqual([line.split('@')[0] for line in lines], names)

@@ -87,6 +87,10 @@ class Board:
     recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
     drives_only_bare = False  # a case that drives pins may need no equipment; collection refuses it otherwise
     missing_port_note: str | None = None
+    # What a run adds to the time of its cases, for `hil.py list` and a run's plan. Measured, in
+    # plans/hw_tests/performance-audit.md: the checks around a case, and building and writing an image.
+    case_overhead_s: float
+    image_overhead_s: float
 
     def lacks(self, needs):
         """The capabilities among `needs` that the board doesn't have."""
@@ -161,6 +165,8 @@ class Esp32S3(Board):
     conformance_target = 'bench'
     checks_identity = False  # its device ID, the MAC address, is enough
     explicit_ota_images = True
+    case_overhead_s = 2.4
+    image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
 
     def build(self, directory, wanted, note, *, recovery=False):
         import bench_fw
@@ -216,6 +222,8 @@ class WeActH723(Board):
     recovery_cases = 'test_h723_recovery.py::'
     drives_only_bare = True  # it drives declared-unconnected pins only (multi_controller/D-159)
     missing_port_note = 'selected H723 CDC port unavailable'
+    case_overhead_s = 4.7
+    image_overhead_s = 45  # a build of 12 s, an OTA install of about 32 s
     # Image B and the startup-fault images of the recovery cases (`fault` is not fault injection, hw_tests/D-65).
     recovery_images = ('variant', 'fault', 'hang')
 

@@ -972,8 +972,6 @@ class HilTest(unittest.TestCase):
     def test_status_all_reads_each_connected_board_and_prints_its_note(self):
         text = self.inventory.path.read_text(encoding='utf-8').replace(
             '\n[boards.aux]\n', '\n[boards.aux]\nnote = "left on the 100 kHz image"\n')
-        path = self.run / 'bench.toml'
-        path.write_text(text, encoding='utf-8')
         answers = {'status': {'arm_state': 0, 'flags': 8}, 'ota-status': {'running_slot': 1, 'pending_confirm': True},
                    'instances': [{'type': 5, 'instance': 0, 'label': 'control'}, {'type': 33, 'instance': 0, 'label': 'left'}]}
         board = Mock(side_effect=lambda op: answers[op])
@@ -981,30 +979,26 @@ class HilTest(unittest.TestCase):
             device_id='02444c010203', firmware_version='0.3.2', image='esp32s3-r8-xip', build_id='ab12', protocol_version=15,
             flags=5, loops=[{'name': 'control', 'rate_hz': 1000}])
         ports = {'main': 'COM3', 'f411': 'COM13', 'aux-console': 'COM5'}
-        out = io.StringIO()
-        with patch.object(hil, 'connected_port', side_effect=lambda resolve: ports.get(resolve.__self__.role)), \
-                patch.object(hil, 'device_for', return_value=board), patch.object(hil, 'cli_defaults', return_value=('cli', {})), \
-                patch.object(hil, 'board_lock_path', side_effect=lambda kind: self.run / f'{kind}.lock'), \
-                patch.object(hil, 'resource_lock_path', side_effect=lambda name: self.run / f'{name}.lock'), \
-                patch.object(hil, 'require_recovered'), \
-                patch.object(hil, 'capture', return_value='x\naux boot board=blackpill transport=i2c\n'), redirect_stdout(out):
-            self.assertEqual(hil.main(['status', '--all', '--inventory', str(path)]), 0)
+        with patch.object(hil, 'device_for', return_value=board), patch.object(hil, 'require_recovered'):
+            out = self.status_all(text, lambda resolve: ports.get(resolve.__self__.role), cli=('cli', {}),
+                                  console='x\naux boot board=blackpill transport=i2c\n')
         self.assertEqual({call.args[0] for call in board.call_args_list}, {'status', 'ota-status', 'instances'})  # reads only
         for line in ('main (esp32s3): COM3', 'esp32s3-r8-xip 0.3.2, build ab12, protocol v15, slot 1',
                      'disarmed, pending reboot, unsaved settings, update waits for confirmation',
-                     'loops: control 1000 Hz; modules: 33:0 left', 'h723: absent', 'f411: COM13',
+                     'loops: control 1000 Hz; modules: 33:0 left', 'last passed, core: never', 'h723: absent', 'f411: COM13',
                      'board=blackpill transport=i2c', 'aux (s3-aux): COM5', 'note: left on the 100 kHz image', 'fixture: absent'):
-            self.assertIn(line, out.getvalue())
+            self.assertIn(line, out)
 
-    def status_all(self, text, connected_port, cli_error=None):
+    def status_all(self, text, connected_port, *, cli=None, console=''):
         path = self.run / 'bench.toml'
         path.write_text(text, encoding='utf-8')
         out = io.StringIO()
         with patch.object(hil, 'connected_port', side_effect=connected_port), \
-                patch.object(hil, 'board_lock_path', side_effect=lambda kind: self.run / f'{kind}.lock'), \
+                patch.object(hil, 'board_lock_path', side_effect=lambda kind, _path=None: self.run / f'{kind}.lock'), \
+                patch.object(hil, 'collect', return_value=[case('test_core.py::test_a')]), \
                 patch.object(hil, 'resource_lock_path', side_effect=lambda name: self.run / f'{name}.lock'), \
-                patch.object(hil, 'cli_defaults', side_effect=cli_error or ValueError('host CLI missing')), \
-                patch.object(hil, 'capture', return_value=''), redirect_stdout(out):
+                patch.object(hil, 'cli_defaults', side_effect=[cli or ValueError('host CLI missing')] * 9), \
+                patch.object(hil, 'capture', return_value=console), redirect_stdout(out):
             self.assertEqual(hil.main(['status', '--all', '--inventory', str(path)]), 0)
         return out.getvalue()
 
@@ -1035,7 +1029,7 @@ class HilTest(unittest.TestCase):
         for line in ('busy: ', 'not read: host CLI missing', 'its console sent no boot line',
                      'not read: USB serial number matches multiple ports', 'connected; it reports nothing here'):
             self.assertIn(line, out)
-        self.assertIn('not read: hil: no Qt', self.status_all(example, connected, SystemExit('hil: no Qt')))
+        self.assertIn('not read: hil: no Qt', self.status_all(example, connected, cli=SystemExit('hil: no Qt')))
         with BenchLock(self.run / 'aux-peer.lock'):  # aux_hil_bench.py is reading the F411's console
             self.assertIn('busy: ', self.status_all(example, connected))
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
