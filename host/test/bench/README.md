@@ -25,6 +25,8 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `stacks` | `parse` keeps each task's minimum free bytes across all stack marks. `require_free` requires more than 1,024 bytes by default and identifies missing or low tasks. `require_baseline` compares with a stored baseline |
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report |
 | `inventory`, `lock` | Which board and harness a run may use, and exclusive access to it ([Inventory and locks](#inventory-and-locks)) |
+| `confirm` | The stored wiring confirmations: `question` gives what a dialog shows, `confirm` stores the user's yes, `refresh` returns those that hold now and ends the others, `still_confirmed` is the check during a run |
+| `wiring` | The other end of each line of a harness: the fixture's pin or the aux's |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
 | `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `decode_groups` reads the self-test's reports of digit groups, `find` returns the first segment of a kind and `summary` prints a trace for evidence |
 | `h723_pins` | WeAct MiniSTM32H723 pin codes and usable timer, encoder and bus lookups (`timer_for`, `pwm_timer`, `encoder_timer`, `bus_unit`), matching `hwcaps` and the vendor pin data |

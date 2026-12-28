@@ -26,6 +26,7 @@ from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
 from bench.lock import BenchLock, board_lock_path, resource_lock_path
+from bench.wiring import F411_I2C_WIRING, F411_MOTOR_WIRING, F411_WIRING, H723_MOTOR_WIRING, H723_WIRING
 
 
 TRANSPORTS = {
@@ -46,21 +47,7 @@ H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss
 # The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports;
 # (10b1) its updates from the host; (11) its recovery through the ROM bootloader.
 F411_CASES = frozenset({'boot', 'hold', 'update', 'recover'})
-# The aux's motor PWM and DIR and its encoder A/B (aux_controller/D-10, Phase 9b), wired to the H723 pins that the harness
-# names in `motor_roles`; the H723 never drives them. closed-loop and motor are refused without them.
-H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
-                     ('encoder_a', 'GPIO6 encoder A'), ('encoder_b', 'GPIO7 encoder B'))
-H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})
-H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
-               ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
-# The F411 aux (aux_controller 9c, aux_controller/D-12): the H723's SPI2 harness and PD10 moved from the S3 to these pins, and the
-# motor roles to PA6 (TIM3 CH1), PA5, PB6/PB7 (TIM4 CH1/CH2). On I2C (9d) the H723's I2C1 lines also reach its
-# I2C2, beside the S3 aux.
-F411_WIRING = (('aux_cs0', 'PB12 NSS'), ('aux_sclk', 'PB13 SCK'), ('aux_miso', 'PB14 MISO'),
-               ('aux_mosi', 'PB15 MOSI'), ('aux_nrst', 'NRST'))
-F411_I2C_WIRING = (('aux_scl', 'PB10 SCL'), ('aux_sda', 'PB3 SDA'), ('aux_nrst', 'NRST'))
-F411_MOTOR_WIRING = (('motor_pwm', 'PA6 PWM'), ('motor_dir', 'PA5 DIR'),
-                     ('encoder_a', 'PB6 encoder A'), ('encoder_b', 'PB7 encoder B'))
+H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})  # refused without the harness's `motor_roles`
 # The aux's own pins and units in CONFIGURE, as its board names them: the S3 devkit's GPIOs with LEDC/PCNT unit 0,
 # or the F411's hwcaps codes with the timer (TIMn) as the unit; its servo is PA8 on TIM1 CH1, its own frequency
 # timer (no LEDC timer), and PB12 (NSS) is its link pin for the reject case.

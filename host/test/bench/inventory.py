@@ -44,7 +44,7 @@ FIXTURE_ROLE_PINS = {
     'esp32s3': {'pwm': 39, 'dir': 40, 'servo': 16, 'enc_a': 17, 'enc_b': 18},
     'h723': {'pwm': 'PD14', 'dir': 'PC2', 'pwm_b': 'PD15', 'servo': 'PA3', 'enc_a': 'PE9', 'enc_b': 'PA9'},
 }
-_HARNESS_NAME_RE = re.compile(r'[a-z0-9-]+')
+HARNESS_NAME_RE = re.compile(r'[a-z0-9-]+')
 _HARNESS_KEYS = frozenset({'wired', 'note'})
 _LINE_KEYS = ('fixture_roles', 'reset_target', 'led', 'aux_roles', 'motor_roles')  # of a board in a harness
 
@@ -672,7 +672,7 @@ def _parse_harnesses(data: dict, mains: dict[str, MainBoard], aux: AuxBoard | No
     found: dict[str, WiredHarness] = {}
     for name, table in _require_table(data, 'harness', 'bench file').items():
         ctx = f'harness.{name}'
-        if not _HARNESS_NAME_RE.fullmatch(name):
+        if not HARNESS_NAME_RE.fullmatch(name):
             raise ValueError(f'{ctx}: a harness name is lower case letters, digits and "-"')
         if not isinstance(table, dict):
             raise ValueError(f'{ctx}: expected a table [{ctx}]')
