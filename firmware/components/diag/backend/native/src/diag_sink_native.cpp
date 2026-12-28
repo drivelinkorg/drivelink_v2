@@ -127,9 +127,13 @@ size_t reportCount(DiagCode code)
 
 uint64_t counterTotal(DiagCode code, uint8_t instance)
 {
-    DiagRecord &r = diagRecord();
-    for (const auto &counter : r.counters) {
-        if (counter.identity.load() == key(code, instance)) { return counter.value.load(); }
+    // countDiag() takes the first free entry, so a free one ends the search. A test that
+    // polls a counter that nothing counted would otherwise read the whole array each time.
+    const uint32_t wanted = key(code, instance);
+    for (const auto &counter : diagRecord().counters) {
+        const uint32_t identity = counter.identity.load();
+        if (identity == wanted) { return counter.value.load(); }
+        if (identity == 0) { break; }
     }
     return 0;
 }

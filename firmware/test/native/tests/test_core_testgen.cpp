@@ -213,6 +213,19 @@ TEST_CASE("Testgen routes by sparse loop id rather than capacity index") {
     REQUIRE(f.g().stageStop(7).ok()); f.tick(f.now+1,7); REQUIRE(f.g().complete(7,0).ok());
     uint8_t loop; core::TestgenSnapshot s; REQUIRE(f.g().takeDone(loop,s)); CHECK(loop==7);
 }
+TEST_CASE("retryWithdrawn repeats Withdrawn and nothing else") {
+    using core::Detail;
+    unsigned calls=0;
+    CHECK(module_test::retryWithdrawn([&] {
+        return ++calls<3 ? core::Status::fail(core::Result::Busy,Detail::Withdrawn) : core::Status{};
+    }).ok());
+    CHECK(calls==3);
+    for (const auto detail : {Detail::DisarmRaced,Detail::StagingBusy,Detail::NotAtBoot}) {
+        calls=0;
+        CHECK(module_test::retryWithdrawn([&] { ++calls; return core::Status::fail(core::Result::Busy,detail); }).detail==detail);
+        CHECK(calls==1);
+    }
+}
 TEST_CASE("Testgen terminal event cannot be replaced by a concurrent restart") {
     Generator f; f.cfg.duration_ms=1;
     std::atomic<bool> stop{false};
@@ -224,8 +237,12 @@ TEST_CASE("Testgen terminal event cannot be replaced by a concurrent restart") {
     for (unsigned i=0; i<100; ++i) {
         CAPTURE(i);
         uint32_t run=0;
-        auto status=f.g().start(f.cfg,run);
-        if (!status.ok()) { MESSAGE("start refused"); valid=false; break; }
+        // The writer thread may come too late for a start; a refusal for another reason stays one.
+        const auto status=module_test::retryWithdrawn([&] { return f.g().start(f.cfg,run); });
+        if (!status.ok()) {
+            MESSAGE("start refused: result ",static_cast<int>(status.result)," detail ",static_cast<int>(status.detail));
+            valid=false; break;
+        }
         uint8_t loop=255; core::TestgenSnapshot s;
         // A hang guard only: the writer thread may wait long for the CPU.
         const auto deadline=core_os::nowUs()+10000000;

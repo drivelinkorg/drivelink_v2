@@ -90,7 +90,8 @@ struct Fixture {
         return imu_test::whileTicking(fn, [&] { tick(); });
     }
     core::Status action(uint16_t id, core::ActionOut &out, std::span<const uint8_t> blob={}, uint32_t value=0) {
-        return configure([&] { core::ActionArgs in; in.blob=blob; in.values[0]=value; return c->runAction({type,0,id},in,out); });
+        core::ActionArgs in; in.blob=blob; in.values[0]=value;
+        return module_test::retryWithdrawn([&] { return configure([&] { return c->runAction({type,0,id},in,out); }); });
     }
 };
 std::array<uint8_t,kCalibrationBlobBytes> blob(int value=123) {
