@@ -171,8 +171,8 @@ def test_direct_pytest_starts_a_wired_case_only_with_a_valid_confirmation(
     result = _run_pytest(suite, '--target', 'bench', '--board', board, '--inventory', str(inv_path), '--cli', 'fake-cli',
                          '--evidence', str(evidence), '-s')
     assert _reasons(evidence) == ([] if state == 'valid' else NOT_CONFIRMED), (result.stdout, result.stderr)
-    if state == 'valid' and board == 'h723':  # it went on to the port of the board, which isn't there
-        assert "serial port for 'h723'" in result.stdout, result.stdout
+    if state == 'valid' and board == 'h723':  # it went on to look for the port of the board, which isn't there
+        assert 'protocol_port = inventory.main.protocol.resolve()' in result.stdout, result.stdout
     else:
         assert ('STARTED' in result.stdout) == (state == 'valid'), result.stdout
 
