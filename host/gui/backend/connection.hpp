@@ -630,7 +630,11 @@ private:
     // operator (G6); true when it was held.
     bool holdLiveEdit(const QString &key,const QString &what,std::function<void()> send,std::function<void()> cancel);
     void dropLiveEdit();
+    // connection_open.cpp
+    struct Opener;
     void open(const QString &endpoint,int baud,int lastBaud=0);
+    void chooseBaud(int baud,int lastBaud);
+    void resetForOpen();
     void pollAgentEvents();
     void agentEvent(const Frame &frame);
     void leaseGained();
@@ -743,6 +747,10 @@ private:
     // The Param item a QML key names while the device is ready, with its ref; null otherwise.
     const ModelItem *paramAt(const QString &itemKey,Ref &ref) const;
     void sendParam(const Ref &,uint32_t bits,const QString &text);
+    struct ParamWrite;
+    QString paramBlocked(const Ref &,const ItemDescriptor &,bool staged,const QString &key) const;
+    void paramReplied(const ParamWrite &write,const std::expected<ParamResult,Error> &result);
+    void paramApplied(const ParamWrite &write,uint32_t applied,bool pendingReboot);
     void refreshConfig();
     // `failed` can add to the message of a refused or uncertain op.
     void runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,
@@ -788,7 +796,12 @@ private:
     bool m_monitorPending=false,m_monitorListStale=true;
     int m_monitorRetries=0;
     QTimer m_monitorTimer;
+    struct MonitorSetup;
+    struct MonitorPass;
     void syncMonitor();
+    void monitorSetupFailed(const std::shared_ptr<Context> &c,const Error &error);
+    void applyMonitorSetup(const MonitorSetup &setup);
+    void showLinkUse(const GroupList &list);
     void pollMonitor();
     void resetMonitorGroups();
     // Manual command (H2d-2): the card, its value groups after setup, and
@@ -948,16 +961,42 @@ private:
     uint64_t m_setupGeneration=0,m_subsGeneration=0;
     bool m_setupAttempted=false;
     std::optional<uint16_t> m_statusCounter;
+    // refresh() and its parts, in their order.
     void refresh(const std::shared_ptr<Context> &,bool metadataEvent=false);
+    void startBoot(Context &c,uint64_t generation);
+    void notePendingSave(bool newBoot);
+    void followStatus();
+    void recordDevice();
+    void settleReconnect();
+    void followLinkTrial();
+    void setUpDueGroups(Context &c);
     void setupGroups();
+    // connection_loop_stats.cpp
+    struct LoopStatsSetup;
     void setupLoopStats();
+    void loopStatsFailed(Context &c,const Error &error);
     void pollLoopStats();
+    struct OpRequest;
     void runOp(Op,const QString &name={});
+    void expectReboot(Op op);
+    void opFailed(const OpRequest &request,const Error &e);
+    void opDone(const OpRequest &request);
+    void rebootAccepted();
     void showRebootNotice(std::optional<uint8_t> reason,bool dirty,const QString &deviceId);
     void reconnectAfterReboot();
     void report(const Error &);
-    void finishClose(bool lost=false);
+    // connection_close.cpp; finishClose() calls the ones below it in this order.
     void clearAndClose();
+    void finishClose(bool lost=false);
+    void readClosingReason();
+    void endSession(Context *c);
+    void resetForClose(bool lost);
+    void endRunForClose(bool lost);
+    QString unrestoredMode() const;
+    void rememberLost(Context &c);
+    void followClose(bool lost);
+    void giveUpReconnect();
+    void endUpdateForClose();
     bool current(const std::shared_ptr<Context> &) const;
     QString commonBlock() const;
     FileJobs m_imageFiles; // last: its results use the members above

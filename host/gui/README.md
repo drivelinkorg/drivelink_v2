@@ -17,7 +17,8 @@ workflows.
 
 | Area | QML entry | C++ owner | CTest |
 |---|---|---|---|
-| Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [device settings card](app/DeviceSettingsCard.qml), [faults drawer](app/FaultsDrawer.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
+| Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [device settings card](app/DeviceSettingsCard.qml), [faults drawer](app/FaultsDrawer.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), its [opening](backend/connection_open.cpp), [end and reconnect](backend/connection_close.cpp) and [loop statistics](backend/connection_loop_stats.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
+| Command line and screenshot mode | — | [Options](app/options.cpp) and their refusals, [screenshot stages](app/screenshots.cpp), those of the [updates](app/screenshots_update.cpp) and of [Monitor and Tune](app/screenshots_live.cpp) | `gui-options`, `gui-screenshots` |
 | Window frame and title bar | [Status bar](style/DLStatusBar.qml), [window buttons](style/DLWindowControls.qml), [edges without a system frame](app/WindowEdges.qml) | [Window frame](app/window_frame.cpp) | `gui-quick`, `gui-settings` |
 | Agent connection and lease | [Agent tab](app/AgentTab.qml), [remote cards](app/RemoteCards.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
 | Firmware update | [OTA dialog](app/OtaDialog.qml), on the [shared update dialog](app/UpdateDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
@@ -553,5 +554,8 @@ python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui
   changes for the pending ones. `--only NAME...` picks some.
 - `--smoke` renders only Connect and Device; CTest uses that subset on both OSes
   (`gui-screenshots`).
+- `drivelink-gui` checks all its options before the window opens, so a refused
+  command line loads nothing and creates no `--out` folder
+  (static_analysis/D-74). `gui-options` checks each refusal.
 - On Linux use the CTest-resolved executable paths
   (`ctest --preset linux -N -V -R '^gui-'` from `host/superbuild`).
