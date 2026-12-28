@@ -21,8 +21,9 @@ python tools/validate.py --only fw-s3-package fw-s3-bench qemu-s3   # build both
 python tools/validate.py --only qemu-s3 --force                     # run again on the images that are there
 ```
 
-On Windows the last check runs in WSL (simulation/D-49), and the images build in Windows. It takes the newest
-package in `build/firmware` and names it in its first line: build the package again after a change.
+On Windows the last check runs in WSL (simulation/D-49), and the images build in Windows. `validate.py affected`
+adds both builds whenever it selects `qemu-s3`. `--only qemu-s3` alone builds nothing: it takes the newest package in
+`build/firmware` and the bench image that is there. The first line of `build/validate/qemu-s3.log` names both.
 
 The runner alone takes a CLI that is already built, one test, or another image:
 
@@ -32,7 +33,8 @@ python3 tools/qemu_s3.py --cli host/superbuild/build/linux-no-gui/cli/drivelink-
 
 - **Needs** Linux on x86-64, the packages of `tools/setup_linux.sh agent`, `python3-serial`, and the
   libraries that QEMU loads: `libgcrypt20`, `libglib2.0-0`, `libpixman-1-0`, `libsdl2-2.0-0` and `libslirp0`. When
-  one is missing, the runner names its package.
+  one is missing, the runner names its package, and the check is `UNAVAILABLE` before it builds anything.
+  `python3 tools/qemu_s3.py --check` asks only for these.
 - **QEMU** comes from the pin in `tools/qemu_s3.json`. The first run downloads 16 MB to
   `~/.cache/drivelink/qemu-xtensa`. The runner never starts another one, such as the older one of ESP-IDF.
 - **Each test** gets its own QEMU and its own copy of the 4 MB flash, built from the parts at the offsets that the
@@ -49,11 +51,14 @@ time limit counts as a failure. `build/qemu-s3/<test>/` keeps the files, which C
 
 | File | Holds |
 |---|---|
-| `output.txt` | What the smoke test printed. Its last line says which assertion or command failed |
-| `cli.jsonl` | Every CLI call of the test with its answer, one JSON object for each line (not for `safe-mode`, which has its own client) |
+| `output.txt` | What the smoke test printed. It ends with the traceback of the assertion or the command that failed. Many assertions have no text of their own, so read the line of code above `AssertionError` |
+| `cli.jsonl` | The CLI calls of the test, one JSON object for each line with the last 8,192 characters of the answer, up to 8 MB (not for `safe-mode`, which has its own client) |
+| `save-failures.jsonl` | Only if a SAVE failed: those calls |
 | `qemu.txt` | QEMU's own messages |
 | `probe.txt` | Only if the device never answered: the last try to reach it |
 
+- **`ota` over its limit:** it raises its first error only after it has tried to restore the image, which can take
+  longer than the limit. Then `cli.jsonl` has the call that failed, and `output.txt` may not name it.
 - **The test is right and the firmware broke:** the same script on a board shows it too ([bench.md](bench.md)).
 - **`the device did not answer`:** the image doesn't boot. Look for a change to the start-up, the partition table or
   the sdkconfig.

@@ -18,7 +18,8 @@ from validation import checks, ci_affected, config, pathspecs, plans, state, too
 BENCH, QEMU = (next(check for check in checks.CHECKS if check.name == name) for name in ('fw-s3-bench', 'qemu-s3'))
 FIRMWARE = 'firmware/platforms/esp_idf/core_os/src/kv_store_idf.cpp'
 
-# Runs a script up to its argument parser and prints the repo's files it has loaded.
+# Runs a script up to its argument parser and prints the repo's files it has loaded. It doesn't see an import inside a
+# function: today those are only for a virtual device or for `--uid`, which the tests in QEMU don't use.
 LOADS = '''
 import json, os, runpy, sys, types
 sys.modules.setdefault('serial', types.ModuleType('serial'))
@@ -53,10 +54,26 @@ class PlanTest(unittest.TestCase):
             check.side_effect = config.Failed('CONFIG_CORE_BENCH_CRASH must be enabled for bench')
             self.assertEqual(bench_fw.main(['_check-config', 'bench', 'generic']), 1)
 
+    @staticmethod
+    def system(code=0, stderr=''):
+        return mock.patch.object(plans.subprocess, 'run',
+                                 return_value=subprocess.CompletedProcess([], code, stdout='', stderr=stderr))
+
+    def test_a_system_without_the_libraries_makes_it_unavailable(self):
+        inside = (['wsl.exe'], {}, '/home/x', '/home/x/.cache/drivelink/key', 'ccache')
+        for windows, says in ((False, r'\Aqemu_s3: QEMU needs'), (True, r'\Ain WSL: qemu_s3: QEMU needs')):
+            with mock.patch.object(config, 'WINDOWS', windows), mock.patch.object(toolchains, 'need'), \
+                    mock.patch.object(toolchains, 'linux_probe', return_value=inside), \
+                    self.system(2, 'qemu_s3: QEMU needs libslirp.so.0: sudo apt-get install libslirp0\n'), \
+                    self.assertRaisesRegex(config.Unavailable, says):
+                QEMU.plan('3')
+
     def test_on_linux_it_builds_only_the_cli_and_runs_the_runner(self):
         with mock.patch.object(config, 'WINDOWS', False), mock.patch.object(toolchains, 'need') as need, \
-                mock.patch.object(toolchains, 'ccache_env', return_value={'DRIVELINK_DEPS_CACHE': '/deps'}):
+                mock.patch.object(toolchains, 'ccache_env', return_value={'DRIVELINK_DEPS_CACHE': '/deps'}), \
+                self.system() as system:
             configure, build, run = QEMU.plan('3')
+        self.assertEqual(system.call_args.args[0], [config.python(), 'tools/qemu_s3.py', '--check'])
         need.assert_called_once_with('cmake', 'ninja', 'g++')
         self.assertEqual(configure.argv, ['cmake', '--preset', 'linux-no-gui', '-DFETCHCONTENT_BASE_DIR=/deps'])
         self.assertEqual(build.argv[-4:], ['--parallel', '3', '--target', 'drivelink-cli'])
@@ -66,9 +83,12 @@ class PlanTest(unittest.TestCase):
 
     def test_from_windows_it_runs_in_wsl_like_agent(self):
         inside = (['wsl.exe'], {}, '/home/x', '/home/x/.cache/drivelink/key', 'ccache')
-        with mock.patch.object(config, 'WINDOWS', True), mock.patch.object(toolchains, 'linux_probe', return_value=inside) as probe:
+        with mock.patch.object(config, 'WINDOWS', True), mock.patch.object(toolchains, 'linux_probe', return_value=inside) as probe, \
+                self.system() as system:
             steps, agent = QEMU.plan('3'), plans.plan_agent('3')
         probe.assert_called_with('agent')
+        self.assertEqual(system.call_args.args[0], ['wsl.exe', '--cd', str(config.ROOT), '--exec', 'python3', 'tools/qemu_s3.py',
+                                                    '--check'])
         self.assertEqual(steps[0].argv, agent[0].argv)
         self.assertEqual(steps[1].argv, [*agent[1].argv, '--target', 'drivelink-cli'])
         self.assertEqual(steps[2].argv, ['wsl.exe', '--cd', str(config.ROOT), '--exec', 'python3', 'tools/qemu_s3.py', '--cli',
@@ -93,6 +113,13 @@ class PlanTest(unittest.TestCase):
             first = state.artifacts_digest(package)
             app.write_bytes(b'two')
             self.assertNotEqual(first, state.artifacts_digest(package))
+            for file in ('flasher_args.json', 'drivelink_v2.bin', 'ota_data_initial.bin', 'bootloader/bootloader.bin',
+                         'partition_table/partition-table.bin'):
+                before = state.artifacts_digest(BENCH)
+                path = Path(folder, BENCH.artifacts_dir, file)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'one')
+                self.assertNotEqual(before, state.artifacts_digest(BENCH), file)
 
 
 class SelectionTest(unittest.TestCase):
@@ -110,6 +137,14 @@ class SelectionTest(unittest.TestCase):
             for draft in (False, True):
                 with self.subTest(path, draft=draft):
                     self.assertLessEqual({'qemu-s3', 'firmware', 'firmware-package'}, self.jobs(path, draft=draft))
+
+    def test_a_local_run_builds_the_images_too(self):
+        for path in (qemu_s3.TESTS[0].script, 'tools/qemu_s3.py', 'tools/package_fw.py'):
+            with self.subTest(path), mock.patch.object(state, 'git', side_effect=[path.encode(), b'', b'']):
+                selected, _, _ = ci_affected.affected('base', local=True)
+                self.assertLessEqual({'qemu-s3', *QEMU.after}, set(selected))
+        with mock.patch.object(state, 'git', side_effect=[b'host/cli/src/main.cpp', b'', b'']):
+            self.assertFalse({'qemu-s3', *QEMU.after} & set(ci_affected.affected('base', local=True)[0]))
 
     def test_the_host_and_the_other_boards_alone_do_not(self):
         for path in ('host/libdrivelink/src/client.cpp', 'host/cli/src/main.cpp', 'host/vdev/src/main.cpp',

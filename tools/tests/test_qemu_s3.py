@@ -61,6 +61,13 @@ try:
 except OSError as error:
     sys.exit(f'open: {error}')
 '''
+# A program that has to be killed.
+STUBBORN = '''
+import signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print('ready', flush=True)
+time.sleep(60)
+'''
 
 
 class Folder(unittest.TestCase):
@@ -140,7 +147,7 @@ class ImageTest(Folder):
 
 
 class ProgramTest(Folder):
-    def program(self, sha256=None, system='Linux', machine='x86_64'):
+    def program(self, sha256=None):
         archive = self.root / 'a.tar.xz'
         with tarfile.open(archive, 'w:xz') as tar:
             entry = tarfile.TarInfo('qemu/bin/qemu-system-xtensa')
@@ -151,8 +158,6 @@ class ProgramTest(Folder):
         pins.write_text(json.dumps({'version': 'v1', 'url': 'https://example.test/a.tar.xz',
                                     'sha256': sha256 or hashlib.sha256(data).hexdigest()}))
         with mock.patch.object(qemu_s3, 'PINS', pins), contextlib.redirect_stdout(io.StringIO()), \
-                mock.patch.object(qemu_s3.platform, 'system', return_value=system), \
-                mock.patch.object(qemu_s3.platform, 'machine', return_value=machine), \
                 mock.patch.object(pinned_download, 'download',
                                   side_effect=lambda _url, target: target.write_bytes(data)) as download:
             return qemu_s3.program(self.root), download.call_count
@@ -169,10 +174,29 @@ class ProgramTest(Folder):
             self.program('0' * 64)
         self.assertEqual(list((self.root / '.cache/drivelink/qemu-xtensa').iterdir()), [])
 
-    def test_another_system_is_refused(self):
+    def check_system(self, system='Linux', machine='x86_64', pyserial=True, lacking=()):
+        def load(library):
+            if library in lacking:
+                raise OSError(f'{library}: cannot open shared object file')
+        output = io.StringIO()
+        with mock.patch.object(qemu_s3.platform, 'system', return_value=system), \
+                mock.patch.object(qemu_s3.platform, 'machine', return_value=machine), \
+                mock.patch.dict(sys.modules, {'serial': types.ModuleType('serial') if pyserial else None}), mock.patch.object(qemu_s3.ctypes, 'CDLL', side_effect=load), \
+                contextlib.redirect_stderr(output):
+            return qemu_s3.main(['--check']), output.getvalue()
+
+    def test_the_check_names_what_this_system_lacks(self):
+        self.assertEqual(self.check_system(), (0, ''))
         for system, machine in (('Windows', 'AMD64'), ('Linux', 'aarch64')):
-            with self.assertRaisesRegex(qemu_s3.Missing, f'not {system} on {machine}'):
-                self.program(system=system, machine=machine)
+            code, output = self.check_system(system, machine)
+            self.assertEqual(code, 2)
+            self.assertIn(f'not {system} on {machine}', output)
+        code, output = self.check_system(pyserial=False)
+        self.assertEqual(code, 2)
+        self.assertIn('has no pyserial: sudo apt-get install python3-serial', output)
+        code, output = self.check_system(lacking=('libslirp.so.0', 'libSDL2-2.0.so.0'))
+        self.assertEqual(code, 2)
+        self.assertIn('QEMU needs libSDL2-2.0.so.0, libslirp.so.0: sudo apt-get install libsdl2-2.0-0 libslirp0', output)
 
     def test_the_pin_names_one_release(self):
         pin = json.loads(qemu_s3.PINS.read_text(encoding='utf-8'))
@@ -181,7 +205,8 @@ class ProgramTest(Folder):
         self.assertRegex(pin['sha256'], r'\A[0-9a-f]{64}\Z')
 
     def check(self, *results):
-        answers = [types.SimpleNamespace(returncode=code, stdout=out, stderr=err) for code, out, err in results]
+        answers = [result if isinstance(result, OSError) else
+                   types.SimpleNamespace(returncode=result[0], stdout=result[1], stderr=result[2]) for result in results]
         with mock.patch.object(qemu_s3.subprocess, 'run', side_effect=answers):
             qemu_s3.check_program(Path('/q/qemu'))
 
@@ -192,6 +217,10 @@ class ProgramTest(Folder):
             self.check((127, '', 'error while loading shared libraries'), (0, ldd, ''))
         with self.assertRaisesRegex(qemu_s3.Missing, 'does not start: Illegal instruction'):
             self.check((132, '', 'Illegal instruction\n'), (0, '', ''))
+        with self.assertRaisesRegex(qemu_s3.Missing, 'does not start: it ended with -4$'):     # a signal says nothing
+            self.check((-4, '', ''), (0, '', ''))
+        with self.assertRaisesRegex(qemu_s3.Missing, 'does not start: it ended with -11$'):
+            self.check((-11, '', ''), FileNotFoundError('ldd'))
 
     def test_the_command_line_is_the_one_of_the_trial(self):
         self.assertEqual(' '.join(qemu_s3.command_line(Path('q'), 'flash.bin', 'tcp:127.0.0.1:5555,server,nowait')),
@@ -251,10 +280,10 @@ class RunTest(Folder):
 
     def patches(self, tests):
         stack = contextlib.ExitStack()
-        for name, value in (('TESTS', tests), ('program', lambda: self.program), ('check_program', lambda _qemu: None)):
+        for name, value in (('TESTS', tests), ('program', lambda: self.program), ('check_program', lambda _qemu: None),
+                            ('check_system', lambda: None)):
             stack.enter_context(mock.patch.object(qemu_s3, name, value))
-        stack.enter_context(mock.patch.dict(sys.modules, {'serial': types.ModuleType('serial')}))
-        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for number in qemu_s3.SIGNALS:
             stack.callback(signal.signal, number, signal.getsignal(number))
         return stack
 
@@ -332,6 +361,24 @@ class RunTest(Folder):
         self.assertIn('waiting', (self.out / 'hangs/output.txt').read_text())
         self.assert_nothing_is_left(2)
 
+    def test_no_program_outlives_the_test_that_started_it(self):
+        child = self.script('child', STUBBORN)
+        for ends in ('', 'sys.exit("AssertionError")', 'time.sleep(60)'):   # it passes, it fails, it is over its limit
+            with self.subTest(ends):
+                self.pids.unlink(missing_ok=True)
+                leaves = f'''
+                    import subprocess, sys, time
+                    child = subprocess.Popen([{str(child)!r}], stdout=subprocess.PIPE)
+                    child.stdout.readline()
+                    open({str(self.pids)!r}, 'a').write(f'{{child.pid}}\\n')
+                    {ends}
+                '''
+                tests = tuple(dataclasses.replace(test, limit_s=2) for test in self.smokes(leaves=leaves))
+                with mock.patch.object(qemu_s3, 'STOP_LIMIT_S', .3):
+                    code, output = self.run_main(tests)
+                self.assertEqual(code, 1 if ends else 0, output)
+                self.assert_nothing_is_left(2)
+
     def test_a_qemu_that_ends_or_never_answers_fails_the_test(self):
         self.qemu(ends=True)
         for name in ('tcp', 'pty'):
@@ -356,13 +403,15 @@ class RunTest(Folder):
     def test_an_interrupted_run_leaves_no_program(self):
         started = self.root / 'started'
         hangs = f'import time; open({str(started)!r}, "w").close(); time.sleep(60)'
-        for number in (signal.SIGINT, signal.SIGTERM):
-            with self.subTest(number):
+        self.qemu(ignores_term=True)
+        for number, times in ((signal.SIGINT, 1), (signal.SIGTERM, 1), (signal.SIGINT, 4)):
+            with self.subTest(number, times=times):
                 for path in (started, self.pids):
                     path.unlink(missing_ok=True)
                 child = os.fork()
                 if not child:       # the run needs a main thread of its own to get the signal
                     code = 99
+                    qemu_s3.STOP_LIMIT_S = 1
                     try:
                         code, _ = self.run_main(self.smokes(hangs=hangs, later='print(1)'), '--jobs', '1')
                     finally:
@@ -370,7 +419,9 @@ class RunTest(Folder):
                 deadline = time.monotonic() + 30
                 while not started.exists() and time.monotonic() < deadline:
                     time.sleep(.05)
-                os.kill(child, number)
+                for _ in range(times):
+                    os.kill(child, number)
+                    time.sleep(.1)
                 self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 130)
                 self.assert_nothing_is_left(1)
 
@@ -382,6 +433,8 @@ class RunTest(Folder):
             self.run_main(tests, '--only', 'four')
         with self.assertRaises(SystemExit):
             self.run_main(tests, '--jobs', '0')
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            qemu_s3.main([])        # no --cli
 
     def test_what_is_missing_ends_the_run_before_any_test(self):
         self.cli = self.root / 'none'

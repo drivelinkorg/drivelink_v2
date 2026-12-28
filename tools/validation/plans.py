@@ -463,10 +463,16 @@ def plan_qemu_s3(jobs):
     """The CLI, then the smoke tests in QEMU on the images of fw-s3-package and fw-s3-bench (tools/qemu_s3.py)."""
     if config.WINDOWS:
         probe, python = toolchains.linux_probe('agent'), 'python3'
+        inside, env = [*probe[0], '--cd', str(config.ROOT), '--exec'], probe[1]
     else:
         # Not linux_probe: CI runs this in ESP-IDF's container, which brings its own CMake.
         toolchains.need('cmake', 'ninja', 'g++')
         probe, python = None, config.python()
+        inside, env = [], None
+    system = subprocess.run([*inside, python, 'tools/qemu_s3.py', '--check'], cwd=config.ROOT, env=env,
+                            capture_output=True, text=True, errors='replace')
+    if system.returncode:
+        raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (system.stderr or system.stdout).strip())
     steps, build, inside = no_gui_build(jobs, probe, 'drivelink-cli')
     return [*steps, inside('smoke tests in QEMU', python, 'tools/qemu_s3.py', '--cli', f'{build}/cli/drivelink-cli')]
 

@@ -133,6 +133,10 @@ def affected(rev, local=False):
             spec = checks.check_pathspec(check)
             return [s for s in spec if s not in checks.VALIDATE_INPUTS] if local else spec
         selected_checks = [c.name for c in checks.CHECKS if not c.nightly and changed(*own(c))]
+        if local and 'qemu-s3' in selected_checks:
+            # The builds of the images it runs, as CI_JOBS' `needs` brings them in CI. A build that is up to date is reused.
+            builds = next(c.after for c in checks.CHECKS if c.name == 'qemu-s3')
+            selected_checks = [c.name for c in checks.CHECKS if c.name in {*selected_checks, *builds}]
         jobs = [job for job, spec in CI_JOBS.items() if spec.inputs and changed(*spec.inputs)]
         return selected_checks, jobs, f'changes since {rev}'
     except (OSError, subprocess.CalledProcessError) as error:

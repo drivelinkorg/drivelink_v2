@@ -4,6 +4,7 @@
     python3 tools/qemu_s3.py --cli PATH                    # all four
     python3 tools/qemu_s3.py --cli PATH --only capture ota
     python3 tools/qemu_s3.py --cli PATH --release DIR --bench DIR --jobs 1
+    python3 tools/qemu_s3.py --check                       # only whether this system can run them
 
     hardware    host/test/hardware_smoke.py                     generic release image
     capture     host/test/capture_smoke.py --expect-psram       generic release image
@@ -25,6 +26,7 @@ Exit 0 when every test passed, 1 when one failed, 2 when something is missing.
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import contextlib
+import ctypes
 import dataclasses
 import json
 import os
@@ -155,11 +157,28 @@ TESTS = (
 
 # --- The programs --------------------------------------------------------------
 
-def program(home=None):
-    """The pinned QEMU, downloaded when it isn't there."""
+def check_system():
+    """Raise Missing with what this system lacks, without the pinned QEMU."""
     if (platform.system(), platform.machine()) != ('Linux', 'x86_64'):
         raise Missing(f'the pinned QEMU is for Linux on x86-64, not {platform.system()} on {platform.machine()}; on Windows '
                       'run python tools/validate.py --only qemu-s3, which uses WSL')
+    try:
+        import serial  # noqa: F401  (only whether it is there: the safe-mode test opens a port)
+    except ImportError:
+        raise Missing(f'{sys.executable} has no pyserial: sudo apt-get install python3-serial') from None
+    lacking = []
+    for library in LIBRARIES:
+        try:
+            ctypes.CDLL(library)
+        except OSError:
+            lacking.append(library)
+    if lacking:
+        raise Missing(f'QEMU needs {", ".join(lacking)}: sudo apt-get install '
+                      + ' '.join(sorted(LIBRARIES[library] for library in lacking)))
+
+
+def program(home=None):
+    """The pinned QEMU, downloaded when it isn't there."""
     pin = json.loads(PINS.read_text(encoding='utf-8'))
     folder = (home or Path.home()) / '.cache/drivelink/qemu-xtensa' / pin['version']
 
@@ -173,13 +192,16 @@ def check_program(qemu):
     """Raise Missing with the libraries and their packages when the program doesn't start."""
     try:
         done = subprocess.run([qemu, '--version'], capture_output=True, text=True, errors='replace', timeout=30)
-        problem = done.returncode and (done.stderr or done.stdout).strip()
+        problem = done.returncode and ((done.stderr or done.stdout).strip() or f'it ended with {done.returncode}')
     except (OSError, subprocess.TimeoutExpired) as error:
         problem = str(error)
     if not problem:
         return
-    listed = subprocess.run(['ldd', qemu], capture_output=True, text=True, errors='replace')
-    libraries = re.findall(r'^\s*(\S+) => not found', listed.stdout, re.MULTILINE)
+    try:
+        listed = subprocess.run(['ldd', qemu], capture_output=True, text=True, errors='replace').stdout
+    except OSError:
+        listed = ''
+    libraries = re.findall(r'^\s*(\S+) => not found', listed, re.MULTILINE)
     if not libraries:
         raise Missing(f'{qemu} does not start: {problem}')
     packages = sorted({LIBRARIES[library] for library in libraries if library in LIBRARIES})
@@ -195,11 +217,9 @@ def command_line(qemu, flash, serial):
 
 
 def stop(process):
-    """End a program that `start` started, with every program that it started itself."""
+    """End a program that `started` started, with every program that it started itself: those that outlive it too."""
     for number in (signal.SIGTERM, signal.SIGKILL):
-        if process.poll() is not None:
-            return
-        with contextlib.suppress(ProcessLookupError):
+        with contextlib.suppress(ProcessLookupError):   # the group is empty
             os.killpg(process.pid, number)
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.wait(STOP_LIMIT_S)
@@ -361,14 +381,20 @@ def run_all(run, tests, jobs):
     return failed
 
 
+SIGNALS = (signal.SIGINT, signal.SIGTERM) + ((signal.SIGHUP,) if hasattr(signal, 'SIGHUP') else ())
+
+
 def interrupt(_number, _frame):
+    for number in SIGNALS:      # a second one would cut off the end of the programs
+        signal.signal(number, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
 def main(argv=None):
     names = [test.name for test in TESTS]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--cli', type=Path, required=True, help='drivelink-cli')
+    parser.add_argument('--cli', type=Path, help='drivelink-cli')
+    parser.add_argument('--check', action='store_true', help='only check that this system can run the tests')
     parser.add_argument('--release', type=Path, help='a package or build of the generic image (default: the newest in build/firmware)')
     parser.add_argument('--bench', type=Path, default=BENCH_BUILD, help='the build of the generic bench image')
     parser.add_argument('--only', nargs='+', choices=names, metavar='TEST', help=f'run just these: {", ".join(names)}')
@@ -377,12 +403,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error('--jobs must be at least 1')
+    if not args.cli and not args.check:
+        parser.error('--cli is required')
     tests = [test for test in TESTS if not args.only or test.name in args.only]
     try:
-        try:
-            import serial  # noqa: F401  (only whether it is there: the safe-mode test opens a port)
-        except ImportError:
-            raise Missing(f'{sys.executable} has no pyserial: sudo apt-get install python3-serial') from None
+        check_system()
+        if args.check:
+            return 0
         cli = args.cli.resolve()
         if not cli.is_file():
             raise Missing(f'{cli} not found: build drivelink-cli first')
@@ -390,7 +417,7 @@ def main(argv=None):
                   'bench': read_image('bench', args.bench.resolve())}
         qemu = program()
         check_program(qemu)
-        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):   # no QEMU may stay behind, whoever ends the run
+        for number in SIGNALS:      # no QEMU may stay behind, whoever ends the run
             signal.signal(number, interrupt)
         print(f'Testing {images["release"].folder.name} and {images["bench"].folder.name}, {args.jobs} at a time', flush=True)
         failed = run_all(Run(qemu, cli, images, args.out.resolve()), tests, args.jobs)

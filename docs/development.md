@@ -514,7 +514,7 @@ board or opens a serial port. How the code is laid out:
 | `fw-s3-hil-app` | `idf.py build` of the HIL test app, then the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-s3-package` | [The three S3 release packages](#firmware-packages) | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-s3-bench` | `idf.py build` of the generic bench image in `build_bench/`, with the options and the check of the settings of [`tools/bench_fw.py`](#guarded-bench-builds), then the `paths` check of `fw-s3` | As `fw-s3` |
-| `qemu-s3` | Builds the CLI without the GUI, then [four smoke tests in QEMU](qemu.md) on the output of `fw-s3-package` and `fw-s3-bench`. Selected by the S3 firmware, the runner and the smoke tests with what they load, not by the host library or the CLI alone (simulation/D-47) | Linux on x86-64, on Windows inside WSL: the `agent` profile, `python3-serial` and [QEMU's libraries](qemu.md#run-it); it downloads QEMU itself |
+| `qemu-s3` | Builds the CLI without the GUI, then [four smoke tests in QEMU](qemu.md) on the output of `fw-s3-package` and `fw-s3-bench`. Selected by the S3 firmware, the runner and the smoke tests with what they load, not by the host library or the CLI alone (simulation/D-47) | Linux on x86-64, on Windows inside WSL: the `agent` profile, `python3-serial` and [QEMU's libraries](qemu.md#run-it), without which it is `UNAVAILABLE`; it downloads QEMU itself |
 | `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target), each with the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
@@ -712,7 +712,8 @@ changes. `--force` runs it anyway.
   claimed. Corrupt cache files are ignored and healed on the next pass.
 - **Packages stay fresh:** when `apt-repo`, `ros-deb-install` or `qemu-s3` is going to run,
   a pass of a check whose output it reads, reused from another worktree or with stale or
-  missing local artifacts, runs again first.
+  missing local artifacts, runs again first if the same run selects that check. `affected` always selects
+  the two builds with `qemu-s3`.
 - **Per-worktree state** (the `warned` flag and build directory) is in
   `build/validate/state.json`.
 - **Toolchains:** the configured paths are part of the fingerprint. A toolchain
@@ -854,7 +855,7 @@ an optional `--only` run.
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
 | Host library, CLI, vdev or GUI | `host-win`, `clang-tidy-host`; `host-linux` for Linux, serial or PTY code |
-| `tools/qemu_s3.py`, or a smoke test it runs | `qemu-s3` |
+| `tools/qemu_s3.py`, or a smoke test it runs | `qemu-s3`, with `fw-s3-package` and `fw-s3-bench` for its images |
 | Agent, or what it uses of the host library or wire | `agent`, `clang-tidy-host` |
 | ROS packages, or what they use of the host library | `ros` |
 | Installer, `.deb`, apt, ROS or firmware packages | the check of that package |
