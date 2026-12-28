@@ -968,10 +968,16 @@ Repeated ARM while already Armed succeeds without extending watchdog grace.
 | safe mode | Fault/SafeMode (29) |
 | pending reboot | Fault/RebootPending (45) |
 | no command group | InvalidArgument/NoCommandGroup (41) |
-| a disarm since ARM was received, or a concurrent stop | Busy/DisarmRaced (42) |
+| a disarm since ARM was received, its connection closed, or a stop that does not finish in time | Busy/DisarmRaced (42) |
 | a link trial | Busy/LinkTrialActive (59) |
 | an OTA transaction, or an unconfirmed image | Busy/OtaActive (47), Busy/OtaPendingConfirm (48) |
 | an active aux update | Busy/AuxUpdateActive (76) |
+
+An ARM that meets the monitor's [stop gate](#monitor-and-watchdog) is not refused
+for it: the core waits, about 200 ms at most, and then makes every check again.
+Busy/DisarmRaced then means one of the three causes in the table, most often a
+disarm that came after the ARM. A client never repeats that ARM by itself, since it
+could arm the device after another client's DISARM.
 
 A monitor that cannot start fails Core startup with Fault/MonitorUnavailable
 (44).
@@ -980,7 +986,9 @@ A monitor that cannot start fails Core startup with Fault/MonitorUnavailable
 
 ACK_FAULT is refused Armed/LockedWhileArmed while armed, or Fault/FaultActive
 (43) while a disarming condition remains active. Recovery alone never clears the
-fault latch. DISARM never acknowledges a fault.
+fault latch. DISARM never acknowledges a fault. ACK_FAULT waits for the monitor's
+stop gate as ARM does. A disarm or a new fault while the core handles it refuses it
+with Busy/DisarmRaced, so it never clears a fault that latched meanwhile.
 
 **Fast DISARM** uses MSG_TYPE 0x03 with exactly the same four-byte core header:
 `version=15 | seq | family=1 | op=3`, with no body. Its response is the normal
@@ -1024,7 +1032,7 @@ the S3, `timer_service` on the H723), not on a loop.
   [`emergency_stop` flag](definitions.md#type): every actuator and
   `controller.aux_cascade_pid`. It repeats the force while disarmed, without
   depending on a loop transition. A stop gate prevents a concurrent ARM commit
-  during those calls.
+  during those calls; ARM and ACK_FAULT wait for it to open.
 - **Task WDT.** Real-time loop tasks also feed the panic-reset Task WDT after each
   completed tick, providing a backstop when the monitor's timer task itself cannot
   run.

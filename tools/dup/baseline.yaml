@@ -2557,8 +2557,8 @@ groups:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_servo_module.cpp
     keys:
-      - "1cbe3ecace5a3e3e"
       - "7edd9602462fb3c8"
+      - "cadd91985baa8a8e"
     category: coincidental
     reason: "Standard includes and namespace aliases at the top of a test file."
   - kind: renamed
@@ -2711,64 +2711,34 @@ groups:
     category: test-arrange
     reason: "A SAVE with an injected write error and the status it must return."
   - kind: renamed
-    tokens: 62
+    tokens: 61
     files:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_core_safety.cpp
     keys:
-      - "5338c4494110e8d8"
+      - "aa86898ac5644792"
     category: test-arrange
     reason: "Two counting modules: each counts its own emergencyStop() calls and binds its own signal."
-  - kind: renamed
-    tokens: 58
-    files:
-      - firmware/test/native/tests/test_core_safety.cpp
-      - firmware/test/native/tests/test_core_safety.cpp
-      - firmware/test/native/tests/test_firmware_link.cpp
-      - firmware/test/native/tests/test_usb_lifecycle.cpp
-      - host/gui/backend/connection.cpp
-      - host/gui/tests/test_backend.cpp
-      - host/gui/tests/test_tune.cpp
-      - host/gui/tests/test_tune.cpp
-      - host/ros/drivelink_hardware/src/system.cpp
-      - host/ros/drivelink_hardware/src/system.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/test_mapping.cpp
-      - host/vdev/src/main.cpp
-      - host/vdev/src/main.cpp
-    keys:
-      - "1c871d303b6fadf1"
-      - "2da4fe865dcd9319"
-      - "60be99757f96a0a7"
-      - "73434b2d08667a81"
-      - "883ef2f500820085"
-      - "8d06768dd620e143"
-      - "8d29692fd8070db8"
-      - "9825ff6e6fbf5ba0"
-      - "a20bc86f3b9d3770"
-      - "a6619ecc33c19385"
-      - "c92a2ed913060910"
-      - "dc4b0d93a9f33f2d"
-      - "e941e10d10a07cad"
-      - "fbb0f5837605b52d"
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 60
     files:
       - firmware/test/native/tests/test_core_safety.cpp
+      - firmware/test/native/tests/test_core_safety.cpp
+    keys:
+      - "cc9db2ceb8e98a94"
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+  - kind: renamed
+    tokens: 65
+    files:
+      - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
-      - host/gui/tests/test_backend.cpp
-      - host/gui/tests/test_panels.cpp
       - host/gui/tests/test_panels.cpp
       - host/gui/tests/test_tune.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
@@ -2776,44 +2746,60 @@ groups:
       - host/ros/drivelink_hardware/test/test_integration.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "0511914fe8b86824"
-      - "05a0fb996b8a31d8"
-      - "0e418812749a05e4"
-      - "10fa177cc57a9c39"
-      - "1f19ac9ec1066fd5"
-      - "34ccd8da048914cb"
-      - "46c048e009afc1b5"
-      - "6e69373412b2c4f1"
-      - "703b892cd77e3d17"
-      - "714c243fd488ff4b"
-      - "8cd1d8957622c2b7"
-      - "9194337040024c6a"
-      - "94a113bca0061936"
-      - "c44887af6c22c36c"
-      - "d0e74676a5e76144"
-      - "da99853371bc85ef"
-      - "e39db4925a631446"
+      - "33476ccf6c21e5b3"
+      - "353cd2decabaafd2"
+      - "368d370d9f987484"
+      - "3b2d2bf4b6844238"
+      - "50bb1a981b5194cd"
+      - "54b5fbd9f2511747"
+      - "72dc7fba8954c5ea"
+      - "92c7448461383922"
+      - "972a0bfc66e67777"
+      - "b5164f0d9d79398a"
+      - "c8ad375ab742d955"
+      - "dc7be558c20f90cd"
+      - "dcee073ef8b6eb2e"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
-    tokens: 50
+    tokens: 58
+    files:
+      - firmware/test/native/tests/test_core_safety.cpp
+      - host/gui/backend/connection.cpp
+      - host/gui/tests/test_panels.cpp
+      - host/gui/tests/test_tune.cpp
+      - host/ros/drivelink_hardware/src/system.cpp
+      - host/ros/drivelink_hardware/src/system.cpp
+      - host/ros/drivelink_hardware/test/harness.cpp
+      - host/ros/drivelink_hardware/test/harness.cpp
+      - host/ros/drivelink_hardware/test/test_integration.cpp
+      - host/ros/drivelink_hardware/test/test_mapping.cpp
+      - host/vdev/src/main.cpp
+    keys:
+      - "1619f8b596852855"
+      - "1c871d303b6fadf1"
+      - "46318be14efae0a3"
+      - "80c8cf0120ca5981"
+      - "8d29692fd8070db8"
+      - "9ef15a65040b4548"
+      - "a20bc86f3b9d3770"
+      - "a6619ecc33c19385"
+      - "ac578f68707454f5"
+      - "dc4b0d93a9f33f2d"
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+  - kind: renamed
+    tokens: 51
     files:
       - firmware/test/native/tests/test_core_safety.cpp
       - host/gui/backend/connection.cpp
       - host/ros/drivelink_hardware/src/system.cpp
-    keys:
-      - "0dccbd4f3292d622"
-      - "688132ba9c2dd3b4"
-      - "8b413423919e4981"
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
-  - kind: renamed
-    tokens: 61
-    files:
-      - firmware/test/native/tests/test_core_safety.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
     keys:
-      - "27ca2ae8e24eab14"
+      - "0dccbd4f3292d622"
+      - "910e44f78c4e897f"
+      - "a5555245e68bac3c"
+      - "cd2e95fe8e3fc118"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -5076,14 +5062,14 @@ groups:
     category: test-arrange
     reason: "Each case disconnects the window and then talks to the device through its own session."
   - kind: renamed
-    tokens: 71
+    tokens: 72
     files:
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
     keys:
-      - "09709894f6934a57"
-      - "f07d9fc9dc2444ae"
+      - "999802fb81897f08"
+      - "cd9c21971cdbc426"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
