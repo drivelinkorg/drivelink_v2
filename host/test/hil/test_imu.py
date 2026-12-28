@@ -9,6 +9,7 @@ import imu_smoke
 
 @pytest.mark.parametrize('model', ('bno055', 'mpu6050'))
 @pytest.mark.hil(
+    group='buses',
     needs=('bare',),
     image='normal',
     drives=('imu_sda', 'imu_scl'),

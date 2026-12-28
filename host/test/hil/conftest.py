@@ -33,6 +33,7 @@ from bench import (
 
 from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, Board, adapter, exclusion
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
+from bench.groups import GROUPS
 from bench.inventory import KNOWN_TAGS
 from bench.ledger import load_ledger
 from bench.lock import (
@@ -53,7 +54,7 @@ VALID_TARGETS = ('vdev', 'bench')
 # the HIL runner passes the one it built.
 VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
 VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
-_HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
+_HIL_KWARGS = frozenset({'group', 'attended', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
 
 
 @dataclass
@@ -289,6 +290,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         if unknown:
             raise pytest.UsageError(f'{item.nodeid}: unknown @pytest.mark.hil argument(s): {", ".join(sorted(unknown))}')
 
+        group = marker.kwargs.get('group')
+        if not isinstance(group, str) or group not in GROUPS:
+            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil group={group!r} is not one of {", ".join(GROUPS)}')
+        attended = marker.kwargs.get('attended', False)
+        if not isinstance(attended, bool):
+            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil attended={attended!r} is not True or False')
         wanted = _as_str_tuple(marker.kwargs.get('needs', ('bare',)), 'needs', item.nodeid)
         strange = [name for name in wanted if name not in KNOWN_TAGS and name not in CAPABILITIES]
         if strange:
@@ -311,8 +318,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 or not isinstance(pool[1], str) or pool[0] <= 0):
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}; '
                                     'expected (number of pins, pool name)')
-        metadata = dict(nodeid=item.nodeid, needs=needs, capabilities=capabilities, image=image, drives=drives,
-                        checklist=checklist, targets=targets, pool=pool,
+        metadata = dict(nodeid=item.nodeid, group=group, attended=attended, needs=needs, capabilities=capabilities,
+                        image=image, drives=drives, checklist=checklist, targets=targets, pool=pool,
                         skipped=item.get_closest_marker('skip') is not None)
         metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()
                                    if 'bench' in targets and exclusion(board, metadata, ledger) is None)

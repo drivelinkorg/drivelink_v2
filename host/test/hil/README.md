@@ -55,6 +55,7 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 
 ```python
 @pytest.mark.hil(
+    group='outputs',
     needs=('bare', 'ledc-pool'),
     image='normal',
     drives=('servo',),
@@ -63,6 +64,9 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 )
 ```
 
+- **`group`.** What the case is for, one of `GROUPS` in `bench/groups.py`. Runs are
+  selected by it (hw_tests/D-19). Required.
+- **`attended`.** `True` for a case that needs a person at the bench. Default `False`.
 - **`needs`.** Equipment tags of the inventory (`bare`, `fixture` …) and
   capabilities of the main board (`CAPABILITIES` in
   [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails

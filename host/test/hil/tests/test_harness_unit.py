@@ -70,19 +70,33 @@ def test_unknown_hil_marker_argument_fails_collection(tmp_path: Path) -> None:
     assert 'unknown @pytest.mark.hil argument' in (result.stdout + result.stderr)
 
 
+@pytest.mark.parametrize('arguments, message', (
+    ('', "group=None is not one of core, safety,"),
+    ("group='nightly'", "group='nightly' is not one of core, safety,"),
+    ("group='everything'", "group='everything' is not one of core, safety,"),  # a selection, not a group
+    ("group='core', attended=1", 'attended=1 is not True or False'),
+))
+def test_a_marker_without_a_known_group_fails_collection(tmp_path: Path, arguments: str, message: str) -> None:
+    suite, _ = _write_temp_suite(
+        tmp_path, f'import pytest\n@pytest.mark.hil({arguments})\ndef test_bad():\n    pass\n')
+    result = _run_pytest(suite, '--collect-only')
+    assert result.returncode != 0
+    assert message in (result.stdout + result.stderr), (result.stdout, result.stderr)
+
+
 def test_bench_defers_missing_tag_image_mismatch_and_unapproved_pins(tmp_path: Path) -> None:
     code = """
 import pytest
 
-@pytest.mark.hil(needs=('bare', 'fixture'), image='normal', targets=('bench',))
+@pytest.mark.hil(group='core', needs=('bare', 'fixture'), image='normal', targets=('bench',))
 def test_needs_fixture():
     pass
 
-@pytest.mark.hil(needs=('bare',), image='hil-app', targets=('bench',))
+@pytest.mark.hil(group='core', needs=('bare',), image='hil-app', targets=('bench',))
 def test_needs_hil_app():
     pass
 
-@pytest.mark.hil(needs=('bare',), image='normal', drives=('pwm', 'enc_a'), targets=('bench',))
+@pytest.mark.hil(group='core', needs=('bare',), image='normal', drives=('pwm', 'enc_a'), targets=('bench',))
 def test_needs_pins():
     pass
 """
@@ -124,7 +138,7 @@ def test_fixture_tag_requires_confirm_pins_or_runner_lock_and_never_defers_missi
     code = """
 import pytest
 
-@pytest.mark.hil(needs=('bare', 'fixture'), targets=('bench',))
+@pytest.mark.hil(group='core', needs=('bare', 'fixture'), targets=('bench',))
 def test_fixture_signal(fixture):
     pass
 """
@@ -164,7 +178,7 @@ def test_an_h723_case_measured_by_the_fixture_needs_confirm_pins_under_the_runne
     suite, inv_path = _write_temp_suite(tmp_path, """
 import pytest
 
-@pytest.mark.hil(needs=('bare', 'fixture', 'usb-link'), targets=('bench',))
+@pytest.mark.hil(group='core', needs=('bare', 'fixture', 'usb-link'), targets=('bench',))
 def test_measured():
     pass
 """, inventory)
@@ -190,7 +204,7 @@ def test_measured():
 def test_allow_powered_refused_without_tty(tmp_path: Path) -> None:
     suite, inv_path = _write_temp_suite(
         tmp_path,
-        'import pytest\n@pytest.mark.hil()\ndef test_ok():\n    pass\n',
+        'import pytest\n@pytest.mark.hil(group="core")\ndef test_ok():\n    pass\n',
     )
     result = _run_pytest(
         suite,
@@ -208,7 +222,7 @@ def test_powered_inventory_refused_without_allow_powered(tmp_path: Path) -> None
     powered = EXAMPLE_TOML.read_text(encoding='utf-8').replace('driver_supply = false', 'driver_supply = true')
     suite, inv_path = _write_temp_suite(
         tmp_path,
-        'import pytest\n@pytest.mark.hil()\ndef test_ok():\n    pass\n',
+        'import pytest\n@pytest.mark.hil(group="core")\ndef test_ok():\n    pass\n',
         inventory_text=powered,
     )
     result = _run_pytest(suite, '--target', 'bench', '--inventory', str(inv_path))
@@ -222,7 +236,7 @@ def test_active_bench_lock_aborts_before_touching_board(tmp_path: Path) -> None:
         """
 import pytest
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',))
+@pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',))
 def test_uses_bench(bench):
     raise AssertionError('should not run when lock is held')
 """,
