@@ -3,7 +3,7 @@
 [Design](design.md) · [Decisions](decisions.md) · [Status](status.md) ·
 [Workflow](workflow.md).
 
-Preliminary: only the audit and the planning are laid out. SIM2 adds the implementation
+The audit is finished ([report](audit.md)). Only the audit and the planning are laid out. SIM2 adds the implementation
 phases. One PR for each phase, documents only, no `ci:full` and no bench.
 
 ## Order
@@ -100,12 +100,13 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
 - **Depends on:** SIM1a, SIM1b, SIM1c.
 - **Gate:** every number in the report is traceable to an evidence document. Contradictions
   between the parts are resolved or named. The user has answered the questions that SIM2 needs.
+- **Plan:** [phase-sim1d.md](phase-sim1d.md)
 - **Notes from earlier phases:**
   - SIM1a: 33 of the 53 firmware PRs of its window touch the boot, update and safety list, so the list
     limits the main measure. [Section 3](audit-hardware-tests.md#3-boot-update-and-safety) asks the user to
     confirm it, and whether equal object code may stand for the bench run and whether `diag` belongs on it.
   - SIM1a: tests alone take no area off the bench, because a suite is selected whole. The selection
-    by case (hw_tests T10) has to come with them.
+    by case (hw_tests T10a) has to come with them.
   - SIM1a: five classes and four past defects depend on whether SIM1c can run a real image.
   - SIM1c: it can, for the S3, the H723, the F411 and the wired pair. [Its table](audit-external-tools.md#what-this-means-for-sim1as-open-classes)
     goes through the classes and defects of SIM1a.
@@ -121,7 +122,17 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - Expected effect on every measure, risks with their answers, migration, and how success is
     measured afterwards.
   - The areas whose bench rule should change, with the evidence each needs (D-3, D-5), and the full
-    bench run on `main` ([design §8](design.md#8-left-open-for-sim1d-and-sim2)).
+    bench run on `main` ([design §8](design.md#8-left-open-for-sim2)).
   - What stays dependent on hardware, and why.
 - **Depends on:** SIM1d.
+- **Notes from earlier phases:**
+  - SIM1d: portable code comes first (D-33). The ranked options are in [audit §5](audit.md#5-options), and what
+    is left to settle in [design §8](design.md#8-left-open-for-sim2).
+  - SIM1d: these came here from other initiatives and need a phase: malformed and cut replies in `bus.sim`
+    (D-30), an aux layout in the agent and ROS tests (D-32), motor and sensor models (D-31). The aux layout has
+    to come before the end of hw_tests T12, which removes the old script.
+  - SIM1d: `host/test/hil/_conformance.py` names the dropped phase D2 as the reason why it skips the full IMU
+    checks. The phase that brings the sensor models gives it a new one.
+  - SIM1d: until the malformed replies run in the simulation, `aux-fixture-timing` and `f411-aux-timing` keep those
+    parts open.
 - **Gate:** the user has approved the plan. No implementation phase starts before that.

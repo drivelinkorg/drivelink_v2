@@ -16,13 +16,12 @@ At most three sessions at once. A phase starts when the phases it depends on are
 | 1 | T1, T2, T3 |
 | 2 | T4 |
 | 3 | T5, T6 |
-| 4 | T7, T8, T9a |
+| 4 | T7, T8, T9a, T10a |
 | 5 | T9b, T14 |
-| 6 | T10, T11, T19 |
+| 6 | T10b, T11, T19 |
 | 7 | T13a, T13b, `static_analysis` Q8 |
 | 8 | T12, T15, T20 |
-| 9 | T16, T18, T21 |
-| 10 | T17 |
+| 9 | T17, T18, T21 |
 
 - **Outside wait:** Q8 also depends on Q7b to Q7e of `static_analysis`. T12 and T18 wait with
   it; the other phases don't.
@@ -36,7 +35,7 @@ At most three sessions at once. A phase starts when the phases it depends on are
 | Visit | For | Then usable by |
 |---|---|---|
 | 1. SWD wires to the H723 and the F411 | T3 | all later phases |
-| 2. Harness A, with the fixture's reset, SDA and SCL lines in one go, by the pin plan of T9a | T9b | T11, T13a, Q8, T15, T16, T17 |
+| 2. Harness A, with the fixture's reset, SDA and SCL lines in one go, by the pin plan of T9a | T9b | T11, T13a, Q8, T15, T17 |
 | 3. S3 on the fixture beside the H723 | T14 | – |
 | 4. Attended cases without a motor | T13b | – |
 | 5. Harnesses B and C, with pull-ups for I2C at 400 kHz | T12 | T17 (C), T18 |
@@ -139,7 +138,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     vanishes at each reboot, so it must open the port again (D-66). `open_cdc` in
     `smoke_h723_cdc.py` opens it without DTR.
   - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file such as
-    `test_core.py` before T10. Name the H723 suite in the PR when a gap goes.
+    `test_core.py` before T10a. Name the H723 suite in the PR when a gap goes.
 
 ## T6 — Names, list and events
 
@@ -203,14 +202,14 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
     their cases have merged.
   - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file before
-    T10. Name the H723 suite in the PR when a gap goes.
+    T10a. Name the H723 suite in the PR when a gap goes.
   - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
     They move there with the shared case that needs them.
 
 ## T9a — Harness entries and wiring confirmation
 
 - **Scope:**
-  - First step: the pin plan of the fixture for T11, T15 and T16 together, with `hil_automation`
+  - First step: the pin plan of the fixture for T11, T15 and T17 together, with `hil_automation`
     D (design §12). The user agrees to it before anything is wired.
   - Harness entries in the inventory, and the wiring confirmation of design §6 (D-11, D-12,
     D-40, D-48, D-52), with its dialog data for the extension.
@@ -240,14 +239,29 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Coverage:** the ledger gains the aux cases with their old names. The H723 rows of
   `aux-closed-loop-disarmed` are done except the S3 aux on SPI.
 
-## T10 — Selection and evidence
+## T10a — Selection by case, unwired
 
-- **Scope:** changed paths select by the CI map and one area table, for mains and pairs
-  (design §11; HWT-08, issue #512), with the shared host and harness code as a class of its own. `prune` for raw folders (D-44).
-- **Depends on:** T8, T9b.
+- **Scope:** changed paths select the unwired cases of both mains by the CI map and one area table
+  (design §11; HWT-08, issue #512), with the shared host and harness code as a class of its own. The table
+  starts from the areas of the [simulation audit](../simulation/audit-hardware-tests.md#5-areas) and knows
+  the portable and the platform part of each (simulation/D-26). Boot, update and safety code follows
+  the list of simulation/D-24. No case leaves the bench part of a PR here: the table only has the place
+  where `simulation` records that, with its evidence.
+- **Depends on:** T6.
 - **Gate:** old and new selection compared over the last 50 merged PRs, in the PR. Every case
   that is no longer selected has a reason, and every example of issue #512 is right. A change in
   `host/cli/`, `host/libdrivelink/` or `tools/hil.py` selects cases on every board.
+- **Bench:** none.
+- **Coverage:** a test fails when an unwired case is reachable by no path.
+- **Notes from earlier phases:** simulation SIM1d: until this phase merges, no area can leave the PR bench,
+  whatever its software tests show (D-75).
+
+## T10b — Selection for pairs, and evidence
+
+- **Scope:** the wired pairs and the cases that T8 and T9b add join the table of T10a. `prune` for raw
+  folders (D-44).
+- **Depends on:** T8, T9b, T10a.
+- **Gate:** as T10a, for the added cases.
 - **Bench:** none.
 - **Coverage:** a test fails when a case is reachable by no path.
 - **Notes from earlier phases:** `hil.py reruns` (T2) reads the `report.json` of the kept
@@ -287,15 +301,19 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   - On the S3 main also the `main-bus` cases, attended, and the cases that its open checks name.
   - The powered path of the runner: a declared supply is allowed only with `--allow-powered` and
     the user's yes (D-49), with a restore and a recovery that first turn the outputs off and ask
-    for the supply to be cut. `motor`, `servo`, `reversal`, `agent` and `ros` move as attended cases.
-  - Then `main`, the report and the recovery file of `aux_hil_bench.py` go (D-17).
-- **Depends on:** T11, `static_analysis` Q8.
+    for the supply to be cut. `motor`, `servo` and `reversal` move as attended cases. `agent` and
+    `ros` don't move: vdev covers them once it has an aux layout in their tests (D-77).
+  - Then `main`, the report and the recovery file of `aux_hil_bench.py` go (D-17). They wait for the vdev tests of
+    `agent` and `ros`: if those haven't merged, the script stays for these two cases alone, and its end moves
+    to the PR that brings the tests.
+- **Depends on:** T11, `static_analysis` Q8. For the end of the script also the phase of `simulation` that brings
+  an aux layout to the agent and ROS tests; SIM2 names it.
 - **Gate:** the pass criteria of the four checks below. Offline tests of the powered path,
   also for a run that is killed. No document or skill names the old command line.
 - **Bench:** harness B, then C with the S3 aux and with the F411, external pull-ups for 400 kHz,
   no supply. **User:** rewire in one session, confirm each, hold the lines when asked.
-- **Coverage:** the ledger holds every case of the old script; old and new once for the pairs
-  that Q8 didn't compare. Closes `s3-main-aux-pair`, `h723-s3-aux-shared-runtime`,
+- **Coverage:** the ledger holds every case of the old script but `agent` and `ros`, which it lists as
+  retired once the vdev tests that replace them have merged (D-77). Old and new once for the pairs that Q8 didn't compare. Closes `s3-main-aux-pair`, `h723-s3-aux-shared-runtime`,
   `s3-main-aux-i2c-400khz` and the rest of `aux-closed-loop-disarmed`. A part that can't run
   stays in its check. The powered cases first run with a supply in T18.
 
@@ -354,33 +372,27 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Notes:** the cut needs a switch in the line. If the parts at hand don't allow it, the case
   stays attended and the PR says so.
 
-## T16 — The fixture reads the aux buses
+## T16 — dropped
 
-- **Scope:** capture and decode of SPI at 10 MHz and I2C at 100 and 400 kHz, with timestamps on
-  the clock of the output capture, on the pins of T9a's plan. If the plan has no pins for it, or
-  the first measurement shows too little bandwidth, the phase stops there: it and T17 are
-  closed as not feasible, and their checks stay open without a phase.
+The fixture doesn't decode the aux buses (D-76). Timing inside the frames is left to a scope
+(`aux-scope-waveforms`).
+
+## T17 — Captured cutoff timing
+
+- **Scope:** the time from the last valid request, a link loss or a reset to safe outputs at the aux's pins,
+  and the stop or park of its servo, for the S3 and the F411 aux. The fixture's present edge capture
+  measures it. For the start of the time it captures the edges of one bus line, CS or SCL, without decoding them. The
+  waveform verdict of `watchdog`, `link-loss` and `reset`, "not measured" until now, comes from it.
+  Malformed and cut replies are injected in the simulation instead (simulation/D-30).
 - **Depends on:** T15.
-- **Gate:** native tests of the decoder; 10,000 exchanges decoded without a gap at each rate, and
-  their count equal to the main's; the same error counters with and without the tap; the
-  measured resolution recorded.
-- **Bench:** harness A. **User:** the tap wires.
-- **Coverage:** adds only.
+- **Gate:** in `aux-fixture-timing` and `f411-aux-timing` every part that isn't marked *no phase*; in
+  `h723-aux-fault-injection` the waveform limits of `request-cut`.
+- **Bench:** harness A, and C for the S3 main. **User:** the capture wires, by the pin plan of T9a, and
+  rewire for C.
+- **Coverage:** closes those parts. The others stay open without a phase.
 - **Notes:** from `hil_automation` E: a fixture message is a payload struct in wire order, its
   bytes in `test_codec.cpp` and one `answer<Request>()` line in `main.cpp`
   ([Adding a message](../../fixture/README.md#adding-a-message)).
-
-## T17 — Injected replies and captured timing
-
-- **Scope:** a malformed reply before a healthy one, a cut in mid-reply, and a dropped zero-duty
-  frame at reversal. The captured timing of `hello`, `watchdog`, `link-loss`, `reset` and the held lines
-  gives the waveform verdict that was "not measured" until now.
-- **Depends on:** T16.
-- **Gate:** the pass criteria of `aux-fixture-timing`, `f411-aux-timing`,
-  `h723-aux-fault-injection` and the digital part of `aux-scope-waveforms`.
-- **Bench:** harness A, and C for the S3 main. **User:** rewire for C.
-- **Coverage:** closes those checks; the analog part of `aux-scope-waveforms` stays open and
-  loses its phase.
 
 ## T18 — Powered aux acceptance
 
@@ -429,21 +441,21 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 | HWT-05 | T9b, T11, T12 |
 | HWT-06 | T9b, T12 |
 | HWT-07 | T1 |
-| HWT-08 | T10 |
+| HWT-08 | T10a, T10b |
 | HWT-09 | T8, T14. The 35 s windows stay: no evidence that shorter is enough (D-34) |
 | HWT-10 | Not done: process starts cost about 5 %, and both guards have a purpose (D-34) |
 | HWT-11, HWT-12, HWT-29 | T8 |
 | HWT-13 | T6, T9b, T13a |
 | HWT-14, HWT-15 | T3, T19 |
 | HWT-16 | T3 (flash), T11 (reset) |
-| HWT-17 | T15 to T17. Power cuts stay by hand (D-45) |
+| HWT-17 | T15 and T17; injected replies in `simulation` (D-76). Power cuts stay by hand (D-45) |
 | HWT-18, HWT-19 | T6 |
 | HWT-20 | Not done: a release needs no hardware evidence (D-4) |
 | HWT-21 | T7 |
 | HWT-22 | T1, T9a |
 | HWT-23 | Not done: no second fixture (D-45). T14 tries parallel mains |
 | HWT-24 | T5 |
-| HWT-25 | T6 (list, last passed), T9b (one report format), T10 (pruning) |
+| HWT-25 | T6 (list, last passed), T9b (one report format), T10b (pruning) |
 | HWT-26 | T1, T3, T6: each updates its documents |
 | HWT-27 | T13a for two GUI functions; the rest is listed only (D-47) |
 | HWT-28 | T1 (#437), T2 |

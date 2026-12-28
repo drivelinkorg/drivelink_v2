@@ -2,7 +2,6 @@
 title: Scope captures of the aux link cases
 boards: h723, s3-aux, f411
 needs: scope
-phase: hw_tests:T17
 ---
 
 The device checks of these cases passed; only the waveforms and

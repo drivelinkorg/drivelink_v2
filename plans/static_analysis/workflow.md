@@ -84,7 +84,7 @@ what this initiative adds.
   hold here. Q1 and Q4 add to `quick`, which must stay near one minute.
 - The aux controller (finished): Q4's table covers its firmware, so
   a new aux target joins the table in its own PR.
-- [HIL automation](../hil_automation/workflow.md): its phase D adds to the fixture and
+- [HIL automation](../hil_automation/workflow.md): its phase D (a UART endpoint) adds to the fixture and
   then follows Q2a's warnings and Q2b's limit.
 - [Hardware tests](../hw_tests/workflow.md): Q8 uses the runner as its T8 and T11 leave it.
 - Pin drive (finished): its bench phase P5 ran on the same boards
