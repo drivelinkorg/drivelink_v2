@@ -1,0 +1,379 @@
+{
+  "version": 1,
+  "head": "2222222222222222222222222222222222222222",
+  "targets": [
+    {
+      "target": "s3",
+      "kind": "esp32s3",
+      "title": "ESP32-S3",
+      "groups": [
+        {
+          "name": "core",
+          "holds": "Protocol, layout, storage, identity, conformance, capture, test generator, stacks and placement",
+          "cases": 4,
+          "wired": 1,
+          "attended": 1,
+          "expected_s": 323,
+          "untimed": 0,
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          },
+          "never_passed": 0,
+          "failed_last": 1
+        },
+        {
+          "name": "safety",
+          "holds": "Arm, disarm, timeouts, stall, watchdog, crash record and safe mode",
+          "cases": 1,
+          "wired": 0,
+          "attended": 0,
+          "expected_s": 82,
+          "untimed": 0,
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-22",
+            "date": "2026-12-22",
+            "commit": "3333333333333333333333333333333333333333",
+            "dirty": false,
+            "behind": null
+          },
+          "never_passed": 0,
+          "failed_last": 0
+        },
+        {
+          "name": "everything",
+          "holds": "Every group, and the cases of the normal image on generic too",
+          "cases": 9,
+          "wired": 2,
+          "attended": 2,
+          "expected_s": 405,
+          "untimed": 4,
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          },
+          "never_passed": 4,
+          "failed_last": 1
+        }
+      ],
+      "cases": [
+        {
+          "id": "s3 test_smoke.py::test_smoke@normal",
+          "node": "test_smoke.py::test_smoke",
+          "image": "normal",
+          "group": "core",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_smoke.py",
+          "line": 10,
+          "typical_s": 3,
+          "last": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          },
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          }
+        },
+        {
+          "id": "s3 test_smoke.py::test_smoke@generic",
+          "node": "test_smoke.py::test_smoke",
+          "image": "generic",
+          "group": "core",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_smoke.py",
+          "line": 10,
+          "typical_s": null,
+          "last": null,
+          "last_pass": null
+        },
+        {
+          "id": "s3 test_capture.py::test_capture@normal",
+          "node": "test_capture.py::test_capture",
+          "image": "normal",
+          "group": "core",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_capture.py",
+          "line": 20,
+          "typical_s": 240,
+          "last": {
+            "verdict": "fail",
+            "run": "2026-12-24",
+            "date": "2026-12-24",
+            "commit": "2222222222222222222222222222222222222222",
+            "dirty": true,
+            "behind": 0
+          },
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          }
+        },
+        {
+          "id": "s3 test_capture.py::test_capture@generic",
+          "node": "test_capture.py::test_capture",
+          "image": "generic",
+          "group": "core",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_capture.py",
+          "line": 20,
+          "typical_s": null,
+          "last": null,
+          "last_pass": null
+        },
+        {
+          "id": "s3 test_stall.py::test_stall@bench",
+          "node": "test_stall.py::test_stall",
+          "image": "bench",
+          "group": "safety",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_stall.py",
+          "line": 30,
+          "typical_s": 20,
+          "last": {
+            "verdict": "pass",
+            "run": "2026-12-22",
+            "date": "2026-12-22",
+            "commit": "3333333333333333333333333333333333333333",
+            "dirty": false,
+            "behind": null
+          },
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-22",
+            "date": "2026-12-22",
+            "commit": "3333333333333333333333333333333333333333",
+            "dirty": false,
+            "behind": null
+          }
+        },
+        {
+          "id": "s3 test_encoder.py::test_encoder@normal",
+          "node": "test_encoder.py::test_encoder",
+          "image": "normal",
+          "group": "core",
+          "wired": true,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_encoder.py",
+          "line": 40,
+          "typical_s": 5,
+          "last": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          },
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          }
+        },
+        {
+          "id": "s3 test_encoder.py::test_encoder@generic",
+          "node": "test_encoder.py::test_encoder",
+          "image": "generic",
+          "group": "core",
+          "wired": true,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_encoder.py",
+          "line": 40,
+          "typical_s": null,
+          "last": null,
+          "last_pass": null
+        },
+        {
+          "id": "s3 test_led.py::test_led@normal",
+          "node": "test_led.py::test_led",
+          "image": "normal",
+          "group": "core",
+          "wired": false,
+          "attended": true,
+          "checklist": [],
+          "file": "host/test/hil/test_led.py",
+          "line": 50,
+          "typical_s": 5,
+          "last": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          },
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-20",
+            "date": "2026-12-20",
+            "commit": "1111111111111111111111111111111111111111",
+            "dirty": false,
+            "behind": 7
+          }
+        },
+        {
+          "id": "s3 test_led.py::test_led@generic",
+          "node": "test_led.py::test_led",
+          "image": "generic",
+          "group": "core",
+          "wired": false,
+          "attended": true,
+          "checklist": [],
+          "file": "host/test/hil/test_led.py",
+          "line": 50,
+          "typical_s": null,
+          "last": null,
+          "last_pass": null
+        }
+      ]
+    },
+    {
+      "target": "h723",
+      "kind": "h723",
+      "title": "H723",
+      "groups": [
+        {
+          "name": "core",
+          "holds": "Protocol, layout, storage, identity, conformance, capture, test generator, stacks and placement",
+          "cases": 1,
+          "wired": 0,
+          "attended": 0,
+          "expected_s": 53,
+          "untimed": 0,
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-23",
+            "date": "2026-12-23",
+            "commit": "2222222222222222222222222222222222222222",
+            "dirty": false,
+            "behind": 0
+          },
+          "never_passed": 0,
+          "failed_last": 0
+        },
+        {
+          "name": "outputs",
+          "holds": "Motor, encoder and servo paths, timers and pin drive",
+          "cases": 1,
+          "wired": 0,
+          "attended": 0,
+          "expected_s": 0,
+          "untimed": 1,
+          "last_pass": null,
+          "never_passed": 1,
+          "failed_last": 0
+        },
+        {
+          "name": "everything",
+          "holds": "Every group, and the cases of the normal image on generic too",
+          "cases": 2,
+          "wired": 0,
+          "attended": 0,
+          "expected_s": 53,
+          "untimed": 1,
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-23",
+            "date": "2026-12-23",
+            "commit": "2222222222222222222222222222222222222222",
+            "dirty": false,
+            "behind": 0
+          },
+          "never_passed": 1,
+          "failed_last": 0
+        }
+      ],
+      "cases": [
+        {
+          "id": "h723 test_smoke.py::test_smoke@normal",
+          "node": "test_smoke.py::test_smoke",
+          "image": "normal",
+          "group": "core",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_smoke.py",
+          "line": 10,
+          "typical_s": 3,
+          "last": {
+            "verdict": "pass",
+            "run": "2026-12-23",
+            "date": "2026-12-23",
+            "commit": "2222222222222222222222222222222222222222",
+            "dirty": false,
+            "behind": 0
+          },
+          "last_pass": {
+            "verdict": "pass",
+            "run": "2026-12-23",
+            "date": "2026-12-23",
+            "commit": "2222222222222222222222222222222222222222",
+            "dirty": false,
+            "behind": 0
+          }
+        },
+        {
+          "id": "h723 test_pins.py::test_pins[pwm-1]@normal",
+          "node": "test_pins.py::test_pins[pwm-1]",
+          "image": "normal",
+          "group": "outputs",
+          "wired": false,
+          "attended": false,
+          "checklist": [],
+          "file": "host/test/hil/test_pins.py",
+          "line": 60,
+          "typical_s": null,
+          "last": null,
+          "last_pass": null
+        }
+      ]
+    }
+  ],
+  "changed": {},
+  "other": [
+    {
+      "name": "A check outside",
+      "path": "tools/x.py",
+      "command": "python tools/x.py",
+      "needs": "a person"
+    }
+  ],
+  "notes": []
+}
