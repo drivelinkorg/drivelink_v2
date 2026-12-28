@@ -255,13 +255,13 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
   ROS another.
 - **The program** is a pinned download (D-58).
 - **cppcheck** ran once while Q5a was planned (D-24). Its real finding is in
-  `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
-  checks it for zero. Both flash drivers return a constant, so it can't happen today;
-  Q7c moves the check up (D-59).
+  `fw_update/src/engine.cpp`: `copyStoreToApp` divided by the program unit before it
+  checked it for zero. Both flash drivers return a constant, so it couldn't happen;
+  Q7c moved the check up (D-59).
 - **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks everywhere but in the
   folders that `NOT_SPLIT_YET` in `tools/tidy.py` lists, and each phase removes its own (D-67). Code
   inside macros doesn't count (D-73): the logging macros of rclcpp alone put nine functions of the ROS
-  packages above the limit. The functions above it, of which those of Q7a, Q7b, Q7d and Q7e are split
+  packages above the limit. The functions above it, all of which (Q7a to Q7e) are now split
   (the numbers are from before D-73, which lowers a few of them by 2):
 
 | Phase | Functions |

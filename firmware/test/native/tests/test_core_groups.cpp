@@ -364,3 +364,85 @@ TEST_CASE("Small payload group limits fit complete LIST records and telemetry") 
     }
     CHECK(listed==16);
 }
+
+TEST_CASE("Group wire configures, enables, lists and clears, and checks the reply's room before an op")
+{
+    Groups f;
+    f.startSlowLoops();
+    core::CommandService service(f.c, {});
+    std::array<uint8_t, 1024> out{};
+    // One GROUP request; a loop that is late or holds the slot refuses it with no effect, and it is repeated.
+    const auto call = [&](defs::GroupOp op, std::vector<uint8_t> body, size_t cap = 1024) {
+        body.insert(body.begin(), {drivelink::protocol::core_wire::kVersion, 1, static_cast<uint8_t>(defs::Family::Group),
+                                   static_cast<uint8_t>(op)});
+        size_t n = 0;
+        (void)retryGroupBusy([&] {
+            n = service.handle(body, {out.data(), cap});
+            const auto result = static_cast<Result>(out[4]);
+            return result == Result::Busy ? core::Status::fail(result, static_cast<Detail>(out[5])) : core::Status{};
+        });
+        return n;
+    };
+    const auto refused = [&](size_t n, Detail detail) {
+        return n == 6 && out[4] == static_cast<uint8_t>(Result::InvalidArgument) && out[5] == static_cast<uint8_t>(detail);
+    };
+    using Op = defs::GroupOp;
+    const uint8_t position[]{fx::kTypeId, 0, static_cast<uint8_t>(fx::kPosition), static_cast<uint8_t>(fx::kPosition >> 8)};
+    const uint8_t setpoint[]{fx::kTypeId, 0, static_cast<uint8_t>(fx::kVelocitySp), static_cast<uint8_t>(fx::kVelocitySp >> 8)};
+
+    // The reply's room comes before the op and its body, and both before the group.
+    CHECK(refused(call(static_cast<Op>(99), {0}, 7), Detail::BufferTooSmall));
+    CHECK(refused(call(static_cast<Op>(99), {0}), Detail::Unsupported));
+    CHECK(refused(call(static_cast<Op>(99), {}), Detail::Unsupported));
+    CHECK(refused(call(Op::SubClear, {0, 0}, 7), Detail::BufferTooSmall));
+    CHECK(refused(call(Op::SubClear, {0, 0}), Detail::BadValue));
+    CHECK(refused(call(Op::SubClear, {200}), Detail::Capacity));
+    CHECK(refused(call(Op::CmdClear, {200}), Detail::Capacity));
+    CHECK(refused(call(Op::SubEnable, {0}), Detail::BadValue));
+    CHECK(refused(call(Op::SubEnable, {0, 2}), Detail::BadValue));
+    CHECK(refused(call(Op::SubEnable, {0, 1, 0}), Detail::BadValue));
+    CHECK(refused(call(Op::SubEnable, {0, 1}), Detail::UnknownRef)); // not configured
+    CHECK(refused(call(Op::SubConfig, {0, 0, 1, 0, 65}), Detail::BadValue));
+    CHECK(refused(call(Op::SubConfig, {0, 0, 1, 0, 1, 1, 2, 3}), Detail::BadValue)); // half a member
+
+    // Subscription 0: loop 0, divider 3, one member. Its reply is the epoch and the channel.
+    REQUIRE(call(Op::SubConfig, {0, 0, 3, 0, 1, position[0], position[1], position[2], position[3]}) == 8);
+    CHECK(out[4] == 0);
+    CHECK(out[6] == 1);
+    CHECK(out[7] == defs::kSubGroupChannelFirst);
+    REQUIRE(call(Op::SubEnable, {0, 0}) == 8);
+    CHECK(out[6] == 2);
+    CHECK_FALSE(f.g().info(sub, 0)->enabled);
+    // Command group 1: its body has no divider.
+    REQUIRE(call(Op::CmdConfig, {1, 0, 1, setpoint[0], setpoint[1], setpoint[2], setpoint[3]}) == 8);
+    CHECK(out[4] == 0);
+    CHECK(out[6] == 1);
+    CHECK(out[7] == defs::kCmdGroupChannelFirst + 1);
+    CHECK(f.g().info(cmd, 1)->divider == 1);
+    f.c.params().setArmed(true);
+    CHECK(call(Op::CmdClear, {1}) == 6);
+    CHECK(out[4] == static_cast<uint8_t>(Result::Armed));
+    f.c.params().setArmed(false);
+
+    const auto total = static_cast<uint8_t>(f.g().capacity(sub) + f.g().capacity(cmd));
+    CHECK(refused(call(Op::List, {0}), Detail::BadValue));
+    CHECK(refused(call(Op::List, {0, 0, 0}), Detail::BadValue));
+    CHECK(refused(call(Op::List, {static_cast<uint8_t>(total + 1), 0}), Detail::BadValue));
+    CHECK(refused(call(Op::List, {0, 0}, 10), Detail::BufferTooSmall)); // no page header
+    CHECK(refused(call(Op::List, {0, 0}, 6 + 5 + 11), Detail::BufferTooSmall)); // no room for group 0's member
+    REQUIRE(call(Op::List, {0, 0}, 6 + 5 + 12) == 23);
+    CHECK(std::vector<uint8_t>(out.begin() + 6, out.begin() + 23) ==
+          std::vector<uint8_t>{total, 0, 1, 0, 1, 0, 0, 1, 0, 2, 3, 0, 1, position[0], position[1], position[2], position[3]});
+    const auto second = static_cast<uint8_t>(f.g().capacity(sub) + 1U); // command group 1
+    REQUIRE(call(Op::List, {second, 0}, 6 + 5 + 12) == 23);
+    CHECK(std::vector<uint8_t>(out.begin() + 11, out.begin() + 23) ==
+          std::vector<uint8_t>{1, 1, 3, 0, 1, 1, 0, 1, setpoint[0], setpoint[1], setpoint[2], setpoint[3]});
+
+    REQUIRE(call(Op::SubClear, {0}) == 8);
+    CHECK(out[6] == 3);
+    CHECK_FALSE(f.g().info(sub, 0)->configured);
+    REQUIRE(call(Op::CmdClear, {1}) == 8);
+    CHECK(out[7] == defs::kCmdGroupChannelFirst + 1);
+    CHECK_FALSE(f.g().info(cmd, 1)->configured);
+    f.c.stop();
+}

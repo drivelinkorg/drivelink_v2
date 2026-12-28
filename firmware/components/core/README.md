@@ -33,7 +33,7 @@ loop* of an instance is the loop task that ticks it.
 | Serial link settings and trial | [Records and boot decision](include/core/link_settings.hpp), [trial](include/core/link_service.hpp) |
 | Pending layout and parameters | [Layout validation](src/layout_validation.cpp), [pending copy](src/pending_layout.cpp), [parameter service](src/param_service.cpp) |
 | Persistent state | [Blob codec](src/config_blob.cpp), [generation selection and commit](src/persistence.cpp) |
-| Command ingress | [CoreLink](backend/freertos/src/core_link.cpp) (shared FreeRTOS, with [platform hooks](backend/freertos/include/core_link_platform.hpp)), [command service](src/command_service.cpp) |
+| Command ingress | [CoreLink](backend/freertos/src/core_link.cpp) (shared FreeRTOS, with [platform hooks](backend/freertos/include/core_link_platform.hpp)), [command service](src/command_service.cpp) and its [system](src/command_system.cpp), [layout and param](src/command_layout.cpp), [group](src/command_groups.cpp) and [describe](src/command_describe.cpp) commands |
 | Loop execution and arming | [Tick](src/loop.cpp), [arm state](include/core/arm_state.hpp), [safety monitor](src/safety.cpp) |
 | Loop services | [Groups](src/group_service.cpp), [sources](src/source_service.cpp), [capture](src/capture_service.cpp), [test generation](src/testgen_service.cpp) |
 | Firmware updates | [OTA service](src/ota_service.cpp), [platform adapter](../core_os/include/core_os/ota.hpp) |

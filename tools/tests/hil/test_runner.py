@@ -1336,6 +1336,11 @@ class HilTest(unittest.TestCase):
                      'firmware/components/core/src/layout_validation.cpp',
                      'firmware/components/core/src/pending_layout.cpp',
                      'firmware/components/core/src/command_service.cpp',
+                     'firmware/components/core/src/command_system.cpp',
+                     'firmware/components/core/src/command_layout.cpp',
+                     'firmware/components/core/src/command_groups.cpp',
+                     'firmware/components/core/src/command_describe.cpp',
+                     'firmware/components/core/priv_include/command_helpers.hpp',
                      'tools/bench_fw.py', 'tools/s3_images.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])

@@ -428,19 +428,20 @@ CheckResult resolvePooledClaim(const Board &board, const LayoutState &state, Loc
     return {};
 }
 
-CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, LocalDelta &delta,
-                                const InstanceRequest &req, uint8_t group, size_t first_idx,
-                                const CheckOptions &opts, std::span<ResolvedPin> resolved) noexcept
-{
-    // Collect member indices belonging to this group (or just `first_idx` if ungrouped).
-    std::array<size_t, kMaxPinsPerInstance> members{};
+/// The claims of one group on fixed-AF pins, or one claim without a group.
+struct FixedAfGroup {
+    std::array<size_t, kMaxPinsPerInstance> members{}; ///< claim indices
     size_t member_count = 0;
-    forEachGroupMember(req, group, first_idx, [&](size_t i) { members[member_count++] = i; });
-
-    // 1. Per-member function + explicit unit validation and common peripheral check.
     PeripheralKind common_pkind = PeripheralKind::None;
     uint8_t explicit_unit = kNoUnit;
-    size_t af_anchor_pos = member_count;
+    size_t af_anchor_pos = 0; ///< the first member with an AF, `member_count` without one
+};
+
+/// Per-member function + explicit unit validation and common peripheral check.
+CheckResult checkFixedAfMembers(const Board &board, const InstanceRequest &req, FixedAfGroup &g) noexcept
+{
+    auto &[members, member_count, common_pkind, explicit_unit, af_anchor_pos] = g;
+    af_anchor_pos = member_count;
     for (size_t m = 0; m < member_count; ++m) {
         const size_t idx = members[m];
         const PinClaimRequest &c = req.claims[idx];
@@ -477,6 +478,117 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
             }
         }
     }
+    return {};
+}
+
+/// The units of the first AF-bearing member's pin that have its function.
+size_t collectCandidateUnits(const Board &board, const InstanceRequest &req, const FixedAfGroup &g,
+                             std::array<uint8_t, 16> &candidates) noexcept
+{
+    const auto &[members, member_count, common_pkind, explicit_unit, af_anchor_pos] = g;
+    size_t cand_count = 0;
+    const size_t anchor_idx = members[af_anchor_pos];
+    const PinDesc *first_pin = findPin(*board.mcu, req.claims[anchor_idx].pin);
+    for (const PinAltFunc &af : first_pin->alt_funcs) {
+        if (af.fn != req.claims[anchor_idx].fn || af.peripheral != common_pkind) {
+            continue;
+        }
+        bool dup = false;
+        for (size_t k = 0; k < cand_count; ++k) {
+            if (candidates[k] == af.unit) {
+                dup = true;
+                break;
+            }
+        }
+        if (!dup && cand_count < candidates.size()) {
+            candidates[cand_count++] = af.unit;
+        }
+    }
+    return cand_count;
+}
+
+/// Whether every member resolves on `unit` structurally (and for Timer, distinct channels).
+bool matchUnit(const Board &board, const InstanceRequest &req, const FixedAfGroup &g, uint8_t unit,
+               std::array<const PinAltFunc *, kMaxPinsPerInstance> &afs, size_t &mismatch_member) noexcept
+{
+    const auto &[members, member_count, common_pkind, explicit_unit, af_anchor_pos] = g;
+    uint16_t group_ch_mask = 0;
+    for (size_t m = 0; m < member_count; ++m) {
+        const size_t idx = members[m];
+        if (req.claims[idx].fn == PinFunction::SpiCs) {
+            continue; // Software-driven CS uses any output GPIO, no hardware AF required.
+        }
+        const PinDesc *pin = findPin(*board.mcu, req.claims[idx].pin);
+        const PinAltFunc *af = findAltFunc(*pin, req.claims[idx].fn, unit, common_pkind);
+        if (af == nullptr) {
+            mismatch_member = idx;
+            return false;
+        }
+        if (common_pkind == PeripheralKind::Timer && af->channel < 16U) {
+            const uint16_t ch_bit = static_cast<uint16_t>(1U << af->channel);
+            if ((group_ch_mask & ch_bit) != 0U) {
+                mismatch_member = idx;
+                return false;
+            }
+            group_ch_mask |= ch_bit;
+        }
+        afs[m] = af;
+    }
+    return true;
+}
+
+/// Records the members on `unit` in `delta` when they pass state/delta availability, and else leaves it as it was.
+CheckResult claimUnit(const Board &board, const LayoutState &state, LocalDelta &delta, const InstanceRequest &req,
+                      uint8_t group, const FixedAfGroup &g, uint8_t unit,
+                      const std::array<const PinAltFunc *, kMaxPinsPerInstance> &afs) noexcept
+{
+    const auto &[members, member_count, common_pkind, explicit_unit, af_anchor_pos] = g;
+    // Check availability in `state` and `delta` using a scratch copy of delta's unit count.
+    const size_t saved_unit_count = delta.unit_count;
+    CheckResult avail_err{};
+    for (size_t m = 0; m < member_count; ++m) {
+        const size_t idx = members[m];
+        const PinClaimRequest &claim = req.claims[idx];
+        const PinAltFunc *af = afs[m];
+        const uint8_t ch = af != nullptr ? af->channel : kNoChannel;
+        const bool excl = isUnitExclusive(common_pkind, claim.fn);
+        const bool is_cs = (claim.fn == PinFunction::SpiCs);
+        avail_err = checkUnitAvailable(board, state, delta, req.caller_index, group, idx, claim.pin, common_pkind, unit,
+                                       ch, claim.frequency_hz, excl);
+        if (!avail_err.ok()) {
+            break;
+        }
+        if (is_cs && !csLimitFits(*board.mcu, state, delta, common_pkind, unit)) {
+            avail_err = fail(ConflictKind::CsLimit, idx, claim.pin, common_pkind, unit);
+            break;
+        }
+        if (delta.unit_count >= delta.units.size()) {
+            avail_err = fail(ConflictKind::TooManyClaims, idx, claim.pin, common_pkind, unit);
+            break;
+        }
+        delta.units[delta.unit_count++] =
+            LocalUnitOp{common_pkind, unit, group, excl, ch, claim.frequency_hz, is_cs};
+    }
+    if (!avail_err.ok()) {
+        delta.unit_count = saved_unit_count;
+    }
+    return avail_err;
+}
+
+CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, LocalDelta &delta,
+                                const InstanceRequest &req, uint8_t group, size_t first_idx,
+                                const CheckOptions &opts, std::span<ResolvedPin> resolved) noexcept
+{
+    // Collect member indices belonging to this group (or just `first_idx` if ungrouped).
+    FixedAfGroup g;
+    auto &[members, member_count, common_pkind, explicit_unit, af_anchor_pos] = g;
+    forEachGroupMember(req, group, first_idx, [&](size_t i) { members[member_count++] = i; });
+
+    // 1. Per-member function + explicit unit validation and common peripheral check.
+    const CheckResult member_err = checkFixedAfMembers(board, req, g);
+    if (!member_err.ok()) {
+        return member_err;
+    }
 
     if (explicit_unit == kNoUnit && opts.require_explicit_units) {
         return fail(ConflictKind::UnitRequired, members[0], req.claims[members[0]].pin, common_pkind);
@@ -488,23 +600,7 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
     if (explicit_unit != kNoUnit) {
         candidates[cand_count++] = explicit_unit;
     } else if (af_anchor_pos < member_count) {
-        const size_t anchor_idx = members[af_anchor_pos];
-        const PinDesc *first_pin = findPin(*board.mcu, req.claims[anchor_idx].pin);
-        for (const PinAltFunc &af : first_pin->alt_funcs) {
-            if (af.fn != req.claims[anchor_idx].fn || af.peripheral != common_pkind) {
-                continue;
-            }
-            bool dup = false;
-            for (size_t k = 0; k < cand_count; ++k) {
-                if (candidates[k] == af.unit) {
-                    dup = true;
-                    break;
-                }
-            }
-            if (!dup && cand_count < candidates.size()) {
-                candidates[cand_count++] = af.unit;
-            }
-        }
+        cand_count = collectCandidateUnits(board, req, g, candidates);
     } else {
         return fail(ConflictKind::PinFunction, members[0], req.claims[members[0]].pin, common_pkind);
     }
@@ -518,63 +614,12 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
     for (size_t c = 0; c < cand_count; ++c) {
         const uint8_t unit = candidates[c];
         std::array<const PinAltFunc *, kMaxPinsPerInstance> afs{};
-        uint16_t group_ch_mask = 0;
-        bool structural_ok = true;
-        for (size_t m = 0; m < member_count; ++m) {
-            const size_t idx = members[m];
-            if (req.claims[idx].fn == PinFunction::SpiCs) {
-                continue; // Software-driven CS uses any output GPIO, no hardware AF required.
-            }
-            const PinDesc *pin = findPin(*board.mcu, req.claims[idx].pin);
-            const PinAltFunc *af = findAltFunc(*pin, req.claims[idx].fn, unit, common_pkind);
-            if (af == nullptr) {
-                mismatch_member = idx;
-                structural_ok = false;
-                break;
-            }
-            if (common_pkind == PeripheralKind::Timer && af->channel < 16U) {
-                const uint16_t ch_bit = static_cast<uint16_t>(1U << af->channel);
-                if ((group_ch_mask & ch_bit) != 0U) {
-                    mismatch_member = idx;
-                    structural_ok = false;
-                    break;
-                }
-                group_ch_mask |= ch_bit;
-            }
-            afs[m] = af;
-        }
-        if (!structural_ok) {
+        if (!matchUnit(board, req, g, unit, afs, mismatch_member)) {
             continue;
         }
         any_structural = true;
 
-        // Check availability in `state` and `delta` using a scratch copy of delta's unit count.
-        const size_t saved_unit_count = delta.unit_count;
-        CheckResult avail_err{};
-        for (size_t m = 0; m < member_count; ++m) {
-            const size_t idx = members[m];
-            const PinClaimRequest &claim = req.claims[idx];
-            const PinAltFunc *af = afs[m];
-            const uint8_t ch = af != nullptr ? af->channel : kNoChannel;
-            const bool excl = isUnitExclusive(common_pkind, claim.fn);
-            const bool is_cs = (claim.fn == PinFunction::SpiCs);
-            avail_err = checkUnitAvailable(board, state, delta, req.caller_index, group, idx, claim.pin, common_pkind, unit,
-                                           ch, claim.frequency_hz, excl);
-            if (!avail_err.ok()) {
-                break;
-            }
-            if (is_cs && !csLimitFits(*board.mcu, state, delta, common_pkind, unit)) {
-                avail_err = fail(ConflictKind::CsLimit, idx, claim.pin, common_pkind, unit);
-                break;
-            }
-            if (delta.unit_count >= delta.units.size()) {
-                avail_err = fail(ConflictKind::TooManyClaims, idx, claim.pin, common_pkind, unit);
-                break;
-            }
-            delta.units[delta.unit_count++] =
-                LocalUnitOp{common_pkind, unit, group, excl, ch, claim.frequency_hz, is_cs};
-        }
-
+        const CheckResult avail_err = claimUnit(board, state, delta, req, group, g, unit, afs);
         if (avail_err.ok()) {
             if (!resolved.empty()) {
                 for (size_t m = 0; m < member_count; ++m) {
@@ -590,7 +635,6 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
             return {};
         }
 
-        delta.unit_count = saved_unit_count;
         if (first_availability_err.ok()) {
             first_availability_err = avail_err;
         }

@@ -225,80 +225,88 @@ std::vector<RefLink> refLinks(std::span<const LayoutEntry> entries, size_t i)
     return links;
 }
 
-size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConfig &config, std::span<Status> out)
+namespace {
+
+Status checkLoop(const LayoutEntry &e, const ValidationConfig &config)
+{
+    Status st = Status::success();
+    if (e.loop != kNoLoop) { st = invalid(Detail::LoopMismatch); }
+    if (st.ok() && config.board->mcu->cores == 1) {
+        for (size_t k = 0; k < e.desc->items.size(); ++k) {
+            if (e.desc->items[k].id == defs::loop::kCore &&
+                e.values[k] == static_cast<uint32_t>(LoopCore::Core1)) {
+                st = invalid(Detail::LoopCoreUnavailable);
+                break;
+            }
+        }
+    }
+    return st;
+}
+
+/// The loop that a module instance names has to be there and run the module's class.
+Status checkOwner(std::span<const LayoutEntry> entries, const LayoutEntry &e)
+{
+    Status st = Status::success();
+    const size_t owner = findEntry(entries, defs::kLoopTypeId, e.loop);
+    if (owner == kNoEntry || !entries[owner].desc || entries[owner].loop != kNoLoop) {
+        st = invalid(Detail::LoopMismatch);
+    } else {
+        const auto &lp = entries[owner];
+        bool realtime = false;
+        for (size_t k = 0; k < lp.desc->items.size(); ++k) {
+            if (lp.desc->items[k].id == defs::loop::kRealtime) { realtime = lp.values[k] != 0; }
+        }
+        if (!defs::runsIn(*e.desc, realtime ? defs::LoopClass::Realtime : defs::LoopClass::NonRealtime)) {
+            st = invalid(Detail::LoopMismatch);
+        }
+    }
+    return st;
+}
+
+/// Entry `i` on its own and against the earlier ones. `ordinal` counts the loops or the modules before it.
+Status checkEntry(std::span<const LayoutEntry> entries, size_t i, size_t ordinal, const ValidationConfig &config)
+{
+    const LayoutEntry &e = entries[i];
+    const bool is_loop = e.type_id == defs::kLoopTypeId;
+    Status st = Status::success();
+    if (e.desc == nullptr) {
+        st = Status::fail(Result::NotFound, Detail::UnknownType);
+    } else if (ordinal >= (is_loop ? config.max_loops : config.max_instances)) {
+        st = Status::fail(Result::NoMemory, Detail::Capacity);
+    } else if (findEntry(entries.first(i), e.type_id, e.instance) != kNoEntry) {
+        st = Status::fail(Result::Exists, Detail::None);
+    } else if (e.instance == 0xFF) {
+        st = invalid(Detail::BadValue);
+    } else if (is_loop) {
+        st = checkLoop(e, config);
+    } else {
+        st = checkOwner(entries, e);
+    }
+    if (st.ok() && !labelValid(e.label)) {
+        st = invalid(Detail::BadLabel);
+    } else if (st.ok()) {
+        for (size_t j = 0; j < i; ++j) {
+            if (std::strcmp(entries[j].label, e.label) == 0) {
+                st = invalid(Detail::LabelInUse);
+                break;
+            }
+        }
+    }
+    if (st.ok()) {
+        st = checkHardware(e, static_cast<uint8_t>(i), config);
+    }
+    if (st.ok()) {
+        st = checkRefs(entries, i);
+    }
+    if (st.ok()) {
+        config.checker->commit(); // later entries see its pins and units
+    }
+    return st;
+}
+
+void checkLinkCapacity(std::span<const LayoutEntry> entries, const ValidationConfig &config, std::span<Status> out)
 {
     const size_t n = entries.size();
-    assert(config.checker != nullptr && n < drivelink::hwcaps::kNoInstance); // an entry index is its checker caller
-    drivelink::hwcaps::CheckOptions opts;
-    opts.extra_reserved_pins = config.closed_pins;
-    opts.closed_groups = config.closed_pin_groups;
-    opts.enforce_unsafe_at_reset = true; // on every board (multi_controller/D-93)
-    opts.require_explicit_units = true;  // the device never picks a unit (multi_controller/D-87)
-    config.checker->reset(*config.board, opts);
-    size_t loops = 0, modules = 0;
-
-    // 1. Each entry on its own and against the earlier ones.
-    for (size_t i = 0; i < n; ++i) {
-        const LayoutEntry &e = entries[i];
-        const bool is_loop = e.type_id == defs::kLoopTypeId;
-        const size_t ordinal = is_loop ? loops++ : modules++;
-        Status st = Status::success();
-        if (e.desc == nullptr) {
-            st = Status::fail(Result::NotFound, Detail::UnknownType);
-        } else if (ordinal >= (is_loop ? config.max_loops : config.max_instances)) {
-            st = Status::fail(Result::NoMemory, Detail::Capacity);
-        } else if (findEntry(entries.first(i), e.type_id, e.instance) != kNoEntry) {
-            st = Status::fail(Result::Exists, Detail::None);
-        } else if (e.instance == 0xFF) {
-            st = invalid(Detail::BadValue);
-        } else if (is_loop) {
-            if (e.loop != kNoLoop) { st = invalid(Detail::LoopMismatch); }
-            if (st.ok() && config.board->mcu->cores == 1) {
-                for (size_t k = 0; k < e.desc->items.size(); ++k) {
-                    if (e.desc->items[k].id == defs::loop::kCore &&
-                        e.values[k] == static_cast<uint32_t>(LoopCore::Core1)) {
-                        st = invalid(Detail::LoopCoreUnavailable);
-                        break;
-                    }
-                }
-            }
-        } else {
-            const size_t owner = findEntry(entries, defs::kLoopTypeId, e.loop);
-            if (owner == kNoEntry || !entries[owner].desc || entries[owner].loop != kNoLoop) {
-                st = invalid(Detail::LoopMismatch);
-            } else {
-                const auto &lp = entries[owner];
-                bool realtime = false;
-                for (size_t k = 0; k < lp.desc->items.size(); ++k) {
-                    if (lp.desc->items[k].id == defs::loop::kRealtime) { realtime = lp.values[k] != 0; }
-                }
-                if (!defs::runsIn(*e.desc, realtime ? defs::LoopClass::Realtime : defs::LoopClass::NonRealtime)) {
-                    st = invalid(Detail::LoopMismatch);
-                }
-            }
-        }
-        if (st.ok() && !labelValid(e.label)) {
-            st = invalid(Detail::BadLabel);
-        } else if (st.ok()) {
-            for (size_t j = 0; j < i; ++j) {
-                if (std::strcmp(entries[j].label, e.label) == 0) {
-                    st = invalid(Detail::LabelInUse);
-                    break;
-                }
-            }
-        }
-        if (st.ok()) {
-            st = checkHardware(e, static_cast<uint8_t>(i), config);
-        }
-        if (st.ok()) {
-            st = checkRefs(entries, i);
-        }
-        if (st.ok()) {
-            config.checker->commit(); // later entries see its pins and units
-        }
-        out[i] = st;
-    }
-
     // Capacity is counted by distinct target refs, independently for each
     // ordered loop pair. Consumers can share a single copied value.
     struct Pair { uint8_t producer, consumer; std::vector<uint32_t> refs; };
@@ -319,8 +327,12 @@ size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConf
             if (refs.size() > config.link_values) { out[i] = Status::fail(Result::NoMemory, Detail::Capacity); }
         }
     }
+}
 
-    // 2. Cycles, among the entries still valid.
+/// Fails the entries on a cycle, among those still valid.
+void failCycles(std::span<const LayoutEntry> entries, std::span<Status> out)
+{
+    const size_t n = entries.size();
     std::vector<std::vector<size_t>> ref_edges(n);
     std::vector<std::vector<size_t>> tick_edges(n); // a → b: a ticks before b
     for (size_t i = 0; i < n; ++i) {
@@ -353,8 +365,12 @@ size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConf
             out[i] = invalid(Detail::WiringCycle);
         }
     }
+}
 
-    // 3. Dependencies: wired to an entry that failed, transitively.
+/// Fails the entries that are wired to one that failed, transitively.
+void failDependents(std::span<const LayoutEntry> entries, std::span<Status> out)
+{
+    const size_t n = entries.size();
     bool changed = true;
     while (changed) {
         changed = false;
@@ -379,6 +395,35 @@ size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConf
             }
         }
     }
+}
+
+} // namespace
+
+size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConfig &config, std::span<Status> out)
+{
+    const size_t n = entries.size();
+    assert(config.checker != nullptr && n < drivelink::hwcaps::kNoInstance); // an entry index is its checker caller
+    drivelink::hwcaps::CheckOptions opts;
+    opts.extra_reserved_pins = config.closed_pins;
+    opts.closed_groups = config.closed_pin_groups;
+    opts.enforce_unsafe_at_reset = true; // on every board (multi_controller/D-93)
+    opts.require_explicit_units = true;  // the device never picks a unit (multi_controller/D-87)
+    config.checker->reset(*config.board, opts);
+    size_t loops = 0, modules = 0;
+
+    // 1. Each entry on its own and against the earlier ones.
+    for (size_t i = 0; i < n; ++i) {
+        const size_t ordinal = entries[i].type_id == defs::kLoopTypeId ? loops++ : modules++;
+        out[i] = checkEntry(entries, i, ordinal, config);
+    }
+
+    checkLinkCapacity(entries, config, out);
+
+    // 2. Cycles, among the entries still valid.
+    failCycles(entries, out);
+
+    // 3. Dependencies: wired to an entry that failed, transitively.
+    failDependents(entries, out);
 
     size_t failed = 0;
     for (size_t i = 0; i < n; ++i) {
