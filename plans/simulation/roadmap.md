@@ -136,3 +136,4 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - SIM1d: until the malformed replies run in the simulation, `aux-fixture-timing` and `f411-aux-timing` keep those
     parts open.
 - **Gate:** the user has approved the plan. No implementation phase starts before that.
+- **Plan:** [phase-sim2.md](phase-sim2.md)
