@@ -578,7 +578,7 @@ public:
 
     uint32_t exchangeTimeUs(size_t tx_bytes, size_t rx_bytes) const override
     {
-        // As the real buses will estimate it (design §4.8): SPI at 10 MHz,
+        // As the real buses estimate it (README.md "Loop budget"): SPI at 10 MHz,
         // full duplex, about 26 µs of driver cost; I2C at 400 kHz, nine bits
         // a byte plus the addresses and starts, 33 µs before the first bit.
         if (framing() == Framing::Spi) {

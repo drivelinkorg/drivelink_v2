@@ -1,6 +1,6 @@
 // The `<pin>.drive` settings on a main controller: what the core refuses (pin_drive/D-16),
 // and the level each module gives its pins at open, live and after a reopen
-// (plans/pin_drive/design.md §5). `fake_pin_drive` records the levels.
+// (pin_drive/D-27). `fake_pin_drive` records the levels.
 
 #include "doctest.h"
 

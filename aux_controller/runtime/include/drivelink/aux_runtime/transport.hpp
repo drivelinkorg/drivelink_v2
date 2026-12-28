@@ -1,6 +1,6 @@
 #pragma once
 
-/// The seam between the link task and a slave driver (SPI or I2C, design §7:
+/// The seam between the link task and a slave driver (SPI or I2C:
 /// "a request arrived, here is the prepared reply, an exchange started at
 /// t"). The driver's interrupts only capture bytes and timestamps and wake
 /// the link task; the link task makes every LinkSlave call.

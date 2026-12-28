@@ -56,7 +56,7 @@ Log: [plans/agent_feedback/decisions.md](../../plans/agent_feedback/decisions.md
 
 ## aux_controller
 
-Log: [plans/aux_controller/decisions.md](../../plans/aux_controller/decisions.md) (live).
+Log: [docs/decisions/aux_controller.md](aux_controller.md) (frozen).
 
 | Id | Date | Area | Decision | Status | Cited by |
 |---|---|---|---|---|---|
@@ -120,7 +120,7 @@ Log: [plans/aux_controller/decisions.md](../../plans/aux_controller/decisions.md
 
 ## ci_gate
 
-Log: [plans/ci_gate/decisions.md](../../plans/ci_gate/decisions.md) (live).
+Log: [docs/decisions/ci_gate.md](ci_gate.md) (frozen).
 
 | Id | Date | Area | Decision | Status | Cited by |
 |---|---|---|---|---|---|
@@ -230,7 +230,7 @@ Log: [plans/code_duplication/decisions.md](../../plans/code_duplication/decision
 
 ## gui_file_picker
 
-Log: [plans/gui_file_picker/decisions.md](../../plans/gui_file_picker/decisions.md) (live).
+Log: [docs/decisions/gui_file_picker.md](gui_file_picker.md) (frozen).
 
 | Id | Date | Area | Decision | Status | Cited by |
 |---|---|---|---|---|---|
@@ -242,7 +242,7 @@ Log: [plans/gui_file_picker/decisions.md](../../plans/gui_file_picker/decisions.
 | gui_file_picker/D-6 | 2026-12-25 | Layout | Center the picker under the status bar using the page scrim and a collapsible Places sidebar. Review the implemented states in the DriveLink gallery in both themes and at narrow sizes and display scales. Use the existing token and control set; no separate Figma pass. | active |  |
 | gui_file_picker/D-7 | 2026-12-25 | Locations and settings | Use standard Places and mounted roots plus one last accepted folder per workflow in the existing app settings. A current Tune session's folder takes priority. Fall back to usable Documents or Home when the stored path is unavailable. No user-managed favorites in the first release. | active |  |
 | gui_file_picker/D-8 | 2026-12-25 | Responsive acceptance | Move blocking filesystem reads, parsing and writes off the GUI thread as callers migrate. Preserve the existing device calls and GUI-thread model publication; discard stale results. Check the final normalized save target before writing and keep explicit overwrite confirmation. | active | [host/gui/backend/connection.hpp](../../host/gui/backend/connection.hpp), [host/gui/backend/file_jobs.hpp](../../host/gui/backend/file_jobs.hpp) |
-| gui_file_picker/D-9 | 2026-12-25 | File activation | Enter and double-click on a listed file set the candidate. Only the explicit Open or Save action accepts it. Folder activation navigates. | active |  |
+| gui_file_picker/D-9 | 2026-12-25 | File activation | Enter and double-click on a listed file set the candidate. Only the explicit Open or Save action accepts it. Folder activation navigates. | active | [host/gui/README.md](../../host/gui/README.md) |
 | gui_file_picker/D-10 | 2026-12-26 | Save target | The picker hands the caller the destination it checked, beside the URL, and the writer compares it with the disk right before the commit. A file that appeared or changed since then is not overwritten; the user chooses again. Decided by the agent in FP2 under the user's delegation. | active | [host/gui/README.md](../../host/gui/README.md), [host/gui/backend/file_jobs.hpp](../../host/gui/backend/file_jobs.hpp), [host/gui/backend/file_picker.hpp](../../host/gui/backend/file_picker.hpp), [host/gui/tests/test_tune.cpp](../../host/gui/tests/test_tune.cpp) |
 | gui_file_picker/D-11 | 2026-12-26 | File work after acceptance | A read or write runs as a background job that holds its path until it ends. A Tune session has one save or open at a time, with Stop waiting. Opening is refused if the session changed since the user chose Open; saving clears the unsaved mark and the recovery file only for an unchanged session. Closing the app waits at most five seconds for Tune's writes and as long for a panel's. Decided by the agent in FP2 under the user's delegation. | active | [host/gui/backend/file_jobs.hpp](../../host/gui/backend/file_jobs.hpp), [host/gui/backend/tune_view.hpp](../../host/gui/backend/tune_view.hpp), [host/gui/tests/test_tune.cpp](../../host/gui/tests/test_tune.cpp) |
 | gui_file_picker/D-12 | 2026-12-26 | Replacing an image | The firmware and aux image reviews stay open under the picker for Choose another, and cancelling the picker returns to the review. The disarmed-only entry gate of the first choice also applies to a replacement; Choose another shows the reason while it is closed. The ARM inhibit covers an image request from opening the picker until it closes. Decided by the agent in FP3 under the user's delegation. | active | [host/gui/CLAUDE.md](../../host/gui/CLAUDE.md), [host/gui/README.md](../../host/gui/README.md) |
@@ -649,7 +649,7 @@ Log: [docs/decisions/multi_controller.md](multi_controller.md) (frozen).
 
 ## pin_drive
 
-Log: [plans/pin_drive/decisions.md](../../plans/pin_drive/decisions.md) (live).
+Log: [docs/decisions/pin_drive.md](pin_drive.md) (frozen).
 
 | Id | Date | Area | Decision | Status | Cited by |
 |---|---|---|---|---|---|
@@ -679,7 +679,7 @@ Log: [plans/pin_drive/decisions.md](../../plans/pin_drive/decisions.md) (live).
 | pin_drive/D-24 | 2026-12-23 | Base | The phases merge into an integration branch `pin_drive`, cut from `aux_controller-phase-11` after a sync with `main`. The user merges it into `aux_controller-phase-11` after P4. Supersedes D-14. Its target after P4 is superseded by D-35. | partly superseded by pin_drive/D-35 |  |
 | pin_drive/D-25 | 2026-12-23 | Process | One session orchestrates P1 to P4: it takes the phases' decisions inside this design, the PIN_DRIVE bytes included, and merges their PRs into `pin_drive`. A wire change the plan doesn't list and any safety-rule change still go to the user. | active |  |
 | pin_drive/D-26 | 2026-12-23 | Process | A phase runs one full `validate.py affected` before its PR is first pushed for review. After the review's fixes it runs only the checks closest to them, and CI covers the rest before the merge. The user's decision, to save time. | active |  |
-| pin_drive/D-27 | 2026-12-23 | Applying | One call per platform, `pin_drive::set(pin, level)`, writes a level at open, on a live change and after an I2C reopen. The drive belongs to the pin, whatever peripheral uses it. Chosen over an argument to each driver's open plus a live call on each hardware interface, as design §5 first had it. | active | [firmware/components/pin_drive/include/pin_drive/pin_drive.hpp](../../firmware/components/pin_drive/include/pin_drive/pin_drive.hpp) |
+| pin_drive/D-27 | 2026-12-23 | Applying | One call per platform, `pin_drive::set(pin, level)`, writes a level at open, on a live change and after an I2C reopen. The drive belongs to the pin, whatever peripheral uses it. Chosen over an argument to each driver's open plus a live call on each hardware interface, as design §5 first had it. | active | [firmware/components/pin_drive/README.md](../../firmware/components/pin_drive/README.md), [firmware/components/pin_drive/include/pin_drive/pin_drive.hpp](../../firmware/components/pin_drive/include/pin_drive/pin_drive.hpp), [firmware/test/native/tests/test_pin_drive.cpp](../../firmware/test/native/tests/test_pin_drive.cpp) |
 | pin_drive/D-28 | 2026-12-23 | Aux link | An aux board's table names its link pins by function (`link_pins`), and they are part of its hash, as all board data is. Chosen over keeping them out of the hash, which would only help an unreleased build. Decided under D-25. | active | [tools/hwcaps/tests/test_gen.py](../../tools/hwcaps/tests/test_gen.py) |
 | pin_drive/D-29 | 2026-12-23 | Failure | An aux that answers PIN_DRIVE with UNSUPPORTED, a refused entry or REJECTED (malformed) runs at the default levels, with the warning of D-23. REJECTED (wrong state) can be transient: a session holds and starts again, as for any refused request, and an update asks again with a bound. Decided under D-25. | active | [docs/protocol/aux-link.md](../protocol/aux-link.md), [firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp](../../firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp) |
 | pin_drive/D-30 | 2026-12-23 | Live change | A drive setting that reaches the loop just after an ARM is stored and takes effect with a new session after the disarm, so an armed link is never disturbed. Decided under D-25. | active | [docs/protocol/aux-link.md](../protocol/aux-link.md), [firmware/components/mod_aux_link/README.md](../../firmware/components/mod_aux_link/README.md), [firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp](../../firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp) |

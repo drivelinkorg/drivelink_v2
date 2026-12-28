@@ -309,3 +309,25 @@ answers the six `UNSUPPORTED` (the S3 aux, which has no bootloader).
 [`../test/native/`](../test/native/) (the `aux-native` check). The shared harness
 (`FakeBus`, `FakeHal`, test boards) is in
 [`../test/support/`](../test/support/README.md).
+
+## Open points
+
+Undecided for the whole aux controller, link and DriveLink side included. A wire or
+safety change among them is agreed with the user first.
+
+- **Board:** the PCB's maximum SPI clock (two devkits on jumper wires ran clean to
+  60 MHz), and the pin budget of a board with both an SPI and an I2C aux bus (10 pins
+  with one aux each).
+- **Tuning over I2C:** whether closed-loop motors need a capture ring on the aux at
+  `control_hz` (a capture wire change), once tuning at the bus rate has been tried.
+- **Closed-loop extensions:** a current loop, feedforward or position limits, and how
+  they stay shared with `controller.cascade_pid`.
+- **Setpoint age:** how the aux judges it, if DriveLink's command watchdog and the force
+  bits turn out too coarse.
+- **Odometry:** how logic on DriveLink gets a closed-loop aux motor's position and
+  velocity. Refs check categories, so `controller.aux_cascade_pid` can't serve a
+  `feedback` ref. Either refs check interfaces (a definitions and generator change), or
+  there is a companion feedback instance.
+- **Brake or coast** for aux motors, if the PCB's drivers support it. The local motor
+  type has no such param either.
+- **Not built:** GPIO and ADC channels, and UART/RS485 and CAN transports.

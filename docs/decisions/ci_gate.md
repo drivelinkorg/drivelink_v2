@@ -1,3 +1,9 @@
+> **Frozen record.** Moved unchanged from
+> `6625d032:plans/ci_gate/decisions.md` when the initiative finished and never
+> edited; its links are not checked (handbook/D-23). Outside `plans/`, cite a
+> row as `ci_gate/D-<n>`. The index of every decision log is
+> [README.md](README.md).
+
 # CI gate — Decisions
 
 Every decision taken with the user, in order. A change adds a row and marks

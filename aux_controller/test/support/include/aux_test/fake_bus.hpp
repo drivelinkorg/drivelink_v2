@@ -4,7 +4,7 @@
 /// DriveLink's fake bus.spi / bus.i2c in Phase 5) to one or more aux_common
 /// LinkSlave instances.
 ///
-/// Models real transport rules from design §5.4 and §5.7:
+/// Models real transport rules from docs/protocol/aux-link.md "Exchanges":
 /// - Replies are captured BEFORE delivering the request (prepared ahead).
 /// - **SPI:** full-duplex, clocks `master_tx.size()` bytes; MISO clocks the
 ///   reply storage up to `prep.rx_capacity` (as a driver that DMAs from it

@@ -364,7 +364,7 @@ void runMailboxUnderLossAndUnexpectedPacked(link::Transport transport)
         bus.injectNext({kind, BusFault::kLastByte, 0xFF, BusFault::kAnyNode});
     };
 
-    // 1. Unexpected packed transfer (design §13):
+    // 1. Unexpected packed transfer (common README "Bad frames"):
     // Master announces kMailboxFollows on tick n, but request n is corrupted!
     // Aux prepares an unpacked reply for tick n+1; master clocks a packed
     // transfer on tick n+1. Aux decodes cyclic only, ignores trailing bytes,

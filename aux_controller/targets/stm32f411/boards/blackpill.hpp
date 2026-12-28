@@ -17,7 +17,7 @@
 ///
 /// Both: the motor drivers' enable on PA10 (high enables). It floats until
 /// the board IO drives it low at boot, so the motor driver board needs a
-/// pull-down on it (design §6.2). Both reserve PA10, PB0 and PB1. PA15 and
+/// pull-down on it. Both reserve PA10, PB0 and PB1. PA15 and
 /// PB4 are pulled up at reset: CONFIGURE refuses outputs on them.
 ///
 /// Limits, from what the STM32 TIM driver serves (firmware/platforms/stm32/

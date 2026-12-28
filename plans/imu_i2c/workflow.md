@@ -108,6 +108,6 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
   groups in `mod_imu_bno055`; expect conflicts with X9a
   (`firmware/test/native/tests/test_imu_modules.cpp`), X6 (the GUI panel)
   and X9b (`host/test/`, the ROS harness).
-- [Aux controller](../aux_controller/workflow.md) (paused): I7 changes the
+- The aux controller (finished): I7 changes the
   `I2cRegisters` budget API that shares `bus.i2c` with `link.aux`; it must
   keep the aux budgets unchanged.

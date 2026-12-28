@@ -127,7 +127,7 @@ void LinkSlave::onTransfer(std::span<const uint8_t> rx, TimeUs exchange_start, b
                 maxSize(max_unpacked, transferGeometry(m_board.transport, m_active_layout).rx_cyclic_bytes);
         }
         if (rx.size() > max_unpacked) {
-            // Unexpected packed transfer (design §13): decode cyclic only,
+            // Unexpected packed transfer (README.md "Bad frames"): decode cyclic only,
             // ignore trailing bytes, count it, and keep mailbox state intact.
             ++m_unexpected_packed;
         }
@@ -296,8 +296,8 @@ LinkSlave::CyclicOutcome LinkSlave::processCyclic(std::span<const uint8_t> rx, T
     m_last_cyc_seq = header.seq;
     if (match == MatchKind::EpochMismatch) {
         // Built for another configuration: counted and its SEQ echoed, but it
-        // is not a valid command, so it neither feeds the watchdog (design
-        // §6.1) nor drives anything.
+        // is not a valid command, so it neither feeds the watchdog
+        // (aux-link.md "Watchdog") nor drives anything.
         ++m_counters.cyclic_epoch_mismatches;
     } else {
         ++m_counters.cyclic_good;

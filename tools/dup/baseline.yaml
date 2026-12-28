@@ -977,7 +977,7 @@ groups:
       - firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp
       - firmware/components/mod_aux_link/include/mod_aux_link/backends.hpp
     keys:
-      - "7c533bcbdb02c4aa"
+      - "767b09938fb14b17"
     category: disproportionate-cost
     reason: "Aux backends report rejection beside the distinct motor, encoder and servo state each owns; the declarations are each interface's overrides."
   - kind: renamed
