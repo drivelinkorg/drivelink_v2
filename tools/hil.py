@@ -595,11 +595,12 @@ class Run:
         try:
             self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
             # Only a run that holds the fixture for recovery cases may pulse NRST, while its harness is still confirmed.
-            reset = (self.fixture_lock is not None and self.confirmed_still()
+            reset = (self.fixture_lock is not None
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
                              for row in self.report['tests']))
             if self.board.reach_for_restore(self.flash, self.inventory, self.lock, self.directory / 'flash.log',
-                                            mutated=self.recovery.get('mutated', True), reset=reset):
+                                            mutated=self.recovery.get('mutated', True), reset=reset,
+                                            may_pulse=self.confirmed_still):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind, ota_sha=self.recovery.get('ota_sha'))
@@ -878,7 +879,11 @@ def person_present(args):
     The name of a client proves nothing. It keeps an agent or a script from starting such a run by accident.
     """
     if args.events:
-        return args.client == 'vscode'
+        return args.client == wiring.VSCODE
+    return at_terminal()
+
+
+def at_terminal():
     return is_terminal(sys.stdin) and is_terminal(sys.stdout)
 
 
@@ -1091,7 +1096,8 @@ def recover_board(kind, lock_path):
         board.check_artifacts(directory, record)
         normal = board.read_image(normal_file)
         flash = board.flash(inventory.main, cli, port, directory, record, flash_log, lock)
-        if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True):
+        if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True,
+                                   may_pulse=lambda: wiring.may_reset(inventory, at_terminal())):
             print(RESET_NOTE)
         if (normal.elf_sha != record['normal_sha'] or snapshot.device_id != record['device_id']
                 or snapshot.device_id != inventory.main.device_id):
@@ -1323,7 +1329,7 @@ def status(args):
 
 
 def confirm_cmd(args):
-    return wiring.confirm_cmd(args, is_terminal(sys.stdin) and is_terminal(sys.stdout))
+    return wiring.confirm_cmd(args, at_terminal())
 
 
 def ledger_cmd(args):

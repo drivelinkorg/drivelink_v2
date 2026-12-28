@@ -222,11 +222,9 @@ def withdraw(name: str) -> bool:
 def still_confirmed(record: Confirmation, path: Path) -> bool:
     """Whether a run that began with this confirmation may go on: nobody took it back, confirmed another wiring, or
     changed the harness in the bench file at `path`. Its 12 hours don't count any more (hw_tests/D-90)."""
-    current = _stored().get(_path(record.harness))
-    if current is None or current.digest != record.digest:
-        return False
     try:
-        return _valid(read_bench(path), record)
+        current = _stored().get(_path(record.harness))
+        return current is not None and current.digest == record.digest and _valid(read_bench(path), record)
     except (OSError, ValueError):
         return False
 

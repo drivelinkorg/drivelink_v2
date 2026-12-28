@@ -18,13 +18,19 @@ CONFIRM, SKIP = 'confirm', 'skip'  # its choices
 VSCODE = 'vscode'  # the client whose dialogs a person answers
 
 
-def text(question):
-    """The question for a person: every line of the harness, and what a yes takes back."""
+RESET_ONCE = ('Is it wired like this? The board holds in its loader, and a yes lets the fixture reset it now, for this '
+              'recovery only.')
+
+
+def text(question, ending=None):
+    """The question for a person: every line of the harness, what a yes takes back, and what it covers."""
     pins = max((len(line['pin']) for line in question['lines']), default=0)
     boards = max((len(line['board']) for line in question['lines']), default=0)
     found = [f"Harness {question['harness']!r} should connect:",
              *(f"  {line['board']:<{boards}}  {line['pin']:<{pins}}  -> {line['to']}  ({line['role']})"
                for line in question['lines'])]
+    if ending:
+        return '\n'.join([*found, ending])
     if question['withdraws']:
         found.append(f"This takes back the confirmation of {', '.join(question['withdraws'])}, which shares a board or the "
                      'fixture.')
@@ -32,9 +38,9 @@ def text(question):
                               f"harness for {question['hours']} hours."])
 
 
-def ask(events, question):
+def ask(events, question, ending=None):
     """Put the question to whoever started the run or the command. Returns (choice, who chose it)."""
-    return events.ask(KIND, text(question), (CONFIRM, SKIP), harness=question)
+    return events.ask(KIND, text(question, ending), (CONFIRM, SKIP), harness=question)
 
 
 class RunWiring:
@@ -64,6 +70,24 @@ class RunWiring:
                 confirm.confirm(bench.path, name, by, question['digest'])
                 return
         self.skipped.add(name)
+
+
+def may_reset(inventory, person):
+    """Whether a recovery may reset the board through the fixture: with a valid confirmation, or a yes at this terminal
+    that counts only now. Never raises: the recovery goes on without the fixture (hw_tests/D-52)."""
+    name = inventory.harness.name
+    try:
+        if confirm.held_by(inventory):
+            return True
+        question = confirm.question(read_bench(inventory.path), name)
+        if person:
+            with event_stream(False) as events:
+                if ask(events, question, RESET_ONCE)[0] == CONFIRM:
+                    return True
+    except (OSError, ValueError) as error:
+        print(error)
+    print(f'To reset the board through the fixture, confirm the harness and recover again: {confirm.command(name)}')
+    return False
 
 
 def states(bench, names=None):
