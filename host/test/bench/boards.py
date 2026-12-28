@@ -238,8 +238,9 @@ class WeActH723(Board):
     confirms_measured_cases = True
     drives_only_bare = True  # it drives declared-unconnected pins only (multi_controller/D-159)
     missing_port_note = 'selected H723 CDC port unavailable'
-    # Image B and the startup-fault images of the recovery cases (`fault` is not fault injection, hw_tests/D-65).
-    recovery_images = ('variant', 'fault', 'hang')
+    # Image B, the startup-fault images and the other startup-test images of the recovery cases (`fault` is not
+    # fault injection, hw_tests/D-65).
+    recovery_images = ('variant', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall')
 
     def device(self, cli, board, port=None, **kwargs):
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot

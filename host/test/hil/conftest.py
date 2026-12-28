@@ -211,8 +211,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--ota-baseline', default=None, help='Baseline firmware .bin for bench OTA test')
     group.addoption('--ota-candidate', default=None, help='Candidate firmware .bin for bench OTA test')
     group.addoption('--h723-images', default=None,
-                    help='Folder with the H723 recovery images (normal, variant, fault, hang .bin and '
-                         'memory_map.json); hil.py --suite recovery builds it')
+                    help='Folder with the H723 recovery images (normal.bin, one .bin for each of the adapter\'s '
+                         'recovery_images, and memory_map.json); hil.py --suite recovery builds it')
 
 
 def pytest_configure(config: pytest.Config) -> None:

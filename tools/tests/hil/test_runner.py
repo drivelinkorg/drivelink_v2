@@ -195,7 +195,7 @@ class HilTest(unittest.TestCase):
         selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
         self.assertEqual(selected, bare | bench | fixture_cases)
         recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
-        self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
+        self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 15)
         self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare)
         combined = {case['nodeid'] for case in cases if hil.selected(case, 'nightly-recovery', 'h723')}
         self.assertEqual(combined, recovery | fixture_cases)
@@ -1033,7 +1033,7 @@ class HilTest(unittest.TestCase):
     def test_h723_recovery_images_are_built_only_for_a_pending_recovery_case(self):
         image = self.run / 'built.bin'
         image.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + b'app')
-        for verdict, modes in (('pending', ['off', 'variant', 'fault', 'hang']), ('deferred', ['off'])):
+        for verdict, modes in (('pending', ['off', *boards.WeActH723.recovery_images]), ('deferred', ['off'])):
             run = hil.Run(self.args, self.run, {'errors': []})
             run.kind, run.inventory, run.device, run.lock = 'h723', Mock(), Mock(), Mock()
             rows = [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='pending'),

@@ -60,6 +60,18 @@ class Uptime:
             self.clock.sleep(1.0)
 
 
+def wait_record(device, timeout=RESET_WAIT_S, *, clock=time):
+    """The crash record of the first boot that has one; the board may go away meanwhile."""
+    deadline = clock.monotonic() + timeout
+    while True:
+        record = device.connect(timeout=max(1.0, deadline - clock.monotonic()), probe='crash-record')
+        if record['kind']:
+            return record
+        if clock.monotonic() >= deadline:
+            raise AssertionError(f'no crash record within {timeout:g} s: nothing reset the board')
+        clock.sleep(0.2)
+
+
 def require_record(record, task, elf_sha):
     """GET_CRASH_RECORD names `task` for a watchdog reset of the image `elf_sha`."""
     expected = {'kind': KIND_WATCHDOG, 'reset_reason': REASON_NAMED_WATCHDOG, 'task': task,
