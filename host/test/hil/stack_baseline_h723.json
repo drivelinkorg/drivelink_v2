@@ -5,5 +5,16 @@
     "timer": 2780,
     "watchdog": 2704
   },
-  "bench": {}
+  "bench": {
+    "core_cfg": 4480,
+    "core_loop_0": 3676,
+    "core_loop_1": 3828,
+    "diag": 1940,
+    "link_rx": 2752,
+    "link_tx": 2600,
+    "main": 2120,
+    "timer": 2780,
+    "usb_service": 2616,
+    "watchdog": 2712
+  }
 }
