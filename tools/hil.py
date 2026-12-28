@@ -49,6 +49,7 @@ from hilrun.selection import (ALL, GENERIC, Selection, by_groups, images_of, is_
 
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
+INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
@@ -454,14 +455,14 @@ class Run:
                 else:
                     self.switch(mode)
                 self.run_group(mode, group, f'{mode}-{name}')
-                self.rerun_failed(mode, group)
+                self.rerun_failed(mode, group, f'{mode}-recovery-rerun' if recovery else f'{mode}-rerun')
 
-    def rerun_failed(self, mode, group):
+    def rerun_failed(self, mode, group, name):
         """Run each failed case of the group once more."""
         for index, row in enumerate(group, 1):
             if row['verdict'] == 'fail':
                 self.verify(mode)
-                self.run_group(mode, [row], f'{mode}-rerun-{index}')
+                self.run_group(mode, [row], f'{name}-{index}')
 
     def prepare_flash(self, port, rows):
         pending = [row for row in rows if row['verdict'] == 'pending']
@@ -844,11 +845,15 @@ def run(args):
         return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
     code = EXIT['pass']
     for selection, cases, asked in chosen:
-        code = max(code, run_board(args, selection, cases, asked), key=WORST.index)
+        report = run_board(args, selection, cases, asked)
+        code = max(code, EXIT[report['verdict']], key=WORST.index)
+        if INTERRUPTED in report['errors']:
+            break  # Ctrl+C ends the whole run, not only this board's part
     return code
 
 
 def run_board(args, selection, cases, asked):
+    """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
                  filters=dict(only=args.only, generic=args.generic, **asked), confirm_pins=args.confirm_pins)
@@ -869,7 +874,7 @@ def run_with_report(args, asked, selection, cases, lock, *, lock_error=None):
             raise lock_error
         runner.execute(lock)
     except (Exception, KeyboardInterrupt) as exc:
-        runner.error('interrupted' if isinstance(exc, KeyboardInterrupt) else exc)
+        runner.error(INTERRUPTED if isinstance(exc, KeyboardInterrupt) else exc)
     finally:
         report['run']['ended'] = timestamp().isoformat()
         report['verdict'] = overall(report)
@@ -883,7 +888,7 @@ def run_with_report(args, asked, selection, cases, lock, *, lock_error=None):
             if 'history' in row:
                 print('Kept runs of ' + history.counts_line(row['id'], row['image'], row['history']))
         print(f"{report['verdict']} ({summary(report)}): {directory / 'report.json'}")
-    return EXIT[report['verdict']]
+    return report
 
 
 def retain_cli(cli, directory):

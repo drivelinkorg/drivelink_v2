@@ -831,13 +831,14 @@ class HilTest(unittest.TestCase):
             def run_group(mode, rows, name, done=done):
                 done.append((name, *(row['id'] for row in rows)))
                 for row in rows:
-                    row['verdict'] = 'fail' if name != 'normal-rerun-1' else 'pass'
+                    row['verdict'] = 'pass' if 'rerun' in name else 'fail'
 
             run.run_group = run_group
             run.run_sessions([dict(id=node, image='normal', verdict='pending') for node in (recovery, stack)]
                              + [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='deferred')])
             self.assertEqual(done, ['switch', ('normal-initial', stack), 'verify', ('normal-rerun-1', stack),
-                                    before_recovery, ('normal-recovery', recovery), 'verify', ('normal-rerun-1', recovery)])
+                                    before_recovery, ('normal-recovery', recovery), 'verify',
+                                    ('normal-recovery-rerun-1', recovery)])  # each session has a folder of its own
 
     def restore_run(self, mutated):
         report = {'errors': [], 'restore': {}, 'tests': []}

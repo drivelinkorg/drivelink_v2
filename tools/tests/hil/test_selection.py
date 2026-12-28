@@ -122,13 +122,13 @@ class RunSelectionTests(FolderTest):
         self.cases = [case('test_a.py::test_a', boards=(S3, H723)), case('test_b.py::test_b', group='safety', image='bench'),
                       case('test_w.py::test_w', group='measured', needs=('bare', 'fixture'))]
 
-    def start(self, *argv, ports=('main', 'h723'), codes=None):
+    def start(self, *argv, ports=('main', 'h723'), reports=None):
         """The exit code of `run`, the (kind, cases) it hands to each board, and what it printed."""
         seen = []
 
         def run_board(args, chosen, cases, asked):
             seen.append((chosen.kind, [(found['nodeid'], image) for found, image in chosen.pick(cases)]))
-            return (codes or {}).get(chosen.kind, 0)
+            return dict(dict(verdict='pass', errors=[]), **(reports or {}).get(chosen.kind, {}))
 
         def port(resolve):
             return 'COM1' if resolve.__self__.role in ports else None
@@ -156,8 +156,11 @@ class RunSelectionTests(FolderTest):
     def test_all_runs_the_connected_mains_in_turn_and_ends_with_the_worst_code(self):
         a = ('test_a.py::test_a', 'normal')
         self.assertEqual(self.start('all', 'core')[:2], (0, [(S3, [a]), (H723, [a])]))
-        for codes, worst in (({S3: 2, H723: 1}, 1), ({S3: 3, H723: 1}, 3), ({H723: 2}, 2)):
-            self.assertEqual(self.start('all', 'core', codes=codes)[0], worst)
+        for s3, h723, worst in (('deferred', 'fail', 1), ('error', 'fail', 3), ('pass', 'deferred', 2), ('fail', 'pass', 1)):
+            code, seen, _ = self.start('all', 'core', reports={S3: dict(verdict=s3), H723: dict(verdict=h723)})
+            self.assertEqual((code, len(seen)), (worst, 2))
+        code, seen, _ = self.start('all', 'core', reports={S3: dict(verdict='error', errors=['interrupted'])})
+        self.assertEqual((code, [kind for kind, _ in seen]), (3, [S3]))  # Ctrl+C doesn't start the next board
         code, seen, out = self.start('all', 'core', ports=('h723',))
         self.assertEqual((code, seen), (0, [(H723, [a])]))
         self.assertIn('s3: not connected, skipped', out)
