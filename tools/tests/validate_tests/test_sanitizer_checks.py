@@ -11,7 +11,7 @@ from validation import checks, ci_affected, ci_images, config, plans, state, too
 NIGHTLY = ['san-native', 'san-host', 'san-thread']
 ELSEWHERE = ['codeql-cpp']   # weekly, in codeql.yml: test_codeql_checks.py
 FILES = ('.github/workflows/sanitizers.yml', 'cmake/DriveLinkSanitize.cmake', 'cmake/sanitizer_control.cpp',
-         'tools/sanitizers.py')
+         'cmake/thread_sanitizer.supp', 'tools/sanitizers.py')
 
 
 class SelectionTest(unittest.TestCase):

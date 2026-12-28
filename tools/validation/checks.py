@@ -89,8 +89,34 @@ LINT_INPUTS = (
                                                     '.svg', '.png', '.ttf')),
 )
 
+# What clang-tidy reads: the product files, what they include, and the CMake files of the builds that
+# tools/tidy.py configures. Whole folders, since a product file that no build compiles fails it too, but not
+# what only ESP-IDF builds read. The fixture's and the host's sources belong to the native tests: CMake fails
+# without them.
+CLANG_TIDY_TOOL = ('.clang-tidy', 'tools/tidy.py', 'tools/tidy.json', 'tools/pinned_download.py', 'tools/lint.py',
+                   'tools/setup_linux.sh', *VALIDATE_INPUTS)
+CLANG_TIDY_INPUTS = (
+    'firmware', ':(exclude)firmware/platforms/esp_idf', f':(exclude){config.FW_S3}', ':(exclude)firmware/test/uart_comm',
+    'aux_controller', ':(exclude)aux_controller/runtime/idf', ':(exclude)aux_controller/targets/esp32s3/main',
+    ':(exclude)aux_controller/targets/esp32s3/CMakeLists.txt', ':(exclude,glob)aux_controller/targets/esp32s3/sdkconfig.*',
+    f':(exclude){config.FW_H723}/notices', f':(exclude){config.AUX_F411}/notices',
+    'fixture/common', 'fixture/test/native', ':(glob)host/libdrivelink/src/allocation_*.cpp',
+    'host/test/test_allocation_solver.cpp',
+    'protocol', 'hwcaps', 'vendor', 'cmake', 'VERSION', *CLANG_TIDY_TOOL,
+)
+# The same for the host and the ROS packages. Their tests and the QML are not analysed, and host-linux and ros
+# fail when CMake misses one of those files.
+CLANG_TIDY_HOST_INPUTS = (
+    'host', ':(exclude)host/ros', ':(exclude)host/test', ':(exclude)host/gui/tests', ':(exclude,glob)host/**/*.qml',
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *CLANG_TIDY_TOOL,
+)
+CLANG_TIDY_ROS_INPUTS = (
+    'host/ros', ':(exclude,glob)host/ros/*/test/**', 'host/libdrivelink', 'host/cmake', 'protocol', 'hwcaps', 'cmake',
+    'VERSION', 'LICENSE', 'NOTICE', 'tools/tidy_ros.cmake', *CLANG_TIDY_TOOL,
+)
+
 # What tools/codeql.py reads for a pull request's languages, and for the C++.
-CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/lint.py', *VALIDATE_INPUTS)
+CODEQL_TOOL = ('tools/codeql.py', 'tools/codeql.json', 'tools/pinned_download.py', 'tools/lint.py', *VALIDATE_INPUTS)
 CODEQL_INPUTS = (
     *(f':(glob)**/*{suffix}' for suffix in ('.py', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html')),
     ':(glob)**/package.json', ':(glob)**/tsconfig.json', '.github/workflows', '.github/actions',
@@ -130,6 +156,7 @@ TOOLS_INPUTS = (
     # what the packagers, the bench tools and version.py read
     'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
     *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
+    f'{config.FW_H723}/linker/loader.ld',
     'firmware/test/uart_comm/sdkconfig.defaults', 'firmware/test/uart_comm/smoke_h723_cdc.py',
     'firmware/test/uart_comm/smoke_protocol_firmware.py', 'firmware/test/uart_comm/protocol.py',
     'host/agent/deploy', 'host/cmake', 'host/gui/installer', 'host/superbuild/CMakePresets.json', 'host/test/bench',
@@ -167,6 +194,15 @@ CHECKS = [
                  inputs=('firmware/components', 'firmware/platforms', 'firmware/targets', 'aux_controller',
                          ':(exclude)aux_controller/test', 'protocol', 'hwcaps', 'cmake',
                          'tools/layers.py', 'tools/layers.yaml', 'tools/tests/test_layers.py', *VALIDATE_INPUTS)),
+    config.Check('clang-tidy', 'clang-tidy on the C++ of the firmware, the aux firmware, protocol/ and hwcaps/, in the '
+                 'native and the STM32 builds', plans.plan_clang_tidy, inputs=CLANG_TIDY_INPUTS,
+                 locks=('build/tidy',), toolchain=NATIVE_TOOLS),
+    config.Check('clang-tidy-host', 'clang-tidy on the C++ of the host, in the Linux build with the GUI and the agent '
+                 '(through WSL on Windows)', plans.plan_clang_tidy_area('host', 'host'), inputs=CLANG_TIDY_HOST_INPUTS,
+                 locks=('build/tidy', 'linux-deps')),
+    config.Check('clang-tidy-ros', 'clang-tidy on the C++ of the ROS 2 packages (Lyrical through WSL on Windows)',
+                 plans.plan_clang_tidy_area('ros', 'ros'), inputs=CLANG_TIDY_ROS_INPUTS,
+                 locks=('build/tidy', 'linux-deps')),
     # Every Markdown file but the guide's (the decision logs and their index included), and all of
     # the skills' files and .github, which gen doesn't read. gen covers the rest: tools/tests/repo/code runs
     # this check on the tree (guide/CLAUDE.md, a new component without a README, a bare decision ID
@@ -187,8 +223,8 @@ CHECKS = [
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',
                          'fixture/common', 'fixture/test/native',
-                         'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
-                         'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
+                         'host/libdrivelink/include', ':(glob)host/libdrivelink/src/allocation_*',
+                         'host/test/test_allocation_solver.cpp',
                          'protocol', 'hwcaps', *SIM_INPUTS, 'aux_controller/test/support',
                          # the flash fake its update driver tests share
                          'aux_controller/test/native/tests/bootloader_fakes.hpp',
@@ -203,6 +239,9 @@ CHECKS = [
                          'hwcaps', 'tools/hwcaps', 'tools/genlib',
                          # the F411 target's clock plan shares the H723's checks
                          'firmware/platforms/stm32/boot/include/stm32_boot/clock_plan_checks.hpp',
+                         # the F411 bootloader hands its updater the shared vector table check
+                         'firmware/platforms/stm32/boot/include/stm32_boot/app_vector.hpp',
+                         'firmware/platforms/stm32/boot/src/app_vector.cpp',
                          # the F411 board limits are checked against the TIM driver's math
                          'firmware/platforms/stm32/tim/include/stm32_tim/tim_math.hpp',
                          'firmware/platforms/stm32/tim/src/tim_math.cpp',

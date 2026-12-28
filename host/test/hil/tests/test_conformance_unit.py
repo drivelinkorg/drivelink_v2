@@ -99,6 +99,9 @@ class FakeDevice:
         # Called with each command before it runs; may raise to simulate a failure.
         self.hook = None
 
+    def restore_target(self):
+        return ['--endpoint', self.endpoint]
+
     def connect(self, timeout=20, probe='info'):
         return self('info')
 

@@ -37,7 +37,7 @@ byte frame that left the H723's main task 840 bytes (`76894409`).
 | Any build | Shared warnings, `[[nodiscard]]`, frame limit | Yes, as compile errors |
 | `quick` | `layers`, `lint` | Yes, in CI |
 | Pull request | The same, clang-tidy, qmllint, CodeQL for Python, JavaScript and workflows | Yes |
-| Nightly | Sanitizers; clang-tidy on everything; the size and stack trend | No. A sanitizer failure or a clang-tidy finding opens a tracking issue |
+| Nightly | Sanitizers; the size and stack trend | No. A sanitizer failure opens a tracking issue |
 | Weekly | CodeQL for C++ | No. A finding opens a tracking issue and goes to code scanning (D-52, D-53) |
 
 - **One system** (D-20). Each check is one `plan_*`, one `Check` and one CI job entry in
@@ -119,6 +119,7 @@ Address and undefined behaviour share one build (D-41):
   the report files, and a test that starts a vdev can drop them. The build links both runtimes
   statically.
 - **Warnings** don't fail these builds (D-42).
+- **False reports** of the thread sanitizer are suppressed by function, in one file (D-69).
 - A failure opens or updates one tracking issue, as the red `main` issue does
   (ci_gate/D-11), and closes it when the run passes. Results are never retried
   (ci_gate/D-7).
@@ -236,32 +237,40 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 
 ## 6. clang-tidy (Q5a, Q5b, Q7)
 
-- **Profile:** 15 to 20 named checks, not whole groups. Candidates that found something
-  worth fixing: uninitialised members and invalid enum defaults, unchecked optionals,
-  loop variables that are too small, wrong rounding, empty catches, unused results of
-  the standard library, throwing static initialisers, and the path analyser. Left out as
-  noise here: assignment in a condition, integer to pointer (registers), padding.
-- **Where:** product code in the native firmware, aux and host builds (D-16). Shared code
-  is analysed once, on Linux. Arm- and Xtensa-only drivers are not covered; Q5a tries the
-  Arm build and tells the user what it would add.
+- **Profile:** the path analyser and about 20 named rules, not whole groups
+  ([list](phase-q5a.md#the-profile), D-55): uninitialised members and variables, invalid enum
+  defaults, unchecked optionals, loop variables that are too small, widened multiplications,
+  wrong rounding, empty catches and unused results of the standard library. Left out as
+  noise here: assignment in a condition, integer to pointer and fixed addresses (registers),
+  padding, static initialisers.
+- **Where:** product code in the native firmware, aux and host builds (D-16), and in the
+  H723 and F411 builds (D-57). A file is analysed once. The 34 files that need ESP-IDF
+  aren't covered. Q5b adds every product file under `host/`, the ROS packages included (D-64).
 - **Measured** with a wider profile: about 106 findings in 146 firmware files (70 s on 12
-  threads), 13 in 45 aux files, 82 in 39 host files, 39 in a third of the GUI. None is a
-  confirmed live bug.
-- **On a pull request** it analyses the files the change affects, headers included, and
-  everything when the profile or the build changes. The aim is four minutes. Nightly it
-  analyses everything, and a finding opens or updates a tracking issue as in §4.
-- **cppcheck** runs once while Q5a is planned (D-24). Its real finding is in
-  `fw_update/src/engine.cpp`: `copyStoreToApp` divides by the program unit before it
-  checks it for zero. Both flash drivers return a constant, so it can't happen today;
-  Q5a moves the check up.
-- **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks an area once its
-  splits have merged. 19 functions are above it, with two thirds of the GUI unmeasured:
+  threads) and 13 in 45 aux files. The host has 167 with the profile, in 95 files
+  ([Q5b](phase-q5b.md#what-was-measured)). One was a bug, fixed there: discovery took
+  the label of a malformed service name.
+- **On a pull request** that changes a file it reads, it analyses everything (D-56). The aim
+  is four minutes for each job. The host gets one of its own, which may take ten (D-63), and
+  ROS another.
+- **The program** is a pinned download (D-58).
+- **cppcheck** ran once while Q5a was planned (D-24). Its real finding is in
+  `fw_update/src/engine.cpp`: `copyStoreToApp` divided by the program unit before it
+  checked it for zero. Both flash drivers return a constant, so it couldn't happen;
+  Q7c moved the check up (D-59).
+- **Complexity** is reported from Q5a on. The limit of 75 (D-5) blocks everywhere but in the
+  folders that `NOT_SPLIT_YET` in `tools/tidy.py` lists, and each phase removes its own (D-67). Code
+  inside macros doesn't count (D-73): the logging macros of rclcpp alone put nine functions of the ROS
+  packages above the limit. The functions above it, all of which (Q7a to Q7e) are now split
+  (the numbers are from before D-73, which lowers a few of them by 2):
 
 | Phase | Functions |
 |---|---|
-| Q7a | CLI `run` (536), `main` (145), `parseArguments` (91); GUI `main` (444), `otaView` (93) |
-| Q7b | `compatible` (204), `makeOperations` (185), `checkRootBounds` (175), `allocateConfig` (144), `candidates` (133), `validateFixedFields` (103), `fillParams` (95), `dynamicBoundsOk` (91), `otaUpload` (90), `receive` (78) |
+| Q7a | CLI `run` (536), `main` (145), `parseArguments` (91); vdev `scenario` (108), `tick` (95) |
+| Q7b | `compatible` (204), `makeOperations` (185), `checkRootBounds` (175), `allocateConfig` (144), `candidates` (133), `validateFixedFields` (103), `fillParams` (95), `dynamicBoundsOk` (91), `otaUpload` (90), `receive` (80) |
 | Q7c | `dispatch` (340), `validateLayout` (145), `boot` (79); `hwcaps` `resolveFixedAfGroup` (114) |
+| Q7d | Mapping of the ROS plugin `resolve` (116). With macros counted (D-65) also the plugin's `prepare_command_mode_switch` (632), `on_activate` (409), `on_error` (247), `armDevice` (210), `on_configure` (180), `release` (163), `on_deactivate` (116) and `workerLoop` (98), and the bringup's `tick` (78): without them at most 53, so not split |
+| Q7e | GUI `main` (459), `open` (123) with a lambda (79), `refresh` (116), `syncMonitor` (102), `setupLoopStats` (98), `finishClose` (95), `otaView` (93), `sendParam` (85), `runOp` (83), `reset` of the layout model (81) |
 
 ## 7. Lint, CodeQL and QML (Q1, Q6a)
 
@@ -281,10 +290,11 @@ Known deviations to fix: the F411 console's `xTaskCreate`, two uses of
 
 ## 8. Trend (Q6b)
 
-After each `main` build, a script reads flash, static RAM and the largest frames of each
-image from its ELF, map and `-fstack-usage` files. A nightly job writes them to one
-tracking issue, with a mark where a value grew by more than a set step. The limits that
-fail a build stay as they are.
+A nightly workflow, `size-trend.yml`, builds the 12 images of `main` (D-60). `tools/size_trend.py`
+reads the flash, static RAM and largest frames of each from its `.bin`, ELF, map and `-fstack-usage`
+files and writes them to one tracking issue that stays open and holds the history. A value that
+grew by more than a set share of its limit gets a mark (D-61) and a comment (D-62). The limits
+that fail a build stay as they are.
 
 ## 9. Tools not used
 

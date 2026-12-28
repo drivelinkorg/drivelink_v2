@@ -14,6 +14,7 @@ void StatsFormatter::append(const char *format, ...)
     if (m_len + 1U >= m_line.size()) {
         return;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-init-variables): va_start initializes it on the next line; va_list is a pointer on Windows
     va_list args;
     va_start(args, format);
     const int n = std::vsnprintf(m_line.data() + m_len, m_line.size() - m_len, format, args);

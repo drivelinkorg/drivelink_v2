@@ -437,6 +437,7 @@ std::optional<drivelink::Ref> resolveMode(const ComponentSpec &component, const 
         entries.push_back(entry.name);
     for (const auto &interface_name : component.command_interfaces)
     {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): the components were checked for unknown interfaces first
         const CommandKind kind = *commandKind(interface_name);
         const auto override_it = set.mode.find(interface_name);
         const bool overridden = override_it != set.mode.end();
@@ -505,6 +506,358 @@ const drivelink::ModelInstance &findInstance(const drivelink::DeviceSnapshot &sn
                            " is not running (instance state " + std::to_string(instance.instance.state) +
                            "); fix it in the GUI's Layout page and reboot");
     return instance;
+}
+
+// The parts of `resolve`, in the order in which it runs them. A device or a URDF can have several
+// mistakes, and the first refusal is the one shown, so the order is part of the behaviour.
+
+// One signal a group must hold: a state interface's, or a position hold's
+// (hidden when no state interface maps it). Kept in order so the hidden
+// slot lands after its component's state refs.
+struct SignalUse
+{
+    std::optional<size_t> state; // index into Resolved::states
+    std::optional<size_t> joint; // index into Resolved::joints (a position hold)
+    std::optional<size_t> check; // index into Resolved::orientation_checks (imu_i2c/D-31)
+    bool available = false;      // with `check`: the `available` slot, else `valid`
+    drivelink::Ref ref;
+    drivelink::ValueType type = drivelink::ValueType::F32;
+    uint8_t loop = 0;
+    std::string at; // for the 64-refs message
+};
+
+// The owner of every command input ref taken so far.
+struct InputOwner
+{
+    drivelink::Ref ref;
+    std::string component;
+    std::string what;
+};
+
+// What the components resolved so far add up to.
+struct Progress
+{
+    Resolved resolved;
+    std::map<uint8_t, uint32_t> loop_rates; // loops that hold a mapped signal
+    std::vector<SignalUse> uses;
+    std::vector<InputOwner> owners;
+};
+
+// A component with its param overrides and what its `instance` names in the snapshot. The
+// references are into `resolve`'s arguments.
+struct Target
+{
+    const ComponentSpec &component;
+    ParamSet params;
+    const drivelink::ModelInstance &instance;
+    const std::string &label;
+    const drivelink::ModelType &type;
+    const drivelink::LoopInfo &loop;
+};
+
+// Refuses a component whose name or interfaces are wrong by themselves, without the device;
+// `component_names` holds those before it.
+void checkInterfaces(const ComponentSpec &component, std::set<std::string> &component_names)
+{
+    if (component.name.empty())
+        throw MappingError(std::string(component.sensor ? "a sensor" : "a joint") + " has an empty name");
+    if (!component_names.insert(component.name).second)
+        throw MappingError(describe(component) + ": duplicate component name");
+    if (component.state_interfaces.empty() && component.command_interfaces.empty())
+        throw MappingError(describe(component) + ": declares no state interface and no command interface");
+    std::set<std::string> interface_names;
+    for (const auto &name : component.state_interfaces)
+    {
+        if (name.empty())
+            throw MappingError(describe(component) + ": has a state interface with an empty name");
+        if (!interface_names.insert(name).second)
+            throw MappingError(describe(component, name) + ": declared more than once");
+    }
+    std::set<std::string> command_names;
+    for (const auto &name : component.command_interfaces)
+    {
+        if (component.sensor)
+            throw MappingError(describe(component, name, "command") +
+                               ": a sensor has no command interfaces (joints only)");
+        if (name.empty())
+            throw MappingError(describe(component) + ": has a command interface with an empty name");
+        if (!commandKind(name))
+            throw MappingError(describe(component, name, "command") + ": unknown command interface; known: " +
+                               kCommandNames);
+        if (!command_names.insert(name).second)
+            throw MappingError(describe(component, name, "command") + ": declared more than once");
+    }
+}
+
+// The component's params, then its instance with its type and loop.
+Target findTarget(const drivelink::DeviceSnapshot &snapshot, const ComponentSpec &component)
+{
+    auto params = checkParams(component);
+    const drivelink::ModelInstance &instance = findInstance(snapshot, component);
+    const std::string &label = component.params.at("instance");
+
+    const auto type_it = snapshot.types.find(instance.instance.type);
+    if (type_it == snapshot.types.end())
+        throw MappingError(describe(component) + ": instance " + sq(label) + " has type id " +
+                           std::to_string(instance.instance.type) + ", which the device does not describe");
+
+    const auto loop_it = std::find_if(snapshot.info.loops.begin(), snapshot.info.loops.end(),
+                                      [&](const drivelink::LoopInfo &l) { return l.id == instance.instance.loop; });
+    if (loop_it == snapshot.info.loops.end())
+        throw MappingError(describe(component) + ": instance " + sq(label) + " runs in loop " +
+                           std::to_string(instance.instance.loop) + ", which the device does not list");
+    if (loop_it->rate_hz == 0)
+        throw MappingError(describe(component) + ": instance " + sq(label) + " runs in loop " +
+                           std::to_string(instance.instance.loop) + " (" + loop_it->name +
+                           "), whose rate is 0 Hz");
+    return {component, std::move(params), instance, label, type_it->second, *loop_it};
+}
+
+// A signal of the target's instance a group holds without a state interface: a
+// position hold's or an orientation check's. `hint` ends a refusal.
+SignalUse hiddenUse(Progress &progress, const Target &target, const std::string &item_name, const std::string &where,
+                    const std::string &hint, std::string at)
+{
+    const drivelink::ItemDescriptor *descriptor = nullptr;
+    try
+    {
+        descriptor =
+            &requireItem(target.type, target.label, item_name, drivelink::ItemKind::Signal, where).descriptor;
+    }
+    catch (const MappingError &e)
+    {
+        throw MappingError(std::string(e.what()) + "; " + hint);
+    }
+    const auto &instance = target.instance.instance;
+    SignalUse use;
+    use.ref = drivelink::Ref{instance.type, instance.instance, descriptor->id};
+    use.type = descriptor->value_type;
+    use.loop = instance.loop;
+    use.at = std::move(at);
+    progress.loop_rates[instance.loop] = target.loop.rate_hz;
+    return use;
+}
+
+// The binding of an orientation.* interface with 'orientation' = 'unknown': the identity quaternion.
+StateBinding identityOrientation(const Target &target, const std::string &interface_name)
+{
+    if (target.params.state.count(interface_name))
+        throw MappingError(describe(target.component, interface_name) + ": param " + sq("state." + interface_name) +
+                           " is set, but 'orientation' = 'unknown' " +
+                           "exports the identity quaternion and subscribes no signal");
+    StateBinding binding;
+    binding.component = target.component.name;
+    binding.interface_name = interface_name;
+    binding.constant = interface_name.back() == 'w' ? 1.0 : 0.0;
+    return binding;
+}
+
+// Binds the state interfaces. Returns whether an orientation.* of a sensor is among them.
+bool bindStates(Progress &progress, const Target &target)
+{
+    const ComponentSpec &component = target.component;
+    bool exports_orientation = false;
+    for (const auto &interface_name : component.state_interfaces)
+    {
+        if (component.sensor && isOrientation(interface_name))
+        {
+            exports_orientation = true;
+            if (target.params.orientation == Orientation::Unknown)
+            {
+                progress.resolved.states.push_back(identityOrientation(target, interface_name));
+                continue;
+            }
+        }
+        const ItemChoice item = chooseItem(target.params.state, "state", interface_name,
+                                           component.sensor ? sensorItemName(interface_name) : interface_name);
+        const std::string where = describe(component, interface_name) + " (" + item.origin + ")";
+
+        auto binding = bindItem<StateBinding>(target.type, target.label, target.instance, component, interface_name,
+                                              item.name, drivelink::ItemKind::Signal, where);
+        SignalUse use;
+        use.state = progress.resolved.states.size();
+        use.ref = binding.ref;
+        use.type = binding.type;
+        use.loop = binding.loop;
+        use.at = sq(component.name) + " state interface " + sq(interface_name);
+        progress.uses.push_back(std::move(use));
+        progress.resolved.states.push_back(std::move(binding));
+        progress.loop_rates[target.instance.instance.loop] = target.loop.rate_hz;
+    }
+    return exports_orientation;
+}
+
+// imu_i2c/D-31: the instance's `valid` and `available` signals, as hidden slots.
+void addOrientationCheck(Progress &progress, const Target &target)
+{
+    const ComponentSpec &component = target.component;
+    OrientationCheck check;
+    check.component = component.name;
+    check.instance = target.label;
+    const size_t check_index = progress.resolved.orientation_checks.size();
+    for (const bool available : {false, true})
+    {
+        const char *signal = available ? "available" : "valid";
+        SignalUse use = hiddenUse(progress, target, signal, describe(component) + " orientation check",
+                                  "'orientation' = 'required' (the default) checks the instance's 'valid' "
+                                  "and 'available' signals for a quaternion: set <param name=\"orientation\">"
+                                  "unknown</param> for a sensor without one",
+                                  sq(component.name) + " orientation check (" + signal + ")");
+        use.check = check_index;
+        use.available = available;
+        (available ? check.available_type : check.valid_type) = use.type;
+        progress.uses.push_back(std::move(use));
+    }
+    progress.resolved.orientation_checks.push_back(std::move(check));
+}
+
+// Binds the command interfaces of a joint, with its mode param and the hold of a position command.
+void bindCommands(Progress &progress, const Target &target)
+{
+    const ComponentSpec &component = target.component;
+    Resolved &resolved = progress.resolved;
+    JointCommands joint;
+    joint.name = component.name;
+    const size_t joint_index = resolved.joints.size();
+    for (const auto &interface_name : component.command_interfaces)
+    {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): checkInterfaces refused unknown interfaces
+        const CommandKind kind = *commandKind(interface_name);
+        const ItemChoice item = chooseItem(target.params.command, "command", interface_name, defaultInputName(kind));
+        const std::string where = describe(component, interface_name, "command") + " (" + item.origin + ")";
+
+        auto binding = bindItem<CommandBinding>(target.type, target.label, target.instance, component, interface_name,
+                                                item.name, drivelink::ItemKind::Input, where);
+        binding.kind = kind;
+        binding.joint = joint_index;
+
+        for (const auto &owner : progress.owners)
+        {
+            if (owner.ref == binding.ref)
+                throw MappingError(where + ": input " + sq(item.name) + " of instance " + sq(target.label) +
+                                   " is already commanded by joint " + owner.what +
+                                   "; one input has one command interface");
+        }
+        progress.owners.push_back({binding.ref, component.name,
+                                   sq(component.name) + " command interface " + sq(interface_name)});
+
+        joint.commands[static_cast<size_t>(kind)] = resolved.commands.size();
+        resolved.commands.push_back(std::move(binding));
+    }
+
+    joint.mode = resolveMode(component, target.params, target.type, target.instance, joint);
+
+    if (joint.commands[static_cast<size_t>(CommandKind::Position)])
+    {
+        const ItemChoice item = chooseItem(target.params.state, "state", "position", "position");
+        SignalUse use = hiddenUse(progress, target, item.name,
+                                  describe(component) + " position command hold (" + item.origin + ")",
+                                  "the position command needs the measured position for its hold",
+                                  sq(component.name) + " position hold");
+        use.joint = joint_index;
+        joint.position_group = 0; // set by assignSlots, with the slot
+        joint.position_type = use.type;
+        progress.uses.push_back(std::move(use));
+    }
+    resolved.joints.push_back(std::move(joint));
+}
+
+// One group per loop, ascending loop id (std::map order). Returns the index of each loop's group.
+std::map<uint8_t, size_t> addGroups(Progress &progress, const ConnectionConfig &config)
+{
+    std::map<uint8_t, size_t> group_index;
+    for (const auto &[loop, rate] : progress.loop_rates)
+    {
+        LoopGroup group;
+        group.loop = loop;
+        group.loop_rate_hz = rate;
+        const double ratio = std::floor(static_cast<double>(rate) / config.state_rate_hz);
+        group.divider = static_cast<uint16_t>(std::clamp(ratio, 1.0, 65535.0));
+        group.rate_hz = static_cast<double>(rate) / group.divider;
+        group.stale_timeout_us = staleTimeoutUs(config.stale_timeout_ms, group.rate_hz);
+        group_index[loop] = progress.resolved.groups.size();
+        progress.resolved.groups.push_back(std::move(group));
+    }
+    return group_index;
+}
+
+// The slot of a signal in its group: the one it has already, or a new one.
+size_t slotOf(LoopGroup &group, const SignalUse &use)
+{
+    const auto it = std::find(group.refs.begin(), group.refs.end(), use.ref);
+    if (it != group.refs.end())
+        return static_cast<size_t>(it - group.refs.begin());
+    if (group.refs.size() >= kMaxGroupRefs)
+        throw MappingError("loop " + std::to_string(group.loop) + " would map more than " +
+                           std::to_string(kMaxGroupRefs) + " distinct signals (at " + use.at +
+                           "); a subscription group holds at most " + std::to_string(kMaxGroupRefs));
+    const size_t slot = group.refs.size();
+    group.refs.push_back(use.ref);
+    group.types.push_back(use.type);
+    return slot;
+}
+
+// Gives every signal its slot, in the state binding, orientation check or position hold that uses it.
+void assignSlots(Resolved &resolved, const std::vector<SignalUse> &uses, const std::map<uint8_t, size_t> &group_index)
+{
+    for (const auto &use : uses)
+    {
+        const size_t group_number = group_index.at(use.loop);
+        const size_t slot = slotOf(resolved.groups[group_number], use);
+        if (use.state)
+        {
+            resolved.states[*use.state].group = group_number;
+            resolved.states[*use.state].slot = slot;
+        }
+        else if (use.check)
+        {
+            auto &check = resolved.orientation_checks[*use.check];
+            check.group = group_number;
+            (use.available ? check.available_slot : check.valid_slot) = slot;
+        }
+        else if (use.joint)
+        {
+            resolved.joints[*use.joint].position_group = group_number;
+            resolved.joints[*use.joint].position_slot = slot;
+        }
+    }
+}
+
+// Command groups: one per loop that holds a command input, ascending loop id.
+void addCommandGroups(Resolved &resolved)
+{
+    std::map<uint8_t, size_t> command_group_index;
+    {
+        std::set<uint8_t> command_loops;
+        for (const auto &binding : resolved.commands)
+            command_loops.insert(binding.loop);
+        for (const uint8_t loop : command_loops)
+        {
+            CommandLoopGroup group;
+            group.loop = loop;
+            command_group_index[loop] = resolved.command_groups.size();
+            resolved.command_groups.push_back(std::move(group));
+        }
+    }
+    for (auto &binding : resolved.commands)
+    {
+        binding.group = command_group_index.at(binding.loop);
+        CommandLoopGroup &group = resolved.command_groups[binding.group];
+        const auto it = std::find(group.refs.begin(), group.refs.end(), binding.ref);
+        if (it != group.refs.end())
+        {
+            binding.slot = static_cast<size_t>(it - group.refs.begin());
+            continue;
+        }
+        if (group.refs.size() >= kMaxGroupRefs)
+            throw MappingError("loop " + std::to_string(group.loop) + " would command more than " +
+                               std::to_string(kMaxGroupRefs) + " distinct inputs (at " + sq(binding.component) +
+                               " command interface " + sq(binding.interface_name) +
+                               "); a command group holds at most " + std::to_string(kMaxGroupRefs));
+        binding.slot = group.refs.size();
+        group.refs.push_back(binding.ref);
+        group.types.push_back(binding.type);
+    }
 }
 } // namespace
 
@@ -699,302 +1052,23 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
     if (!(config.state_rate_hz >= 1) || config.state_rate_hz > 10000 || !std::isfinite(config.state_rate_hz))
         throw MappingError("state_rate_hz " + std::to_string(config.state_rate_hz) + " is invalid: expected [1, 10000]");
 
-    // One signal a group must hold: a state interface's, or a position hold's
-    // (hidden when no state interface maps it). Kept in order so the hidden
-    // slot lands after its component's state refs.
-    struct SignalUse
-    {
-        std::optional<size_t> state; // index into Resolved::states
-        std::optional<size_t> joint; // index into Resolved::joints (a position hold)
-        std::optional<size_t> check; // index into Resolved::orientation_checks (imu_i2c/D-31)
-        bool available = false;      // with `check`: the `available` slot, else `valid`
-        drivelink::Ref ref;
-        drivelink::ValueType type = drivelink::ValueType::F32;
-        uint8_t loop = 0;
-        std::string at; // for the 64-refs message
-    };
-    // The owner of every command input ref taken so far.
-    struct InputOwner
-    {
-        drivelink::Ref ref;
-        std::string component;
-        std::string what;
-    };
-
-    Resolved resolved;
+    Progress progress;
     std::set<std::string> component_names;
-    std::map<uint8_t, uint32_t> loop_rates; // loops that hold a mapped signal
-    std::vector<SignalUse> uses;
-    std::vector<InputOwner> owners;
-
     for (const auto &component : components)
     {
-        if (component.name.empty())
-            throw MappingError(std::string(component.sensor ? "a sensor" : "a joint") + " has an empty name");
-        if (!component_names.insert(component.name).second)
-            throw MappingError(describe(component) + ": duplicate component name");
-        if (component.state_interfaces.empty() && component.command_interfaces.empty())
-            throw MappingError(describe(component) + ": declares no state interface and no command interface");
-        std::set<std::string> interface_names;
-        for (const auto &name : component.state_interfaces)
-        {
-            if (name.empty())
-                throw MappingError(describe(component) + ": has a state interface with an empty name");
-            if (!interface_names.insert(name).second)
-                throw MappingError(describe(component, name) + ": declared more than once");
-        }
-        std::set<std::string> command_names;
-        for (const auto &name : component.command_interfaces)
-        {
-            if (component.sensor)
-                throw MappingError(describe(component, name, "command") +
-                                   ": a sensor has no command interfaces (joints only)");
-            if (name.empty())
-                throw MappingError(describe(component) + ": has a command interface with an empty name");
-            if (!commandKind(name))
-                throw MappingError(describe(component, name, "command") + ": unknown command interface; known: " +
-                                   kCommandNames);
-            if (!command_names.insert(name).second)
-                throw MappingError(describe(component, name, "command") + ": declared more than once");
-        }
-
-        const auto params = checkParams(component);
-        const drivelink::ModelInstance &instance = findInstance(snapshot, component);
-        const std::string &label = component.params.at("instance");
-
-        const auto type_it = snapshot.types.find(instance.instance.type);
-        if (type_it == snapshot.types.end())
-            throw MappingError(describe(component) + ": instance " + sq(label) + " has type id " +
-                               std::to_string(instance.instance.type) + ", which the device does not describe");
-        const drivelink::ModelType &type = type_it->second;
-
-        const auto loop_it = std::find_if(snapshot.info.loops.begin(), snapshot.info.loops.end(),
-                                          [&](const drivelink::LoopInfo &l) { return l.id == instance.instance.loop; });
-        if (loop_it == snapshot.info.loops.end())
-            throw MappingError(describe(component) + ": instance " + sq(label) + " runs in loop " +
-                               std::to_string(instance.instance.loop) + ", which the device does not list");
-        if (loop_it->rate_hz == 0)
-            throw MappingError(describe(component) + ": instance " + sq(label) + " runs in loop " +
-                               std::to_string(instance.instance.loop) + " (" + loop_it->name +
-                               "), whose rate is 0 Hz");
-
-        // A signal of this instance a group holds without a state interface: a
-        // position hold's or an orientation check's. `hint` ends a refusal.
-        const auto hiddenUse = [&](const std::string &item_name, const std::string &where, const std::string &hint,
-                                   std::string at) {
-            const drivelink::ItemDescriptor *descriptor = nullptr;
-            try
-            {
-                descriptor = &requireItem(type, label, item_name, drivelink::ItemKind::Signal, where).descriptor;
-            }
-            catch (const MappingError &e)
-            {
-                throw MappingError(std::string(e.what()) + "; " + hint);
-            }
-            SignalUse use;
-            use.ref = drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor->id};
-            use.type = descriptor->value_type;
-            use.loop = instance.instance.loop;
-            use.at = std::move(at);
-            loop_rates[instance.instance.loop] = loop_it->rate_hz;
-            return use;
-        };
-
-        bool exports_orientation = false;
-        for (const auto &interface_name : component.state_interfaces)
-        {
-            if (component.sensor && isOrientation(interface_name))
-            {
-                exports_orientation = true;
-                if (params.orientation == Orientation::Unknown)
-                {
-                    if (params.state.count(interface_name))
-                        throw MappingError(describe(component, interface_name) + ": param " +
-                                           sq("state." + interface_name) + " is set, but 'orientation' = 'unknown' " +
-                                           "exports the identity quaternion and subscribes no signal");
-                    StateBinding binding;
-                    binding.component = component.name;
-                    binding.interface_name = interface_name;
-                    binding.constant = interface_name.back() == 'w' ? 1.0 : 0.0;
-                    resolved.states.push_back(std::move(binding));
-                    continue;
-                }
-            }
-            const ItemChoice item = chooseItem(params.state, "state", interface_name,
-                                               component.sensor ? sensorItemName(interface_name) : interface_name);
-            const std::string where = describe(component, interface_name) + " (" + item.origin + ")";
-
-            auto binding = bindItem<StateBinding>(type, label, instance, component, interface_name, item.name,
-                                                  drivelink::ItemKind::Signal, where);
-            SignalUse use;
-            use.state = resolved.states.size();
-            use.ref = binding.ref;
-            use.type = binding.type;
-            use.loop = binding.loop;
-            use.at = sq(component.name) + " state interface " + sq(interface_name);
-            uses.push_back(std::move(use));
-            resolved.states.push_back(std::move(binding));
-            loop_rates[instance.instance.loop] = loop_it->rate_hz;
-        }
-
-        if (exports_orientation && params.orientation == Orientation::Required)
-        {
-            // imu_i2c/D-31: the instance's `valid` and `available` signals, as hidden slots.
-            OrientationCheck check;
-            check.component = component.name;
-            check.instance = label;
-            const size_t check_index = resolved.orientation_checks.size();
-            for (const bool available : {false, true})
-            {
-                const char *signal = available ? "available" : "valid";
-                SignalUse use = hiddenUse(signal, describe(component) + " orientation check",
-                                          "'orientation' = 'required' (the default) checks the instance's 'valid' "
-                                          "and 'available' signals for a quaternion: set <param name=\"orientation\">"
-                                          "unknown</param> for a sensor without one",
-                                          sq(component.name) + " orientation check (" + signal + ")");
-                use.check = check_index;
-                use.available = available;
-                (available ? check.available_type : check.valid_type) = use.type;
-                uses.push_back(std::move(use));
-            }
-            resolved.orientation_checks.push_back(std::move(check));
-        }
-
-        if (component.command_interfaces.empty())
-            continue;
-
-        // Command interfaces: joints only (checked above).
-        JointCommands joint;
-        joint.name = component.name;
-        const size_t joint_index = resolved.joints.size();
-        for (const auto &interface_name : component.command_interfaces)
-        {
-            const CommandKind kind = *commandKind(interface_name);
-            const ItemChoice item = chooseItem(params.command, "command", interface_name, defaultInputName(kind));
-            const std::string where = describe(component, interface_name, "command") + " (" + item.origin + ")";
-
-            auto binding = bindItem<CommandBinding>(type, label, instance, component, interface_name, item.name,
-                                                    drivelink::ItemKind::Input, where);
-            binding.kind = kind;
-            binding.joint = joint_index;
-
-            for (const auto &owner : owners)
-            {
-                if (owner.ref == binding.ref)
-                    throw MappingError(where + ": input " + sq(item.name) + " of instance " + sq(label) +
-                                       " is already commanded by joint " + owner.what +
-                                       "; one input has one command interface");
-            }
-            owners.push_back({binding.ref, component.name,
-                              sq(component.name) + " command interface " + sq(interface_name)});
-
-            joint.commands[static_cast<size_t>(kind)] = resolved.commands.size();
-            resolved.commands.push_back(std::move(binding));
-        }
-
-        joint.mode = resolveMode(component, params, type, instance, joint);
-
-        if (joint.commands[static_cast<size_t>(CommandKind::Position)])
-        {
-            const ItemChoice item = chooseItem(params.state, "state", "position", "position");
-            SignalUse use = hiddenUse(item.name, describe(component) + " position command hold (" + item.origin + ")",
-                                      "the position command needs the measured position for its hold",
-                                      sq(component.name) + " position hold");
-            use.joint = joint_index;
-            joint.position_group = 0; // set below, with the slot
-            joint.position_type = use.type;
-            uses.push_back(std::move(use));
-        }
-        resolved.joints.push_back(std::move(joint));
+        checkInterfaces(component, component_names);
+        const Target target = findTarget(snapshot, component);
+        const bool exports_orientation = bindStates(progress, target);
+        if (exports_orientation && target.params.orientation == Orientation::Required)
+            addOrientationCheck(progress, target);
+        if (!component.command_interfaces.empty()) // joints only (checked above)
+            bindCommands(progress, target);
     }
 
-    // One group per loop, ascending loop id (std::map order).
-    std::map<uint8_t, size_t> group_index;
-    for (const auto &[loop, rate] : loop_rates)
-    {
-        LoopGroup group;
-        group.loop = loop;
-        group.loop_rate_hz = rate;
-        const double ratio = std::floor(static_cast<double>(rate) / config.state_rate_hz);
-        group.divider = static_cast<uint16_t>(std::clamp(ratio, 1.0, 65535.0));
-        group.rate_hz = static_cast<double>(rate) / group.divider;
-        group.stale_timeout_us = staleTimeoutUs(config.stale_timeout_ms, group.rate_hz);
-        group_index[loop] = resolved.groups.size();
-        resolved.groups.push_back(std::move(group));
-    }
-
-    for (const auto &use : uses)
-    {
-        const size_t group_number = group_index.at(use.loop);
-        LoopGroup &group = resolved.groups[group_number];
-        size_t slot = 0;
-        const auto it = std::find(group.refs.begin(), group.refs.end(), use.ref);
-        if (it != group.refs.end())
-        {
-            slot = static_cast<size_t>(it - group.refs.begin());
-        }
-        else
-        {
-            if (group.refs.size() >= kMaxGroupRefs)
-                throw MappingError("loop " + std::to_string(group.loop) + " would map more than " +
-                                   std::to_string(kMaxGroupRefs) + " distinct signals (at " + use.at +
-                                   "); a subscription group holds at most " + std::to_string(kMaxGroupRefs));
-            slot = group.refs.size();
-            group.refs.push_back(use.ref);
-            group.types.push_back(use.type);
-        }
-        if (use.state)
-        {
-            resolved.states[*use.state].group = group_number;
-            resolved.states[*use.state].slot = slot;
-        }
-        else if (use.check)
-        {
-            auto &check = resolved.orientation_checks[*use.check];
-            check.group = group_number;
-            (use.available ? check.available_slot : check.valid_slot) = slot;
-        }
-        else
-        {
-            resolved.joints[*use.joint].position_group = group_number;
-            resolved.joints[*use.joint].position_slot = slot;
-        }
-    }
-
-    // Command groups: one per loop that holds a command input, ascending loop id.
-    std::map<uint8_t, size_t> command_group_index;
-    {
-        std::set<uint8_t> command_loops;
-        for (const auto &binding : resolved.commands)
-            command_loops.insert(binding.loop);
-        for (const uint8_t loop : command_loops)
-        {
-            CommandLoopGroup group;
-            group.loop = loop;
-            command_group_index[loop] = resolved.command_groups.size();
-            resolved.command_groups.push_back(std::move(group));
-        }
-    }
-    for (auto &binding : resolved.commands)
-    {
-        binding.group = command_group_index.at(binding.loop);
-        CommandLoopGroup &group = resolved.command_groups[binding.group];
-        const auto it = std::find(group.refs.begin(), group.refs.end(), binding.ref);
-        if (it != group.refs.end())
-        {
-            binding.slot = static_cast<size_t>(it - group.refs.begin());
-            continue;
-        }
-        if (group.refs.size() >= kMaxGroupRefs)
-            throw MappingError("loop " + std::to_string(group.loop) + " would command more than " +
-                               std::to_string(kMaxGroupRefs) + " distinct inputs (at " + sq(binding.component) +
-                               " command interface " + sq(binding.interface_name) +
-                               "); a command group holds at most " + std::to_string(kMaxGroupRefs));
-        binding.slot = group.refs.size();
-        group.refs.push_back(binding.ref);
-        group.types.push_back(binding.type);
-    }
-    return resolved;
+    const auto group_index = addGroups(progress, config);
+    assignSlots(progress.resolved, progress.uses, group_index);
+    addCommandGroups(progress.resolved);
+    return std::move(progress.resolved);
 }
 
 SwitchPlan planSwitch(const Resolved &resolved, const Claims &current, const std::vector<std::string> &start,

@@ -16,17 +16,17 @@ from threading import Event
 import time
 import tomllib
 
-from aux_bus_bench import I2C, SPI, assignments, h723_inventory, run as bare_board
+from aux_bus_bench import I2C, SPI, assignments, h723_inventory_arg, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
                               resume_update)
-from bench import (DEFAULT_INVENTORY_PATH, Device, capture, h723_pins, is_vdev, read_json,
-                   run_json, stacks, wait_until, write_json)
+from bench import (Device, capture, h723_pins, is_vdev, main_board_lock, read_json, run_json,
+                   stacks, wait_until, write_json)
 from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
-from bench.lock import BenchLock, require_recovered, resource_lock_path
+from bench.lock import BenchLock, board_lock_path, resource_lock_path
 
 
 TRANSPORTS = {
@@ -239,6 +239,31 @@ def checkpoint(message):
         raise Pending(message) from exc
     if answer:
         raise Pending(message)
+
+
+@contextmanager
+def bench_locks(args):
+    """The locks of a run or of --restore: the main's own (`agent` and `ros` run under the WSL lend's), then the
+    shared aux's, then the F411's, so that bench_fw.py can't flash the aux meanwhile."""
+    with ExitStack() as locks:
+        if args.case not in ('agent', 'ros'):
+            locks.enter_context(main_board_lock('h723' if args.main == 'h723' else 'esp32s3'))
+        if args.case != 'bare':
+            locks.enter_context(BenchLock(resource_lock_path('aux-peer')))
+            if aux_kind(args) == 'f411':
+                args.f411_lock = locks.enter_context(BenchLock(board_lock_path('f411')))
+        yield
+
+
+def flash_checkpoint(args, message):
+    """A checkpoint that asks for a bench_fw.py f411 flash. It needs the F411's lock, so give that up until the
+    answer (hw_tests/D-54)."""
+    lock = args.f411_lock
+    if lock:
+        lock.release()
+    checkpoint(message)
+    if lock:
+        lock.acquire()
 
 
 def read_events(path):
@@ -770,8 +795,8 @@ class Bench:
                     (event.get('source'), event.get('instance'), event.get('code')) == (LINK, instance, BOOTLOADER_HOLD)]
 
         with event_stream(self.cli, events_path):
-            checkpoint(f'Flash the F411 without a record: python tools/bench_fw.py f411 --image {image} --no-record '
-                       '(BOOT0 released after the write, so its bootloader runs)')
+            flash_checkpoint(self.args, 'Flash the F411 without a record: python tools/bench_fw.py f411 --image '
+                             f'{image} --no-record (BOOT0 released after the write, so its bootloader runs)')
             try:
                 records = wait_until(hold_records, 'BootloaderHold', timeout=30)
             except AssertionError:
@@ -787,7 +812,7 @@ class Bench:
         state = wait_until(held, 'AuxInBootloader', timeout=30)
         require(state['state'] != CYCLIC, f'a held aux must keep the link down: {state}')
         require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
-        checkpoint(f'Flash the F411 in full: python tools/bench_fw.py f411 --image {image}')
+        flash_checkpoint(self.args, f'Flash the F411 in full: python tools/bench_fw.py f411 --image {image}')
         cleared = self.cycle()
         require(not self.active('hil_node', AUX_IN_BOOTLOADER), 'the app\'s HELLO must clear AuxInBootloader')
         self.report['hold'] = dict(held=state, cleared=cleared, records=records, events='events.ndjson')
@@ -1454,7 +1479,7 @@ def confirm_closed_pins(args, report):
 def main_device(args):
     """The main board: the H723's CDC port is found anew after each reboot from its inventory identity."""
     if getattr(args, 'main', 's3') == 'h723':
-        return CdcDevice(args.cli, args.inventory.main.protocol)
+        return CdcDevice(args.cli, args.inventory.main.protocol, inventory=args.inventory)
     return Device(args.cli, args.endpoint)
 
 
@@ -1487,14 +1512,15 @@ def run(args, report):
     # DFU runs before the layout: the F411's ROM may answer on an active aux bus instead of USB.
     app_down = args.hung or args.case == 'recover'
     if args.hung:
-        checkpoint(f'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image {flash_image(args)} '
-                   '--startup-test hang')
+        flash_checkpoint(args, 'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image '
+                         f'{flash_image(args)} --startup-test hang')
     if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
     if args.case == 'recover':
-        checkpoint('Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: python '
-                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 through '
-                   'a cable without data wires (not a data cable to a charger), and power-cycle it')
+        flash_checkpoint(args, 'Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: '
+                         f'python tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power '
+                         'the F411 through a cable without data wires (not a data cable to a charger), and '
+                         'power-cycle it')
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
     closed = args.case == 'closed-loop'
@@ -1558,7 +1584,7 @@ def h723_args(parser, args):
         parser.error(f'--main h723 runs only {", ".join(sorted(H723_CASES))}')
     if args.i2c_hz != 400_000 and args.transport != 'i2c':
         parser.error('--i2c-hz applies only to --transport i2c')
-    args.inventory = inventory = h723_inventory(parser, args)
+    args.inventory = inventory = h723_inventory_arg(parser, args)
     args.device_id = inventory.main.device_id
     if args.case not in (None, 'bare'):
         try:
@@ -1576,7 +1602,7 @@ def h723_args(parser, args):
     args.aux_kind = inventory.aux.kind if inventory.aux else 'esp32s3'
     if args.case in F411_CASES and args.aux_kind != 'f411':
         parser.error(f'{args.case} runs only with the F411 aux ([boards.aux] board)')
-    args.aux_spec = args.aux_console = args.peer_spec = args.peer_node = None
+    args.aux_spec = args.aux_console = args.peer_spec = args.peer_node = args.f411_lock = None
     if with_peer(args.transport, args.case):
         if args.transport != 'i2c' or args.i2c_hz != 400_000:
             parser.error(f'{args.case} runs on --transport i2c at --i2c-hz 400000')
@@ -1597,8 +1623,8 @@ def parse_args(argv=None):
                         help='the main board; h723 takes its endpoint, device id, aux console and aux harness '
                              'pins from the bench inventory (M11), and the aux: the S3, or the F411 entry that '
                              '[boards.aux] board names (aux_controller 9c, and on I2C 9d)')
-    parser.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH,
-                        help='bench inventory for --main h723')
+    parser.add_argument('--inventory', type=Path,
+                        help='bench inventory for --main h723 (default: the configured one)')
     parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
     parser.add_argument('--i2c-hz', type=int, choices=sorted(H723_I2C_RATES), default=400_000,
                         help='--main h723: the I2C clock, matched by the aux image (400 kHz on the 100 Hz loop, '
@@ -1719,8 +1745,7 @@ def main(argv=None):
         return 0
     if args.restore:
         cli = main_device(args)
-        with BenchLock() as main_lock, BenchLock(resource_lock_path('aux-peer')):
-            require_recovered(main_lock.path)
+        with bench_locks(args):
             restore(cli, Snapshot.from_json(read_json(args.restore)), allow_safe_mode=True)
             args.restore.unlink()
         return 0
@@ -1745,12 +1770,7 @@ def main(argv=None):
     path = args.out / 'report.json'
     write_json(path, report)
     try:
-        with ExitStack() as locks:
-            if args.case not in ('agent', 'ros'):
-                main_lock = locks.enter_context(BenchLock())
-                require_recovered(main_lock.path)
-            if args.case != 'bare':
-                locks.enter_context(BenchLock(resource_lock_path('aux-peer')))
+        with bench_locks(args):
             run(args, report)
     except (Pending, KeyboardInterrupt) as exc:
         report['detail'] = str(exc) or 'interrupted'

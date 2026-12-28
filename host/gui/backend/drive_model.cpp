@@ -114,7 +114,7 @@ DriveView driveView(const PlanningCatalogue &catalogue, const DeviceSnapshot &sn
     const auto &type = *editor.type;
     const auto bus = driveBus(catalogue, snapshot, key);
     const auto bus_type = bus ? catalogue.types.find(bus->first) : catalogue.types.end();
-    if (bus_type != catalogue.types.end() && bus_type->second.clock_signal_id != hw::kNoParamId &&
+    if (bus && bus_type != catalogue.types.end() && bus_type->second.clock_signal_id != hw::kNoParamId &&
         notRunning(snapshot, *bus).isEmpty()) {
         out.clock = Ref{bus->first, bus->second, bus_type->second.clock_signal_id};
     }

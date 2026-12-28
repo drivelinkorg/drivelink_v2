@@ -22,8 +22,8 @@ namespace rtos_util {
 ///   - Every blocking wait must have a bounded timeout (or use the sleep
 ///     helpers below), so a stop request is noticed promptly.
 ///
-/// `stop()` waits as long as it takes and logs a warning every second
-/// while the body has not returned yet.
+/// `stop()` waits as long as it takes and wakes the body again every second
+/// while it has not returned yet. It logs nothing.
 ///
 /// The object must outlive the task: its destructor calls `stop()`.
 class StoppableTask {

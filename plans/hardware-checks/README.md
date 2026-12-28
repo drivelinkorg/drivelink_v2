@@ -17,7 +17,7 @@ could not run it. `python tools/hwchecks.py list` shows them;
 - **Board state isn't kept here** either:
   [`hil.py status --all`](../../docs/bench.md#board-state) reads it from the boards.
 - A powered or wired check still needs the approvals in the
-  [bench rules](../../docs/bench.md#hil-pin-approval).
+  [bench rules](../../docs/bench.md#approvals).
 
 ## Format
 
@@ -26,7 +26,7 @@ could not run it. `python tools/hwchecks.py list` shows them;
 title: Physical servo motion and failsafe
 boards: esp32s3
 needs: servo
-phase: aux_controller:12
+phase: hw_tests:T18
 ---
 
 Why it is open, or how to wire it (optional).

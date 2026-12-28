@@ -144,7 +144,7 @@ void SimStm32Rom::consume(std::span<const uint8_t> frame)
         bool valid = true;
         for (unsigned i = 0; i < m_erases; ++i) {
             m_sectors[i] = frame[2U * i + 1U];
-            valid = valid && frame[2U * i] == 0U && m_sectors[i] < m_flash.sectorCount();
+            valid = valid && frame[size_t{2} * i] == 0U && m_sectors[i] < m_flash.sectorCount();
         }
         answer(valid, Expect::Command);
         break;

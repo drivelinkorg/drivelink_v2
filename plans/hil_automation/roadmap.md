@@ -169,12 +169,14 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   - calibration save and restore.
 - **D3, UART endpoint.** The Runtime settings 5b real pin-change trial. It
   drives a new TX pin, so its pins must be in `harness.roles`.
-- Gate: each emulator's native model tests, its fixture tests in the
-  nightly, and one bench run of each logged.
+- Gate: each emulator's native model tests, its fixture tests as cases of the
+  runner, and one bench run of each logged. There is no nightly any more (hw_tests/D-5).
 
 **Depends on:** C2.
 
 **Notes from earlier phases:**
+- From hw_tests: T15 and T16 want the free fixture pins, `GP12`/`GP13` and `GP16`/`GP17`
+  included, which this phase reserves. Whoever comes first agrees the pin plan with the user.
 - From C2b: Harness v1 is wired and qualified in `C:\hil\bench.local.toml`
   (`revision = "v1"`, `tags = ["bare", "fixture"]`, bare `pwm=6`, `dir=7`,
   `imu_sda=8`, `imu_scl=9`, `fixture_roles = {pwm=39, dir=40, servo=16,
@@ -199,34 +201,12 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   ([Adding a message](../../fixture/README.md#adding-a-message)). A stream
   message is sent like `trySendBulkFrame()`.
 
-## Phase E — Aux bus tap and fault injection (F8)
+## Phase E — moved
 
-- The fixture taps the Phase 7 S3↔S3 SPI and I2C harness, or sits between
-  the boards on it. It decodes cyclic and packed frames and injects faults:
-  - SDA or SCL held,
-  - the request cut,
-  - a malformed peer reply before a healthy one.
-- The four Phase 12 digital-fixture checklist rows become automated tests.
-  `aux_hil_bench` checkpoints become fixture actions where the harness
-  allows.
-- From M11, run the deferred H723 teardown and restart checks and the
-  `sda-held`, `sda-release`, `scl-held` and `request-cut` cases on the
-  M11 aux harness with per-run approval. The pass
-  criteria are in the checks that name this phase
-  (`python tools/hwchecks.py list --phase hil_automation:E`).
-- The RP2350 replaces the STM32H723 in the aux Phase 12 plan (decided
-  2026-12-10, recorded in both plans and design §12.5).
-- Gate: fixture qualification at 10 MHz SPI and 100/400 kHz I2C, the four
-  rows passing in the nightly, and a log entry.
-
-**Depends on:** C2, and the aux Phase 7 harness.
-
-**Notes from earlier phases:**
-- From code_duplication X8: a fixture message is now a payload struct whose
-  members are in wire order, its bytes in `test_codec.cpp`, and one
-  `answer<Request>()` line in `main.cpp`
-  ([Adding a message](../../fixture/README.md#adding-a-message)). A stream
-  message is sent like `trySendBulkFrame()`.
+The aux bus tap and fault injection moved to the hardware tests initiative on 2026-12-27
+(hw_tests/D-15): held lines in [T15](../hw_tests/roadmap.md#t15--the-fixture-holds-aux-lines),
+capture and decoding in [T16](../hw_tests/roadmap.md#t16--the-fixture-reads-the-aux-buses),
+injected replies and timing in [T17](../hw_tests/roadmap.md#t17--injected-replies-and-captured-timing).
 
 ## Promote
 

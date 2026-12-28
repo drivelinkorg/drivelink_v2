@@ -11,7 +11,7 @@ Bench setup, rules, procedures and recovery.
 | Task | Section |
 |---|---|
 | Find a port, use the board from WSL | [Ports](#ports-on-this-pc), [agent](#the-board-through-the-agent-wsl) |
-| Rules before driving a pin, resetting or halting | [JTAG](#jtag), [HIL pin approval](#hil-pin-approval) |
+| Rules before driving a pin, resetting or halting | [Approvals](#approvals), [JTAG](#jtag) |
 | Automated runs and a board left mid-run | [HIL runner and recovery](#hil-runner-and-recovery) |
 | Bare H723 or F411 | [H723](#stm32h723-bare-board-checks), [F411](#stm32f411-aux-black-pill) |
 | Fixture | [RP2350 fixture](#rp2350-hil-fixture-and-harness-v1), [recovery cases](#h723-recovery-through-the-fixture) |
@@ -138,6 +138,13 @@ bound to `127.0.0.1`, as above, never does.
   sees device events late. Judge timing from device data (timestamps, overrun
   counts), as `motor_smoke.py --stall` does. Never time anything with host
   clocks over the CH343.
+- **Lost frames.** Now and then a CLI call over the CH343 loses a frame (3 in about 11,000 kept calls).
+  A smoke that commands an armed board then has to send again within the 1 s
+  command watchdog: use `bench.Device`, which gives `cmd-send` and `sub-stream` a
+  short request timeout. `Disarmed` in a failure names the disarm reason and the
+  longest time without a command, over 1 s for a watchdog disarm; its `last_calls` show one slow call (a
+  lost frame) or several (a busy PC). `host/test/link_loss.py` counts slow calls
+  and reads the link counters, without changing the board.
 - **A CLI command that prints late.** Each command except `disarm` first waits for the board's
   GET_INFO reply and prints nothing before it, so a late first line can mean a
   late reply while the status frames arrived on time. Firmware without the fix
@@ -156,10 +163,10 @@ bound to `127.0.0.1`, as above, never does.
   that of the board's last run in the [run log](../plans/hardware-log.md), with
   `kVersion` in
   `protocol/include/drivelink/protocol/core_codec.hpp`. Flashing the checkout's
-  firmware fixes it (`python tools/bench_fw.py normal` on the S3); ask first.
+  firmware fixes it (`python tools/bench_fw.py normal` on the S3).
 - **Rate detection can miss 2 s of frames.** With `--baud auto` (the default)
-  each CLI process first sends GET_INFO (`disarm` sends DISARM) at 921600. If no answer comes within
-  200 ms, it tries the seven other rates for 200 ms each and hears nothing
+  each CLI process first sends GET_INFO (`disarm` sends DISARM) at 921600. If two attempts there get no
+  answer within 200 ms each, it tries the seven other rates for 200 ms each and hears nothing
   meanwhile; the board counts the probes as `uart_comm.DiscardedBytes`. A check
   that must receive frames from a short window reads them at a fixed rate:
   `Device.frames(..., baud=device.link_baud())`.
@@ -205,31 +212,59 @@ Use `python tools/jtag.py` ([commands](development.md#jtag-debugging-toolsjtagpy
 - **Overruns are expected.** A one-shot command costs about 45 ms of halt (45
   overruns at 1 kHz), plus every stop.
 
-## HIL pin approval
+## Approvals
 
-**Standing approval.** The HIL runner may drive pins without asking per run
-only when all of these hold:
+<a id="hil-pin-approval"></a>
 
-- It has acquired the shared bench lock and verified that the matching board
-  is clean and disarmed.
+| An agent | Actions |
+|---|---|
+| **Needs no question** | Flashing a board, wired or not, while no motor or driver supply is connected (hw_tests/D-1, hw_tests/D-57). An [unwired run](#unwired-runs), also a direct test (hw_tests/D-14). [ST-Link](#st-link) for anything but option bytes, while no motor or driver supply is connected (hw_tests/D-3) |
+| **Asks the user in chat, each time** | A [wired run](#wired-runs) (hw_tests/D-2). Every rewiring. Toggling a board's reset or boot line (`EN`, `GPIO0`, the H723's NRST) outside an approved run. Any flash and any SWD connection while a motor or driver supply is declared (hw_tests/D-51, hw_tests/D-57). A powered run, which also needs the user at the bench (hw_tests/D-9) |
+| **Never does** | Write option bytes, not even after a question (hw_tests/D-13) |
+
+If it isn't certain that nothing is wired to a pin, ask. Three other questions stay: before
+JTAG writes and resets ([JTAG](#jtag)), before a saved layout is wiped, and before a USB
+device of the PC is disabled. An F411 on the harness is flashed only while the H723's aux
+buses are idle ([why](#stm32f411-aux-black-pill)).
+
+### Unwired runs
+
+A run is unwired when all of these hold:
+
 - The inventory declares an unloaded bench with the driver supply and motor
   off.
-- Every test pin comes from that inventory, which declares it unconnected.
+- Every pin that the run drives is declared unconnected there, and the board's
+  `note` ([board state](#board-state)) names nothing on it.
+- The run holds the board's lock, and the board is the matching one, clean and
+  disarmed.
+
+The HIL runner checks the inventory, the lock and the board itself:
 
 | Board | Pins covered |
 |---|---|
 | ESP32-S3 | GPIOs declared unconnected. The inventory loader refuses GPIOs that are not module pins of the S3 devkit ([pin table](boards/esp32s3_devkit.md): 19–20, 22–37 and 43–44) |
 | WeAct MiniSTM32H723 (multi_controller/D-55) | Only the STM32 pins declared in `[boards.h723.harness] unconnected`, and the `roles` drawn from them |
 
-**Per-run approval** is still required for:
+`--confirm-bare-board` and `--confirm-pins` state that the pins were checked. An agent may
+pass them for an unwired run when the list above holds.
 
-- direct pin tests, on both boards;
-- a wired harness, whose approval starts with its own qualification;
-- the measured H723 fixture harness (`--confirm-pins`);
-- direct reset checks and `GPIO0` (`ENTER_BOOTLOADER`).
+### Wired runs
 
-The fixture's H723 NRST and LED lines are outside the standing approval; they
-keep the terms of the [fixture recovery cases](#h723-recovery-through-the-fixture).
+Only the user can tell whether the wiring is right. Until the runner stores wiring
+confirmations, an agent asks before each run with wired cases (hw_tests/D-56). Any run that
+uses a wired pin counts, also one that this table doesn't name:
+
+| Harness | Runs | What the tool asks itself |
+|---|---|---|
+| Fixture on the S3 | Every selection that includes `test_fixture.py`: `fixture`, `nightly`, and `--affected` when it picks one of them | Nothing: these cases run as soon as the inventory holds the qualified `fixture_roles`. **The agent asks all the same** |
+| Fixture on the H723, measured cases | `fixture`, `nightly`, `nightly-recovery` | `--confirm-pins`. An agent passes it only after the user's yes |
+| Fixture on the H723, NRST and LED lines | `recovery`, `nightly-recovery`, and `hil.py recover`, which may send a double NRST when the inventory binds the fixture | Nothing. **The agent asks all the same** |
+| Main and aux | Every case of `aux_hil_bench.py` but `bare` | The wiring, at the start of the case |
+| Main and aux | `pin_drive_bench.py aux-drive` and `f411-boot` | `--confirm-pins`, with no question about the wiring |
+| UART link | `h723_uart_bench.py` | `--confirm-pins` |
+
+A yes covers one run and the runner's own rerun of a failed case. A new harness needs its own
+qualification first.
 
 **Pins on a wired Harness v1 bench:**
 
@@ -247,6 +282,13 @@ unattended open-drain `EN` reset pulse (`GP18` via `open_fixture_for_reset`,
 holding `bench.lock` before `fixture.lock`) strictly after an intentional
 `bench-stall`. Unexpected loss of communication never authorizes a pulse.
 
+### ST-Link
+
+- Flash, reset, halt and read freely while no motor or driver supply is connected.
+- **Never write option bytes** or change the read protection, with any tool.
+- With a motor or driver supply declared, ask before every connection, also to read: reading
+  core registers halts the core, and motor outputs then hold their last value.
+
 ## HIL runner and recovery
 
 ### Setup and locks
@@ -254,7 +296,8 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 - **Inventory:** set `bench.inventory` in the
   [machine config](development.md#toolchain-locations) or
   `DRIVELINK_BENCH_INVENTORY` to the verified inventory outside the checkout.
-  `--inventory` overrides and checkout-local inventories also work.
+  `--inventory` overrides and checkout-local inventories also work. The runner,
+  `bench_fw.py` and the bench scripts in `host/test` all use this order.
 - **Lock:** set `bench.lock` or `DRIVELINK_BENCH_LOCK` to the shared state
   path. Without it the tools use the primary Git checkout's
   `build/hil/bench.lock`.
@@ -263,16 +306,17 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 
 | Lock | Holder |
 |---|---|
-| `bench.lock` | S3 runs: the runner, direct bench pytest, `wsl_serial.py run`, `bench_fw.py` while it flashes |
-| `bench-h723.lock` (beside the S3 lock) | H723 runs and `bench_fw.py h723`, so S3 runs are not blocked (multi_controller/D-53). Override with `DRIVELINK_H723_BENCH_LOCK`, the same absolute path for manual tools and the service |
-| `bench-f411.lock` | `bench_fw.py f411` |
+| `bench.lock` | S3 runs: the runner, direct bench pytest, `wsl_serial.py run`, `bench_fw.py` while it flashes, `aux_hil_bench.py` and `aux_bus_bench.py` with the S3 as main |
+| `bench-h723.lock` (beside the S3 lock) | H723 runs, `bench_fw.py h723` and the two aux scripts with `--main h723`, so S3 runs are not blocked (multi_controller/D-53). Override with `DRIVELINK_H723_BENCH_LOCK`, the same absolute path for manual tools and the service |
+| `bench-f411.lock` | `bench_fw.py f411`, and `aux_hil_bench.py` with the F411 as aux, except while one of its prompts asks for a flash of the F411 (hw_tests/D-54) |
 | `bench-aux-peer.lock` | Wired cases of `aux_hil_bench.py`, for the shared aux |
 | `fixture.lock` (`DRIVELINK_FIXTURE_LOCK`) | Fixture runs and flashes, taken after the board's lock |
 
 - Smoke scripts that call the shared `preflight` on a physical board, and
   `bench_fw.py` flashes, refuse while another live process owns the lock. They
   accept the runner's pytest children and the command a `wsl_serial.py run`
-  lends the adapter to.
+  lends the adapter to. `aux_bus_bench.py` takes the lock itself, so it doesn't run
+  under such a lend.
 - GUI bench tests fail, rather than skip, when the lock file or a recovery
   record is present.
 - `hil.py lock` shows the owner. `hil.py unlock` only clears a provably stale
@@ -324,7 +368,7 @@ Select the WeAct with `hil.py run --board h723 --suite bare`.
 
   | Board | Action |
   |---|---|
-  | Answers with an idle engine, a confirmed app and enough capacity | Updates the app over OTA, follows the slot it lands in and writes it to the recovery record |
+  | Answers with an idle engine, a confirmed app and enough capacity | Updates the app over OTA, reboots once more, checks image and slot again, and writes the slot it landed in to the recovery record |
   | Refuses the preflight | Stops with nothing written |
   | CDC does not answer, or the app reports capacity 0 (an app without OTA, or a NOR that does not answer) | Falls back to ROM DFU, which keeps the logical slot |
 
@@ -363,6 +407,10 @@ suite on the S3 and `nightly-recovery` on the H723.
   `save-failures.jsonl` beside the transcript.
 - The summary line and drafted log row count the tests that passed only after
   a rerun; such a run still exits 0.
+- For each case that failed or was rerun, the report and the end of the run give
+  its runs, failures and reruns over the kept runs of that board kind.
+  `python tools/hil.py reruns [--board h723] [--all]` lists them for all cases. A
+  case that keeps needing reruns has a cause to look for.
 - The runner copies its host CLI into the run folder's `host-cli/` and records
   its SHA-256, so a later host build cannot change the binary recovery uses.
 
@@ -372,8 +420,10 @@ the HIL stack baseline with their run IDs in the hardware log. An empty map
 allows baseline collection and still applies the absolute floor. A seeded map
 additionally allows a decrease of up to 256 bytes. On the H723, the boot that
 confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
-allowance: reboot before reading its marks. The stack case fails its first attempt
-then and passes on the rerun.
+allowance. The runner therefore reboots the H723 after its OTA install, before it
+tests a board that already runs the image, and before it reruns another case after
+the recovery cases (hw_tests/D-60). After an install of your own, reboot before
+reading the marks.
 
 ### Recovery record
 
@@ -498,8 +548,8 @@ owns the self-hosted workflow and service setup.
 
 `link_probe` (built with the host tests, `host/superbuild/build/windows-mingw/test/link_probe.exe`)
 runs a [link trial](protocol/core.md#link-settings-and-trial) with `libdrivelink` and
-prints what it found. A rate change needs no permission; **ask before a pin change**,
-which drives the new TX pin. Use normal firmware, disarmed, with nothing pending.
+prints what it found. A rate change needs no permission. A pin change drives the new TX
+pin: **ask unless that pin is declared unconnected** ([approvals](#approvals)). Use normal firmware, disarmed, with nothing pending.
 
 ```
 link_probe serial://COM3 --baud auto state                          # read only
@@ -557,8 +607,8 @@ adding a task or a large buffer. `app_main`'s locals are large, so look at
 The [open check](../plans/hardware-checks/s3-main-aux-pair.md) of this pair
 uses two S3 devkits and jumpers: the normal DriveLink image on COM3 and the
 [S3 aux image](../aux_controller/targets/esp32s3/README.md) on COM5. Record the
-main and aux builds and the wiring. **Obtain approval for the outputs before
-any flash or stimulus.**
+main and aux builds and the wiring. Flashing needs no question; **ask before every
+wired case** ([approvals](#wired-runs)).
 
 1. **Bare case.** Disconnect GPIO4–5 and GPIO10–15 on DriveLink and leave the
    driver supply off. Run
@@ -617,8 +667,8 @@ and return COM3 to Windows afterwards.
 
 ### Disarmed closed loop
 
-With both devkits bare, the harness verified and the driver supply off, obtain
-approval to flash and use the aux PWM/DIR and encoder pins above. Run
+With both devkits bare, the harness verified and the driver supply off, ask before
+the [wired run](#wired-runs), which uses the aux PWM/DIR and encoder pins above. Run
 `aux_hil_bench.py --case closed-loop` per transport and stack size
 (`--stack-bytes 4096`, then `--stack-bytes 3072`) with separate evidence
 directories.
@@ -702,9 +752,9 @@ normal build, log the run and update the board's [`note`](#board-state).
   board's CDC UID before requesting DFU. An explicit `--port` selects the
   manual ROM DFU route. `--dry-run` checks the programmer location and prints
   the route without opening the port.
-- **Option bytes (multi_controller/D-77):** read them with
-  `python tools/bench_fw.py h723 --read-option-bytes`. **Never write option
-  bytes without explicit user approval.** Expected defaults: `RDP=0xAA` (Level
+- **Option bytes:** read them with
+  `python tools/bench_fw.py h723 --read-option-bytes`. **Never write
+  them** (hw_tests/D-13). Expected defaults: `RDP=0xAA` (Level
   0), `TCM_AXI_SHARED=0x0` (64 KB ITCM / 320 KB AXI), `CPU_FREQ_BOOST=0x0`,
   `IWDG1_SW=0x1`, `BOOT_CM7_ADD0=0x8000000`, `BOOT_CM7_ADD1=0x1FF00000`.
 - **Entering ROM DFU:** hold `BOOT0` while pressing `NRST`, or hold K1 (`PC13`)
@@ -1027,8 +1077,9 @@ speaking [Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
   fixture, which the host refuses, needs BOOTSEL entered on the Pico.
 - **Reset lines:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`) and `GP20`/`GP21` (aux
   `EN`/`GPIO0`) initialize Hi-Z with pulls disabled and only toggle low ↔ Hi-Z;
-  they never drive 3.3 V. **Always ask before toggling `EN`/`GPIO0` on a
-  board.** For a fixture-driven reset, acquire the target's `bench.lock` before
+  they never drive 3.3 V. **Ask before toggling a board's reset or boot
+  line** (`EN`, `GPIO0`, the H723's NRST) outside an approved run
+  ([approvals](#approvals)). For a fixture-driven reset, acquire the target's `bench.lock` before
   `fixture.lock` and use the inventory reset binding: the S3 main, the S3 aux,
   or the WeAct H723 (NRST on `GP22`, target 2, LED read on `GP26`).
 - **Harness v1:** every signal and reset line carries a 330 Ω series resistor
@@ -1053,11 +1104,11 @@ speaking [Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
 The WeAct H723 runs `bus.spi`, `bus.i2c` and `link.aux` with the S3 aux devkit
 or the F411 Black Pill (aux_controller/D-12).
 
-**Rules (multi_controller/D-74: a wired harness):**
+**Rules for a wired harness ([approvals](#approvals)):**
 
-- The board stays unloaded with the motor and driver supply off; hold the shared
-  lock.
-- Ask before every rewiring, every flash and every run that drives pins. Never
+- The board stays unloaded with the motor and driver supply off. The script holds
+  the locks of the H723 and of the aux ([locks](#setup-and-locks)).
+- Ask before every rewiring and every wired case. Flashing needs no question. Never
   write option bytes.
 - Rewire with the power off, and check each line for continuity, with no shorts
   between signals.
@@ -1080,7 +1131,8 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
   for an aux reset, press the aux's button (S3 EN, F411 NRST). For `i2c-abort`,
   hold it across a few transfers.
 - [Evidence, review and restore](#evidence-review-and-restore) work as on the S3
-  main. The I2C recovery report also records `bus_errors` and `unit_resets`; SPI
+  main. The printed recovery command names the H723 by its inventory entry. The I2C
+  recovery report also records `bus_errors` and `unit_resets`; SPI
   reports include `dma_errors`.
 
 | Case | Bus | Extra options and needs |
@@ -1391,7 +1443,7 @@ the S3's EN low, so the S3 stays off the line.
 
 **Rules:** the H723 stays unloaded with the motor and driver supply off; hold
 the shared lock. The H723 drives PD8 and the fixture drives the S3's EN: **ask
-before every run and before every flash.** The fixture releases EN whenever the
+before every run** ([approvals](#wired-runs)). Flashing needs no question. The fixture releases EN whenever the
 script exits, so never run it where nobody can answer.
 
 1. Build the H723 app, the CLI and `link_probe`:

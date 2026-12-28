@@ -685,6 +685,104 @@ TEST_CASE("allocation SDK resolves the unavailable LEDC timer to none on WeAct")
     CHECK(std::holds_alternative<std::monostate>(resolved.instances->at("servo").params.at("ledc_timer").value));
 }
 
+namespace
+{
+// Where allocateConfig() refuses its input, and why.
+void checkInputRefused(const PlanningCatalogue &catalogue, const DeviceConfig &config, const AllocationOptions &options,
+                       std::string_view path, std::string_view message)
+{
+    const auto result = allocateConfig(catalogue, config, options);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().front().path == path);
+    CHECK(result.error().front().message == message);
+}
+} // namespace
+
+TEST_CASE("allocation SDK refuses inputs that don't fit together")
+{
+    auto catalogue = parsePlanningCatalogue(shipped().dump());
+    REQUIRE(catalogue);
+    const auto &s3 = hw::kBoardEsp32s3Devkit;
+    const auto config = fullConfig();
+    SUBCASE("a version 1 catalogue")
+    {
+        catalogue->has_pin_requirements = false;
+        checkInputRefused(*catalogue, config, {.board = &s3}, "planning.catalogue",
+                          "generate a version 2 catalogue for allocation");
+    }
+    SUBCASE("a patch without a baseline")
+    {
+        checkInputRefused(*catalogue, config, {.board = &s3, .patch = true}, "planning.baseline",
+                          "use the pending snapshot online or a resolved baseline for offline patches");
+    }
+    SUBCASE("no main board")
+    {
+        for (const hw::Board *board : {static_cast<const hw::Board *>(nullptr), &hw::kBoardEsp32s3AuxDevkitSpi,
+                                       &hw::kBoardEsp32s3AuxDevkitI2c})
+        {
+            checkInputRefused(*catalogue, config, {.board = board}, "planning.board", "expected a main controller board");
+        }
+    }
+    SUBCASE("offline link pins for a board without a UART link")
+    {
+        auto board = s3;
+        board.link_tx_pin = board.link_rx_pin = hw::kNoPin;
+        checkInputRefused(*catalogue, config, {.board = &board, .offline_link_pins = UartLinkPins{10, 11}},
+                          "planning.offline_link_pins", "board offers no UART host link");
+    }
+    SUBCASE("offline link pins with a live snapshot")
+    {
+        DeviceSnapshot snapshot;
+        snapshot.types.emplace(defs::kLoopTypeId, catalogue->types.at(defs::kLoopTypeId).config);
+        snapshot.types.emplace(defs::kSystemTypeId, catalogue->types.at(defs::kSystemTypeId).config);
+        snapshot.info.descriptor_hash = expectedDescriptorHash(*catalogue, snapshot);
+        snapshot.info.platform.board_id = static_cast<uint16_t>(s3.id);
+        snapshot.info.platform.hwcaps_hash = s3.hash;
+        checkInputRefused(*catalogue, config, {.snapshot = &snapshot, .offline_link_pins = UartLinkPins{10, 11}},
+                          "planning.offline_link_pins", "offline link pins apply only without a live snapshot");
+    }
+}
+
+TEST_CASE("allocation SDK refuses a remote instance whose node or bus is missing")
+{
+    const auto catalogue = parsePlanningCatalogue(shipped().dump());
+    REQUIRE(catalogue);
+    const auto remote = [](std::string node, std::optional<ConfigValue> pin = {}) {
+        InstanceConfig servo{"actuator.aux_servo_pwm", "control", {{"node", textValue(std::move(node))}}};
+        if (pin) { servo.params["pwm_pin"] = std::move(*pin); }
+        return servo;
+    };
+    auto base = fullConfig();
+    base.instances->emplace("bus", InstanceConfig{"bus.spi", "control", {}});
+    base.instances->emplace("lost", InstanceConfig{"link.aux", "control", {{"bus", textValue("gone")}}});
+    base.instances->emplace("on_bus", remote("bus"));
+    base.instances->emplace("on_lost", remote("lost"));
+    DeviceConfig patch;
+    patch.version = 1;
+    AllocationOptions options{.board = &hw::kBoardEsp32s3Devkit, .baseline = &base, .patch = true};
+    SUBCASE("a selected instance on something that is no node")
+    {
+        patch.instances.emplace().emplace("on_bus", remote("bus", textValue("auto")));
+        options.target_instances = {"on_bus"};
+        checkInputRefused(*catalogue, patch, options, "instances.on_bus.params.node",
+                          "expected an auxiliary node in the effective layout");
+    }
+    SUBCASE("a selected instance on a node without its bus")
+    {
+        patch.instances.emplace().emplace("on_lost", remote("lost", textValue("auto")));
+        options.target_instances = {"on_lost"};
+        checkInputRefused(*catalogue, patch, options, "instances.lost", "expected a bus for the auxiliary node");
+    }
+    SUBCASE("a full layout")
+    {
+        auto config = fullConfig();
+        config.instances->emplace("drive", motor(integer(4), integer(5), integer(0)));
+        config.instances->emplace("servo", remote("drive", integer(1)));
+        checkInputRefused(*catalogue, config, {.board = &hw::kBoardEsp32s3Devkit}, "instances.servo.params.node",
+                          "expected an auxiliary node in the effective layout");
+    }
+}
+
 TEST_CASE("planning checks exact registry subsets and board hashes independently")
 {
     // zlib over canonical records in sorted ID order with common seed 0x1234.

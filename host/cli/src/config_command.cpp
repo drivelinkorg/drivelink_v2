@@ -1,5 +1,6 @@
 #include "config_command.hpp"
 #include "config_plan_report.hpp"
+#include "output.hpp"
 
 #include "drivelink/config_yaml.hpp"
 #include "drivelink/link.hpp"
@@ -10,6 +11,7 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <random>
 #include <thread>
 
@@ -51,11 +53,113 @@ struct Arguments
     bool reboot = false;
     bool wait = false;
     milliseconds wait_timeout{15000};
+    bool has_wait_timeout = false;
 };
 
-[[noreturn]] void usage(const std::string &message)
+// An option's value: the next argument.
+using OptionValue = std::function<const std::string &()>;
+
+// LABEL=BOARD of `--aux-board`.
+void addAuxBoard(Arguments &parsed, const std::string &spec)
 {
-    throw Error(ErrorKind::Usage, message);
+    const auto split = spec.find('=');
+    if (split == 0 || split == std::string::npos || split + 1 == spec.size() ||
+        spec.find('=', split + 1) != std::string::npos)
+    {
+        usage("--aux-board needs LABEL=BOARD");
+    }
+    const auto label = spec.substr(0, split);
+    if (!parsed.aux_boards.emplace(label, spec.substr(split + 1)).second)
+    {
+        usage("duplicate --aux-board for " + label);
+    }
+}
+// TX,RX of `--uart-link-pins`.
+UartLinkPins parseLinkPins(const std::string &pins)
+{
+    const auto comma = pins.find(',');
+    if (comma == 0 || comma == std::string::npos || comma + 1 == pins.size() ||
+        pins.find(',', comma + 1) != std::string::npos)
+    {
+        usage("--uart-link-pins needs TX,RX");
+    }
+    return UartLinkPins{
+        static_cast<uint8_t>(parseUnsigned(pins.substr(0, comma), 254)),
+        static_cast<uint8_t>(parseUnsigned(pins.substr(comma + 1), 254)),
+    };
+}
+
+// The options of one command. Each returns false for an option that isn't its own.
+bool planOption(Arguments &parsed, const std::string &arg, const OptionValue &value)
+{
+    if (arg == "--board") { parsed.board = value(); }
+    else if (arg == "--baseline") { parsed.baseline_file = value(); }
+    else if (arg == "--planning-data") { parsed.planning_data = value(); }
+    else if (arg == "--output") { parsed.output = value(); }
+    else if (arg == "--expand") { parsed.expand = true; }
+    else if (arg == "--reassign") { parsed.reassign = true; }
+    else if (arg == "--aux-board") { addAuxBoard(parsed, value()); }
+    else if (arg == "--uart-link-pins") { parsed.offline_link_pins = parseLinkPins(value()); }
+    else { return false; }
+    return true;
+}
+bool exportOption(Arguments &parsed, const std::string &arg, const OptionValue &value)
+{
+    if (arg == "--pending") { parsed.export_options.pending = true; }
+    else if (arg == "--all-params") { parsed.export_options.all_params = true; }
+    else if (arg == "--include-device-id") { parsed.export_options.include_device_id = true; }
+    else if (arg == "--schema")
+    {
+        parsed.schema_uri = value();
+        if (parsed.schema_uri.empty() || parsed.schema_uri.find_first_of("\r\n") != std::string::npos)
+        {
+            usage("--schema needs a nonempty one-line URI");
+        }
+    }
+    else { return false; }
+    return true;
+}
+// What `diff` and `apply` share.
+bool reconcileOption(Arguments &parsed, const std::string &arg)
+{
+    if (arg == "--reset-defaults") { parsed.config.reset_defaults = true; }
+    else if (arg == "--force-device") { parsed.config.force_device = true; }
+    else { return false; }
+    return true;
+}
+bool applyOption(Arguments &parsed, const std::string &arg, const OptionValue &value)
+{
+    if (arg == "--discard-pending") { parsed.apply.discard_pending = true; }
+    else if (arg == "--allow-safe-mode") { parsed.apply.allow_safe_mode = true; }
+    else if (arg == "--no-save") { parsed.apply.no_save = true; }
+    else if (arg == "--reboot") { parsed.reboot = true; }
+    else if (arg == "--wait") { parsed.wait = true; }
+    else if (arg == "--wait-timeout-ms")
+    {
+        parsed.wait_timeout = milliseconds(parseUnsigned(value(), 60000));
+        if (parsed.wait_timeout.count() == 0) { usage("--wait-timeout-ms must be positive"); }
+        parsed.has_wait_timeout = true;
+    }
+    else { return reconcileOption(parsed, arg); }
+    return true;
+}
+bool commandOption(Arguments &parsed, const std::string &arg, const OptionValue &value)
+{
+    if (arg == "--patch" && parsed.command != Command::Export)
+    {
+        parsed.config.patch = true;
+        return true;
+    }
+    switch (parsed.command)
+    {
+    case Command::Plan: return planOption(parsed, arg, value);
+    case Command::Export: return exportOption(parsed, arg, value);
+    case Command::Diff: return reconcileOption(parsed, arg);
+    case Command::Apply: return applyOption(parsed, arg, value);
+    case Command::Schema:
+    case Command::Validate: return false;
+    }
+    return false;
 }
 
 Arguments parseArguments(const std::vector<std::string> &args)
@@ -69,8 +173,6 @@ Arguments parseArguments(const std::vector<std::string> &args)
     Arguments parsed{};
     parsed.command = entry->second;
     const bool writes_file = parsed.command == Command::Export || parsed.command == Command::Schema;
-    const bool reconcile = parsed.command == Command::Diff || parsed.command == Command::Apply;
-    bool has_wait_timeout = false;
     std::vector<std::string_view> seen;
     for (size_t i = 2; i < args.size(); ++i)
     {
@@ -86,7 +188,7 @@ Arguments parseArguments(const std::vector<std::string> &args)
             usage("duplicate config option: " + arg);
         }
         seen.push_back(arg);
-        auto value = [&]() -> const std::string & {
+        const OptionValue value = [&]() -> const std::string & {
             if (++i == args.size() || args[i].starts_with("--") ||
                 (parsed.command == Command::Plan && args[i].empty()))
             {
@@ -94,73 +196,13 @@ Arguments parseArguments(const std::vector<std::string> &args)
             }
             return args[i];
         };
-        if (arg == "--patch" && parsed.command != Command::Export) { parsed.config.patch = true; }
-        else if (parsed.command == Command::Plan && arg == "--board") { parsed.board = value(); }
-        else if (parsed.command == Command::Plan && arg == "--baseline") { parsed.baseline_file = value(); }
-        else if (parsed.command == Command::Plan && arg == "--planning-data") { parsed.planning_data = value(); }
-        else if (parsed.command == Command::Plan && arg == "--output") { parsed.output = value(); }
-        else if (parsed.command == Command::Plan && arg == "--expand") { parsed.expand = true; }
-        else if (parsed.command == Command::Plan && arg == "--reassign") { parsed.reassign = true; }
-        else if (parsed.command == Command::Plan && arg == "--aux-board")
-        {
-            const auto &spec = value();
-            const auto split = spec.find('=');
-            if (split == 0 || split == std::string::npos || split + 1 == spec.size() ||
-                spec.find('=', split + 1) != std::string::npos)
-            {
-                usage("--aux-board needs LABEL=BOARD");
-            }
-            const auto label = spec.substr(0, split);
-            if (!parsed.aux_boards.emplace(label, spec.substr(split + 1)).second)
-            {
-                usage("duplicate --aux-board for " + label);
-            }
-        }
-        else if (parsed.command == Command::Plan && arg == "--uart-link-pins")
-        {
-            const auto &pins = value();
-            const auto comma = pins.find(',');
-            if (comma == 0 || comma == std::string::npos || comma + 1 == pins.size() ||
-                pins.find(',', comma + 1) != std::string::npos)
-            {
-                usage("--uart-link-pins needs TX,RX");
-            }
-            parsed.offline_link_pins = UartLinkPins{
-                static_cast<uint8_t>(parseUnsigned(pins.substr(0, comma), 254)),
-                static_cast<uint8_t>(parseUnsigned(pins.substr(comma + 1), 254)),
-            };
-        }
-        else if (arg == "--reset-defaults" && reconcile) { parsed.config.reset_defaults = true; }
-        else if (arg == "--force-device" && reconcile) { parsed.config.force_device = true; }
-        else if (parsed.command == Command::Export && arg == "--pending") { parsed.export_options.pending = true; }
-        else if (parsed.command == Command::Export && arg == "--all-params") { parsed.export_options.all_params = true; }
-        else if (parsed.command == Command::Export && arg == "--include-device-id") { parsed.export_options.include_device_id = true; }
-        else if (parsed.command == Command::Export && arg == "--schema")
-        {
-            parsed.schema_uri = value();
-            if (parsed.schema_uri.empty() || parsed.schema_uri.find_first_of("\r\n") != std::string::npos)
-            {
-                usage("--schema needs a nonempty one-line URI");
-            }
-        }
-        else if (parsed.command == Command::Apply && arg == "--discard-pending") { parsed.apply.discard_pending = true; }
-        else if (parsed.command == Command::Apply && arg == "--allow-safe-mode") { parsed.apply.allow_safe_mode = true; }
-        else if (parsed.command == Command::Apply && arg == "--no-save") { parsed.apply.no_save = true; }
-        else if (parsed.command == Command::Apply && arg == "--reboot") { parsed.reboot = true; }
-        else if (parsed.command == Command::Apply && arg == "--wait") { parsed.wait = true; }
-        else if (parsed.command == Command::Apply && arg == "--wait-timeout-ms")
-        {
-            parsed.wait_timeout = milliseconds(parseUnsigned(value(), 60000));
-            if (parsed.wait_timeout.count() == 0) { usage("--wait-timeout-ms must be positive"); }
-            has_wait_timeout = true;
-        }
-        else { usage("unknown option for config " + args[1] + ": " + arg); }
+        if (!commandOption(parsed, arg, value)) { usage("unknown option for config " + args[1] + ": " + arg); }
     }
     if (!writes_file && parsed.file.empty()) { usage("config " + args[1] + " needs a file path"); }
     if (parsed.expand && !parsed.config.patch) { usage("--expand needs --patch"); }
     if (parsed.reboot && parsed.apply.no_save) { usage("--no-save and --reboot cannot be combined"); }
     if (parsed.wait && !parsed.reboot) { usage("--wait needs --reboot"); }
-    if (has_wait_timeout && !parsed.wait) { usage("--wait-timeout-ms needs --wait"); }
+    if (parsed.has_wait_timeout && !parsed.wait) { usage("--wait-timeout-ms needs --wait"); }
     return parsed;
 }
 
@@ -241,7 +283,9 @@ std::filesystem::path executablePath()
 ConfigIssues checkAuxDeclarations(const PlanningConfigInput &input, const DeviceConfig &effective)
 {
     ConfigIssues issues;
-    for (const auto &[label, instance] : *effective.instances)
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): allocateConfig() always fills the instances of the effective layout
+    const auto &instances = *effective.instances;
+    for (const auto &[label, instance] : instances)
     {
         if (instance.type == "link.aux" && !input.aux_boards.contains(label))
         {
@@ -250,8 +294,8 @@ ConfigIssues checkAuxDeclarations(const PlanningConfigInput &input, const Device
     }
     for (const auto &[label, _] : input.aux_boards)
     {
-        const auto instance = effective.instances->find(label);
-        if (instance == effective.instances->end() || instance->second.type != "link.aux")
+        const auto instance = instances.find(label);
+        if (instance == instances.end() || instance->second.type != "link.aux")
         {
             issues.push_back({"planning.aux_boards." + label, "expected an auxiliary node in the effective layout"});
         }

@@ -86,7 +86,7 @@ std::expected<ListPage, std::string> parseListPage(std::span<const uint8_t> body
         e.kind = r.readU8(); e.group = r.readU8(); e.flags = r.readU8(); e.loop = r.readU8();
         e.epoch = r.readU8(); e.divider = r.readU16Le();
         const auto n = r.readU8();
-        if (!r.ok() || e.kind > 1 || r.remaining() < 4U * n) { return std::unexpected("truncated or invalid LIST entry"); }
+        if (!r.ok() || e.kind > 1 || r.remaining() < size_t{4} * n) { return std::unexpected("truncated or invalid LIST entry"); }
         for (unsigned j = 0; j < n; ++j)
         {
             std::array<uint8_t, 4> ref{};

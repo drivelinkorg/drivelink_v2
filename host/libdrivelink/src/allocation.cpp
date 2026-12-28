@@ -164,14 +164,16 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
                     const AllocationOptions &options, const std::set<std::string> &target_buses, ConfigIssues &issues)
 {
     SlotsByBus used;
-    for (const auto &[label, node] : *config.instances)
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+    const auto &nodes = *config.instances;
+    for (const auto &[label, node] : nodes)
     {
         const auto *type = planningType(catalogue, node.type);
         if (!type || !type->spi_attachment) { continue; }
         const auto &attachment = *type->spi_attachment;
         const auto &bus_item = type->config.items.at(attachment.bus_param_id).descriptor;
         const auto *bus = reference(node, type->config, attachment.bus_param_id);
-        const auto *target = bus ? lookup(*config.instances, *bus) : nullptr;
+        const auto *target = bus ? lookup(nodes, *bus) : nullptr;
         ConfigIssues unrelated;
         auto &bus_issues = target_buses.empty() || (bus && target_buses.contains(*bus)) ? issues : unrelated;
         if (!target || !target->type.starts_with("bus."))
@@ -307,6 +309,7 @@ void writeAssignments(const PlanningCatalogue &catalogue, const AllocationDomain
 {
     for (const auto &instance : domain.instances)
     {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
         auto &effective = layout.effective.instances->at(instance.label);
         const auto &type = *planningType(catalogue, effective.type);
         for (const auto &[id, field] : instance.fields)
@@ -315,195 +318,243 @@ void writeAssignments(const PlanningCatalogue &catalogue, const AllocationDomain
             auto param = effective.params.find(name);
             if (param == effective.params.end() || !automatic(&param->second)) { continue; }
             param->second.value = field.value == hw::kNoUnit ? ConfigScalar{} : ConfigScalar{uint64_t{field.value}};
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access): an automatic value comes from the instances of the input
             layout.resolved.instances->at(instance.label).params.at(name).value = param->second.value;
         }
     }
 }
-} // namespace
 
-std::expected<AllocationResult, ConfigIssues> allocateConfig(
-    const PlanningCatalogue &catalogue, const DeviceConfig &desired, const AllocationOptions &options)
+std::unexpected<ConfigIssues> refuse(std::string path, std::string message)
 {
-    if (!catalogue.has_pin_requirements)
-    {
-        return std::unexpected(ConfigIssues{{"planning.catalogue", "generate a version 2 catalogue for allocation"}});
-    }
-    if ((options.snapshot && options.baseline) || (options.patch && !options.snapshot && !options.baseline))
-    {
-        return std::unexpected(ConfigIssues{{"planning.baseline", "use the pending snapshot online or a resolved baseline for offline patches"}});
-    }
+    return std::unexpected(ConfigIssues{ConfigValidationIssue{std::move(path), std::move(message)}});
+}
+
+// The main board to plan for: the connected device's, or offline the declared one.
+std::expected<const hw::Board *, ConfigIssues> planningBoard(const PlanningCatalogue &catalogue, const AllocationOptions &options)
+{
     const auto *board = options.board;
-    DeviceSnapshot offline;
     if (options.snapshot)
     {
         const auto verified = verifyPlanningDevice(catalogue, *options.snapshot, board ? std::optional{board->id} : std::nullopt);
         if (!verified) { return std::unexpected(ConfigIssues{verified.error()}); }
         board = *verified;
     }
-    else
-    {
-        for (const auto &[id, type] : catalogue.types) { offline.types.emplace(id, type.config); }
-    }
     if (!board || !board->mcu || board->link_transport == hw::LinkTransport::SpiSlave ||
         board->link_transport == hw::LinkTransport::I2cSlave)
     {
-        return std::unexpected(ConfigIssues{{"planning.board", "expected a main controller board"}});
+        return refuse("planning.board", "expected a main controller board");
     }
-    if (options.offline_link_pins)
+    if (!options.offline_link_pins) { return board; }
+    if (options.snapshot)
     {
-        if (options.snapshot)
-        {
-            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "offline link pins apply only without a live snapshot"}});
-        }
-        if (!hw::offersUartLink(*board))
-        {
-            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "board offers no UART host link"}});
-        }
-        if (!hw::isValidUartLink(*board, options.offline_link_pins->tx, options.offline_link_pins->rx))
-        {
-            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "invalid UART link pins for this board"}});
-        }
+        return refuse("planning.offline_link_pins", "offline link pins apply only without a live snapshot");
     }
-    const auto &metadata = options.snapshot ? *options.snapshot : offline;
-    const auto validation = ConfigOptions{.patch = options.patch, .force_device = true};
-    auto issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, desired), validation);
-    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+    if (!hw::offersUartLink(*board))
+    {
+        return refuse("planning.offline_link_pins", "board offers no UART host link");
+    }
+    if (!hw::isValidUartLink(*board, options.offline_link_pins->tx, options.offline_link_pins->rx))
+    {
+        return refuse("planning.offline_link_pins", "invalid UART link pins for this board");
+    }
+    return board;
+}
 
-    DeviceConfig base;
+// The layout that a patch and the preferred assignments start from.
+std::expected<DeviceConfig, ConfigIssues> baselineLayout(const DeviceSnapshot &metadata, const hw::Board &board,
+                                                         const AllocationOptions &options)
+{
     if (options.baseline)
     {
-        issues = validateConfigInput(metadata, *options.baseline, {.force_device = true});
+        auto issues = validateConfigInput(metadata, *options.baseline, {.force_device = true});
         if (!issues.empty()) { return std::unexpected(std::move(issues)); }
-        base = *options.baseline;
+        return *options.baseline;
     }
-    else
-    {
-        auto baseline = options.snapshot ? exportConfig(metadata, {.pending = true, .all_params = true})
-                                         : factoryBaseline(*board, offline);
-        if (!baseline) { return std::unexpected(std::move(baseline.error())); }
-        base = std::move(*baseline);
-    }
+    return options.snapshot ? exportConfig(metadata, {.pending = true, .all_params = true})
+                            : factoryBaseline(board, metadata);
+}
 
-    AllocationLayouts layout{desired, effectiveLayout(desired, base, options.patch, options.reset_defaults)};
-    issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, layout.effective), {.force_device = true});
-    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
-    const bool targeted = !options.target_instances.empty();
-    bool target_main = false; // a target uses the main board's own pins
-    std::set<std::string> target_nodes;
-    std::set<std::string> target_buses; // the local targets, and the buses of the remote ones
+// What `target_instances` limits the planning to.
+struct Targets
+{
+    bool all = true;   // no selection
+    bool main = false; // a target uses the main board's own pins
+    std::set<std::string> nodes;
+    std::set<std::string> buses; // the local targets, and the buses of the remote ones
+};
+
+std::expected<void, ConfigIssues> addRemoteTarget(const PlanningCatalogue &catalogue, const std::string &label,
+                                                  const InstanceConfig &selected, const PlanningType &type,
+                                                  const DeviceConfig &effective, Targets &targets)
+{
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+    const auto &instances = *effective.instances;
+    const auto *target_node = reference(selected, type.config, type.remote_node_param_id);
+    const auto *node = target_node ? lookup(instances, *target_node) : nullptr;
+    const auto *node_type = node ? planningType(catalogue, node->type) : nullptr;
+    if (!node_type || !node_type->spi_attachment)
+    {
+        const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
+        return refuse(paramPath(label, item.name), "expected an auxiliary node in the effective layout");
+    }
+    const auto *target_bus = reference(*node, node_type->config, node_type->spi_attachment->bus_param_id);
+    if (!target_bus || !lookup(instances, *target_bus))
+    {
+        return refuse("instances." + *target_node, "expected a bus for the auxiliary node");
+    }
+    targets.nodes.insert(*target_node);
+    targets.buses.insert(*target_bus);
+    return {};
+}
+
+std::expected<Targets, ConfigIssues> selectTargets(const PlanningCatalogue &catalogue, const DeviceConfig &desired,
+                                                   const DeviceConfig &base, const DeviceConfig &effective,
+                                                   const AllocationOptions &options)
+{
+    Targets targets;
+    targets.all = options.target_instances.empty();
     for (const auto &label : options.target_instances)
     {
         const auto *previous = base.instances ? lookup(*base.instances, label) : nullptr;
-        const auto *selected = lookup(*layout.effective.instances, label);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+        const auto *selected = lookup(*effective.instances, label);
         if (!options.patch || options.reset_defaults || !previous || !selected ||
             previous->type != selected->type || previous->loop != selected->loop ||
             !desired.instances || desired.instances->size() != options.target_instances.size() ||
             !desired.instances->contains(label) ||
             desired.loops || desired.system)
         {
-            return std::unexpected(ConfigIssues{{"instances." + label, "expected a patch to the selected existing instances"}});
+            return refuse("instances." + label, "expected a patch to the selected existing instances");
         }
         const auto &type = *planningType(catalogue, selected->type);
         if (type.remote_node_param_id == hw::kNoParamId)
         {
-            target_main = true;
-            target_buses.insert(label);
+            targets.main = true;
+            targets.buses.insert(label);
+            continue;
         }
-        else
+        if (auto added = addRemoteTarget(catalogue, label, *selected, type, effective, targets); !added)
         {
-            const auto *target_node = reference(*selected, type.config, type.remote_node_param_id);
-            const auto *node = target_node ? lookup(*layout.effective.instances, *target_node) : nullptr;
-            const auto *node_type = node ? planningType(catalogue, node->type) : nullptr;
-            if (!node_type || !node_type->spi_attachment)
-            {
-                const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
-                return std::unexpected(ConfigIssues{{paramPath(label, item.name), "expected an auxiliary node in the effective layout"}});
-            }
-            const auto *target_bus = reference(*node, node_type->config, node_type->spi_attachment->bus_param_id);
-            if (!target_bus || !lookup(*layout.effective.instances, *target_bus))
-            {
-                return std::unexpected(ConfigIssues{{"instances." + *target_node, "expected a bus for the auxiliary node"}});
-            }
-            target_nodes.insert(*target_node);
-            target_buses.insert(*target_bus);
+            return std::unexpected(std::move(added.error()));
         }
     }
-    const auto slots = spiSlots(catalogue, layout.effective, options, target_buses, issues);
-    std::map<std::string, AllocationDomain> domains;
-    auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}, hw::pin_group::kAll}).first->second;
+    return targets;
+}
+
+// The main board's domain, without instances yet.
+AllocationDomain mainDomain(const hw::Board &board, const AllocationOptions &options)
+{
+    AllocationDomain main{board, {}, {}, {}, hw::pin_group::kAll};
     // Online, the device says which of the board's pin groups it closed at boot.
-    if (options.snapshot) { main.closed_groups = metadata.info.closed_groups; }
+    if (options.snapshot) { main.closed_groups = options.snapshot->info.closed_groups; }
     // The UART link's pins: online those of the running and the next link,
     // each where it is a UART link; offline the board's default link, or the
     // pins `offline_link_pins` names (a UART link). A USB link's stay module
     // pins (multi_controller/D-169).
-    if (hw::offersUartLink(*board))
-    {
-        if (options.snapshot)
-        {
-            for (const auto pin : uartLinkPins(metadata)) { main.reserved.insert(pin); }
-        }
-        else if (options.offline_link_pins || board->link_transport == hw::LinkTransport::Uart)
-        {
-            const auto tx = options.offline_link_pins ? options.offline_link_pins->tx : board->link_tx_pin;
-            const auto rx = options.offline_link_pins ? options.offline_link_pins->rx : board->link_rx_pin;
-            main.reserved.insert(tx);
-            main.reserved.insert(rx);
-        }
-    }
-    AllocationResult result{AllocationStatus::Optimal, {}, {}, 0};
-    std::vector<AllocationDiagnostic> warnings;
+    if (!hw::offersUartLink(board)) { return main; }
     if (options.snapshot)
     {
-        for (const auto &[node, aux] : options.aux_boards)
-        {
-            if (aux.board && !aux.verified && layout.effective.instances->contains(node) &&
-                (!targeted || target_nodes.contains(node)))
-            {
-                warnings.push_back({node, "planning.aux_boards." + node,
-                                    "auxiliary board declaration has no matching live identity", {}, {},
-                                    AllocationDiagnosticSeverity::Warning});
-            }
-        }
+        for (const auto pin : uartLinkPins(*options.snapshot)) { main.reserved.insert(pin); }
     }
-    for (const auto &[label, instance] : *layout.effective.instances)
+    else if (options.offline_link_pins || board.link_transport == hw::LinkTransport::Uart)
     {
-        const auto &type = *planningType(catalogue, instance.type);
-        if (type.pins.empty()) { continue; }
-        const auto *prior = base.instances ? lookup(*base.instances, label) : nullptr;
-        if (options.reassign || (prior && prior->type != instance.type)) { prior = nullptr; }
-        auto *domain = &main;
-        if (type.remote_node_param_id != hw::kNoParamId)
-        {
-            const auto *node = reference(instance, type.config, type.remote_node_param_id);
-            if (targeted && (!node || !target_nodes.contains(*node))) { continue; }
-            const auto *target = node ? lookup(*layout.effective.instances, *node) : nullptr;
-            const auto *aux = node ? lookup(options.aux_boards, *node) : nullptr;
-            if (!target || !target->type.starts_with("link."))
-            {
-                const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
-                issues.push_back({paramPath(label, item.name), "expected an auxiliary node in the effective layout"});
-                continue;
-            }
-            if (!aux || !aux->board || !aux->board->mcu ||
-                (aux->board->link_transport != hw::LinkTransport::SpiSlave &&
-                 aux->board->link_transport != hw::LinkTransport::I2cSlave))
-            {
-                issues.push_back({"planning.aux_boards." + *node, "expected an auxiliary board for " + label});
-                continue;
-            }
-            domain = &domains.try_emplace(*node, AllocationDomain{*aux->board, *node, {}, {}, hw::pin_group::kAll}).first->second;
-            const auto *previous_node = prior ? reference(*prior, type.config, type.remote_node_param_id) : nullptr;
-            if (!previous_node || *previous_node != *node) { prior = nullptr; }
-        }
-        else if (targeted && !target_main && !target_buses.contains(label)) { continue; }
-        const bool require_complete = !targeted || options.target_instances.contains(label) || target_buses.contains(label);
-        domain->instances.push_back(makeInstance(type, label, instance, prior, domain->board,
-                                                 lookup(slots, label), require_complete, issues));
+        const auto tx = options.offline_link_pins ? options.offline_link_pins->tx : board.link_tx_pin;
+        const auto rx = options.offline_link_pins ? options.offline_link_pins->rx : board.link_rx_pin;
+        main.reserved.insert(tx);
+        main.reserved.insert(rx);
     }
-    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+    return main;
+}
 
-    const auto limit = options.work_limit.value_or(kDefaultAllocationWorkLimit);
+std::vector<AllocationDiagnostic> unverifiedAuxWarnings(const DeviceConfig &effective, const Targets &targets,
+                                                        const AllocationOptions &options)
+{
+    std::vector<AllocationDiagnostic> warnings;
+    if (!options.snapshot) { return warnings; }
+    for (const auto &[node, aux] : options.aux_boards)
+    {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+        if (aux.board && !aux.verified && effective.instances->contains(node) &&
+            (targets.all || targets.nodes.contains(node)))
+        {
+            warnings.push_back({node, "planning.aux_boards." + node,
+                                "auxiliary board declaration has no matching live identity", {}, {},
+                                AllocationDiagnosticSeverity::Warning});
+        }
+    }
+    return warnings;
+}
+
+using Domains = std::map<std::string, AllocationDomain>; // by aux node, "" for the main board
+
+// Sorts the instances of a layout into the domains of their boards.
+struct DomainBuilder
+{
+    const PlanningCatalogue &catalogue;
+    const AllocationOptions &options;
+    const DeviceConfig &base;
+    const DeviceConfig &effective;
+    const Targets &targets;
+    const SlotsByBus &slots;
+    Domains &domains;
+    ConfigIssues &issues;
+
+    void add(const std::string &label, const InstanceConfig &instance);
+    AllocationDomain *auxDomain(const std::string &label, const InstanceConfig &instance, const PlanningType &type,
+                                const InstanceConfig *&prior);
+};
+
+// The domain of a remote instance's node. Null when the instance is left out
+// or has no node to run on. A `prior` on another node is dropped.
+AllocationDomain *DomainBuilder::auxDomain(const std::string &label, const InstanceConfig &instance,
+                                           const PlanningType &type, const InstanceConfig *&prior)
+{
+    const auto *node = reference(instance, type.config, type.remote_node_param_id);
+    if (!targets.all && (!node || !targets.nodes.contains(*node))) { return nullptr; }
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+    const auto *target = node ? lookup(*effective.instances, *node) : nullptr;
+    const auto *aux = node ? lookup(options.aux_boards, *node) : nullptr;
+    if (!target || !target->type.starts_with("link."))
+    {
+        const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
+        issues.push_back({paramPath(label, item.name), "expected an auxiliary node in the effective layout"});
+        return nullptr;
+    }
+    if (!aux || !aux->board || !aux->board->mcu ||
+        (aux->board->link_transport != hw::LinkTransport::SpiSlave &&
+         aux->board->link_transport != hw::LinkTransport::I2cSlave))
+    {
+        issues.push_back({"planning.aux_boards." + *node, "expected an auxiliary board for " + label});
+        return nullptr;
+    }
+    const auto *previous_node = prior ? reference(*prior, type.config, type.remote_node_param_id) : nullptr;
+    if (!previous_node || *previous_node != *node) { prior = nullptr; }
+    return &domains.try_emplace(*node, AllocationDomain{*aux->board, *node, {}, {}, hw::pin_group::kAll}).first->second;
+}
+
+void DomainBuilder::add(const std::string &label, const InstanceConfig &instance)
+{
+    const auto &type = *planningType(catalogue, instance.type);
+    if (type.pins.empty()) { return; }
+    const auto *prior = base.instances ? lookup(*base.instances, label) : nullptr;
+    if (options.reassign || (prior && prior->type != instance.type)) { prior = nullptr; }
+    auto *domain = &domains.at("");
+    if (type.remote_node_param_id != hw::kNoParamId)
+    {
+        domain = auxDomain(label, instance, type, prior);
+        if (!domain) { return; }
+    }
+    else if (!targets.all && !targets.main && !targets.buses.contains(label)) { return; }
+    const bool require_complete =
+        targets.all || options.target_instances.contains(label) || targets.buses.contains(label);
+    domain->instances.push_back(makeInstance(type, label, instance, prior, domain->board,
+                                             lookup(slots, label), require_complete, issues));
+}
+
+// Fixed domains first, then the automatic ones within the work limit, the
+// quickest first. Stops at the first domain without a solution.
+void solveDomains(Domains &domains, size_t limit, AllocationResult &result)
+{
     std::vector<AllocationDomain *> fixed_domains;
     std::vector<AllocationDomain *> auto_domains;
     for (auto &[_, domain] : domains)
@@ -525,29 +576,73 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     for (auto *domain : fixed_domains)
     {
         AllocationBudget fixed_budget{0};
-        if (!record(solveAllocationDomain(*domain, fixed_budget))) { break; }
+        if (!record(solveAllocationDomain(*domain, fixed_budget))) { return; }
     }
-    if (result.status != AllocationStatus::Infeasible && !auto_domains.empty())
+    std::ranges::sort(auto_domains, [](const AllocationDomain *lhs, const AllocationDomain *rhs) {
+        return std::tuple{!lhs->board.mcu->gpio_matrix, countAutomaticFields(*lhs), lhs->node.empty(), lhs->node} <
+               std::tuple{!rhs->board.mcu->gpio_matrix, countAutomaticFields(*rhs), rhs->node.empty(), rhs->node};
+    });
+    size_t remaining_budget = limit;
+    size_t remaining_auto = auto_domains.size();
+    for (auto *domain : auto_domains)
     {
-        std::ranges::sort(auto_domains, [](const AllocationDomain *lhs, const AllocationDomain *rhs) {
-            return std::tuple{!lhs->board.mcu->gpio_matrix, countAutomaticFields(*lhs), lhs->node.empty(), lhs->node} <
-                   std::tuple{!rhs->board.mcu->gpio_matrix, countAutomaticFields(*rhs), rhs->node.empty(), rhs->node};
-        });
-        size_t remaining_budget = limit;
-        size_t remaining_auto = auto_domains.size();
-        for (auto *domain : auto_domains)
-        {
-            const size_t share = remaining_budget / remaining_auto;
-            AllocationBudget budget{share};
-            auto outcome = solveAllocationDomain(*domain, budget);
-            const size_t spent = share - budget.remaining;
-            remaining_budget -= spent;
-            result.work_used += spent;
-            --remaining_auto;
-            if (!record(std::move(outcome))) { break; }
-        }
+        const size_t share = remaining_budget / remaining_auto;
+        AllocationBudget budget{share};
+        auto outcome = solveAllocationDomain(*domain, budget);
+        const size_t spent = share - budget.remaining;
+        remaining_budget -= spent;
+        result.work_used += spent;
+        --remaining_auto;
+        if (!record(std::move(outcome))) { return; }
     }
-    for (auto &warning : warnings) { result.diagnostics.push_back(std::move(warning)); }
+}
+} // namespace
+
+std::expected<AllocationResult, ConfigIssues> allocateConfig(
+    const PlanningCatalogue &catalogue, const DeviceConfig &desired, const AllocationOptions &options)
+{
+    if (!catalogue.has_pin_requirements)
+    {
+        return refuse("planning.catalogue", "generate a version 2 catalogue for allocation");
+    }
+    if ((options.snapshot && options.baseline) || (options.patch && !options.snapshot && !options.baseline))
+    {
+        return refuse("planning.baseline", "use the pending snapshot online or a resolved baseline for offline patches");
+    }
+    const auto board = planningBoard(catalogue, options);
+    if (!board) { return std::unexpected(board.error()); }
+    DeviceSnapshot offline;
+    if (!options.snapshot)
+    {
+        for (const auto &[id, type] : catalogue.types) { offline.types.emplace(id, type.config); }
+    }
+    const auto &metadata = options.snapshot ? *options.snapshot : offline;
+    const auto validation = ConfigOptions{.patch = options.patch, .force_device = true};
+    auto issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, desired), validation);
+    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+
+    const auto base = baselineLayout(metadata, **board, options);
+    if (!base) { return std::unexpected(base.error()); }
+    AllocationLayouts layout{desired, effectiveLayout(desired, *base, options.patch, options.reset_defaults)};
+    issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, layout.effective), {.force_device = true});
+    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+    const auto targets = selectTargets(catalogue, desired, *base, layout.effective, options);
+    if (!targets) { return std::unexpected(targets.error()); }
+
+    const auto slots = spiSlots(catalogue, layout.effective, options, targets->buses, issues);
+    Domains domains;
+    domains.emplace("", mainDomain(**board, options));
+    DomainBuilder builder{catalogue, options, *base, layout.effective, *targets, slots, domains, issues};
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): effectiveLayout() always fills the instances
+    for (const auto &[label, instance] : *layout.effective.instances) { builder.add(label, instance); }
+    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+
+    AllocationResult result{AllocationStatus::Optimal, {}, {}, 0};
+    solveDomains(domains, options.work_limit.value_or(kDefaultAllocationWorkLimit), result);
+    for (auto &warning : unverifiedAuxWarnings(layout.effective, *targets, options))
+    {
+        result.diagnostics.push_back(std::move(warning));
+    }
     std::ranges::stable_sort(result.diagnostics, {}, [](const AllocationDiagnostic &diag) {
         return diag.severity == AllocationDiagnosticSeverity::Warning;
     });

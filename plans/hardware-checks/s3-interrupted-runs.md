@@ -1,11 +1,12 @@
 ---
 title: S3 app write interrupted
 boards: esp32s3
+phase: hw_tests:T13b
 ---
 
 ## Run
 
-With approval to flash: interrupt the runner during an app write, reset the board and run
+Interrupt the runner during an app write, reset the board and run
 `hil.py recover`.
 
 ## Pass

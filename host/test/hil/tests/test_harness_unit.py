@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 HIL_DIR = Path(__file__).resolve().parents[1]
 HOST_TEST_DIR = HIL_DIR.parent
@@ -15,7 +16,7 @@ EXAMPLE_TOML = REPO_ROOT / 'docs' / 'bench.example.toml'
 if str(HOST_TEST_DIR) not in sys.path:
     sys.path.insert(0, str(HOST_TEST_DIR))
 
-from bench import BenchLock
+from bench import BenchLock, load_inventory
 
 
 def _write_temp_suite(tmp_path: Path, test_code: str, inventory_text: str | None = None) -> tuple[Path, Path]:
@@ -234,3 +235,12 @@ def test_h723_fixture_cases_defer_without_fixture_tag(tmp_path: Path) -> None:
     assert len(deferred) == 9
     assert all('missing-tag: fixture' in entry['reasons'] for entry in deferred)
 
+
+def test_the_h723_device_carries_the_inventory_of_the_run_into_the_recovery_hint() -> None:
+    from hil.conftest import bench_device
+
+    inventory = load_inventory(EXAMPLE_TOML, 'h723')
+    device = bench_device(SimpleNamespace(cli_path='cli', inventory=inventory, protocol_port='COM99'))
+    assert device.restore_target() == ['--main', 'h723', '--inventory', str(EXAMPLE_TOML), '--board', 'h723']
+    s3 = bench_device(SimpleNamespace(cli_path='cli', inventory=load_inventory(EXAMPLE_TOML), protocol_port='COM99'))
+    assert s3.restore_target() == ['--endpoint', 'serial://COM99']

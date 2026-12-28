@@ -243,6 +243,29 @@ TEST_CASE("discovery: compressed names from another responder parse")
     CHECK_FALSE(found[0].proto.has_value());
 }
 
+TEST_CASE("discovery: an instance name with a malformed service part is skipped")
+{
+    // As above without compression, but the last label is "local." with its own dot.
+    std::vector<uint8_t> p = {0, 0, 0x84, 0, 0, 0, 0, 2, 0, 0, 0, 0};
+    const auto name = [&p](std::initializer_list<std::string_view> labels) {
+        for (const auto label : labels)
+        {
+            p.push_back(static_cast<uint8_t>(label.size()));
+            p.insert(p.end(), label.begin(), label.end());
+        }
+        p.push_back(0);
+    };
+    name({"_drivelink", "_tcp", "local"});
+    p.insert(p.end(), {0, 12, 0, 1, 0, 0, 0x11, 0x94, 0, 28});
+    const size_t instance = p.size();
+    name({"lab", "_drivelink", "_tcp", "local."});
+    REQUIRE(p.size() == instance + 28);
+    p.insert(p.end(), {static_cast<uint8_t>(0xC0), static_cast<uint8_t>(instance)});
+    p.insert(p.end(), {0, 33, 0x80, 1, 0, 0, 0, 120, 0, 16, 0, 0, 0, 0, 0x1F, 0x90});
+    name({"pi", "local"});
+    CHECK(collect({p}, 0x0A010203).empty());
+}
+
 TEST_CASE("discovery: truncated and looping packets never crash or invent agents")
 {
     const auto packet = buildResponse(advert(), Answer::Service);

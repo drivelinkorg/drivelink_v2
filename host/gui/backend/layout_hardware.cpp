@@ -344,6 +344,7 @@ HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared
             return out;
         }
         if (ids.empty()) { continue; }
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): exportConfig() always fills the instances
         const auto &instance = exported->instances->at(label);
         auto &params = instances.emplace(label, InstanceConfig{instance.type, instance.loop, {}}).first->second.params;
         const auto fields = hardwareFields(*editor.type);
@@ -388,6 +389,7 @@ HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared
     int moved = 0;
     for (const auto &[key, editor] : editors) {
         const auto &label = editor.entry->instance.label;
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): the resolved layout has the sections of `patch`, instances included
         const auto &resolved = result->layouts->resolved.instances->at(label).params;
         const auto board = editor.remote ? editor.aux->instance.label : std::string();
         for (const auto &field : hardwareFields(*editor.type)) {

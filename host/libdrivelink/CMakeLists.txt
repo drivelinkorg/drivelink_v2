@@ -15,7 +15,8 @@ endif()
 include(../cmake/Dependencies.cmake)
 add_library(drivelink STATIC src/session.cpp src/client.cpp src/values.cpp src/model.cpp src/groups.cpp src/buffers.cpp src/command.cpp src/capture.cpp src/testgen.cpp src/time.cpp src/tuning.cpp src/ota.cpp src/ota_update.cpp src/aux_update.cpp src/link.cpp src/ports.cpp src/agent_wire.cpp src/discovery.cpp src/discovery_net.cpp)
 target_sources(drivelink PRIVATE src/config.cpp src/config_apply.cpp src/planning.cpp
-  src/allocation.cpp src/allocation_solver.cpp)
+  src/allocation.cpp src/allocation_solver.cpp src/allocation_candidates.cpp src/allocation_bounds.cpp
+  src/allocation_compatible.cpp)
 add_library(drivelink::drivelink ALIAS drivelink)
 target_compile_features(drivelink PUBLIC cxx_std_23)
 drivelink_warnings(drivelink)

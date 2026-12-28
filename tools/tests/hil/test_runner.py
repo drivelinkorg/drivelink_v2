@@ -564,9 +564,16 @@ class HilTest(unittest.TestCase):
 
     def test_matching_image_skips_flash_and_failed_flash_clears_active_sha(self):
         run, report = self.switchable_run(Mock(), active='a' * 64)
+        run.device = Mock()
         run.switch('normal')
         run.flash.write.assert_not_called()
+        run.device.reboot.assert_not_called()
         self.assertFalse(report['boards']['main']['images'][0]['flashed'])
+        # An H723 may still be in the boot that confirmed this image (hw_tests/D-60).
+        run.kind = 'h723'
+        run.switch('normal')
+        run.flash.write.assert_not_called()
+        run.device.reboot.assert_called_once_with(save=False)
         run.active = 'b' * 64
         run.flash.write.side_effect = TimeoutError('interrupted')
         with self.assertRaises(TimeoutError):
@@ -770,6 +777,41 @@ class HilTest(unittest.TestCase):
         self.assertEqual([item['verdict'] for item in row['attempts']], ['fail', 'pass'])
         self.assertEqual(len(list(self.run.glob('*/junit.xml'))), 2)
 
+    def write_history(self, name, *rows, kind='h723'):
+        (self.run / name).mkdir()
+        tests = [dict(id=case, verdict=verdict, rerun=rerun, attempts=[{}] * attempts)
+                 for case, verdict, rerun, attempts in rows]
+        report = {'run': {'board_kind': kind} if kind else {}, 'tests': tests}
+        write_json(self.run / name / 'report.json', report)
+        return report
+
+    def test_reruns_are_counted_for_each_case_over_the_kept_runs(self):
+        self.write_history('a', ('stack', 'pass-after-rerun', True, 2), ('time', 'pass', False, 1))
+        self.write_history('b', ('stack', 'fail', True, 2), ('time', 'deferred', False, 0))
+        self.write_history('c', ('stack', 'pass', False, 1), ('cdc', 'error', False, 1))
+        self.write_history('other-board', ('stack', 'fail', True, 2), kind=None)  # an old S3 report names no kind
+        for name, text in (('no-tests', '{"run": {"board_kind": "h723"}}'), ('cut-short', '{"run"'), ('list', '[]')):
+            (self.run / name).mkdir()
+            (self.run / name / 'report.json').write_text(text, encoding='utf-8')
+        history = hil.case_history(self.run, 'h723')
+        self.assertEqual(history, {'stack': dict(runs=3, failed=1, reruns=2), 'time': dict(runs=1, failed=0, reruns=0),
+                                   'cdc': dict(runs=1, failed=1, reruns=0)})
+        self.assertEqual(hil.case_history(self.run, 'esp32s3'), {'stack': dict(runs=1, failed=1, reruns=1)})
+
+        report = self.write_history('d', ('stack', 'pass-after-rerun', True, 2), ('time', 'pass', False, 1))
+        hil.add_history(report, self.run, 'h723')
+        self.assertEqual(report['tests'][0]['history'], dict(runs=4, failed=1, reruns=3))
+        self.assertNotIn('history', report['tests'][1])
+
+        for more, cases in ((False, ['stack', 'cdc']), (True, ['stack', 'cdc', 'time'])):
+            with patch.object(hil, 'selected_kind', return_value='h723'), \
+                    redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(hil.reruns_cmd(Namespace(lock_path=self.args.lock_path, all=more)), 0)
+            lines = printed.getvalue().splitlines()
+            self.assertEqual([line.split(':')[0] for line in lines[:-1]], cases)
+            self.assertEqual(lines[0], 'stack: 4 runs, 1 failed, 3 reruns')
+            self.assertEqual(lines[-1], '2 of 3 h723 cases failed or needed a rerun in the kept runs')
+
     def test_stricter_stack_baseline_and_floor(self):
         require_baseline({'diag': 1500}, {'diag': 1756})
         with self.assertRaisesRegex(AssertionError, 'regression'):
@@ -887,6 +929,19 @@ class HilTest(unittest.TestCase):
         self.assertEqual(run.slot, 1)
         self.assertEqual(report['boards']['main']['images'][0]['slot'], 1)
         self.assertEqual(report['boards']['main']['images'][0]['via'], 'ota')
+
+    def test_a_rerun_after_recovery_cases_starts_in_a_new_boot(self):
+        stack, recovery = 'test_h723.py::test_h723_stack', hil.H723_RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
+        for ids, steps in (((stack, recovery), ['reboot', 'verify', stack, 'verify', recovery]),
+                           ((stack,), ['verify', stack])):
+            done = []
+            run = hil.Run(self.args, self.run, {})
+            run.reboot = lambda reason, done=done: done.append('reboot')
+            run.verify = lambda mode, done=done: done.append('verify')
+            run.run_group = lambda mode, rows, name, done=done: done.extend(row['id'] for row in rows)
+            passed = dict(id='test_h723.py::test_h723_cdc', verdict='pass')
+            run.rerun_failed('normal', [*(dict(id=case, verdict='fail') for case in ids), passed])
+            self.assertEqual(done, steps)
 
     def restore_run(self, mutated):
         report = {'errors': [], 'restore': {}, 'tests': []}
@@ -1290,6 +1345,11 @@ class HilTest(unittest.TestCase):
                      'firmware/components/core/src/layout_validation.cpp',
                      'firmware/components/core/src/pending_layout.cpp',
                      'firmware/components/core/src/command_service.cpp',
+                     'firmware/components/core/src/command_system.cpp',
+                     'firmware/components/core/src/command_layout.cpp',
+                     'firmware/components/core/src/command_groups.cpp',
+                     'firmware/components/core/src/command_describe.cpp',
+                     'firmware/components/core/priv_include/command_helpers.hpp',
                      'tools/bench_fw.py', 'tools/s3_images.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])

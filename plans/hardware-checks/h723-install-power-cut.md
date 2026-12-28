@@ -1,6 +1,7 @@
 ---
 title: A real power cut during an H723 install
 boards: h723
+phase: hw_tests:T13b
 ---
 
 The fixture covers the same points with NRST; a cut supply stays manual.

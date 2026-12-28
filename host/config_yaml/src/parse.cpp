@@ -228,7 +228,7 @@ private:
     // A bound on nesting also keeps the file walker itself off deep recursion.
     static constexpr size_t max_depth = 64;
     static constexpr size_t max_expanded_slots = 65536;
-    static constexpr size_t max_expanded_bytes = 8 * 1024 * 1024;
+    static constexpr size_t max_expanded_bytes = size_t{8} * 1024 * 1024;
 
     ryml::Tree tree_{parseCallbacks()};
     ryml::EventHandlerTree handler_{&tree_, tree_.root_id()};

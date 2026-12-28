@@ -1,6 +1,7 @@
 ---
 title: Scheduled S3 nightlies
 boards: esp32s3
+phase: hw_tests:T6
 ---
 
 ## Run

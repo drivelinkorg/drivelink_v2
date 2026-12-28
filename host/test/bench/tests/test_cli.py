@@ -154,6 +154,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run_json('cli', self.device.endpoint, 'status', 2, timeout=35),
                          [{'ok': True, 'data': {'status': 1}}, {'ok': True, 'data': {'status': 2}}])
 
+    def test_command_loop_calls_repeat_a_lost_read_in_time(self, run):
+        device = Device('cli', 'serial://COM3')
+        for command in (('cmd-send', 0, 1, '0.5'), ('sub-stream', 0)):
+            self.assertEqual(device.argv(*command), ['cli', '--endpoint', 'serial://COM3', '--timeout-ms', '300',
+                                                     '--json', *map(str, command)])
+        # A mutation's timeout is uncertain, and TCP loses no frames.
+        self.assertNotIn('--timeout-ms', device.argv('set', '0:0:4=1000'))
+        self.assertNotIn('--timeout-ms', self.device.argv('cmd-send', 0, 1))
+        run.assert_not_called()
+
     def test_frames_at_a_fixed_rate_skip_rate_detection(self, run):
         device = Device('cli', 'serial://COM3')
         run.return_value = completed(data={'typed_values': [3]})

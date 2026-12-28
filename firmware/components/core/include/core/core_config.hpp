@@ -27,7 +27,7 @@ void configureLimits(CoreConfig &config, std::span<const uint32_t> values);
 /// new pending settings: a saved layout always boots.
 struct RamBudget {
     size_t heap_bytes = SIZE_MAX; ///< free before Core is built (`bringUp()` records it); SIZE_MAX: no check
-    size_t reserve_bytes = 24U * 1024U; ///< kept free for the heap's fragmentation, NVS, OTA and drivers
+    size_t reserve_bytes = size_t{24} * 1024U; ///< kept free for the heap's fragmentation, NVS, OTA and drivers
     size_t after_core_bytes = 0;  ///< what the platform allocates after Core, sized by Kconfig
     size_t stream_slot_bytes = 0; ///< per subscription group in the transport, without its two payload buffers
 };

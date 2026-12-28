@@ -66,7 +66,9 @@ the guide's human content: the code and the
    lines, propose sub-phases with their scope, gate, exit criteria and
    ratings. Re-rate the phase.
 3. **Bench:** decide with the user whether the bench runs in this session or
-   as Part 2 with `/bench-run` (docs/agent-workflow.md, Bench).
+   as Part 2 with `/bench-run` (docs/agent-workflow.md, Bench). Name the wired
+   runs, which need the user's yes each time
+   ([approvals](../../../docs/bench.md#approvals)); agreeing the plan isn't that yes.
 4. Post a short plan summary (files, steps, tests, gate, bench runs, exit
    criteria, size) and build only after the user agrees.
 5. **Plan commit:** write `plans/<initiative>/phase-<id>.md` once (steps with

@@ -251,6 +251,9 @@ add_test(NAME native_tests COMMAND native_tests)
 # tests, where some headers have the same names and different interfaces.
 add_executable(host_allocation_tests
     ${HOST_DIR}/libdrivelink/src/allocation_solver.cpp
+    ${HOST_DIR}/libdrivelink/src/allocation_candidates.cpp
+    ${HOST_DIR}/libdrivelink/src/allocation_bounds.cpp
+    ${HOST_DIR}/libdrivelink/src/allocation_compatible.cpp
     ${HOST_DIR}/test/test_allocation_solver.cpp)
 target_link_libraries(host_allocation_tests PRIVATE drivelink::hwcaps drivelink::protocol)
 target_include_directories(host_allocation_tests PRIVATE

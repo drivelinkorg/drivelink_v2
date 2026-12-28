@@ -162,7 +162,7 @@ def save_recovery(path, snapshot):
 
 def recovery_instruction(script, cli, path):
     command = [sys.executable, str(Path(script).resolve()), '--cli', str(Path(cli.cli_path).resolve()),
-               '--endpoint', cli.endpoint, '--restore', str(path.resolve())]
+               *cli.restore_target(), '--restore', str(path.resolve())]
     if os.name == 'nt':
         argv = '& ' + ' '.join("'" + arg.replace("'", "''") + "'" for arg in command)
     else:

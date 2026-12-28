@@ -11,7 +11,8 @@ endif()
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-# host-win's Debug test build links with lld when found (tools/validate.py).
+# The windows-mingw preset links with lld when the launcher finds it (host_env in
+# tools/validation/toolchains.py).
 # lld's MinGW mode reserves a 1 MiB main-thread stack where GNU ld reserves
 # 2 MiB: keep GNU ld's, so the tests run with the stack the release build has.
 if(MINGW AND CMAKE_LINKER_TYPE STREQUAL "LLD")

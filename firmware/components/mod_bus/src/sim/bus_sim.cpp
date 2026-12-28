@@ -305,12 +305,12 @@ struct SimNode {
     int64_t start_us = 0;
     ac::TimeUs serviced_us = 0;
 
-    void serviceTimers(ac::TimeUs now)
+    void serviceTimers(ac::LinkSlave &aux, ac::TimeUs now)
     {
         if (!ac::hasElapsed(now, serviced_us, 0)) {
             return;
         }
-        auto deadline = slave->channels().nextControlDeadline(serviced_us);
+        auto deadline = aux.channels().nextControlDeadline(serviced_us);
         if (deadline) {
             hal.sampleWindow(serviced_us, now);
         }
@@ -320,18 +320,18 @@ struct SimNode {
             }
             serviced_us = *deadline;
             hal.sampleAt(serviced_us);
-            (void)slave->poll(serviced_us);
-            deadline = slave->channels().nextControlDeadline(serviced_us);
+            (void)aux.poll(serviced_us);
+            deadline = aux.channels().nextControlDeadline(serviced_us);
         }
         serviced_us = now;
         hal.sampleAt(now);
-        (void)slave->poll(now);
+        (void)aux.poll(now);
     }
 
-    void serviceFlash(ac::TimeUs now)
+    void serviceFlash(ac::LinkSlave &aux, ac::TimeUs now)
     {
         for (unsigned i = 0; i < kMaxFlashPollsPerTick && program.busy(); ++i) {
-            (void)slave->poll(now);
+            (void)aux.poll(now);
         }
     }
 };
@@ -404,8 +404,9 @@ public:
                 }
             }
             if (node->slave) {
-                node->serviceTimers(auxTime(t.now_us));
-                node->serviceFlash(auxTime(t.now_us));
+                ac::LinkSlave &aux = *node->slave;
+                node->serviceTimers(aux, auxTime(t.now_us));
+                node->serviceFlash(aux, auxTime(t.now_us));
                 if (node->program.resetRequested()) {
                     boot(*node, t.now_us, false);
                 }
@@ -543,7 +544,7 @@ public:
 
         ac::LinkSlave &slave = *node.slave;
         const ac::TimeUs start = auxTime(now);
-        node.serviceTimers(start);
+        node.serviceTimers(slave, start);
         // The reply was prepared before this exchange: read it first. Past the
         // prepared bytes SPI clocks zeros and I2C reads filler.
         const ac::PreparedReply prepared = slave.preparedReply();

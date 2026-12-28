@@ -271,7 +271,7 @@ void IdentifyView::stopStep() {
     m_hooks.stop();
 }
 
-void IdentifyView::addResult(std::shared_ptr<const DeviceSnapshot> snapshot, RunRecord record, const Setup &s) {
+void IdentifyView::addResult(const std::shared_ptr<const DeviceSnapshot> &snapshot, RunRecord record, const Setup &s) {
     if(m_fitThread) {m_fitThread->wait();m_fitThread.reset();m_fitResult.reset();}
     m_fitTime=QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
     const auto key=s.run.controller.key;
@@ -374,7 +374,7 @@ std::optional<Suggestion> IdentifyView::currentSuggestion() const {
 QVariantMap IdentifyView::suggestion() const {
     QVariantMap m{{"speed",m_speed}};
     const auto s=currentSuggestion();
-    if(!s) {m["gains"]=QVariantList();m["problem"]=QString();m["canApply"]=false;m["applyReason"]=tr("Run the step first");return m;}
+    if(!s || !m_controller) {m["gains"]=QVariantList();m["problem"]=QString();m["canApply"]=false;m["applyReason"]=tr("Run the step first");return m;}
     QVariantList gains;
     for(const auto &g:s->gains) {
         gains<<QVariantMap{{"key",itemKey(m_controller->first,m_controller->second,g.item)},{"name",g.name},
@@ -394,7 +394,7 @@ QVariantMap IdentifyView::suggestion() const {
 void IdentifyView::applySuggested() {
     const auto s=currentSuggestion();
     const auto *r=current();
-    if(!s || !r || !suggestion()["canApply"].toBool() || !m_hooks.apply) {return;}
+    if(!s || !r || !suggestion()["canApply"].toBool() || !m_hooks.apply || !m_controller) {return;}
     ResolvedGains set{*m_controller,{}};
     for(const auto &g:s->gains) {set.values.push_back({g.item,g.suggested});}
     const auto &f=r->fits[size_t(r->response)].fit;

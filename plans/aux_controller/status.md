@@ -46,5 +46,4 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | 10b2 | Aux updates in the GUI: update card and dialog on a new page ([plan](phase-10b2.md)) | 10b1 | 5 | 6 | in progress | |
 | 10b3 | The GUI's Aux controllers page: status, settings, channels ([plan](phase-10b3.md)) | 10b2 | 5 | 5 | in progress | |
 | 11 | ROM recovery ([plan](phase-11.md)) | 10b1 | 8 | 7 | in progress | |
-| 12 | Three-microcontroller HIL and powered closed-loop acceptance | 11, hil_automation:E | 7 | 8 | paused (no RP2350 fixture yet) | |
 | Promote | `aux_controller` → `main`, early, after Phase 8 | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |

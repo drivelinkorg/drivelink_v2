@@ -2,7 +2,7 @@
 title: Powered closed loop on an aux
 boards: esp32s3, h723, s3-aux, f411
 needs: motor
-phase: aux_controller:12
+phase: hw_tests:T18
 ---
 
 ## Run

@@ -14,6 +14,7 @@ Requires a clean loops-only layout with idle groups and restores the original
 saved layout and settings on exit.
 """
 import argparse
+from contextlib import nullcontext
 import json
 import math
 from pathlib import Path
@@ -21,6 +22,7 @@ import sys
 import time
 
 from bench import Device, Vdev, preflight, preserve_layout
+from bench.feed import CommandFeed
 from motor_smoke import MOTOR_RESTORED, POOL_PINS, VDEV_LOOP_HZ, loop0_overruns, set_rates
 
 SERVO = 0x23  # 35: actuator.servo_pwm
@@ -97,6 +99,7 @@ class ServoIO:
         self.instance = instance
         self.counter = 0
         self.trace = trace
+        self.feed = CommandFeed(cli)
         self.base = f'{SERVO}:{instance}'
         cli('cmd-config', 0, 0, f'{self.base}:{I_POSITION_SP}')
         signals = [f'{self.base}:{sig}' for sig in (
@@ -107,6 +110,7 @@ class ServoIO:
     def command(self, values=None):
         self.cli('cmd-send', 0, self.counter & 65535, *(values or []))
         self.counter += 1
+        self.feed.sent()
 
     def sample_frame(self):
         frame = self.cli('sub-stream', 0)
@@ -114,6 +118,33 @@ class ServoIO:
         return frame
 
     def wait_sample(self, predicate, timeout=3.0, keepalive=False, command_values=None):
+        """The first sample that satisfies `predicate`. With commands the board has to be armed."""
+        with self.feed.loop() if keepalive or command_values is not None else nullcontext():
+            return self._wait_sample(predicate, timeout, keepalive, command_values)
+
+    def slew(self, target, what, inner):
+        """Command `target` until the output reaches it; require a monotonic slew seen within +/-`inner`."""
+        positions = []
+        deadline = time.monotonic() + 5.0
+        with self.feed.loop():
+            while time.monotonic() < deadline:
+                self.command([target])
+                fr = self.sample_frame()
+                if fr['typed_values'][0] is None or abs(fr['typed_values'][0] - target) > 1e-4:
+                    self.feed.require_armed()  # a disarm also replaces the commanded target
+                pos = fr['typed_values'][1]
+                assert pos is not None and math.isfinite(pos), fr
+                positions.append(pos)
+                if abs(pos - target) < 1e-3:
+                    break
+                time.sleep(.02)
+            assert abs(positions[-1] - target) < 1e-3, (f'{what} did not converge', positions[-5:])
+        assert all(b >= a - 1e-4 for a, b in zip(positions, positions[1:], strict=False)), (
+            f'{what} not monotonic', positions)
+        assert any(-inner < p < inner for p in positions), (f'expected intermediate samples of the {what}', positions)
+        return positions
+
+    def _wait_sample(self, predicate, timeout, keepalive, command_values):
         deadline = time.monotonic() + timeout
         last = None
         while True:
@@ -335,22 +366,7 @@ def run_functional(cli, args, trace):
         )
         io.command([-0.8])
         cli('set', f'{base}:{P_MAX_SPEED}=0.8')
-        slew_positions = []
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            io.command([0.8])
-            fr = io.sample_frame()
-            pos = fr['typed_values'][1]
-            assert pos is not None and math.isfinite(pos), fr
-            slew_positions.append(pos)
-            if abs(pos - 0.8) < 1e-3:
-                break
-            time.sleep(.02)
-        assert abs(slew_positions[-1] - 0.8) < 1e-3, ('slew did not converge', slew_positions[-5:])
-        assert all(b >= a - 1e-4 for a, b in zip(slew_positions, slew_positions[1:], strict=False)), (
-            'slew not monotonic', slew_positions)
-        assert any(-0.75 < p < 0.75 for p in slew_positions), (
-            'expected intermediate slew samples', slew_positions)
+        slew_positions = io.slew(0.8, 'slew', 0.75)
         io.command([0.8])
         cli('set', f'{base}:{P_MAX_SPEED}=0')
         print(f'PASS slew-rate limiting ({len(slew_positions)} monotonic samples converging to 0.8 rad)',
@@ -434,22 +450,7 @@ def run_functional(cli, args, trace):
             ),
             keepalive=True,
         )
-        hp_positions = []
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            io.command([0.5])
-            fr = io.sample_frame()
-            pos = fr['typed_values'][1]
-            assert pos is not None and math.isfinite(pos), fr
-            hp_positions.append(pos)
-            if abs(pos - 0.5) < 1e-3:
-                break
-            time.sleep(.02)
-        assert abs(hp_positions[-1] - 0.5) < 1e-3, ('hold_park slew did not converge', hp_positions[-5:])
-        assert all(b >= a - 1e-4 for a, b in zip(hp_positions, hp_positions[1:], strict=False)), (
-            'hold_park slew not monotonic', hp_positions)
-        assert any(-0.45 < p < 0.45 for p in hp_positions), (
-            'expected smooth slew out of hold_park', hp_positions)
+        io.slew(0.5, 'hold_park slew', 0.45)
 
         # Watchdog expiry in hold_park returns output to park_position.
         io.wait_watchdog()

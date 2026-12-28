@@ -10,7 +10,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | Build, flash or test one part | [Commands](#commands), [guarded bench builds](#guarded-bench-builds), [JTAG](#jtag-debugging-toolsjtagpy) |
 | Run the checks | [Validation](#validation-toolsvalidatepy), [checks before a PR](#checks-before-a-pr), [CI](#ci-githubworkflowsciyml-and-githubworkflowsdocsyml) |
 | A copy the `dup` check reports | [Duplication gate](#duplication-gate-toolsduppy) |
-| A finding of `lint`, `codeql` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
+| A finding of `lint`, `codeql`, `clang-tidy` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [clang-tidy](#clang-tidy-toolstidypy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
 | A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
 | VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
@@ -493,6 +493,9 @@ board or opens a serial port. How the code is laid out:
 | `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
 | `codeql` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the Python, the JavaScript and TypeScript, and the workflows. Selected by a change to any of them | CodeQL at the version of `tools/codeql.json` (`python3 tools/codeql.py install`, with Python 3.14) and Node, on Linux; on Windows inside WSL |
 | `layers` | The tests of `tools/layers.py`, then the [firmware layers](../firmware/README.md#layers): component dependencies, include paths, cycles and banned calls, against `tools/layers.yaml` | Python with PyYAML |
+| `clang-tidy` | [clang-tidy](#clang-tidy-toolstidypy) on the product C++ of the firmware, the aux firmware, `protocol/` and `hwcaps/`, in the native, H723 and F411 builds. Selected by a change to a file these builds read | The compilers of `native` and of `fw-h723`; it downloads clang-tidy itself |
+| `clang-tidy-host` | [clang-tidy](#clang-tidy-toolstidypy) on the product C++ under `host/` but the ROS packages, in the Linux superbuild with the GUI and the agent. Selected by a change to a file that build reads, except the host's tests and QML | As `host-linux`, on Windows inside WSL |
+| `clang-tidy-ros` | [clang-tidy](#clang-tidy-toolstidypy) on the C++ of `host/ros/`. Selected by a change to it, `host/libdrivelink/`, `protocol/` or `hwcaps/` | As `ros` |
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
@@ -514,7 +517,7 @@ board or opens a serial port. How the code is laid out:
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
-| `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
+| `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2/.map`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 | `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
 
@@ -607,9 +610,9 @@ skill has its stub.
 - **`ros-deb`:** `tools/package_ros.py` stages the five ROS packages, runs Bloom
   and builds the Debian binaries into `build/ros-debs/<distro>/`. It checks the
   names, versions and exact dependencies between the DriveLink ROS packages. CI
-  runs on the native amd64 and arm64 runners. A failed `rosdep update` is tried
-  up to three more times, because its downloads from GitHub sometimes get an
-  HTTP 429 or 503.
+  runs on the native amd64 and arm64 runners. A failed `rosdep update` or
+  `bloom-generate` is tried up to five more times over almost seven minutes,
+  because their downloads from GitHub sometimes get an HTTP 429 or 503.
 - **`ros-deb-install`** builds the Ubuntu 24.04 CLI and agent packages, combines
   them with the Ubuntu 26.04 `deb` output and the two `ros-deb` outputs, and
   signs the repository with a test key. Locally run
@@ -797,7 +800,7 @@ Where Auto-fix is missing or blocked, the session watches with one background lo
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
-native, tool, docs, duplication, lint, CodeQL, layer and HIL unit tests, the Linux host tests, the agent
+native, tool, docs, duplication, lint, CodeQL, layer, clang-tidy and HIL unit tests, the Linux host tests, the agent
 and the firmware builds. Marking it ready runs everything it touches, on that commit
 and on every later push. The label `ci:affected` does the same on a draft; add it when
 the code is done and the PR stays a draft for another reason, such as its bench part.
@@ -828,7 +831,10 @@ jscpd scans; a new copy fails it
 a script or a workflow ([lint](#lint-toolslintpy)), and `codeql` for Python, JavaScript,
 TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
 `layers` runs for any change to the firmware, the aux controller, `protocol/`,
-`hwcaps/` or `cmake/`.
+`hwcaps/` or `cmake/`, and `clang-tidy` for the same without the ESP-IDF code, but
+with `vendor/` ([clang-tidy](#clang-tidy-toolstidypy)). `clang-tidy-host` runs for
+the host and the libraries and components it builds, and `clang-tidy-ros` for the ROS
+packages, the host library, `protocol/` and `hwcaps/`.
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -844,8 +850,8 @@ an optional `--only` run.
 | `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev-aux`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
-| Host library, CLI, vdev or GUI | `host-win`; `host-linux` for Linux, serial or PTY code |
-| Agent, or what it uses of the host library or wire | `agent` |
+| Host library, CLI, vdev or GUI | `host-win`, `clang-tidy-host`; `host-linux` for Linux, serial or PTY code |
+| Agent, or what it uses of the host library or wire | `agent`, `clang-tidy-host` |
 | ROS packages, or what they use of the host library | `ros` |
 | Installer, `.deb`, apt, ROS or firmware packages | the check of that package |
 | Guide, or text the guide includes | `guide` |
@@ -858,8 +864,7 @@ an optional `--only` run.
   a change to its Windows toolchain is tried with one filtered test on the PC.
 - **Run the bare-board checks** of the affected area when firmware behavior on
   the device changes, not for comments, docs or a new descriptor hash alone.
-  Follow the standing approval and per-run approval conditions in the
-  [bench rules](bench.md#hil-pin-approval), restore the configuration, and log
+  Follow the [approvals](bench.md#approvals), restore the configuration, and log
   the run. Without the board, motor or sensor the check becomes a file
   in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
   the PR.
@@ -886,6 +891,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
     python tools/hil.py run --affected origin/main
     python tools/hil.py review RUN
     python tools/hil.py log RUN
+    python tools/hil.py reruns
 
 | Suite | On the S3 |
 |---|---|
@@ -1134,10 +1140,11 @@ and the reason (static_analysis/D-3). No rule is switched off for a file or a fo
 | cppcheck | `// cppcheck-suppress nullPointer ; checked by the caller` |
 | GCC | `#pragma GCC diagnostic ignored "-Wshadow"  // the vendor header shadows`, between `push` and `pop` |
 | CodeQL | `# codeql[py/path-injection] the path is the caller's own`, or with `//`, on a line of its own above the finding |
+| ThreadSanitizer | Not on the line: `race:<function>` in `cmake/thread_sanitizer.supp`, with the reason above it (static_analysis/D-69) |
 | qmllint | `// qmllint disable unqualified`, with the reason in the comment line above: it reads every word after `disable` as a rule |
 
 `lint` refuses a marker without a rule or a reason, with a wildcard, or for a whole
-file, also for the tools that no check runs yet (static_analysis/D-31). clang-tidy finds
+file, also for cppcheck, which no check runs (static_analysis/D-31). clang-tidy finds
 its word anywhere in a line, so a comment in C++ can't mention it. A CodeQL marker that
 matches no finding fails the check, but for the C++ (static_analysis/D-54).
 
@@ -1178,6 +1185,52 @@ python3 tools/codeql.py run python        # one language, without the pass cache
   request the workflow runs only when its files change, and uploads and posts nothing. By hand:
   *Run workflow*.
 
+## clang-tidy (`tools/tidy.py`)
+
+Three checks follow the paths through our C++ and apply about 20 rules on likely bugs
+(static_analysis/D-55): `clang-tidy` for the firmware and the shared libraries, `clang-tidy-host`
+for the host and `clang-tidy-ros` for the ROS packages (static_analysis/D-64). A finding fails them.
+
+```sh
+python tools/validate.py --only clang-tidy                       # what CI runs; also clang-tidy-host, clang-tidy-ros
+python tools/tidy.py firmware/components/core/src/core.cpp       # one file or several, in seconds
+python tools/tidy.py --area host                                 # a whole area with this system's build
+```
+
+- **The files of the firmware area:** each product `.cpp` of `firmware/`, `aux_controller/`, `protocol/` and
+  `hwcaps/` once, with our headers it includes, in the first build that compiles it: native, aux
+  native, H723, F411 (SPI, I2C), then the H723's `selftest` image (static_analysis/D-57). It
+  configures them in `build/tidy/` and compiles nothing. Tests, generated headers and the
+  folders that only ESP-IDF builds are left out; the tool lists those folders.
+- **The host area:** each product `.cpp` under `host/`, once, in the superbuild. The check analyses the
+  Linux build, on Windows inside WSL. `tools/tidy.py` on Windows takes the Windows build instead: it sees the `_WIN32`
+  branches, which no check does, but not `host/agent/`. Run it by hand after a change to such a branch.
+- **The ROS area:** `host/ros/`, on Linux with ROS 2 only. `tools/tidy_ros.cmake` stands in for the installed
+  host library, so no colcon build is needed.
+- **A file with a header of one MCU family** (`src/family/<family>/`) is analysed in every build
+  that has it. Other code is read as its first build sees it: a branch that only a later build
+  switches on with a macro isn't analysed.
+- **The rules** are in `.clang-tidy`, so an editor with clang-tidy shows the same findings.
+  They change only with a decision. The compilers own narrowing, signedness and shadowing
+  ([compiler warnings](#compiler-warnings-cmakedrivelinkwarningscmake)).
+- **Output:** `file:line: rule: message` and the rule's document. Exit code 1 is a finding. 2 is
+  a file that clang can't compile, a product file that no build has, or a crash.
+- **A function above the complexity limit** of 75 is a finding too: split it. In the folders that `NOT_SPLIT_YET`
+  in `tools/tidy.py` names, such functions are only listed at the end, until a phase of the
+  [static analysis initiative](../plans/static_analysis/) has split them.
+  Code inside a macro and a macro's arguments don't count (`IgnoreMacros`, static_analysis/D-73).
+- **A finding:** fix it without changing what the code does, or
+  [suppress it](#suppressing-a-finding). [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy)
+  shows whether the machine code changed. A struct that is filled with a brace list keeps its members
+  without a default: GCC then refuses a list that leaves one out. Boot, update and safety code keeps its own: there a
+  fix that changes it is suppressed instead.
+- **A new product file** joins the native tests or a target, on the host a target of the superbuild. Until a build compiles it the check fails.
+- **The program** is PyPI's `clang-tidy` wheel, which the first run downloads (about 45 MB) to
+  `~/.cache/drivelink/clang-tidy/` and checks against `tools/tidy.json` (static_analysis/D-58). To raise the
+  version, copy the address and the SHA-256 of its three wheels (`manylinux` for x86-64 and
+  aarch64, `win_amd64`) from `https://pypi.org/pypi/clang-tidy/<version>/json`. New rules of the
+  analyser can bring findings in code that is on `main` already, so run the check before the push.
+
 ## qmllint (`host/gui/.qmllint.ini`)
 
 Qt's linter for the QML module `DriveLink.Style`, as a step of `host-linux` after the build.
@@ -1214,9 +1267,9 @@ an unused variable or function a warning.
     becomes `static` or a member must have one user at a time.
   - Where several steps are inlined into one frame, keep them functions of their own
     (`[[gnu::noinline]]`), as `runBoot()` in `fw_update` does.
-  - `-fstack-usage` as an extra flag writes each function's frame to a `.su` file beside its
-    object file. The limit says nothing about the sum over a call chain: the stack marks on
-    the bench do.
+  - Each function's frame is in a `.su` file beside its object file (`-fstack-usage`), and
+    `tools/size_trend.py` shows the [largest ones](#size-and-stack-trend-toolssize_trendpy).
+    The limit says nothing about the sum over a call chain: the stack marks on the bench do.
 - **A header of others that warns inside our code** gets a wrapper with
   `#pragma GCC system_header`, such as `i2c_ll_system.hpp` of the ESP32-S3 aux. Don't
   suppress a warning in our own code: fix it.
@@ -1252,6 +1305,52 @@ exit code is 0 for equal code, 1 for a difference and 2 when something can't be 
 files that read the version differ between two commits. If all files are byte for byte the same
 although the commit changed, the second build probably didn't run.
 
+## Size and stack trend (`tools/size_trend.py`)
+
+The flash, static RAM and five largest stack frames of the 12 firmware images. Each night at
+05:11 UTC `.github/workflows/size-trend.yml` builds `main`, measures it and rewrites the open
+issue labelled `size-trend` (static_analysis/D-60). No growth fails a run or a pull request.
+
+```sh
+python tools/size_trend.py measure                 # the builds that validate.py left, all 12
+python tools/size_trend.py measure fixture/build   # the images of one build folder
+```
+
+It reads finished builds and needs no toolchain. An image it can't measure is an error, and the
+others are still measured.
+
+| Value | What it is | Limit |
+|---|---|---|
+| Flash | The size of the `.bin` | The region of the link map; the smallest app slot of the partition table on the ESP32-S3; 96 KB for the H723 loader, as its linker script asserts |
+| RAM | The ELF's sections in each writable region of the link map: variables, and stacks and heaps that are arrays or sections | The region |
+| Largest frame | From the `.su` files of the object files that the link map lists, for the functions with a symbol in the ELF, because the linker drops those that nothing calls. Only first-party C++ has such files | The 1,024 bytes of [the build](#compiler-warnings-cmakedrivelinkwarningscmake) |
+
+- **On the ESP32-S3** internal RAM is one value, because instruction and data RAM are one memory at
+  two addresses. PSRAM is another, whose limit is the address range and not the chip's size. The
+  code and constants that an XiP image runs from PSRAM count as flash only. RTC memory isn't
+  measured.
+- **Always full:** `SHARED` of the F411 and `SCRATCH_Y` of the fixture, which their linker scripts
+  reserve whole. They are in the table but not in the list of values above 90 % of their limit
+  (`RESERVED` in the tool).
+- **A missing `.su` file** of a first-party C++ object is an error on the STM32 and the fixture. On the
+  ESP32-S3 only an image without any is: ESP-IDF's own C++ has none.
+- **A frame shown with a file and a line** has a name that GCC cut off, such as that of a part it split
+  off a function. It counts without a look at the ELF.
+- **Marks** (static_analysis/D-61): a value that grew by over 1 % of its limit since the last run or
+  by over 3 % in 30 days, and a largest frame that grew by over 64 bytes since either. A new mark also
+  gets a comment, because GitHub notifies nobody of an edit (static_analysis/D-62): each growth
+  since the last run is a new one, while the mark for 30 days is new once and then stays. A mark
+  links the commits between which the value grew.
+- **The history** is in the issue, in a hidden block: a point per measured commit for 35 days, then
+  one per month for a year. Don't edit that block by hand: one that can't be read starts a new
+  history, and the text says so. Keep the issue open: after it is closed the next run opens another
+  with a new history.
+- **The table of images** is `IMAGES` in the tool. A new image needs a row there and its folder in the
+  workflow; tests fail for a target without one.
+- **On a pull request** the workflow runs only when it, the tool or `cmake/DriveLinkWarnings.cmake`
+  changes. It then posts nothing, and the text is in the job summary (static_analysis/D-44). By
+  hand on `main`: *Run workflow*.
+
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
@@ -1286,8 +1385,8 @@ which take the version from `VERSION` when they run.
    must pass: a nightly of that commit green on both the r8-xip and the generic
    S3 image. No workflow checks this, nor does `release.py`, which commits and
    tags in one go: `--no-push` leaves both local until the check passes.
-3. CI runs every job on the tag. When the jobs its `release` job waits for pass,
-   that job checks the tag against `VERSION` and that every package carries the
+3. CI runs every job on the tag. When all the check jobs pass, the `release` job
+   checks the tag against `VERSION` and that every package carries the
    plain version, and publishes a GitHub Release with:
    - one firmware zip per ESP32-S3 image
      (`drivelink-firmware-<version>-esp32s3.zip`, `-esp32s3-r8-xip.zip` and
@@ -1472,6 +1571,7 @@ list.
 - **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.
+- **`size-trend.yml`** restores the caches of the jobs that build the same images and saves none.
 - **Saving** runs only on pushes to `main`; PRs only restore. `v*` tag builds set
   `CCACHE_DISABLE=1` and skip both caches, so release builds compile from clean
   (they keep the pinned `windows-qt` kit cache and the npm cache).
@@ -1488,6 +1588,9 @@ list.
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
 | `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
 | `layers` | `layers` on `ubuntu-latest` with Python 3.12 and PyYAML |
+| `clang-tidy` | `clang-tidy` in the `amd64`-only `arm` image, which has both compilers |
+| `clang-tidy-host` | `clang-tidy-host` in the `host` image. It restores the dependencies that `host-linux-tests` saves |
+| `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
@@ -1545,9 +1648,8 @@ list.
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for
   it.
-- **`release`** runs after the package, install, host, agent, ROS, S3, H723,
-  native and guide-preview jobs passed; it does not wait for `docs`, `dup`,
-  `hil-unit` or `fixture`. [Version](#version-version) says what it checks and
+- **`release`** runs after every check job of `ci.yml` passed; a job that was
+  skipped does not count. [Version](#version-version) says what it checks and
   publishes. It and `apt-publish` are the only jobs with `contents: write`.
 - **`apt-publish`** runs after `release` in the environment `apt-repo`, which
   holds the signing key (`APT_SIGNING_KEY`; only `v*` tags may deploy to it, so
@@ -1625,6 +1727,8 @@ python tools/validate.py --only san-native   # needs WSL on Windows
 - **The control:** first `sanitizer_control` runs one planted bug of each kind
   (`cmake/sanitizer_control.cpp`). One that goes unreported fails the run, because such a build
   would call every test clean.
+- **Known false reports** of the thread sanitizer are in `cmake/thread_sanitizer.supp`, one function
+  each with the reason (static_analysis/D-69). Everything else is a finding to fix.
 - **One test again:** `python3 tools/sanitizers.py <build folder> -- -R '^host-unit$'`, in WSL
   on Windows.
 - **The issue:** while the latest run on `main` fails, one issue labelled `nightly-sanitizers` is
@@ -1647,8 +1751,9 @@ python tools/validate.py --only san-native   # needs WSL on Windows
   flows), `gui-monitor`, `gui-tune`, `gui-panels` (custom panels on vdev),
   `gui-settings`, `gui-aux-page`, `gui-drive` and `gui-aux-update` (on vdev's simulated
   aux), `gui-remote` (the remote rules on both OSes; on Linux also through
-  `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device at both
-  sizes and themes). Linux also checks an in-place Boot over the vdev PTY.
+  `drivelink-agent` and vdev), `gui-screenshots` (Connect and Device at both
+  sizes and themes) and `gui-options` (the command lines that `drivelink-gui`
+  refuses). Linux also checks an in-place Boot over the vdev PTY.
 - **Run them alone:** `ctest --preset windows-mingw -R '^gui-'` (or `linux`) from
   `host/superbuild`. The full scenario render, which can repeat the backend tests
   and writes four dimension-checked PNGs per scenario, is in
@@ -1671,7 +1776,7 @@ python tools/validate.py --only san-native   # needs WSL on Windows
 | `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` (`host/test/hil/`) | The HIL suite against vdev, in four parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`). `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
 | `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving. On MinGW, `test_thread_exit.cpp` fills thread storage as libgcc frees it and fails if a service thread's exit reads it |
 | `host-async` | A separate real-vdev consumer of the async API |
-| `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires |
+| `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires, and where a lost first frame or read must cost less than the 1 s command watchdog |
 
 They run beside the unit, model, CLI replay, integration and install tests.
 

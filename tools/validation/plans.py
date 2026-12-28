@@ -190,6 +190,34 @@ def plan_codeql_cpp(_jobs):
     return codeql_steps('cpp', '--sarif=build/codeql/sarif', *(['--count-only'] if config.CI else []))
 
 
+def plan_clang_tidy(jobs):
+    """The rules of .clang-tidy on the C++ of the firmware and the shared libraries (tools/tidy.py). It
+    configures the native and the STM32 builds, so it needs both compilers; it downloads clang-tidy itself."""
+    toolchains.native_env()
+    toolchains.arm_toolchain_env()
+    return [config.Step('clang-tidy', [config.python(), 'tools/tidy.py', '--jobs', jobs], kind='build')]
+
+
+def plan_clang_tidy_area(area, profile):
+    """The same rules on one more area of tools/tidy.py: `host` or `ros`, with the packages of a setup_linux.sh
+    profile. From Windows it runs in WSL, as host-linux does: only a Linux build has the agent and ROS 2."""
+    def plan(jobs):
+        probe = toolchains.linux_probe(profile)
+        tool = ['tools/tidy.py', '--area', area, '--jobs', jobs]
+        if probe is None:
+            return [config.Step('clang-tidy', [config.python(), *tool], kind='build')]
+        # Git in WSL can't read a Windows worktree, and CMake is slow on a Windows disk.
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.version_env(toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache))
+        files = 'build/tidy/files.txt'
+        return [
+            config.Step('list the files', [config.python(), 'tools/tidy.py', '--write-list', files]),
+            config.Step('clang-tidy', [*wsl, '--cd', str(config.ROOT), '--exec', 'python3', *tool, '--list', files,
+                                       '--build', f'{wt_cache}/tidy'], env=env, kind='build'),
+        ]
+    return plan
+
+
 def plan_layers(_jobs):
     """The tests of tools/layers.py, then the firmware against its table."""
     toolchains.need_yaml()
@@ -253,10 +281,14 @@ def plan_aux_native(jobs):
     return cmake_native_steps('aux_controller/test/native', jobs, [])
 
 
-def cmake_native_steps(source, jobs, extra):
+HOST_SUPERBUILD = 'host/superbuild'
+
+
+def cmake_native_steps(source, jobs, extra, build=None):
     """Configure, build and test a native CMake test project with the native
-    compilers (UCRT64 GCC on Windows)."""
-    build = f'{source}/build'
+    compilers (UCRT64 GCC on Windows), in its own `build/` unless another folder is named."""
+    own_folder = build is None
+    build = build or f'{source}/build'
     cmake, ctest = 'cmake', 'ctest'
     options = []
     if config.WINDOWS:
@@ -267,7 +299,8 @@ def cmake_native_steps(source, jobs, extra):
         ninja = (qt_dirs[2] / 'ninja.exe').as_posix()
         cc, cxx = [(ucrt / name).as_posix() for name in ('gcc.exe', 'g++.exe')]
         env = toolchains.native_env()
-        build += '/ucrt64'  # never reuse a Strawberry CMake cache or object
+        if own_folder:
+            build += '/ucrt64'  # never reuse a Strawberry CMake cache or object
         options = [f'-DCMAKE_C_COMPILER={cc}', f'-DCMAKE_CXX_COMPILER={cxx}',
                    f'-DCMAKE_MAKE_PROGRAM={ninja}']
     else:
@@ -280,16 +313,32 @@ def cmake_native_steps(source, jobs, extra):
     ]
 
 
-def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=()):
-    """The host superbuild and its tests; those labelled `agent` run in the agent check."""
-    superbuild = config.ROOT / 'host/superbuild'
-    configure = ['cmake', '--preset', configure_preset, *options]
+def deps_option(env):
+    """The CMake option for the shared FetchContent folder, when there is one."""
     deps = (env if env is not None else os.environ).get('DRIVELINK_DEPS_CACHE')
-    if deps:
-        deps_arg = deps.replace('\\', '/') if config.WINDOWS else deps
-        configure.append(f'-DFETCHCONTENT_BASE_DIR={deps_arg}')
+    return [f'-DFETCHCONTENT_BASE_DIR={deps.replace(chr(92), "/") if config.WINDOWS else deps}'] if deps else []
+
+
+def host_configure(preset, env, options=(), folder=None):
+    """Configure the host superbuild in the preset's folder, or in another one, named from the root."""
+    place = ['-S', HOST_SUPERBUILD, '-B', folder] if folder else []
+    return config.Step('configure', ['cmake', '--preset', preset, *place, *options, *deps_option(env)],
+                       config.ROOT if folder else config.ROOT / HOST_SUPERBUILD, env, kind='build')
+
+
+def ros_configure(package, folder):
+    """Configure one package of host/ros with our libraries from the source, so nothing has to be installed first."""
+    env = toolchains.ros_env()
+    return config.Step('configure', ['cmake', '-S', f'host/ros/{package}', '-B', folder, '-G', 'Ninja', '-DBUILD_TESTING=OFF',
+                                     f'-DCMAKE_PROJECT_{package}_INCLUDE={(config.ROOT / "tools/tidy_ros.cmake").as_posix()}',
+                                     *deps_option(env)], env=env, kind='build')
+
+
+def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4):
+    """The host superbuild and its tests; those labelled `agent` run in the agent check."""
+    superbuild = config.ROOT / HOST_SUPERBUILD
     return [
-        config.Step('configure', configure, superbuild, env, kind='build'),
+        host_configure(configure_preset, env),
         config.Step('build', ['cmake', '--build', '--preset', preset, '--parallel', jobs], superbuild, env, kind='build'),
         config.Step('test', ['ctest', '--preset', preset, '--parallel', toolchains.ctest_jobs(jobs, cap=ctest_cap),
                              '-LE', 'agent', '--no-tests=error'], superbuild, env, kind='test'),
@@ -303,8 +352,7 @@ def qt_kit_env():
 
 
 def plan_host_win(jobs):
-    env = qt_kit_env()
-    return plan_host('windows-mingw', 'windows-mingw', jobs, env, options=toolchains.host_linker_options(env))
+    return plan_host('windows-mingw', 'windows-mingw', jobs, qt_kit_env())
 
 
 def plan_installer(jobs):
@@ -390,9 +438,6 @@ def plan_agent(jobs):
         inside('build', 'cmake', '--build', build, '--parallel', jobs, kind='build'),
         inside('test', *test[:1], '--test-dir', build, *test[1:], kind='test'),
     ]
-
-
-HOST_SUPERBUILD = 'host/superbuild'
 
 
 def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):

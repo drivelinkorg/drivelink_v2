@@ -23,7 +23,7 @@ import time
 
 from aux_bus_bench import I2C, SPI, assignments
 from aux_smoke import CYCLIC, LINK, LINK_DOWN, MOTOR as AUX_MOTOR, SERVO as AUX_SERVO, diag_active, wiring
-from bench import (DEFAULT_INVENTORY_PATH, Device, as_endpoint, h723_pins, load_inventory, preflight,
+from bench import (Device, as_endpoint, h723_pins, load_inventory, preflight,
                    preserve_layout, wait_until, write_json)
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, require_recovered, resource_lock_path
@@ -426,7 +426,7 @@ def run_main_bare(args) -> dict:
         reader = None if args.skip_regs else Esp32JtagReader(elf=args.elf)
     else:
         b = inventory.main
-        cli = CdcDevice(args.cli, b.protocol, transcript=args.out / 'cli.jsonl')
+        cli = CdcDevice(args.cli, b.protocol, inventory=inventory, transcript=args.out / 'cli.jsonl')
         reader = None if args.skip_regs else Stm32SwdReader('h723', args.programmer, sn=args.stlink_sn)
 
     report = {'mode': 'main-bare', 'board': args.board, 'verdict': 'fail', 'checks': {}}
@@ -563,7 +563,7 @@ def h723_aux_setup(args, *, aux: str, clock_hz: int | None = None):
     aux_roles = inventory.harness.aux_roles or h723_pins.AUX_HARNESS
     lock_path = resource_lock_path('h723')
     require_recovered(lock_path, 'h723')
-    cli = CdcDevice(args.cli, b.protocol, transcript=args.out / 'cli.jsonl')
+    cli = CdcDevice(args.cli, b.protocol, inventory=inventory, transcript=args.out / 'cli.jsonl')
     is_spi = args.transport == 'spi'
     bus_type = SPI if is_spi else I2C
     loop_id, loop_rate = (0, 1000) if is_spi else (1, 100)
@@ -793,7 +793,7 @@ def main(argv=None) -> int:
     p_main.add_argument('--board', choices=('s3', 'h723'), required=True)
     p_main.add_argument('--cli', required=True)
     p_main.add_argument('--out', type=Path, required=True)
-    p_main.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH)
+    p_main.add_argument('--inventory', type=Path, help='bench inventory (default: the configured one)')
     p_main.add_argument('--endpoint')
     p_main.add_argument('--programmer')
     p_main.add_argument('--stlink-sn')
@@ -807,7 +807,7 @@ def main(argv=None) -> int:
     p_aux.add_argument('--transport', choices=('spi', 'i2c'), required=True)
     p_aux.add_argument('--cli', required=True)
     p_aux.add_argument('--out', type=Path, required=True)
-    p_aux.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH)
+    p_aux.add_argument('--inventory', type=Path, help='bench inventory (default: the configured one)')
     p_aux.add_argument('--clock-hz', type=int)
     p_aux.add_argument('--programmer')
     p_aux.add_argument('--main-stlink-sn')
@@ -825,7 +825,7 @@ def main(argv=None) -> int:
     p_boot.add_argument('--cli', required=True)
     p_boot.add_argument('--image', type=Path, required=True)
     p_boot.add_argument('--out', type=Path, required=True)
-    p_boot.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH)
+    p_boot.add_argument('--inventory', type=Path, help='bench inventory (default: the configured one)')
     p_boot.add_argument('--level', choices=('low', 'medium', 'high', 'very_high'), default='low')
     p_boot.add_argument('--pre-pin-drive', action='store_true')
     p_boot.add_argument('--confirm-pins', action='store_true',

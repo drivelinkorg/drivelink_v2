@@ -47,7 +47,7 @@ import time
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench import DEFAULT_INVENTORY_PATH, as_endpoint, h723_pins, load_inventory
+from bench import as_endpoint, h723_pins, inventory_path, load_inventory
 from bench.endpoints import LINK_BAUD_RATES
 from bench.inventory import PortUnavailable
 from bench.stacks import require_free
@@ -92,9 +92,9 @@ def select_steps(text):
     return tuple(step for step in STEPS if step in picked)
 
 
-def uart_wiring(inventory_path):
+def uart_wiring(path):
     """[boards.h723.uart_link]: the port (or usb_serial) and the pins, as hwcaps codes."""
-    data = tomllib.loads(Path(inventory_path).read_text(encoding='utf-8'))
+    data = tomllib.loads(Path(path).read_text(encoding='utf-8'))
     table = data.get('boards', {}).get('h723', {}).get('uart_link')
     if not isinstance(table, dict):
         raise ValueError('the inventory declares no [boards.h723.uart_link]')
@@ -354,7 +354,7 @@ RUNS = {'b2': b2, 'b3': b3, 'b4': b4, 'b5': b5, 'b7': b7, 'b6': b6, 'b8': b8}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--inventory', default=DEFAULT_INVENTORY_PATH)
+    parser.add_argument('--inventory', help='bench inventory (default: the configured one)')
     parser.add_argument('--steps', default='')
     parser.add_argument('--cli', default=BUILD / 'cli' / 'drivelink-cli.exe')
     parser.add_argument('--link-probe', default=BUILD / 'test' / 'link_probe.exe')
@@ -365,6 +365,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         steps = select_steps(args.steps)
+        args.inventory = inventory_path(args.inventory)
         table, tx, rx = uart_wiring(args.inventory)
     except ValueError as error:
         print(f'h723_uart_bench: {error}', file=sys.stderr)

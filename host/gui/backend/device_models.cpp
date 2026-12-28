@@ -29,7 +29,7 @@ QString refusalText(uint8_t result,uint8_t detail) {
     case D::BlocksArm: return tr("An active condition blocks arming");
     case D::LayoutInvalid: return tr("The saved layout is invalid");
     case D::NoCommandGroup: return tr("No command group keeps the device alive");
-    case D::DisarmRaced: return tr("A DISARM arrived during the request");
+    case D::DisarmRaced: return tr("The device was stopping at that moment, or a DISARM arrived during the request");
     case D::RebootPending: return tr("A reboot is pending; reboot the device first");
     case D::LinkTrialActive: return tr("The serial link settings are on trial; confirm them or wait until they revert");
     case D::NoLinkTrial: return tr("There is no link trial to confirm");

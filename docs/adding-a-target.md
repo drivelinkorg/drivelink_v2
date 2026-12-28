@@ -67,6 +67,13 @@ free of warnings in CI, and its checks and notices registered.
 - [ ] Add the build check in `tools/validation/checks.py`, `plans.py`,
       `ci_affected.py`, `ci_images.py` (when a new container profile is needed),
       and `.github/workflows/ci.yml` with a unit test covering check inputs.
+- [ ] Add the target's build to the `firmware` area of `AREAS` in `tools/tidy.py`, so that
+      [clang-tidy](development.md#clang-tidy-toolstidypy) analyses the files that only this target
+      compiles, and what that build reads to the check's inputs.
+- [ ] Give each image a row in `IMAGES` of `tools/size_trend.py` and its build folder a
+      place in `.github/workflows/size-trend.yml`
+      ([size and stack trend](development.md#size-and-stack-trend-toolssize_trendpy)). Its
+      link must write a map.
 - [ ] Add a subcommand to `tools/bench_fw.py` reading `memory_map.json` with a
       per-board lock file (separate from other boards' locks), plus unit tests
       in `tools/tests/test_bench_fw.py`.

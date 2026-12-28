@@ -384,16 +384,10 @@ def host_env(*, windows=None):
         # GCC's -fuse-ld=lld finds ld.lld on PATH. Last on PATH, so the tests
         # still load Qt's MinGW runtime, never the UCRT64 one beside lld.
         env['PATH'] = ';'.join(path for path in (env.get('PATH', ''), str(lld.path.parent)) if path)
-        env['DRIVELINK_QT_LLD'] = lld.path.as_posix()
+    # The windows-mingw preset's CMAKE_LINKER_TYPE. Always set, so a build
+    # directory configured with lld returns to GNU ld when lld goes away.
+    env['DRIVELINK_QT_LINKER'] = 'LLD' if lld.ok else 'BFD'
     return ccache_env(env, windows=windows)
-
-
-def host_linker_options(env):
-    """CMake options that pick host-win's linker: lld when host_env found it, else GNU ld.
-
-    Always explicit, so a build directory configured with lld returns to GNU ld
-    when lld goes away."""
-    return (f"-DCMAKE_LINKER_TYPE={'LLD' if env.get('DRIVELINK_QT_LLD') else 'BFD'}",)
 
 
 def native_env():
@@ -571,6 +565,19 @@ def linux_probe(profile='host'):
     if probe.returncode != 0 or not home.startswith('/') or not wt_cache.startswith('/'):
         raise config.Unavailable(f'WSL: {hint}')
     return wsl, env, home, wt_cache, wsl_ccache
+
+
+def ros_env():
+    """The environment of the installed ROS 2, as its setup.sh makes it, for CMake without colcon."""
+    distro = os.environ.get('ROS_DISTRO') or next((path.parent.name for path in sorted(Path('/opt/ros').glob('*/setup.sh'))), '')
+    setup = Path('/opt/ros') / distro / 'setup.sh'
+    if config.WINDOWS or not distro or not setup.is_file():
+        raise config.Unavailable('ROS 2 is not installed here: sudo sh tools/setup_linux.sh ros, on Linux or in WSL')
+    done = subprocess.run(['sh', '-c', '. "$1" && env -0', 'sh', str(setup)], env=ccache_env(), capture_output=True,
+                          text=True, errors='replace')
+    if done.returncode:
+        raise config.Unavailable(f'{setup} failed: {done.stderr.strip()[-500:]}')
+    return dict(item.split('=', 1) for item in done.stdout.split('\0') if '=' in item)
 
 
 def version_env(env):

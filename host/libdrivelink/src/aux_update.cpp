@@ -228,6 +228,7 @@ au::WriteAck Client::auxUpdateWrite(uint32_t offset, std::span<const uint8_t> by
     w.appendU32Le(offset);
     w.appendU16Le(static_cast<uint16_t>(bytes.size()));
     w.appendBytes(bytes.data(), bytes.size());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): check() throws for a WRITE without an ack
     return *auxUpdateMutate(code(Op::Write), body);
 }
 

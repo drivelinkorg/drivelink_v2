@@ -113,6 +113,7 @@ class Client
     OperationResult auxUpdateAbort();
 
   private:
+    class OtaUpload; // the steps of otaUpload()
     friend struct detail::ConfigClientAccess;
     /// An aux update request that changes something; a WRITE's ack.
     std::optional<protocol::aux_update::WriteAck> auxUpdateMutate(uint8_t op, std::span<const uint8_t> body = {});

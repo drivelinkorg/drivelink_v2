@@ -48,8 +48,8 @@ what this initiative adds.
   native build (design §3 measured the native and host builds only).
 - Q2b: that `-Wstack-usage` works on Xtensa GCC as on Arm, and the frames of the
   S3, S3 aux, F411 and fixture builds.
-- Q5a: the clang-tidy version in the CI image's Ubuntu, and that it reproduces the
-  findings of design §6 (measured with 22.1.8 on Windows).
+- Q5a: that clang-tidy 22.1.8 on Linux reproduces the findings of
+  [the plan](phase-q5a.md#the-profile), measured on Windows.
 - Q6a: how a CodeQL result is suppressed in the source, and that its results can be
   read in the job, so that `CI passed` stays the only gate.
 
@@ -69,7 +69,7 @@ what this initiative adds.
   `CLAUDE.md` asks of such a PR (D-27).
 - A change to boot, update or safety code isn't postponed: its bench run is part of that
   phase's gate. Known today: Q2b (`runBoot`), Q4 (the diag sink and OTA, D-39) and Q7c
-  (`boot`).
+  (`boot`, and the H723 loader's update engine, D-59).
 - Q8 asks before driving outputs, as [docs/bench.md](../../docs/bench.md) says.
 
 ## Related initiatives
@@ -84,9 +84,9 @@ what this initiative adds.
   hold here. Q1 and Q4 add to `quick`, which must stay near one minute.
 - [Aux controller](../aux_controller/workflow.md): Q4's table covers its firmware, so
   a new aux target joins the table in its own PR.
-- [HIL automation](../hil_automation/workflow.md): Q8 uses its suites and runner as
-  they are. Its phases D and E add to the fixture and then follow Q2a's warnings and
-  Q2b's limit.
+- [HIL automation](../hil_automation/workflow.md): its phase D adds to the fixture and
+  then follows Q2a's warnings and Q2b's limit.
+- [Hardware tests](../hw_tests/workflow.md): Q8 uses the runner as its T8 and T11 leave it.
 - [Pin drive](../pin_drive/workflow.md): its bench phase P5 uses the same boards. Run
   it from a commit before Q2a, Q2b and Q4 merge, or record which of them it includes, so a
   failure can be traced.

@@ -21,7 +21,7 @@ Ref readRef(Reader &r) { return {r.readU8(),r.readU8(),r.readU16Le()}; }
 CapturePage readPage(const Reply &reply,uint32_t first,uint16_t count,size_t width) {
     if(reply.result!=0 && reply.result!=8) {throw DeviceError("capture READ refused",reply.result,reply.detail,6,5);}
     Reader r(reply.body.data(),reply.body.size());
-    if(r.readU32Le()!=first || r.readU16Le()!=count || r.remaining()!=4U*count*width) {malformed();}
+    if(r.readU32Le()!=first || r.readU16Le()!=count || r.remaining()!=size_t{4}*count*width) {malformed();}
     CapturePage result{first,count,{}};
     for(unsigned i=0;i<count;++i) {
         std::vector<uint32_t> row;for(size_t k=0;k<width;++k) {row.push_back(r.readU32Le());}
@@ -97,7 +97,7 @@ try
     j.sample_period_us = static_cast<uint64_t>(period) * divider;
     j.trigger_timestamp_us = r.readU64Le();
     const auto n = r.readU8();
-    if (!r.ok() || n > 64 || r.remaining() != 4U * n || ((flags & 1) == 0) != (n == 0) ||
+    if (!r.ok() || n > 64 || r.remaining() != size_t{4} * n || ((flags & 1) == 0) != (n == 0) ||
         j.recorded > j.samples) { malformed(); }
     for (unsigned i = 0; i < n; ++i) { j.refs.push_back(readRef(r)); }
     exact(r);

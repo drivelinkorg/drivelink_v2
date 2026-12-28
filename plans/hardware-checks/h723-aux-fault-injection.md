@@ -2,7 +2,7 @@
 title: H723 aux bus faults, request cut and teardown
 boards: h723, s3-aux
 needs: fixture
-phase: hil_automation:E
+phase: hw_tests:T17
 ---
 
 The held-line cases passed their device checks with the F411; the waveforms and the rest are open.

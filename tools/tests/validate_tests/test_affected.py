@@ -198,8 +198,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_aux_native_tests_select_only_aux_native(self):
         selected_checks, jobs, _ = self.change('aux_controller/test/native/test_x.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'aux-native'])
-        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint'})
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy', 'aux-native'])
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'clang-tidy'})
 
     def test_hwcaps_changes_reach_everything_that_links_it(self):
         # Core checks pins on the hwcaps board, libdrivelink links it and the
@@ -213,13 +213,13 @@ class AffectedTest(unittest.TestCase):
 
     def test_stm32_platform_h723_target_and_vendor_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('firmware/platforms/stm32/boot/src/handoff.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'native', 'fw-h723', 'fw-h723-package',
-                                           'aux-f411'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'native', 'fw-h723',
+                                           'fw-h723-package', 'aux-f411'])
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fw-h723'])
 
         selected_checks, jobs, _ = self.change('firmware/targets/stm32h723/app/main.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'fw-h723', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'fw-h723', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
         selected_checks, jobs, _ = self.change('firmware/targets/stm32h723/notices/notices.json')
@@ -235,18 +235,18 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('native', selected_checks)
 
         selected_checks, jobs, _ = self.change('vendor/cmsis_core/Include/core_cm7.h')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'aux-f411'])
+        self.assertEqual(selected_checks, ['gen', 'clang-tidy', 'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertTrue(jobs['fw-h723'])
 
         # The H7 drivers are the H723's alone.
         selected_checks, jobs, _ = self.change('vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'clang-tidy', 'fw-h723', 'fw-h723-package'])
 
     def test_f411_target_selects_aux_f411_and_aux_native_in_the_fw_h723_job(self):
         # aux-native tests the F411 clock plan; the image builds in the H723's job (same toolchain).
         selected_checks, jobs, _ = self.change('aux_controller/targets/stm32f411/src/main.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'aux-native', 'aux-f411'])
-        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'fw-h723'})
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'aux-native', 'aux-f411'])
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'clang-tidy', 'fw-h723'})
 
         # Its notices are not built.
         selected_checks, _, _ = self.change('aux_controller/targets/stm32f411/notices/notices.json')
@@ -278,6 +278,12 @@ class AffectedTest(unittest.TestCase):
         selected_checks, _, _ = self.change('firmware/platforms/stm32/tim/src/tim_math.cpp')
         self.assertIn('aux-native', selected_checks)
         self.assertIn('native', selected_checks)
+
+        # aux-native compiles the vector table check of the STM32 bootloaders.
+        for path in ('firmware/platforms/stm32/boot/src/app_vector.cpp',
+                     'firmware/platforms/stm32/boot/include/stm32_boot/app_vector.hpp'):
+            selected_checks, _, _ = self.change(path)
+            self.assertIn('aux-native', selected_checks, path)
 
         # The SPI slave driver: its tests are native, its image the F411's.
         selected_checks, _, _ = self.change('firmware/platforms/stm32/spi_v1_slave/src/slave.cpp')
@@ -335,7 +341,7 @@ class AffectedTest(unittest.TestCase):
         # DriveLink's aux link node is tested against the aux test harness in
         # native.
         selected_checks, _, _ = self.change('aux_controller/test/support/src/fake_bus.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'native', 'aux-native'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy', 'native', 'aux-native'])
 
     def test_aux_s3_target_selects_its_build_and_aux_native(self):
         # aux-native tests the S3 board files and pure helpers.
@@ -360,7 +366,7 @@ class AffectedTest(unittest.TestCase):
     def test_aux_runtime_selects_both_aux_checks(self):
         # The S3 and F411 aux build the runtime; aux-native tests its pure parts.
         selected_checks, jobs, _ = self.change('aux_controller/runtime/src/link_runner.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'aux-native', 'aux-s3', 'aux-f411'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'aux-native', 'aux-s3', 'aux-f411'])
         self.assertTrue(jobs['aux-s3'])
 
     def test_seam_headers_also_select_the_main_s3_build(self):
@@ -402,8 +408,8 @@ class AffectedTest(unittest.TestCase):
         # vdev's bus.sim builds the aux common code (aux controller Phase 5b),
         # and the S3 and F411 aux targets and the H723's link.aux (M11) build it too.
         selected_checks, jobs, _ = self.change('aux_controller/common/src/channel_bank.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'native', 'aux-native', 'host-win', 'installer',
-                                           'host-linux', 'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'clang-tidy-host', 'native', 'aux-native',
+                                           'host-win', 'installer', 'host-linux', 'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
                                            'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertNotIn('fw-s3', selected_checks)
         self.assertIn('native-tests', running(jobs))
@@ -445,7 +451,7 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['fixture'])
 
         selected_checks, jobs, _ = self.change('fixture/common/src/cobs.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'native', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy', 'native', 'fixture'])
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fixture'])
 
@@ -454,7 +460,7 @@ class AffectedTest(unittest.TestCase):
         self.assertFalse(jobs['fixture'])
 
         selected_checks, jobs, _ = self.change('vendor/tinyusb/src/tusb.c')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'aux-f411', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'clang-tidy', 'fw-h723', 'fw-h723-package', 'aux-f411', 'fixture'])
         self.assertTrue(jobs['fw-h723'])
         self.assertTrue(jobs['fixture'])
 
@@ -474,8 +480,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'host-win', 'installer', 'host-linux', 'deb', 'apt-repo',
-                                           'ros-deb-install'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy-host', 'host-win', 'installer', 'host-linux',
+                                           'deb', 'apt-repo', 'ros-deb-install'])
         self.assertFalse(jobs['agent'])
         self.assertFalse(jobs['firmware'])
         self.assertFalse(jobs['firmware-package'])
@@ -483,7 +489,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_ros_selects_the_ros_checks(self):
         selected_checks, _, _ = self.change('host/ros/node.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'ros', 'ros-jazzy', 'ros-deb', 'ros-deb-install'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'clang-tidy-ros', 'ros', 'ros-jazzy', 'ros-deb',
+                                           'ros-deb-install'])
 
     def test_the_workflow_or_validate_py_or_ci_dockerfile_select_everything(self):
         for name in ('.github/workflows/ci.yml', 'tools/validate.py', 'tools/validation/config.py',
@@ -546,7 +553,8 @@ class AffectedTest(unittest.TestCase):
         everything = ci_affected.ci_jobs(EVERYTHING, pr=True, draft=True)
         self.assertEqual(running(everything), {
             'native-tests', 'docs', 'dup', 'lint', 'codeql', 'layers', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
-            'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture'})
+            'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture', 'clang-tidy',
+            'clang-tidy-host', 'clang-tidy-ros'})
         for job, spec in ci_affected.CI_JOBS.items():
             if spec.draft:
                 with self.subTest(job):
@@ -745,7 +753,8 @@ class CiJobsTest(unittest.TestCase):
     OTHER_LABEL = "github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')"
     PROFILED_IMAGE_JOBS = {
         'native-tests', 'apt-repo', 'host-linux-tests', 'agent',
-        'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture',
+        'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture', 'clang-tidy',
+        'clang-tidy-host', 'clang-tidy-ros',
     }
 
     @classmethod
@@ -899,12 +908,9 @@ class CiJobsTest(unittest.TestCase):
         self.assertEqual(in_ci, set(EVERYTHING)
                          - {'ros-jazzy', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip'})
 
-    def test_firmware_matrix_drops_fw_and_release_keeps_firmware(self):
+    def test_firmware_matrix_drops_fw(self):
         include = self.jobs['firmware']['strategy']['matrix']['include']
         self.assertEqual([entry['check'] for entry in include], ['fw-s3-hil-app'])
-        release_needs = self.needs(self.jobs['release'])
-        self.assertIn('firmware', release_needs)
-        self.assertIn('firmware-package', release_needs)
 
     def test_matrix_jobs_read_dynamic_matrices_and_apt_repo_reads_arches(self):
         for job in ci_affected.CI_MATRICES:
@@ -931,6 +937,13 @@ class CiJobsTest(unittest.TestCase):
             f"${{{{ {self.OTHER_LABEL} && 'No CI for this label' || {draft} && 'Draft checks' "
             "|| github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' "
             f"&& 'Checks passed, base is not main' || '{ci_result.GATE}' }}}}"))
+
+    def test_a_release_needs_every_check_job_to_pass(self):
+        release = self.jobs['release']
+        self.assertEqual(set(self.needs(release)), set(ci_affected.CI_JOBS))
+        for job in ci_affected.CI_JOBS:  # a job that was skipped must not count as passed
+            self.assertIn(f"needs.{job}.result == 'success'", release['if'])
+        self.assertIn(self.TAG_ONLY, release['if'])
 
     def test_the_issue_for_a_red_main_follows_every_run_of_main(self):
         job = self.jobs['main-issue']
@@ -970,8 +983,3 @@ class CiJobsTest(unittest.TestCase):
         for job, spec in self.jobs.items():
             if self.TAG_ONLY in str(spec.get('if', '')) and job not in ('images-build', 'images'):
                 self.assertNotIn('changes', self.needs(spec), job)
-        release_needs = self.needs(self.jobs['release'])
-        self.assertIn('ros', release_needs)
-        self.assertIn("needs.ros.result == 'success'", str(self.jobs['release'].get('if', '')))
-        self.assertIn('aux-s3', release_needs)
-        self.assertIn("needs.aux-s3.result == 'success'", str(self.jobs['release'].get('if', '')))

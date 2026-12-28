@@ -113,7 +113,7 @@ template <typename Fn> Fn crtFunction(std::atomic<Fn> &cache, const char *name)
     }
     FARPROC proc = GetProcAddress(crt, name);
     if (!proc) { std::abort(); }
-    Fn fn;
+    Fn fn{};
     static_assert(sizeof fn == sizeof proc);
     std::memcpy(&fn, &proc, sizeof fn);
     cache.store(fn, std::memory_order_release); // a racing first call stores the same value

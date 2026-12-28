@@ -29,7 +29,7 @@ overwrite confirmation and folder creation come from that dialog.
 
 Sources: [Tune file flows](../../host/gui/backend/tune_view.cpp#L1250),
 [Tune path normalization](../../host/gui/backend/tune_session.cpp#L488),
-[panel text-file operations](../../host/gui/backend/connection.cpp#L1109),
+[panel text-file operations](../../host/gui/backend/connection.cpp#L659),
 [main image inspection](../../host/gui/backend/connection_ota.cpp#L64)
 and [aux image inspection](../../host/gui/backend/connection_aux_update.cpp#L74).
 Directory selection adds a generic mode with no production caller.

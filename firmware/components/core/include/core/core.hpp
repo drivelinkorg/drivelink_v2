@@ -37,6 +37,8 @@
 
 namespace core {
 
+struct LayoutEntry;
+
 /// Stages of `core.InitFailed` (arg0), reported by main. Part of the diag
 /// contract (protocol/defs/diag_codes.yaml): never renumber.
 inline constexpr uint32_t kInitStageRegistry = 1;
@@ -241,6 +243,15 @@ private:
     std::array<char, drivelink::protocol::kDeviceNameBytes + 1> m_name{};
     static bool applySystemParam(void *ctx, const Ref &ref, uint32_t bits);
     size_t loopSlot(uint8_t id) const;
+    /// The steps of boot(), in its order.
+    void takeConfig(BootPlan &plan);
+    void addFactoryLayout(std::vector<persist::StoredInstance> &instances);
+    std::vector<Status> validateBoot(const BootPlan &plan, std::span<const LayoutEntry> entries);
+    std::vector<detail::InstanceRecord *> makeRecords(std::span<const LayoutEntry> entries,
+                                                      std::span<const Status> status);
+    void createModules(std::span<const LayoutEntry> entries, std::span<const Status> status,
+                       std::span<detail::InstanceRecord *const> records);
+    void fillLoops(std::span<const LayoutEntry> entries, std::span<detail::InstanceRecord *const> records);
     void createLoop(detail::InstanceRecord &record);
     std::unique_ptr<detail::InstanceRecord> makeRecord(const defs::TypeDesc &desc, uint8_t type_id,
                                                        uint8_t instance, uint8_t loop, const char *label,

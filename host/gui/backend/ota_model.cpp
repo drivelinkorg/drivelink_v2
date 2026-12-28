@@ -2,6 +2,7 @@
 #include <drivelink/protocol/core_codec.hpp>
 #include <QCoreApplication>
 #include <QVariantList>
+#include <cmath>
 
 namespace drivelink::gui {
 namespace {
@@ -47,125 +48,172 @@ QString shortDigest(const protocol::Sha256Digest &digest) {
     return text.left(4)+QStringLiteral("…")+text.right(4);
 }
 QString byteSize(uint64_t bytes) {
-    if (bytes>=1024*1024) { return QStringLiteral("%1 MB").arg(double(bytes)/(1024.0*1024.0),0,'f',2); }
+    if (bytes>=uint64_t{1024}*1024) { return QStringLiteral("%1 MB").arg(double(bytes)/(1024.0*1024.0),0,'f',2); }
     if (bytes>=1024) { return QStringLiteral("%1 KB").arg((bytes+512)/1024); }
     return QStringLiteral("%1 B").arg(bytes);
 }
 
-QVariantMap otaView(const OtaJob &job,const QString &runningVersion) {
-    const auto size=job.image?uint32_t(job.image->bytes.size()):0U;
-    const auto version=job.image?QString::fromStdString(job.image->version):QString();
-    const auto previous=job.previousVersion;
-    const QString target=job.started?slotName(1-job.candidate.previous_slot):tr("the inactive slot");
-    // The row a terminal phase stopped at, and how far the update got.
+namespace {
+// What the parts of the view share: the names, and how far the update got.
+struct Progress {
+    uint32_t size=0;
+    QString version,previous;
     // An explicit roll back is the expected outcome: only CONFIRM stays unsent.
-    const bool chosen=job.phase==Phase::RolledBack && job.rollback;
-    const int current=job.active()?stepOf(job.phase):job.phase==Phase::Confirmed || job.phase==Phase::Unconfirmed?StepCount
-                     :job.phase==Phase::RolledBack?int(chosen?Confirm:Reconnect):stepOf(job.failedAt);
-    const bool stopped=job.phase==Phase::Failed || job.phase==Phase::Aborted || (job.phase==Phase::RolledBack && !chosen);
-    auto state=[&](int row) -> const char * {
-        if (row<current) { return "pass"; }
-        if (row==current) { return stopped?"fail":job.active()?"active":"pending"; }
-        if (job.phase==Phase::RolledBack && row==Confirm) { return chosen?"pending":"fail"; }
-        return "pending";
-    };
-    const auto retried=job.retries==1?tr("1 chunk retried"):tr("%1 chunks retried").arg(job.retries);
+    bool chosen=false;
+    // The row a terminal phase stopped at, and whether it failed there.
+    int current=StepCount;
+    bool stopped=false;
+};
+Progress progressOf(const OtaJob &job) {
+    Progress p;
+    p.size=job.image?uint32_t(job.image->bytes.size()):0U;
+    p.version=job.image?QString::fromStdString(job.image->version):QString();
+    p.previous=job.previousVersion;
+    p.chosen=job.phase==Phase::RolledBack && job.rollback;
+    p.current=job.active()?stepOf(job.phase):job.phase==Phase::Confirmed || job.phase==Phase::Unconfirmed?StepCount
+             :job.phase==Phase::RolledBack?int(p.chosen?Confirm:Reconnect):stepOf(job.failedAt);
+    p.stopped=job.phase==Phase::Failed || job.phase==Phase::Aborted || (job.phase==Phase::RolledBack && !p.chosen);
+    return p;
+}
+const char *stepState(const OtaJob &job,const Progress &p,int row) {
+    if (row<p.current) { return "pass"; }
+    if (row==p.current) { return p.stopped?"fail":job.active()?"active":"pending"; }
+    if (job.phase==Phase::RolledBack && row==Confirm) { return p.chosen?"pending":"fail"; }
+    return "pending";
+}
+QString writeDetail(const OtaJob &job,const Progress &p) {
+    QString detail=job.phase==Phase::Writing?tr("%1 of %2").arg(byteSize(job.offset),byteSize(p.size)):byteSize(p.size);
+    if (job.retries) {
+        detail+=QStringLiteral(" · ")+(job.retries==1?tr("1 chunk retried"):tr("%1 chunks retried").arg(job.retries));
+    }
+    return detail;
+}
+QString rebootDetail(const OtaJob &job) {
+    QString detail;
+    if (job.rebootAt.isValid()) { detail=job.rebootAt.toLocalTime().toString(QStringLiteral("HH:mm:ss")); }
+    if (job.rebootUncertain) { detail+=(detail.isEmpty()?QString():QStringLiteral(" · "))+tr("no reply, not repeated"); }
+    return detail;
+}
+QString reconnectDetail(const OtaJob &job,const Progress &p) {
+    if (job.phase==Phase::RolledBack) {
+        return job.resetReason.isEmpty() || p.chosen?tr("%1 runs again").arg(p.previous)
+                                                    :tr("%1 reset (%2)").arg(p.version,job.resetReason);
+    }
+    if (p.current>Reconnect) { return tr("%1 · core v%2").arg(p.version).arg(int(protocol::core_wire::kVersion)); }
+    return {};
+}
+QString confirmDetail(const OtaJob &job,const Progress &p) {
+    switch (job.phase) {
+    case Phase::Confirming: return tr("sending CONFIRM");
+    case Phase::Confirmed: return tr("confirmed");
+    case Phase::Unconfirmed:
+        return job.layoutInvalid?tr("held back: saved layout invalid")
+                                :job.confirm?tr("uncertain: check and confirm"):tr("not sent: installed without confirming");
+    case Phase::RolledBack: return tr("not sent · rolled back");
+    default: return job.confirm?tr("automatic once %1 answers").arg(p.version):tr("skipped: install without confirming");
+    }
+}
+QVariantList otaSteps(const OtaJob &job,const Progress &p) {
+    const QString target=job.started?slotName(1-job.candidate.previous_slot):tr("the inactive slot");
+    const auto state=[&](int row) { return stepState(job,p,row); };
     QVariantList steps;
     steps<<step(tr("Device disarmed"),"pass",job.active()?tr("ARM is refused until the update ends"):QString());
-    QString writeDetail=job.phase==Phase::Writing?tr("%1 of %2").arg(byteSize(job.offset),byteSize(size)):byteSize(size);
-    if (job.retries) { writeDetail+=QStringLiteral(" · ")+retried; }
-    steps<<step(tr("Writing to %1").arg(target),state(Write),writeDetail);
+    steps<<step(tr("Writing to %1").arg(target),state(Write),writeDetail(job,p));
     steps<<step(tr("Verify SHA-256"),state(Verify),
-                current>Verify && job.image?tr("%1 matches").arg(shortDigest(job.image->sha256)):QString());
-    QString rebootDetail;
-    if (job.rebootAt.isValid()) { rebootDetail=job.rebootAt.toLocalTime().toString(QStringLiteral("HH:mm:ss")); }
-    if (job.rebootUncertain) { rebootDetail+=(rebootDetail.isEmpty()?QString():QStringLiteral(" · "))+tr("no reply, not repeated"); }
-    steps<<step(job.rollback?tr("Reboot to roll back"):tr("Reboot"),state(Reboot),rebootDetail);
-    QString reconnectDetail;
-    if (job.phase==Phase::RolledBack) {
-        reconnectDetail=job.resetReason.isEmpty() || chosen?tr("%1 runs again").arg(previous)
-                                                  :tr("%1 reset (%2)").arg(version,job.resetReason);
-    } else if (current>Reconnect) {
-        reconnectDetail=tr("%1 · core v%2").arg(version).arg(int(protocol::core_wire::kVersion));
-    }
-    steps<<step(tr("Reconnect and check the version"),state(Reconnect),reconnectDetail);
-    QString confirmDetail;
+                p.current>Verify && job.image?tr("%1 matches").arg(shortDigest(job.image->sha256)):QString());
+    steps<<step(job.rollback?tr("Reboot to roll back"):tr("Reboot"),state(Reboot),rebootDetail(job));
+    steps<<step(tr("Reconnect and check the version"),state(Reconnect),reconnectDetail(job,p));
+    steps<<step(tr("Confirm the image"),job.phase==Phase::Unconfirmed?"pending":state(Confirm),confirmDetail(job,p));
+    return steps;
+}
+QString otaVersions(const OtaJob &job,const Progress &p,const QString &runningVersion) {
     switch (job.phase) {
-    case Phase::Confirming: confirmDetail=tr("sending CONFIRM");break;
-    case Phase::Confirmed: confirmDetail=tr("confirmed");break;
-    case Phase::Unconfirmed:
-        confirmDetail=job.layoutInvalid?tr("held back: saved layout invalid")
-                                       :job.confirm?tr("uncertain: check and confirm"):tr("not sent: installed without confirming");
-        break;
-    case Phase::RolledBack: confirmDetail=tr("not sent · rolled back");break;
-    default: confirmDetail=job.confirm?tr("automatic once %1 answers").arg(version):tr("skipped: install without confirming");break;
+    case Phase::Confirmed: return tr("running %1 · previous %2").arg(p.version,p.previous);
+    case Phase::Unconfirmed: case Phase::Confirming: return tr("running %1 (not confirmed) · previous %2").arg(p.version,p.previous);
+    case Phase::RolledBack: return tr("running %1 · image %2 not confirmed").arg(p.previous,p.version);
+    default: return tr("running %1 → image %2").arg(runningVersion.isEmpty()?p.previous:runningVersion,p.version);
     }
-    steps<<step(tr("Confirm the image"),job.phase==Phase::Unconfirmed?"pending":state(Confirm),confirmDetail);
-
-    QString versions;
-    switch (job.phase) {
-    case Phase::Confirmed: versions=tr("running %1 · previous %2").arg(version,previous);break;
-    case Phase::Unconfirmed: case Phase::Confirming: versions=tr("running %1 (not confirmed) · previous %2").arg(version,previous);break;
-    case Phase::RolledBack: versions=tr("running %1 · image %2 not confirmed").arg(previous,version);break;
-    default: versions=tr("running %1 → image %2").arg(runningVersion.isEmpty()?previous:runningVersion,version);break;
-    }
+}
+// The title, the headline and the note of a phase, and the bar while it runs.
+struct Texts {
     QString title=tr("Update firmware"),headline,note,tone=QStringLiteral("info");
-    double progress=-1;QString progressLabel;
+    double progress=-1;
+    QString progressLabel;
+};
+Texts runningTexts(const OtaJob &job,const Progress &p) {
+    Texts t;
     switch (job.phase) {
     case Phase::Writing:
-        progress=size?double(job.offset)/size:0;progressLabel=tr("Writing firmware");
-        note=tr("Flash writes can delay the loops, so overruns may rise while writing. They stop when the write ends.");break;
+        t.progress=p.size?double(job.offset)/p.size:0;t.progressLabel=tr("Writing firmware");
+        t.note=tr("Flash writes can delay the loops, so overruns may rise while writing. They stop when the write ends.");break;
     case Phase::Verifying:
-        progress=1;progressLabel=tr("The device checks the SHA-256 and the image");
-        note=tr("Nothing changes until the reboot; Abort still leaves %1 running.").arg(previous);break;
-    case Phase::Rebooting: case Phase::Reconnecting: case Phase::Confirming:
-        progress=job.phase==Phase::Confirming?0.5:0.25;
-        progressLabel=job.phase==Phase::Confirming?tr("Confirming %1").arg(version):tr("Waiting for %1").arg(version);
-        note=job.rollback?tr("The unconfirmed image is not booted again; the bootloader returns to the previous build.")
-                         :tr("Until the device accepts CONFIRM, any reset rolls it back to %1. Stay connected for a moment.").arg(previous);
+        t.progress=1;t.progressLabel=tr("The device checks the SHA-256 and the image");
+        t.note=tr("Nothing changes until the reboot; Abort still leaves %1 running.").arg(p.previous);break;
+    default:
+        t.progress=job.phase==Phase::Confirming?0.5:0.25;
+        t.progressLabel=job.phase==Phase::Confirming?tr("Confirming %1").arg(p.version):tr("Waiting for %1").arg(p.version);
+        t.note=job.rollback?tr("The unconfirmed image is not booted again; the bootloader returns to the previous build.")
+                           :tr("Until the device accepts CONFIRM, any reset rolls it back to %1. Stay connected for a moment.").arg(p.previous);
         break;
+    }
+    return t;
+}
+Texts endedTexts(const OtaJob &job,const Progress &p,const QVariantList &steps) {
+    Texts t;
+    switch (job.phase) {
     case Phase::Confirmed:
-        title=tr("Firmware updated");tone=QStringLiteral("ok");
-        headline=tr("%1 is confirmed").arg(version);
-        note=tr("It stays installed after resets. %1 remains in the other slot until the next update.").arg(previous);break;
+        t.title=tr("Firmware updated");t.tone=QStringLiteral("ok");
+        t.headline=tr("%1 is confirmed").arg(p.version);
+        t.note=tr("It stays installed after resets. %1 remains in the other slot until the next update.").arg(p.previous);break;
     case Phase::Unconfirmed:
-        title=tr("Firmware not confirmed");tone=QStringLiteral("pending");
-        headline=tr("%1 runs unconfirmed").arg(version);
-        note=job.message.isEmpty()?tr("ARM stays refused until it is confirmed. Any reset rolls back to %1.").arg(previous):job.message;break;
+        t.title=tr("Firmware not confirmed");t.tone=QStringLiteral("pending");
+        t.headline=tr("%1 runs unconfirmed").arg(p.version);
+        t.note=job.message.isEmpty()?tr("ARM stays refused until it is confirmed. Any reset rolls back to %1.").arg(p.previous):job.message;break;
     case Phase::RolledBack:
-        title=tr("Update rolled back");tone=chosen?QStringLiteral("pending"):QStringLiteral("fault");
-        headline=tr("Rolled back to %1 · %2 was never confirmed.").arg(previous,version);
-        note=job.rollback?tr("You rolled the update back. The saved configuration is untouched.")
-                         :tr("The configuration in flash is untouched. Report the problem with the details below, or try another image.");
+        t.title=tr("Update rolled back");t.tone=p.chosen?QStringLiteral("pending"):QStringLiteral("fault");
+        t.headline=tr("Rolled back to %1 · %2 was never confirmed.").arg(p.previous,p.version);
+        t.note=job.rollback?tr("You rolled the update back. The saved configuration is untouched.")
+                           :tr("The configuration in flash is untouched. Report the problem with the details below, or try another image.");
         break;
     case Phase::Aborted:
-        title=tr("Update aborted");tone=QStringLiteral("pending");
-        headline=tr("%1 keeps running").arg(previous);note=job.message;break;
+        t.title=tr("Update aborted");t.tone=QStringLiteral("pending");
+        t.headline=tr("%1 keeps running").arg(p.previous);t.note=job.message;break;
     case Phase::Failed:
-        title=tr("Update failed");tone=QStringLiteral("fault");
-        headline=tr("Stopped at: %1").arg(steps.value(current<StepCount?current:Confirm).toMap().value("label").toString());
-        note=job.message;break;
+        t.title=tr("Update failed");t.tone=QStringLiteral("fault");
+        t.headline=tr("Stopped at: %1").arg(steps.value(p.current<StepCount?p.current:Confirm).toMap().value("label").toString());
+        t.note=job.message;break;
+    default: break;
     }
-    QString explanation;
-    if (job.phase==Phase::RolledBack && !job.rollback) {
-        explanation=tr("%1 did not stay running before it was confirmed, so the bootloader went back to %2.").arg(version,previous);
-        if (!job.resetReason.isEmpty()) { explanation+=QStringLiteral(" ")+tr("Last reset: %1.").arg(job.resetReason); }
-    }
-    QString details;
-    if (job.image) {
-        details=tr("Image %1 (%2), version %3, project %4, built %5 %6, ELF %7, SHA-256 %8").arg(job.fileName,byteSize(size),version,
-            QString::fromStdString(job.image->project),QString::fromStdString(job.image->date),QString::fromStdString(job.image->time),
-            QString::fromStdString(hex(job.image->elf_sha256)),QString::fromStdString(hex(job.image->sha256)));
-        details+=tr("\nDevice %1, previous %2 (build %3), result %4").arg(job.deviceId,previous,job.previousBuild,otaPhaseName(job.phase));
-        if (!job.message.isEmpty()) { details+=QStringLiteral("\n")+job.message; }
-        if (!job.resetReason.isEmpty()) { details+=tr("\nReset reason: %1").arg(job.resetReason); }
-    }
-    return {{"visible",true},{"phase",otaPhaseName(job.phase)},{"active",job.active()},{"title",title},
-            {"headline",headline},{"explanation",explanation},{"tone",tone},
-            {"fileName",job.fileName},{"size",byteSize(size)},{"versions",versions},
+    return t;
+}
+QString otaExplanation(const OtaJob &job,const Progress &p) {
+    if (job.phase!=Phase::RolledBack || job.rollback) { return {}; }
+    QString explanation=tr("%1 did not stay running before it was confirmed, so the bootloader went back to %2.").arg(p.version,p.previous);
+    if (!job.resetReason.isEmpty()) { explanation+=QStringLiteral(" ")+tr("Last reset: %1.").arg(job.resetReason); }
+    return explanation;
+}
+QString otaDetails(const OtaJob &job,const Progress &p) {
+    if (!job.image) { return {}; }
+    QString details=tr("Image %1 (%2), version %3, project %4, built %5 %6, ELF %7, SHA-256 %8").arg(job.fileName,byteSize(p.size),p.version,
+        QString::fromStdString(job.image->project),QString::fromStdString(job.image->date),QString::fromStdString(job.image->time),
+        QString::fromStdString(hex(job.image->elf_sha256)),QString::fromStdString(hex(job.image->sha256)));
+    details+=tr("\nDevice %1, previous %2 (build %3), result %4").arg(job.deviceId,p.previous,job.previousBuild,otaPhaseName(job.phase));
+    if (!job.message.isEmpty()) { details+=QStringLiteral("\n")+job.message; }
+    if (!job.resetReason.isEmpty()) { details+=tr("\nReset reason: %1").arg(job.resetReason); }
+    return details;
+}
+}
+
+QVariantMap otaView(const OtaJob &job,const QString &runningVersion) {
+    const auto p=progressOf(job);
+    const auto steps=otaSteps(job,p);
+    const auto t=job.active()?runningTexts(job,p):endedTexts(job,p,steps);
+    return {{"visible",true},{"phase",otaPhaseName(job.phase)},{"active",job.active()},{"title",t.title},
+            {"headline",t.headline},{"explanation",otaExplanation(job,p)},{"tone",t.tone},
+            {"fileName",job.fileName},{"size",byteSize(p.size)},{"versions",otaVersions(job,p,runningVersion)},
             {"sha",job.image?shortDigest(job.image->sha256):QString()},{"steps",steps},
-            {"progress",progress},{"progressLabel",progressLabel},{"percent",progress<0?0:int(progress*100+0.5)},
-            {"note",note},{"details",details},{"confirm",job.confirm},
+            {"progress",t.progress},{"progressLabel",t.progressLabel},{"percent",t.progress<0?0:int(std::lround(t.progress*100))},
+            {"note",t.note},{"details",otaDetails(job,p)},{"confirm",job.confirm},
             {"canAbort",(job.phase==Phase::Writing || job.phase==Phase::Verifying) && !job.cancelRequested},
             {"canClose",job.terminal()},
             {"canConfirm",job.phase==Phase::Unconfirmed},{"canRollBack",job.phase==Phase::Unconfirmed},

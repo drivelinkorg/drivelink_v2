@@ -312,7 +312,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `boot0` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | `boot0.drive` | 0x0009 | enum | runtime | — | `auto` (0), `low` (1), `medium` (2), `high` (3), `very_high` (4) | auto | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/bus.i2c.yaml) | Output drive level of the pin. auto: from its function and SPI clock. |
 | `clock_hz` | 0x0005 | u32 | boot | Hz | 100000 to 400000 | 400000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.i2c.yaml) | Configured I2C clock rate for all attached devices. |
-| `timeout_ms` | 0x0006 | u16 | runtime | ms | 10 to 20 | 10 | Saved layout | persist | [Definition](../protocol/defs/bus.i2c.yaml) | Requested driver wait, rounded up to RTOS ticks with one added tick. |
+| `timeout_ms` | 0x0006 | u16 | runtime | ms | 10 to 20 | 10 | Saved layout | persist | [Definition](../protocol/defs/bus.i2c.yaml) | Requested driver wait, rounded up to RTOS ticks with one added tick. It must cover a whole transfer: on an STM32H723, a closed-loop aux at 100 kHz takes about 14.4 ms and needs 20. |
 
 ### `bus.sim`
 

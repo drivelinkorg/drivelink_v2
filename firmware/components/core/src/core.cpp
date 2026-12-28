@@ -284,27 +284,8 @@ void Core::createObject(detail::InstanceRecord &record)
     record.state = InstanceState::Running;
 }
 
-Status Core::boot(BootPlan plan)
+void Core::takeConfig(BootPlan &plan)
 {
-    m_ota.initialize();
-    if (!m_system_ok) {
-        return Status::fail(Result::Fault, Detail::StartFailed);
-    }
-    if (m_booted || m_started) {
-        return Status::fail(Result::Busy, Detail::NotAtBoot);
-    }
-    if (plan.store == nullptr) {
-        return Status::fail(Result::InvalidArgument, Detail::BadValue);
-    }
-    m_booted = true;
-    m_store = plan.store;
-
-    // 1. Safe mode: prepareBoot() decided it and stored the counter.
-    m_safe_mode = plan.safe.safe_mode;
-
-    // 2. What prepareBoot() loaded. The system params apply now (the loop
-    //    periods too). A reboot_required one runs at the value bootConfig()
-    //    built this core with; the pending copy starts from the saved one.
     persist::LoadedConfig &cfg = plan.config;
     m_newest_gen = cfg.newest_gen;
     detail::InstanceRecord &system = systemRecord();
@@ -327,53 +308,49 @@ Status Core::boot(BootPlan plan)
             (void)applySystemParam(this, Ref{system.type_id, system.instance, item.id}, system.shadow[i]); // the tasks aren't running: cannot fail
         }
     }
+}
 
-    if (!cfg.complete) {
-        // The board's factory layout (multi_controller/D-89). A build with fewer loops than the
-        // board lists keeps the first ones, and the modules that run in them.
-        static_assert(drivelink::hwcaps::kNoLoop == kNoLoop);
-        std::bitset<256> kept_loops;
-        size_t loops = 0;
-        for (const drivelink::hwcaps::DefaultInstance &d : board().default_layout) {
-            const bool is_loop = d.type_id == defs::kLoopTypeId;
-            if (is_loop ? loops++ >= m_config.max_loops : !kept_loops.test(d.loop)) {
-                continue;
-            }
-            if (is_loop) {
-                kept_loops.set(d.instance);
-            }
-            persist::StoredInstance entry{};
-            entry.type_id = d.type_id;
-            entry.instance = d.instance;
-            entry.loop = d.loop;
-            std::strncpy(entry.label, d.label, kLabelBytes);
-            for (const drivelink::hwcaps::DefaultParam &p : d.params) {
-                entry.pairs.push_back(ParamPair{p.id, p.value});
-            }
-            cfg.instances.push_back(std::move(entry));
+void Core::addFactoryLayout(std::vector<persist::StoredInstance> &instances)
+{
+    // The board's factory layout (multi_controller/D-89). A build with fewer loops than the
+    // board lists keeps the first ones, and the modules that run in them.
+    static_assert(drivelink::hwcaps::kNoLoop == kNoLoop);
+    std::bitset<256> kept_loops;
+    size_t loops = 0;
+    for (const drivelink::hwcaps::DefaultInstance &d : board().default_layout) {
+        const bool is_loop = d.type_id == defs::kLoopTypeId;
+        if (is_loop ? loops++ >= m_config.max_loops : !kept_loops.test(d.loop)) {
+            continue;
         }
+        if (is_loop) {
+            kept_loops.set(d.instance);
+        }
+        persist::StoredInstance entry{};
+        entry.type_id = d.type_id;
+        entry.instance = d.instance;
+        entry.loop = d.loop;
+        std::strncpy(entry.label, d.label, kLabelBytes);
+        for (const drivelink::hwcaps::DefaultParam &p : d.params) {
+            entry.pairs.push_back(ParamPair{p.id, p.value});
+        }
+        instances.push_back(std::move(entry));
     }
+}
 
-    // 3. Validate.
-    const size_t n = cfg.instances.size();
-    std::vector<std::vector<uint32_t>> values(n);
-    std::vector<LayoutEntry> entries(n);
-    for (size_t i = 0; i < n; ++i) {
-        const persist::StoredInstance &s = cfg.instances[i];
-        const ModuleType *type = m_registry.find(s.type_id);
-        const defs::TypeDesc *desc = (type != nullptr) ? &type->desc : nullptr;
-        if (desc != nullptr) {
-            values[i].resize(desc->items.size());
-            persist::applyPairs(*desc, s.pairs, values[i].data());
-        }
-        entries[i] = LayoutEntry{desc, s.type_id, s.instance, s.loop, s.label, values[i].data()};
-    }
+std::vector<Status> Core::validateBoot(const BootPlan &plan, std::span<const LayoutEntry> entries)
+{
+    const size_t n = entries.size();
     std::vector<Status> status(n);
     // Safe mode runs the default limits, but the layout is judged by its own.
-    const CoreConfig judged = m_safe_mode ? withSystemSettings(m_config, savedSystemValues(plan, *system.desc)) : m_config;
+    const CoreConfig judged = m_safe_mode ? withSystemSettings(m_config, savedSystemValues(plan, *systemRecord().desc)) : m_config;
     (void)validateLayout(entries, validationConfig(judged, *m_checker), status);
+    return status;
+}
 
-    // 4. Records.
+std::vector<detail::InstanceRecord *> Core::makeRecords(std::span<const LayoutEntry> entries,
+                                                        std::span<const Status> status)
+{
+    const size_t n = entries.size();
     std::vector<detail::InstanceRecord *> records(n, nullptr);
     for (size_t i = 0; i < n; ++i) {
         const Status &st = status[i];
@@ -406,19 +383,13 @@ Status Core::boot(BootPlan plan)
         }
         records[i] = added;
     }
-    if (m_safe_mode) {
-        return Status::success(); // no instance, and the crash counter stays
-    }
+    return records;
+}
 
-    // Establish loop tasks before starting their dependent modules. Their
-    // callbacks stay gated until start(), after every tick list is complete.
-    for (size_t i = 0; i < n; ++i) {
-        if (records[i] && status[i].ok() && records[i]->type_id == defs::kLoopTypeId) {
-            createLoop(*records[i]);
-        }
-    }
-
-    // 5. Create, dependencies first.
+void Core::createModules(std::span<const LayoutEntry> entries, std::span<const Status> status,
+                         std::span<detail::InstanceRecord *const> records)
+{
+    const size_t n = entries.size();
     std::vector<bool> include(n, false);
     for (size_t i = 0; i < n; ++i) {
         include[i] = records[i] != nullptr && (status[i].ok() || status[i].detail == Detail::DependencyMissing);
@@ -451,14 +422,12 @@ Status Core::boot(BootPlan plan)
         }
         createObject(record);
     }
-    m_aux_update.initialize();
+}
 
-    // Resolve source consumers before filling tick entries with their fixed
-    // source indices. Loop callbacks remain gated throughout boot.
-    m_sources.build(m_table);
-
-    // 6. Fill the loops in tick order.
-    for (size_t i = 0; i < n; ++i) {
+void Core::fillLoops(std::span<const LayoutEntry> entries, std::span<detail::InstanceRecord *const> records)
+{
+    std::vector<bool> include(entries.size(), false);
+    for (size_t i = 0; i < include.size(); ++i) {
         include[i] = records[i] != nullptr && records[i]->type_id != defs::kLoopTypeId && records[i]->state == InstanceState::Running;
     }
     for (const size_t i : tickOrder(entries, include)) {
@@ -470,6 +439,72 @@ Status Core::boot(BootPlan plan)
             m_emergency[m_emergency_count++] = record.object.get();
         }
     }
+}
+
+Status Core::boot(BootPlan plan)
+{
+    m_ota.initialize();
+    if (!m_system_ok) {
+        return Status::fail(Result::Fault, Detail::StartFailed);
+    }
+    if (m_booted || m_started) {
+        return Status::fail(Result::Busy, Detail::NotAtBoot);
+    }
+    if (plan.store == nullptr) {
+        return Status::fail(Result::InvalidArgument, Detail::BadValue);
+    }
+    m_booted = true;
+    m_store = plan.store;
+
+    // 1. Safe mode: prepareBoot() decided it and stored the counter.
+    m_safe_mode = plan.safe.safe_mode;
+
+    // 2. What prepareBoot() loaded. The system params apply now (the loop
+    //    periods too). A reboot_required one runs at the value bootConfig()
+    //    built this core with; the pending copy starts from the saved one.
+    takeConfig(plan);
+    if (!plan.config.complete) { addFactoryLayout(plan.config.instances); }
+
+    // 3. Validate.
+    const size_t n = plan.config.instances.size();
+    std::vector<std::vector<uint32_t>> values(n);
+    std::vector<LayoutEntry> entries(n);
+    for (size_t i = 0; i < n; ++i) {
+        const persist::StoredInstance &s = plan.config.instances[i];
+        const ModuleType *type = m_registry.find(s.type_id);
+        const defs::TypeDesc *desc = (type != nullptr) ? &type->desc : nullptr;
+        if (desc != nullptr) {
+            values[i].resize(desc->items.size());
+            persist::applyPairs(*desc, s.pairs, values[i].data());
+        }
+        entries[i] = LayoutEntry{desc, s.type_id, s.instance, s.loop, s.label, values[i].data()};
+    }
+    const std::vector<Status> status = validateBoot(plan, entries);
+
+    // 4. Records.
+    const std::vector<detail::InstanceRecord *> records = makeRecords(entries, status);
+    if (m_safe_mode) {
+        return Status::success(); // no instance, and the crash counter stays
+    }
+
+    // Establish loop tasks before starting their dependent modules. Their
+    // callbacks stay gated until start(), after every tick list is complete.
+    for (size_t i = 0; i < n; ++i) {
+        if (records[i] && status[i].ok() && records[i]->type_id == defs::kLoopTypeId) {
+            createLoop(*records[i]);
+        }
+    }
+
+    // 5. Create, dependencies first.
+    createModules(entries, status, records);
+    m_aux_update.initialize();
+
+    // Resolve source consumers before filling tick entries with their fixed
+    // source indices. Loop callbacks remain gated throughout boot.
+    m_sources.build(m_table);
+
+    // 6. Fill the loops in tick order.
+    fillLoops(entries, records);
 
     // 7. Clear the crash counter after a while of normal running.
     (void)m_crash_clear.start(kCrashClearName, m_config.crash_clear_delay_us, &clearCrashCount, nullptr);

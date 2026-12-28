@@ -744,3 +744,173 @@ TEST_CASE("hwcaps checker: zero heap allocations on the checks and a LayoutCheck
     CHECK(kEmpty.pin_owner[0] == kNoInstance);
     CHECK(kEmpty.pin_owner[255] == kNoInstance);
 }
+
+namespace {
+
+/// A fixed-AF MCU of its own: timer pins on two units and an SPI pool with a chip select limit.
+constexpr PinAltFunc timerPwm(uint8_t unit, uint8_t channel, uint8_t alt_func)
+{
+    return {PinFunction::MotorPwm, PeripheralKind::Timer, unit, channel, alt_func};
+}
+
+/// Timer 1 twice, then timer 2.
+constexpr std::array<PinAltFunc, 3> kTwiceAfs{timerPwm(1U, 1U, 1U), timerPwm(1U, 3U, 2U), timerPwm(2U, 1U, 3U)};
+constexpr std::array<PinAltFunc, 2> kChannel2Afs{timerPwm(1U, 2U, 1U), timerPwm(2U, 2U, 3U)};
+constexpr std::array<PinAltFunc, 1> kUnit1Ch1Afs{timerPwm(1U, 1U, 1U)};
+constexpr std::array<PinAltFunc, 1> kUnit1Ch2Afs{timerPwm(1U, 2U, 1U)};
+constexpr std::array<PinAltFunc, 1> kUnit2Ch2Afs{timerPwm(2U, 2U, 3U)};
+constexpr std::array<PinAltFunc, 1> kNoChannelAAfs{{{PinFunction::EncoderA, PeripheralKind::Timer, 3U, kNoChannel, 1U}}};
+constexpr std::array<PinAltFunc, 1> kNoChannelBAfs{{{PinFunction::EncoderB, PeripheralKind::Timer, 3U, kNoChannel, 1U}}};
+constexpr std::array<PinAltFunc, 1> kSclkAfs{{{PinFunction::SpiSclk, PeripheralKind::Spi, 1U, 0U, 5U}}};
+/// Timers 1 to 17, one more than the candidates that a group tries.
+constexpr std::array<PinAltFunc, 17> kManyAfs = [] {
+    std::array<PinAltFunc, 17> afs{};
+    for (uint8_t i = 0; i < afs.size(); ++i) {
+        afs[i] = timerPwm(static_cast<uint8_t>(i + 1U), 1U, 1U);
+    }
+    return afs;
+}();
+constexpr std::array<PinDesc, 13> kFixedPins{{
+    {0U, "twice", pin_flag::kNone, kTwiceAfs},
+    {1U, "ch2", pin_flag::kNone, kChannel2Afs},
+    {2U, "u1ch1", pin_flag::kNone, kUnit1Ch1Afs},
+    {3U, "u1ch2", pin_flag::kNone, kUnit1Ch2Afs},
+    {4U, "u2ch2", pin_flag::kNone, kUnit2Ch2Afs},
+    {5U, "nochA", pin_flag::kNone, kNoChannelAAfs},
+    {6U, "nochB", pin_flag::kNone, kNoChannelBAfs},
+    {7U, "sclk", pin_flag::kNone, kSclkAfs},
+    {8U, "many", pin_flag::kNone, kManyAfs},
+    {9U, "io9"},
+    {10U, "io10"},
+    {11U, "io11"},
+    {12U, "io12"},
+}};
+constexpr std::array<uint8_t, 1> kFixedCsLimits{2U};
+constexpr std::array<PeripheralPool, 1> kFixedPools{{{PeripheralKind::Spi, 1U, 1U, 0U, 0U, true, kFixedCsLimits}}};
+const Mcu kFixedMcu{McuKind::Unknown, "fixed", 1U, 0U, 0U, false, 0U, kFixedPins, kFixedPools};
+const Board kFixedBoard{BoardId::Unknown, "fixed", &kFixedMcu, LinkTransport::None, kNoPin, kNoPin, kNoPin, 0U, {}};
+
+/// The whole result, for a claim that fails.
+void checkFails(const CheckResult &r, ConflictKind kind, uint8_t claim, uint8_t pin, PeripheralKind peripheral,
+                uint8_t unit, uint8_t with = kNoInstance)
+{
+    CHECK(r.conflict == kind);
+    CHECK(r.claim_index == claim);
+    CHECK(r.pin == pin);
+    CHECK(r.peripheral == peripheral);
+    CHECK(r.unit == unit);
+    CHECK(r.conflict_with_instance == with);
+}
+
+} // namespace
+
+TEST_CASE("hwcaps checker: a fixed-AF group is of one peripheral and one unit")
+{
+    const uint8_t pa6 = stm32Pin('A', 6), pb3 = stm32Pin('B', 3), pb8 = stm32Pin('B', 8);
+    // A timer and an I2C pin.
+    const std::array mixed{PinClaimRequest{pa6, PinFunction::EncoderA, 1U}, PinClaimRequest{pb8, PinFunction::I2cScl, 1U}};
+    checkFails(checkInstance(kTestH7Board, {0U, mixed}), ConflictKind::GroupMismatch, 1U, pb8, PeripheralKind::I2c, kNoUnit);
+    // Two units, each right for its own pin.
+    const std::array units{PinClaimRequest{pa6, PinFunction::EncoderA, 1U, PeripheralKind::Timer, 3U},
+                           PinClaimRequest{pb3, PinFunction::EncoderB, 1U, PeripheralKind::Timer, 2U}};
+    checkFails(checkInstance(kTestH7Board, {0U, units}), ConflictKind::GroupMismatch, 1U, pb3, PeripheralKind::Timer, 2U);
+    // No unit named: the pins have none in common, reported without one.
+    const std::array none{PinClaimRequest{pa6, PinFunction::EncoderA, 1U}, PinClaimRequest{pb3, PinFunction::EncoderB, 1U}};
+    checkFails(checkInstance(kTestH7Board, {0U, none}), ConflictKind::GroupMismatch, 1U, pb3, PeripheralKind::Timer, kNoUnit);
+    // A unit named by the second member alone counts for both.
+    std::array one = units;
+    one[0].unit = kNoUnit;
+    checkFails(checkInstance(kTestH7Board, {0U, one}), ConflictKind::GroupMismatch, 0U, pa6, PeripheralKind::Timer, 2U);
+}
+
+TEST_CASE("hwcaps checker: chip selects alone name no unit; a unit's chip selects are limited")
+{
+    const auto cs = [](uint8_t pin, uint8_t unit) {
+        return PinClaimRequest{pin, PinFunction::SpiCs, 1U, PeripheralKind::None, unit};
+    };
+    // A chip select fits any pin, so a group of them can't pick a unit; a named one is enough.
+    const std::array picked{cs(9U, kNoUnit), cs(10U, kNoUnit)};
+    checkFails(checkInstance(kFixedBoard, {0U, picked}), ConflictKind::PinFunction, 0U, 9U, PeripheralKind::Spi, kNoUnit);
+    CheckOptions strict;
+    strict.require_explicit_units = true;
+    checkFails(checkInstance(kFixedBoard, {0U, picked}, strict), ConflictKind::UnitRequired, 0U, 9U, PeripheralKind::Spi, kNoUnit);
+    const std::array named{cs(9U, 1U), cs(10U, 1U)};
+    CHECK(checkInstance(kFixedBoard, {0U, named}, strict).ok());
+
+    // The third chip select of unit 1.
+    const std::array bus{PinClaimRequest{7U, PinFunction::SpiSclk, 1U}, cs(9U, kNoUnit), cs(10U, kNoUnit), cs(11U, kNoUnit)};
+    std::array<ResolvedPin, 3> resolved{};
+    REQUIRE(checkInstance(kFixedBoard, {0U, std::span(bus).first(3)}, {}, resolved).ok());
+    CHECK(resolved[0].alt_func == 5U);
+    CHECK(resolved[2].unit == 1U);
+    CHECK(resolved[2].channel == kNoChannel);
+    CHECK(resolved[2].alt_func == kNoAltFunc);
+    checkFails(checkInstance(kFixedBoard, {0U, bus}), ConflictKind::CsLimit, 3U, 11U, PeripheralKind::Spi, 1U);
+}
+
+TEST_CASE("hwcaps checker: a fixed-AF group takes the first unit that is free, and leaves no trace of the others")
+{
+    const auto pwm = [](uint8_t pin, uint8_t group = kNoGroup, uint32_t hz = 0U) {
+        return PinClaimRequest{pin, PinFunction::MotorPwm, group, PeripheralKind::None, kNoUnit, kNoUnit, hz};
+    };
+    LayoutChecker checker;
+    std::array<ResolvedPin, 2> resolved{};
+    const auto claims = [&](uint8_t caller, std::span<const PinClaimRequest> request) {
+        const CheckResult r = checker.check({caller, request}, resolved);
+        checker.commit();
+        return r;
+    };
+    checker.reset(kFixedBoard);
+    // Timer 1's channel 2 is taken, so the group goes to timer 2.
+    REQUIRE(claims(0U, std::array{pwm(3U)}).ok());
+    REQUIRE(claims(1U, std::array{pwm(0U, 1U), pwm(1U, 1U)}).ok());
+    CHECK(resolved[0].unit == 2U);
+    CHECK(resolved[0].alt_func == 3U);
+    CHECK(resolved[1].unit == 2U);
+    CHECK(resolved[1].channel == 2U);
+    // Timer 1's channel 1, which the group tried first, is still free.
+    CHECK(claims(2U, std::array{pwm(2U)}).ok());
+
+    // With both timers' channel 2 taken it fails, and names the first one's owner.
+    checker.reset(kFixedBoard);
+    REQUIRE(claims(4U, std::array{pwm(3U)}).ok());
+    REQUIRE(claims(5U, std::array{pwm(4U)}).ok());
+    checkFails(claims(6U, std::array{pwm(0U, 1U), pwm(1U, 1U)}), ConflictKind::ChannelConflict, 1U, 1U,
+               PeripheralKind::Timer, 1U, 4U);
+    // Timer 1 is on two of this pin's functions and is tried once, with the first.
+    REQUIRE(claims(7U, std::array{pwm(0U)}).ok());
+    CHECK(resolved[0].unit == 1U);
+    CHECK(resolved[0].alt_func == 1U);
+}
+
+TEST_CASE("hwcaps checker: a fixed-AF group tries at most 16 units")
+{
+    std::array<ReservedUnit, 16> reserved{};
+    for (uint8_t i = 0; i < reserved.size(); ++i) {
+        reserved[i] = {PeripheralKind::Timer, static_cast<uint8_t>(i + 1U), "reserved"};
+    }
+    Board board = kFixedBoard;
+    board.reserved_units = reserved;
+    std::array claim{PinClaimRequest{8U, PinFunction::MotorPwm}};
+    checkFails(checkInstance(board, {0U, claim}), ConflictKind::InvalidUnit, 0U, 8U, PeripheralKind::Timer, 1U);
+    claim[0].unit = 17U;
+    CHECK(checkInstance(board, {0U, claim}).ok());
+    // With 15 reserved it takes the 16th.
+    board.reserved_units = std::span(reserved).first(15);
+    claim[0].unit = kNoUnit;
+    std::array<ResolvedPin, 1> resolved{};
+    REQUIRE(checkInstance(board, {0U, claim}, {}, resolved).ok());
+    CHECK(resolved[0].unit == 16U);
+}
+
+TEST_CASE("hwcaps checker: timer functions without a channel don't collide; a short result span is filled as far as it goes")
+{
+    const std::array encoder{PinClaimRequest{5U, PinFunction::EncoderA, 1U}, PinClaimRequest{6U, PinFunction::EncoderB, 1U}};
+    std::array<ResolvedPin, 2> resolved{};
+    resolved[1].pin = 77U;
+    REQUIRE(checkInstance(kFixedBoard, {0U, encoder}, {}, std::span(resolved).first(1)).ok());
+    CHECK(resolved[0].pin == 5U);
+    CHECK(resolved[0].unit == 3U);
+    CHECK(resolved[0].channel == kNoChannel);
+    CHECK(resolved[1].pin == 77U);
+}

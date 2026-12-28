@@ -124,7 +124,7 @@ public:
     bool active() const { return m_phase!=Phase::Idle; }
     void setStopping(bool on) { m_stopping=on; emit runChanged(); }
     // A finished step: fitted on a worker, then shown.
-    void addResult(std::shared_ptr<const DeviceSnapshot>, RunRecord, const Setup &);
+    void addResult(const std::shared_ptr<const DeviceSnapshot> &, RunRecord, const Setup &);
     // Tests: wait for a fit in progress.
     void waitFit();
     const IdentifyResult *current() const;

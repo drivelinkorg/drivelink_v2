@@ -301,6 +301,7 @@ std::vector<PendingChange> pendingChanges(const DeviceSnapshot &s,bool safeMode,
         } else if(c && !p) {
             result.push_back({"remove",key,label(*c),loop?tr("loop"):typeName(s,k.first),tr("removed"),{}});
             continue;
+        // NOLINTNEXTLINE(clang-analyzer-core.NonNullParamChecker): a key comes from one of the layouts, so both are set here
         } else if(c->instance.label!=p->instance.label) {
             result.push_back({"label",key,label(*p),label(*c),label(*p),{}});
         }
@@ -405,60 +406,73 @@ void LayoutTree::setBudgets(const QHash<int,double> &budgets) {
     m_budgets=budgets;
     if(!m_rows.empty()) {emit dataChanged(index(0),index(int(m_rows.size())-1),{Budget,HasBudget});}
 }
-void LayoutTree::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot) {
-    beginResetModel();m_rows.clear();
-    if(snapshot) {
-        const auto &s=*snapshot;
-        std::set<InstanceKey> keys;
-        for(const auto &[k,e]:s.configured) {keys.insert(k);}
-        for(const auto &[k,e]:s.pending) {keys.insert(k);}
-        auto row=[&](InstanceKey k,int depth) {
-            const auto *e=anyEntry(s,k);const auto *c=configuredEntry(s,k);
-            Row r;r.key=nodeKey(k.first,k.second);r.label=label(*e);r.type=typeName(s,k.first);
-            r.loop=k.first==defs::kLoopTypeId?k.second:e->instance.loop;
-            r.state=c?c->instance.state:0xFF;r.health=healthText(r.state);r.pending=pendingState(s,k);
-            r.depth=depth;r.isLoop=k.first==defs::kLoopTypeId;
-            if(r.isLoop) {r.rate=loopRate(*e);r.realtime=loopRealtime(c?*c:*e);}
-            m_rows.push_back(r);
-        };
-        // Parent of a module: an instance in its loop wired to it that is not
-        // itself wired to by another instance (one level, never a cycle).
-        std::map<InstanceKey,std::vector<InstanceKey>> wiredBy;
-        for(const auto &k:keys) {
-            if(k.first==defs::kLoopTypeId) {continue;}
-            const auto *e=anyEntry(s,k);const auto *t=typeOf(s,k.first);if(!t) {continue;}
-            for(const auto &[id,v]:e->params) {
-                const auto it=t->items.find(id);if(it==t->items.end() || !isWiring(it->second.descriptor)) {continue;}
-                const auto bits=valueBits(v);if(!bits || !defs::isWiringRef(bits)) {continue;}
-                const InstanceKey target{defs::wiringRefType(bits),defs::wiringRefInstance(bits)};
-                const auto *te=anyEntry(s,target);
-                if(target!=k && te && te->instance.loop==e->instance.loop) {wiredBy[target].push_back(k);}
-            }
-        }
-        std::map<InstanceKey,InstanceKey> parent;
-        for(const auto &[target,users]:wiredBy) {
-            for(const auto &u:users) {
-                if(!wiredBy.contains(u)) {parent.emplace(target,u);break;}
-            }
-        }
-        std::set<InstanceKey> placed;
-        auto modules=[&](uint8_t loop) {
-            for(const auto &k:keys) {
-                if(k.first==defs::kLoopTypeId || parent.contains(k) || anyEntry(s,k)->instance.loop!=loop) {continue;}
-                row(k,1);placed.insert(k);
-                for(const auto &[child,p]:parent) {if(p==k) {row(child,2);placed.insert(child);}}
-            }
-        };
-        for(const auto &k:keys) {
-            if(k.first!=defs::kLoopTypeId) {continue;}
-            row(k,0);modules(k.second);
-        }
-        // Instances whose loop is not in the layout (or whose parent was not
-        // placed) still appear, unindented.
-        for(const auto &k:keys) {
-            if(k.first!=defs::kLoopTypeId && !placed.contains(k)) {row(k,0);}
+namespace {
+using InstanceKeys=std::set<InstanceKey>;
+// The instances wired to each instance, within its loop.
+std::map<InstanceKey,std::vector<InstanceKey>> wiredInstances(const DeviceSnapshot &s,const InstanceKeys &keys) {
+    std::map<InstanceKey,std::vector<InstanceKey>> wiredBy;
+    for(const auto &k:keys) {
+        if(k.first==defs::kLoopTypeId) {continue;}
+        const auto *e=anyEntry(s,k);const auto *t=typeOf(s,k.first);if(!t) {continue;}
+        for(const auto &[id,v]:e->params) {
+            const auto it=t->items.find(id);if(it==t->items.end() || !isWiring(it->second.descriptor)) {continue;}
+            const auto bits=valueBits(v);if(!bits || !defs::isWiringRef(bits)) {continue;}
+            const InstanceKey target{defs::wiringRefType(bits),defs::wiringRefInstance(bits)};
+            const auto *te=anyEntry(s,target);
+            if(target!=k && te && te->instance.loop==e->instance.loop) {wiredBy[target].push_back(k);}
         }
     }
+    return wiredBy;
+}
+// Parent of a module: an instance in its loop wired to it that is not
+// itself wired to by another instance (one level, never a cycle).
+std::map<InstanceKey,InstanceKey> treeParents(const DeviceSnapshot &s,const InstanceKeys &keys) {
+    const auto wiredBy=wiredInstances(s,keys);
+    std::map<InstanceKey,InstanceKey> parent;
+    for(const auto &[target,users]:wiredBy) {
+        for(const auto &u:users) {
+            if(!wiredBy.contains(u)) {parent.emplace(target,u);break;}
+        }
+    }
+    return parent;
+}
+LayoutTreeRow treeRow(const DeviceSnapshot &s,InstanceKey k,int depth) {
+    const auto *e=anyEntry(s,k);const auto *c=configuredEntry(s,k);
+    LayoutTreeRow r;r.key=nodeKey(k.first,k.second);r.label=label(*e);r.type=typeName(s,k.first);
+    r.loop=k.first==defs::kLoopTypeId?k.second:e->instance.loop;
+    r.state=c?c->instance.state:0xFF;r.health=healthText(r.state);r.pending=pendingState(s,k);
+    r.depth=depth;r.isLoop=k.first==defs::kLoopTypeId;
+    if(r.isLoop) {r.rate=loopRate(*e);r.realtime=loopRealtime(c?*c:*e);}
+    return r;
+}
+std::vector<LayoutTreeRow> treeRows(const DeviceSnapshot &s) {
+    InstanceKeys keys;
+    for(const auto &[k,e]:s.configured) {keys.insert(k);}
+    for(const auto &[k,e]:s.pending) {keys.insert(k);}
+    const auto parent=treeParents(s,keys);
+    std::vector<LayoutTreeRow> rows;InstanceKeys placed;
+    const auto modules=[&](uint8_t loop) {
+        for(const auto &k:keys) {
+            if(k.first==defs::kLoopTypeId || parent.contains(k) || anyEntry(s,k)->instance.loop!=loop) {continue;}
+            rows.push_back(treeRow(s,k,1));placed.insert(k);
+            for(const auto &[child,p]:parent) {if(p==k) {rows.push_back(treeRow(s,child,2));placed.insert(child);}}
+        }
+    };
+    for(const auto &k:keys) {
+        if(k.first!=defs::kLoopTypeId) {continue;}
+        rows.push_back(treeRow(s,k,0));modules(k.second);
+    }
+    // Instances whose loop is not in the layout (or whose parent was not
+    // placed) still appear, unindented.
+    for(const auto &k:keys) {
+        if(k.first!=defs::kLoopTypeId && !placed.contains(k)) {rows.push_back(treeRow(s,k,0));}
+    }
+    return rows;
+}
+} // namespace
+void LayoutTree::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot) {
+    beginResetModel();m_rows.clear();
+    if(snapshot) {m_rows=treeRows(*snapshot);}
     endResetModel();
 }
 

@@ -57,7 +57,9 @@ auto types = client.types();
   and at the other
   [link rates](../../protocol/include/drivelink/protocol/link.hpp), round after
   round until a device answers or `detect_timeout` ends (5 s, about three
-  rounds; then `Timeout`). The port stays open throughout.
+  rounds; then `Timeout`). The first round asks twice at its first rate, so a
+  lost frame costs 0.2 s and not a whole round of about 1.8 s. The port stays
+  open throughout.
 - A device of another core version refuses the request, and the constructor throws
   `Protocol` with `peer_version`. At a fixed rate or over TCP the first request,
   such as `info()`, throws it.

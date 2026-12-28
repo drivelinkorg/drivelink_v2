@@ -64,6 +64,19 @@ TestCase {
         compare(sent.count, 1); compare(sent.signalArguments[0][0], "3")
     }
 
+    function test_cancelled_hold_restores_and_the_value_can_be_sent_again() {
+        const row = createTemporaryObject(rowComponent, testCase)
+        const sent = spy(row, "commitText")
+        const f = field(row)
+        for (let i = 1; i <= 2; ++i) {
+            typeInto(f, "9"); keyClick(Qt.Key_Return)
+            compare(sent.count, i, "the same value is sent again after a cancel")
+            compare(f.text, "9", "the text stays while the operator is asked")
+            row.editState = "cancelled"; row.editState = ""
+            compare(f.text, "1.5")
+        }
+    }
+
     function test_cancel_restores_without_sending() {
         const row = createTemporaryObject(rowComponent, testCase)
         const other = createTemporaryObject(otherFieldComponent, testCase)

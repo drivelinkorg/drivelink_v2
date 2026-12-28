@@ -220,6 +220,15 @@ class H723UartBenchTest(unittest.TestCase):
                 self.assertEqual(events, [('reset', 'HOLD_RESET'), ('park',), ('reset', 'RELEASE'), ('s3',),
                                           ('released',)])
 
+    def test_the_configured_inventory_is_the_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'configured.toml'
+            path.touch()
+            with mock.patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(path)}), \
+                    mock.patch.object(bench, 'uart_wiring', side_effect=ValueError('stop')) as wiring:
+                self.assertEqual(bench.main(['--confirm-pins', '--steps', 'b8']), 2)
+            wiring.assert_called_once_with(path)
+
     def test_child_lock_env_delegates_h723_lock_to_subprocesses(self):
         lock = types.SimpleNamespace(path=Path('C:/hil/state/bench-h723.lock'),
                                      info=types.SimpleNamespace(token='tok-1234'))

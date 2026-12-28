@@ -192,7 +192,7 @@ void LocalConnection::updateActions() {
     const auto node=parseNodeKey(m_selected);
     if(ready() && m_snapshot && node && anyEntry(*m_snapshot,*node)) {
         // Each row with its last outcome; one action runs at a time.
-        for(auto row:actionRows(*m_snapshot,*node,armState()==1 || m_arming,actionCommon(),!m_actionRunning.isEmpty())) {
+        for(const auto &row:actionRows(*m_snapshot,*node,armState()==1 || m_arming,actionCommon(),!m_actionRunning.isEmpty())) {
             auto map=row.toMap();const auto key=map["key"].toString();
             map["running"]=key==m_actionRunning;map["result"]=m_actionResults.value(key);
             rows<<map;
@@ -211,7 +211,7 @@ QString LocalConnection::actionCommon() const {
 QVariantMap LocalConnection::checkAction(const QString &key,const QStringList &args,const QString &blobHex) const {
     const auto ref=parseItemKey(key);
     const auto *item=ready() && m_snapshot && ref?itemOf(*m_snapshot,*ref):nullptr;
-    if(!item || item->descriptor.kind!=ItemKind::Action) {return {{"problem",tr("Unknown action")},{"field",-1}};}
+    if(!ref || !item || item->descriptor.kind!=ItemKind::Action) {return {{"problem",tr("Unknown action")},{"field",-1}};}
     const auto &d=item->descriptor;
     const bool armed=armState()==1 || m_arming;
     const auto blocked=actionBlock(*m_snapshot,{ref->type,ref->instance},d,armed,actionCommon(),!m_actionRunning.isEmpty());
@@ -228,7 +228,7 @@ QVariantMap LocalConnection::checkAction(const QString &key,const QStringList &a
 void LocalConnection::runAction(const QString &key,const QStringList &args,const QString &blobHex) {
     const auto ref=parseItemKey(key);
     const auto *item=ready() && m_snapshot && ref?itemOf(*m_snapshot,*ref):nullptr;
-    if(!item || item->descriptor.kind!=ItemKind::Action) {return;}
+    if(!ref || !item || item->descriptor.kind!=ItemKind::Action) {return;}
     // Refused locally (nothing sent) when blocked or the input does not parse.
     if(const auto check=checkAction(key,args,blobHex);!check["problem"].toString().isEmpty()) {
         m_actionResults[key]={{"state",check["blocked"].toBool()?"refused":"invalid"},{"text",check["problem"]},{"field",check["field"]}};
@@ -238,6 +238,7 @@ void LocalConnection::runAction(const QString &key,const QStringList &args,const
     const auto parsed=parseActionArgs(d,args);
     std::vector<uint8_t> blob;
     if(d.blob_direction==BlobDir::In || d.blob_direction==BlobDir::Both) {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): checkAction() above refuses a blob that does not parse
         const auto bytes=*parseHexBlob(blobHex).bytes;
         blob.assign(bytes.begin(),bytes.end());
     }

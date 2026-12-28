@@ -379,6 +379,11 @@ struct Node
     {
         return {type.descriptor.type, isNew() ? std::nullopt : std::optional{before->instance.instance}, label};
     }
+    // The pending bits of a node that isn't new.
+    uint32_t beforeBits(uint16_t id) const
+    {
+        return rawParam(before->params, id).value_or(type.items.at(id).descriptor.default_bits);
+    }
 };
 using Nodes = std::map<std::string, Node>;
 
@@ -411,6 +416,27 @@ bool reaches(const Graph &edges, const std::string &first, const std::string &la
     return false;
 }
 
+// A parameter of the layout: what the input or the device says about it.
+struct ParamRequest
+{
+    const ModelType &type;
+    const ModelItem &item;
+    const Node *node; // null for a system parameter
+    const ConfigValue *input;
+    std::optional<uint32_t> preserved; // the pending bits that an omitted parameter keeps
+    std::string path;
+};
+
+// A node of the layout while its parameters are planned.
+struct NodeWrites
+{
+    const std::string &label;
+    const Node &node;
+    ConfigAddress address;
+    const ModelInstance *configured = nullptr; // the running record with its ID
+    bool different_record = false;             // that record isn't the pending one
+};
+
 struct Planner
 {
     const DeviceSnapshot &snapshot;
@@ -430,8 +456,21 @@ struct Planner
     void addNode(const std::string &label, const ModelType &type, const ConfigParams *declared, std::string loop);
     void buildLayout();
     void fillParams(const ModelType &type, const ConfigParams *declared, const Node *node, Params &params);
+    bool invalid(const ParamRequest &request, std::string message);
+    std::optional<Param> resolveParam(const ParamRequest &request);
+    bool encodeParam(const ParamRequest &request, Param &param);
+    bool bindParam(const ParamRequest &request, Param &param);
+    bool bindSource(const ParamRequest &request, const std::string &text, Param &param);
+    bool bindRef(const ParamRequest &request, const Node &node, const std::string &text, Param &param);
     void checkLayout();
+
+    struct Stages;
     void makeOperations();
+    void planSystem(Stages &stages);
+    Labels planRemovals(Stages &stages);
+    void clearMovedParams(Stages &stages);
+    void planNode(const std::string &label, const Node &node, Stages &stages);
+    void planParam(const NodeWrites &writes, uint16_t id, const Param &param, ConfigLayoutChange &change, Stages &stages);
 };
 
 void Planner::addNode(const std::string &label, const ModelType &type, const ConfigParams *declared, std::string loop)
@@ -527,100 +566,115 @@ void Planner::fillParams(const ModelType &type, const ConfigParams *declared, co
                 preserved = rawParam(node->before->params, id);
             }
         }
-        const auto path = input && !input->path.empty() ? input->path : prefix + desc.name;
-        const auto invalid = [&](std::string message) { issues.push_back({path, std::move(message)}); };
-        auto scalar = input ? std::optional{input->value}
-                            : readScalar(snapshot, snapshot.pending, item, preserved.value_or(desc.default_bits));
-        if (!scalar)
+        auto path = input && !input->path.empty() ? input->path : prefix + desc.name;
+        if (auto param = resolveParam({type, item, node, input, preserved, std::move(path)}))
         {
-            invalid("stored value cannot be represented. Supply an explicit value");
-            continue;
+            params.emplace(id, std::move(*param));
         }
-        Param param{0, std::nullopt, *scalar, path};
-        if (!linked(desc))
-        {
-            // Preserve already-typed values and descriptor defaults exactly.
-            if (!input)
-            {
-                param.bits = preserved.value_or(desc.default_bits);
-            }
-            else if (const auto encoded = encodeScalar(item, *scalar))
-            {
-                param.bits = *encoded;
-                param.scalar = *readScalar(snapshot, snapshot.pending, item, *encoded);
-            }
-            else
-            {
-                invalid(encoded.error());
-                continue;
-            }
-        }
-        else if (!std::holds_alternative<std::monostate>(*scalar))
-        {
-            const auto *text = std::get_if<std::string>(&*scalar);
-            if (!text || !node)
-            {
-                invalid(desc.isSource() ? "expected a source name or null" : "expected an instance label or null");
-                continue;
-            }
-            if (desc.isSource())
-            {
-                const auto matches = sourceMatches(types, *text);
-                if (matches.size() > 1)
-                {
-                    invalid(ambiguousSource(matches));
-                    continue;
-                }
-                if (matches.empty())
-                {
-                    invalid("unknown source '" + *text + "'. Supply a valid target or null");
-                    continue;
-                }
-                if (preserved)
-                {
-                    const auto key = bindingKey(desc, *preserved);
-                    const auto &old = snapshot.pending.at(*key).instance;
-                    if (matches.front().label != old.label)
-                    {
-                        invalid("omitted source would lose target '" + old.label + "'. Supply a new target or null");
-                        continue;
-                    }
-                }
-                const auto *sample = findItem(type, desc.name + ".value");
-                if (!sample || sample->descriptor.kind != ItemKind::Signal ||
-                    sample->descriptor.value_type != matches.front().item->value_type)
-                {
-                    invalid("source value type does not match the discovered sample type");
-                    continue;
-                }
-                param.binding = matches.front();
-            }
-            else
-            {
-                const auto target = nodes.find(*text);
-                if (target == nodes.end())
-                {
-                    invalid("unknown ref target '" + *text + "'. Supply a valid target or null");
-                    continue;
-                }
-                if (target->second.isLoop() ||
-                    !defs::matchesWiringTarget(target->second.type.descriptor.name.c_str(), desc.ref.c_str()))
-                {
-                    const char *requirement = desc.ref.find('.') == std::string::npos
-                        ? "ref target must be a module in category '" : "ref target must be of type '";
-                    invalid(requirement + desc.ref + "'");
-                    continue;
-                }
-                if (target->second.loop != node->loop)
-                {
-                    invalid("ref target must run in the same loop");
-                    continue;
-                }
-                param.binding = NamedBinding{*text};
-            }
-        }
-        params.emplace(id, std::move(param));
     }
+}
+
+// Reports why a parameter can't be used.
+bool Planner::invalid(const ParamRequest &request, std::string message)
+{
+    issues.push_back({request.path, std::move(message)});
+    return false;
+}
+
+std::optional<Param> Planner::resolveParam(const ParamRequest &request)
+{
+    const auto &desc = request.item.descriptor;
+    auto scalar = request.input
+        ? std::optional{request.input->value}
+        : readScalar(snapshot, snapshot.pending, request.item, request.preserved.value_or(desc.default_bits));
+    if (!scalar)
+    {
+        invalid(request, "stored value cannot be represented. Supply an explicit value");
+        return std::nullopt;
+    }
+    Param param{0, std::nullopt, *scalar, request.path};
+    const bool resolved = !linked(desc) ? encodeParam(request, param)
+        : std::holds_alternative<std::monostate>(*scalar) || bindParam(request, param);
+    return resolved ? std::optional{std::move(param)} : std::nullopt;
+}
+
+bool Planner::encodeParam(const ParamRequest &request, Param &param)
+{
+    // Preserve already-typed values and descriptor defaults exactly.
+    if (!request.input)
+    {
+        param.bits = request.preserved.value_or(request.item.descriptor.default_bits);
+        return true;
+    }
+    const auto encoded = encodeScalar(request.item, param.scalar);
+    if (!encoded) { return invalid(request, encoded.error()); }
+    param.bits = *encoded;
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): encodeScalar() made the bits, so they decode
+    param.scalar = *readScalar(snapshot, snapshot.pending, request.item, *encoded);
+    return true;
+}
+
+bool Planner::bindParam(const ParamRequest &request, Param &param)
+{
+    const bool source = request.item.descriptor.isSource();
+    const auto *text = std::get_if<std::string>(&param.scalar);
+    if (!text || !request.node)
+    {
+        return invalid(request, source ? "expected a source name or null" : "expected an instance label or null");
+    }
+    return source ? bindSource(request, *text, param) : bindRef(request, *request.node, *text, param);
+}
+
+bool Planner::bindSource(const ParamRequest &request, const std::string &text, Param &param)
+{
+    const auto &desc = request.item.descriptor;
+    const auto matches = sourceMatches(types, text);
+    if (matches.size() > 1) { return invalid(request, ambiguousSource(matches)); }
+    if (matches.empty())
+    {
+        return invalid(request, "unknown source '" + text + "'. Supply a valid target or null");
+    }
+    if (request.preserved)
+    {
+        const auto key = bindingKey(desc, *request.preserved);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): readScalar() resolved the same bits to a target before
+        const auto &old = snapshot.pending.at(*key).instance;
+        if (matches.front().label != old.label)
+        {
+            return invalid(request, "omitted source would lose target '" + old.label + "'. Supply a new target or null");
+        }
+    }
+    const auto *sample = findItem(request.type, desc.name + ".value");
+    if (!sample || sample->descriptor.kind != ItemKind::Signal ||
+        sample->descriptor.value_type != matches.front().item->value_type)
+    {
+        return invalid(request, "source value type does not match the discovered sample type");
+    }
+    param.binding = matches.front();
+    return true;
+}
+
+bool Planner::bindRef(const ParamRequest &request, const Node &node, const std::string &text, Param &param)
+{
+    const auto &desc = request.item.descriptor;
+    const auto target = nodes.find(text);
+    if (target == nodes.end())
+    {
+        return invalid(request, "unknown ref target '" + text + "'. Supply a valid target or null");
+    }
+    if (target->second.isLoop() ||
+        !defs::matchesWiringTarget(target->second.type.descriptor.name.c_str(), desc.ref.c_str()))
+    {
+        const char *requirement = desc.ref.find('.') == std::string::npos
+            ? "ref target must be a module in category '" : "ref target must be of type '";
+        return invalid(request, requirement + desc.ref + "'");
+    }
+    if (target->second.loop != node.loop)
+    {
+        return invalid(request, "ref target must run in the same loop");
+    }
+    param.binding = NamedBinding{text};
+    return true;
 }
 
 void Planner::checkLayout()
@@ -772,6 +826,7 @@ void orderRemovals(const DeviceSnapshot &snapshot, Labels removed, ConfigPlan &p
                               "cannot order removals because the existing layout contains a ref cycle"});
             return;
         }
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): `cycle` was chosen for its source item
         plan.operations.emplace_back(ConfigWrite{oldAddress(*removed.at(cycle->from)), *cycle->source_item,
                                                  uint32_t{0}, ConfigWriteDomain::Pending, ConfigWritePhase::Clear, {}});
         edges.erase(cycle);
@@ -822,32 +877,75 @@ bool differentPendingRecord(const Node &node, const ModelInstance &configured)
     });
 }
 
+using ParamKey = std::pair<std::string, uint16_t>;
+
+// What the stages of a plan hand on to the later ones.
+struct Planner::Stages
+{
+    // Operations that follow those already in the plan, in this order.
+    std::vector<ConfigOperation> modules, system, live;
+    std::set<InstanceKey> occupied;       // the IDs in use, with those of the adds so far
+    std::map<ParamKey, uint32_t> cleared; // the bits that a first write leaves
+};
+
 void Planner::makeOperations()
 {
-    const ConfigAddress system_address{defs::system::kTypeId, uint8_t{0}, {}};
-    std::vector<ConfigOperation> pending_system, pending_modules, live;
-    if (const auto *type = findType(snapshot, defs::system::kTypeId))
+    Stages stages;
+    planSystem(stages);
+    auto removed = planRemovals(stages);
+    clearMovedParams(stages);
+    orderRemovals(snapshot, std::move(removed), plan, issues);
+
+    // Predict the first free address in the same order as the adds. The
+    // operations still use symbolic addresses and consume the firmware's reply.
+    for (const bool loops : {true, false})
     {
-        for (const auto &[id, param] : system)
+        for (const auto &[label, node] : nodes)
         {
-            const auto &item = type->items.at(id);
-            const auto &desc = item.descriptor;
-            const auto before = systemParam(snapshot, desc, true).value_or(desc.default_bits);
-            if (param.bits == before) { continue; }
-            plan.diff.system.push_back({desc.name, readScalar(snapshot, snapshot.pending, item, before), param.scalar});
-            const bool pending = hasFlag(desc, defs::ItemFlag::RebootRequired);
-            const bool raise = pending && desc.name.starts_with("limits.") && param.bits > before;
-            auto &ops = !pending ? live : raise ? plan.operations : pending_system;
-            ops.emplace_back(ConfigWrite{system_address, id, param.bits,
-                                          pending ? ConfigWriteDomain::Pending : ConfigWriteDomain::System,
-                                          !pending ? ConfigWritePhase::ApplyLive : raise ? ConfigWritePhase::RaiseLimits
-                                                                                          : ConfigWritePhase::StageSystem,
-                                          {}});
+            if (node.isLoop() == loops) { planNode(label, node, stages); }
         }
     }
+    const auto append = [&](auto &ops) {
+        plan.operations.insert(plan.operations.end(), std::make_move_iterator(ops.begin()), std::make_move_iterator(ops.end()));
+    };
+    append(stages.modules);
+    append(stages.system);
+    plan.reboot_required = !plan.operations.empty();
+    append(stages.live);
+    if (config.name && *config.name != snapshot.info.name)
+    {
+        plan.diff.name = std::pair{snapshot.info.name, *config.name};
+        plan.operations.emplace_back(ConfigSetName{*config.name});
+    }
+}
 
+void Planner::planSystem(Stages &stages)
+{
+    const ConfigAddress system_address{defs::system::kTypeId, uint8_t{0}, {}};
+    const auto *type = findType(snapshot, defs::system::kTypeId);
+    if (!type) { return; }
+    for (const auto &[id, param] : system)
+    {
+        const auto &item = type->items.at(id);
+        const auto &desc = item.descriptor;
+        const auto before = systemParam(snapshot, desc, true).value_or(desc.default_bits);
+        if (param.bits == before) { continue; }
+        plan.diff.system.push_back({desc.name, readScalar(snapshot, snapshot.pending, item, before), param.scalar});
+        const bool pending = hasFlag(desc, defs::ItemFlag::RebootRequired);
+        const bool raise = pending && desc.name.starts_with("limits.") && param.bits > before;
+        auto &ops = !pending ? stages.live : raise ? plan.operations : stages.system;
+        ops.emplace_back(ConfigWrite{system_address, id, param.bits,
+                                      pending ? ConfigWriteDomain::Pending : ConfigWriteDomain::System,
+                                      !pending ? ConfigWritePhase::ApplyLive : raise ? ConfigWritePhase::RaiseLimits
+                                                                                      : ConfigWritePhase::StageSystem,
+                                      {}});
+    }
+}
+
+// The entries that leave the device, also those that a replacement follows.
+Labels Planner::planRemovals(Stages &stages)
+{
     Labels removed;
-    std::set<InstanceKey> occupied;
     for (const auto &[label, before] : baseline)
     {
         const auto node = nodes.find(label);
@@ -857,7 +955,7 @@ void Planner::makeOperations()
         }
         else
         {
-            occupied.emplace(before->instance.type, before->instance.instance);
+            stages.occupied.emplace(before->instance.type, before->instance.instance);
         }
         if (node != nodes.end()) { continue; }
         const bool loop = before->instance.type == defs::loop::kTypeId;
@@ -869,8 +967,30 @@ void Planner::makeOperations()
         if (!loop) { change.before_loop = previousLoop(snapshot.pending, *before); }
         (loop ? plan.diff.loops : plan.diff.instances).push_back(std::move(change));
     }
+    return removed;
+}
 
-    using ParamKey = std::pair<std::string, uint16_t>;
+// Whether a kept node's unit changes and has to be cleared first with the entry's pins.
+bool clearsUnit(const Nodes &nodes, const Node &node)
+{
+    // A unit that changes on a main-board peripheral entry (one with Gpio
+    // params) is cleared first with the entry's pins: the device refuses a
+    // pin without its unit (UnitRequired), and another entry may take the
+    // old unit (multi_controller/D-87). Aux channel types carry no Gpio-flagged params (their
+    // pins are checked per node against the aux board), so their unit
+    // changes stage directly without clearing.
+    const bool has_gpio = std::ranges::any_of(node.params, [&](const auto &entry) {
+        return hasFlag(node.type.items.at(entry.first).descriptor, defs::ItemFlag::Gpio);
+    });
+    return has_gpio && std::ranges::any_of(node.params, [&](const auto &entry) {
+        const auto bits = node.beforeBits(entry.first);
+        return hasFlag(node.type.items.at(entry.first).descriptor, defs::ItemFlag::HwUnit) &&
+               bits != defs::kNoUnit && !equalParam(nodes, entry.second, bits);
+    });
+}
+
+void Planner::clearMovedParams(Stages &stages)
+{
     std::map<uint32_t, ParamKey> desired_pins;
     for (const auto &[label, node] : nodes)
     {
@@ -882,31 +1002,14 @@ void Planner::makeOperations()
             }
         }
     }
-    std::map<ParamKey, uint32_t> cleared;
     for (const auto &[label, node] : nodes)
     {
         if (node.isNew()) { continue; }
-        const auto beforeBits = [&](uint16_t id) {
-            return rawParam(node.before->params, id).value_or(node.type.items.at(id).descriptor.default_bits);
-        };
-        // A unit that changes on a main-board peripheral entry (one with Gpio
-        // params) is cleared first with the entry's pins: the device refuses a
-        // pin without its unit (UnitRequired), and another entry may take the
-        // old unit (multi_controller/D-87). Aux channel types carry no Gpio-flagged params (their
-        // pins are checked per node against the aux board), so their unit
-        // changes stage directly without clearing.
-        const bool has_gpio = std::ranges::any_of(node.params, [&](const auto &entry) {
-            return hasFlag(node.type.items.at(entry.first).descriptor, defs::ItemFlag::Gpio);
-        });
-        const bool unit_changes = has_gpio && std::ranges::any_of(node.params, [&](const auto &entry) {
-            const auto bits = beforeBits(entry.first);
-            return hasFlag(node.type.items.at(entry.first).descriptor, defs::ItemFlag::HwUnit) &&
-                   bits != defs::kNoUnit && !equalParam(nodes, entry.second, bits);
-        });
+        const bool unit_changes = clearsUnit(nodes, node);
         for (const auto &[id, param] : node.params)
         {
             const auto &desc = node.type.items.at(id).descriptor;
-            const auto bits = beforeBits(id);
+            const auto bits = node.beforeBits(id);
             const auto pin = desired_pins.find(bits);
             const bool moved_pin = hasFlag(desc, defs::ItemFlag::Gpio) && pin != desired_pins.end() &&
                                    pin->second != ParamKey{label, id} && bits != defs::kNoGpio;
@@ -917,123 +1020,109 @@ void Planner::makeOperations()
             if (moved_pin || unit_cleared || changed_link)
             {
                 const uint32_t clear = moved_pin || unit_cleared ? defs::kNoGpio : 0;
-                cleared.emplace(ParamKey{label, id}, clear);
+                stages.cleared.emplace(ParamKey{label, id}, clear);
                 plan.operations.emplace_back(ConfigWrite{node.address(label), id, clear, ConfigWriteDomain::Pending,
                                                          ConfigWritePhase::Clear, {}});
             }
         }
     }
-    orderRemovals(snapshot, std::move(removed), plan, issues);
+}
 
-    // Predict the first free address in the same order as the adds. The
-    // operations still use symbolic addresses and consume the firmware's reply.
-    for (const bool loops : {true, false})
+// The first free ID of a type, which the next add gets.
+std::optional<InstanceKey> freeKey(uint8_t type, const std::set<InstanceKey> &occupied)
+{
+    for (unsigned instance = 0; instance < 255; ++instance)
     {
-        for (const auto &[label, node] : nodes)
+        const InstanceKey key{type, static_cast<uint8_t>(instance)};
+        if (!occupied.contains(key)) { return key; }
+    }
+    return std::nullopt;
+}
+
+void Planner::planNode(const std::string &label, const Node &node, Stages &stages)
+{
+    auto change = layoutChange(snapshot.pending, label, node);
+    if (node.before)
+    {
+        if (const auto *type = findType(snapshot, node.before->instance.type))
         {
-            if (node.isLoop() != loops) { continue; }
-            auto change = layoutChange(snapshot.pending, label, node);
-            if (node.before)
-            {
-                if (const auto *type = findType(snapshot, node.before->instance.type))
-                {
-                    change.before_type = type->descriptor.name;
-                }
-            }
-            const auto address = node.address(label);
-            const ModelInstance *configured = nullptr;
-            if (node.isNew())
-            {
-                unsigned instance = 0;
-                while (instance < 255 && occupied.contains({address.type, static_cast<uint8_t>(instance)}))
-                {
-                    ++instance;
-                }
-                if (instance == 255)
-                {
-                    issues.push_back({node.path, "no available instance ID for this type"});
-                    continue;
-                }
-                const InstanceKey key{address.type, static_cast<uint8_t>(instance)};
-                occupied.insert(key);
-                const auto existing = snapshot.configured.find(key);
-                if (existing != snapshot.configured.end()) { configured = &existing->second; }
-                plan.operations.emplace_back(ConfigAdd{address, loops ? std::nullopt
-                    : std::optional{nodes.at(node.loop).address(node.loop)}});
-            }
-            else
-            {
-                const auto existing = snapshot.configured.find({address.type, *address.instance});
-                if (existing != snapshot.configured.end()) { configured = &existing->second; }
-            }
-
-            const bool different_record = configured && differentPendingRecord(node, *configured);
-            for (const auto &[id, param] : node.params)
-            {
-                const auto &item = node.type.items.at(id);
-                const auto &desc = item.descriptor;
-                std::optional<uint32_t> before;
-                if (node.before && node.before->instance.type == address.type)
-                {
-                    before = rawParam(node.before->params, id);
-                }
-                const auto original = before.value_or(desc.default_bits);
-                if (!equalParam(nodes, param, original))
-                {
-                    auto old_value = before ? readScalar(snapshot, snapshot.pending, item, *before) : std::nullopt;
-                    if (old_value != param.scalar)
-                    {
-                        change.params.push_back({desc.name, std::move(old_value), param.scalar});
-                    }
-                }
-                const auto clear = cleared.find({label, id});
-                const auto current = node.isNew() ? desc.default_bits
-                    : clear != cleared.end() ? clear->second : original;
-                if (equalParam(nodes, param, current)) { continue; }
-
-                const bool reboot_param = hasFlag(desc, defs::ItemFlag::RebootRequired);
-                if (!reboot_param && different_record)
-                {
-                    issues.push_back({param.path, "pending entry reuses a configured ID. Stage the layout with live values "
-                                                  "at defaults, reboot, then apply the live values"});
-                    continue;
-                }
-                const bool pending = reboot_param || !configured;
-                const auto phase = !pending ? ConfigWritePhase::ApplyLive
-                    : loops ? ConfigWritePhase::ConfigureLoops : ConfigWritePhase::StageModules;
-                ConfigWrite write{address, id, param.bits, ConfigWriteDomain::Pending, phase, {}};
-                if (param.binding) { write.value = resolvedBinding(nodes, *param.binding); }
-                if (!pending)
-                {
-                    if (configured->instance.state != 0) { write.domain = ConfigWriteDomain::Offline; }
-                    else if (loops) { write.domain = ConfigWriteDomain::System; }
-                    else
-                    {
-                        write.domain = ConfigWriteDomain::Loop;
-                        write.running_loop = configured->instance.loop;
-                    }
-                }
-                auto &ops = !pending ? live : loops ? plan.operations : pending_modules;
-                ops.emplace_back(std::move(write));
-            }
-            if (change.action != ConfigLayoutAction::Update || !change.params.empty())
-            {
-                (loops ? plan.diff.loops : plan.diff.instances).push_back(std::move(change));
-            }
+            change.before_type = type->descriptor.name;
         }
     }
-    const auto append = [&](auto &ops) {
-        plan.operations.insert(plan.operations.end(), std::make_move_iterator(ops.begin()), std::make_move_iterator(ops.end()));
-    };
-    append(pending_modules);
-    append(pending_system);
-    plan.reboot_required = !plan.operations.empty();
-    append(live);
-    if (config.name && *config.name != snapshot.info.name)
+    const auto address = node.address(label);
+    const auto key = address.instance ? std::optional{InstanceKey{address.type, *address.instance}}
+                                      : freeKey(address.type, stages.occupied);
+    if (!key)
     {
-        plan.diff.name = std::pair{snapshot.info.name, *config.name};
-        plan.operations.emplace_back(ConfigSetName{*config.name});
+        issues.push_back({node.path, "no available instance ID for this type"});
+        return;
     }
+    if (node.isNew())
+    {
+        stages.occupied.insert(*key);
+        plan.operations.emplace_back(ConfigAdd{address, node.isLoop() ? std::nullopt
+            : std::optional{nodes.at(node.loop).address(node.loop)}});
+    }
+    const auto existing = snapshot.configured.find(*key);
+    const auto *configured = existing != snapshot.configured.end() ? &existing->second : nullptr;
+    const NodeWrites writes{label, node, address, configured, configured && differentPendingRecord(node, *configured)};
+    for (const auto &[id, param] : node.params) { planParam(writes, id, param, change, stages); }
+    if (change.action != ConfigLayoutAction::Update || !change.params.empty())
+    {
+        (node.isLoop() ? plan.diff.loops : plan.diff.instances).push_back(std::move(change));
+    }
+}
+
+void Planner::planParam(const NodeWrites &writes, uint16_t id, const Param &param, ConfigLayoutChange &change, Stages &stages)
+{
+    const auto &node = writes.node;
+    const auto *configured = writes.configured;
+    const auto &item = node.type.items.at(id);
+    const auto &desc = item.descriptor;
+    std::optional<uint32_t> before;
+    if (node.before && node.before->instance.type == writes.address.type)
+    {
+        before = rawParam(node.before->params, id);
+    }
+    const auto original = before.value_or(desc.default_bits);
+    if (!equalParam(nodes, param, original))
+    {
+        auto old_value = before ? readScalar(snapshot, snapshot.pending, item, *before) : std::nullopt;
+        if (old_value != param.scalar)
+        {
+            change.params.push_back({desc.name, std::move(old_value), param.scalar});
+        }
+    }
+    const auto clear = stages.cleared.find({writes.label, id});
+    const auto current = node.isNew() ? desc.default_bits
+        : clear != stages.cleared.end() ? clear->second : original;
+    if (equalParam(nodes, param, current)) { return; }
+
+    const bool reboot_param = hasFlag(desc, defs::ItemFlag::RebootRequired);
+    if (!reboot_param && writes.different_record)
+    {
+        issues.push_back({param.path, "pending entry reuses a configured ID. Stage the layout with live values "
+                                      "at defaults, reboot, then apply the live values"});
+        return;
+    }
+    const bool loops = node.isLoop();
+    const bool pending = reboot_param || !configured;
+    const auto phase = !pending ? ConfigWritePhase::ApplyLive
+        : loops ? ConfigWritePhase::ConfigureLoops : ConfigWritePhase::StageModules;
+    ConfigWrite write{writes.address, id, param.bits, ConfigWriteDomain::Pending, phase, {}};
+    if (param.binding) { write.value = resolvedBinding(nodes, *param.binding); }
+    if (!pending)
+    {
+        if (configured->instance.state != 0) { write.domain = ConfigWriteDomain::Offline; }
+        else if (loops) { write.domain = ConfigWriteDomain::System; }
+        else
+        {
+            write.domain = ConfigWriteDomain::Loop;
+            write.running_loop = configured->instance.loop;
+        }
+    }
+    auto &ops = !pending ? stages.live : loops ? plan.operations : stages.modules;
+    ops.emplace_back(std::move(write));
 }
 } // namespace
 

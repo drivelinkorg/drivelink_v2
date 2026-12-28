@@ -1,11 +1,12 @@
 ---
 title: H723 loader behaviour only the bench shows
 boards: h723
+phase: hw_tests:T13b
 ---
 
 ## Run
 
-Unloaded and pinless, with approval for each flash
+Unloaded and pinless
 ([startup images](../../docs/bench.md#startup-test-images)). Check, on the loader:
 
 - reads with the ECC guard on, the hardware CRC, erase timing with the IWDG

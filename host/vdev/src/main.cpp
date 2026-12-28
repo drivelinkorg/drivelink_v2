@@ -131,6 +131,7 @@ struct Diagnostics
         core_os::native::RecordedReport report;
         uint64_t timestamp;
     };
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): `count` says which records are written; only those are read
     std::array<Record, 128> records{};
     size_t head = 0, count = 0;
     uint32_t dropped = 0, tx_dropped = 0;
@@ -594,27 +595,33 @@ struct Server
         std::istringstream command(line.data());uint64_t sequence=0;std::string action;
         if(!(command>>sequence>>action) || sequence<=scenario_sequence) {return;}
         scenario_sequence=sequence;
-        if(action=="fault") {core_os::raiseDiag(p::defs::diag::codes::core::kLoopStalled,0);}
-        else if(action=="fault-clear") {core_os::clearDiag(p::defs::diag::codes::core::kLoopStalled,0);}
-        else if(action=="stall") {link_stalled=true;}
-        else if(action=="resume") {link_stalled=false;}
-        else if(action=="slow") {unsigned ms=0;if(command>>ms && ms<=1000) {slow_ms=ms;}}
-        else if(action=="drop-config-reply") {unsigned n=0;if(command>>n && n<=32) {drop_config_reply=n;}}
-        else if(action=="drop-set-reply") {unsigned n=0;if(command>>n && n<=32) {drop_set_reply=n;}}
-        else if(action=="drop-disarm") {unsigned n=0;if(command>>n && n<=32) {drop_disarm=n;}}
-        else if(action=="drop-arm-reply") {unsigned n=0;if(command>>n && n<=32) {drop_arm_reply=n;}}
-        else if(action=="loop-stall") {
-            // Busy-wait one tick of a running loop (the bench stall, without its
-            // wire gate): its sources age and its subscriptions pause.
-            unsigned loop=0,ms=0;
-            if(command>>loop>>ms && ms>=1 && ms<=10000) {if(auto *l=core->findLoop(uint8_t(loop))) {l->benchStall(ms*1000U);}}
-        }
-        else if(action=="drop-action-reply") {unsigned n=0;if(command>>n && n<=32) {drop_action_reply=n;}}
-        else if(action=="drop-reboot") {unsigned n=0;if(command>>n && n<=32) {drop_reboot=n;}}
-        else if(action=="drop-aux-update") {unsigned n=0;if(command>>n && n<=1000) {drop_aux_update=n;}}
-        else if(action=="drop-confirm") {unsigned n=0;if(command>>n && n<=32) {drop_confirm=n;}}
-        else if(action=="drop-confirm-reply") {unsigned n=0;if(command>>n && n<=32) {drop_confirm_reply=n;}}
-        else if(action=="imu-motion") {float rate=0;if(command>>rate && std::isfinite(rate) && std::fabs(rate)<=20.F) {vdev::i2c::setMotionRate(rate);}}
+        if(!setDrops(action,command) && !i2cAction(action,command)) {runAction(action,command);}
+        std::cout<<"SCENARIO "<<sequence<<' '<<action<<std::endl;
+    }
+    // drop-*: how many of the next requests or replies of one kind get lost.
+    bool setDrops(std::string_view action, std::istream &command)
+    {
+        struct Drops {std::string_view action;unsigned &left;unsigned max=32;};
+        const Drops all[]={
+            {"drop-config-reply",drop_config_reply},
+            {"drop-set-reply",drop_set_reply},
+            {"drop-disarm",drop_disarm},
+            {"drop-arm-reply",drop_arm_reply},
+            {"drop-action-reply",drop_action_reply},
+            {"drop-reboot",drop_reboot},
+            {"drop-aux-update",drop_aux_update,1000},
+            {"drop-confirm",drop_confirm},
+            {"drop-confirm-reply",drop_confirm_reply},
+        };
+        const auto drops=std::ranges::find(all,action,&Drops::action);
+        if(drops==std::end(all)) {return false;}
+        unsigned n=0;if(command>>n && n<=drops->max) {drops->left=n;}
+        return true;
+    }
+    // The simulated I2C buses and the sensors on them.
+    static bool i2cAction(std::string_view action, std::istream &command)
+    {
+        if(action=="imu-motion") {float rate=0;if(command>>rate && std::isfinite(rate) && std::fabs(rate)<=20.F) {vdev::i2c::setMotionRate(rate);}}
         else if(action=="i2c-fail") {
             unsigned unit=0,address=0,count=0;std::string kind;
             if(number(command,unit) && number(command,address) && command>>kind && (kind=="nack" || kind=="timeout") && number(command,count)) {
@@ -632,37 +639,174 @@ struct Server
             unsigned unit=0;std::string state;
             if(number(command,unit) && command>>state && (state=="on" || state=="off")) {vdev::i2c::hold(unit,state=="on");}
         }
+        else {return false;}
+        return true;
+    }
+    void runAction(std::string_view action, std::istream &command)
+    {
+        if(action=="fault") {core_os::raiseDiag(p::defs::diag::codes::core::kLoopStalled,0);}
+        else if(action=="fault-clear") {core_os::clearDiag(p::defs::diag::codes::core::kLoopStalled,0);}
+        else if(action=="stall") {link_stalled=true;}
+        else if(action=="resume") {link_stalled=false;}
+        else if(action=="slow") {unsigned ms=0;if(command>>ms && ms<=1000) {slow_ms=ms;}}
+        else if(action=="loop-stall") {
+            // Busy-wait one tick of a running loop (the bench stall, without its
+            // wire gate): its sources age and its subscriptions pause.
+            unsigned loop=0,ms=0;
+            if(command>>loop>>ms && ms>=1 && ms<=10000) {if(auto *l=core->findLoop(uint8_t(loop))) {l->benchStall(ms*1000U);}}
+        }
         else if(action=="wires") {unsigned tx=0,rx=0;if(command>>tx>>rx && tx<64 && rx<64) {wire_tx=tx;wire_rx=rx;}}
-        else if (action == "aux-outputs") {
-            unsigned node = 0;
-            std::ofstream output(scenario_file.string() + ".stats", std::ios::trunc);
-            if (command >> node && node <= 255U) {
-                for (uint8_t channel = 0; channel < 2; ++channel) {
-                    mod_bus::sim::SimChannelState state;
-                    if (mod_bus::sim::simChannel(static_cast<uint8_t>(node), channel, state) && state.open) {
-                        output << state.motor_magnitude << ' ' << state.driver_enabled << '\n';
-                    }
-                }
-            }
-        }
-        else if(action=="stats") {
-            std::ofstream output(scenario_file.string()+".stats",std::ios::trunc);
-            output<<"prefix "<<prefix_commands<<"\nvalues "<<value_commands<<'\n';
-            output<<"disarms "<<disarm_requests<<'\n';
-            output<<"reboots "<<reboot_requests<<'\n';
-            output<<"actions "<<action_requests<<'\n';
-            output<<"confirms "<<confirm_requests<<'\n';
-            output<<"sets "<<set_requests<<'\n';
-            for(size_t i=0;i<core->groups().capacity(core::GroupKind::Command);++i) {
-                const auto &g=*core->groups().info(core::GroupKind::Command,uint8_t(i));
-                if(g.configured) {output<<"group "<<i<<' '<<unsigned(g.loop)<<' '<<unsigned(g.count)<<'\n';}
-            }
-        }
+        else if(action=="aux-outputs") {writeAuxOutputs(command);}
+        else if(action=="stats") {writeStats();}
         else if(action=="reboot") {
             if(peer) {peer->recoverPty();}
             boot();
         }
-        std::cout<<"SCENARIO "<<sequence<<' '<<action<<std::endl;
+    }
+    // The answers of `aux-outputs NODE` and `stats` go to a file beside the scenario file.
+    std::ofstream statsFile() const {return std::ofstream(scenario_file.string()+".stats",std::ios::trunc);}
+    void writeAuxOutputs(std::istream &command) const
+    {
+        unsigned node = 0;
+        auto output = statsFile();
+        if (command >> node && node <= 255U) {
+            for (uint8_t channel = 0; channel < 2; ++channel) {
+                mod_bus::sim::SimChannelState state;
+                if (mod_bus::sim::simChannel(static_cast<uint8_t>(node), channel, state) && state.open) {
+                    output << state.motor_magnitude << ' ' << state.driver_enabled << '\n';
+                }
+            }
+        }
+    }
+    void writeStats() const
+    {
+        auto output=statsFile();
+        output<<"prefix "<<prefix_commands<<"\nvalues "<<value_commands<<'\n';
+        output<<"disarms "<<disarm_requests<<'\n';
+        output<<"reboots "<<reboot_requests<<'\n';
+        output<<"actions "<<action_requests<<'\n';
+        output<<"confirms "<<confirm_requests<<'\n';
+        output<<"sets "<<set_requests<<'\n';
+        for(size_t i=0;i<core->groups().capacity(core::GroupKind::Command);++i) {
+            const auto &g=*core->groups().info(core::GroupKind::Command,uint8_t(i));
+            if(g.configured) {output<<"group "<<i<<' '<<unsigned(g.loop)<<' '<<unsigned(g.count)<<'\n';}
+        }
+    }
+    // What tick() sends to the connected client, in this order.
+    void sendEvents()
+    {
+        if (const auto n = core::captureDoneEvent(*core, reply); n) { peer->send(msg::kCoreEvent, reply.data(), n); }
+        for (size_t i=0; i<core->loopCapacity(); ++i) {
+            const auto n=core::testgenDoneEvent(*core, reply); if (!n) { break; }
+            peer->send(msg::kCoreEvent, reply.data(), n);
+        }
+        for (size_t i=0;i<core->groups().capacity(core::GroupKind::Subscription);++i) {
+            const auto n=core->groups().takeStream(static_cast<uint8_t>(i),reply);
+            if (n) { peer->send(static_cast<uint8_t>(p::defs::kSubGroupChannelFirst+i),reply.data(),n,core::AfterReply::None,true); }
+        }
+    }
+    void sendStatus(int64_t now)
+    {
+        const core::Ref ref{0, 0, 3};
+        uint32_t hz = 10;
+        (void)core->params().get({&ref, 1}, {&hz, 1});
+        next_status = now + 1000000 / hz;
+        p::wire::Writer w(reply.data(), reply.size());
+        w.appendU8(p::core_wire::kVersion);
+        w.appendU8(0);
+        w.appendU16Le(counter++);
+        w.appendU64Le(now);
+        w.appendU8(static_cast<uint8_t>(core->armStatus()));
+        w.appendU8((core->armStatus() == core::ArmStatus::Fault ? 1 : 0) | (core->blocksArm() ? 2 : 0) |
+                   (core->pendingReboot() ? 4 : 0) | (core->nvsDirty() ? 8 : 0) |
+                   (core->safeMode() ? 32 : 0) | core::captureStatusBits(*core) | core::testgenStatusBits(*core));
+        w.appendU8(diag->activeErrors());
+        w.appendU8(255);
+        w.appendU8(255);
+        w.appendU8(static_cast<uint8_t>(core->loopCount()));
+        for (size_t i = 0; i < core->loopCapacity(); ++i) {
+            const auto *loop = core->loopAt(i); if (!loop) { continue; }
+            w.appendU8(loop->id()); w.appendU32Le(loop->stats().overruns);
+        }
+        w.appendU8(static_cast<uint8_t>(core->lastDisarmReason()));
+        peer->send(msg::kStatusStream, reply.data(), w.size(), core::AfterReply::None, true);
+    }
+    void sendLatchedDiag(int64_t now)
+    {
+        // Records remain pending until queued. No unbounded recording vector.
+        for (size_t slot = 0; slot < diag::detail::kRuntimeSlots; ++slot) {
+            auto dirty = diag->slots.takeDirty(slot);
+            if (!dirty) { continue; }
+            const auto &code = diag::kCodeTable[diag->slots.codeSlot(slot)];
+            const bool active = diag->slots.read(slot).state & dp::kStateActive;
+            for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
+                if (!(dirty & bit)) { continue; }
+                size_t n = 0;
+                if (bit == 1) {
+                    dp::RecordEvent ev{static_cast<uint64_t>(now), static_cast<uint8_t>(code.severity),
+                        static_cast<uint8_t>(code.source), diag->slots.instance(slot), code.code, 0, 0, 0};
+                    n = dp::encodeRecordEvent(diag->sequence, 0, ev, reply.data(), reply.size());
+                } else {
+                    dp::ClearedEvent ev{static_cast<uint64_t>(now), static_cast<uint8_t>(code.source), diag->slots.instance(slot), code.code};
+                    n = dp::encodeClearedEvent(diag->sequence, 0, ev, reply.data(), reply.size());
+                }
+                if (!peer->send(msg::kDiagEvent, reply.data(), n)) { diag->slots.markDirty(slot, dirty); break; }
+                ++diag->sequence; dirty &= ~bit;
+            }
+        }
+    }
+    // The next recorded event. Called with diag->mutex held.
+    void sendRecordedDiag()
+    {
+        if (diag->count)
+        {
+            const auto &r = diag->records[diag->head];
+            const auto &v = r.report;
+            dp::RecordEvent ev{r.timestamp,
+                               static_cast<uint8_t>(v.code.severity),
+                               static_cast<uint8_t>(v.code.source),
+                               v.instance,
+                               v.code.code,
+                               v.err,
+                               v.arg0,
+                               v.arg1,
+                               v.err ? dp::ErrorCategory::Fail : dp::ErrorCategory::Ok};
+            const auto n = dp::encodeRecordEvent(diag->sequence, 0, ev, reply.data(), reply.size());
+            if (peer->send(msg::kDiagEvent, reply.data(), n))
+            {
+                ++diag->sequence;
+                diag->head = (diag->head + 1) % 128;
+                --diag->count;
+            }
+        }
+    }
+    // What the counters gained since the last report. Called with diag->mutex held.
+    void sendCounterDeltas(int64_t now)
+    {
+        std::array<uint32_t, 254> counts{};
+        for (size_t i = 0; i < 254; ++i)
+        {
+            counts[i] = diag->slots.read(i).count;
+        }
+        std::array<dp::CounterEntry, 64> entries{};
+        std::array<uint8_t, 64> slots{};
+        size_t cursor = 0;
+        const auto n = diag::detail::collectCounterDeltas(diag::kCodeTable.data(), counts.data(),
+                                                          diag->last.data(), 254, cursor, entries.data(),
+                                                          slots.data(), entries.size(), &diag->slots);
+        if (n)
+        {
+            const auto len = dp::encodeCounterDeltaEvent(diag->sequence, 0, now, entries.data(), n,
+                                                         reply.data(), reply.size());
+            if (peer->send(msg::kDiagEvent, reply.data(), len))
+            {
+                ++diag->sequence;
+                for (size_t i = 0; i < n; ++i)
+                {
+                    diag->last[slots[i]] = counts[slots[i]];
+                }
+            }
+        }
     }
     void tick()
     {
@@ -684,114 +828,18 @@ struct Server
         traceTick();
         if (peer && !peer->closed)
         {
-            if (const auto n = core::captureDoneEvent(*core, reply); n) { peer->send(msg::kCoreEvent, reply.data(), n); }
-            for (size_t i=0; i<core->loopCapacity(); ++i) {
-                const auto n=core::testgenDoneEvent(*core, reply); if (!n) { break; }
-                peer->send(msg::kCoreEvent, reply.data(), n);
-            }
-            for (size_t i=0;i<core->groups().capacity(core::GroupKind::Subscription);++i) {
-                const auto n=core->groups().takeStream(static_cast<uint8_t>(i),reply);
-                if (n) { peer->send(static_cast<uint8_t>(p::defs::kSubGroupChannelFirst+i),reply.data(),n,core::AfterReply::None,true); }
-            }
+            sendEvents();
             const auto now = core_os::nowUs();
-            if (now >= next_status)
-            {
-                const core::Ref ref{0, 0, 3};
-                uint32_t hz = 10;
-                (void)core->params().get({&ref, 1}, {&hz, 1});
-                next_status = now + 1000000 / hz;
-                p::wire::Writer w(reply.data(), reply.size());
-                w.appendU8(p::core_wire::kVersion);
-                w.appendU8(0);
-                w.appendU16Le(counter++);
-                w.appendU64Le(now);
-                w.appendU8(static_cast<uint8_t>(core->armStatus()));
-                w.appendU8((core->armStatus() == core::ArmStatus::Fault ? 1 : 0) | (core->blocksArm() ? 2 : 0) |
-                           (core->pendingReboot() ? 4 : 0) | (core->nvsDirty() ? 8 : 0) |
-                           (core->safeMode() ? 32 : 0) | core::captureStatusBits(*core) | core::testgenStatusBits(*core));
-                w.appendU8(diag->activeErrors());
-                w.appendU8(255);
-                w.appendU8(255);
-                w.appendU8(static_cast<uint8_t>(core->loopCount()));
-                for (size_t i = 0; i < core->loopCapacity(); ++i) {
-                    const auto *loop = core->loopAt(i); if (!loop) { continue; }
-                    w.appendU8(loop->id()); w.appendU32Le(loop->stats().overruns);
-                }
-                w.appendU8(static_cast<uint8_t>(core->lastDisarmReason()));
-                peer->send(msg::kStatusStream, reply.data(), w.size(), core::AfterReply::None, true);
-            }
+            if (now >= next_status) { sendStatus(now); }
             const auto violations = core_os::realtimeViolations();
             if (violations != last_rt_violations) {
                 std::cerr << "real-time guard violations: " << violations << '\n';
                 last_rt_violations = violations;
             }
-            // Records remain pending until queued. No unbounded recording vector.
-            for (size_t slot = 0; slot < diag::detail::kRuntimeSlots; ++slot) {
-                auto dirty = diag->slots.takeDirty(slot);
-                if (!dirty) { continue; }
-                const auto &code = diag::kCodeTable[diag->slots.codeSlot(slot)];
-                const bool active = diag->slots.read(slot).state & dp::kStateActive;
-                for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
-                    if (!(dirty & bit)) { continue; }
-                    size_t n;
-                    if (bit == 1) {
-                        dp::RecordEvent ev{static_cast<uint64_t>(now), static_cast<uint8_t>(code.severity),
-                            static_cast<uint8_t>(code.source), diag->slots.instance(slot), code.code, 0, 0, 0};
-                        n = dp::encodeRecordEvent(diag->sequence, 0, ev, reply.data(), reply.size());
-                    } else {
-                        dp::ClearedEvent ev{static_cast<uint64_t>(now), static_cast<uint8_t>(code.source), diag->slots.instance(slot), code.code};
-                        n = dp::encodeClearedEvent(diag->sequence, 0, ev, reply.data(), reply.size());
-                    }
-                    if (!peer->send(msg::kDiagEvent, reply.data(), n)) { diag->slots.markDirty(slot, dirty); break; }
-                    ++diag->sequence; dirty &= ~bit;
-                }
-            }
+            sendLatchedDiag(now);
             std::lock_guard lock(diag->mutex);
-            if (diag->count)
-            {
-                const auto &r = diag->records[diag->head];
-                const auto &v = r.report;
-                dp::RecordEvent ev{r.timestamp,
-                                   static_cast<uint8_t>(v.code.severity),
-                                   static_cast<uint8_t>(v.code.source),
-                                   v.instance,
-                                   v.code.code,
-                                   v.err,
-                                   v.arg0,
-                                   v.arg1,
-                                   v.err ? dp::ErrorCategory::Fail : dp::ErrorCategory::Ok};
-                const auto n = dp::encodeRecordEvent(diag->sequence, 0, ev, reply.data(), reply.size());
-                if (peer->send(msg::kDiagEvent, reply.data(), n))
-                {
-                    ++diag->sequence;
-                    diag->head = (diag->head + 1) % 128;
-                    --diag->count;
-                }
-            }
-            std::array<uint32_t, 254> counts{};
-            for (size_t i = 0; i < 254; ++i)
-            {
-                counts[i] = diag->slots.read(i).count;
-            }
-            std::array<dp::CounterEntry, 64> entries{};
-            std::array<uint8_t, 64> slots{};
-            size_t cursor = 0;
-            const auto n = diag::detail::collectCounterDeltas(diag::kCodeTable.data(), counts.data(),
-                                                              diag->last.data(), 254, cursor, entries.data(),
-                                                              slots.data(), entries.size(), &diag->slots);
-            if (n)
-            {
-                const auto len = dp::encodeCounterDeltaEvent(diag->sequence, 0, now, entries.data(), n,
-                                                             reply.data(), reply.size());
-                if (peer->send(msg::kDiagEvent, reply.data(), len))
-                {
-                    ++diag->sequence;
-                    for (size_t i = 0; i < n; ++i)
-                    {
-                        diag->last[slots[i]] = counts[slots[i]];
-                    }
-                }
-            }
+            sendRecordedDiag();
+            sendCounterDeltas(now);
         }
         timer.expires_after(std::chrono::milliseconds(5));
         timer.async_wait(
@@ -872,7 +920,7 @@ struct Server
             peer->close();
         }
         asio::error_code ec;
-        acceptor.close(ec);
+        (void)acceptor.close(ec);
         timer.cancel();
         signals.cancel();
         commands.reset();
@@ -896,13 +944,13 @@ void Peer::close()
     }
     closed = true;
     asio::error_code ec;
-    socket.close(ec);
+    (void)socket.close(ec);
     stale.cancel();
     write_deadline.cancel();
 #ifndef _WIN32
     if (pty)
     {
-        pty->close(ec);
+        (void)pty->close(ec);
     }
 #endif
     if (server.peer.get() == this && server.pending_peer)
@@ -930,13 +978,13 @@ void Peer::closeAfterReply()
         asio::post(server.io, [s = &server] { s->promotePending(); });
     }
     asio::error_code ec;
-    socket.shutdown(asio::ip::tcp::socket::shutdown_send, ec);
+    (void)socket.shutdown(asio::ip::tcp::socket::shutdown_send, ec);
     if (ec)
     {
         finishDrain();
         return;
     }
-    socket.cancel(ec); // the read loop's pending read completes as closed
+    (void)socket.cancel(ec); // the read loop's pending read completes as closed
     auto self = shared_from_this();
     drain.expires_after(std::chrono::seconds(1));
     drain.async_wait([self](auto) { self->finishDrain(); });
@@ -969,7 +1017,7 @@ void Peer::finishDrain()
     draining = false;
     drain.cancel();
     asio::error_code ec;
-    socket.close(ec);
+    (void)socket.close(ec);
 }
 bool Peer::send(uint8_t type, const uint8_t *data, size_t n, core::AfterReply after, bool stream)
 {
@@ -1018,7 +1066,7 @@ void Peer::recoverPty()
         // handlers own their buffers and cannot touch the new generation.
         ++generation;
         asio::error_code ec;
-        pty->cancel(ec);
+        (void)pty->cancel(ec);
         stale.cancel();
         write_deadline.cancel();
         output.clear();

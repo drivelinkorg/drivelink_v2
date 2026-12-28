@@ -92,6 +92,7 @@ class WorkflowCacheTest(unittest.TestCase):
         'ros', 'linux-package', 'ros-deb', 'firmware', 'aux-s3', 'firmware-package',
         'fw-h723', 'fixture', 'native-tests',
     }
+    READS_THE_DEPS_OF = {'clang-tidy-host': 'host-linux-tests', 'clang-tidy-ros': 'ros'}
     EXPECTED_DEPS_JOBS = {
         'host-windows-tests', 'host-windows-package', 'host-linux-tests', 'agent',
         'ros', 'linux-package', 'ros-deb',
@@ -220,9 +221,16 @@ class WorkflowCacheTest(unittest.TestCase):
             saves = [s for s in steps if s.get('name') == 'Save FetchContent cache']
             if restores or saves:
                 self.assertEqual(len(restores), 1, job)
-                self.assertEqual(len(saves), 1, job)
                 self.assertEqual(action(restores[0]), 'actions/cache/restore', job)
                 self.assertIn("!startsWith(github.ref, 'refs/tags/v')", restores[0].get('if', ''), job)
+                if job in self.READS_THE_DEPS_OF:   # the other job saves them
+                    saver = next(s for s in self.jobs[self.READS_THE_DEPS_OF[job]]['steps']
+                                 if s.get('name') == 'Save FetchContent cache')
+                    self.assertEqual(restores[0]['with'], {name: value.replace('${{ matrix.distro }}', 'lyrical')
+                                                           for name, value in saver['with'].items()}, job)
+                    self.assertEqual(saves, [], job)
+                    continue
+                self.assertEqual(len(saves), 1, job)
                 self.assertEqual(action(saves[0]), 'actions/cache/save', job)
                 self.assertIn("steps.deps-cache.outputs.cache-hit != 'true'", saves[0].get('if', ''), job)
                 self.assertIn(self.PUSH_SAVE_GATE, saves[0].get('if', ''), job)

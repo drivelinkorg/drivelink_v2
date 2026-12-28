@@ -44,6 +44,7 @@ struct ProgramAnswer {
     /// response's last fragment.
     bool notify_delivery = false;
 
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): a response has no reason, and nobody reads it
     static ProgramAnswer respond(size_t n, bool notify = false) { return {Kind::Response, n, {}, notify}; }
     static ProgramAnswer reject(link::RejectReason why) { return {Kind::Rejected, 0, why, false}; }
 };

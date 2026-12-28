@@ -20,6 +20,7 @@
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "drivelink/protocol/gen/type_feedback_quadrature.hpp"
+#include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 
@@ -641,4 +642,123 @@ TEST_CASE("Layout validation: bus.spi enforces S3 SPI3 3-CS limit at validation 
     CHECK(detailsOn(s3, {makeSpi(2, true)}) == V{Detail::None});
     CHECK(detailsOn(s3, {makeSpi(3, false)}) == V{Detail::None});
     CHECK(detailsOn(s3, {makeSpi(3, true)}) == V{Detail::Capacity});
+}
+
+namespace {
+
+/// One entry of a validation case, loops included, with its params.
+struct EntrySpec {
+    const pd::TypeDesc *desc; ///< null: a type that isn't registered
+    uint8_t type_id;
+    uint8_t instance;
+    uint8_t loop;
+    const char *label;
+    std::vector<core::ParamPair> pairs = {};
+};
+
+EntrySpec loopEntry(uint8_t instance, const char *label)
+{
+    return {&lp::kDesc, pd::kLoopTypeId, instance, core::kNoLoop, label, {{lp::kRealtime, 0}}};
+}
+
+/// The details of `specs`, validated on the tests' board.
+std::vector<Detail> detailsOf(const std::vector<EntrySpec> &specs, size_t link_values = 32)
+{
+    std::vector<std::vector<uint32_t>> values(specs.size());
+    std::vector<core::LayoutEntry> entries;
+    for (size_t i = 0; i < specs.size(); ++i) {
+        const EntrySpec &s = specs[i];
+        if (s.desc != nullptr) {
+            values[i].resize(s.desc->items.size());
+            core::persist::applyPairs(*s.desc, s.pairs, values[i].data());
+        }
+        entries.push_back({s.desc, s.type_id, s.instance, s.loop, s.label, values[i].data()});
+    }
+    hw::LayoutChecker checker;
+    core::ValidationConfig limits{&test_board::kBoard, {}, 16};
+    limits.link_values = link_values;
+    limits.checker = &checker;
+    std::vector<core::Status> st(entries.size());
+    const size_t failed = core::validateLayout(entries, limits, st);
+    std::vector<Detail> out;
+    size_t bad = 0;
+    for (const core::Status &s : st) {
+        out.push_back(s.detail);
+        bad += s.ok() ? 0U : 1U;
+    }
+    CHECK(failed == bad);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Layout validation: a module needs a valid loop; what a failed one takes with it")
+{
+    using V = std::vector<Detail>;
+    const EntrySpec module{&fx::kDesc, fx::kTypeId, 0, 0, "m"};
+    CHECK(detailsOf({loopEntry(0, "l"), module}) == V{Detail::None, Detail::None});
+    CHECK(detailsOf({module}) == V{Detail::LoopMismatch});
+    CHECK(detailsOf({module, loopEntry(0, "l")}) == V{Detail::None, Detail::None}); // the order doesn't matter
+
+    // A loop that failed its own checks: the module misses it, and so does what is wired to the module.
+    const EntrySpec wired{&wd::kDesc, wd::kTypeId, 0, 0, "w", {{wd::kPeer, wire(fx::kTypeId, 0)}}};
+    CHECK(detailsOf({loopEntry(0, ""), module, wired}) ==
+          V{Detail::BadLabel, Detail::DependencyMissing, Detail::DependencyMissing});
+    CHECK(detailsOf({wired, module, loopEntry(0, "")}) ==
+          V{Detail::DependencyMissing, Detail::DependencyMissing, Detail::BadLabel});
+    // A loop of no registered type, or one that itself runs in a loop, is no loop at all.
+    CHECK(detailsOf({{nullptr, pd::kLoopTypeId, 0, core::kNoLoop, "l"}, module}) ==
+          V{Detail::UnknownType, Detail::LoopMismatch});
+    EntrySpec nested = loopEntry(0, "l");
+    nested.loop = 1;
+    CHECK(detailsOf({nested, module}) == V{Detail::LoopMismatch, Detail::LoopMismatch});
+
+    // Instance 255 is no instance, of a module or of a loop.
+    EntrySpec last = module;
+    last.instance = 0xFF;
+    CHECK(detailsOf({loopEntry(0, "l"), last}) == V{Detail::None, Detail::BadValue});
+    last.instance = 0;
+    last.loop = 0xFF;
+    CHECK(detailsOf({loopEntry(0xFF, "l"), last}) == V{Detail::BadValue, Detail::DependencyMissing});
+}
+
+TEST_CASE("Layout validation: values between loops count once for each pair of loops")
+{
+    namespace fusion = pd::fusion_mock;
+    using V = std::vector<Detail>;
+    const auto position = [](uint8_t instance) { return pd::sourceRef(fx::kTypeId, instance, fx::kPosition); };
+    const auto setpoint = [](uint8_t instance) { return pd::sourceRef(fx::kTypeId, instance, fx::kVelocitySp); };
+    const auto producer = [](uint8_t instance, uint8_t loop, const char *label) {
+        return EntrySpec{&fx::kDesc, fx::kTypeId, instance, loop, label};
+    };
+    const auto consumer = [](uint8_t instance, uint8_t loop, const char *label, uint32_t a, uint32_t b) {
+        return EntrySpec{&fusion::kDesc, fusion::kTypeId, instance, loop, label,
+                         {{fusion::kFeedback, a}, {fusion::kImu, b}}};
+    };
+    const std::vector<EntrySpec> loops{loopEntry(0, "l0"), loopEntry(1, "l1"), loopEntry(2, "l2"),
+                                       producer(0, 0, "p0"), producer(1, 1, "p1")};
+    const auto with = [&](std::vector<EntrySpec> more, size_t link_values) {
+        std::vector<EntrySpec> all = loops;
+        all.insert(all.end(), more.begin(), more.end());
+        const V details = detailsOf(all, link_values);
+        CHECK(V(details.begin(), details.begin() + 5) == V(5, Detail::None));
+        return V(details.begin() + 5, details.end());
+    };
+    // One value for each of 0 to 1, 0 to 2 and 1 to 2: the same value again is no second one.
+    CHECK(with({consumer(0, 1, "c0", position(0), position(0)), consumer(1, 2, "c1", position(0), position(1)),
+                consumer(2, 1, "c2", position(0), 0)}, 1) == V{Detail::None, Detail::None, Detail::None});
+    // A second value from 0 to 2: the entry that adds it has no room, also when it is another module's.
+    CHECK(with({consumer(0, 1, "c0", position(0), 0), consumer(1, 2, "c1", position(0), setpoint(0))}, 1) ==
+          V{Detail::None, Detail::Capacity});
+    CHECK(with({consumer(0, 2, "c0", position(0), 0), consumer(1, 2, "c1", setpoint(0), 0)}, 1) ==
+          V{Detail::None, Detail::Capacity});
+    CHECK(with({consumer(0, 2, "c0", position(0), 0), consumer(1, 2, "c1", setpoint(0), 0)}, 2) ==
+          V{Detail::None, Detail::None});
+    // Within a loop nothing is copied.
+    CHECK(with({consumer(0, 0, "c0", position(0), setpoint(0))}, 1) == V{Detail::None});
+
+    // A source that failed doesn't fail its reader, in its loop or in another one.
+    CHECK(detailsOf({loopEntry(0, "l0"), loopEntry(1, "l1"), producer(0, 0, ""), consumer(0, 0, "c0", position(0), 0),
+                     consumer(1, 1, "c1", position(0), 0)}) ==
+          V{Detail::None, Detail::None, Detail::BadLabel, Detail::None, Detail::None});
 }

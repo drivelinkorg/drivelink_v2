@@ -236,6 +236,144 @@ TEST_CASE("SDK never aborts another client's upload") {
     CHECK(refused.message.find("another update")!=std::string::npos);
     CHECK(refused.left.state==1);CHECK(refused.left.sha256==p::sha256(other));
 }
+namespace {
+// Alters the reply to the first WRITE of an upload, which the device has applied.
+ChangeReply changeFirstWrite(const std::function<void(const Bytes &,Bytes &)> &change) {
+    return [change,done=false](const Bytes &req,Bytes &reply) mutable {
+        if (isOta(req,p::defs::OtaOp::Write) && !done) { done=true;change(req,reply); }
+        return true;
+    };
+}
+Bytes refusedWrite(const Bytes &req,p::defs::Result result,p::defs::Detail detail) {
+    return {p::core_wire::kVersion,req[1],req[2],req[3],static_cast<uint8_t>(result),static_cast<uint8_t>(detail)};
+}
+Bytes wrongOffset(const Bytes &req,uint32_t expected) {
+    auto reply=refusedWrite(req,p::defs::Result::InvalidArgument,p::defs::Detail::OtaOffset);
+    for (unsigned i=0;i<4;++i) { reply.push_back(static_cast<uint8_t>(expected>>(8*i))); }
+    return reply;
+}
+// The message of an upload that must fail with `kind`.
+std::string failedUpload(Client &client,ErrorKind kind,uint8_t window=4) {
+    try { client.otaUpload(otaFixture(),window);FAIL("accepted the upload"); }
+    catch (const Error &e) { CHECK(e.kind==kind);return e.what(); }
+    return {};
+}
+}
+TEST_CASE("SDK refuses a wrong window and a device that already holds an update") {
+    CoreDevice peer([](core::Core &,const Bytes &,Bytes &) { return true; });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    for (const uint8_t window:{uint8_t{0},uint8_t{p::kOtaWindow+1}}) {
+        CHECK(failedUpload(client,ErrorKind::Usage,window)=="invalid OTA image/window");
+    }
+    CHECK(client.otaUpload(otaFixture()).state==2);
+    CHECK(failedUpload(client,ErrorKind::Rejected)=="OTA is not ready; inspect ota-status and confirm or abort explicitly");
+    CHECK(peer.aborts==0);CHECK(client.otaStatus().state==2);
+}
+TEST_CASE("SDK asks STATUS where to go on when a WRITE is busy or names another offset") {
+    checkUploadPrepares(changeFirstWrite([](const Bytes &req,Bytes &reply) {
+        reply=refusedWrite(req,p::defs::Result::Busy,p::defs::Detail::StagingBusy);
+    }));
+    checkUploadPrepares(changeFirstWrite([](const Bytes &req,Bytes &reply) { reply=wrongOffset(req,0); }));
+}
+TEST_CASE("SDK aborts its upload when a WRITE names an offset outside the batch") {
+    const auto change=changeFirstWrite([](const Bytes &req,Bytes &reply) { reply=wrongOffset(req,UINT32_MAX); });
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) { return change(req,reply); });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Protocol)=="malformed OTA response; update aborted");
+    CHECK(peer.aborts==1);CHECK(client.otaStatus().state==0);
+}
+TEST_CASE("SDK stops when its upload is gone from the device") {
+    bool gone=false;
+    CoreDevice peer([&](core::Core &core,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Write) && !gone) {
+            gone=true;CHECK(core.ota().abort().ok());
+            reply=refusedWrite(req,p::defs::Result::Busy,p::defs::Detail::StagingBusy);
+        }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Protocol,1)==
+          "OTA state changed during upload; outcome uncertain; no update is staged");
+    CHECK(peer.aborts==0);
+}
+namespace {
+// The fields of a STATUS reply that a test alters.
+constexpr size_t kStatusState=6,kStatusOffset=14,kStatusCapacity=18;
+uint32_t field(const Bytes &reply,size_t at) { return p::wire::Reader(reply.data()+at,4).readU32Le(); }
+void setField(Bytes &reply,size_t at,uint32_t value) { p::wire::Writer(reply.data()+at,4).appendU32Le(value); }
+Bytes busyWrite(const Bytes &req) { return refusedWrite(req,p::defs::Result::Busy,p::defs::Detail::StagingBusy); }
+}
+TEST_CASE("SDK refuses an image that the device has no room for before BEGIN") {
+    std::atomic<uint32_t> capacity{0};std::atomic<int> begins{0};
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Begin)) { ++begins; }
+        if (isOta(req,p::defs::OtaOp::Status)) { setField(reply,kStatusCapacity,capacity); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Rejected)=="device does not support OTA updates");
+    capacity=static_cast<uint32_t>(otaFixture().size()-1);
+    CHECK(failedUpload(client,ErrorKind::Usage)=="image exceeds device OTA capacity");
+    CHECK(begins==0);CHECK(peer.aborts==0);
+}
+TEST_CASE("SDK sends the rest of a batch again that the device took in part") {
+    bool busy=false;
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        // The first batch of four ends busy, and STATUS shows only its first chunk.
+        if (isOta(req,p::defs::OtaOp::Write) && !busy) { busy=true;reply=busyWrite(req); }
+        else if (busy && isOta(req,p::defs::OtaOp::Status) && field(reply,kStatusOffset)==4*p::kOtaChunkBytes) {
+            setField(reply,kStatusOffset,p::kOtaChunkBytes);
+        }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    std::vector<OtaProgress> seen;
+    const auto status=client.otaUpload(otaFixture(),4,[&](const OtaProgress &now) { seen.push_back(now);return true; });
+    CHECK(status.state==2);CHECK(peer.aborts==0);
+    REQUIRE(seen.size()>=3);
+    CHECK(seen[0].offset==0);CHECK(seen[0].retries==0);
+    CHECK(seen[1].offset==p::kOtaChunkBytes);CHECK(seen[1].retries==3);
+    CHECK(seen[2].offset==5*p::kOtaChunkBytes);CHECK(seen.back().retries==3);
+}
+TEST_CASE("SDK gives up when the upload makes no progress") {
+    std::atomic<int> writes{0};
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Write)) { ++writes;reply=busyWrite(req); }
+        else if (writes>0 && isOta(req,p::defs::OtaOp::Status)) { setField(reply,kStatusOffset,0); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    CHECK(failedUpload(client,ErrorKind::Timeout,1)=="OTA upload made no progress; update aborted");
+    CHECK(writes==6);CHECK(peer.aborts==1);
+}
+TEST_CASE("SDK counts the attempts without progress anew after each step") {
+    int stalled=0;uint32_t shown=0;bool writing=false;
+    checkUploadPrepares([&](const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Write)) { writing=true;reply=busyWrite(req); }
+        else if (writing && isOta(req,p::defs::OtaOp::Status) && reply[kStatusState]==1) {
+            // Five attempts without progress are allowed before each batch counts.
+            if (stalled++<5) { setField(reply,kStatusOffset,shown); }
+            else { stalled=0;shown=field(reply,kStatusOffset); }
+        }
+        return true;
+    });
+}
+TEST_CASE("SDK aborts its upload when a FINISH without a usable reply was not applied") {
+    bool finished=false;
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Finish)) { finished=true;reply.push_back(0); }
+        else if (isOta(req,p::defs::OtaOp::Abort)) { finished=false; }
+        else if (finished && isOta(req,p::defs::OtaOp::Status)) { reply[kStatusState]=1; }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    try { client.otaUpload(otaFixture());FAIL("accepted a FINISH that was not applied"); }
+    catch (const Error &e) {
+        CHECK(e.kind==ErrorKind::Protocol);CHECK(e.op==3);CHECK(e.outcome_unknown);
+        CHECK(std::string(e.what())=="malformed OTA response; update aborted");
+    }
+    CHECK(peer.aborts==1);CHECK(client.otaStatus().state==0);
+}
 TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
     Device device([](Socket &s) { serveCore(s,unchanged,{},{}); });
     Session session(device.endpoint(),testOptions());Client client(session);const auto image=otaFixture();

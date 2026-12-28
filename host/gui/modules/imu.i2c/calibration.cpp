@@ -56,11 +56,11 @@ std::expected<Calibration,QString> decodeBlob(const QString &hex) {
     QString text=hex;text.remove(QRegularExpression(QStringLiteral("\\s+")));
     static const QRegularExpression hexOnly(QStringLiteral("^[0-9a-fA-F]*$"));
     if(!hexOnly.match(text).hasMatch() || text.size()%2) {return std::unexpected(QStringLiteral("The blob is not hex"));}
-    if(text.size()!=2*kBlobBytes) {
+    if(text.size()!=qsizetype{2}*kBlobBytes) {
         return std::unexpected(QStringLiteral("The blob has %1 bytes, not %2").arg(text.size()/2).arg(kBlobBytes));
     }
     std::array<int,kBlobBytes> b{};
-    for(int i=0;i<kBlobBytes;++i) {b[size_t(i)]=text.mid(2*i,2).toInt(nullptr,16);}
+    for(int i=0;i<kBlobBytes;++i) {b[size_t(i)]=text.mid(qsizetype{2}*i,2).toInt(nullptr,16);}
     if(b[0]!=kBlobVersion) {return std::unexpected(QStringLiteral("Blob version %1 is not supported").arg(b[0]));}
     if(b[1]>1) {return std::unexpected(QStringLiteral("The blob's has_sic flag is %1").arg(b[1]));}
     Calibration c;c.has_sic=b[1]==1;
