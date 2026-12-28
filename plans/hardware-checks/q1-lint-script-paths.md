@@ -14,7 +14,6 @@ equipment. The powered ones count when their own check here runs.
 
 | Where | Files |
 |---|---|
-| S3 UART app and measured cases | `firmware/test/uart_comm/pytest_uart_comm.py`, `host/test/hil/test_uart_comm.py` |
 | H723 unwired, measured and UART link | `host/test/hil/h723_conformance.py`, `host/test/h723_uart_bench.py` |
 | Wired aux | `host/test/aux_hil_bench.py` |
 | Pi | `host/test/deploy_check.py` |
