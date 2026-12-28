@@ -1345,11 +1345,20 @@ private slots:
         const auto groups=c.groups();for(const auto &g:groups.groups) {QVERIFY(!g.configured);}
     }
     void disarmRacesDelayedArm() {
+        qputenv("DRIVELINK_VDEV_TEST_TRACE","1"); // a line for each disarm of an armed vdev, however short the ARM was
         Fixture fixture;LocalConnection connection;connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled();}));
-        fixture.command("slow 400");connection.arm();QTest::qWait(70);connection.disarm();
+        fixture.command("slow 800");QElapsedTimer sending;sending.start();
+        connection.arm();QTest::qWait(70);connection.disarm();
+        const bool overtaken=sending.elapsed()<200; // else a stalled PC may have sent DISARM after the ARM ran
         QVERIFY(waitFor([&]{return connection.ready() && !connection.arming() && connection.armEnabled();},10000));
-        QTest::qWait(600);QCOMPARE(connection.armState(),0);
+        QTest::qWait(1000);QCOMPARE(connection.armState(),0);
+        QByteArray trace=fixture.process.readAllStandardError();
+        if(overtaken) {QVERIFY2(!trace.contains("vdev disarm"),"the device accepted an ARM that a DISARM had overtaken");}
+        // The trace does show an ARM that is accepted.
+        fixture.command("slow 0");trace.clear();
+        QVERIFY(waitFor([&]{return connection.armEnabled();}));QVERIFY(armAndWait(connection));connection.disarm();
+        QVERIFY(waitFor([&]{trace+=fixture.process.readAllStandardError();return trace.contains("vdev disarm");}));
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
     void laterDisarmSurvivesFirstTimeout() {

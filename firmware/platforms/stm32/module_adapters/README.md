@@ -70,4 +70,4 @@ module starts. Until then every open fails. The STM32
   (`firmware/test/native/tests/test_stm32_tim_driver.cpp`), which also covers
   the pin lookups.
 - The module logic runs on the fake backends (`fake_motor_hw`, `fake_servo_hw`).
-- The backends themselves run on the board, in the HIL bare suite.
+- The backends themselves run on the board, in `tools/hil.py run h723 outputs`.

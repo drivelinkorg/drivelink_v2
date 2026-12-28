@@ -145,7 +145,7 @@ def fake_build(build, which, partitions=TABLE_4MB, name=None):
 
 
 class SizeCheckTest(unittest.TestCase):
-    """design §9: an app past 75 % of its slot fails the package."""
+    """An app past 75 % of its slot fails the package."""
 
     def test_the_4mb_table_has_0x1f0000_app_slots(self):
         self.assertEqual(package_fw.app_slot(TABLE_4MB), 0x1F0000)

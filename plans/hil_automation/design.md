@@ -84,7 +84,7 @@ Measured on `aux_controller` at `d4b85be`.
 ## 3. Architecture
 
 ```
-            tools/hil.py  (runner: lock, preflight, images, suites, rerun, report, log)
+            tools/hil.py  (runner: lock, preflight, images, groups, rerun, report, log)
                  │
                  ▼
         pytest  host/test/hil/  (markers, fixtures, --target vdev|bench)
@@ -233,14 +233,10 @@ usb_serial = "E661…"
 
 ## 7. Runner — `tools/hil.py`
 
-```
-hil.py run [--board NAME] [--suite bare|bare-bench|aux-pair|fixture|nightly] [--only EXPR]
-hil.py status [--board NAME]   # selected board, ports, lock and last run
-hil.py lock | unlock     # show the owner or clear a provably stale lock
-hil.py review RUN        # validate run evidence offline
-hil.py recover RUN       # verify and complete a recorded normal-image restore
-hil.py log RUN [--write] # draft the hardware-log row
-```
+The commands, the groups of cases and the selection by changed paths are in
+[docs/development.md](../../docs/development.md#automated-bench-runs) and the
+[harness README](../../host/test/hil/README.md#groups). Hardware tests T6 replaced the suites and
+`--affected` of this design by them (hw_tests/D-19).
 
 A run goes through these steps:
 
@@ -266,31 +262,6 @@ A run goes through these steps:
 7. **Report** (§7.1), unlock, and exit with 0 (pass), 1 (fail), 2
    (pending or deferred only) or 3 (harness error).
 
-**Suites** are marker expressions over `needs` and `image`:
-
-| Suite | Contents |
-|---|---|
-| `bare` | Tests that need only `bare`/`console` on the normal image |
-| `bare-bench` | `bare` plus the `bench` image tests (stall, crash, safe mode) |
-| `aux-pair` | Tests that need both devkits; deferred in A3 |
-| `fixture` | Tests that need the fixture; deferred in A3 |
-| `nightly` | A3 main-board cases, including the UART HIL app |
-
-**Affected selection.** A table in `hil.py` maps path prefixes to a suite
-and `-k` terms, and the first match wins. For example,
-`firmware/components/mod_servo` runs the servo tests plus the core smoke.
-The core components, `protocol/`, the harness, the runner and `bench_fw.py`
-run all of `bare-bench`, and `uart_comm` runs all of `nightly`. A smoke script
-under `host/test/` runs the tests that import it. Docs (`*.md`), native tests
-and harness unit tests select nothing. A change under `firmware/` or
-`host/test/` that the table doesn't cover selects all of `bare`.
-
-`--affected BASE` uses `validate.py`'s git diff helper with `--no-renames`.
-When nothing is selected, `run --affected` prints the reason and exits 0
-without a run folder, so nothing is logged. A git error exits 3: pass
-`--suite` instead. Aux paths add a note that their aux cases wait for the
-aux-pair suite.
-
 ### 7.1 Report — `build/hil/<run-id>/report.json`
 
 `<run-id>` is `YYYYMMDD-HHMMSS-<sha7>`. The run folder sits beside the
@@ -298,8 +269,8 @@ shared lock, in the primary checkout, so it outlives the worktree that ran it.
 
 ```json
 {
-  "schema": 1,
-  "run": {"id": "…", "git": {"sha": "…", "dirty": false, "branch": "…"}, "suite": "bare", "started": "…", "ended": "…"},
+  "schema": 2,
+  "run": {"id": "…", "git": {"sha": "…", "dirty": false, "branch": "…"}, "target": "s3", "groups": ["core"], "started": "…", "ended": "…"},
   "bench": {"name": "desk-1", "inventory_sha": "…", "harness": "v1", "tags": ["bare", "console"]},
   "boards": {"main": {"device_id": "…", "port": "COM3", "images": [{"mode": "normal", "elf_sha": "…", "version": "…"}]}},
   "tests": [{"id": "hil/test_core.py::test_smoke", "verdict": "pass", "rerun": false,
@@ -315,7 +286,8 @@ Verdicts:
 - `pass`, `fail`
 - `pass-after-rerun`
 - `pending`: evidence waits for review, such as an external waveform.
-- `deferred`: equipment is missing, and the missing tags are named.
+- `deferred`: this bench doesn't run it now, or it needs an approval. The reasons are named.
+- `stopped`: the run was stopped before it was done.
 - `error`: the harness itself failed.
 
 ### 7.2 Log and open checks
@@ -424,7 +396,7 @@ written into the root `CLAUDE.md` ("Hardware checks") and `docs/bench.md` in
 Phase A3. Until then, the present rule applies: ask before driving output
 pins.
 
-An automated run (`tools/hil.py`, manual or nightly) may drive a DriveLink or
+An automated run (`tools/hil.py`) may drive a DriveLink or
 aux output pin without asking when all of these hold:
 
 1. During A3 the GPIO must be explicitly listed in `harness.unconnected`.
@@ -439,8 +411,8 @@ aux output pin without asking when all of these hold:
 
 Anything else asks per run, as today: a test that needs `motor` or `servo`
 power, a pin outside the inventory, or a JTAG write. Powered tests need
-`--allow-powered` at an interactive terminal, so the nightly job can never
-run them. The fixture drives DriveLink's EN and GPIO0 only open-drain (it
+`--allow-powered` at an interactive terminal, so an unattended run can never
+start them. The fixture drives DriveLink's EN and GPIO0 only open-drain (it
 pulls low or releases), so it can't fight the devkit's own reset circuit.
 
 ## 10. What stays manual
@@ -566,37 +538,8 @@ all (hw_tests/D-76): it holds lines and captures single edges.
 
 ## 13. Self-hosted runner (Phase B1)
 
-- **Workflow.** The private `drivelinkorg/drivelink-hil-ops` default branch
-  owns `.github/workflows/hil.yml`. The non-admin Windows service registers
-  only with this repo and uses `[self-hosted, windows, drivelink-bench]`.
-  Public DriveLink workflows use hosted runners. The public `tools/tests`
-  guard and the private workflow tests enforce the runner boundary.
-- **Triggers.** A maintainer dispatches the private default branch with a
-  public same-repo branch `ref` and its reviewed full `sha`. The hosted
-  resolver verifies that the SHA is still the branch tip before queueing
-  the bench. A schedule at 04:17 IST resolves the protected `hil_automation`
-  tip once. Enable scheduling after the physical and dispatch gates. Change
-  the resolved branch at promotion.
-- **Integration review.** `hil_automation` requires a PR, the CI job selection
-  check and the HIL offline unit check. The sole maintainer reviews the diff and
-  all selected CI results before merging. The approval count for this branch is
-  zero.
-- **Steps.** Check out the resolved SHA. Use `hil.py run --suite nightly
-  --build-host --ci-result FILE` to run `host-win` under the shared lock
-  before the existing nightly suite. Review the exact report from that
-  invocation, upload the evidence privately, and keep the test exit status.
-  On dispatch, a GitHub-hosted job uses a repository-scoped GitHub App to
-  comment on the public PR if its same-repo head and integration base still
-  match. The comment contains the SHA, counts, reruns and restore status.
-- **Contention.** Use `bench` concurrency and let an active workflow finish.
-  If a local process owns the shared lock, the bench returns `Skipped: bench
-  busy` before host validation or port access.
-- **Reliability gate.** Count three consecutive nights with the required
-  cases executed, validated evidence, and verified restore. Real firmware
-  failures fail Actions and can still count toward the runner gate.
-- **Recovery.** Before Phase C, a wedged board makes the run fail with the
-  recovery command in the report. From Phase C, the fixture resets it
-  through EN, and an optional switchable USB hub power-cycles it.
+Removed: hardware runs start at the bench, by hand (hw_tests/D-5, hw_tests/D-43). Public workflows still never
+name the bench's runner, which `tools/tests/test_hil_workflows.py` checks.
 
 ## 14. Open points
 

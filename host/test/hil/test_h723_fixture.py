@@ -92,6 +92,7 @@ def _board(bench, fixture) -> checks.Board:
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -106,6 +107,7 @@ def test_h723_fixture_self_qualification(fixture, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -120,6 +122,7 @@ def test_h723_fixture_pwm(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -130,6 +133,7 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture', 'shared-timers'),
     image='normal',
     targets=('bench',),
@@ -245,6 +249,7 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -256,6 +261,7 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -267,6 +273,7 @@ def test_h723_fixture_disarm(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -288,6 +295,7 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
@@ -363,6 +371,7 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='measured',
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),

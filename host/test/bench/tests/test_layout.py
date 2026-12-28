@@ -126,6 +126,9 @@ class LayoutTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 save_recovery(record, snapshot)
             self.assertEqual(record.read_bytes(), saved)
+            with patch('bench.evidence.os.fsync', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                save_recovery(Path(directory) / 'cut.json', snapshot)
+            self.assertEqual([path.name for path in Path(directory).iterdir()], ['recovery.json'])  # no partial one
             self.assertEqual(Snapshot.from_json(json.loads(saved)), snapshot)
             legacy = snapshot.to_json()
             del legacy['pending_refs']

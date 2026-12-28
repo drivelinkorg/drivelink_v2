@@ -769,7 +769,7 @@ def h723_app_args(startup_test='off'):
 def build_h723_app(logfile, startup_test='off'):
     """Build the H723 app in `startup_test`'s build folder and return its checked image.
 
-    The recovery suite (M9c) also builds `variant` (image B), `fault` and `hang`.
+    The recovery cases (M9c) also need `variant` (image B), `fault` and `hang`.
     """
     with logfile.open('w', encoding='utf-8') as log:
         for step in h723_build_steps(startup_test=startup_test):

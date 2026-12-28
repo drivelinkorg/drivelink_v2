@@ -12,4 +12,5 @@ needs: other-board
 ## Pass
 
 Each boots, reports its image in `drivelink-cli info`, keeps a saved layout over a
-reboot and passes `hil.py run --suite bare`.
+reboot and passes every unwired case of the normal image. The runner restores r8-xip, so
+run them with direct pytest ([HIL harness](../../host/test/hil/README.md#running)).

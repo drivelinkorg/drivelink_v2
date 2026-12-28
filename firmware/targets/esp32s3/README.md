@@ -77,6 +77,9 @@ The module types come from the shared
   the HIL runner, the `fw-s3*` checks and the packaging. A plain `idf.py build`
   doesn't check
   ([build traps](../../../docs/development.md#build-traps)).
+- An image holds no path of the folder it was built in, so its size doesn't depend on
+  that folder ([`DriveLinkSourcePaths.cmake`](../../../cmake/DriveLinkSourcePaths.cmake)).
+  The `fw-s3*` and `aux-s3` checks refuse one that does.
 - The app version comes from the root `VERSION`; `bench_fw.py`'s
   `-D PROJECT_VER` overrides it.
 - [`stamp_app_descriptor.py`](../../../tools/stamp_app_descriptor.py) fills

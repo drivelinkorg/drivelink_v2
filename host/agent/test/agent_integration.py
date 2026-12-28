@@ -52,7 +52,7 @@ T_CORE_COMMAND, T_CORE_RESPONSE, T_AGENT_COMMAND, T_AGENT_RESPONSE, T_STATUS, T_
 AGENT_VERSION = 4
 KIND_OTHER, KIND_GUI, KIND_CLI, KIND_ROS = 0, 1, 2, 3   # AgentClientKind
 T_DISARM, T_DIAG_EVENT, T_AGENT_EVENT = 0x03, 0xC0, 0xF0
-D_UNKNOWN_REF, D_WRONG_STATE = 1, 46
+D_UNKNOWN_REF, D_DISARM_RACED, D_WRONG_STATE = 1, 42, 46
 # Agent ops, events, lease reasons, history kinds (docs/protocol/agent.md).
 OP_HELLO, OP_LIST_DEVICES, OP_LEASE_TAKE, OP_LEASE_RELEASE, OP_CLIENT_LIST, OP_TIME_PING = 1, 2, 3, 4, 5, 6
 EV_CLOSING, EV_LEASE, EV_CLOCK, EV_HISTORY = 1, 2, 3, 4
@@ -2080,6 +2080,36 @@ def scenario_X_token_flag_over_missing_file(ctx):
     finally:
         agent.kill()
     return 'without a flag a missing token_file exits 2; --token-file replaces it'
+
+
+def scenario_Z_disarm_withdraws_arm(ctx):
+    # A DISARM withdraws an ARM that still waits in the agent's queue to the device. The holder
+    # hears of the DISARM, as when the device refuses the ARM, not the Busy/None of a full queue.
+    vdev = Proc('vdev-stuck', [ctx['vdev'], '--pty', '--state', str(ctx['tmp'] / 'stuck')])
+    try:
+        port = vdev.next_line(15, 'READY ')[len('READY '):]
+        with own_agent(ctx, 'stuck', '--device', f'stuck={port}', '--request-timeout-ms', '20000'):
+            wait_devices(lambda d: d['stuck']['online'], 'stuck online')
+            holder, other = RawClient('tz-holder', 'stuck'), RawClient('tz-other', 'stuck')
+            result, detail, _ = holder.lease_take()
+            expect(result == R_OK, 'LeaseTake', result=result, detail=detail)
+            # A stopped device reads nothing: 27 KB of requests fill its PTY, which takes 17 KB.
+            vdev.p.send_signal(signal.SIGSTOP)
+            for _ in range(30):
+                holder.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, holder._next(), FAM_SYSTEM, 1]) + bytes(900))
+            arm = holder._next()
+            holder.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, arm, FAM_SYSTEM, OP_ARM]))
+            holder.agent_request(OP_TIME_PING)    # once it is answered, the agent has queued the ARM
+            expect(not holder.frames[T_CORE_RESPONSE], 'the ARM waits', frames=[f.hex() for f in holder.frames[T_CORE_RESPONSE]])
+            other.send(T_DISARM, bytes([CORE_PROTOCOL_VERSION, other._next(), FAM_SYSTEM, OP_DISARM]))
+            reply = holder.take(T_CORE_RESPONSE, 5, lambda f: f[1] == arm)
+            expect((reply[4], reply[5]) == (R_BUSY, D_DISARM_RACED), 'the withdrawn ARM is refused as Busy/DisarmRaced',
+                   reply=reply.hex())
+            holder.close()
+            other.close()
+    finally:
+        vdev.kill()    # paused: it can't react to SIGTERM
+    return "an ARM that another client's DISARM withdraws from the agent's queue is answered Busy/DisarmRaced"
 
 
 def scenario_9_device_clean_after_agent(ctx):

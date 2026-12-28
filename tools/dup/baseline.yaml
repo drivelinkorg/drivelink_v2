@@ -5871,12 +5871,12 @@ groups:
     category: test-arrange
     reason: "The sweeps below the minimum and above the maximum are written alike on purpose, so each can be read on its own; Q1's strict=True made both 4 tokens longer."
   - kind: renamed
-    tokens: 51
+    tokens: 55
     files:
       - host/test/hil/test_aux.py
       - host/test/hil/test_aux.py
     keys:
-      - "0667b552e11bd4f9"
+      - "53574888efaa0fe4"
     category: test-arrange
     reason: "Each HIL test declares its own marker and calls its own smoke script."
   - kind: renamed

@@ -10,7 +10,7 @@ from hil._helpers import endpoint_for, no_motor_args
 import motor_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev', 'bench'),
+@pytest.mark.hil(group='safety', needs=('bare',), image='normal', targets=('vdev', 'bench'),
                  checklist=('HIL-MOTOR-MOCK',))
 def test_motor_mock(request, bench, evidence):
     endpoint = endpoint_for(request, bench)
@@ -21,7 +21,7 @@ def test_motor_mock(request, bench, evidence):
     )
 
 
-@pytest.mark.hil(needs=('bare',), image='bench', targets=('vdev', 'bench'),
+@pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('vdev', 'bench'),
                  checklist=('HIL-MOTOR-STALL',))
 def test_motor_mock_stall(bench, evidence):
     if bench.target == 'vdev':
@@ -45,6 +45,7 @@ def test_motor_mock_stall(bench, evidence):
 
 
 @pytest.mark.hil(
+    group='outputs',
     needs=('bare',),
     image='normal',
     drives=('pwm', 'dir', 'enc_a', 'enc_b'),
@@ -58,7 +59,7 @@ def test_motor_real_no_motor(bench, evidence):
     motor_smoke.run_real(bench.cli_path, endpoint, args)
 
 
-@pytest.mark.hil(needs=('bare', 'mcpwm-pool'), image='normal', targets=('bench',),
+@pytest.mark.hil(group='outputs', needs=('bare', 'mcpwm-pool'), image='normal', targets=('bench',),
                  pool=(14, 'mcpwm'), checklist=('HIL-MOTOR-POOL',))
 def test_motor_pool(device, bench):
     args = argparse.Namespace(stack_wait=0.0)

@@ -509,13 +509,13 @@ board or opens a serial port. How the code is laid out:
 | `ros-jazzy` | The same on Jazzy (Ubuntu 24.04, GCC 13) in Docker | Docker (Docker Desktop on Windows; the check names the fix when it is stopped) |
 | `ros-deb` | [The ROS Debian packages](#the-ros-checks) for Jazzy and Lyrical | Docker with both images and the `ros-deb` profile |
 | `ros-deb-install` | Installs them from a signed repository and runs the bringup launch in both distros | Docker with clean ROS images; the `deb` and `ros-deb` output |
-| `fw-s3` | `idf.py build` of the generic image, then `tools/s3_images.py check` of its settings | ESP-IDF: the caller's export or an automatic one |
+| `fw-s3` | `idf.py build` of the generic image, then `tools/s3_images.py check` of its settings and `paths`, which refuses an image that holds the path of its build folder | ESP-IDF: the caller's export or an automatic one |
 | `fw-s3-r8-xip`, `fw-s3-r2-xip` | The same for each XiP image in `build_r8-xip/` or `build_r2-xip/` (`sdkconfig.defaults` plus its fragment), checking the 4 MB flash setting, the `-Os` level, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required | As `fw-s3` |
-| `fw-s3-hil-app` | `idf.py build` of the HIL test app | As `fw-s3` |
+| `fw-s3-hil-app` | `idf.py build` of the HIL test app, then the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-s3-package` | [The three S3 release packages](#firmware-packages) | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-s3-bench` | `idf.py build` of the generic bench image in `build_bench/`, with the options and the check of the settings of [`tools/bench_fw.py`](#guarded-bench-builds) | As `fw-s3` |
 | `qemu-s3` | Builds the CLI without the GUI, then [four smoke tests in QEMU](qemu.md) on the output of `fw-s3-package` and `fw-s3-bench`. Selected by the S3 firmware, the runner and the smoke tests with what they load, not by the host library or the CLI alone (simulation/D-47) | Linux on x86-64, on Windows inside WSL: the `agent` profile, `python3-serial` and [QEMU's libraries](qemu.md#run-it); it downloads QEMU itself |
-| `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target) | As `fw-s3` |
+| `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target), each with the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
@@ -627,7 +627,7 @@ skill has its stub.
 - **`fw-s3-package`** builds and packages the three images in turn (generic in
   `build/`, the others in `build_<image>/`, each XiP sdkconfig started fresh):
   `idf.py reconfigure build` (the version is read at configure time),
-  `tools/s3_images.py check`, then `tools/package_fw.py --image <image>`.
+  `tools/s3_images.py check` and `paths`, then `tools/package_fw.py --image <image>`.
   - The packager checks the build's settings against the image, the 4 MB flash
     size, the app image's embedded version and project name, and the app's size:
     it fails when the app passes 75 % of the smallest app slot in the build's
@@ -880,42 +880,42 @@ an optional `--only` run.
 
 ### Automated bench runs
 
-`tools/hil.py` runs the [HIL suites](bench.md#hil-runner-and-recovery), one board
-per invocation, the ESP32-S3 by default. Before the first run install pytest and
+`tools/hil.py` runs the [hardware tests](bench.md#hil-runner-and-recovery) of a main board.
+Before the first run install pytest and
 pyserial for the Windows host Python, build the host tools, and fill in the
 untracked `bench.local.toml` from [the inventory template](bench.example.toml).
 Verify the selected board's identity, ports and unloaded wiring before starting.
 
-    python tools/hil.py status
+    python tools/hil.py list                        # groups, usual time, last pass; needs no board
+    python tools/hil.py list --changed              # what this branch's changes need
+    python tools/hil.py run s3 core safety
+    python tools/hil.py run h723 everything
+    python tools/hil.py run all --changed           # each connected main in turn
+    python tools/hil.py run s3 --failed             # what failed last
+    python tools/hil.py status s3
     python tools/hil.py status --all
-    python tools/hil.py affected origin/main --json
-    python tools/hil.py run --suite bare-bench
-    python tools/hil.py status --board h723
-    python tools/hil.py run --board h723 --suite bare
-    python tools/hil.py run --affected origin/main
+    python tools/hil.py recover                     # after a run that couldn't restore its board
     python tools/hil.py review RUN
     python tools/hil.py log RUN
     python tools/hil.py reruns
     python tools/hil.py ledger            # shared cases a main lacks (host/test/hil/README.md)
 
-| Suite | On the S3 |
-|---|---|
-| `bare` | Normal firmware, with the OTA campaign |
-| `bare-bench` | Adds the crash, watchdog, stall and bench stack cases |
-| `nightly` | Also the UART HIL app and the qualified Harness v1, then the normal-image cases again on the generic S3 image (`normal` and `bench` are r8-xip builds) |
-
-- `--generic`, `hil.py release-check`, the other suites and the H723's suites are
-  in [bench.md](bench.md#hil-runner-and-recovery). The H723's bare cases use the
-  normal app and run pinless conformance, CDC ping, the safety smoke, clock checks
-  and stack checks. Its `bare-bench` adds the crash, watchdog and safe-mode cases.
-- **One part alone:** `--suite nightly --only test_uart_comm` is the UART
-  campaign, `--suite bare --only test_conformance` the descriptor-driven module
-  conformance.
-- **Affected selection:** `hil.py affected BASE [--worktree] [--json]` shows, and
-  `hil.py run --affected BASE [--worktree]` runs, the suite and `-k` filter
-  selected from `BASE...HEAD` (plus uncommitted changes with `--worktree`). When
-  no HIL path changed, `run --affected` prints the reason and exits 0 without a
-  run folder or log row. A git error exits 3, so pass `--suite` instead.
+- **Groups** are named by what a case is for: `core`, `safety`, `outputs`
+  ([all of them](../host/test/hil/README.md#groups)). `run s3` without one prints them.
+  `everything` holds every group, and on the S3 the normal-image cases again on the
+  generic image (`normal` and `bench` are r8-xip builds).
+- **One part alone:** `run s3 link --only test_uart_comm` is the UART
+  campaign, `run s3 core --only test_conformance` the descriptor-driven module
+  conformance. `--ids FILE` takes single cases: `list` prints their IDs.
+- **`--changed [BASE]`** selects the cases that the changes in `BASE...HEAD` need
+  (default `origin/main`, plus uncommitted changes with `--worktree`). When
+  no hardware test needs them, it prints the reason and exits 0 without a
+  run folder or log row. A git error exits 3, so name the groups instead.
+- **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
+  a person `--attended`.
+- **`--json` and `--events`** are for other programs: the
+  [list](../host/test/hil/README.md#what-exists-and-when-it-last-ran) and the
+  [event stream](../host/test/hil/README.md#event-stream) with answers and a stop.
 - **Stack headroom** comes from `GetTaskStats` (`cli task-stats`) over the
   protocol link.
 - `--cli PATH` names a host binary outside the default build. Writing the
@@ -926,16 +926,6 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   Python. The H723 takes its app over OTA, or falls back to UID-matched ROM DFU
   with STM32CubeProgrammer ([H723 runs](bench.md#h723-runs)); its builds use the
   Arm toolchain.
-- **The private workflow** runs `hil.py run --suite nightly` once per board at the
-  same DriveLink SHA and reports both outcomes
-  ([scheduled bench setup](bench.md#scheduled-windows-bench)). The first
-  invocation that builds the host uses `--build-host`, which runs
-  `validate.py --only host-win --force` under the board lock. After that passes,
-  the other can reuse the build with `--cli`.
-- **`--ci-result`** writes JSON with `status: busy` for a live lock owner,
-  `status: empty` when affected selection finds no work, or `status: reported`
-  with the exact `report_dir` and `verdict`. A busy receipt has exit 0: check the
-  receipt status before interpreting the exit code or uploading evidence.
 
 The `hil-unit` check and CI job need no hardware.
 
@@ -1296,7 +1286,7 @@ It doesn't compare linker scripts, link options or section flags such as `retain
 diff for those.
 
 1. Build the old version, and copy its build folder elsewhere.
-2. Build the new version **in the same folder** as the old one: images embed source paths.
+2. Build the new version **in the same folder** as the old one: object files embed source paths.
 3. Compare them:
 
 ```bash
@@ -1386,10 +1376,10 @@ which take the version from `VERSION` when they run.
    five `package.xml` files, runs `gen` (`--validate` picks another set), commits,
    tags, and pushes `main` and the tag. Or by hand: edit those files, merge, then
    push tag `v<VERSION>` on that commit.
-2. Before the tag, `python tools/hil.py release-check <commit>` on the bench PC
-   must pass: a nightly of that commit green on both the r8-xip and the generic
-   S3 image. No workflow checks this, nor does `release.py`, which commits and
-   tags in one go: `--no-push` leaves both local until the check passes.
+2. Before the tag, every hardware case must pass at that commit on the bench PC, on both
+   mains ([how](bench.md#hil-runner-and-recovery), under "Before a `v*` tag"). No workflow
+   checks this, nor does `release.py`, which commits and tags in one go: `--no-push` leaves
+   both local until the check passes.
 3. CI runs every job on the tag. When all the check jobs pass, the `release` job
    checks the tag against `VERSION` and that every package carries the
    plain version, and publishes a GitHub Release with:
@@ -1573,6 +1563,11 @@ list.
   per-job `CCACHE_MAXSIZE` (300 to 600 MB, under the 10 GB repository cache
   budget), and appends `ccache -s` to the job summary. Keys are separate per job,
   OS, architecture and toolchain or config (Debug and Release included).
+  The ESP-IDF builds of `validate.py` drop `CCACHE_BASEDIR` in CI: its relative paths would
+  hide from the `paths` check of `fw-s3` what a build without ccache stores. A local build with
+  ccache keeps it, so its image stores paths relative to the build folder, not to the repository:
+  the size doesn't depend on the checkout's folder there either, but can differ from CI's by a few
+  bytes, and only CI's `paths` check finds a source path that comes back.
 - **The eight FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`, `qemu-s3`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.

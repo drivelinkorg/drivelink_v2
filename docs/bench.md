@@ -42,7 +42,8 @@ with the reason. A board held in its loader or in ROM DFU has no port and shows 
 absent. Below each board stands its `note` from the local inventory
 ([template](bench.example.toml)): the wiring, supplies and leftovers that the
 board can't report. **After a bench session, update the notes of the boards it
-touched.** Notes don't change the inventory hash that runs record.
+touched.** Notes don't change the inventory hash that runs record. For a main it also shows when each
+[group](../host/test/hil/README.md#groups) last passed.
 
 ## Ports on this PC
 
@@ -256,14 +257,15 @@ uses a wired pin counts, also one that this table doesn't name:
 
 | Harness | Runs | What the tool asks itself |
 |---|---|---|
-| Fixture on the S3 | Every selection that includes `test_fixture.py`: `fixture`, `nightly`, and `--affected` when it picks one of them | Nothing: these cases run as soon as the inventory holds the qualified `fixture_roles`. **The agent asks all the same** |
-| Fixture on the H723, measured cases | `fixture`, `nightly`, `nightly-recovery` | `--confirm-pins`. An agent passes it only after the user's yes |
-| Fixture on the H723, NRST and LED lines | `recovery`, `nightly-recovery`, and `hil.py recover`, which may send a double NRST when the inventory binds the fixture | Nothing. **The agent asks all the same** |
+| Fixture on the S3 | The group `measured`, and every other wired case of the S3 (`hil.py list s3 GROUP` marks them) | `--confirm-pins` |
+| Fixture on the H723 | The groups `measured` and `recovery` | `--confirm-pins` |
+| Fixture on the H723 | `hil.py recover`, which may send a double NRST when the inventory binds the fixture | Nothing. **The agent asks all the same** |
 | Main and aux | Every case of `aux_hil_bench.py` but `bare` | The wiring, at the start of the case |
 | Main and aux | `pin_drive_bench.py aux-drive` and `f411-boot` | `--confirm-pins`, with no question about the wiring |
 | UART link | `h723_uart_bench.py` | `--confirm-pins` |
 
-A yes covers one run and the runner's own rerun of a failed case. A new harness needs its own
+Without `--confirm-pins` a run reports its wired cases as not run and starts the others. An agent
+passes the option only after the user's yes. A yes covers one run and the runner's own rerun of a failed case. A new harness needs its own
 qualification first.
 
 **Pins on a wired Harness v1 bench:**
@@ -322,7 +324,26 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 - `hil.py lock` shows the owner. `hil.py unlock` only clears a provably stale
   owner. A recovery record survives stale-lock takeover.
 
-### S3 images and suites
+### Groups and commands
+
+A run names a target (`s3`, `h723`, a main of the inventory, or `all` for each connected main in
+turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
+
+    python tools/hil.py list                    # the groups of both mains, and when each last passed
+    python tools/hil.py list s3 safety          # its cases, their usual time and last result
+    python tools/hil.py run s3 core safety
+    python tools/hil.py run h723 everything --confirm-pins
+
+- **Filters** take the place of the groups or narrow them: `--ids FILE`, `--failed`,
+  `--changed [BASE]`, and `--only EXPR` with a pytest `-k` expression. `list` takes the same ones.
+- **What doesn't run.** Before it starts, a run says how many cases it leaves out and why. A
+  [wired case](#wired-runs) needs `--confirm-pins`, and a case that needs a person needs
+  `--attended` at a terminal.
+- **To stop a run,** press Ctrl+C once. The running case is cut off, its fixtures restore the layout,
+  and the run restores the board. A client of `--events` sends a
+  [stop line](../host/test/hil/README.md#event-stream).
+
+### S3 images
 
 - The runner builds the main image with `bench_fw.py` and replaces only the
   verified active app slot. Before an app write it checks the device identity,
@@ -333,40 +354,36 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 - `normal` and `bench` are built on r8-xip, the image the bench board runs.
   `generic` is the normal firmware on the generic S3 image. Every run restores
   the r8-xip normal image.
-- **Nightly** runs the full suite on r8-xip, then every normal-image case again
+- **`everything`** runs each case on its own image, then every normal-image case again
   on generic. `bench` and `hil-app` are not rebuilt on generic, and the OTA
-  case runs only on r8-xip. It includes the nine Harness v1
-  fixture cases (`test_fixture.py`, with `bench-stall` `EN` recovery on
-  `normal` and `bench`) when the inventory declares `fixture` and qualified
-  `harness.fixture_roles`.
-- **Changed-path runs** stay on r8-xip unless a change touches what differs
-  between the images (`AFFECTED_GENERIC` in `tools/hil.py`). Then
-  `hil.py affected` prints `generic: bare cases also run on generic` and
-  `run --affected` also runs the bare normal-image cases on generic.
-  `--generic` asks for the same on a `--suite bare` or `bare-bench` run.
-- **`--suite fixture`** runs only the fixture cases. On a `fixture`-tagged
-  inventory, missing fixture ports, identity mismatches, missing
+  case runs only on r8-xip.
+- **`--changed`** stays on r8-xip unless a change touches what differs between the
+  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the unwired
+  normal-image cases also run on generic, and `list --changed` shows them.
+  `--generic` asks for the same in a run of groups.
+- **The wired cases** (`measured`, with `bench-stall` `EN` recovery on `normal` and
+  `bench`) need the tag `fixture`. With it, missing fixture ports, identity mismatches, missing
   `harness.fixture_roles` or a failed `SELF_QUAL` are coverage failures.
-  Inventories without `fixture` report fixture cases as deferred. The runner
+  Inventories without the tag report them as not run. The runner
   holds `bench.lock` before `fixture.lock` and records both board identities
   in `report.json`.
 - r2-xip stays untested on hardware until an R2 board joins the bench.
-- **The OTA case** (`test_ota.py`) runs in `bare`, `bare-bench` and `nightly`
+- **The OTA case** (`test_ota.py`) is the S3's group `update`
   (hw_tests/D-67). The runner builds its second image, `ota-image` on r8-xip, only
   when the case is due. The campaign ends on the normal image in the slot where it
   started, also after a failure. [Recovery](#recovery-record) does the same after
   a run that was cut off.
 
-**Before a `v*` tag,** run `python tools/hil.py release-check [REV]` on the
-bench PC (a manual step: no workflow runs it). It needs a nightly of that
-commit (default `HEAD`) in the run folders beside the lock that `review`
-accepts, ran unfiltered from a clean checkout, passed, and passed every
-normal-image case on generic that passed on r8-xip (the OTA case aside).
-Otherwise it exits 1 and names what is missing.
+**Before a `v*` tag,** run `python tools/hil.py run all everything --confirm-pins` from a
+clean checkout of that commit on the bench PC, a manual step that no workflow runs.
+Connect both mains and check the wiring first ([wired runs](#wired-runs)):
+`all` skips a main that isn't connected, and without the option the wired cases don't run.
+Exit code 0 shows neither, so check with `list` afterwards: what it shows for either main as
+never passed, failed last or passed at an older commit is still open.
 
 ### H723 runs
 
-Select the WeAct with `hil.py run --board h723 --suite bare`.
+Select the WeAct with the target `h723`.
 
 - **Update path (multi_controller/D-146):** the runner verifies the CDC
   identity, then:
@@ -389,18 +406,16 @@ Select the WeAct with `hil.py run --board h723 --suite bare`.
 - **First run on factory defaults:** save the clean board's current layout and
   reboot, so the runner can verify the loaded baseline.
 
-| Suite | Cases and needs |
+| Group | Cases and needs |
 |---|---|
-| `bare` | Pinless cases, with a three-minute clock check at idle and another under traffic. `test_h723_pins.py` drives the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`). A case with missing roles is deferred |
-| `fixture`, `nightly` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it measured cases are deferred |
-| `bare-bench` | Adds the cases on the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog, the loop attribution and the stacks |
-| `recovery` | The `bare-bench` cases and those of the [recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]` |
-| `nightly-recovery` | The `nightly` and recovery cases, in separate pytest sessions under the same board and fixture locks |
+| `core`, `clock`, `outputs` | Pinless cases, with a three-minute clock check at idle and another under traffic. `test_h723_pins.py` drives the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`). A case with missing roles is deferred |
+| `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog and the loop attribution |
+| `measured` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it they don't run |
+| `recovery` | [Recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]`, and `--confirm-pins`. These cases install updates, so they run after all others, in a pytest session of their own |
 
-For shared fixture changes, the affected selector includes the measured S3
-suite on the S3 and `nightly-recovery` on the H723. A change to the core, the
-safety and watchdog code, their smokes or the runner picks `bare-bench` on the H723, and one to
-the files that hold the startup images' code picks `recovery` (hw_tests/D-68).
+A change to the shared fixture code selects `measured` on both mains, and `recovery` on the H723. A change
+to the core, the safety and watchdog code, their smokes or the runner also selects the cases of the
+`bench` image, and one to the files that hold the startup images' code selects `recovery` (hw_tests/D-68).
 
 ### Run folders and reports
 
@@ -417,7 +432,7 @@ the files that hold the startup images' code picks `recovery` (hw_tests/D-68).
   a rerun; such a run still exits 0.
 - For each case that failed or was rerun, the report and the end of the run give
   its runs, failures and reruns over the kept runs of that board kind.
-  `python tools/hil.py reruns [--board h723] [--all]` lists them for all cases. A
+  `python tools/hil.py reruns [h723] [--all]` lists them for all cases. A
   case that keeps needing reruns has a cause to look for.
 - The runner copies its host CLI into the run folder's `host-cli/` and records
   its SHA-256, so a later host build cannot change the binary recovery uses.
@@ -442,10 +457,13 @@ notes whether any write or test could have changed the board. Before
 restoring, the runner sends DISARM; a latched fault does not block the
 normal-image flash, whose reboot clears it.
 
-If restoration fails, keep the board unloaded and follow the printed
-`hil.py recover RUN` command. It:
+If restoration fails, keep the board unloaded and run `python tools/hil.py recover`. It
+restores each board that has a pending record, or only the target you name. The printed command
+also names the lock, for a run with an override. It:
 
-- refuses a missing or changed `host-cli/` copy;
+- waits up to two minutes for the pytest process of a killed runner, which ends by itself but
+  puts the layout back first, and refuses while that process still runs;
+- refuses when the run folder is gone, or its `host-cli/` copy is missing or changed;
 - revalidates the saved board and image, restores normal firmware and checks
   the layout;
 - uses the layout recovery record one test left, if any, to remove only that
@@ -503,40 +521,6 @@ flash moved the boot slot:
    is refused (exit 5).
 4. Only then delete `bench-recovery.json`, and record the manual recovery in
    the hardware log.
-
-## Scheduled Windows bench
-
-The private [control repository](https://github.com/drivelinkorg/drivelink-hil-ops)
-owns the self-hosted workflow and service setup.
-
-- **Runner:** register it with that repository as a non-admin service labelled
-  `drivelink-bench`. Grant write access only to the bench maintainers and read
-  access to artifact readers.
-- **Publisher App:** keep it installed only on the public DriveLink repo. Its
-  private key belongs in the private Actions secret used by the hosted
-  publisher job.
-- **Settings:** set `DRIVELINK_BENCH_LOCK` to the same absolute path for the
-  service and all manual tools on the bench PC, and `DRIVELINK_BENCH_INVENTORY`
-  for the service to the verified inventory outside the source checkout. The
-  service and manual operators need permission to use the shared lock and
-  recovery directory.
-- **Verify under the service account:** the protocol USB identity (and aux
-  console if used), the board ID, the required GPIO roles and the unloaded
-  equipment. File format: [inventory template](bench.example.toml).
-- **Checkout:** the workflow retains the bench source checkout beside the
-  shared run folders. Keep it with the run evidence if a recovery record
-  exists, since the printed command references that checkout and its host
-  binaries. Recover the board before another run changes the checkout.
-- **Lock:** acquire the same lock from manual processes. A scheduled attempt
-  that meets a live owner records `Skipped: bench busy` before host validation
-  or port access.
-- **Dispatch:** run `hil.yml` from the control repo's default branch with the
-  DriveLink branch name and reviewed full SHA in the `ref` and `sha` inputs.
-- **Nightly:** keep `HIL_NIGHTLY_ENABLED` unset until the
-  [qualification](../plans/hil_automation/phase-b1.md) and dispatch checks
-  pass. Once enabled, scheduled runs take the protected `main` tip at 04:17
-  IST. The private Actions run stores the evidence. A matching public PR gets
-  the SHA, counts, reruns and restore status.
 
 ## Smoke scripts
 
@@ -814,7 +798,7 @@ injection marker, and check that it stays up without a USB host for at least
 two IWDG windows.
 
 With the fixture on NRST and the LED, the runner flashes and checks every mode
-but `crash` itself: `--suite recovery`
+but `crash` itself: `run h723 recovery --confirm-pins`
 ([cases](#h723-recovery-through-the-fixture)). `crash` is its `bench` image. Use
 the steps here on a board without the fixture.
 
@@ -826,7 +810,7 @@ the steps here on a board without the fixture.
 | `starve` | Withholds one Link RX heartbeat | One IWDG reset, then a repeated 8-blink code naming `link_rx`; no second reset over two watchdog windows. 12 blinks: failed attribution |
 | `late-start` | Delays setup by 6 s after its KV checkpoint | The loader holds after the third watchdog reset |
 | `tim5-stall` | Pauses TIM5 once while SysTick continues | 8 blinks attributed to `tim5_clock`; no second reset over two watchdog windows. 12 blinks: failed attribution |
-| `crash` | Adds BenchCrash and BenchStall | [Core, USB-loss and crash checks](#core-usb-loss-and-crash-checks), or `--suite bare-bench` |
+| `crash` | Adds BenchCrash and BenchStall | [Core, USB-loss and crash checks](#core-usb-loss-and-crash-checks), or `run h723 safety` |
 | `variant` | The normal app with `+b` in its version, so its ELF differs | OTA candidate of the [recovery cases](#h723-recovery-through-the-fixture) |
 
 From a hold: NRST starts another set of attempts, and a long K1 press enters
@@ -903,7 +887,7 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
   4. If Windows sends neither a suspend nor a bus reset, stop and ask.
 - **Time:** run `host/test/time_smoke.py` idle and under traffic and keep the
   raw reports. If it misses its criteria, stop and ask (multi_controller/D-77).
-- **By the runner:** its `bare-bench` suite covers the next two checks
+- **By the runner:** `run h723 safety` covers the next two checks
   (`test_core.py::test_smoke_safety_bench` and `test_loop_attribution`).
 - **Crash identity:** flash `--startup-test crash` and trigger BenchCrash. On
   the next boot `drivelink-cli --json crash-record` gives the fault PC and the
@@ -1003,9 +987,10 @@ reset_target = 2
 led = 26
 ```
 
-**Run** `python tools/hil.py run --board h723 --suite recovery`. It builds
+**Run** `python tools/hil.py run h723 recovery --confirm-pins`. It builds
 image B (the `variant` mode) and the [startup-test
-images](#startup-test-images), then runs these cases and those of `bare-bench`:
+images](#startup-test-images) and runs these cases
+in order, after those of any other group in the run:
 
 | Case | Check |
 |---|---|
@@ -1023,7 +1008,7 @@ images](#startup-test-images), then runs these cases and those of `bare-bench`:
   check left (a hold, ROM DFU, a startup image, B pending or A in the other slot), so one failure
   does not fail the cases after it.
 - If a run stops with the loader holding (a blink code and no CDC port),
-  `python tools/hil.py recover <run>` sends the double NRST itself when the
+  `python tools/hil.py recover h723` sends the double NRST itself when the
   inventory has the binding and the LED shows a loader blink code within 45 s,
   then restores A over ROM DFU. A board still installing or rolling back shows
   no blink code and gets no pulse. `late-start` answers now and then until it

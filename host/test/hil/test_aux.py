@@ -8,22 +8,23 @@ import aux_smoke
 import aux_update_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-VDEV',))
+@pytest.mark.hil(group='aux', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-VDEV',))
 def test_aux_vdev(bench, vdev):
     aux_smoke.run(bench.cli_path, vdev.endpoint)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-LOOP-VDEV',))
+@pytest.mark.hil(group='aux', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-LOOP-VDEV',))
 def test_aux_closed_loop_vdev(bench, vdev):
     aux_smoke.run_closed_loop(bench.cli_path, vdev.endpoint)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-UPDATE-VDEV',))
+@pytest.mark.hil(group='aux', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-UPDATE-VDEV',))
 def test_aux_update_vdev(bench, vdev):
     aux_update_smoke.run(bench.cli_path, vdev.endpoint)
 
 
 @pytest.mark.hil(
+    group='buses',
     needs=('bare',),
     image='normal',
     drives=(

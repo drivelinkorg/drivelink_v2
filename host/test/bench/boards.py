@@ -70,6 +70,7 @@ class Board:
     """The defaults: a main with a fixed serial port and nothing special."""
 
     kind: str
+    target: str  # the name a run gives it (hw_tests/D-19)
     title: str
     identity: Identity
     capabilities: frozenset[str] = frozenset()
@@ -91,9 +92,12 @@ class Board:
     checks_every_case = False  # direct pytest checks the board before every case, not only before one that drives pins
     reboot_before_tests = False  # also when the image already runs (hw_tests/D-60)
     recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
-    confirms_measured_cases = False  # the runner needs --confirm-pins for cases that the fixture measures
     drives_only_bare = False  # a case that drives pins may need no equipment; collection refuses it otherwise
     missing_port_note: str | None = None
+    # What a run adds to the time of its cases, for `hil.py list` and a run's plan. Measured, in
+    # plans/hw_tests/performance-audit.md: the checks around a case, and building and writing an image.
+    case_overhead_s: float
+    image_overhead_s: float
 
     def lacks(self, needs):
         """The capabilities among `needs` that the board doesn't have."""
@@ -101,10 +105,6 @@ class Board:
 
     def is_recovery(self, nodeid):
         return self.recovery_cases is not None and nodeid.startswith(self.recovery_cases)
-
-    def needs_confirmation(self, nodeid, needs):
-        """Whether the runner may start this case only with --confirm-pins."""
-        return self.confirms_measured_cases and 'fixture' in needs and not self.is_recovery(nodeid)
 
     def raw_args(self, port, device_id):
         """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board: how to reach it, and
@@ -127,14 +127,15 @@ class Board:
 
     # The runner's side: `directory` is the run folder.
 
-    def build(self, directory, wanted, note, *, recovery=False):
+    def build(self, directory, wanted, begin, *, recovery=False):
         """Build `normal` and the `wanted` images into the run folder and return them by name.
 
-        `recovery` adds what the recovery cases need.
+        `begin(image, text)` is called before each build and may end the run there. `recovery` adds what
+        the recovery cases need.
         """
         raise NotImplementedError
 
-    def build_ota_candidate(self, path, note):
+    def build_ota_candidate(self, path, begin):
         """Build the image that the OTA case installs beside `normal`, copy it to `path` and return it."""
         raise NotImplementedError
 
@@ -170,6 +171,7 @@ S3_POOL_PINS = (1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47
 
 class Esp32S3(Board):
     kind = 'esp32s3'
+    target = 's3'
     title = 'ESP32-S3'
     identity = Identity(mcu=1, cores=2, board=1, transport=1, image='esp32s3', name='an ESP32-S3 devkit')
     capabilities = frozenset({'two-cores', 'uart-rate', 'uart-app', 'mcpwm-pool', 'ledc-pool', 'image-variants'})
@@ -183,15 +185,17 @@ class Esp32S3(Board):
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
     checks_identity = False  # its device ID, the MAC address, is enough
+    case_overhead_s = 2.4
+    image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
 
-    def build(self, directory, wanted, note, *, recovery=False):
+    def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
 
         built_images = {}
         for name, build in self.images.items():
             if name != 'normal' and name not in wanted:
                 continue
-            note(f'Building {name}' + (f' ({build.mode} on {build.firmware})' if build.firmware else ''))
+            begin(name, f'Building {name}' + (f' ({build.mode} on {build.firmware})' if build.firmware else ''))
             options = {'image': build.firmware} if build.firmware else {}
             built = bench_fw.build_app(build.mode, directory / f'build-{name}.log', **options)
             copy = directory / f'{name}.bin'
@@ -201,11 +205,11 @@ class Esp32S3(Board):
         shutil.copyfile(bench_fw.partition_table(self.images['normal'].firmware), directory / 'partition-table.bin')
         return built_images
 
-    def build_ota_candidate(self, path, note):
+    def build_ota_candidate(self, path, begin):
         import bench_fw
 
         firmware = self.images['normal'].firmware
-        note(f'Building the OTA candidate (ota-image on {firmware})')
+        begin(path.stem, f'Building the OTA candidate (ota-image on {firmware})')
         built = bench_fw.build_app('ota-image', path.with_name(f'build-{path.stem}.log'), image=firmware)
         shutil.copyfile(built.path, path)
         return self.read_image(path)
@@ -230,6 +234,7 @@ class Esp32S3(Board):
 
 class WeActH723(Board):
     kind = 'h723'
+    target = 'h723'
     title = 'H723'
     identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
     capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
@@ -246,9 +251,10 @@ class WeActH723(Board):
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'
-    confirms_measured_cases = True
     drives_only_bare = True  # it drives declared-unconnected pins only (multi_controller/D-159)
     missing_port_note = 'selected H723 CDC port unavailable'
+    case_overhead_s = 4.7
+    image_overhead_s = 45  # a build of 12 s, an OTA install of about 32 s
     # Image B, the startup-fault images and the other startup-test images of the recovery cases (`fault` is not
     # fault injection, hw_tests/D-65).
     recovery_images = ('variant', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall')
@@ -256,11 +262,11 @@ class WeActH723(Board):
     def device(self, cli, board, port=None, **kwargs):
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot
 
-    def build(self, directory, wanted, note, *, recovery=False):
+    def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
 
         def build(name, mode):
-            note(f'Building H723 {name} app')
+            begin(name, f'Building H723 {name} app')
             built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
             shutil.copyfile(built.path, directory / f'{name}.bin')
 

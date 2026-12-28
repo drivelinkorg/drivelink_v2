@@ -89,18 +89,22 @@ class CcacheEnvTest(unittest.TestCase):
             local = Path(folder)
             pinned = pinned_ccache(local)
             idf_ccache = 'C:/Users/u/.espressif/tools/ccache/4.11.2'
-            env = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': idf_ccache,
-                                             'IDF_CCACHE_ENABLE': '1'}, windows=True)
+            with mock.patch.object(config, 'CI', False):
+                env = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': idf_ccache,
+                                                 'IDF_CCACHE_ENABLE': '1'}, windows=True)
             self.assertEqual(env['PATH'].split(';'), [str(pinned.parent), idf_ccache])
             self.assertEqual(env['CCACHE_DIR'], str(local / 'drivelink' / 'ccache'))
             self.assertEqual(env['CCACHE_MAXSIZE'], config.CCACHE_LOCAL_MAXSIZE)
             self.assertEqual(env['CCACHE_COMPILERCHECK'], 'content')
             self.assertEqual(env['CCACHE_BASEDIR'], str(config.ROOT))
             self.assertEqual(env['CCACHE_NOHASHDIR'], '1')
-            # CI's ccache action names its own folder and size.
-            ci = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': '', 'CCACHE_DIR': '/ci/cache',
-                                            'CCACHE_MAXSIZE': '500M'}, windows=True)
+            # CI's ccache action names its own folder and size. The base folder would hide source
+            # paths from the images' paths check.
+            with mock.patch.object(config, 'CI', True):
+                ci = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': '', 'CCACHE_DIR': '/ci/cache',
+                                                'CCACHE_BASEDIR': '/ci/repo', 'CCACHE_MAXSIZE': '500M'}, windows=True)
             self.assertEqual((ci['CCACHE_DIR'], ci['CCACHE_MAXSIZE']), ('/ci/cache', '500M'))
+            self.assertNotIn('CCACHE_BASEDIR', ci)
             # Without the pinned ccache, IDF's own stays as it was.
             bare = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local / 'none'), 'PATH': idf_ccache},
                                              windows=True)

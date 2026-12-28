@@ -140,11 +140,18 @@ def check_self_qualification(qual) -> None:
 
 # --- The protocol client -------------------------------------------------------
 
-def protocol_client(ser) -> Client:
+def protocol_client(ser, *, identity: str | None = None, uid: str | None = None) -> Client:
     """A smoke_core_firmware Client on a port that is open already."""
-    from smoke_core_firmware import Client
+    from smoke_core_firmware import S3_DEVKIT, Client
 
+    *numbers, image = (identity or S3_DEVKIT).split(',')
     client = Client.__new__(Client)
+    client.identity = tuple(map(int, numbers))
+    client.cores = client.identity[1]
+    client.image = image
+    client.port = getattr(ser, 'port', None)
+    client.baud = getattr(ser, 'baudrate', 921600)
+    client.uid = uid and uid.casefold()
     client.serial = ser
     client.proto = UartCommProto(ser)
     client.seq = 0
