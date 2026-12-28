@@ -1,4 +1,5 @@
 """Tests for bench.boards."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -50,6 +51,18 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(adapter('esp32s3').fixture_capabilities, Capability(0))
         self.assertEqual(adapter('h723').fixture_capabilities, Capability.H723_RESET | Capability.H723_SIGNALS)
         self.assertIn('CDC port unavailable', adapter('h723').missing_port_note)
+
+    def test_the_limits_of_the_shared_cases(self):
+        s3, h723 = adapter('esp32s3'), adapter('h723')
+        self.assertGreater(s3.min_capture_bytes, 32 * 1024)  # the fallback without PSRAM
+        mmap = json.loads((ROOT / 'firmware/targets/stm32h723/memory_map.json').read_text(encoding='utf-8'))
+        self.assertEqual(h723.min_capture_bytes, mmap['capture_ring_bytes'])
+        self.assertEqual(h723.fixed_tasks - s3.fixed_tasks, {'usb_service', 'watchdog'})
+        self.assertEqual(s3.fixed_tasks - h723.fixed_tasks, set())
+        self.assertEqual([(board.stall_ms, board.status_during_stall) for board in (s3, h723)], [(2000, True), (500, False)])
+        for board in ADAPTERS.values():
+            self.assertEqual(board.status_during_stall, board.identity.cores > 1)
+            self.assertTrue(board.status_during_stall or board.stall_ms < 1000)  # the watchdog of a one-core board
 
     def test_s3_pool_pins_avoid_the_pins_with_another_use(self):
         taken = {0, 3, 45, 46, 8, 9, 38, 48, 19, 20, 43, 44, *range(26, 38)}

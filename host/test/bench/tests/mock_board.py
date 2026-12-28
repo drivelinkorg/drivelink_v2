@@ -75,7 +75,8 @@ class MockBoard:
         self.endpoint = None if self.usb else 'serial://COM7'
         self.port = 7
         self.commands = []
-        self.asked = {}  # what each capture was configured with, by its trigger
+        self.asked = []  # what each capture was configured with
+        self.late = set()  # ticks from a start of the test generator to the trigger that it gave
         self.tick_us, self.stage, self.away = 80, 2, False
         self.saved = {(LOOP, 0): ('control', 255), (LOOP, 1): ('sensor', 255)}
         self.saved_values = {(LOOP, 0, 1): 1000, (LOOP, 1, 1): 100, (LOOP, 0, 2): True, (LOOP, 1, 2): False,
@@ -241,6 +242,8 @@ class MockBoard:
             fire = capture['forced'] or capture['before'] < capture['level'] <= level
             capture['before'] = level
             if fire:
+                if capture['kind'] == 'testgen_start':
+                    self.late.add(self.loops[0]['ticks'] - self.testgen['from'])
                 capture.update(state='triggered', left=capture['samples'] - capture['pre'],
                                trigger_index=min(capture['total'] - 1, capture['pre']))
         if capture['state'] == 'triggered':
@@ -259,12 +262,12 @@ class MockBoard:
             watch, _, level, *rest = rest
         refs = [self.ref(ref) for ref in rest]
         assert len(refs) <= 16 and divider >= 1 and pre < samples and loop == 0, (divider, samples, pre, rest)
-        self.asked[trigger] = dict(divider=divider, samples=samples, pre=pre, refs=len(refs))
+        self.asked.append((trigger, divider, samples, pre, len(refs)))
         if samples * len(refs) * 4 > self.capacity:
             raise Refused(CAPACITY)
         self.capture = dict(state='idle', configured=True, recorded=0, trigger_index=None, irregular=False, divider=divider,
                             samples=samples, pre=pre, kind=trigger, refs=refs, watch=watch and self.ref(watch), level=level,
-                            period_us=round(1e6 / self.rate(0)))
+                            period_us=round(1e6 / self.rate(0)), sample_period_us=round(1e6 * divider / self.rate(0)))
         return {}
 
     def do_capture_arm(self):

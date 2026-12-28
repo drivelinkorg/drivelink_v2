@@ -78,8 +78,7 @@ class SharedSmokesTest(unittest.TestCase):
             self.on_every_board(body)
 
     def test_capture(self):
-        self.on_every_board(lambda board: capture_smoke.run('cli', None, cli=board),
-                            capacity=1 << 20)
+        self.on_every_board(lambda board: capture_smoke.run('cli', None, min_capture=board.board.min_capture_bytes, cli=board))
 
     def test_testgen(self):
         def body(board):
@@ -87,7 +86,40 @@ class SharedSmokesTest(unittest.TestCase):
             testgen_smoke.run('cli', None, report=str(report), cli=board)
             self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['endpoint'], board.endpoint)
 
-        self.on_every_board(body, capacity=1 << 20)
+        self.on_every_board(body)
+
+    def test_the_captures_fit_the_ring_of_each_board(self):
+        vdev = 2 << 20
+        for capacity, testgen, wide in ((1 << 16, (2, 1500, 125, 8), (1, 1024, 0, 16)), (1 << 17, (1, 3000, 250, 8), (1, 2000, 0, 16)),
+                                        (vdev, (1, 3000, 250, 8), (1, 2000, 0, 16))):
+            board = MockBoard('h723', self.clock, capacity=capacity)
+            with self.subTest(capacity=capacity), contextlib.redirect_stdout(io.StringIO()):
+                capture_smoke.run('cli', None, cli=board)
+                self.assertEqual(board.asked[-1], ('manual', *wide))  # the longest tick with 16 refs
+                testgen_smoke.run('cli', None, cli=board)
+                self.assertEqual([asked[1:] for asked in board.asked if asked[0] == 'testgen_start'], [testgen] * 2)
+        with self.assertRaisesRegex(AssertionError, 'ring is too small'):
+            capture_smoke.run('cli', None, min_capture=ADAPTERS['h723'].min_capture_bytes,
+                              cli=MockBoard('h723', self.clock, capacity=(1 << 16) - 4))
+
+    def test_testgen_reads_a_chirp_that_starts_between_two_samples(self):
+        late = set()
+        for call_s in (.05, .0503, .0507):
+            board = MockBoard('h723', self.clock)
+            board.CALL_S = call_s
+            with contextlib.redirect_stdout(io.StringIO()):
+                testgen_smoke.run('cli', None, cli=board)
+            late |= board.late
+        self.assertEqual(late, {0, 1})
+
+    def test_a_tick_over_the_loop_period_fails_at_any_divider(self):
+        for smoke in (capture_smoke, testgen_smoke):
+            for kind in ADAPTERS:
+                board = MockBoard(kind, self.clock)
+                board.tick_us = 1100  # below the 2 ms between two samples of the H723
+                with self.subTest(smoke=smoke.__name__, kind=kind), self.assertRaises(AssertionError), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    smoke.run('cli', None, cli=board)
 
     def test_motor(self):
         self.on_every_board(lambda board: motor_smoke.run('cli', None, cli=board))

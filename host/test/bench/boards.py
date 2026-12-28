@@ -80,6 +80,15 @@ class Board:
     pools: dict[str, tuple[int, ...]] = {}  # GPIOs a pool case may draw from, before the inventory's `unconnected`
     raw_baud = 921600
     crash_records = CrashRecords()
+    # Limits of the shared cases. A board that sets another one says why beside it.
+    min_capture_bytes = 32 * 1024  # what GET_INFO's `capture_capacity` must reach
+    # The tasks of every image beside the loops: each keeps the free stack of `bench.stacks`.
+    fixed_tasks = frozenset({'main', 'link_rx', 'link_tx', 'diag', 'timer', 'core_cfg'})
+    stall_ms = 2000  # BenchStall of the motor stall case
+    # With a second core STATUS arrives during the stall, so it shows that the monitor disarmed and not the loop.
+    status_during_stall = True
+    # From a BenchStall to the boot after one watchdog reset, at most. None: not measured yet, so not checked.
+    one_reset_s: float | None = None
     lock_env: str
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
@@ -185,6 +194,8 @@ class Esp32S3(Board):
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
     checks_identity = False  # its device ID, the MAC address, is enough
+    # The ring is in PSRAM. Without PSRAM the firmware falls back to 32 KB of internal RAM.
+    min_capture_bytes = 32 * 1024 + 1
     case_overhead_s = 2.4
     image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
 
@@ -248,6 +259,13 @@ class WeActH723(Board):
     keeps_port = False
     # BenchCrash executes an undefined instruction: CFSR has UNDEFINSTR.
     crash_records = CrashRecords(panic_cause=0x10000, watchdog_names_task=True)
+    min_capture_bytes = 64 * 1024  # `capture_ring_bytes` in memory_map.json
+    fixed_tasks = Board.fixed_tasks | {'usb_service', 'watchdog'}  # TinyUSB, and the task that feeds the IWDG
+    # The stalled loop blocks the only core: over 1 s the watchdog resets the board, and no STATUS leaves it
+    # meanwhile (hw_tests/D-84).
+    stall_ms = 500
+    status_during_stall = False
+    one_reset_s = 8.0  # supervision 1 s, IWDG 4 s and the boot; two resets need 9 s and more
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'

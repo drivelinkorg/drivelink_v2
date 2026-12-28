@@ -14,6 +14,6 @@ def test_capture_mock(device, bench):
         bench.cli_path,
         device.endpoint,
         loop_rate=200 if vdev_mode else 1000,
-        expect_psram=not vdev_mode,
+        min_capture=32 * 1024 if vdev_mode else bench.board.min_capture_bytes,
         cli=device,
     )

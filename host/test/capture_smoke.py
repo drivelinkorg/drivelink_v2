@@ -21,17 +21,26 @@ ACTUATOR = 112
 DUTY, APPLIED, VELOCITY, POSITION = 512, 258, 256, 257
 TICKS, LAST_RUN = 0x100, 0x102
 WRONG_STATE = 46
+VALUE_BYTES = 4  # of one signal in one sample
 
 
-def run(cli_path, endpoint, loop_rate=1000, expect_psram=False, stack_wait=0, cli=None):
+def largest_capture(capacity, refs):
+    """The samples of `refs` signals that a ring of `capacity` bytes holds."""
+    return capacity // (VALUE_BYTES * refs)
+
+
+def divider_for(capacity, samples, refs):
+    """The smallest divider at which a capture over `samples` ticks fits the ring."""
+    return max(1, math.ceil(samples / largest_capture(capacity, refs)))
+
+
+def run(cli_path, endpoint, loop_rate=1000, min_capture=32768, stack_wait=0, cli=None):
     """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     serial = is_serial(cli.endpoint) and not is_vdev(info)
     capacity = info['capture_capacity']
-    assert capacity >= 32768, info
-    if expect_psram:
-        assert capacity > 32768, ('no PSRAM capture ring', capacity)
+    assert capacity >= min_capture, ('the capture ring is too small', capacity, min_capture)
     limit = cli('get', '0:0:0x16')['values'][0]
     assert limit >= 16, limit
     snapshot.temporary = [(ACTUATOR, f'cap{i}') for i in range(3)]
@@ -97,7 +106,7 @@ def run(cli_path, endpoint, loop_rate=1000, expect_psram=False, stack_wait=0, cl
 
         # 4. The longest control tick with a 1-ref and a 16-ref capture.
         def longest(capture_refs):
-            n = loop_rate * 2
+            n = min(loop_rate * 2, largest_capture(capacity, len(capture_refs)))
             cli('capture-config', 0, 1, n, 0, 'manual', *capture_refs)
             cli('capture-arm'); cli('capture-trigger')
             status = cli('capture-wait', 10000)['status']
@@ -132,6 +141,6 @@ if __name__ == '__main__':
     if not 100 <= args.loop_rate <= 2000 or not math.isfinite(args.stack_wait) or not 0 <= args.stack_wait <= 3600:
         parser.error('--loop-rate must be 100..2000 and --stack-wait 0..3600 s')
     try:
-        run(args.cli, args.endpoint, args.loop_rate, args.expect_psram, args.stack_wait)
+        run(args.cli, args.endpoint, args.loop_rate, 32769 if args.expect_psram else 32768, args.stack_wait)
     except (AssertionError, RuntimeError) as exc:
         sys.exit(f'capture_smoke.py: {exc}')

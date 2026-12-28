@@ -14,6 +14,7 @@ import sys
 import time
 
 from bench import Device, is_serial, is_vdev, preflight, preserve_layout
+from capture_smoke import divider_for
 from motor_smoke import (MOCK_ACT, MOCK_FB, MOTOR_RESTORED, PID, REAL_MOTOR_LAYOUT, add_mock_motor, set_rates,
                          setup_real)
 
@@ -52,9 +53,12 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
         columns = [target, f'{pid}:258', f'{pid}:257', f'{pid}:256',
                    f'{pid}:260', '5:0:256', '5:0:258', '5:0:257']
 
+        # Three seconds of every tick are more than the H723's ring holds. The loop keeps its rate: only the
+        # recording takes every second tick there, so a sample is `divider` ticks after the one before.
+        divider = divider_for(info['capture_capacity'], loop_rate * 3, len(columns))
         for waveform, f0, f1 in (('step', 0, 0), ('chirp_linear', .5, 3)):
-            samples, pre = loop_rate * 3, loop_rate // 4
-            cli('capture-config', 0, 1, samples, pre, 'testgen_start', *columns)
+            samples, pre = loop_rate * 3 // divider, loop_rate // 4 // divider
+            cli('capture-config', 0, divider, samples, pre, 'testgen_start', *columns)
             cli('capture-arm')
             deadline = time.monotonic() + 10
             while cli('capture-status')['recorded'] < pre:
@@ -71,33 +75,38 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
             assert trigger is not None and trigger <= pre, done
             assert len(rows) == samples, (len(rows), samples)
             assert all(all(isinstance(v, bool) or math.isfinite(v) for v in row) for row in rows)
-            active = rows[trigger:trigger + int(loop_rate * 1.8)]
-            assert len(active) >= loop_rate, 'too little active recording'
+            active = rows[trigger:trigger + int(loop_rate * 1.8 / divider)]
+            assert len(active) >= loop_rate // divider, 'too little active recording'
             assert all(abs(r[0]) <= amplitude + 1e-5 for r in active)
             assert any(not r[4] for r in active), 'controller never accepted generated input'
             if waveform == 'step':
                 assert abs(rows[trigger][0] - amplitude) < 1e-5, rows[trigger]
                 assert max(r[2] for r in active) > (real.min_response if real else .3), 'positive step response/polarity failed'
             else:
-                assert abs(rows[trigger][0]) < 1e-5, rows[trigger]
+                def expected(t):
+                    return amplitude * math.sin(2 * math.pi * (.5 * t + .5 * (3 - .5) * t*t / 2))
+
+                period = done['period_us'] * 1e-6  # the loop's
+                # The trigger counts at the next recorded tick, up to `divider` - 1 ticks after the start.
+                late_ticks = min(range(divider), key=lambda ticks: abs(rows[trigger][0] - expected(ticks * period)))
+                assert abs(rows[trigger][0] - expected(late_ticks * period)) < 1e-5, rows[trigger]
                 assert min(r[0] for r in active) < -.5 * amplitude
                 assert max(r[0] for r in active) > .5 * amplitude
                 if not done['irregular']:
                     for i, row in enumerate(active):
-                        t = i * done['period_us'] * 1e-6
-                        expected = amplitude * math.sin(2 * math.pi * (.5 * t + .5 * (3 - .5) * t*t / 2))
+                        t = (i * divider + late_ticks) * period
                         # A tick of a regular capture may start half a period late, and the generator
                         # uses the real time: allow what the sine changes in that time.
                         slope = amplitude * 2 * math.pi * (.5 + .5 * (3 - .5) * t)
-                        late = slope * done['period_us'] * 1e-6 / 2
-                        assert abs(row[0] - expected) < max(.003, amplitude * .03, late), (i, row[0], expected)
+                        late = slope * period / 2
+                        assert abs(row[0] - expected(t)) < max(.003, amplitude * .03, late), (i, row[0], expected(t))
             ticks = [r[5] for r in rows]
             if is_serial(cli.endpoint) and not is_vdev(info):
                 assert not done['irregular'], done
-                assert all(b - a == 1 for a, b in zip(ticks, ticks[1:], strict=False)), 'missing device tick'
+                assert all(b - a == divider for a, b in zip(ticks, ticks[1:], strict=False)), 'missing device tick'
                 assert rows[-1][7] == rows[0][7], 'control-loop overruns'
                 assert max(r[6] for r in rows[1:]) < done['period_us'], 'tick exceeded budget'
-            result = {'waveform': waveform, 'samples': samples, 'trigger': trigger,
+            result = {'waveform': waveform, 'samples': samples, 'divider': divider, 'trigger': trigger,
                       'irregular': done['irregular'], 'longest_tick_us': max(r[6] for r in rows[1:]),
                       'peak_velocity': max(r[2] for r in active)}
             results.append(result)
