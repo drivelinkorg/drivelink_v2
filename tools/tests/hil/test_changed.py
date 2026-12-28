@@ -165,8 +165,9 @@ class H723Tests(unittest.TestCase):
         for path in ('fixture/src/capture_hw.cpp', 'host/test/bench/fixture.py'):
             self.assertEqual(self.groups(path), {'measured', 'recovery'})
         self.assertEqual(self.groups('host/test/hil/_fixture_checks.py'), {'measured'})
-        # The CDC smoke imports this helper.
-        for path in ('firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/test/hil/pytest.ini',
+        # The CDC smoke imports the first of them.
+        for path in ('firmware/test/uart_comm/smoke_protocol_firmware.py',
+                     'firmware/test/uart_comm/smoke_sources_firmware.py', 'host/test/hil/pytest.ini',
                      'host/test/servo_smoke.py', 'firmware/targets/stm32h723/src/clocks.cpp'):
             self.assertEqual(self.groups(path, images=NORMAL), set())
 

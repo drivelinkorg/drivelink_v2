@@ -119,7 +119,8 @@ GENERIC_PATHS = (
 )
 # The H723's cases and everything they import: smoke_h723_cdc.py loads the uart_comm protocol helpers.
 H723_PATHS = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
-              'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
+              'firmware/test/uart_comm/smoke_protocol_firmware.py',
+              'firmware/test/uart_comm/smoke_sources_firmware.py', 'protocol/', 'hwcaps/',
               'host/cli/', 'host/libdrivelink/', 'host/test/bench/',
               *(f'host/test/{name}.py' for name in (
                   'aux_bus_bench', 'aux_smoke', 'capture_smoke', 'hardware_smoke', 'identity_smoke', 'imu_smoke',
