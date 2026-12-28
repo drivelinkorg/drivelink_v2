@@ -14,7 +14,7 @@ entries:
     covers: []
     covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
     history: none
-    history_reason: The one defect of this driver that a sensor showed, reserved bits read as part of the mode (PR 133), is about another behavior.
+    history_reason: The two defects of this driver that a sensor showed (PR 133), a stale error code and reserved bits read as part of the mode, are about other behaviors.
   - id: FC-IMU-02
     behavior: The MPU6050 driver waits 100 ms after the reset before it uses the sensor, as the datasheet asks.
     fault:

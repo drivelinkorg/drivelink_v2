@@ -103,14 +103,15 @@ exit code alone, and exactly the named case must have run.
 | `bad test` | The named test fails, or doesn't run, without the fault. The entries that need it don't run |
 
 - **Exit codes:** 0 every entry held, 1 one didn't, 2 the tool couldn't judge (the catalog, the toolchain, a configure
-  step, or a build without a fault), 130 Ctrl+C.
+  step, or a build without a fault, or an error in the tool), 130 Ctrl+C.
 - **Output:** a line for each entry, with the failing output of one that didn't hold; `build/faults/report.json`; in a GitHub job
   also a table in its summary.
-- **Time limits:** a build gets 40 min, a doctest case 2 min, a case on vdev 5 min. A timeout or Ctrl+C ends every process that the
-  command started.
+- **Time limits:** a build gets 40 min, a doctest case 2 min, a case on vdev 5 min. A timeout, Ctrl+C or a closed terminal ends every process
+  that the command started.
 - **`host` and `vdev`** build the host without the GUI, only when a chosen entry needs it. A case on vdev starts as CTest starts its file,
-  narrowed to the case. Its failure counts as an assertion only if the traceback ends in an `AssertionError`; an error in the
-  set-up doesn't. On Linux without the host's packages the run starts itself again in [CI's image](../../docs/cloud.md#cis-images),
+  narrowed to the case. Its failure counts as an assertion if the traceback ends in an `AssertionError`, or in a `CliError` that says that the
+  device accepted what it should refuse, or the other way round. A lost connection, a timeout and an error in the set-up don't
+  count, also when the fault is their cause: then a native test has to show it. On Linux without the host's packages the run starts itself again in [CI's image](../../docs/cloud.md#cis-images),
   with a copy of its own.
 - **Commands and caches** are those of the checks `native` and `aux-native` (`tools/validation/plans.py`), with the folders moved
   into the copy. The compiler cache finds what the checkout has built.
@@ -138,5 +139,6 @@ each night. What selects them and what to do when an entry is red:
    proves little, because any test notices that.
 2. **Does the test fail because of the behavior named?** Read the assertion in the run's output (`Seen` in the job's table).
    It has to check that behavior, not something that broke on the way.
+   Would the hardware case in `covers` notice this fault too? Try it once with that case as a `vdev` test.
 3. **Do `covers` and the behavior say the same?** An entry for part of a behavior needs that behavior split in `cases.yaml`.
 4. **Is the reason good** where the entry has one: `fails_reason`, `covers_reason`, `history_reason`?

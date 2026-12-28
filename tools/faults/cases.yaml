@@ -42,7 +42,7 @@ cases:
     behaviors:
       device-id: The device reports its own ID of 1 to 16 bytes, and the ID stays the same through renames and reboots.
       rename: A new name is reported at once and marks the settings as unsaved, also while the device is armed.
-      name-limits: Names of 0 to 16 bytes of UTF-8 are taken. A longer name or one with a control character is refused, and the old one stays.
+      name-limits: Names of 0 to 16 bytes of UTF-8 are taken. A longer name or one with a control character is refused, and the old one stays. The host library refuses it, so the case doesn't show that the device would.
       save: SAVE keeps the name through a reboot and clears the mark for unsaved settings.
       unsaved: A name that was not saved is gone after a reboot.
       revert: REVERT brings back the saved name.
@@ -64,6 +64,8 @@ cases:
     keep:
       - what: The longest control tick with a capture of 1 and of 16 values stays below the period, at 1 kHz.
         why: The time is that of the board's processor and memory.
+      - what: No capture is marked as irregular.
+        why: Whether each tick comes in time depends on the board's processor and its other tasks.
       - what: The capture memory is larger than the fallback without PSRAM.
         why: The memory is the board's.
   S3-08:
@@ -71,7 +73,7 @@ cases:
     node: host/test/hil/test_testgen.py::test_testgen_mock
     behaviors:
       idle-stop: STOP without a run is accepted and changes nothing.
-      refusals: An unknown waveform, an amplitude that is no number and a start while disarmed are refused.
+      refusals: The device refuses a start while it is disarmed. The host library refuses an unknown waveform and an offset that is no number, so the case doesn't show that the device would.
       step: A step reaches its amplitude with the first generated sample.
       chirp: A linear chirp follows its frequencies by the device's time.
       amplitude: No generated sample is larger than the amplitude.

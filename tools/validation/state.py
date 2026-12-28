@@ -25,7 +25,7 @@ def fingerprint(check):
     It hashes the files as they are on disk (tracked or new, not ignored), so
     staging or committing them does not change it.
     """
-    if config.CI:
+    if config.CI or not check.reusable:
         return None
     try:
         listing = git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',

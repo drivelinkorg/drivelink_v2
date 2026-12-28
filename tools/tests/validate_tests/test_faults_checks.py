@@ -56,6 +56,12 @@ class SelectionTest(unittest.TestCase):
 
 
 class PlanTest(unittest.TestCase):
+    def test_no_pass_of_the_touched_entries_is_reused(self):
+        # The base commit and the files of the builds that no entry names count too.
+        with mock.patch.object(config, 'CI', False), mock.patch.object(state, 'git', return_value=b'VERSION\0'):
+            self.assertIsNone(state.fingerprint(CHECK))
+            self.assertIsNotNone(state.fingerprint(ALL))
+
     def test_each_check_runs_its_choice_of_the_catalog(self):
         with mock.patch.object(faults, 'need_toolchains') as need:
             for check, choice in ((CHECK, '--changed'), (ALL, '--all')):

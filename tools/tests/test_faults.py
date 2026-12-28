@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -548,6 +549,17 @@ class JunitReportTest(unittest.TestCase):
         for text in (failure('RuntimeError: AssertionError: quoted', 'RuntimeError'), failure('Failed: told', 'Failed')):
             self.assertEqual(self.kind(junit_report(text)), 'exception')
 
+    def test_a_command_that_the_device_should_have_answered_otherwise_is_an_assertion(self):
+        def cli_error(code, envelope="{'ok': True}", reason='unexpected CLI result'):
+            message = f"bench.cli.CliError: ('{reason}', ('capture-trigger', 0), {code}, {envelope}, '')"
+            return self.kind(junit_report(failure(message, 'CliError')))
+        for code in (0, 5):   # accepted, refused
+            self.assertEqual(cli_error(code), 'assertion')
+        # A lost connection, a timeout, the CLI's own check, and a reply that quotes a refusal.
+        for code in (2, 3, 4, 6, None):
+            self.assertEqual(cli_error(code, "{'error': 'x), 5, {'}"), 'exception')
+        self.assertEqual(cli_error(0, None, 'CLI timed out; outcome unknown'), 'exception')
+
     def test_an_error_in_the_set_up_or_the_clean_up_is_none(self):
         error = failure('failed on setup with AssertionError', tag='error')
         self.assertEqual(self.kind(junit_report(error)), 'error')
@@ -633,6 +645,40 @@ class ProcessTest(unittest.TestCase):
                 """)
             for name in ('held', 'ready'):
                 (self.folder / name).unlink()
+
+    def test_a_stop_before_the_command_has_an_owner(self):
+        with unittest.mock.patch.object(faults, 'Job' if faults.WINDOWS else 'Session') as owner, \
+                self.assertRaises(KeyboardInterrupt):
+            owner.options = {}
+            owner.side_effect = KeyboardInterrupt
+            self.run_python('import time; time.sleep(50)')   # the test would wait for it
+
+    def test_a_stop_during_the_clean_up_comes_after_it(self):
+        done, before = [], signal.getsignal(signal.SIGINT)
+        with self.assertRaises(KeyboardInterrupt), faults.uninterrupted():
+            signal.raise_signal(signal.SIGINT)
+            done.append('cleaned up')
+        self.assertEqual(done, ['cleaned up'])
+        self.assertIs(signal.getsignal(signal.SIGINT), before)
+
+    def test_each_signal_that_ends_the_tool_lets_it_clean_up(self):
+        script = """
+            import signal, sys
+            sys.path.insert(0, sys.argv[1])
+            import faults
+            def check(_):
+                try:
+                    signal.raise_signal(getattr(signal, sys.argv[2]))
+                finally:
+                    print('cleaned up')
+            faults.check = check
+            sys.exit(faults.main(['check']))
+            """
+        for name in ('SIGINT', 'SIGTERM', *(() if faults.WINDOWS else ('SIGHUP',))):
+            with self.subTest(name):
+                done = subprocess.run([sys.executable, '-c', textwrap.dedent(script), str(Path(faults.__file__).parent), name],
+                                      capture_output=True, text=True)
+                self.assertEqual((done.returncode, done.stdout), (130, 'cleaned up\n'), done.stderr)
 
     def test_ctrl_c_ends_the_whole_tree(self):
         ticks = []
@@ -815,6 +861,12 @@ class RunTest(Repository):
             self.verdicts()
         self.assertEqual(quietly(faults.main, ['run'])[0], 2)
 
+    def test_an_unexpected_error_is_no_verdict(self):
+        with unittest.mock.patch.object(faults, 'check', side_effect=PermissionError('locked')):
+            code, _, error = quietly(faults.main, ['check'])
+        self.assertEqual(code, 2)
+        self.assertIn('PermissionError: locked', error)
+
     def test_a_run_that_is_cut_off_leaves_both_trees_as_they_were(self):
         self.entry['fault']['new'] = self.BOTH_FAIL
         self.catalog()
@@ -876,7 +928,8 @@ class HostProjectTest(Tree):
             add_test([=[host-unit]=] "{self.build.as_posix()}/test/host_tests")
             add_test([=[hil-unit]=] "python" "-m" "pytest" "-c" "{hil}/pytest.ini" "{hil}/tests")
             add_test([=[vdev-motor]=] {start} "{hil}/test_motor.py" {end})
-            add_test([=[vdev-core]=] {start} "{hil}" "--ignore={hil}/tests" "--ignore={hil}/test_motor.py" {end})
+            add_test([=[vdev-signals]=] {start} "{hil}/test_servo.py" "{hil}/test_capture.py" "{hil}/test_testgen.py" {end})
+            add_test([=[vdev-core]=] {start} "{hil}" "--ignore={hil}/tests" "--ignore={hil}/test_motor.py" "--ignore={hil}/test_servo.py" "--ignore={hil}/test_capture.py" "--ignore={hil}/test_testgen.py" {end})
             """), encoding='utf-8')
         listing = {'tests': [
             {'name': 'host-unit', 'properties': [{'name': 'ENVIRONMENT', 'value': ['PLANNING=a=b']}]},
@@ -904,6 +957,13 @@ class HostProjectTest(Tree):
         name, words = self.project.hil_command(faults.Test('vdev', 'host/test/hil/test_motor.py', 'test_motor'))
         self.assertEqual(name, 'vdev-motor')
         self.assertEqual(sum('test_motor.py' in word for word in words), 1)
+
+    def test_a_part_with_several_files_runs_only_the_case(self):
+        for file in ('test_servo.py', 'test_capture.py', 'test_testgen.py'):
+            name, words = self.project.hil_command(faults.Test('vdev', f'host/test/hil/{file}', 'test_case'))
+            self.assertEqual(name, 'vdev-signals')
+            self.assertEqual([word for word in words if '.py' in word], [f'{self.tree / "host/test/hil" / file}::test_case'])
+            self.assertIn('--vdev', words)
 
     def test_a_file_that_no_part_runs(self):
         with self.assertRaisesRegex(faults.FaultsError, '0 CTest tests'):

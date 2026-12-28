@@ -256,7 +256,8 @@ CHECKS = [
                  toolchain=NATIVE_TOOLS),
     # Few entries and few files, so most changes don't select it. faults-all covers the rest of what the builds read.
     config.Check('faults', 'the planted faults that a change touches: each must make its tests fail',
-                 plans.plan_faults('--changed'), inputs=FAULTS_INPUTS, locks=('linux-deps',), toolchain=FAULTS_TOOLS),
+                 plans.plan_faults('--changed'), inputs=FAULTS_INPUTS, locks=('linux-deps',), toolchain=FAULTS_TOOLS,
+                 reusable=False),   # the commit it compares with and the rest of the builds count too
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
