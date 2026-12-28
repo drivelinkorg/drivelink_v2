@@ -16,6 +16,7 @@ const PINS = 'h723 test_pins.py::test_pins@normal';
 const RECORDED = [SMOKE, CAPTURE, STALL, ENCODER, LED];
 const LOST = { message: 'AssertionError: lost 3 samples\nassert 3 == 0', file: 'host/test/hil/test_capture.py', line: 41 };
 const OK: Ending = { code: 0, errors: '' };
+const isItOn = (other: string): object => ({ id: 1, kind: 'attended', text: 'Is it on?', choices: ['yes', other], case: LED });
 
 /** A run of these cases. `sent` is what its stdin got. */
 class Fake implements Client {
@@ -26,6 +27,10 @@ class Fake implements Client {
 
   constructor(...ids: string[]) {
     this.run = new Run(ids, this.view, this);
+  }
+
+  skipped(...ids: string[]): void {
+    assert.deepEqual(ids.map((id) => this.last(id)), ids.map((id) => ['skipped', id]));
   }
 
   send(line: object): void {
@@ -165,12 +170,12 @@ test('a stop is sent once, and the run stays open until its end', () => {
 test('a stop that came from the runner skips the boards that it did not start', () => {
   const fake = new Fake(SMOKE, PINS).plan(SMOKE, PINS);
   fake.boardEnd({ verdict: 'stopped', stopped: { reason: 'stdin was closed', phase: 'test' } }).end({ code: 2, errors: '' });
-  assert.deepEqual([fake.last(SMOKE), fake.last(PINS)], [['skipped', SMOKE], ['skipped', PINS]]);
+  fake.skipped(SMOKE, PINS);
 });
 
 test('"skip" as an answer in an attended case explains no missing result', () => {
   const fake = new Fake(LED).plan(LED);
-  fake.event('question', { id: 1, kind: 'attended', text: 'Is it on?', choices: ['yes', 'skip'], case: LED });
+  fake.event('question', isItOn('skip'));
   fake.event('question-closed', { id: 1, choice: 'skip', by: 'vscode' }).end();
   assert.equal(fake.last(LED)?.[0], 'errored');
 });
@@ -190,14 +195,14 @@ test('"skip" before a long run skips its cases', async () => {
   await setImmediate();
   assert.deepEqual(fake.sent, [{ answer: 1, choice: 'skip' }]);
   fake.event('question-closed', { id: 1, choice: 'skip', by: 'vscode' }).end({ code: 2, errors: '' });
-  assert.deepEqual([fake.last(SMOKE), fake.last(CAPTURE)], [['skipped', SMOKE], ['skipped', CAPTURE]]);
+  fake.skipped(SMOKE, CAPTURE);
 });
 
 test('closing the dialog of an attended question stops the run, also when it cannot be shown', async () => {
   for (const answer of [async () => undefined, () => Promise.reject(new Error('no dialogs here'))]) {
     const fake = new Fake(LED).plan(LED);
     fake.view.answer = answer;
-    fake.event('question', { id: 1, kind: 'attended', text: 'Is it on?', choices: ['yes', 'skip'], case: LED });
+    fake.event('question', isItOn('skip'));
     await setImmediate();
     assert.deepEqual(fake.sent, [{ stop: true }]);
   }
@@ -210,7 +215,7 @@ test('an answer that comes after the question closed, or after a stop, is not se
     fake.view.answer = () => new Promise((resolve) => {
       click = resolve;
     });
-    fake.event('question', { id: 1, kind: 'attended', text: 'Is it on?', choices: ['yes', 'no'], case: LED });
+    fake.event('question', isItOn('no'));
     close(fake);
     const before = fake.sent.length;
     click('yes');

@@ -65,6 +65,7 @@ class Language:
     folders: tuple = ('',)     # only below these
     vendored: tuple = ()       # vendored files that ours need, by suffix
     options: tuple = ()        # of `codeql database create`
+    skips_hidden: bool = False # it reads a folder like .vscode/ only when it is named
     enough: float = 1.0        # the part of the files it must read, or the run is an error
     exact: bool = True         # two runs agree; if not, an unused suppression is only a note
 
@@ -72,7 +73,7 @@ class Language:
 LANGUAGES = {
     'python': Language(('.py',), 'python'),
     'javascript': Language(('.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.html'), 'javascript',
-                           also=('package.json', 'tsconfig.json')),
+                           also=('package.json', 'tsconfig.json'), skips_hidden=True),
     'actions': Language(('.yml', '.yaml'), 'actions', folders=('.github/workflows/', '.github/actions/')),
     # Without a build CodeQL guesses the compiler's options. A file of one microcontroller, whose SDK isn't
     # here, can be beyond it, so the run says how many it read: 84 % on GitHub's runner, 92 % on a PC. A header
@@ -259,6 +260,12 @@ def share(count):
     return max(1, -(-(os.cpu_count() or 1) // count)), max(2048, memory * 3 // 4 // count)
 
 
+def hidden_folders(names):
+    """The folders of these files whose own name starts with a dot."""
+    return sorted({str(folder) for name in names for folder in PurePosixPath(name).parents
+                   if folder.name.startswith('.')})
+
+
 def analyse(name, root, names, scratch, threads, memory):
     """The SARIF of one language, and {file: source} of the first-party files it was given."""
     language, folder = LANGUAGES[name], scratch / name
@@ -266,8 +273,12 @@ def analyse(name, root, names, scratch, threads, memory):
     if not given:
         raise CodeqlError(f'{name}: no file to analyse')
     limits = (f'--threads={threads}', f'--ram={memory}')
+    options = [*language.options]
+    if language.skips_hidden and (hidden := hidden_folders(given)):
+        (folder / 'config.json').write_text(json.dumps({'paths': ['.', *hidden]}), encoding='utf-8')
+        options.append(f'--codescanning-config={folder / "config.json"}')
     codeql(name, 'database', 'create', folder / 'database', f'--language={name}', f'--source-root={folder / "source"}',
-           *language.options, *limits)
+           *options, *limits)
     codeql(name, 'database', 'analyze', folder / 'database', f'codeql/{name}-queries:codeql-suites/{name}-{SUITE}.qls',
            '--format=sarif-latest', f'--output={folder / "results.sarif"}', *limits)
     texts = {file: (folder / 'source' / file).read_text(encoding='utf-8', errors='replace') for file in given}

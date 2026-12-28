@@ -62,6 +62,30 @@ class FilesTest(unittest.TestCase):
             self.assertEqual((target / 'sub/a.py').read_text(encoding='utf-8'), 'x')
 
 
+    def test_a_hidden_folder_is_named_to_the_javascript_analysis(self):
+        # Without its name CodeQL leaves .vscode/ out, and the run fails on the unread files.
+        self.assertEqual(codeql.hidden_folders({'guide/a.mjs', '.vscode/x/src/b.ts', '.vscode/c.ts', 'x/.y/d.js'}),
+                         ['.vscode', 'x/.y'])
+        seen = {}
+
+        def run(_name, *arguments):
+            if arguments[1] == 'create':
+                seen['config'] = [json.loads(Path(option.partition('=')[2]).read_text(encoding='utf-8'))
+                                  for option in map(str, arguments) if option.startswith('--codescanning-config=')]
+            else:
+                Path(next(str(option) for option in arguments if str(option).startswith('--output='))
+                     .partition('=')[2]).write_text('{}', encoding='utf-8')
+
+        for language, name, config in (('javascript', '.vscode/a.ts', [{'paths': ['.', '.vscode']}]),
+                                       ('javascript', 'guide/a.ts', []), ('python', '.vscode/a.py', [])):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(codeql, 'codeql', side_effect=run):
+                root = Path(folder) / 'repo'
+                (root / name).parent.mkdir(parents=True)
+                (root / name).write_text('x', encoding='utf-8')
+                codeql.analyse(language, root, [name], Path(folder) / 'scratch', 1, 2048)
+            self.assertEqual(seen['config'], config, name)
+
+
 class ResultsTest(unittest.TestCase):
     def test_a_finding(self):
         finding, = codeql.parse('python', sarif([result('a%20b.py', 7)]))[0]
