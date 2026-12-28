@@ -18,11 +18,6 @@ CONFIRM, SKIP = 'confirm', 'skip'  # its choices
 VSCODE = 'vscode'  # the client whose dialogs a person answers
 
 
-def command(name):
-    """How a person confirms a harness, for a message."""
-    return f'python tools/hil.py confirm {name}'
-
-
 def text(question):
     """The question for a person: every line of the harness, and what a yes takes back."""
     pins = max((len(line['pin']) for line in question['lines']), default=0)
@@ -40,6 +35,35 @@ def text(question):
 def ask(events, question):
     """Put the question to whoever started the run or the command. Returns (choice, who chose it)."""
     return events.ask(KIND, text(question), (CONFIRM, SKIP), harness=question)
+
+
+class RunWiring:
+    """What one `hil.py run` knows of the wiring: the stored confirmations, and the harnesses that the person skipped."""
+
+    def __init__(self):
+        self.skipped = set()
+
+    def current(self, inventory):
+        """The confirmation that lets the wired cases of this main start now, or None."""
+        held = confirm.held_by(inventory)
+        return None if inventory.harness.name in self.skipped else held
+
+    def ask(self, inventory, events, by):
+        """Ask for the harness of this main, once in a run."""
+        name = inventory.harness.name
+        if name in self.skipped:
+            return
+        bench = read_bench(inventory.path)
+        refused = confirm.refusal(bench, name)
+        if refused:
+            events.note(refused)
+        else:
+            question = confirm.question(bench, name)
+            choice, _ = ask(events, question)
+            if choice == CONFIRM:
+                confirm.confirm(bench.path, name, by, question['digest'])
+                return
+        self.skipped.add(name)
 
 
 def states(bench, names=None):
@@ -105,7 +129,7 @@ def confirm_one(bench, args, person):
     by = 'agent' if args.by_agent else VSCODE if args.client else 'terminal'
     if by == 'terminal':
         if not person:
-            raise ValueError(f'the wiring is confirmed by a person: run `{command(args.name)}` at a terminal, or pass '
+            raise ValueError(f'the wiring is confirmed by a person: run `{confirm.command(args.name)}` at a terminal, or pass '
                              '--by-agent after the user said yes in chat. Nothing was stored')
         with event_stream(False) as events:
             choice, _ = ask(events, question)

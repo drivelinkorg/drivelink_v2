@@ -1,4 +1,5 @@
 """Tests for bench.confirm and bench.wiring: what a stored wiring confirmation covers, and when it ends."""
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -50,6 +51,9 @@ class ConfirmationTest(unittest.TestCase):
     def valid(self, now=NOW):
         return list(confirm.refresh(read_bench(self.bench_file), now))
 
+    def goes_on(self, record):
+        return confirm.still_confirmed(record, self.bench_file)
+
     def files(self):
         return sorted(path.name for path in self.folder.glob('confirm-*.json'))
 
@@ -73,15 +77,21 @@ class ConfirmationTest(unittest.TestCase):
     def test_a_run_goes_on_over_the_twelve_hours_but_not_over_a_withdrawal(self):
         record = self.confirm()
         self.valid(NOW + timedelta(hours=14))
-        self.assertTrue(confirm.still_confirmed(record))
+        self.assertTrue(self.goes_on(record))
         self.assertTrue(confirm.withdraw('fixture'))
-        self.assertFalse(confirm.still_confirmed(record))
+        self.assertFalse(self.goes_on(record))
         self.assertFalse(confirm.withdraw('fixture'))
         self.confirm(now=NOW + timedelta(hours=15))
-        self.assertTrue(confirm.still_confirmed(record))  # a new yes to the same wiring
+        self.assertTrue(self.goes_on(record))  # a new yes to the same wiring
+        text = self.bench_file.read_text(encoding='utf-8')
         self.change('unconnected = [1, 2,', 'unconnected = [2,')
+        self.assertFalse(self.goes_on(record))
         self.confirm(now=NOW + timedelta(hours=15))
-        self.assertFalse(confirm.still_confirmed(record))
+        self.write(text)
+        self.assertFalse(self.goes_on(record))
+        self.confirm(now=NOW + timedelta(hours=15))
+        self.write('broken = ')
+        self.assertFalse(self.goes_on(record))
 
     def test_each_change_of_the_wiring_ends_it_for_good(self):
         for old, new in (
@@ -182,7 +192,7 @@ class ConfirmationTest(unittest.TestCase):
                 ('one field more', json.dumps(dict(good, extra=1)))):
             with self.subTest(name):
                 path.write_text(text, encoding='utf-8')
-                self.assertFalse(confirm.still_confirmed(confirm.Confirmation.from_dict(good)))
+                self.assertFalse(self.goes_on(confirm.Confirmation.from_dict(good)))
                 self.assertEqual((self.valid(), self.files()), ([], []))
         path.write_text('{', encoding='utf-8')
         self.assertTrue(confirm.withdraw('fixture'))
@@ -214,6 +224,24 @@ class ConfirmationTest(unittest.TestCase):
         self.change('servo = 47\n', 'servo = 42\n')
         with self.assertRaisesRegex(ValueError, 'changed in .* since the question'):
             confirm.confirm(self.bench_file, 'fixture', 'terminal', shown, NOW)
+        self.assertEqual(self.files(), [])
+
+    def test_a_command_uses_it_only_with_the_bench_file_that_it_read(self):
+        inventories = [read_bench(self.bench_file).inventory(board) for board in ('main', 'h723')]
+        record = self.confirm(now=datetime.now(timezone.utc))
+        self.assertEqual([confirm.held_by(inventory) for inventory in inventories], [record, record])
+        for inventory in inventories:
+            confirm.check_copy(record, inventory)
+        with self.assertRaisesRegex(ValueError, "harness 'a' is not for the wiring of main"):
+            confirm.check_copy(replace(record, harness='a'), inventories[0])
+        self.change('servo = 47\n', 'servo = 42\n')
+        with self.assertRaisesRegex(ValueError, 'changed since this command read it'):
+            confirm.held_by(inventories[0])
+        with self.assertRaisesRegex(ValueError, 'is not for the wiring of main'):
+            confirm.check_copy(record, inventories[0])
+        # A run of a board on no harness ends it too.
+        self.wire()
+        self.assertIsNone(confirm.held_by(read_bench(self.bench_file).inventory('main')))
         self.assertEqual(self.files(), [])
 
     def test_without_a_confirmation_nothing_is_created(self):

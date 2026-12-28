@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .evidence import read_json, write_json
-from .inventory import HARNESS_NAME_RE, BenchFile, WiredHarness, digest, read_bench
+from .inventory import HARNESS_NAME_RE, BenchFile, Inventory, WiredHarness, digest, read_bench
 from .lock import bench_lock_path, guard
 from .wiring import harness_lines
 
@@ -102,6 +102,16 @@ def wiring_digest(bench: BenchFile, harness: WiredHarness) -> str:
                    'fixture': bench.fixture.board_id if harness.uses_fixture else None})
 
 
+def command(name: str) -> str:
+    """How a person confirms a harness, for a message."""
+    return f'python tools/hil.py confirm {name}'
+
+
+def not_confirmed(name: str) -> str:
+    """Why a wired case of this harness doesn't run."""
+    return f'harness {name!r} is not confirmed: check its wires, then run `{command(name)}`'
+
+
 def refusal(bench: BenchFile, name: str) -> str | None:
     """Why this harness can't be confirmed."""
     harness = bench.harnesses.get(name)
@@ -144,6 +154,14 @@ def refresh(bench: BenchFile, now: datetime | None = None) -> dict[str, Confirma
             else:
                 valid[record.harness] = record
     return valid
+
+
+def held_by(inventory: Inventory) -> Confirmation | None:
+    """The confirmation that holds now for the harness of this main, before a run or a pytest session begins."""
+    bench = read_bench(inventory.path)
+    if bench.inventory(inventory.main.name).sha256 != inventory.sha256:
+        raise ValueError(f'{inventory.path} changed since this command read it; start again')
+    return refresh(bench).get(inventory.harness.name)
 
 
 def question(bench: BenchFile, name: str) -> dict:
@@ -201,8 +219,21 @@ def withdraw(name: str) -> bool:
     return found
 
 
-def still_confirmed(record: Confirmation) -> bool:
-    """Whether a run that began with this confirmation may go on: nobody took it back or confirmed another wiring.
-    Its 12 hours don't count any more (hw_tests/D-90)."""
+def still_confirmed(record: Confirmation, path: Path) -> bool:
+    """Whether a run that began with this confirmation may go on: nobody took it back, confirmed another wiring, or
+    changed the harness in the bench file at `path`. Its 12 hours don't count any more (hw_tests/D-90)."""
     current = _stored().get(_path(record.harness))
-    return current is not None and current.digest == record.digest
+    if current is None or current.digest != record.digest:
+        return False
+    try:
+        return _valid(read_bench(path), record)
+    except (OSError, ValueError):
+        return False
+
+
+def check_copy(record: Confirmation, inventory: Inventory) -> None:
+    """Refuse a run's copy of its confirmation that isn't for the harness of this main as the bench file has it."""
+    bench = read_bench(inventory.path)
+    if record.harness != inventory.harness.name or not _valid(bench, record):
+        raise ValueError(f'the confirmation of harness {record.harness!r} is not for the wiring of {inventory.main.name} '
+                         f'in {inventory.path}')

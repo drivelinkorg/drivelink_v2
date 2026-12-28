@@ -1,6 +1,7 @@
 """Hardware-free tests of the runner: flash safety, retry, restore, recovery and evidence."""
 from argparse import Namespace
 from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
+from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import os
@@ -20,16 +21,16 @@ import bench_fw
 import h723_image
 import h723_ota
 import wsl_serial
-from bench import Snapshot, boards, load_inventory, write_json
+from bench import Snapshot, boards, confirm, load_inventory, write_json
 from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path,
                         board_lock_path, recovery_path)
 from bench.ota_return import is_home
 from bench.safety import checked_board
 from bench.stacks import require_baseline
-from bench.tests.fakes import OtaBoard
-from hilrun.selection import WIRED_REASON, by_groups
+from bench.tests.fakes import OtaBoard, private_locks
+from hilrun.selection import by_groups
 from ota_fixture import ota_fixture
-from runner_fakes import bench_file, case, empty_report, fake_bench, phases, real_cases, run_args
+from runner_fakes import bench_file, case, confirmed, empty_report, fake_bench, phases, real_cases, run_args
 
 RECOVERY_CASE = boards.WeActH723.recovery_cases
 RUN = dict(id='demo', target='s3', groups=['core'], filters=dict(ids=None, failed=False, changed=None, only=None, generic=False),
@@ -51,6 +52,9 @@ class HilTest(unittest.TestCase):
         self.run.mkdir()
         self.inventory = load_inventory(bench_file(self.run))
         self.args = run_args(self.run, self.inventory.path)
+        private = patch.dict(os.environ, private_locks(self.run))
+        private.start()
+        self.addCleanup(private.stop)
 
     def new_run(self, *groups, kind='esp32s3', cases=(), report=None):
         """A run of `groups` over `cases`, in the folder of this test."""
@@ -162,7 +166,6 @@ class HilTest(unittest.TestCase):
 
     def test_measured_cases_are_not_run_on_a_bare_inventory(self):
         run = self.new_run('measured', cases=[c for c in real_cases() if 'encoder' in c['nodeid'] or 'stall_rec' in c['nodeid']])
-        self.args.confirm_pins = True
         self.execute_untouched(run)
         self.assertEqual([row['id'] for row in run.report['tests']],
                          ['test_fixture.py::test_fixture_encoder', 'test_fixture.py::test_fixture_stall_recovery'])
@@ -177,18 +180,47 @@ class HilTest(unittest.TestCase):
         bench_file(self.run, 'fixture', text=text.replace(signals, ''))
         qualified = [c for c in real_cases() if c['nodeid'] == RECOVERY_CASE + 'test_h723_fixture_qual']
 
-        # Both groups need the approval of this run (hw_tests/D-70).
+        # Both groups need a confirmation of the harness (hw_tests/D-12).
         for group, number in (('measured', 9), ('recovery', 15)):
             rows = self.execute_untouched(self.new_run(group, kind='h723', cases=real_cases()), fixture='COM11')
             self.assertEqual([row['verdict'] for row in rows], ['deferred'] * number)
-            self.assertTrue(all('--confirm-pins' in row['reasons'][0] for row in rows))
+            self.assertEqual({reason for row in rows for reason in row['reasons']}, {confirm.not_confirmed('fixture')})
 
-        self.args.confirm_pins = True
+        confirmed(self.inventory.path)
         self.execute_untouched(self.new_run('measured', kind='h723', cases=real_cases()), fixture='COM11',
                                refused='missing .*fixture_roles')
         # Recovery only checks reset_target + led_pin and proceeds without fixture_roles.
         self.execute_untouched(self.new_run('recovery', kind='h723', cases=qualified), fixture='COM11',
                                refused='leave board untouched')
+
+    def test_no_wired_case_starts_without_a_valid_confirmation(self):
+        path = self.inventory.path
+        text = bench_file(self.run, 'fixture').read_text(encoding='utf-8').replace(
+            'unconnected = []', 'unconnected = ["PC1"]\nroles = { dir_b = "PC1" }')
+
+        def confirmed_at(hours):
+            confirm.confirm(path, 'fixture', 'terminal', confirm.question(confirm.read_bench(path), 'fixture')['digest'],
+                            datetime.now(timezone.utc) + timedelta(hours=hours))
+
+        def change():
+            confirmed(path)
+            path.write_text(text.replace('["PC1"]', '["PC1", "PB0"]'), encoding='utf-8')
+
+        for name, before, started in (('none', lambda: None, False), ('valid', lambda: confirmed_at(-11.9), True),
+                                      ('expired', lambda: confirmed_at(-12), False), ('in the future', lambda: confirmed_at(1), False),
+                                      ('changed', change, False)):
+            for kind, node in (('esp32s3', 'test_fixture.py::test_fixture_pwm'), ('h723', 'test_h723_fixture.py::test_h723_fixture_pwm'),
+                               ('h723', RECOVERY_CASE + 'test_h723_fixture_qual')):
+                with self.subTest(name, kind=kind, node=node):
+                    path.write_text(text, encoding='utf-8')
+                    confirm.withdraw('fixture')
+                    before()
+                    cases = [case(node, needs=('bare', 'fixture'), boards=(kind,))]
+                    run = self.new_run('everything', kind=kind, cases=cases)
+                    self.args.lock_path = board_lock_path(kind)
+                    rows = self.execute_untouched(run, fixture='COM98', refused='leave board untouched' if started else None)
+                    self.assertEqual({row['verdict'] for row in rows}, {'pending' if started else 'deferred'})
+                    self.assertEqual(bool(run.report['bench']['confirmation']), started)
 
     def test_everything_runs_the_unwired_cases_and_names_the_wired_ones(self):
         cases = [c for c in real_cases() if 'esp32s3' in c['boards']
@@ -204,17 +236,15 @@ class HilTest(unittest.TestCase):
                          [(c['nodeid'], image) for c in unwired for image in ('normal', 'generic')])
         deferred = [row for row in rows if row['verdict'] == 'deferred']
         self.assertEqual(len(deferred), 9 + len([c for c in wired if c['image'] == 'normal']))
-        self.assertTrue(all(row['reasons'] == [WIRED_REASON] for row in deferred))
+        self.assertTrue(all(row['reasons'] == [confirm.not_confirmed('fixture')] for row in deferred))
 
     def test_qualified_fixture_fails_closed_when_roles_or_port_missing(self):
-        bench_file(self.run, 'fixture')
-        self.args.confirm_pins = True
+        confirmed(bench_file(self.run, 'fixture'))
         self.execute_untouched(self.new_run('measured', cases=real_cases()), refused='qualified fixture coverage failure')
 
     def test_qualified_fixture_delegates_fixture_lock_after_bench_lock(self):
-        bench_file(self.run, 'fixture')
+        confirmed(bench_file(self.run, 'fixture'), by='agent')
         fix_lock = self.run / 'real-fixture.lock'
-        self.args.confirm_pins = True
         run = self.new_run('measured', cases=[c for c in real_cases() if c['checklist'] == ['C2B-PICO']])
         (self.run / 'cli.exe').touch()
 
@@ -225,6 +255,7 @@ class HilTest(unittest.TestCase):
             self.assertEqual(kwargs['env'][hil.FIXTURE_LOCK_ENV], str(fix_lock.resolve()))
             self.assertTrue(kwargs['env'][hil.FIXTURE_OWNER_ENV])
             self.assertTrue(fix_lock.exists())
+            self.assertEqual(argv[argv.index('--confirmation') + 1], str(self.run / 'confirmation.json'))
             dest = logfile.parent
             (dest / 'junit.xml').touch()
             node = 'test_fixture.py::test_fixture_self_qualification'
@@ -238,6 +269,8 @@ class HilTest(unittest.TestCase):
                 BenchLock(self.args.lock_path) as lock:
             run.execute(lock)
         self.assertEqual(run.report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
+        self.assertEqual(run.report['bench']['confirmation'], hil.read_json(self.run / 'confirmation.json'))
+        self.assertEqual(run.report['bench']['confirmation']['by'], 'agent')
         # The partition table comes from the normal build of the image the runner built.
         self.assertIn((hil.bench_fw.partition_table(hil.bench_fw.DEFAULT_IMAGE), 'partition-table.bin'), fakes.copies)
         self.assertFalse(fix_lock.exists())
@@ -953,13 +986,15 @@ class HilTest(unittest.TestCase):
         run.guard, run.recovery = self.guarded(mutated)
         run.images['normal'] = Mock()
         run.slot, run.snapshot, run.device = 0, Mock(), Mock()
+        run.inventory = load_inventory(bench_file(self.run, 'fixture'), 'h723')
+        run.confirmation = confirmed(run.inventory.path)
         return run, report
 
     def test_h723_restore_does_not_reset_for_deferred_recovery(self):
         for recovery_verdict in ('deferred', 'pass'):
             with self.subTest(recovery_verdict=recovery_verdict):
                 run, report = self.restore_run(mutated=True)
-                run.kind, run.flash, run.fixture_lock, run.inventory = 'h723', Mock(), Mock(), Mock()
+                run.kind, run.flash, run.fixture_lock = 'h723', Mock(), Mock()
                 report['tests'] = [
                     {'id': 'test_h723_fixture.py::test_h723_fixture_pwm', 'verdict': 'pass'},
                     {'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': recovery_verdict},
@@ -971,13 +1006,16 @@ class HilTest(unittest.TestCase):
 
     def test_h723_restore_resets_only_a_changed_board_of_a_recovery_run_with_the_fixture(self):
         recovery, measured = RECOVERY_CASE + 'test_h723_fixture_qual', 'test_h723_fixture.py::test_h723_fixture_pwm'
-        for case_run, mutated, fixture_lock, reset in (
-                (recovery, True, Mock(), True), (recovery, True, None, False),
-                (measured, True, Mock(), False), (recovery, False, Mock(), False)):
-            with self.subTest(case=case_run, mutated=mutated, fixture_lock=bool(fixture_lock)):
+        for case_run, mutated, fixture_lock, withdrawn, reset in (
+                (recovery, True, Mock(), False, True), (recovery, True, None, False, False),
+                (measured, True, Mock(), False, False), (recovery, False, Mock(), False, False),
+                (recovery, True, Mock(), True, False)):
+            with self.subTest(case=case_run, mutated=mutated, fixture_lock=bool(fixture_lock), withdrawn=withdrawn):
                 run, report = self.restore_run(mutated)
+                if withdrawn:
+                    confirm.withdraw('fixture')
                 writer = Mock(allow_existing_dfu=None)
-                run.kind, run.fixture_lock, run.inventory = 'h723', fixture_lock, Mock()
+                run.kind, run.fixture_lock = 'h723', fixture_lock
                 run.flash = hil.GuardedFlash(writer, run.guard, run.recovery)
                 report['tests'] = [{'id': case_run, 'verdict': 'pass'}]
                 with patch.object(hil, 'restore_board'), \

@@ -9,9 +9,11 @@ from runner_fakes import FolderTest, bench_file, case, empty_report, real_cases,
 import hil
 from bench import boards, load_inventory, write_json
 from bench.groups import GROUPS
+from bench.confirm import not_confirmed, withdraw
 from bench.lock import LOCK_ENV
 from hilrun import selection
-from hilrun.selection import WIRED_REASON, Selection, by_groups, not_run_reasons, read_ids
+from hilrun.events import event_stream
+from hilrun.selection import Selection, by_groups, not_run_reasons, read_ids
 
 EXAMPLE = hil.ROOT / 'docs/bench.example.toml'
 S3, H723 = 'esp32s3', 'h723'
@@ -60,6 +62,7 @@ class GroupTests(unittest.TestCase):
 class ReasonTests(FolderTest):
     def test_not_run_names_the_pins_the_equipment_and_the_approval(self):
         inventory = load_inventory(bench_file(self.folder))
+        on_harness = load_inventory(bench_file(self.folder, 'fixture'))
         inventory.harness.roles['linked'] = 4
         pins = case('test.py::test_real', drives=['absent', 'linked'], pool=[11, 'ledc'])
         ports = {'main': 'COM99'}
@@ -69,9 +72,10 @@ class ReasonTests(FolderTest):
         for group in ('measured', 'recovery'):
             wired = case('test.py::test_wired', group=group, needs=('bare', 'fixture'))
             self.assertEqual(not_run_reasons(wired, 'normal', inventory, ports),
-                             ['missing equipment: fixture', WIRED_REASON])
-            self.assertEqual(not_run_reasons(wired, 'normal', inventory, ports, confirm_pins=True),
                              ['missing equipment: fixture'])
+            self.assertEqual(not_run_reasons(wired, 'normal', on_harness, ports), [
+                "harness 'fixture' is not confirmed: check its wires, then run `python tools/hil.py confirm fixture`"])
+            self.assertEqual(not_run_reasons(wired, 'normal', on_harness, ports, confirmed=True), [])
         self.assertEqual(not_run_reasons(case('a'), 'normal', inventory, {'main': None}),
                          ['main protocol port unavailable'])
 
@@ -120,11 +124,12 @@ class RunSelectionTests(FolderTest):
         self.cases = [case('test_a.py::test_a', boards=(S3, H723)), case('test_b.py::test_b', group='safety', image='bench'),
                       case('test_w.py::test_w', group='measured', needs=('bare', 'fixture'))]
 
-    def start(self, *argv, ports=('main', 'h723'), reports=None, stop_after=None):
-        """The exit code of `run`, the (kind, cases) it hands to each board, and what it printed."""
+    def start(self, *argv, ports=('main', 'h723'), reports=None, stop_after=None, typed=None):
+        """The exit code of `run`, the (kind, cases) it hands to each board, and what it printed. With `typed` a person
+        types that at a terminal."""
         seen = []
 
-        def run_board(args, chosen, cases, asked, events):
+        def run_board(args, chosen, cases, asked, events, held):
             seen.append((chosen.kind, [(found['nodeid'], image) for found, image in chosen.pick(cases)]))
             if chosen.kind == stop_after:
                 events.stop('the client asked for it')
@@ -136,6 +141,7 @@ class RunSelectionTests(FolderTest):
         out = io.StringIO()
         with patch.object(hil, 'collect', return_value=self.cases), patch.object(hil, 'run_board', side_effect=run_board), \
                 patch.object(hil, 'connected_port', side_effect=port), redirect_stdout(out), redirect_stderr(out), \
+                patch.object(hil, 'is_terminal', return_value=typed is not None), patch('sys.stdin', io.StringIO(typed)), \
                 patch.dict(os.environ, {LOCK_ENV: str(self.folder / 'bench.lock'), 'DRIVELINK_H723_BENCH_LOCK': ''}):
             code = hil.main(['run', *argv, '--inventory', str(EXAMPLE)])
         return code, seen, out.getvalue()
@@ -146,6 +152,37 @@ class RunSelectionTests(FolderTest):
             empty_report(id=name, board_kind=kind, started='2026-12-28', git=dict(sha='1' * 40, dirty=False)), schema=2,
             tests=[dict(id=node, image=image, verdict=verdict, rerun=False, attempts=[dict(duration_s=1)])
                    for node, image, verdict in rows]))
+
+    def test_one_question_covers_both_boards_of_a_harness(self):
+        self.cases.append(case('test_x.py::test_x', group='measured', needs=('bare', 'fixture'), boards=(H723,)))
+        ports = ('main', 'h723', 'fixture')
+        for typed, stored, not_run in (('confirm\n', True, 0), ('skip\n', False, 2)):
+            with self.subTest(typed):
+                code, seen, out = self.start('all', 'measured', ports=ports, typed=typed)
+                self.assertEqual((code, [kind for kind, _ in seen]), (0, [S3, H723]), out)
+                self.assertEqual(out.count('Is it wired like this'), 1)
+                self.assertEqual(f'{not_run} not run: ' + not_confirmed('fixture') in out, bool(not_run), out)
+                self.assertEqual((self.folder / 'confirm-fixture.json').exists(), stored)
+                if stored:  # no question for the next run
+                    self.assertNotIn('Is it wired', self.start('all', 'measured', ports=ports, typed='')[2])
+                    withdraw('fixture')
+
+    def test_only_a_person_is_asked_and_only_for_wired_cases_that_would_start(self):
+        ports = ('main', 'h723', 'fixture')
+        for argv, options in ((('s3', 'measured'), {}),                                        # an agent or a script
+                              (('s3', 'measured', '--events', '--client', 'agent'), dict(typed='')),
+                              (('s3', 'core'), dict(typed='')),                               # nothing wired
+                              (('s3', 'measured'), dict(typed='', ports=('fixture',)))):      # no board
+            with self.subTest(argv), patch.object(hil, 'event_stream', side_effect=lambda *args: event_stream(False)):
+                code, seen, out = self.start(*argv, **dict(dict(ports=ports), **options))
+                self.assertEqual((code, len(seen)), (0, 1), out)
+                self.assertNotIn('Is it wired', out)
+
+    def test_a_stop_during_the_question_starts_nothing(self):
+        code, seen, out = self.start('all', 'measured', 'core', ports=('main', 'h723', 'fixture'), typed='')
+        self.assertEqual((code, seen), (2, []))
+        self.assertIn('Nothing was started.', out)
+        self.assertEqual(list(self.folder.glob('confirm-*')), [])
 
     def test_without_a_selection_the_groups_are_printed(self):
         code, seen, out = self.start('s3')

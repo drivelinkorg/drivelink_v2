@@ -32,6 +32,7 @@ sys.path.insert(0, str(HOST_TEST))
 
 from bench import Snapshot, load_inventory, read_json, restore, save_recovery, wait_until, write_json
 from bench.boards import ADAPTERS, DEFAULT_KIND, adapter, file_sha
+from bench.confirm import still_confirmed
 from bench.console import capture
 from bench.groups import EVERYTHING, GROUPS
 from bench.inventory import list_boards, read_bench
@@ -51,6 +52,7 @@ from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, cas
                               read_ids, target_kind)
 from hilrun.session import Session
 
+CONFIRMATION = 'confirmation.json'  # the run's copy of the wiring confirmation, for its pytest sessions
 OTA_CANDIDATE = 'ota-candidate.bin'  # the second image of the S3's OTA case, which the runner builds into the run folder
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
@@ -276,9 +278,12 @@ def board_unchanged(device, snapshot, slot, original_sha, kind=DEFAULT_KIND):
 class Run:
     """One run of one board: what `selection` picks from the collected `cases`."""
 
-    def __init__(self, args, directory, report, selection, cases=(), events=None):
+    def __init__(self, args, directory, report, selection, cases=(), events=None, held=None):
         self.args, self.directory, self.report = args, directory, report
         self.events = events or Events()
+        self.held = held or wiring.RunWiring()
+        self.confirmation = None  # of the harness, as this run began with it
+        self.wired = frozenset()  # the wired cases that it starts
         self.selection, self.cases = selection, cases
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
@@ -322,7 +327,7 @@ class Run:
         board = inventory.main
         require_recovered(lock.path, self.kind)
         self.report['bench'] = dict(name=inventory.name, inventory_sha=inventory.sha256,
-                                    harness=inventory.harness.name, tags=inventory.equipment.tags)
+                                    harness=inventory.harness.name, tags=inventory.equipment.tags, confirmation=None)
         owner = lock.info.to_dict()
         owner.pop('token')
         stale = lock.stale_takeover
@@ -334,6 +339,10 @@ class Run:
         reasons = inventory.unattended_pin_reasons(())
         if reasons:
             raise RuntimeError('; '.join(reasons))
+        self.confirmation = self.held.current(inventory)
+        if self.confirmation:
+            self.report['bench']['confirmation'] = self.confirmation.to_dict()
+            write_json(self.directory / CONFIRMATION, self.confirmation.to_dict())
         rows = self.report['tests']
         write_json(self.directory / 'collection.json', self.cases)
         cases = self.selection.pick(self.cases)
@@ -342,7 +351,7 @@ class Run:
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended)))
+                case, image, inventory, ports, confirmed=self.confirmation is not None, attended=args.attended)))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
@@ -351,6 +360,7 @@ class Run:
             case for (case, _), row in zip(cases, rows, strict=True)
             if is_wired(case) and row['verdict'] == 'pending'
         ]
+        self.wired = frozenset(case['nodeid'] for case in pending_fixture)
         if pending_fixture:
             needs_signals = any(not self.board.is_recovery(case['nodeid'])
                                 for case in pending_fixture)
@@ -488,8 +498,15 @@ class Run:
                 raise RuntimeError(f'{mode}: unexpected active firmware or OTA slot')
             verify_snapshot(self.device, self.snapshot)
 
+    def confirmed_still(self):
+        return self.confirmation is not None and still_confirmed(self.confirmation, self.inventory.path)
+
     def run_group(self, mode, rows, name, *, rerun=False):
         self.phase('rerun' if rerun else 'test', f'{name}: {len(rows)} selected', mode)
+        wired = any(row['id'] in self.wired for row in rows)
+        if wired and not self.confirmed_still():
+            raise RuntimeError(f'{name}: the confirmation of harness {self.confirmation.harness!r} was taken back, or its '
+                               'wiring changed, after this run began')
         batch = self.directory / name
         batch.mkdir()
         # `generic` runs normal-image cases: pytest sees the normal image, built on generic.
@@ -508,8 +525,8 @@ class Run:
         recovery_group = any(self.board.is_recovery(row['id']) for row in rows)
         if recovery_group:
             argv += ['--h723-images', str(self.directory)]
-        if self.args.confirm_pins:
-            argv.append('--confirm-pins')
+        if wired:
+            argv += ['--confirmation', str(self.directory / CONFIRMATION)]
         if self.args.attended:
             argv.append('--attended')
         if needs_ota_candidate(rows):
@@ -577,8 +594,8 @@ class Run:
                        disarmed=False, bench_refused=False)
         try:
             self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
-            # Only a run that holds the fixture for recovery cases may pulse NRST.
-            reset = (self.fixture_lock is not None
+            # Only a run that holds the fixture for recovery cases may pulse NRST, while its harness is still confirmed.
+            reset = (self.fixture_lock is not None and self.confirmed_still()
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
                              for row in self.report['tests']))
             if self.board.reach_for_restore(self.flash, self.inventory, self.lock, self.directory / 'flash.log',
@@ -886,7 +903,12 @@ def run_selected(args, events):
     if not chosen:
         # No run folder, no report, no hardware-log row.
         return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
-    plan = make_plan(args, chosen)
+    held = wiring.RunWiring()
+    ask_wiring(args, chosen, held, events)
+    if events.stopped:
+        events.note('Nothing was started.')
+        return EXIT['stopped']
+    plan = make_plan(args, chosen, held)
     events.emit('plan', **plan)
     if not start_long_run(args, plan, events):
         events.note('Nothing was started.')
@@ -897,14 +919,29 @@ def run_selected(args, events):
             events.note(f'{adapter(selection.kind).target}: not started, {events.stopped}')
             codes.append(EXIT['stopped'])
             break
-        report = run_board(args, selection, cases, asked, events)
+        report = run_board(args, selection, cases, asked, events, held)
         codes.append(EXIT[report['verdict']])
         if INTERRUPTED in report['errors']:
             break  # Ctrl+C ends the whole run, not only this board's part
     return max(codes, key=WORST.index)
 
 
-def make_plan(args, chosen):
+def ask_wiring(args, chosen, held, events):
+    """Ask whoever started the run to confirm each harness whose wired cases would start (hw_tests/D-40). An agent and a
+    script aren't asked: their runs start the rest."""
+    if not person_present(args):
+        return
+    for selection, cases, _ in chosen:
+        inventory = inventory_of(selection.kind, args.inventory)
+        ports = available_ports(inventory)
+        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, confirmed=True, attended=args.attended)
+                for case, image in selection.pick(cases)) and held.current(inventory) is None):
+            held.ask(inventory, events, wiring.VSCODE if args.events else 'terminal')
+        if events.stopped:
+            return
+
+
+def make_plan(args, chosen, held):
     """What a run is about to do, for its client. Looks up the ports, and opens none."""
     boards, rows, seconds, untimed = [], [], 0, 0
     for selection, cases, _ in chosen:
@@ -912,9 +949,9 @@ def make_plan(args, chosen):
         inventory = inventory_of(kind, args.inventory)
         ports = available_ports(inventory)
         kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
+        confirmed = held.current(inventory) is not None
         for case, image in selection.pick(cases):
-            reasons = not_run_reasons(case, image, inventory, ports, confirm_pins=args.confirm_pins,
-                                      attended=args.attended)
+            reasons = not_run_reasons(case, image, inventory, ports, confirmed=confirmed, attended=args.attended)
             rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
                              attended=case['attended'], reasons=reasons,
                              expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
@@ -937,23 +974,22 @@ def start_long_run(args, plan, events):
     return choice == 'start'
 
 
-def run_board(args, selection, cases, asked, events):
+def run_board(args, selection, cases, asked, events, held):
     """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
-                 filters=dict(only=args.only, generic=args.generic, **asked), confirm_pins=args.confirm_pins,
-                 attended=args.attended, client=args.client)
+                 filters=dict(only=args.only, generic=args.generic, **asked), attended=args.attended, client=args.client)
     with ExitStack() as stack:
         try:
             stack.enter_context(lock)
         except (BenchLockError, OSError) as exc:
-            return run_with_report(args, asked, selection, cases, lock, events, lock_error=exc)
-        return run_with_report(args, asked, selection, cases, lock, events)
+            return run_with_report(args, asked, selection, cases, lock, events, held, lock_error=exc)
+        return run_with_report(args, asked, selection, cases, lock, events, held)
 
 
-def run_with_report(args, asked, selection, cases, lock, events, *, lock_error=None):
+def run_with_report(args, asked, selection, cases, lock, events, held, *, lock_error=None):
     directory, report = begin_report(asked, lock.path.parent)
-    runner = Run(args, directory, report, selection, cases, events)
+    runner = Run(args, directory, report, selection, cases, events, held)
     write_json(directory / 'report.json', report)
     try:
         if lock_error is not None:
@@ -1357,8 +1393,6 @@ def main(argv=None):
                                  help=f'also run the unwired cases of the normal image on the {GENERIC} S3 image '
                                       f'({EVERYTHING} always does)')
         if name == 'run':
-            command.add_argument('--confirm-pins', action='store_true',
-                                 help='the wiring was verified for this run: start the wired cases too')
             command.add_argument('--attended', action='store_true',
                                  help='a person is at the bench and answers: start the cases that need one too')
             command.add_argument('--events', action='store_true',
