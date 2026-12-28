@@ -94,7 +94,7 @@ See [Configure from a file](/drivelink_v2/pc/config/) for the workflow and edito
 | --- | --- | --- |
 | `config export` | `[FILE] [--pending] [--all-params] [--include-device-id] [--schema URI]` | Export YAML. With `--json`, the envelope includes `data.yaml` and `data.config`. |
 | `config schema` | `[FILE] [--patch]` | Generate JSON Schema from the connected device. With `--json`, find it in `data.schema`. |
-| `config plan` | `FILE [--output FILE] [--patch [--expand]] [--board BOARD] [--aux-board LABEL=BOARD] [--baseline FILE] [--planning-data FILE] [--uart-link-pins TX,RX]` | Resolve explicit `auto` fields. Omit the endpoint to plan offline. Exit 0 for a complete layout, 2 for infeasibility and 4 if the search runs out of work without a complete layout. |
+| `config plan` | `FILE [--output FILE] [--patch [--expand]] [--board BOARD] [--aux-board LABEL=BOARD] [--baseline FILE] [--planning-data FILE] [--uart-link-pins TX,RX] [--reassign]` | Resolve explicit `auto` fields. Omit the endpoint to plan offline. Exit 0 for a complete layout, 2 for infeasibility and 4 if the search runs out of work without a complete layout. |
 | `config validate` | `FILE [--patch]` | Check YAML or JSON against the device's descriptors. Invalid input exits 2. |
 | `config diff` | `FILE [--patch] [--reset-defaults] [--force-device]` | Show changes and apply guards. A valid diff exits 0 even with changes. |
 | `config apply` | `FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending] [--allow-safe-mode] [--no-save \| --reboot [--wait [--wait-timeout-ms N]]]` | Apply and save. `--reboot` only reboots when this apply saves reboot-required changes. `--wait` verifies the rebooted device. The default reconnect window is 15 seconds. |
@@ -103,6 +103,7 @@ See [Configure from a file](/drivelink_v2/pc/config/) for the workflow and edito
 
 - Offline, name the main board with `--board` or `planning.board`: `esp32s3_devkit` or `weact_mini_stm32h723`. Name each aux node's board with `--aux-board LABEL=BOARD` or `planning.aux_boards`, using an aux id from [Boards](/drivelink_v2/reference/boards/#boards). Offline, the flags win over the file. Connected, a board you name must match the connected one.
 - Offline, `--patch` needs `--baseline FILE`, a full earlier file whose assignments to keep. `--baseline` and `--uart-link-pins` work only offline, and `--uart-link-pins` only on a UART-linked board. `--expand` needs `--patch` and writes the full merged file instead of a patch.
+- An `auto` field keeps its earlier value where it can. `--reassign` drops that preference, so pins that are already wired may move. Fields without `auto` stay fixed.
 - `--output` must differ from the input, baseline and catalogue files. Without `--planning-data`, the CLI uses the `planning.json` installed beside it.
 - The report gives a status (`optimal`, `feasible`, `infeasible` or `exhausted`), diagnostics and the resolved fields; with `--json` they are `data.status`, `data.diagnostics` and `data.assignments`. Connected planning cannot read an aux board's identity yet: it warns `auxiliary board declaration has no matching live identity`, so check the aux hardware yourself before relying on the plan.
 

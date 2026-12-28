@@ -71,9 +71,10 @@ If **Add** on **Layout** is unavailable and says something like **4 of 4 loops: 
 | **Another pin already uses that channel of the unit** (`ChannelConflict`) | Choose a pin on a free channel of that unit. |
 | **Another instance already uses that hardware unit** (`UnitBusy`) | Choose a free unit. Each unit serves one instance. |
 | **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` (ESP32-S3) or motors and servos sharing one `TIM` timer (STM32H723) must use the same `pwm_freq_hz`. Match the frequency, or use another timer. |
+| `DriveUnavailable`, for a pin’s `drive` setting | The chip or this pin lacks that level. Choose another level, or `auto`. On the STM32 chips, PC13 to PC15 have only `low`. |
 | **The device has no capacity left for this** (`Capacity`) | The layout uses more pins, shared frequencies or SPI chip selects than the board has. Remove an instance or free a pin. |
 
-In **Layout**, the pin and unit dropdowns filter out pins and units the board cannot use for that function, and **Auto-assign…** proposes free assignments for an instance before staging them. For YAML files, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`. [Pins, units, and planning](/drivelink_v2/concepts/pins/) explains both tools and how the board checks every pin and unit.
+In **Layout**, the pin and unit dropdowns filter out pins and units the board cannot use for that function, and **Auto-assign…** proposes free assignments for an instance before staging them. If single instances keep blocking each other, use **Auto-assign all…** to plan them together. For YAML files, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`. [Pins, units, and planning](/drivelink_v2/concepts/pins/) explains both tools and how the board checks every pin and unit.
 
 ## A wheel or encoder runs backwards
 

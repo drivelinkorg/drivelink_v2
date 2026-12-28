@@ -80,7 +80,7 @@ Each firmware is built for one link, because the pins of the link and its speed 
 
 1. The aux starts with all outputs off and waits.
 2. The main controller asks who it is. The two must have the same firmware version and link version, and the main controller must know the aux board and its pin table.
-3. The main controller sends the list of channels. The aux checks it with the same [pin check](/drivelink_v2/handbook/platforms/pins/) as every other device, and refuses it if it doesn't fit.
+3. The main controller sends the [drive level](/drivelink_v2/handbook/platforms/pins/#how-strongly-a-pin-drives) of each pin, and then the list of channels. The aux checks the list with the same [pin check](/drivelink_v2/handbook/platforms/pins/) as every other device, and refuses it if it doesn't fit.
 4. The aux opens the channels, still with the outputs off.
 5. From then on the two exchange a [short message](/drivelink_v2/handbook/communication/aux-link/) in every cycle: commands go out, and encoder counts and states come back.
 

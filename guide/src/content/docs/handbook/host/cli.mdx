@@ -108,6 +108,8 @@ In a file, a pin or a peripheral unit can say `auto`. `config plan` finds values
 
 Planning needs no device if you name the board. With a device connected, it uses the board and the layout it finds there.
 
+A field that already had a value keeps it if it can, because someone may have wired it. `--reassign` gives up this preference. The planner may then move pins to make room, but only those marked `auto`.
+
 | Result | Exit code | Meaning |
 | --- | --- | --- |
 | `optimal` | 0 | This is the best assignment. |

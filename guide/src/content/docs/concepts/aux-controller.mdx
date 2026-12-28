@@ -108,6 +108,18 @@ To try this without hardware, use `bus.sim` in vdev in place of the real bus. Se
 | **Channels** | See the motors, encoders and servos on this aux, and open each one in **Layout**. |
 | **Status · live** | Check the link state, the aux's version, build and board, lost cycles and resets. |
 
+## Drive levels on an aux
+
+Each output pin of an aux has a [drive level](/drivelink_v2/concepts/pins/#set-how-strongly-a-pin-drives). The channel pins have theirs in **Layout**. The aux’s own bus pins have theirs on the **Aux** page, under **Settings**: `miso.drive` on SPI, `sda.drive` and `scl.drive` on I²C. The main board sends the levels to the aux each time the link starts, so the aux stores nothing.
+
+<Aside type="danger" title="Safety">
+  Changing the drive level of any aux pin restarts the link to that aux. Until the link is back, its servos get no pulses, even with `disarm_mode` set to `hold_park`. A load that a servo holds up can fall. Support the load first, and keep hands clear.
+</Aside>
+
+If the link fails at a high SPI clock on jumper wires, try a weaker level before you slow the bus down. On the test bench, a WeAct MiniSTM32H723 with an ESP32-S3 aux on loose wires lost the link at 10 MHz with `auto`. It ran with `sclk.drive`, `mosi.drive` and `cs0.drive` of the main board’s `bus.spi` set to `low`, and it also ran at 5 MHz with `auto`.
+
+If the app says that the aux runs its pins at their default level (`link_aux.DriveNotApplied`), the aux didn’t take the setting. The link still works and **ARM** isn’t blocked. Flash the aux with firmware from the same build as the main board.
+
 ## Signals worth watching
 
 The `link.aux` instance shows how the link is doing:
@@ -141,7 +153,7 @@ From here, a first run works as in [First spin](/drivelink_v2/pc/first-spin/), u
 
 ## Get the aux firmware
 
-Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md), the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md) and the [STM32F411 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/stm32f411/README.md). Flash a Black Pill the first time over its own USB port, in the chip's DFU mode. The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.
+Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. When you build both from `main`, flash both from the same commit: two builds can carry the same version and still have different board tables, which shows as `BoardMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md), the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md) and the [STM32F411 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/stm32f411/README.md). Flash a Black Pill the first time over its own USB port, in the chip's DFU mode. The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.
 
 ## Update the aux firmware
 
