@@ -1569,6 +1569,8 @@ list.
   per-job `CCACHE_MAXSIZE` (300 to 600 MB, under the 10 GB repository cache
   budget), and appends `ccache -s` to the job summary. Keys are separate per job,
   OS, architecture and toolchain or config (Debug and Release included).
+  The ESP-IDF builds of `validate.py` drop `CCACHE_BASEDIR` in CI: its relative paths would
+  hide from the `paths` check of `fw-s3` what a build without ccache stores.
 - **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.

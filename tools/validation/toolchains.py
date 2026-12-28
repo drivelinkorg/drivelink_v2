@@ -164,7 +164,12 @@ def idf_ccache_env(env, *, windows=None):
     idf.py finds ccache on PATH; IDF_CCACHE_ENABLE comes from the export."""
     is_win = config.WINDOWS if windows is None else windows
     env = dict(env)
-    env.setdefault('CCACHE_BASEDIR', str(config.ROOT))
+    if config.CI:
+        # A base folder makes the source paths relative, which hides from `s3_images.py paths`
+        # what a build without ccache stores. CI's checkout is always in the same folder.
+        env.pop('CCACHE_BASEDIR', None)
+    else:
+        env.setdefault('CCACHE_BASEDIR', str(config.ROOT))
     env.setdefault('CCACHE_NOHASHDIR', '1')
     launcher = find_ccache(env, windows=is_win)
     if not launcher:
