@@ -158,7 +158,7 @@ name = "Core safety"
 about = "Arming, disarming, the loops with their monitor, the commands, and the crash record"
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-MOTOR-STALL",
-    "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
+    "HIL-STACK-NORMAL", "HIL-H723-STACK", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
 ]
 portable = [
     "firmware/components/core/src/safety.cpp",
@@ -237,7 +237,7 @@ boards = ["h723"]
 cases = [
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
     "HIL-H723-ERASED-HOLD", "HIL-H723-STARTUP-HOLD", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-SELFTEST",
-    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-H723-STACK", "HIL-H723-STACK-BENCH",
+    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-H723-STACK", "HIL-H723-STACK-BENCH",
 ]
 portable = ["firmware/components/fw_update/"]
 platform = [
@@ -368,7 +368,7 @@ name = "Core services"
 about = "Layout, parameters, groups, sources, capture, test generator, link settings and identity"
 cases = [
     "HIL-CORE-LAYOUT", "HIL-SOURCES", "HIL-IDENTITY", "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CONFORMANCE",
-    "HIL-AFFINITY", "HIL-LINK-RATE",
+    "HIL-AFFINITY", "HIL-LINK-RATE", "HIL-SAFE-MODE", "HIL-STACK-NORMAL", "HIL-H723-STACK",
 ]
 portable = [
     "firmware/components/core/",
@@ -397,7 +397,8 @@ name = "OS layer"
 about = "Tasks, locks, clocks and timers over FreeRTOS"
 cases = [
     "HIL-CLOCK", "HIL-H723-TIME", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-H723-STACK", "HIL-H723-STACK-BENCH",
-    "HIL-LOOP-ATTRIBUTION", "HIL-WATCHDOG", "HIL-AFFINITY", "C2B-CROSS-CLOCK", "M10B-CROSS-CLOCK",
+    "HIL-LOOP-ATTRIBUTION", "HIL-WATCHDOG", "HIL-AFFINITY", "HIL-SAFETY", "HIL-SAFE-MODE", "C2B-CROSS-CLOCK",
+    "M10B-CROSS-CLOCK",
 ]
 portable = ["firmware/components/core_os/", "firmware/components/os_base/", "firmware/components/rtos_util/"]
 platform = [
@@ -433,7 +434,10 @@ platform = ["firmware/platforms/stm32/usart/", "firmware/targets/stm32h723/src/u
 [[area]]
 name = "Host link"
 about = "Frames and transports between a main and the host"
-cases = ["HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-H723-CDC", "HIL-H723-TIME"]
+cases = [
+    "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-H723-CDC",
+    "HIL-H723-TIME", "HIL-H723-STACK",
+]
 portable = ["firmware/components/link/"]
 platform = [
     "firmware/platforms/esp_idf/uart_comm/",
@@ -584,8 +588,8 @@ platform = ["firmware/targets/esp32s3/", "firmware/targets/stm32h723/"]
 name = "Fixture"
 about = "The Pico fixture and its client"
 cases = [
-    "C2B-PICO", "C2B-PWM", "C2B-ENCODER", "C2B-CROSS-CLOCK", "C2B-RESET", "M10B-PICO", "M10B-PWM", "M10B-ENCODER",
-    "M10B-CROSS-CLOCK", "HIL-H723-FIXTURE-QUAL",
+    "C2B-PICO", "C2B-PWM", "C2B-REVERSAL", "C2B-ENCODER", "C2B-CROSS-CLOCK", "C2B-RESET", "M10B-PICO", "M10B-PWM",
+    "M10B-REVERSAL", "M10B-ENCODER", "M10B-CROSS-CLOCK", "HIL-H723-FIXTURE-QUAL",
 ]
 platform = ["fixture/", "host/test/bench/fixture.py"]
 
