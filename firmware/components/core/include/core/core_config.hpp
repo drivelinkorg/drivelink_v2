@@ -80,7 +80,7 @@ struct CoreConfig {
 };
 
 /// The pin groups to close for the PSRAM that came up: `octal` when octal PSRAM
-/// did, `psram` when any PSRAM did (ESP32-S3 images design §7), and `psram`
+/// did, `psram` when any PSRAM did (this component's README, Pins), and `psram`
 /// when the build looked and found none, since a chip of the other mode may
 /// still sit on the select line. Pure.
 uint8_t closedPinGroups(core_os::PsramMode mode);
