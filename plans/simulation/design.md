@@ -1,7 +1,8 @@
 # Simulation — Design
 
-What this initiative is for, how the audit works and what it delivers. It proposes no
-architecture: SIM2 adds that, from the audit's findings. Decisions are cited as `D-n`
+What this initiative is for, how the audit works and what it delivers. The audit is finished:
+[audit.md](audit.md) is its report. This file proposes no architecture: SIM2 adds that, from the
+audit's findings. Decisions are cited as `D-n`
 ([decisions.md](decisions.md)).
 
 ## 1. Goal
@@ -28,7 +29,8 @@ auxes.
 **Out of scope:**
 
 - Hardware runs of any kind, and changes that need hardware qualification beyond D-4.
-- Edits to boot, update and safety code (D-4), and changes to their bench rule (D-3).
+- Edits to boot, update and safety code (D-4), and changes to their bench rule (D-3) beyond
+  D-24 and D-25.
 - The runner, the fixture and ST-Link: `hw_tests` and `hil_automation` own them (D-2).
 - A simulator for end users (D-6), paid or cloud tools (D-9).
 - Changes to the wire or a safety rule. If the audit finds a reason for one, it asks.
@@ -54,6 +56,7 @@ SIM1a sets the exact counting rules and the baseline, so that the same count can
 | Measure | Role | Meaning |
 |---|---|---|
 | PRs without a bench run | **Main** (D-1) | Merged PRs that change device firmware and needed no bench run, as a share of all merged PRs that change device firmware. A PR with a deferred or skipped bench check doesn't count as one that needed none; these PRs are shown in a column of their own |
+| Bench length | **Second main** (D-27) | Of the PRs that still need the bench: the minutes of the runs that the rule selects, and the wired sessions. Baseline for the minutes: a median of 20 (estimate, [audit §4](audit.md#4-how-far-the-main-measure-can-go)) |
 | Wait for the bench | Secondary | Time from the last software change or green CI to the recorded bench result |
 | Bench time | Secondary | Hours of runs each week, by board and suite, with runs that gave no pass. Wired aux runs: a marked estimate, or "not measurable" |
 | Time at the bench | Secondary | Visits of the user: wiring, buttons, attended cases. Estimated where nothing is recorded |
@@ -61,7 +64,8 @@ SIM1a sets the exact counting rules and the baseline, so that the same count can
 | Escaped defects | **Guard** | Defects in an area that no longer needs a bench run for each PR, whoever finds them: a bench run, a later test or use. Shown with the date and commit of the last full bench run, since no run means no findings. Each is examined |
 | CI time | **Guard** | Of PRs that change device firmware: the median, within D-10, and the 90th percentile |
 
-SIM2 sets a limit for each guard. A better main measure doesn't count as success if a guard exceeds
+SIM2 sets a target for both main numbers and a limit for each guard. With the present safety list the
+main measure can't pass about half ([audit §4](audit.md#4-how-far-the-main-measure-can-go)). A better main measure doesn't count as success if a guard exceeds
 its limit.
 
 ## 5. Evidence bar
@@ -82,6 +86,18 @@ A hardware case is replaced or reduced, in frequency or in scope, only with both
 reduced out of the PR part, the user has agreed (D-3), and the full bench run on `main` is defined and
 has passed once.
 
+**Split areas** (D-26). The portable part of an area may leave alone. Portable means `firmware/components/`
+without its `backend/` folders, `protocol/`, `hwcaps/`, `aux_controller/common/` and the vendored
+filter. Hardware cases that test real pins, wires, clocks or stacks then don't hold it back: they run for
+the platform part and in the full bench run. The cases about its own behavior still need both proofs.
+
+**Unchanged code** (D-25). A PR whose machine code is equal in every affected image needs no bench run,
+whatever files it touches. It shows the result of
+[`tools/compare_code.py`](../../docs/development.md#comparing-firmware-code-toolscompare_codepy) and changes no linker
+script, link option or section flag.
+
+The bench rule in the root `CLAUDE.md` stays as it is until a phase writes these into it.
+
 The audit judges whether a case **could** meet the bar. The proofs themselves are part of the
 implementation.
 
@@ -101,11 +117,13 @@ Every hardware case and every open hardware check gets one class:
 - **Keep** needs one of these reasons, with evidence: silicon or peripheral behavior, real timing,
   electrical or wiring, flash and power loss, generated code or SDK, physical plant or sensor, a
   person's judgment.
-- **Boot, update and safety** (D-3, D-15). A PR that changes such code keeps its bench run. The cases
+- **Boot, update and safety** (D-3, D-15). A PR that changes such code keeps its bench run, except as D-24 and D-25 say. The cases
   are never classed Replace. Where software can give the same verdict, the class is Reduce: the case
   leaves the PR part of the other areas once it meets the evidence bar, and stays in the PRs that change
-  such code and in the full bench run. SIM1a lists which paths and cases count as boot, update and
-  safety, and SIM1d confirms the list with the user.
+  such code and in the full bench run. The [list of paths and cases](audit-hardware-tests.md#3-boot-update-and-safety)
+  is confirmed with two changes (D-24): `diag_table.cpp` and the `disarms` and `blocks_arm` flags in
+  `protocol/defs/` belong to it, and lines in a target's `main.cpp` or build file that only register modules or hand
+  over board data don't count.
 
 ### Labels
 
@@ -132,19 +150,26 @@ something appear in the evidence document. They aren't merged as tools.
 | Phase | File | Content |
 |---|---|---|
 | SIM1a | `audit-hardware-tests.md` | Classes, history of defects and runs, baselines |
-| SIM1b | `audit-simulation.md` | Architecture map, parity matrix, quality, gaps |
+| SIM1b | `audit-simulation.md`, `audit-simulation-parity.md` | Architecture map, quality, gaps; the parity matrix |
 | SIM1c | `audit-external-tools.md` | Candidates, trials, fit for each controller family |
 | SIM1d | `audit.md` | The report: a few pages with findings, numbers, options and recommendations (D-14) |
 | SIM2 | `design.md`, `roadmap.md`, `status.md` | Architecture, phases, acceptance criteria |
 
 The audit files are frozen once SIM1d merges.
 
-## 8. Left open for SIM1d and SIM2
+## 8. Left open for SIM2
 
-| Topic | Settled in |
+SIM1d settled the safety list, the split of areas, the emulators and the planned phases of `hw_tests` and
+`hil_automation` (D-24 to D-33). SIM2 settles:
+
+| Topic | Known so far |
 |---|---|
-| Which areas may lose the bench run for each PR | SIM1d candidates, SIM2 decision |
-| The full bench run on `main` (D-3): content, how the user sees that one is due, what happens after it finds a defect | SIM2 |
-| The phase that closes the checks deferred under D-4, before any firmware edit | SIM2 |
-| What happens to the planned phases of `hw_tests` and `hil_automation` D | SIM1d |
-| Extending the present simulation, emulating real images, or both | SIM2 |
+| Targets for the main measure and the bench length, limits for the guards | Realistic share 30 to 38 %, 30 % without the component lists ([audit §4](audit.md#4-how-far-the-main-measure-can-go)) |
+| Which areas and portable parts lose the bench run, in which order | First core services, IMU, wire library and catalog, then the other portable code |
+| Whether the component lists in the targets' build files count as portable code | D-26 keeps targets on the bench, and D-24 frees such lines only on the safety list. Three PRs of the baseline depend on it (step C of the [audit](audit.md#4-how-far-the-main-measure-can-go)) |
+| How a fault proof is made, stored and repeated | Option 3 of the [audit](audit.md#5-options) |
+| How the wording of the new rule reads in `CLAUDE.md` and `docs/development.md`, and which phase writes it | D-24 to D-26; the table belongs to hw_tests T10a |
+| The full bench run on `main` (D-3): content, how the user sees that one is due, what happens after it finds a defect | Nothing |
+| The phase that closes the checks deferred under D-4, before any firmware edit | Nothing |
+| How vdev gets the device's link without an edit to `core_link.cpp`, which is safety code | It already runs natively on a memory transport |
+| When Renode's phase comes, and what decides go or no-go | D-28 |

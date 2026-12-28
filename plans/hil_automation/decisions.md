@@ -43,3 +43,10 @@ Decided with the user on 2026-12-27.
   in full (hw_tests/D-15). There are no scheduled or dispatched runs any more
   (hw_tests/D-5, hw_tests/D-43). This supersedes "Where runs execute" as far as the self-hosted runner
   goes. Phase D stays here (hw_tests/D-20).
+
+Decided with the user on 2026-12-28.
+
+- **Phase D keeps only its UART endpoint (D3).** The plant emulator (D1) and the BNO055 target (D2)
+  are dropped: motor and sensor models grow in the simulation (simulation/D-31). The fixture
+  already measures PWM and generates encoder signals, and vdev runs the real IMU code on simulated
+  sensors.
