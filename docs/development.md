@@ -469,7 +469,7 @@ whether a checkout uses LF or CRLF.
 
 One script holds the list of checks and their commands. CI calls it with
 `--only`, so a check runs the same way locally and in CI. It needs only Python 3
-(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup`, `layers` and `native`). It never flashes a
+(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup`, `layers`, `native` and `faults`). It never flashes a
 board or opens a serial port. How the code is laid out:
 [tools/validation/README.md](../tools/validation/README.md).
 
@@ -477,7 +477,7 @@ board or opens a serial port. How the code is laid out:
 |---|---|
 | `quick` (the default) | `gen`, `dup`, `lint`, `layers` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
 | `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
-| `full` | Optional. Every check but the [nightly](#sanitizers-githubworkflowssanitizersyml) and [weekly](#codeql-toolscodeqlpy) ones; with nothing left out it is the full gate |
+| `full` | Optional. Every check but the nightly ones ([sanitizers](#sanitizers-githubworkflowssanitizersyml), [planted faults](#planted-faults-toolsfaultspy)) and the [weekly](#codeql-toolscodeqlpy) one; with nothing left out it is the full gate |
 
 `--only` and `--skip` pick by name. The summary names the checks a run left out.
 
@@ -499,6 +499,7 @@ board or opens a serial port. How the code is laid out:
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
+| `faults` | The [planted faults](#planted-faults-toolsfaultspy) that a change touches: each must make its tests fail. Selected by a change to the tool, the catalog or a file that an entry names | As `native`, and as `agent` with pytest. On Windows the compilers of `native` and `host-win`, not WSL |
 | `host-win` (Windows) | The `windows-mingw` preset: build, ctest (with the offscreen GUI tests), `install_smoke.py` | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or [the configured kit](#toolchain-locations). Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld`; `qt.lld`), else GNU ld, which takes one to two minutes per GUI test program instead of about a second |
 | `installer` (Windows) | `tools/package_win.py`: the `windows-mingw-release` preset (always GNU ld), the `windeployqt` staging directory, its notices coverage and a self-contained smoke (Qt and MinGW off `PATH`), then the Inno Setup installer in `build/installer/` | As `host-win`, plus Inno Setup 6 (`ISCC`): `winget install --id JRSoftware.InnoSetup -e` |
 | `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, [qmllint](#qmllint-hostguiqmllintini), ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
@@ -520,6 +521,7 @@ board or opens a serial port. How the code is laid out:
 | `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2/.map`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 | `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
+| `faults-all` | Every [planted fault](#planted-faults-toolsfaultspy) of the catalog. Only `--only` runs it | As `faults` |
 
 Every firmware build fails on any `warning:`. `fw-s3` and the two XiP checks are
 local only: CI builds the images in `fw-s3-package`.
@@ -834,7 +836,8 @@ TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
 `hwcaps/` or `cmake/`, and `clang-tidy` for the same without the ESP-IDF code, but
 with `vendor/` ([clang-tidy](#clang-tidy-toolstidypy)). `clang-tidy-host` runs for
 the host and the libraries and components it builds, and `clang-tidy-ros` for the ROS
-packages, the host library, `protocol/` and `hwcaps/`.
+packages, the host library, `protocol/` and `hwcaps/`. `faults` runs only for the files
+that an entry of the [fault catalog](#planted-faults-toolsfaultspy) names, and for the catalog and its tool.
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -1572,7 +1575,7 @@ list.
 - **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.
-- **`size-trend.yml`** restores the caches of the jobs that build the same images and saves none.
+- **`size-trend.yml`**, `faults.yml` and the job `faults` restore the caches of the jobs that build the same code and save none.
 - **Saving** runs only on pushes to `main`; PRs only restore. `v*` tag builds set
   `CCACHE_DISABLE=1` and skip both caches, so release builds compile from clean
   (they keep the pinned `windows-qt` kit cache and the npm cache).
@@ -1592,6 +1595,7 @@ list.
 | `clang-tidy` | `clang-tidy` in the `amd64`-only `arm` image, which has both compilers |
 | `clang-tidy-host` | `clang-tidy-host` in the `host` image. It restores the dependencies that `host-linux-tests` saves |
 | `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
+| `faults` | `faults` in the `host` image, with the entries that differ from the commit a PR or push starts from. It restores the compiler cache of `native-tests` and the dependencies that `host-linux-tests` saves. The job summary holds a table of the entries |
 | `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
@@ -1739,6 +1743,36 @@ python tools/validate.py --only san-native   # needs WSL on Windows
   are never retried.
 - **On a pull request** the workflow runs only when the sanitizer files change, and posts nothing
   (static_analysis/D-44). By hand: *Run workflow*.
+
+## Planted faults (`tools/faults.py`)
+
+An entry of the fault catalog names a bug that could really happen and the tests that must fail with it.
+The tool plants it in a copy of the tree under `build/faults/`, never in the checkout, and runs them.
+Commands, the format of an entry and the outcomes: [tools/faults/README.md](../tools/faults/README.md).
+
+```sh
+python tools/faults.py run --changed          # the entries that the branch touches, as the job does
+python tools/validate.py --only faults-all    # the whole catalog, as each night
+```
+
+- **The job `faults`** runs the entries whose own text, fault file, test file or test helper a pull request or a
+  push to `main` changes, also on a draft (simulation/D-54). A pull request that touches none of these files doesn't start
+  it. One that starts every job, such as a change to `.github/`, ends it without a build.
+- **Each night** at 04:41 UTC, `.github/workflows/faults.yml` runs the whole catalog on `main`, because a change to a
+  file that no entry names can weaken a test too. While its latest run fails, one issue labelled `nightly-faults`
+  is open. Results are never retried. On a pull request it runs only when the tool or the workflow changes, and
+  posts nothing. By hand: *Run workflow*.
+- **Red in your PR?** Run the entry alone: `python tools/faults.py run ID`.
+
+  | Outcome | What to do |
+  |---|---|
+  | `survived` | The tests no longer notice the fault. If you changed a test, it lost a check: put it back. If you changed the code, see whether the fault still breaks the behavior there, and move it to where it does |
+  | `wrong failure` | The tests fail in another way than the entry names, such as a crash in place of an assertion. Find out why before you change `fails_by` |
+  | `no effect` | The fault's code is no longer built into the test's programs. Name a test that builds it |
+  | `bad test` | The test fails, or doesn't run, without the fault. Fix that first |
+  | Exit code 2 | The tool couldn't judge: the output names the text that no longer matches once, the renamed test or the build that failed. For a changed text write the same fault for the new code. `gen` finds this too |
+
+  Never loosen a test or `fails_by` to get an entry green. Drop an entry only when its behavior is gone.
 
 ## Host concurrency and time checks
 

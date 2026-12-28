@@ -114,3 +114,29 @@ exit code alone, and exactly the named case must have run.
   with a copy of its own.
 - **Commands and caches** are those of the checks `native` and `aux-native` (`tools/validation/plans.py`), with the folders moved
   into the copy. The compiler cache finds what the checkout has built.
+
+## CI
+
+The job `faults` runs `run --changed` on a pull request and on `main`, and `.github/workflows/faults.yml` runs `run --all`
+each night. What selects them and what to do when an entry is red:
+[development.md](../../docs/development.md#planted-faults-toolsfaultspy).
+
+## What a proof doesn't show
+
+- An entry shows that its tests notice **this one** fault. Another fault of the same behavior can still pass unseen, so
+  a behavior that can break in several ways needs an entry for each.
+- It says nothing about what only a board has: real timing, wiring, flash, interrupts and the vendor's drivers. That is the
+  `keep` part of a case, which stays on the bench.
+- The tests run against fakes and simulations. Whether those behave like the hardware is shown by the comparisons of
+  [the design](../../plans/simulation/design.md), not here.
+- `held` was true for the code of that run. The nightly run finds the entries that lost their hold since.
+
+## Reviewing an entry
+
+1. **Could this fault really happen?** It is a slip that someone could write and a review could miss, or a defect that
+   there once was: a wrong bound, a lost line, a wait that is too short. Deleting a function or returning at once
+   proves little, because any test notices that.
+2. **Does the test fail because of the behavior named?** Read the assertion in the run's output (`Seen` in the job's table).
+   It has to check that behavior, not something that broke on the way.
+3. **Do `covers` and the behavior say the same?** An entry for part of a behavior needs that behavior split in `cases.yaml`.
+4. **Is the reason good** where the entry has one: `fails_reason`, `covers_reason`, `history_reason`?

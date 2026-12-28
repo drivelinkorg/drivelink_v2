@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import faults
 import s3_images
 
 from . import config, toolchains, workspace
@@ -280,6 +281,15 @@ def plan_native(jobs):
 
 def plan_aux_native(jobs):
     return cmake_native_steps('aux_controller/test/native', jobs, [])
+
+
+def plan_faults(choice):
+    """The entries of the fault catalog that `choice` takes (tools/faults/README.md)."""
+    def plan(jobs):
+        toolchains.need_yaml()
+        faults.need_toolchains(faults.read_catalog(config.ROOT).entries)
+        return [config.Step('planted faults', [config.python(), 'tools/faults.py', 'run', choice, '--jobs', jobs], kind='build')]
+    return plan
 
 
 HOST_SUPERBUILD = 'host/superbuild'

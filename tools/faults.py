@@ -1239,7 +1239,7 @@ def in_ci_image(entries, jobs, missing):
     if not containers.usable() or not any(test.runs in HOST_RUNS for entry in entries for test in entry.tests):
         raise missing
     try:
-        command = containers.command(containers.IMAGES['host-linux'], ['python3', 'tools/faults.py', 'run', '--jobs', jobs,
+        command = containers.command(containers.IMAGES['faults'], ['python3', 'tools/faults.py', 'run', '--jobs', jobs,
                                                                        *(entry.id for entry in entries)])
     except config.Unavailable as error:
         raise config.Unavailable(f'{missing}; its CI image: {error}') from None

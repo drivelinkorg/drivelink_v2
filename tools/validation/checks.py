@@ -1,5 +1,6 @@
 """Check registry, input pathspecs, and check selection."""
 import dup
+import faults
 import s3_images
 from handbook.settings import KCONFIG_TARGETS
 import version
@@ -126,10 +127,16 @@ CODEQL_CPP_INPUTS = (
     *(f':(glob)**/*{suffix}' for suffix in ('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx')), *CODEQL_TOOL,
 )
 
+# The tool, the catalog and every file that an entry names. Without those names every change selects the check.
+FAULTS_NAMED = faults.named_files()
+FAULTS_INPUTS = None if FAULTS_NAMED is None else ('tools/faults.py', 'tools/faults', *FAULTS_NAMED,
+                                                          'tools/setup_linux.sh', *VALIDATE_INPUTS)
+
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
 HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or GNU ld
 NATIVE_TOOLS = ('qt.tools', 'msys2.ucrt_bin')
+FAULTS_TOOLS = (*QT_KIT, 'msys2.ucrt_bin')
 IDF_TOOLS = ('esp_idf.path', 'esp_idf.tools_path', 'esp_idf.python')
 
 # Inputs read when Guide preparation generates the two handbook sections.
@@ -247,6 +254,9 @@ CHECKS = [
                          'firmware/platforms/stm32/tim/src/tim_math.cpp',
                          'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
+    # Few entries and few files, so most changes don't select it. faults-all covers the rest of what the builds read.
+    config.Check('faults', 'the planted faults that a change touches: each must make its tests fail',
+                 plans.plan_faults('--changed'), inputs=FAULTS_INPUTS, locks=('linux-deps',), toolchain=FAULTS_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
@@ -389,6 +399,12 @@ CHECKS = [
     config.Check('san-thread', 'host library unit and concurrency tests with the thread sanitizer '
                  '(through WSL on Windows)', plans.plan_san_thread, nightly=True,
                  inputs=(*HOST_COMMON_INPUTS, 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
+    # Nightly too (.github/workflows/faults.yml).
+    config.Check('faults-all', 'every planted fault of the catalog: each must make its tests fail',
+                 plans.plan_faults('--all'), nightly=True,
+                 inputs=('firmware', 'aux_controller', 'fixture', 'protocol', 'hwcaps', 'host', ':(exclude)host/ros',
+                         'vendor', 'cmake', 'tools', 'VERSION', 'LICENSE', 'NOTICE'),
+                 locks=('linux-deps',), toolchain=FAULTS_TOOLS),
 ]
 
 
