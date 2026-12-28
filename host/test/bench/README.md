@@ -61,7 +61,8 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | Members | Used for |
 |---|---|
 | `capabilities` | Which cases run on it. `CAPABILITIES` describes each one |
-| `identity`, `raw_baud`, `raw_args()` | GET_INFO's MCU, cores, board, transport and image, as the raw smokes in `firmware/test/uart_comm/` check them |
+| `identity`, `raw_baud`, `keeps_port`, `raw_args()` | How the raw smokes in `firmware/test/uart_comm/` reach the board (its port, or the USB serial number where the port goes away at a reboot) and GET_INFO's MCU, cores, board, transport and image, which they check |
+| `crash_records`, `crash_args()` | What the crash record holds after a BenchCrash and after a watchdog reset, for `smoke_safety_firmware.py --bench` |
 | `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
 | `images`, `pools` | The runner's images and their builds; the pins a pool case may draw from |
 | `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |

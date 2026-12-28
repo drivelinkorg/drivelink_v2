@@ -396,7 +396,7 @@ Log: [plans/hw_tests/decisions.md](../../plans/hw_tests/decisions.md) (live).
 | hw_tests/D-66 | 2026-12-28 | Main parity | The raw smokes take baud rate and expected identity from the adapter in T4. Opening the USB port again after a reboot comes with T5, the first phase that runs them on the H723. | active | [host/test/hil/tests/test_raw_smokes_unit.py](../../host/test/hil/tests/test_raw_smokes_unit.py) |
 | hw_tests/D-67 | 2026-12-28 | OTA | **The S3's OTA case runs in every S3 suite** with the r8-xip normal image. The runner builds the second image itself, so its options `--ota-baseline` and `--ota-candidate` go. A run that is cut off during the case brings the board back over OTA. | active |  |
 | hw_tests/D-68 | 2026-12-28 | Selection | Until T10 replaces the path rules, changes to core, safety, the watchdog and the safety smokes pick `bare-bench` on the H723, and its `recovery` suites include the `bench` cases. Otherwise the new safety cases would run only by name. | active |  |
-| hw_tests/D-69 | 2026-12-28 | Gate | T5 shows that each new case fails without its fault injection twice: offline on a fake board, and once on the bench with a scratch edit that is never committed. | active |  |
+| hw_tests/D-69 | 2026-12-28 | Gate | T5 shows that each new case fails without its fault injection twice: offline on a fake board, and once on the bench with a scratch edit that is never committed. | active | [host/test/hil/tests/test_raw_smokes_unit.py](../../host/test/hil/tests/test_raw_smokes_unit.py) |
 
 ## imu_i2c
 

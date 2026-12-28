@@ -59,6 +59,13 @@ def file_sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+@dataclass(frozen=True)
+class CrashRecords:
+    """What GET_CRASH_RECORD holds on a board, where the boards differ."""
+    panic_cause: int = 0  # fault status bits after a BenchCrash; 0: the board records no cause
+    watchdog_names_task: bool = False  # a watchdog reset leaves a task's name and no PC
+
+
 class Board:
     """The defaults: a main with a fixed serial port and nothing special."""
 
@@ -71,6 +78,7 @@ class Board:
     images: dict[str, Build] = {}
     pools: dict[str, tuple[int, ...]] = {}  # GPIOs a pool case may draw from, before the inventory's `unconnected`
     raw_baud = 921600
+    crash_records = CrashRecords()
     lock_env: str
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
@@ -99,11 +107,19 @@ class Board:
         """Whether the runner may start this case only with --confirm-pins."""
         return self.confirms_measured_cases and 'fixture' in needs and not self.is_recovery(nodeid)
 
-    def raw_args(self):
-        """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board."""
+    def raw_args(self, port, device_id):
+        """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board: how to reach it, and
+        the identity it must report. A port that goes away at a reboot is found by the device ID."""
         found = self.identity
-        return ['--baud', str(self.raw_baud), '--identity',
+        return [*(('--port', port) if self.keeps_port else ('--uid', device_id)),
+                '--baud', str(self.raw_baud), '--identity',
                 f'{found.mcu},{found.cores},{found.board},{found.transport},{found.image}']
+
+    def crash_args(self):
+        """The arguments of `smoke_safety_firmware.py --bench`: what this board's crash records hold."""
+        records = self.crash_records
+        return [*(('--panic-cause', f'{records.panic_cause:#x}') if records.panic_cause else ()),
+                *(('--watchdog-names-task',) if records.watchdog_names_task else ())]
 
     def device(self, cli, board, port=None, **kwargs):
         """The CLI on the inventory's `board`. `port` is where it was found."""
@@ -213,6 +229,8 @@ class WeActH723(Board):
     fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
     logical_slot = True
     keeps_port = False
+    # BenchCrash executes an undefined instruction: CFSR has UNDEFINSTR.
+    crash_records = CrashRecords(panic_cause=0x10000, watchdog_names_task=True)
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'

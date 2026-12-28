@@ -1,95 +1,255 @@
-"""The raw smokes take baud rate and identity from the board adapter (hw_tests/D-66), on a fake port."""
+"""The raw smokes on each main board, against a made-up board and serial port (hw_tests/D-66, hw_tests/D-69)."""
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import importlib
-import struct
 import sys
 from types import SimpleNamespace
 
 import pytest
 
 from bench.boards import ADAPTERS, adapter
+from bench.layout import Snapshot
 from hil import test_core
 import hil.test_uart_comm  # noqa: F401  (puts firmware/test/uart_comm on the path)
-from protocol import UartCommProto, encode_frame
+from hil.tests.raw_board import UID, Board, Clock, Port, PortGone, list_ports
+import protocol
+
+SMOKES = ('smoke_core_firmware', 'smoke_safety_firmware', 'smoke_h723_cdc', 'smoke_protocol_firmware')
+BOTH = pytest.mark.parametrize('kind', ADAPTERS)
 
 
-def get_info(identity):
-    """GET_INFO's reply body of a board without loops, as docs/protocol/core.md lays it out."""
-    image = identity.image.encode()
-    return (b'\0' + struct.pack('<H', 0) * 2 + struct.pack('<IIHBB', 1, 2, 3, 0, 4) + b'\0'
-            + b'\x06' + bytes(6) + b'\0' + struct.pack('<I', 0)
-            + struct.pack('<BBHIB', identity.mcu, identity.cores, identity.board, 7, identity.transport)
-            + bytes((len(image),)) + image + b'\0')
+class Bench:
+    """The smokes on a made-up board of one kind. pyserial needn't be installed."""
 
+    def __init__(self, monkeypatch, kind, **options):
+        self.adapter = adapter(kind)
+        self.clock = Clock()
+        options.setdefault('watchdog_s', 5)
+        self.board = Board(self.clock, self.adapter.identity, usb=not self.adapter.keeps_port, **options)
+        self.opened = []
+        serial = SimpleNamespace(Serial=self.serial, SerialException=PortGone)
+        tools = SimpleNamespace(list_ports=list_ports(self.board))
+        for name in SMOKES:
+            monkeypatch.delitem(sys.modules, name, raising=False)
+        monkeypatch.setitem(sys.modules, 'serial', serial)
+        monkeypatch.setitem(sys.modules, 'serial.tools', tools)
+        self.core = importlib.import_module('smoke_core_firmware')
+        self.safety = importlib.import_module('smoke_safety_firmware')
+        for module in (protocol, self.core, self.safety, importlib.import_module('smoke_h723_cdc')):
+            monkeypatch.setattr(module, 'time', self.clock)
 
-class FakeSerial:
-    """Answers every request with GET_INFO of `identity`."""
+    def serial(self, port=None, baudrate=None, **options):
+        self.opened.append(baudrate)
+        return Port(self.board, port, baudrate, **options)
 
-    opened = []
-    identity = None
+    def args(self, *more):
+        return [*self.adapter.raw_args('COM7', UID.upper()), *more]
 
-    def __init__(self, port, baud, timeout):
-        self.opened.append((port, baud))
-        self.received = bytearray()
+    def client(self, *args):
+        parser = argparse.ArgumentParser()
+        self.core.add_link_args(parser)
+        return self.core.Client(parser.parse_args(args or self.args()))
 
-    @property
-    def in_waiting(self):
-        return len(self.received)
-
-    def write(self, data):
-        _, request = UartCommProto._scan(bytearray(data))
-        self.received += encode_frame(0x41, request[:4] + b'\0\0' + get_info(self.identity))
-
-    def read(self, size):
-        data = bytes(self.received[:size])
-        del self.received[:size]
-        return data
+    def crash_kinds(self):
+        return [kind for kind, _ in self.board.resets if kind != 'reboot']
 
 
 @pytest.fixture
-def smoke(monkeypatch):
-    """smoke_core_firmware on the fake port. pyserial needn't be installed."""
-    monkeypatch.setitem(sys.modules, 'serial', SimpleNamespace(Serial=FakeSerial))
-    monkeypatch.delitem(sys.modules, 'smoke_core_firmware', raising=False)
-    yield importlib.import_module('smoke_core_firmware')
-    sys.modules.pop('smoke_core_firmware', None)  # it holds the fake
+def bench(monkeypatch):
+    yield lambda kind, **options: Bench(monkeypatch, kind, **options)
+    for name in SMOKES:
+        sys.modules.pop(name, None)  # they hold the fake
 
 
-def client(smoke, monkeypatch, expected, reported):
-    monkeypatch.setattr(FakeSerial, 'opened', [])
-    monkeypatch.setattr(FakeSerial, 'identity', reported)
-    parser = argparse.ArgumentParser()
-    smoke.add_link_args(parser)
-    args = parser.parse_args(['--port', 'COM99', *expected])
-    return smoke.Client(args.port, args.baud, args.identity)
+# -- the port and the identity --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize('kind', ADAPTERS)
-def test_a_smoke_accepts_the_board_of_its_adapter_only(smoke, monkeypatch, kind):
-    board = adapter(kind)
-    accepted = client(smoke, monkeypatch, board.raw_args(), board.identity)
-    assert accepted.info()['image'] == board.identity.image
-    assert FakeSerial.opened == [('COM99', board.raw_baud)]
-    other = next(entry for entry in ADAPTERS.values() if entry is not board)
-    with pytest.raises(AssertionError):
-        client(smoke, monkeypatch, board.raw_args(), other.identity).info()
+@BOTH
+def test_a_smoke_accepts_the_board_of_its_adapter_only(bench, kind):
+    rig = bench(kind)
+    assert rig.client().connect()['image'] == rig.adapter.identity.image
+    other = next(entry for entry in ADAPTERS.values() if entry.kind != kind)
+    rig.board.identity = other.identity
+    with pytest.raises(TimeoutError, match='did not boot'):
+        rig.client().connect()
 
 
-@pytest.mark.parametrize('kind', ADAPTERS)
+def test_by_hand_a_smoke_expects_the_s3(bench):
+    rig = bench('esp32s3')
+    assert ['--port', 'COM7', '--baud', '921600', '--identity', rig.core.S3_DEVKIT] == rig.args()
+    assert rig.client('--port', 'COM7').info()['count'] == 2
+    assert rig.opened == [921600]
+
+
+def test_the_fixed_port_is_opened_once(bench):
+    rig = bench('esp32s3')
+    smoke = rig.client()
+    smoke.connect()
+    smoke.reboot()
+    assert len(rig.opened) == 1
+    assert rig.board.resets[0][0] == 'reboot'
+
+
+def test_the_usb_port_is_found_again_after_a_reboot(bench):
+    rig = bench('h723')
+    smoke = rig.client()
+    smoke.connect()
+    assert smoke.port == 'COM7'
+    smoke.reboot()
+    assert smoke.port == 'COM8'
+    assert rig.board.stale_handles == 0  # the first handle after the reboot was a stale one
+    assert len(rig.opened) == 3
+    assert smoke.uptime() < 5
+
+
+def test_a_usb_board_that_does_not_reset_fails(bench):
+    rig = bench('h723', faults=False)
+    smoke = rig.client()
+    smoke.connect()
+    with pytest.raises(TimeoutError, match='did not disconnect'):
+        smoke.crash(.7)
+
+
+def test_a_dead_fixed_port_is_not_reopened(bench):
+    rig = bench('esp32s3')
+    smoke = rig.client()
+    smoke.serial.alive = lambda: False
+    with pytest.raises(PortGone):
+        smoke.connect()
+
+
+def test_another_boards_port_is_never_opened(bench, monkeypatch):
+    rig = bench('h723')
+    monkeypatch.setattr(rig.board, 'present', lambda: False)
+    with pytest.raises(TimeoutError, match='did not boot'):
+        rig.client().connect()
+    assert not rig.opened
+
+
+# -- crashes --------------------------------------------------------------------------------------
+
+
+@BOTH
+def test_a_crash_waits_until_the_startup_is_healthy(bench, kind):
+    rig = bench(kind, uptime_us=500_000)
+    smoke = rig.client()
+    smoke.connect()
+    for _ in range(2):
+        smoke.crash(.7, counted=True)
+    assert all(3 <= up < 5 for _, up in rig.board.resets), rig.board.resets
+
+
+@BOTH
+def test_a_crash_after_the_count_cleared_is_refused(bench, kind):
+    rig = bench(kind, uptime_us=31_000_000)
+    smoke = rig.client()
+    smoke.connect()
+    with pytest.raises(AssertionError, match='the crash count has cleared'):
+        smoke.crash(.7, counted=True)
+    assert not rig.board.resets
+
+
+# A record of each board, and one field of it that is wrong.
+@pytest.mark.parametrize('kind, args, wrong', (
+    ('esp32s3', (), dict(cause=0x10000)), ('esp32s3', (), dict(address=4)), ('esp32s3', (), dict(pc=0)),
+    ('esp32s3', (), dict(kind=2)), ('esp32s3', (), dict(elf=bytes(32))),
+    ('h723', (), dict(cause=0)), ('h723', (), dict(cause=0x100)), ('h723', (), dict(address=4)),
+    ('h723', (), dict(pc=0)), ('h723', (), dict(kind=2)), ('h723', (), dict(elf=bytes(32))),
+    ('esp32s3', ('--wdt',), dict(pc=0)), ('esp32s3', ('--wdt',), dict(cause=1)),
+    ('esp32s3', ('--wdt',), dict(kind=1)), ('esp32s3', ('--wdt',), dict(elf=bytes(32))),
+    ('h723', ('--wdt',), dict(task=b'')), ('h723', ('--wdt',), dict(pc=1)), ('h723', ('--wdt',), dict(reset_reason=7)),
+    ('h723', ('--wdt',), dict(kind=1)), ('h723', ('--wdt',), dict(address=4)),
+    ('h723', ('--wdt',), dict(elf=bytes(32))),
+))
+def test_a_wrong_crash_record_fails(bench, kind, args, wrong):
+    rig = bench(kind, record=wrong)
+    with pytest.raises(AssertionError) as failure:
+        rig.safety.main(rig.args('--bench', *args, *rig.adapter.crash_args()))
+    assert 'elf_sha256' in str(failure.value)
+    assert not rig.board.saved  # the smoke still took its module away
+
+
+# -- whole smokes, with and without their fault injection -----------------------------------------
+
+
+CASES = (('core', ('--safe-mode',), ['panic'] * 3), ('safety', ('--bench',), ['panic']),
+         ('safety', ('--bench', '--wdt'), ['watchdog']))
+
+
+@BOTH
+@pytest.mark.parametrize('smoke', ('core', 'safety'))
+def test_a_smoke_passes_on_the_normal_image(bench, kind, smoke):
+    rig = bench(kind, bench=False)
+    getattr(rig, smoke).main(rig.args())
+    assert not rig.crash_kinds() and not rig.board.saved
+
+
+@BOTH
+@pytest.mark.parametrize('smoke, options, crashes', CASES)
+def test_a_smoke_passes_with_its_faults(bench, kind, smoke, options, crashes):
+    rig = bench(kind)
+    getattr(rig, smoke).main(rig.args(*options, *(rig.adapter.crash_args() if smoke == 'safety' else ())))
+    assert rig.crash_kinds() == crashes
+    assert not rig.board.saved and not rig.board.safe_mode
+    assert rig.board.saved_values[0, 0, 4] == 500
+
+
+@BOTH
+@pytest.mark.parametrize('smoke, options, crashes', CASES)
+def test_a_smoke_fails_without_its_faults(bench, kind, smoke, options, crashes):
+    rig = bench(kind, faults=False)
+    with pytest.raises((AssertionError, TimeoutError)):
+        getattr(rig, smoke).main(rig.args(*options, *(rig.adapter.crash_args() if smoke == 'safety' else ())))
+    assert not rig.crash_kinds()
+
+
+@BOTH
+def test_the_watchdog_smoke_needs_the_reset(bench, kind):
+    rig = bench(kind, watchdog_s=60)  # the stalls work, the watchdog doesn't
+    with pytest.raises((AssertionError, TimeoutError)):
+        rig.safety.main(rig.args('--bench', '--wdt', *rig.adapter.crash_args()))
+    assert not rig.crash_kinds()
+
+
+@BOTH
+def test_the_safety_smoke_fails_without_its_command_frames(bench, monkeypatch, kind):
+    rig = bench(kind, bench=False)
+    monkeypatch.setattr(rig.safety, 'command_group_payload', lambda epoch, counter, values: b'')
+    with pytest.raises(TimeoutError):
+        rig.safety.main(rig.args())
+
+
+# -- the pytest cases -----------------------------------------------------------------------------
+
+
+@BOTH
 def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
-    calls = []
+    calls, saved = [], []
     monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args: calls.append(args))
-    bench = SimpleNamespace(protocol_port='COM99', board=adapter(kind))
-    test_core.test_smoke_safety_wdt(bench)
-    test_core.test_smoke_protocol_firmware(bench)
+    monkeypatch.setattr(test_core, 'preflight', lambda device, extra_refs: ({}, Snapshot('id', [], [], [])))
+    monkeypatch.setattr(test_core, 'preserve_layout',
+                        lambda device, info, snapshot: saved.append(snapshot.temporary) or nullcontext())
+    board = adapter(kind)
+    context = SimpleNamespace(protocol_port='COM99', board=board,
+                              inventory=SimpleNamespace(main=SimpleNamespace(device_id=UID)))
+    test_core.test_smoke_safety_wdt(context, None)
+    test_core.test_smoke_core_safe_mode(context, None)
+    test_core.test_smoke_protocol_firmware(context)
+    link = board.raw_args('COM99', UID)
+    assert link[:2] == (['--port', 'COM99'] if board.keeps_port else ['--uid', UID])
     assert calls == [
-        ('smoke_safety_firmware.py', '--port', 'COM99', *adapter(kind).raw_args(), '--bench', '--wdt'),
-        ('smoke_protocol_firmware.py', '--port', 'COM99', '--baud', str(adapter(kind).raw_baud))]
+        ('smoke_safety_firmware.py', *link, '--bench', '--wdt', *board.crash_args()),
+        ('smoke_core_firmware.py', *link, '--safe-mode'),
+        ('smoke_protocol_firmware.py', '--port', 'COM99', '--baud', str(board.raw_baud))]
+    assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]]
 
 
-def test_by_hand_a_smoke_expects_the_s3(smoke, monkeypatch):
-    s3 = adapter('esp32s3')
-    assert ['--baud', '921600', '--identity', smoke.S3_DEVKIT] == s3.raw_args()
-    assert client(smoke, monkeypatch, [], s3.identity).info()['count'] == 0
+@BOTH
+def test_a_recovery_record_names_every_module_a_smoke_saves(bench, kind):
+    for smoke, options, modules in (('core', ('--safe-mode',), test_core.CORE_MODULES),
+                                    ('safety', (), test_core.SAFETY_MODULES)):
+        rig = bench(kind, bench=smoke == 'core')
+        getattr(rig, smoke).main(rig.args(*options))
+        assert rig.board.added == modules

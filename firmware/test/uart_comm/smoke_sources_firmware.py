@@ -21,7 +21,7 @@ def main():
     ap.add_argument('--report')
     args = ap.parse_args()
     assert args.seconds >= 5
-    c = Client(args.port, args.baud, args.identity)
+    c = Client(args)
     created = []
     modified = False
     add_failed = False
@@ -148,7 +148,7 @@ def main():
             if modified:
                 cleanup()
         finally:
-            c.serial.close()
+            c.close()
     report['restored'] = True
     if args.report:
         path = Path(args.report); path.parent.mkdir(parents=True,exist_ok=True)

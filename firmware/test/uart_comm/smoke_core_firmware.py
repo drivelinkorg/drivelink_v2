@@ -10,24 +10,51 @@ from protocol import UartCommProto, CORE_PROTOCOL_VERSION
 
 # What GET_INFO must report: MCU, cores, board, transport and the start of the image name.
 S3_DEVKIT="1,2,1,1,esp32s3"
+# A BenchCrash waits for this uptime. The startup is marked healthy at most 2 s after a boot; three
+# crashes before that end in the H723 loader's hold, not in safe mode.
+CRASH_AFTER_S=3
+CRASH_COUNT_CLEARS_S=30 # core::CoreConfig::crash_clear_delay_us
+# From the reset until a USB port is back, beside the time the reset itself may take.
+PORT_RETURN_S=15
 
 def add_link_args(parser):
-    """The port, and the board behind it: host/test/bench/boards.py gives both values for a HIL run."""
-    parser.add_argument("--port",required=True)
+    """The port, and the board behind it: host/test/bench/boards.py gives the values for a HIL run."""
+    where=parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--port",help="serial port of a board whose port stays when it reboots")
+    where.add_argument("--uid",help="USB serial number of a board that is its own USB device: its port goes away "
+                       "at each reboot and may come back under another name")
     parser.add_argument("--baud",type=int,default=921600)
     parser.add_argument("--identity",default=S3_DEVKIT,metavar="MCU,CORES,BOARD,TRANSPORT,IMAGE",
                         help="the identity the board must report (default: the ESP32-S3 devkit)")
 
 class Client:
-    def __init__(self, port, baud, identity):
-        *numbers,self.image=identity.split(",")
+    def __init__(self, args):
+        *numbers,self.image=args.identity.split(",")
         self.identity=tuple(map(int,numbers))
-        self.serial=serial.Serial(port,baud,timeout=.1)
-        self.proto=UartCommProto(self.serial)
+        self.cores=self.identity[1]
+        self.port,self.baud=args.port,args.baud
+        self.uid=args.uid and args.uid.casefold()
+        self.serial=self.proto=None
         self.seq=0
-    def request(self,family,op,body=b"",accepted=(0,),msg_type=0x01):
+        if self.uid is None:self.open()
+    def open(self):
+        if self.uid is None:
+            self.serial=serial.Serial(self.port,self.baud,timeout=.1)
+        else:
+            from smoke_h723_cdc import match_uid, open_cdc # here: a board with a fixed port needs no port list
+            found=match_uid(self.uid)
+            if found is None:raise OSError(f"no USB port of board {self.uid}")
+            self.port=found.device
+            self.serial=open_cdc(self.port)
+        self.proto=UartCommProto(self.serial)
+    def close(self):
+        if self.serial is not None:self.serial.close()
+        self.serial=self.proto=None
+    def send(self,family,op,body=b"",msg_type=0x01):
         self.seq=(self.seq+1)&255
         self.proto.send_command(msg_type,bytes((CORE_PROTOCOL_VERSION,self.seq,family,op))+body)
+    def request(self,family,op,body=b"",accepted=(0,),msg_type=0x01):
+        self.send(family,op,body,msg_type)
         deadline=time.monotonic()+4
         while time.monotonic()<deadline:
             kind,p=self.proto.read_frame(timeout=max(.01,deadline-time.monotonic()))
@@ -65,9 +92,41 @@ class Client:
     def connect(self):
         deadline=time.monotonic()+12
         while time.monotonic()<deadline:
-            try:return self.info()
-            except (TimeoutError,AssertionError):time.sleep(.2)
+            try:
+                if self.serial is None:self.open()
+                return self.info()
+            except (TimeoutError,AssertionError):pass
+            except OSError:
+                if self.uid is None:raise
+            # A USB port can open on the device that just went away: take a new handle for each try.
+            if self.uid is not None:self.close()
+            time.sleep(.2)
         raise TimeoutError("board did not boot")
+    def restarted(self,settle):
+        """GET_INFO of the next boot, after a request that resets the board within about `settle` seconds."""
+        if self.uid is None:
+            time.sleep(settle)
+        else:
+            from smoke_h723_cdc import wait_for_reconnect
+            self.close()
+            wait_for_reconnect(self.port,self.uid,settle+PORT_RETURN_S)
+        return self.connect()
+    def uptime(self):
+        """Seconds since the boot, from the next STATUS frame."""
+        deadline=time.monotonic()+3
+        while True:
+            kind,p=self.proto.read_frame(timeout=max(.01,deadline-time.monotonic()))
+            if kind==0x80 and p[0]==CORE_PROTOCOL_VERSION:return struct.unpack_from("<Q",p,4)[0]/1e6
+            if time.monotonic()>=deadline:raise TimeoutError("no STATUS frame")
+    def crash(self,settle,*,counted=False):
+        """BenchCrash once the startup is healthy, then GET_INFO of the next boot. With `counted`, only
+        while the crash count of the boot before still stands."""
+        up=self.uptime()
+        if up<CRASH_AFTER_S:
+            time.sleep(CRASH_AFTER_S-up);up=CRASH_AFTER_S
+        assert not counted or up<CRASH_COUNT_CLEARS_S,f"up for {up:.0f} s: the crash count has cleared"
+        self.request(1,254)
+        return self.restarted(settle)
     def page(self,op,prefix=b""):
         result=[];cursor=0
         while True:
@@ -78,7 +137,7 @@ class Client:
             if next_==65535:return total,result
             assert next_>cursor;cursor=next_
     def reboot(self):
-        self.request(1,8);time.sleep(.7);return self.connect()
+        self.request(1,8);return self.restarted(.7)
     def add(self,type_,label,loop=255):
         name=label.encode();p=self.request(2,2,bytes((type_,loop,len(name)))+name)
         return p[0]
@@ -86,9 +145,9 @@ class Client:
         return self.request(8,1,struct.pack("<BBH4IH",type_,inst,id_,*values,len(blob))+blob)
 
 
-def main():
+def main(argv=None):
     ap=argparse.ArgumentParser();add_link_args(ap);ap.add_argument("--safe-mode",action="store_true")
-    args=ap.parse_args();c=Client(args.port,args.baud,args.identity)
+    args=ap.parse_args(argv);c=Client(args)
     try:
         original=c.connect();print("GET_INFO",original,flush=True)
         if not args.safe_mode:
@@ -110,12 +169,12 @@ def main():
         out=c.action(112,actuator,769,blob=b"echo");assert out[18:]==b"echo"
         print("PASS layout, persistence, loop/paused actions and mocks",flush=True)
         if args.safe_mode:
-            for _ in range(3):
-                c.request(1,254);time.sleep(.7);info=c.connect()
+            for crash in range(3):
+                info=c.crash(.7,counted=crash>0)
             assert info["flags"]&8,info
             assert info["count"]==0
             assert info["loops"]==[]
-            c.request(1,9);time.sleep(.7);info=c.connect();assert not info["flags"]&8
+            c.request(1,9);info=c.restarted(.7);assert not info["flags"]&8
             assert info["count"]==original["count"]+3
             print("PASS crash-loop safe mode and recovery",flush=True)
         for type_,inst in ((113,feedback),(112,actuator),(115,fusion)):
@@ -127,5 +186,5 @@ def main():
             if kind==0x80:assert len(p)==19+5*p[17] and p[0]==CORE_PROTOCOL_VERSION;break
             assert time.monotonic()<deadline
         print("PASS cleanup and status stream",flush=True)
-    finally:c.serial.close()
+    finally:c.close()
 if __name__=="__main__":main()
