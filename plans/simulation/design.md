@@ -55,7 +55,7 @@ SIM1a sets the exact counting rules and the baseline, so that the same count can
 | Measure | Role | Meaning |
 |---|---|---|
 | PRs without a bench run | **Main** (D-1) | Merged PRs that change device firmware and needed no bench run, as a share of all merged PRs that change device firmware. A PR with a deferred or skipped bench check doesn't count as one that needed none; these PRs are shown in a column of their own |
-| Bench length | **Second main** (D-27) | Of the PRs that still need the bench: the minutes of the runs that the rule selects, and the wired sessions. Baseline for the minutes: a median of 20 (estimate, [audit §4](audit.md#4-how-far-the-main-measure-can-go)) |
+| Bench length | **Second main** (D-27) | Of the PRs that still need the bench: the minutes of the runs that the rule selects, and the wired sessions. Baseline for the minutes: a median of 29 for a complete run (*estimate*, [§13](#13-targets-and-limits); the audit's 20 also counts runs that stopped early) |
 | Wait for the bench | Secondary | Time from the last software change or green CI to the recorded bench result |
 | Bench time | Secondary | Hours of runs each week, by board and suite, with runs that gave no pass. Wired aux runs: a marked estimate, or "not measurable" |
 | Time at the bench | Secondary | Visits of the user: wiring, buttons, attended cases. Estimated where nothing is recorded |
@@ -211,13 +211,16 @@ is sockets, options, scenarios and the restart after a reboot.
   connection of its own, as the H723's USB does; a PTY is a permanent link, as the S3's UART is.
 - **`Reporter` and `diag.cpp`** call FreeRTOS directly, with six functions: create, send, peek and receive of a queue, a delay
   and the wait for a notification. A small header in the native build maps them to `rtos_util`. That the three
-  sources compile this way was tried on 2026-12-28 (syntax only, not kept). `StoppableTask` gets a native backend.
+  sources compile this way was tried on 2026-12-28 (syntax only, not kept). `StoppableTask` has a native backend already. Missing are
+  a queue that can be peeked and the notification of the running task. Both go into the header and the native backend, not into the
+  shared `rtos_util::Queue`, since that would be a firmware edit.
 - **Reboot.** On a device `core_os::reboot()` doesn't return. The native one gets a handler that stops the calling task
   and lets vdev rebuild the core.
 - **Bench commands.** `kBenchCrash` is read once as a value, so vdev can set it from `--allow-crash`.
 - **Faults.** A scenario such as `drop-arm-reply` acts on frames between socket and `Link`, and reads them with the shared
   codecs. `slow` holds the task that handles commands, not the wire: only then do commands wait in the device's own queue
-  and a DISARM overtakes them there ([#546](https://github.com/drivelinkorg/drivelink_v2/issues/546)).
+  and a DISARM overtakes them there. As on a device, status, events and streams then wait too, and diagnostic queries don't. Today it is
+  the other way round, so the tests that use `slow` are checked one by one ([#546](https://github.com/drivelinkorg/drivelink_v2/issues/546)).
 - **Two targets from one build:** `native.cmake` uses the recording diagnostics sink for the native tests and the
   device's sink for vdev.
 
@@ -256,6 +259,7 @@ SIM7. vdev registers the list of `module_catalog` plus `bus.sim`, so a type miss
   the first-order one of `aux_plant`, moved to a shared place, with seeded noise if a test asks for it.
 - **`bus.spi`:** a model behind the SPI seam that carries exchanges to a simulated aux, so `link.aux` also runs over the real bus module.
 - **Servo, I2C errors and the simulated aux** follow the chosen board as well (SF-04).
+- **IMU sensors** in `i2c_sim` get seeded noise and drift, off by default (SF-14), and the full IMU checks of the conformance suite run on vdev.
 - **Rules, not calls.** A model refuses what the part refuses, with a source for each rule. PR-1 to PR-3 of the audit show why
   a model that only records calls isn't enough.
 
@@ -269,6 +273,11 @@ SIM7. vdev registers the list of `module_catalog` plus `bus.sim`, so a type miss
 
 A new MCU brings its `hwcaps` data and a rules table for the models. Link, reporter, clock, catalog and catalog tool need
 nothing. Its drivers still start on the bench.
+
+### Left out
+
+**Recording and replaying a session** of vdev (audit option 10, D-46). No bench case depends on it, and with the clock that waits two runs
+still don't repeat exactly. The rest of option 10 is in SIM3.
 
 ## 10. Fault catalog
 
@@ -317,22 +326,31 @@ and why, so the PR can quote it.
 | Step | Phase | Free after it |
 |---|---|---|
 | 1 | SIM10 | Portable parts of core services, IMU, wire library and catalog |
-| 2 | SIM11 | Portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, aux common code and link module, OS layer, host link. Each area alone, with its proofs and the user's yes |
+| 2 | SIM11 | Portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer, host link. Each area alone, with its proofs and the user's yes |
+| 3 | SIM12b | Portable parts of the aux common code and the link module, once hw_tests T10b has the wired cases in the table (D-44) |
 
 **Draft of the wording** for the root `CLAUDE.md` ("Hardware checks") and `docs/development.md`:
 
-> A PR runs the cases that `hil.py` selects for its paths. It needs **no bench run** when each changed firmware file is one of:
-> 1. portable code of an area marked `free`, outside the boot, update and safety list;
-> 2. a target's build file in which only source files or component names were added or removed;
-> 3. on the boot, update and safety list, a line in a target's `main.cpp` or build file that only registers modules or hands over board data;
-> 4. any file, if `tools/compare_code.py` shows equal code for every affected image and no linker script, link option or section flag changed.
+> A PR runs the cases that `hil.py` selects for its paths. It needs **no bench run** when each changed firmware file is one of these. A firmware
+> file is any file that a build of a main or aux image reads, `vendor/`, `cmake/`, definitions and generated files included.
+> 1. A source or definition file with portable code of an area marked `free`, outside the boot, update and safety list.
+> 2. An existing build file of a component or target in which only names were added or removed, and each name stands for code under 1.
+> 3. A line in a target's `main.cpp` or build file that only registers modules or hands over board data, where the code that it names falls under 1.
+> 4. Any file, if `tools/compare_code.py` shows equal code for every affected image and no linker script, link option or section flag changed.
 >
-> The PR names the files under 2 and 3 and shows the result for 4. The review checks them. In doubt the bench run stays.
+> The PR names the files under 2 and 3 and shows the result for 4. The review checks them. A path that the table doesn't know keeps the
+> bench run, and so does any doubt.
 
-- **2 covers** a name in a source list, in `add_subdirectory` or in the libraries of `target_link_libraries`, as in the PRs 329, 335
-  and 390 (D-38). An option, a definition, a flag, a generated file or a linker setting isn't a name.
+- **2 covers** a name in a source list, in `add_subdirectory`, in the libraries of `target_link_libraries` or in a component's `REQUIRES`, as in
+  the PRs 329 and 335 (D-38, D-43). An option, a definition, a flag, a Kconfig file or a linker setting isn't a name. A new build file isn't covered:
+  PR 390 brought one that sets a definition, so it would keep its run.
+- **A name on the list keeps the run.** The H723's one build file also lists the loader's sources, `watchdog.cpp` and the IWDG library.
+- **3 is narrower than D-24 alone:** registering a driver or safety code isn't free.
 - **The list** of boot, update and safety code is [the audit's](audit-hardware-tests.md#3-boot-update-and-safety) with the additions
-  of D-24. T10a's table holds it as paths.
+  of D-24. T10a's table holds the files as paths. The `disarms` and `blocks_arm` flags are lines in `protocol/defs/diag_codes.yaml`, which else is
+  portable. So `hil.py` compares them between base and head: a flag that is new, gone or different counts as a change on the list.
+- **Vendored code** other than the Fusion filter is platform code. Today `hil.py` selects nothing for FreeRTOS, the ST drivers, TinyUSB, littlefs
+  and `cmake/`. The table has to know them before the rule changes.
 - **Merging.** A PR without a bench run merges on CI alone. The user can ask for a run on any PR.
 
 ## 12. Full bench run on `main`
@@ -345,8 +363,8 @@ The safety net of D-3. It is neither scheduled nor a release gate (hw_tests/D-4,
 - **Due** (D-40): 10 merged PRs that skipped the bench since the last full run, or 14 days after it if at least one did.
 - **Where it shows:** a nightly CI job rewrites one open issue with the count, the PRs and "due" or "not due".
   `hil.py list` shows the same. The job finds the last full run from its row in the hardware log, which names the commit.
-- **Passed** means every selected case passed on one commit of `main`, or a failure is explained and has an issue. A failed area
-  counts as open.
+- **Passed** means that every selected case passed on one commit of `main`, a rerun as the runner allows it included. If a case fails, the run
+  isn't a full one: the count goes on, and no further area gets free until the case has passed on a later commit. An area whose own case failed goes back (D-41).
 - **After a defect** (D-41): file it, find the PR among those listed, and set the area to `bench` in the table. It gets free
   again with a fix, a software test, a catalog entry and the user's yes. Two within 30 firmware PRs: the user reviews the rule.
 - **First run:** Part 2 of SIM10, before the first area is free. It is the only bench run that the plan needs.
@@ -373,12 +391,12 @@ the safety list into core safety, S3 update and H723 loader. T10a builds the rea
 | Selection | PRs with a run | Median | 90th percentile |
 |---|---|---|---|
 | Today, whole suites | 53 | 29 min | 43 min |
-| By area (T10a), nothing free | 53 | 11 min | 29 min |
-| And portable code free | 43 | 13 min | 28 min |
-| And names in build lists free | 39 | 15 min | 30 min |
+| By area (T10a), nothing free | 53 | 11 min | 28 min |
+| And portable code free, aux aside (SIM11) | 43 | 13 min | 28 min |
+| And names in build files free (SIM11) | 40 | 14 min | 29 min |
 
 - The median rises when short runs disappear. The sum over all PRs falls.
-- With the shorter clock cases of hw_tests T8 and the new cases of T5 the last row stays between 12 and 15 min. So **the target has
+- With the shorter clock cases of hw_tests T8, the new cases of T5 or both, the last row lies between 11 and 15 min. So **the target has
   little margin**, and it depends on T10a more than on this initiative.
 - The PRs that are free by their record (D-17) are counted in the main measure, not here.
 
@@ -390,12 +408,13 @@ the safety list into core safety, S3 update and H723 loader. T10a builds the rea
 | SIM4a, SIM4b | None by themselves | None | The HIL cases on vdev test the device's link; copies go |
 | SIM6, SIM9 | Condition for SIM10 | None | Proofs that repeat |
 | **SIM10** (with T10a) | 19 to about 25 % | 29 to about 11 min | The new rule and its safety net |
-| SIM7, **SIM11** | To 30 to 36 % | About 15 min | Motor and SPI layouts without a board |
+| SIM7, **SIM11** | To 30 to 34 % | About 14 min | Motor and SPI layouts without a board |
 | SIM8 | None | Small | Boot, storage, OTA and crash path of the S3 image in CI |
-| SIM12a, SIM12b | None | Fewer wired sessions | The old aux script can go |
+| SIM12a, SIM12b | None in the baseline: no PR there is held back by portable aux code alone | Fewer wired sessions | The old aux script can go |
 | SIM13, SIM14 | None | Small | Driver and loader faults found before the bench |
 
-The shares are the scenarios A to C of [audit §4](audit.md#4-how-far-the-main-measure-can-go). The judgment calls of D-24 would add up to 2 points.
+The shares are the scenarios A to C of [audit §4](audit.md#4-how-far-the-main-measure-can-go): 13, 16 and 19 of 53. With PR 390 kept on the bench (D-43)
+C is 18, or 34 %. So **the target of 30 % is met by two PRs to spare, or by none without the names in build files.** The judgment calls of D-24 could add one PR more.
 
 ## 15. Risks and migration
 
@@ -407,7 +426,7 @@ The shares are the scenarios A to C of [audit §4](audit.md#4-how-far-the-main-m
 | A proof fits the test, not the fault | The review checks each fault; entries take past defects first |
 | CI gets slower | Limits of §13. The fault and QEMU jobs run beside the others; the stall sweep gets faster first (SIM3) |
 | A freed area hides a defect | Full bench run, D-41 |
-| A PR calls something portable that isn't | The path decides, not the author; only D-24 and D-38 leave a judgment, which the review checks |
+| A PR calls something portable that isn't | The path decides, not the author; only D-24 and D-38 leave a judgment, which the review checks; a path that the table doesn't know keeps the run |
 | hw_tests T10a comes late | SIM3 to SIM9 don't need it. SIM10 waits |
 | The user has no time for full bench runs | Overdue shows in the issue. While a run is overdue, no further area gets free |
 

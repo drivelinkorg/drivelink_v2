@@ -9,7 +9,8 @@ needs beside its cases, once for each board.
 
 **What it assumes** (*inferred*, from the audit's [areas](audit-hardware-tests.md#5-areas)):
 
-- `ABOUT` is the audit's column "Cases about the area", without the wired aux cases, S3-28 and the cases that no suite runs. Each selected board also runs one smoke test.
+- `ABOUT` is the audit's column "Cases about the area", without the wired aux cases, S3-28, S3-18 (a repeat of S3-19) and the cases that no suite runs. `bus()` leaves out
+  S3-F9. By the review of the PR, adding either changes no rounded median. Each selected board also runs one smoke test.
 - `bus()` splits the safety list into core safety, S3 boot and update, and H723 loader.
 - `today` takes whole suites, as `hil.py affected` answers. The cases that hw_tests T5 adds aren't in it.
 - Free code selects nothing. Whether its proofs hold isn't asked.
@@ -24,7 +25,7 @@ LISTS=re.compile(r'^firmware/targets/.*CMakeLists\.txt$')
 D_=collections.defaultdict(list); O=collections.defaultdict(list)
 for f in glob.glob('C:/hil/state/20*/report.json'):
     r=json.load(open(f,encoding='utf-8')); run=r.get('run')
-    if not run or not run.get('ended'): continue
+    if not run or not run.get('ended') or run['started'] >= HI[:19]: continue    # the audit's window
     k=run.get('board_kind') or 'esp32s3'; s=0
     for t in r['tests']:
         x=t.get('duration_s') or 0; s+=x
@@ -88,18 +89,29 @@ def show(n,v): print('MIN',n,'PRs with a run',len(v),'median',round(st.median(v)
 today={n:minutes(set(SU['S'].get(a['suite'],[])+SU['H'].get(b['suite'],[]))) for n,(a,b) in sel.items()}
 show('today',list(today.values()))
 no=lambda f:False; por=lambda f:PORT.match(f) or area(f) in('CORE','SENS','PROTO','CAT'); lst=lambda f:por(f) or LISTS.match(f)
-for name,free,red in(('by area',no,False),('and portable code free',por,False),('and names in build lists free',lst,False)):
-    s={n:select(d,free,red) for n,(_,_,d) in got.items()}
-    show(name,[minutes(c) for c in s.values() if c])
+no_aux=lambda g:lambda f:g(f) and area(f)!='AUX'                      # the aux part comes later (D-44)
+NEW_BUILD_FILE={390}                                              # read by hand: it sets a definition (D-43)
+def rows(name,free,add=0):
+    s=[select(d,no if n in NEW_BUILD_FILE else free,False) for n,(_,_,d) in got.items()]
+    show(name,[minutes(c)+(add if 'S3-24' in c else 0) for c in s if c])
+rows('by area',no); rows('and portable code free',no_aux(por)); rows('and names in build files free',no_aux(lst))
+T5=98/60+1.5                                                      # the H723's safety cases of T5 and its bench image
+rows('  the same with T5',no_aux(lst),T5)
+old=sec
+def sec(i): return 150 if i in('H7-02','S3-21') else old(i)       # T8: 75 s idle and 75 s with traffic
+rows('  the same with T8',no_aux(lst)); rows('  the same with both',no_aux(lst),T5)
 ```
 
 Output, after the lines of `counts.py`:
 
 ```text
 MIN today PRs with a run 53 median 29 p25 27 p90 43
-MIN by area PRs with a run 53 median 11 p25 5 p90 29
-MIN and portable code free PRs with a run 43 median 13 p25 4 p90 28
-MIN and names in build lists free PRs with a run 39 median 15 p25 5 p90 30
+MIN by area PRs with a run 53 median 11 p25 5 p90 28
+MIN and portable code free PRs with a run 43 median 13 p25 5 p90 28
+MIN and names in build files free PRs with a run 40 median 14 p25 5 p90 29
+MIN   the same with T5 PRs with a run 40 median 15 p25 5 p90 31
+MIN   the same with T8 PRs with a run 40 median 11 p25 5 p90 25
+MIN   the same with both PRs with a run 40 median 14 p25 5 p90 27
 ```
 
-With the 75 s clock cases of hw_tests T8, the cases of T5 or both, the last row stays between 12 and 15.
+The last three rows add the cases that hw_tests T5 brings to the H723 (measured in its PR) and the shorter clock cases planned for T8.

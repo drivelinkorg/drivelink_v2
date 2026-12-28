@@ -258,6 +258,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - simulation SIM2: SIM10 adds a field to the table that frees the portable part of an area
     ([simulation design §11](../simulation/design.md#11-the-new-bench-rule)). So the table keeps the portable and the platform part of an area apart, and
     splits the safety list into core safety, S3 update and H723 loader, so that a change of the monitor doesn't select the recovery cases.
+    It also needs every path that a firmware build reads: vendored FreeRTOS, ST drivers, TinyUSB and littlefs and `cmake/` select nothing today. SIM10
+    treats an unknown path as a bench run (simulation/D-43).
     By [an estimate](../simulation/design.md#13-targets-and-limits) this phase alone takes the median from 29 to 11 bench minutes for a PR.
 
 ## T10b — Selection for pairs, and evidence

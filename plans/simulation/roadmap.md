@@ -16,10 +16,10 @@ stays under about 4000 changed lines (*estimate*); its own planning sizes it aga
 | 4 | SIM3, SIM6, SIM8 |
 | 5 | SIM4a, SIM7, SIM12a |
 | 6 | SIM4b, SIM5 |
-| 7 | SIM9, SIM12b |
+| 7 | SIM9 |
 | 8 | SIM10, once hw_tests T10a has merged |
 | 9 | SIM11, SIM13 |
-| 10 | SIM14 |
+| 10 | SIM12b, once hw_tests T10b has merged; SIM14 |
 | Last | SIM15, 30 firmware PRs after SIM11 |
 
 - At most three sessions at once, those of `hw_tests` included. If places are short, the way to SIM10 goes first:
@@ -157,7 +157,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   - The stall sweep of the MPU6050 gets much faster without losing a combination of rate and tick, or moves its bulk to a nightly run (#545).
   - vdev refuses an unknown scenario action or a bad argument with a line of its own, and the Python helper raises on it (#542).
   - `dev.py vdev` passes on board, state, scenario file and test options, and sends one scenario action to a running
-    vdev. VS Code gets debug entries for vdev and for one native test (SF-13).
+    vdev. VS Code gets debug entries for vdev and for one native test (SF-13). Recording and replay is dropped (D-46).
 - **Depends on:** SIM2.
 - **Gate:** affected CI jobs.
 - **Acceptance:** the four cases pass 200 times each under the load of the [audit](audit-simulation.md#this-pc), and
@@ -177,13 +177,13 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** PR-4 and PR-5 of the [audit](audit-simulation.md#fault-probes), planted once more, each fail a native and a vdev test.
   Every option and scenario of the [vdev README](../../host/vdev/README.md) works as before or its change is named there. All host, GUI,
-  agent, ROS and HIL tests pass with no weaker assertion. No firmware source changes. A search finds no second status or time encoder.
+  agent, ROS and HIL tests pass with no weaker assertion. The tests that use `slow` are listed with what changed for them: status now waits with the commands, diagnostic queries no longer do. No firmware source changes. A search finds no second status or time encoder.
 - **Notes:** the largest change of the plan. If its planning finds over 4000 lines, it splits by TCP and PTY.
 
 ### SIM4b
 
 - **Scope:** `diag.cpp`, `diag_reporter.cpp` and the device's diagnostics sink in vdev and in native tests of their own, over a small
-  FreeRTOS header; a native `StoppableTask`. vdev's reporter and its record queue go (#543).
+  FreeRTOS header with a queue that can be peeked and the notification of the running task (the native `StoppableTask` exists). vdev's reporter and its record queue go (#543).
 - **Depends on:** SIM4a.
 - **Gate:** affected CI jobs.
 - **Acceptance:** native tests cover the Boot event, latched, record, cleared and counter messages, flags, a full queue, retries and
@@ -212,13 +212,14 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 ## SIM7 — Motor, encoder and SPI in vdev
 
 - **Scope:** [design §9](design.md#models-for-both-boards): models behind the motor and SPI seams; servo, I2C errors and simulated aux by board; vdev
-  takes the list of `module_catalog`; the motor, encoder and SPI cases of the HIL suite run on vdev for both profiles.
+  takes the list of `module_catalog`; noise and drift for the simulated IMU sensors and the full IMU checks on vdev (D-46); the motor, encoder and SPI cases of the HIL suite run on vdev for both profiles.
 - **Depends on:** SIM3.
 - **Gate:** affected CI jobs.
-- **Acceptance:** `EXPECTED_UNREGISTERED` is empty for vdev. S3-10, S3-11, S3-15, S3-17, H7-05 and H7-06 run on vdev with the bodies of the bench. Each rule of a model
+- **Acceptance:** `EXPECTED_UNREGISTERED` is empty for vdev. S3-10, S3-11, S3-15, S3-17, H7-05 and H7-06 run on vdev with the bodies of the bench,
+  and the full IMU checks for both sensors. Each rule of a model
   names its source and has a test that breaks it. A layout with `bus.spi`, `link.aux` and an aux motor reaches its target.
 - **Notes from earlier phases:** SIM1d: `_conformance.py` gives the dropped phase D2 of `hil_automation` as the reason for skipping the full IMU
-  checks. The skip gets a new reason here, or the checks run on vdev's sensor models.
+  checks. On vdev the checks run here; for a bare board the skip gets a new reason.
 
 ## SIM8 — The S3 image in QEMU
 
@@ -243,25 +244,26 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 ## SIM10 — The new bench rule
 
 - **Scope:**
-  - [Design §11](design.md#11-the-new-bench-rule): the field in T10a's area table, `hil.py`, the wording in the root `CLAUDE.md`, `docs/development.md`,
+  - [Design §11](design.md#11-the-new-bench-rule): the field in T10a's area table, `hil.py`, the wording in the root `CLAUDE.md` ("Hardware checks" and the bare-board line under "What a session runs"), `docs/development.md`,
     `docs/bench.md`, the agent workflow and the skills `/phase`, `/bench-run`, `/change` and `/review-pr`.
   - [Design §12](design.md#12-full-bench-run-on-main): the count, the nightly issue, `hil.py list`, the procedure in `docs/bench.md`.
   - **Part 2** (bench PC, `/bench-run`): the first full bench run, on the commit of `main` that the PR is based on. Then the four areas become free.
 - **Depends on:** SIM9, hw_tests T10a.
 - **Gate:** affected CI jobs. **Bench:** S3 and H723, the fixture and the wired pair as they stand. **User:** the yes for each wired run and for each of the four areas.
 - **Acceptance:** over the 53 PRs of the baseline the tool frees the PRs of scenario A of the [audit](audit.md#4-how-far-the-main-measure-can-go), and each difference is
-  explained. Tests: a safety file, a platform file and an option in a build file each keep the run. The count is right with a full run, without one and with a failed one.
+  explained. Tests: each of these keeps the run: a safety file, a platform file, an option in a build file,
+  `watchdog.cpp` taken out of the H723's build file, a new build file, a component's Kconfig, a changed `disarms` flag in `diag_codes.yaml`, a file of the FreeRTOS kernel and an unknown path. A new description in `diag_codes.yaml` doesn't. The count is right with a full run, without one and with a failed one.
   The full bench run has passed as §12 says.
 - **Notes:** any check that a later phase defers under D-4 closes with a full bench run.
 
 ## SIM11 — Proofs for the other portable code
 
-- **Scope:** entries and missing tests for the portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, aux common code and link module,
-  OS layer and host link. Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
+- **Scope:** entries and missing tests for the portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer and
+  host link. The aux part follows in SIM12b (D-44). Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
 - **Depends on:** SIM7, SIM10.
 - **Gate:** affected CI jobs. No full bench run may be overdue.
-- **Acceptance:** as SIM9, for each area. S3-09 stays on the bench until HD-27 has a cause. The count over the baseline's PRs is compared with the scenarios B and C.
-- **Notes:** if the proofs exceed one PR, it splits by area. SIM12b's entries serve the aux part.
+- **Acceptance:** as SIM9, for each area. S3-09 stays on the bench until HD-27 has a cause. The count over the baseline's PRs is compared with the 16 and 18 PRs of [design §14](design.md#14-effect-of-each-phase).
+- **Notes:** if the proofs exceed one PR, it splits by area.
 
 ## SIM12 — Aux in the simulation
 
@@ -276,12 +278,14 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 ### SIM12b
 
-- **Scope:** late, malformed and cut replies and a cut in one direction in `bus.sim` (D-30); the transfer time of the bus; the aux's link task (`link_runner.cpp`) in native tests over the
-  FreeRTOS header of SIM4b; entries for AX-03, AX-05, AX-06, AX-09 to AX-11, AX-14 and AX-17.
-- **Depends on:** SIM4b, SIM5, SIM6.
+- **Scope:** late, malformed and cut replies and a cut in one direction in `bus.sim` (D-30); the transfer time of the bus; the aux's link task (`link_runner.cpp`) in native tests; entries for AX-03, AX-05, AX-06, AX-09 to AX-11, AX-14 and AX-17.
+  Then the portable aux code becomes free with the user's yes (D-44). For the link task the FreeRTOS header of SIM4b grows by the handle of the running task and the notifications that
+  `transport.hpp` gives, and the runtime gets a native `port_impl.hpp`.
+- **Depends on:** SIM11 (and with it SIM4b, SIM5 and SIM6), hw_tests T10b.
 - **Gate:** affected CI jobs.
 - **Acceptance:** the device-side pass criteria of the malformed and cut replies in `aux-fixture-timing` and `f411-aux-timing` are tests with entries, and those
-  parts leave the checks with the user's yes. Which wired cases a PR of aux code no longer needs stands in the area table once hw_tests T10b has the pairs.
+  parts leave the checks with the user's yes. Which wired cases a PR of aux code no longer needs stands in the area table.
+- **Notes:** the frame faults and the link task don't need T10b. If it comes late, they can go first as a phase of their own.
 
 ## SIM13 — Hardware rules for the STM32 drivers
 
@@ -294,12 +298,13 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 ## SIM14 — Renode, go or no-go
 
-- **Scope:** the H723's loader and update in Renode ([trial T-2](audit-external-tools.md#t-2-h723-in-renode)) as a nightly job on trial: install, rollback, an interrupted install, a crashing and a hanging app.
+- **Scope:** the H723's loader and update in Renode ([trial T-2](audit-external-tools.md#t-2-h723-in-renode)) as a CI job on trial: install, rollback, an interrupted install, a crashing and a hanging app.
   Each own model is checked against the manual, and against runs of the boards that exist already.
 - **Depends on:** SIM13.
-- **Gate:** affected CI jobs; the job isn't required.
+- **Gate:** affected CI jobs. The new job runs on the PR on demand; if it is kept, it becomes nightly and isn't required.
 - **Acceptance:** a table for the user: lines of own models, days of work, false alarms, faults found of at least six planted in loader, flash and NOR code, and which of H7-R2 to H7-R4, H7-R6 and BX-09 could change class.
-  **Go** needs at least four of the six found, no false alarm in 14 nights, and the user's yes to keep the models. Otherwise the code goes and the result stays in the PR.
+  **Go** needs at least four of the six found, no false alarm in 14 runs on fixed commits within the PR (D-45), and the user's yes to keep the models before the merge. Otherwise the
+  code leaves the branch, and only the result merges.
 
 ## SIM15 — Count again
 
