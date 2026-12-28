@@ -556,6 +556,6 @@ python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui
   (`gui-screenshots`).
 - `drivelink-gui` checks all its options before the window opens, so a refused
   command line loads nothing and creates no `--out` folder
-  (static_analysis/D-70). `gui-options` checks each refusal.
+  (static_analysis/D-74). `gui-options` checks each refusal.
 - On Linux use the CTest-resolved executable paths
   (`ctest --preset linux -N -V -R '^gui-'` from `host/superbuild`).

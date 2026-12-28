@@ -1,6 +1,6 @@
 #pragma once
 // drivelink-gui's command line. Everything a start can refuse is refused here, before the
-// window opens (static_analysis/D-70); tests/options.py has the messages.
+// window opens (static_analysis/D-74); tests/options.py has the messages.
 #include <QStringList>
 #include <expected>
 #include <optional>

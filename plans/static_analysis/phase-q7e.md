@@ -2,7 +2,7 @@
 
 The plan for phase Q7e of [Static analysis](roadmap.md#q7e--splits-in-the-gui), agreed on
 2026-12-28. Progress, results and the handoff are in the PR description. It implements design §6, with
-D-2, D-4, D-5, D-66, D-67, D-70 and D-71. Planned on the PC, built in a cloud session.
+D-2, D-4, D-5, D-66, D-67, D-74 and D-75. Planned on the PC, built in a cloud session.
 
 **Goal:** no function of `host/gui` is above the complexity limit of 75, and the limit then blocks there.
 
@@ -58,7 +58,7 @@ those marked (L) its tests run:
      ([its scenarios](../../host/vdev/README.md#scenario-controls)), and a second client can cause a refusal. A line that no test can reach moves unchanged, and the PR names it.
 3. **`main`.**
    - `app/options.{hpp,cpp}`: the option definitions and one function that turns them into a struct or a refusal. All
-     refusals come before the window opens, in today's order (D-70).
+     refusals come before the window opens, in today's order (D-74).
    - `app/screenshots.{hpp,cpp}`: a class with the stages, the capture and the polling, and the stages of the shell,
      the layout and the remote screens. `app/screenshots_update.cpp` has those of the firmware and aux updates,
      `app/screenshots_live.cpp` those of Monitor, manual command, Tune and identification.
@@ -134,7 +134,7 @@ apply only with `--out`, and still do after the split.
 ## Gate
 
 - A planted function above 75 in `host/gui` fails `tools/tidy.py`; it isn't pushed. CI's side of the limit was shown in Q7a.
-- No Part 2, no bench run and no `ci:full` (D-71). CI's Windows jobs run the GUI's tests there once the PR is ready.
+- No Part 2, no bench run and no `ci:full` (D-75). CI's Windows jobs run the GUI's tests there once the PR is ready.
 
 ## Exit criteria
 
