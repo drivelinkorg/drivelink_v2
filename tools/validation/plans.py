@@ -240,6 +240,7 @@ def plan_gen(jobs):
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
         config.Step('rules of the whole tree', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/code'],
                     env=unit_test_env()),
+        config.Step('fault catalog', [py, 'tools/faults.py', 'check']),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
         config.Step('GUI Theme is current', [py, 'host/gui/theme/gen_theme.py', '--check']),
         config.Step('GUI Theme generator tests', [py, '-m', 'unittest', 'discover',
