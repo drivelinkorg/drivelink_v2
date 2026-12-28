@@ -1,0 +1,31 @@
+# IMU. The format: tools/faults/README.md.
+area: imu
+entries:
+  - id: FC-IMU-01
+    behavior: The BNO055 driver waits 19 ms after it switches the sensor to CONFIG, as the datasheet asks.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: m_bus.delayMs(19); m_mode = 0;
+      new: m_bus.delayMs(5); m_mode = 0;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU fake bus identity timing sample scales and complete publication
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: The one defect of this driver that a sensor showed, reserved bits read as part of the mode (PR 133), is about another behavior.
+  - id: FC-IMU-02
+    behavior: The MPU6050 driver waits 100 ms after the reset before it uses the sensor, as the datasheet asks.
+    fault:
+      file: firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp
+      old: inline constexpr uint32_t kResetWaitMs = 100;
+      new: inline constexpr uint32_t kResetWaitMs = 10;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: start at 0x68 and 0x69: reset, identity, config, FIFO sources and readback"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of this wait is recorded.
