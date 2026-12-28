@@ -12,7 +12,7 @@ doesn't show, and debug information is left out. Linker scripts, link options an
 flags such as `retain` aren't compared.
 
 Build both versions in the same folder, one after the other, and keep the first one's
-object files elsewhere: images embed source paths. If all files are byte for byte the
+object files elsewhere: they embed source paths. If all files are byte for byte the
 same although the commit changed, the second build probably didn't run.
 
 It works for Arm and Xtensa. The exit code is 0 when all is equal, 1 when something
