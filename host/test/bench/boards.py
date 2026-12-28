@@ -88,7 +88,6 @@ class Board:
     logical_slot = False
     keeps_port = True  # the serial port stays when the board reboots
     checks_identity = True  # GET_INFO's MCU and board are compared, not only the device ID
-    explicit_ota_images = False  # the runner takes --ota-baseline and --ota-candidate
     checks_every_case = False  # direct pytest checks the board before every case, not only before one that drives pins
     reboot_before_tests = False  # also when the image already runs (hw_tests/D-60)
     recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
@@ -133,6 +132,10 @@ class Board:
 
         `recovery` adds what the recovery cases need.
         """
+        raise NotImplementedError
+
+    def build_ota_candidate(self, path, note):
+        """Build the image that the OTA case installs beside `normal`, copy it to `path` and return it."""
         raise NotImplementedError
 
     def artifacts(self, directory):
@@ -180,7 +183,6 @@ class Esp32S3(Board):
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
     checks_identity = False  # its device ID, the MAC address, is enough
-    explicit_ota_images = True
 
     def build(self, directory, wanted, note, *, recovery=False):
         import bench_fw
@@ -198,6 +200,15 @@ class Esp32S3(Board):
         # Built with the normal image; every S3 image shares the 4 MB table.
         shutil.copyfile(bench_fw.partition_table(self.images['normal'].firmware), directory / 'partition-table.bin')
         return built_images
+
+    def build_ota_candidate(self, path, note):
+        import bench_fw
+
+        firmware = self.images['normal'].firmware
+        note(f'Building the OTA candidate (ota-image on {firmware})')
+        built = bench_fw.build_app('ota-image', path.with_name(f'build-{path.stem}.log'), image=firmware)
+        shutil.copyfile(built.path, path)
+        return self.read_image(path)
 
     def artifacts(self, directory):
         return dict(partition_sha=file_sha(directory / 'partition-table.bin'))

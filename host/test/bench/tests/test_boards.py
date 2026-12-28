@@ -35,13 +35,13 @@ class BoardsTest(unittest.TestCase):
 
     def test_the_values_that_guard_a_board(self):
         names = ('checks_identity', 'checks_every_case', 'reboot_before_tests', 'drives_only_bare',
-                 'confirms_measured_cases', 'logical_slot', 'keeps_port', 'explicit_ota_images', 'recovery_cases',
-                 'conformance_target', 'lock_env')
+                 'confirms_measured_cases', 'logical_slot', 'keeps_port', 'recovery_cases', 'conformance_target',
+                 'lock_env')
         for kind, identity, values in (
                 ('esp32s3', (1, 2, 1, 1, 'esp32s3'),
-                 (False, False, False, False, False, False, True, True, None, 'bench', 'DRIVELINK_BENCH_LOCK')),
+                 (False, False, False, False, False, False, True, None, 'bench', 'DRIVELINK_BENCH_LOCK')),
                 ('h723', (3, 1, 4, 2, 'stm32h723'),
-                 (True, True, True, True, True, True, False, False, 'test_h723_recovery.py::', 'h723',
+                 (True, True, True, True, True, True, False, 'test_h723_recovery.py::', 'h723',
                   'DRIVELINK_H723_BENCH_LOCK'))):
             board, found = adapter(kind), adapter(kind).identity
             with self.subTest(kind=kind):

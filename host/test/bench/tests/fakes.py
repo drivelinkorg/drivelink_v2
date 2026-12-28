@@ -1,8 +1,10 @@
-"""Offline CLI model for saved and pending bench layouts."""
+"""Offline CLI models: saved and pending bench layouts, and a board with two OTA slots."""
+import hashlib
 from pathlib import Path
 
 import aux_bus_bench as bench
 from bench import Snapshot
+from bench.cli import CliError
 from bench.layout import SAFE_MODE
 from bench.lock import LOCK_ENV
 
@@ -118,3 +120,143 @@ class BenchCli:
     def preflight(self, cli):
         return self.info, Snapshot(self.info['device_id'], self.original,
                                    list(self.original_values), list(self.original_values.values()))
+
+
+class Refused(Exception):
+    """A refusal with its protocol detail, on its way to an exit 5."""
+
+
+class OtaBoard:
+    """A disarmed bare board with two app slots and rollback, as the OTA commands show it.
+
+    `slots` holds the ELF of each slot. `fail_at` makes the command with that number fail, before it runs
+    or, with `lost_reply`, after it ran.
+    """
+    LOOPS = [{'id': 0, 'realtime': True}]
+
+    def __init__(self, protocol_version, running, slot=0):
+        self.slots = {slot: running, 1 - slot: None}
+        self.running = self.boot = self.confirmed = slot
+        self.state = self.size = self.offset = 0
+        self.digest, self.data = '', b''
+        self.info = dict(device_id='02444c010203', protocol_version=protocol_version, flags=0, loops=self.LOOPS,
+                         firmware_version='0.3', mcu_kind=1, board_id=1)
+        self.arm_state = 0
+        self.commands = []
+        self.fail_at, self.lost_reply = None, False
+
+    @property
+    def pending(self):
+        return self.running != self.confirmed
+
+    def status(self):
+        return dict(state=self.state, running_slot=self.running, boot_slot=self.boot, elf_sha256=self.slots[self.running],
+                    pending_confirm=self.pending, offset=self.offset, size=self.size, capacity=1 << 20)
+
+    def connect(self, timeout=20, probe='info'):
+        return self(probe)
+
+    def reboot(self, save=False):
+        self('reboot')
+        return self.connect(probe='ota-status')
+
+    def __call__(self, op, *args, code=0, timeout=None):
+        self.commands.append((op, *args))
+        failing = len(self.commands) == self.fail_at
+        if failing and not self.lost_reply:
+            raise CliError((op,), 4, None, '', 'made to fail')
+        try:
+            result, exit_code = getattr(self, 'do_' + op.replace('-', '_'))(*args), 0
+        except Refused as refusal:
+            result, exit_code = dict(result=1, detail=refusal.args[0]), 5
+        if failing or exit_code != code:
+            raise CliError((op,), 4 if failing else exit_code, result, '', 'unexpected CLI result')
+        return result
+
+    def do_info(self):
+        return self.info
+
+    def do_status(self):
+        return dict(arm_state=self.arm_state, flags=0)
+
+    def do_instances(self):
+        return [dict(type=5, instance=0)]
+
+    def do_get(self, *refs):
+        return dict(values=[1] * len(refs))
+
+    def do_disarm(self):
+        self.arm_state = 0
+        return {}
+
+    def do_bench_crash(self):
+        raise Refused(9)
+
+    def do_arm(self):
+        raise Refused(48 if self.pending else 47 if self.state else 41)
+
+    def do_ota_status(self):
+        return self.status()
+
+    def do_ota_confirm(self):
+        if self.arm_state or self.state:
+            raise Refused(47)
+        self.confirmed = self.running
+        return self.status()
+
+    def do_ota_abort(self):
+        if self.arm_state:
+            raise Refused(1)
+        if self.pending:
+            raise Refused(48)
+        self.state = self.size = self.offset = 0
+        return self.status()
+
+    def do_ota_begin(self, size, digest):
+        if self.arm_state or self.pending or self.state:
+            raise Refused(48 if self.pending else 47)
+        self.state, self.size, self.offset, self.digest, self.data = 1, size, 0, digest, b''
+        self.slots[1 - self.running] = None
+        return self.status()
+
+    def do_ota_write(self, offset, chunk):
+        chunk = bytes.fromhex(chunk)
+        if self.state != 1 or offset > self.offset:
+            raise Refused(49)
+        if offset < self.offset:
+            if self.data[offset:offset + len(chunk)] != chunk:
+                raise Refused(49)
+            return self.status()
+        self.data += chunk
+        self.offset += len(chunk)
+        return self.status()
+
+    def do_ota_finish(self):
+        if self.state != 1 or self.offset != self.size:
+            raise Refused(46)
+        if hashlib.sha256(self.data).hexdigest() != self.digest:
+            raise Refused(50)
+        if self.data[298:300] != b'\x01\x00':
+            raise Refused(51)
+        self.state = 2
+        self.slots[1 - self.running] = self.data[344:376].hex()
+        return self.status()
+
+    def do_ota_upload(self, image, *options):
+        data = Path(image).read_bytes()
+        self.do_ota_begin(len(data), hashlib.sha256(data).hexdigest())
+        self.do_ota_write(0, data.hex())
+        self.do_ota_finish()
+        if '--upload-only' in options:
+            return self.status()
+        self.boot = self.running = 1 - self.running
+        self.state = self.size = self.offset = 0
+        if '--no-confirm' not in options:
+            self.do_ota_confirm()
+        return dict(self.status(), confirmed=not self.pending)
+
+    def do_reboot(self):
+        """An ordinary reset: an unconfirmed image rolls back."""
+        self.state = self.size = self.offset = 0
+        self.running = self.boot = self.confirmed
+        return {}
