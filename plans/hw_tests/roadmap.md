@@ -193,8 +193,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - The generic image with its own set (D-33); the UART app by selection (D-34); the duplicate
     placement case only on vdev (HWT-29).
   - `h723_conformance.py` goes.
-  - Free pins for the H723's cases for an aux bus without a peer and an absent IMU (D-53, D-78).
-  - OTA on the H723 with image B (D-81), and the full-only marker (D-79).
+  - Free pins for the H723's cases for an aux bus without a peer and an absent IMU (D-53, D-80).
+  - OTA on the H723 with image B (D-83), and the full-only marker (D-81).
 - **Plan:** [phase-t8.md](phase-t8.md).
 - **Depends on:** T5, T6.
 - **Gate:** the ledger's parity table has no unexplained gap. Each limit that differs between

@@ -2,7 +2,7 @@
 
 [Roadmap](roadmap.md#t8--shared-cases-on-both-mains-and-depth) · Design [§3](design.md#3-board-adapters),
 [§4](design.md#4-names), [§13](design.md#13-coverage-ledger) · Decisions D-22, D-32 to D-34, D-53,
-D-78 to D-83. Findings HWT-01, HWT-09, HWT-11, HWT-12, HWT-29.
+D-80 to D-85. Findings HWT-01, HWT-09, HWT-11, HWT-12, HWT-29.
 
 **Two parts.** Part 1 is the code, in a cloud session without a board, an ESP-IDF build or the user's
 inventory. Part 2 is the bench, with `/bench-run` on the bench PC.
@@ -10,9 +10,16 @@ inventory. Part 2 is the bench, with `/bench-run` on the bench PC.
 **No firmware, wire or fixture change.** If a case shows that the firmware is wrong, stop and ask. No limit
 is loosened to make a case pass: a limit that differs between the boards is adapter data with its reason.
 
-**Open work beside this.** T3 ([its PR](https://github.com/drivelinkorg/drivelink_v2/pull/520)) changes `tools/hil.py`, `tools/bench_fw.py` and
-`host/test/bench/cli.py`. T10a rewrites `tools/hilrun/changed.py`. Keep changes there small, and merge
-`origin/main` in when one of them lands.
+**Beside other phases.** T3, T7, T9a and T10a run at the same time. Merge `origin/main` before Part 1 ends and
+again before the PR is ready.
+
+- **T3** ([its PR](https://github.com/drivelinkorg/drivelink_v2/pull/520)) changes `tools/hil.py`, `tools/bench_fw.py` and
+  `host/test/bench/cli.py`: keep changes there small.
+- **T10a** rewrites `tools/hilrun/changed.py` with a table of code areas, `tools/hilrun/areas.toml`, and leaves the case files, the
+  ledger and `selection.by_groups` to this phase. If it merges first, the H723's short list in step 6 (D-85) isn't
+  needed. Put the new, merged and renamed checklist IDs into its table instead, and let `--changed` take the generic
+  set of D-82 from the marker. If this phase merges first, T10a does that.
+- **Decision numbers:** T10a has D-78 and D-79. If D-80 to D-85 are taken on `main` by then, renumber those of this PR.
 
 ## Part 1: steps
 
@@ -39,7 +46,7 @@ them.
    | Capture ring | PSRAM, more than 32 KB required | 64 KB (`memory_map.json`), so 16 refs hold 1000 samples |
    | Test generator capture (8 refs, 3 s at 1 kHz: 96 KB) | every tick | Every second tick; the loop stays at 1 kHz |
    | Fixed tasks with a stack floor | `main`, `link_rx`, `link_tx`, `diag`, `timer`, `core_cfg` | the same, `usb_service`, `watchdog` |
-   | Motor stall (D-82) | 2 s, Fault seen during the stall | 500 ms, no proof of the order: one core |
+   | Motor stall (D-84) | 2 s, Fault seen during the stall | 500 ms, no proof of the order: one core |
    | From a stall to the boot after one watchdog reset | measured in B3 | 8 s |
 
    - The sizes follow `info['capture_capacity']` where that is enough, so a third main needs no entry.
@@ -64,7 +71,7 @@ them.
      task watchdog also reports reset reason 6. Only B3 can show that the record names `core_loop_<id>`.
    - Tests: the shared bodies against fakes of both boards; the stall body with and without the frame during the stall;
      `--long` from the command line to `time_smoke`.
-4. **Pins and buses on the H723** (D-78).
+4. **Pins and buses on the H723** (D-80).
    - **One role set** for the bare bus cases on both mains: `aux_sclk`, `aux_mosi`, `aux_miso`, `aux_cs0`, `aux_sda`,
      `aux_scl`, `aux_boot0`, `aux_nrst`. `aux_spi_boot0` and `aux_i2c_boot0` become `aux_boot0`, because the two layouts
      run one after the other. `aux_servo` goes: `pwm_pin` of the aux servo is a pin number of the aux, not of the main. The case passes a constant. `test_imu.py` uses
@@ -93,7 +100,7 @@ them.
    - `docs/bench.example.toml`: the new roles on both boards, commented as the present ones are.
    - Tests: `test_h723_pins.py`, `test_inventory.py`, `test_conformance_unit.py` (pins for every GPIO type on both boards,
      too few pins), `test_aux_bus_bench.py`; a role on a harness pin is refused.
-5. **OTA** (D-80, D-81).
+5. **OTA** (D-82, D-83).
    - The H723's pair is `normal` and image B (`variant`). `Board.build_ota_candidate` builds it, `check_ota_images` takes
      the project name from the adapter. When the recovery cases run too, image B is built once.
    - On the generic image the baseline is `generic` and the candidate is `ota-image` on `generic`. The refusal
@@ -109,7 +116,7 @@ them.
      table below and raise it if there is less than a third in reserve.
    - Tests: `test_ota_return.py` and `test_runner.py`, for both boards and for `generic`: a run cut off in each state
      comes back; an unknown image and a wrong digest are refused; the pair is built only when the case is selected.
-6. **Depth and selection** (D-79, D-80, D-83).
+6. **Depth and selection** (D-81, D-82, D-85).
    - **`full_only=True`** in the marker: `HIL-CAPTURE-MOCK`, `HIL-TESTGEN-MOCK`, `HIL-MOTOR-MOCK` and `HIL-UART-APP`.
      A run of named groups reports them as not run, "only in everything". `everything`, `--ids`, `--failed` and
      `--changed` run them. `HIL-MOTOR-STALL` is a safety case and stays in every run. An image that only left-out cases
