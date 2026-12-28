@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-29 | PR #548 B0–B2 | Windows UCRT64 GCC 16.2.0 (`ced8d51c`), no board: native suite, stall sweep, `loaded.py` (14 busy procs) | pass (B0: 11/11, 0 warn, 52.1 s; B1: 8.65 s; B2: 5/5 pass, 0 fail, all 5 retried). Evidence: `C:/hil/state/pr548-bench-20261229/` |
 | 2026-12-28 | HIL recovery | 20261228-123108-0e146bf, 0e146bf, 13003b000251353036343835 on COM10, normal 8a0d7485c2d9a31b | pass (18 pass). Minimum free stack 1940 B. Normal image and layout restored. T4 B3 (PR #529, H723 recovery) Evidence: C:/hil/state/20261228-123108-0e146bf/report.json |
 | 2026-12-28 | HIL recovery | 20261228-120726-feed931, feed931, 13003b000251353036343835 on COM10, normal 7e010f73883c602c | pass (18 pass). Minimum free stack 1940 B. Normal image and layout restored. T4 B3 baseline (main, H723 recovery) Evidence: C:/hil/state/20261228-120726-feed931/report.json |
 | 2026-12-28 | HIL bare | 20261228-115815-0e146bf, 0e146bf, 13003b000251353036343835 on COM10, normal 8a0d7485c2d9a31b | pass (7 pass). Minimum free stack 1940 B. Normal image and layout restored. T4 B2 (PR #529, H723 bare) Evidence: C:/hil/state/20261228-115815-0e146bf/report.json |
