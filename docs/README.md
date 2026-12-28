@@ -285,6 +285,8 @@ over all of them.
   how each group runs.
 - [host/test/bench/README.md](../host/test/bench/README.md): the bench
   library.
+- [.vscode/extensions/drivelink-tests/README.md](../.vscode/extensions/drivelink-tests/README.md):
+  the hardware tests in VS Code's Testing panel.
 - [host/test/hil/README.md](../host/test/hil/README.md): the HIL pytest
   harness.
 
