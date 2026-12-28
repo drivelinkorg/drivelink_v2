@@ -107,6 +107,10 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - SIM1a: tests alone take no area off the bench, because a suite is selected whole. The selection
     by case (hw_tests T10) has to come with them.
   - SIM1a: five classes and four past defects depend on whether SIM1c can run a real image.
+  - SIM1c: it can, for the S3, the H723, the F411 and the wired pair. [Its table](audit-external-tools.md#what-this-means-for-sim1as-open-classes)
+    goes through the classes and defects of SIM1a.
+  - SIM1c: a pass in an emulator proves a driver only as far as the model checks it; five of eight planted
+    faults went unnoticed. Renode's verdict hangs on who keeps the models.
 
 ## SIM2 — Implementation plan
 
