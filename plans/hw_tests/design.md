@@ -215,12 +215,14 @@ both, and the PR shows both reports.
   unpacked workspace extensions since 1.89
   ([notes](https://code.visualstudio.com/updates/v1_89)); the user accepts it once.
 - It uses the [Testing API](https://code.visualstudio.com/api/extension-guides/testing): a tree
-  target, group, case; run profiles "Run" and "Run long"; buttons for changed, failed and
-  everything; tags for wired and attended.
+  target, group, case, with the cases on the S3's `generic` image in a node of their own (D-82); run
+  profiles "Run" and, from T8 on, "Run long"; buttons for changed, failed and everything; tags for
+  wired and attended.
 - It holds no test rule. It starts `hil.py` through `tools/devenv.py`, shows events, answers
   questions with dialogs. The runner sends a question before unwired runs that are expected to
   take more than 5 minutes (D-39).
-- No dependency at run time. CI checks types and tests it against a recorded event stream.
+- No dependency at run time. CI checks types, tests it against a recorded event stream, and runs it in a
+  real VS Code with a fake runner (D-81).
 - Later, other tests join as further sources (D-42): Python through unittest and pytest
   collection, C++ through the case lists of doctest and Qt Test.
 
@@ -284,7 +286,6 @@ that must be moved, Pi, robot and most GUI checks, and wiring itself.
 |---|---|
 | Both ST-Links together: the second was not visible to the PC on 2026-12-27 | T3 |
 | SWD speed and error rate; what a halt does to the watchdog with each tool | T3 |
-| A real extension host loads `.ts` files | T7 |
 | Which shared S3 cases need other limits on the H723 | T5, T8 |
 | Whether parallel runs disturb timing cases (D-37) | T14 |
 | Fixture pins for T11, T15 and T17 together | T9a |

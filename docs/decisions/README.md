@@ -406,6 +406,9 @@ Log: [plans/hw_tests/decisions.md](../../plans/hw_tests/decisions.md) (live).
 | hw_tests/D-75 | 2026-12-28 | Selection | **T10 is split** (simulation/D-29). T10a brings the selection by case for the unwired cases of both mains and comes right after T6. T10b adds the wired pairs and the pruning, after T8 and T9b. Changes the place of D-35 in the order, not its content. | active |  |
 | hw_tests/D-76 | 2026-12-28 | Aux | **T16 is dropped and T17 shrinks** to the cutoff and park times at the aux's pins, measured with the fixture's present edge capture (simulation/D-30). Malformed and cut replies go to the simulation. The parts of the open checks that this leaves without a phase stay open. Narrows D-15. | active |  |
 | hw_tests/D-77 | 2026-12-28 | Aux | **T12 doesn't move `agent` and `ros` to the runner** (simulation/D-32). Agent and ROS see the same device on vdev; their tests get an aux layout there. The old script keeps the two cases until that has merged. Narrows D-17. | active |  |
+| hw_tests/D-80 | 2026-12-29 | VS Code | **The extension host loads `.ts` files,** shown with VS Code 1.151.1 (Node 24.22.3) and ES modules. The setup script compiles nothing, and the extension needs VS Code 1.151 or later. Completes D-41. | active |  |
+| hw_tests/D-81 | 2026-12-29 | VS Code | **CI also runs the extension in a real VS Code** of a pinned version, without a screen and against a fake runner, beside the types and the Node tests. The new check is `vscode`. Completes D-41. | active |  |
+| hw_tests/D-82 | 2026-12-29 | VS Code | **What the panel shows is what the runner runs.** The cases on the S3's `generic` image have a node of their own, so a group in the panel holds the same cases as `hil.py run s3 GROUP`. The profile "Run long" comes in T8 with `--long`. | active |  |
 
 ## imu_i2c
 
