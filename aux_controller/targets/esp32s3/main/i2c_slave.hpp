@@ -1,6 +1,6 @@
 #pragma once
 
-// The S3 aux's I2C slave (design §5.7): register level, grown from the
+// The S3 aux's I2C slave (README.md "I2C slave"): register level, grown from the
 // Phase 2 spike's i2c_ll_slave.cpp. The IDF slave driver v2 can't recover
 // from a partial read on the S3 (its TX path stays a byte behind until the
 // controller is reset), so this driver owns the controller: its own IRAM

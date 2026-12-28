@@ -906,7 +906,7 @@ private slots:
         // not this window's ARM): the card refuses.
         {
             bool done=false;QString error;
-            c.runOnDevice([](Client &client){armDevice(client);},[&](QString e){error=e;done=true;});
+            c.runOnDevice([](Client &client){client.arm();},[&](QString e){error=e;done=true;});
             QVERIFY(waitFor([&]{return done;}));QVERIFY2(error.isEmpty(),qPrintable(error));
         }
         QVERIFY(waitFor([&]{return c.armState()==1;}));QTest::qWait(200);

@@ -1,7 +1,7 @@
 #pragma once
 
-/// The board description an aux target builds from its board file (design
-/// §5.7, §7): the transport, the node id and its address straps, the pins the
+/// The board description an aux target builds from its board file
+/// (README.md "Board"): the transport, the node id and its address straps, the pins the
 /// board reserves and the hardware limits CONFIGURE is checked against.
 /// The generated hardware table supplies the identity and resource rules.
 
@@ -69,7 +69,7 @@ uint8_t nodeId(const Board &board, uint8_t strap_levels);
 
 /// The lowest and highest 7-bit I2C address an aux may use (the others are
 /// reserved by the I2C specification). Keeping off the STM32 ROM
-/// bootloader's address (design §5.7) is the F411 board file's job (Phase 9).
+/// bootloader's address is the F411 board file's job.
 inline constexpr uint8_t kI2cAddressMin = 0x08;
 inline constexpr uint8_t kI2cAddressMax = 0x77;
 

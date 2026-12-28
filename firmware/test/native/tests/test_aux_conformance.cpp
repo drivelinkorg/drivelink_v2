@@ -1,5 +1,5 @@
-// The DriveLink half of the aux link conformance suite (aux controller design
-// §10, §13): DriveLink's AuxLinkEngine against the aux's own common code
+// The DriveLink half of the aux link conformance suite
+// (docs/protocol/aux-link.md): DriveLink's AuxLinkEngine against the aux's own common code
 // (aux_common's LinkSlave) end to end, over FakeBus with SPI and I2C framing.
 // The aux half is aux_controller/test/native/tests/test_conformance.cpp.
 

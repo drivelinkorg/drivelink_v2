@@ -1,3 +1,9 @@
+> **Frozen record.** Moved unchanged from
+> `6625d032:plans/gui_file_picker/decisions.md` when the initiative finished and never
+> edited; its links are not checked (handbook/D-23). Outside `plans/`, cite a
+> row as `gui_file_picker/D-<n>`. The index of every decision log is
+> [README.md](README.md).
+
 # GUI file picker — Decisions
 
 Decisions agreed with the user, in order.

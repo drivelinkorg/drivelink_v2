@@ -38,7 +38,7 @@ public:
     virtual uint32_t resolutionBits() const = 0;
 
     /// The pulse, in duty ticks, that an output its own watchdog guards falls
-    /// back to (an aux servo, design §4.4): the park pulse while hold_park
+    /// back to (an aux servo, README.md "Fallback pulse"): the park pulse while hold_park
     /// holds, 0 (stop pulses) otherwise. The logic calls it from the owning
     /// loop whenever the value changes, and never with 0 first: a backend
     /// starts with a fallback of 0. That loop need not be the one that sends

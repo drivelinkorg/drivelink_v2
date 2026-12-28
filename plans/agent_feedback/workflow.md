@@ -46,7 +46,7 @@ None (D-23).
 
 ## Related initiatives
 
-- [CI gate](../ci_gate/workflow.md): G4 moves `tools/phases.py` and the skills to
+- CI gate (finished): G4 moves `tools/phases.py` and the skills to
   REST, and G3 adds a workflow that keeps an issue for a red `main`. Whichever
   phase lands second reuses the other's code. G4 also edits the skills, as AF2
   does.

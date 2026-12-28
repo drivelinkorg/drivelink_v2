@@ -1,6 +1,6 @@
 #pragma once
 
-/// The aux's channels and their safety rules (design §4.4, §6.1, §6.2):
+/// The aux's channels and their safety rules (README.md "Channel bank"):
 ///
 /// - **Off until commanded.** After start() every output is off: a motor
 ///   needs a command with its force bit clear (and after a watchdog trip a

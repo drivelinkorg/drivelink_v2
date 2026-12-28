@@ -1,6 +1,6 @@
 #pragma once
 
-/// The aux controller link slave (design §5, §6.1, §7; docs/protocol/aux-link.md):
+/// The aux controller link slave (docs/protocol/aux-link.md):
 ///
 /// Passive, target-independent state machine driven by a target's transport
 /// driver (SPI/I2C via `onTransfer`, or separate-frame transports via

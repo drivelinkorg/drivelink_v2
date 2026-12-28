@@ -1,6 +1,6 @@
 #pragma once
 
-/// The CONFIGURE dry run (design §5.5, §7): every record of a request is
+/// The CONFIGURE dry run (docs/protocol/aux-link.md "CONFIGURE"): every record of a request is
 /// checked against the board before anything changes, and an accepted
 /// request resolves into a Plan that names the peripheral unit behind each
 /// channel. Nothing here touches hardware.
@@ -16,7 +16,7 @@
 
 namespace drivelink::aux_common {
 
-/// The largest watchdog timeout CONFIGURE may carry (design §6.1).
+/// The largest watchdog timeout CONFIGURE may carry.
 inline constexpr uint16_t kMaxTimeoutMs = 1000;
 
 /// The node part of a CONFIGURE body: the timeout is 1..kMaxTimeoutMs. A
