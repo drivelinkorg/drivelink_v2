@@ -76,5 +76,8 @@ what this initiative adds.
 - `hil_automation` keeps phase D. It uses the runner as this initiative leaves it, and shares
   the fixture's free pins with T11, T15 and T16. T9a makes the pin plan for all of them.
 - `aux_controller` phase 12 and `hil_automation` phase E moved here (D-15).
+- [Simulation](../simulation/workflow.md) audits which cases software can replace or reduce, and
+  proposes to keep, shrink or drop the phases still planned here (simulation/D-2). Until the user
+  decides, nothing here changes.
 - `code_duplication`: moving cases touches files in its baseline; run `python tools/dup.py
   update` for a changed copy.

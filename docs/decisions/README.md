@@ -694,6 +694,27 @@ Log: [docs/decisions/pin_drive.md](pin_drive.md) (frozen).
 | pin_drive/D-34 | 2026-12-23 | Host | When the device doesn't match the planning catalogue, the drive settings stay plain rows of their own, because the catalogue's ids can't be trusted then. Decided under D-25. | active | [host/gui/backend/drive_model.hpp](../../host/gui/backend/drive_model.hpp), [host/gui/tests/test_drive.cpp](../../host/gui/tests/test_drive.cpp) |
 | pin_drive/D-35 | 2026-12-24 | Base | #355 merged into `main` before `pin_drive` was ready, so `pin_drive` goes into `main` (#385, merged by the user), after a merge of `main` into it. P5 then works from `main`. Supersedes the target in D-24. | active |  |
 
+## simulation
+
+Log: [plans/simulation/decisions.md](../../plans/simulation/decisions.md) (live).
+
+| Id | Date | Area | Decision | Status | Cited by |
+|---|---|---|---|---|---|
+| simulation/D-1 | 2026-12-28 | Success | **The main measure is the share of firmware PRs that merge without a bench run.** PRs waited 2 to 40 h for a bench part of 10 to 60 min, so saving test minutes alone changes little. Bench hours, the wait, the user's time at the bench and open deferred checks are secondary numbers. Chosen over bench hours, the number of replaced cases and the share of defects caught in software. | active |  |
+| simulation/D-2 | 2026-12-28 | Boundaries | **`hw_tests` goes on unchanged beside this initiative.** The audit reuses its inventory and measurements and proposes to keep, shrink or drop each phase that is still planned, `hil_automation` D included. The user decides. Accepted risk: a phase may be built before the audit has judged it. Chosen over holding the fixture phases, pausing `hw_tests` after T6 and keeping the two apart. | active |  |
+| simulation/D-3 | 2026-12-28 | PR gate | **The rule that a firmware PR runs its bench checks may change for named areas,** each backed by the evidence of D-5 and decided by the user. Boot, update and safety code keep today's rule. An occasional full bench run on `main`, started by the user, is the safety net for areas that no longer need a run for each PR. Chosen over batching all bench work and over keeping the rule everywhere. | active |  |
+| simulation/D-4 | 2026-12-28 | Firmware edits | **Production firmware may get edits that keep its behavior, with the bench check deferred,** for example a seam to swap a driver. The check goes to `plans/hardware-checks` and closes with the full bench run of D-3, so no extra bench visit arises. Boot, update and safety code isn't edited in this initiative. Chosen over allowing only identical machine code and over no production edits. | active |  |
+| simulation/D-5 | 2026-12-28 | Evidence | **A hardware case is replaced or reduced only with two proofs:** the software test fails when the fault that the case guards against is injected, and it would have caught the past defects that the case found, or the reason why none apply is written down. Chosen over the fault proof alone, a side-by-side period on the bench and a written argument. | active |  |
+| simulation/D-6 | 2026-12-28 | Users | The simulation serves CI and automated tests, AI coding agents and the user developing on the PC. A documented simulator for DriveLink's end users is out of scope. | active |  |
+| simulation/D-7 | 2026-12-28 | Trials | The audit may try external tools in time-boxed experiments, such as booting a real image in an emulator. The code is thrown away. Commands and results go into the report. Chosen over documentation only and over keeping the code on a branch. | active |  |
+| simulation/D-8 | 2026-12-28 | Trials | Trials run in containers or WSL only, with binaries from the projects' official release pages. Nothing is installed in Windows. Windows support is judged from documentation. | active |  |
+| simulation/D-9 | 2026-12-28 | Tools | Only free, open source tools that run on the PC and in our CI images, without accounts. Cloud simulators such as Wokwi CI are excluded. | active |  |
+| simulation/D-10 | 2026-12-28 | CI | More simulation may add up to 5 min to a PR's median CI time (about 10 min now). Longer or statistical runs go to a nightly job without hardware. | active |  |
+| simulation/D-11 | 2026-12-28 | Focus | The audit covers everything and digs deepest into the bare-board runs of PRs and the wired main and aux pairs, which cost the user the most. | active |  |
+| simulation/D-12 | 2026-12-28 | Extensibility | Tools and architecture are judged against more STM32 parts, more ESP32 parts, and the RP2350 or other families, as main or aux. No specific part is planned. | active |  |
+| simulation/D-13 | 2026-12-28 | Audit | **The audit has three parts that can run at the same time, then a synthesis:** hardware tests and baselines, simulation architecture and parity, external tools and trials. Each is a PR with documents only. Chosen over two phases and over one. | active |  |
+| simulation/D-14 | 2026-12-28 | Audit | The report is short and links one evidence document for each part. The documents of `hw_tests` are cited, not repeated. | active |  |
+
 ## static_analysis
 
 Log: [plans/static_analysis/decisions.md](../../plans/static_analysis/decisions.md) (live).

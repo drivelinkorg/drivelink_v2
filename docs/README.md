@@ -338,3 +338,5 @@ over all of them.
   outside their task, and triage.
 - [plans/static_analysis/](../plans/static_analysis/): compiler warnings, stack
   frames, sanitizers, firmware layers, clang-tidy and lint.
+- [plans/simulation/](../plans/simulation/): vdev and simulation in place of
+  bench runs; an audit first.
