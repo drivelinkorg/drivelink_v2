@@ -9,7 +9,7 @@ link.aux node. This adds a bus.sim and two link.aux on loop 0, then checks:
 - another version blocks ARM until a matching image is installed;
 - the CLI killed mid-update: the update holds and ARM stays refused; an abort
   leaves the aux in its bootloader, and the same command goes on from there;
-- a recovery cut off halfway holds the bus's second aux in reset, and leaves an
+- a recovery aborted after a partial write holds the bus's second aux in reset, and leaves an
   aux that doesn't start; `aux-recover` brings it back, with its app updated by
   the same command.
 
@@ -20,15 +20,22 @@ vdev only. Requires a clean loops-only layout with idle groups and restores
 the original saved layout and settings on exit.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
+import time
+from urllib.parse import urlparse
 
 from aux_smoke import BLOCKS_ARM, BUS_SIM, LINK, LINK_DOWN, diag_active, wiring
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
-from ota_fixture import SIM_I2C_BOARD, SIM_SPI_BOARD, aux_image
+from frame_proxy import UartCommProto
+from ota_fixture import SIM_I2C_BOARD, SIM_MCU, SIM_SPI_BOARD, aux_image
+from protocol import CORE_PROTOCOL_VERSION, encode_frame
 
 LINK_STATE, LINK_FW_VERSION = 256, 262          # link.aux signals
 DOWN, CYCLIC, HELD_IN_RESET, UPDATING = 0, 3, 4, 5  # LINK_STATE's values
@@ -64,6 +71,29 @@ def resume_update(command, percent, timeout=60):
     data = json.loads(result.stdout)['data']
     assert data['state'] == 'done', data
     return data
+
+
+def aux_request(endpoint, op, body):
+    """Send one core AuxUpdate request to vdev and return its reply body."""
+    remote = urlparse(endpoint)
+    assert remote.scheme == 'tcp', endpoint
+    header = bytes((CORE_PROTOCOL_VERSION, 1, 10, op))
+    buffered = bytearray()
+    with socket.create_connection((remote.hostname, remote.port), timeout=5) as connection:
+        connection.sendall(encode_frame(0x01, header + body))
+        deadline = time.monotonic() + 5
+        while (remaining := deadline - time.monotonic()) > 0:
+            connection.settimeout(remaining)
+            chunk = connection.recv(4096)
+            if not chunk:
+                break
+            buffered.extend(chunk)
+            while (frame := UartCommProto._scan(buffered)) is not None:
+                kind, reply = frame
+                if kind == 0x41 and reply[:4] == header:
+                    assert reply[4:6] == b'\0\0', ('AuxUpdate request refused', op, reply.hex())
+                    return reply[6:]
+    raise AssertionError(('no AuxUpdate reply', op))
 
 
 def run(cli_path, endpoint):
@@ -154,17 +184,30 @@ def run(cli_path, endpoint):
         print('PASS the CLI killed mid-update: ARM refused, abort holds the aux, the same command goes on', flush=True)
 
         # The bootloader goes, and comes back through the ROM bootloader.
-        boot = write('boot.bin', 2500, '9.8.7', name='sim_boot_spi')  # its version isn't compared
+        boot_name = 'sim_boot_spi'
+        boot = write('boot.bin', 2500, '9.8.7', name=boot_name)  # its version isn't compared
         app = write('good.bin', 3000, version)
         refused('update_aux', boot, code=2)
         cli('aux-recover', 'update_aux', app, code=2)
-        cut_update(cli.argv('aux-recover', 'update_aux', boot), 20)
+        # The CLI can queue FINISH while STATUS still says receiving. Drive RECOVER
+        # and one WRITE directly so the bootloader cannot finish before the abort.
+        boot_bytes = boot.read_bytes()
+        begin = struct.pack('<BBI32sBH16s', LINK, link, len(boot_bytes), hashlib.sha256(boot_bytes).digest(),
+                            SIM_MCU, SIM_SPI_BOARD, boot_name.encode('ascii'))
+        reply = aux_request(endpoint, 6, begin)  # RECOVER
+        assert not reply, reply
+        wait_until(lambda: cli('aux-update-status')['state'] == 'receiving', 'the bootloader erase', timeout=30)
+        partial = boot_bytes[:512]
+        reply = aux_request(endpoint, 2, struct.pack('<IH', 0, len(partial)) + partial)  # WRITE
+        assert struct.unpack('<IH', reply)[0] == len(partial), reply
+        wait_until(lambda: cli('aux-update-status')['programmed'] == len(partial), 'the partial bootloader write')
         status = cli('aux-update-status')
         assert (status['kind'], status['state']) == ('recovery', 'receiving'), status
         assert cli('arm', code=5)['detail'] == AUX_UPDATE_ACTIVE
         wait_until(lambda: states() == (UPDATING, HELD_IN_RESET), 'the other aux to be held')
         cli('aux-update-abort')
-        wait_until(lambda: states() == (DOWN, CYCLIC), 'the other aux to come back')
+        wait_until(lambda: cli('aux-update-status')['state'] == 'idle', 'the recovery abort')
+        wait_until(lambda: states() == (DOWN, CYCLIC), 'the target to stay down and the other aux to come back')
         # The app for another board fails after the bootloader is back.
         other_app = write('other_board.bin', 3000, version, board=SIM_I2C_BOARD)
         failed = cli('aux-recover', 'update_aux', boot, other_app, code=5)
