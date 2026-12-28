@@ -187,8 +187,9 @@ These update an [aux controller](/drivelink_v2/concepts/aux-controller/#update-t
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `aux-update` | `NODE IMAGE [--allow-version-mismatch]` | Install the aux application `IMAGE` (`.bin`) on `NODE`, the `link.aux` instance’s label or `TYPE:INSTANCE`. An image of another version than the main board’s exits `2` unless you allow it. `Ctrl+C` or an error aborts the update. Run the same command again to go on where it stopped. |
-| `aux-update-status` | — | Show the current or last update: `state`, `error` with a `problem` in words, and the byte counts. |
-| `aux-update-abort` | — | End an update that another client left behind. |
+| `aux-recover` | `NODE BOOT_IMAGE [APP_IMAGE] [--allow-version-mismatch]` | Write a lost bootloader back to a Black Pill aux, then install `APP_IMAGE` if you give one. Needs `boot0` on the bus and `nrst` on every aux of it. The other auxes are held in reset meanwhile. After `Ctrl+C` or an error, run it again: it starts over. See [Recover a lost bootloader](/drivelink_v2/concepts/aux-controller/#recover-a-lost-bootloader). |
+| `aux-update-status` | — | Show the current or last update or recovery: `kind`, `state`, `error` with a `problem` in words, and the byte counts. |
+| `aux-update-abort` | — | End an update or a recovery that another client left behind. |
 
 ### Agent operations
 
