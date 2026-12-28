@@ -66,6 +66,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-58 | 2026-12-27 | Unstable cases | **The rate search asks twice at the first baud rate** before it tries the others, in the library, so the CLI, the GUI and the agent gain too. One lost frame then costs 0.2 s, not about 1.8 s. The command loops of the tests use a 300 ms request timeout. The CLI processes stay (D-34). |
 | D-59 | 2026-12-27 | Unstable cases | A test whose board disarmed because the PC paused fails at once and names the disarm reason and the longest time between two commands. It doesn't repeat the step; the runner's one rerun does, and the rerun counts show how often. |
 | D-60 | 2026-12-27 | Unstable cases | The runner's H723 OTA install reboots once after the confirmation, so every case starts in an ordinary boot. For the same reason the runner reboots an H723 that already runs the image, and before it reruns another case after the recovery cases. The stack case, its baseline and its allowance stay. |
+| D-64 | 2026-12-28 | Main parity | **The coverage ledger also selects.** A shared case that a board does not run yet has a gap for that board in the ledger, with the phase that closes it. A case runs on every main that has its capabilities and no gap, so the list of gaps is the parity table. The ledger counts the cases of each ID on each target, so losing one of several shows. Completes D-21. |
+| D-65 | 2026-12-28 | Names | The image with fault injection keeps the name `bench` on every board; the H723's `crash` build takes it in T5. `fault` already names the H723's startup-fault image of the recovery cases. Corrects design §3. |
+| D-66 | 2026-12-28 | Main parity | The raw smokes take baud rate and expected identity from the adapter in T4. Opening the USB port again after a reboot comes with T5, the first phase that runs them on the H723. |
 
 ## What these replace
 

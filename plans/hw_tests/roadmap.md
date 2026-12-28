@@ -108,6 +108,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Bench:** S3 `bare-bench`, H723 `bare` and `recovery`, each with the old and the new
   code on the same firmware. No user.
 - **Coverage:** the ledger is generated from the old markers and equals the new ones.
+- **Plan:** [phase-t4.md](phase-t4.md)
 
 ## T5 — Safety on the H723, OTA on the S3
 
