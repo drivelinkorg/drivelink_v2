@@ -22,7 +22,7 @@ the targets' own sources or the aux link task.
 under the host, GUI, agent, ROS and HIL tests. Whether a source is compiled is **verified** from the
 compile commands of the three builds ([compile map](audit-simulation.md#compile-map)). What a mark
 hides is **inferred** from the source, unless a probe (`PR-n`, [fault
-probes](audit-simulation.md#fault-probes)) is named. Every driver is also compiled for its target in
+probes](audit-simulation.md#fault-probes)) is named. Sources are `.cpp` files. Every driver is also compiled for its target in
 CI, where the STM32 unit tables are checked against the CMSIS names with `static_assert`.
 
 ## Module types
@@ -60,19 +60,19 @@ All types of the [platform reference](../../docs/platforms.md).
 | Capture | P | P | Internal RAM and PSRAM, copy cost | `capture_service.cpp` |
 | Test generator | P | P at 50 Hz | Jitter at real loop rates | `testgen_service.cpp`, SF-09 |
 | Command service (dispatch) | P | P | Nothing of its own | `command_*.cpp` |
-| Command link `CoreLink`: queue, refusals, status, events | P, 1 case | **M**: vdev has its own | Queue-full refusals, retries, status assembly | `core_link.cpp`, `host/vdev/src/main.cpp`, SF-01, PR-4, PR-5 |
+| Command link `CoreLink`: queue, refusals, status, events | P, 1 case | **M**: vdev has its own | Queue-full refusals, retries, status assembly, the refusal of an ARM that a DISARM overtook | `core_link.cpp`, `host/vdev/src/main.cpp`, SF-01, PR-4, PR-5 |
 | Byte link (`link`) | P/F | **M**: vdev has its own | Task priorities, stack, UART and USB timing | `link/src/link.cpp`, `test_firmware_link`, SF-01 |
 | Link settings and trial | P | P | A baud rate that the wire doesn't carry | `link_settings.cpp`, `link_service.cpp`; PTY tests on Linux |
 | Persistence of parameters and layout | P | P | The store below it, see KV | `persistence.cpp`, `config_blob.cpp` |
 | Diagnostics table and codecs | P | P | Nothing of its own | `diag/src/` |
 | Diagnostics reporter and sink | **–** | **M**: vdev has its own | The whole reporter: latched, record and counter messages, flags, retry | `diag/backend/freertos/src/` (699 lines), SF-01 |
-| Time responder | P | P/M | Timestamp latency | `link`, `test_time.py` |
+| Time responder | P | **M**: vdev has its own on the shared codecs | The device's responder, timestamp latency | `link.cpp:769`, `host/vdev/src/main.cpp:422`, SF-01 |
 | OTA service | P/M | P/M | Image execution, flash, boot selection. Boot and update: D-3 | `ota_service.cpp`, `ota_native.cpp` |
 | Update engine and journal (`fw_update`) | P/M | P in the aux model | Real flash timing and power loss. Boot and update: D-3 | `fw_update/src/`, `test_fw_update` |
 | Aux update service | P | P | The wire below | `aux_update_service.cpp`, `aux_update_smoke.py` |
 | Safe mode and crash counter | P/M | P/M | Reset reasons, retained RAM | `boot.cpp`, `kv_store_native.cpp` |
 | Crash record | H | **–** | Panic capture and decoding on the MCU | `test_stm32_diagnostics` |
-| Task statistics | P/F | partly: loops, no stack marks | Stack marks and heap | `command_system.cpp`, `rtos_native.cpp` |
+| Task statistics | P/F | partly: loops, no stack marks | Stack marks and heap | `command_system.cpp`, `core_os_native.cpp:225` (returns nothing) |
 | Pin checks, allocation, drive levels | P | P for the board's profile | Whether the pin really is free, and the applied register | `hwcaps`, `pin_drive.cpp`, `pin_drive_sim.cpp` |
 | RAM estimate | P | P | The real heap: the estimate has no check against it here | `ram_estimate.cpp` |
 | Module catalog | P | own list | A type missing from a target's list | `module_catalog`, `host/vdev/src/main.cpp` |
@@ -83,7 +83,8 @@ All types of the [platform reference](../../docs/platforms.md).
 |---|---|---|---|---|
 | Clock | M | M (`steady_clock`) | Wrap, drift, read cost | `os_base/backend/native` |
 | Periodic tasks and timers | M | M | Tick of 10 ms, priorities, core affinity, watchdog registration | `core_os_native.cpp`, SF-06 |
-| Queues, mutexes, notifications | M | M | Priority inheritance, calls from interrupts | `sync_native.cpp`, `rtos_native.cpp` (1 ms tick) |
+| Mutexes and events | M | M | Priority inheritance, calls from interrupts | `sync_native.cpp` |
+| Queues and notifications | M | – | as above | `rtos_native.cpp` (1 ms tick), not in vdev |
 | Stoppable task | M | – | Join order and deletion under FreeRTOS | `rtos_util/backend/freertos/src/stoppable_task.cpp` (145 lines) not compiled |
 | Rule against allocation and blocking in real-time code | P, only here | P, only here | Nothing: the native backend checks it, the device build doesn't | `realtime_native.cpp`, `realtime_noop.cpp` |
 | Key-value store | M in memory or files | M in files | NVS and NOR behavior, write time, wear | `kv_store_native.cpp` |
@@ -103,7 +104,7 @@ in their place.
 | `core_os` | 7, 778 | – | – | native backend | NVS, OTA API, crash capture, task watchdog, timers |
 | `diag` | 1, 26 | – | – | – | The reporter's hooks |
 | `module_adapters_idf` | 4, 160 | – | – | fakes; vdev's models | Mapping of seam calls and errors to the drivers |
-| `module_seams` | headers only | P | P | – | Nothing: the headers are shared |
+| `module_seams` | none: a build file for the seams' headers | – | – | – | Nothing: the headers are in the shared components, which both builds use |
 | `motor_hal` | 2, 308 | – | – | `fake_motor_hw` | MCPWM operators, forced level, pool of units |
 | `os_base` | 2, 173 | – | – | native backend | `esp_timer` fences, `TaskTimer` |
 | `rotary_encoder_hal` | 2, 238 | – | – | `fake_motor_hw` | PCNT limits, filter, accumulation |
@@ -119,7 +120,7 @@ in their place.
 | `bus_master` | – | – | `gpio`, `i2c`, `spi` (439 lines) | Pin and unit claims, DMA buffer pool, line clearing |
 | `cmake` | no source | – | – | Checked by the target builds |
 | `config` | no source | – | – | Checked by the target builds |
-| `core_os` | P for `timer_service.cpp` | – | 12 of 13 sources (1,128 lines) | KV and OTA glue, watchdog, task platform, clock |
+| `core_os` | P for `timer_service.cpp`; H for the timer queue, the watchdog supervisor and the crash report | – | 12 of 13 sources (1,128 lines) | KV and OTA glue, watchdog, task platform, clock |
 | `cortex_m` | – | – | both (137 lines) | Vector jump, fault trampolines. Boot: D-3 |
 | `cortex_m7` | – | – | all four (204 lines) | MPU, caches, retention, ROM jump |
 | `flash` | H (geometry) | – | `f4_flash`, `internal_flash` (454 lines) | Program and erase sequences. Update: D-3 |
@@ -157,13 +158,13 @@ in their place.
 | Channel bank: PWM, encoder, servo | P/F | P/M | The seams' backends | `channel_bank.cpp`; vdev uses its own `SimHal`, not `SeamHal` (SF-04) |
 | Closed loop | P/F | P/M | Control timer jitter | `closed_loop.cpp`, `test_control_timer` |
 | Aux watchdog and arm generation | P | P | The link task that polls it | `watchdog.cpp`, `test_watchdog` |
-| Driver enable and pin fallback at reset | F | M | The pins themselves | `test_seam_hal` |
+| Driver enable and pin fallback at reset | P/F | M | The board IO and the pins themselves | `seam_hal.cpp`, `test_seam_hal` |
 | Identity and versions | P | M: vdev's version | The image's descriptor | `test_identity` |
 | Pin drive over the link | P | P/M | The register | `test_aux_link_module` |
 | Bootloader and update over the link (F411) | P/M | P/M over a RAM flash | Flash, vector jump. Boot and update: D-3 | `aux_controller/bootloader`, `sim_aux_program.cpp` |
 | ROM recovery through BOOT0 and NRST | P/M | P/M | The ROM's real timing | `rom_driver.cpp`, `sim_stm32_rom.cpp` |
-| SPI slave transport | F411: P/R; S3: – | – | S3 slave driver use (195 lines) | `test_stm32_f4_spi_slave`; `spi_slave.cpp` |
-| I2C slave transport | F411: P/R; S3: – | – | S3 slave driver use (355 lines), stretching | `test_stm32_f4_i2c_slave`; `i2c_slave.cpp` |
+| SPI slave transport | F411: P/R; S3: – | – | S3 slave driver use (195 lines), the F411's `spi_transport.cpp` (85) | `test_stm32_f4_spi_slave`; `spi_slave.cpp` |
+| I2C slave transport | F411: P/R; S3: – | – | S3 slave driver use (355 lines), the F411's `i2c_transport.cpp` (88), stretching | `test_stm32_f4_i2c_slave`; `i2c_slave.cpp` |
 | Target start, boards, clocks, console | H | – | All target sources: S3 817 lines, F411 1,556 lines | `test_s3_target`, `test_f411_target` |
 
 ## `aux_controller/runtime/`
@@ -174,7 +175,8 @@ in their place.
 | `watchdog_handover.hpp` | P | – | Nothing of its own |
 | `snapshot.hpp`, `stats_format.cpp` | P | – | Nothing of its own |
 | `seam_hal.cpp` | P/F | – | The seams' backends |
-| `transport.hpp`, `adapters.hpp`, `port.hpp`: interfaces | H | – | Nothing of their own |
+| `adapters.hpp`: interfaces | H | – | Nothing of its own |
+| `transport.hpp`, `port.hpp`: interfaces that need the platform's headers | – | – | Critical sections, wake-ups from interrupts |
 | `link_runner.cpp`: the link task (126 lines) | – | – | Wake-ups, order of service, poll and timer, watchdog feed (SF-05) |
 | `stats_task.cpp` (35 lines) | – | – | The console task |
 | `idf/`: ESP-IDF adapters (42 lines) | – | – | Timers, task watchdog |

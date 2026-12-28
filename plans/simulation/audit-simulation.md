@@ -6,20 +6,20 @@ in [audit-simulation-parity.md](audit-simulation-parity.md). Hardware tests, the
 overlap with vdev are in the [hw_tests audit](../hw_tests/README.md) and aren't repeated.
 
 Labels: **verified** (read in the code or measured here), **inferred** (follows from verified facts),
-**hypothesis** (plausible, not checked), **estimate**. Options and recommendations are SIM1d's.
+**hypothesis** (plausible, not checked), **assumption** (from general knowledge, without a source),
+**estimate**. Options and recommendations are SIM1d's.
 
 ## Short answer
 
-- The portable firmware is simulated well. All 88 sources of the shared components outside the
-  FreeRTOS backends (19,530 lines) run as production code in the native tests, and most of them in
-  vdev.
+- The portable firmware is simulated well. All 69 portable sources of the shared components
+  (16,121 lines) are compiled as production code into the native tests, and most of them into vdev.
 - The software tests end where the platform begins. None of the 27 ESP-IDF sources runs without a
   board, nor do 38 of the 61 STM32 sources, the diagnostics reporter, the aux link task or any
   target's own source.
 - Two parts of vdev are second implementations of device code, not that code: the command link and
   the diagnostics reporter. Two faults planted in the device's command link passed every software test.
-- The register models check what a driver writes, not whether the hardware would accept it at that
-  moment. Three planted order and wait faults passed.
+- The register models know some of the hardware's rules of order and waiting, but not all. Three
+  faults planted against rules that they don't know passed.
 - Time is the PC's. vdev has no simulated clock, so its tests run loops at 10 to 50 Hz, and four native
   cases fail when the PC is busy.
 - One native case takes 80 % of the native suite's time on this PC.
@@ -29,14 +29,14 @@ Labels: **verified** (read in the code or measured here), **inferred** (follows 
 | Part | Lines | What it is | Used by |
 |---|---|---|---|
 | [vdev](../../host/vdev/README.md) | 2,229 | The production core and modules on the native OS backend, behind vdev's own transport, dispatch, status and diagnostics | Host, GUI, agent and ROS tests, the HIL suite with `--target vdev`, people |
-| Native backends (`*/backend/native`) | 1,694 | Threads, timers, files for the KV store, two OTA slots without an image, a guard against allocation and blocking | vdev and the native tests |
+| Native backends (`*/backend/native`) | 2,060 | Threads, timers, files for the KV store, two OTA slots without an image, a guard against allocation and blocking | vdev and the native tests |
 | [i2c_sim](../../firmware/components/i2c_sim/README.md) | 906 | Register models of the BNO055 and MPU6050, with motion, reset times and faults | vdev and the native tests |
 | `bus.sim` (`mod_bus/src/sim`) | 1,415 | A bus with simulated auxes: the production `LinkSlave`, the F411 update engine over a RAM flash, a model of the STM32 ROM bootloader | vdev and the native tests |
 | [mod_mock](../../firmware/components/mod_mock/README.md) | 138 | Actuator, feedback and fusion types; a seeded, tick-based plant | vdev, native tests, and both boards |
 | [aux_plant.cpp](../../host/vdev/src/aux_plant.cpp) | 114 of vdev's | First-order motor for the simulated aux, on a 1 kHz PC thread | vdev |
 | Native fakes (`firmware/test/native/tests/fake_*`) | 921 | Bus master, motor, servo, pin drive, IMU buses | Native tests |
 | Aux test support (`aux_controller/test/support`) | 1,126 | Test master, bus, HAL and a second set of motor and servo fakes | Aux and firmware native tests |
-| STM32 register shims (`stm32_*shim`) | 440 | Seven register layouts with hooks; the behavior is in each driver's test | Nine small test programs |
+| STM32 register shims (`stm32_*shim*`) | 489 | Seven register layouts with hooks; the behavior is in each driver's test | Nine small test programs |
 
 ```mermaid
 flowchart TB
@@ -47,6 +47,8 @@ flowchart TB
   vd[vdev: own link, own reporter, native backend, models] --> core
   nt[Native tests: Link and CoreLink on a memory transport, fakes, register shims] --> core
 ```
+
+*Lines* are all lines of all `.cpp` and header files in the named folders, nested ones too.
 
 Tests by level (**verified**):
 
@@ -65,6 +67,7 @@ builds (`firmware/test/native`, `aux_controller/test/native`, `host/superbuild`)
 below `firmware/`, `aux_controller/` and `protocol/` on the other side:
 
 ```python
+# `build`: each of the three build folders; `sources`: every .cpp below the areas of the table
 commands = json.loads(subprocess.check_output(['ninja', '-C', build, '-t', 'compdb']))
 compiled = {Path(c['file']).resolve() for c in commands}
 missing = [s for s in sources if s.resolve() not in compiled]
@@ -72,7 +75,8 @@ missing = [s for s in sources if s.resolve() not in compiled]
 
 | Area | Compiled: sources, lines | Not compiled: sources, lines |
 |---|---|---|
-| Shared components without FreeRTOS backends | 88, 19,530 | 0 |
+| Portable sources of the shared components | 69, 16,121 | 0 |
+| Stand-ins in the components: native backends, `i2c_sim`, `bus.sim`, native reset line | 19, 3,409 | 0 |
 | FreeRTOS backends of the components | 1, 217 | 9, 1,009 |
 | `platforms/esp_idf` | 0 | 27, 2,652 |
 | `platforms/stm32` | 23, 4,412 | 38, 3,904 |
@@ -81,7 +85,9 @@ missing = [s for s in sources if s.resolve() not in compiled]
 | Aux runtime | 2, 273 | 4, 409 |
 | Aux targets | 0 | 17, 2,373 |
 
-Compiled doesn't mean well tested; it is the upper bound of what a software test can notice.
+Lines are all lines of the `.cpp` files. The four STM32 startup files in assembly aren't counted; no
+software test builds them. Compiled doesn't mean run or well tested; it is the upper bound of what a
+software test can notice.
 
 ## Fidelity
 
@@ -91,11 +97,12 @@ Compiled doesn't mean well tested; it is the upper bound of what a software test
 
 | Topic | Device | vdev |
 |---|---|---|
-| Command path | Receive callback, queue, `core_cfg` task; a full queue is answered with `Busy/StagingBusy` | One thread, no queue; `Busy/StagingBusy` only while a reboot waits (l. 439) |
-| Commands and a DISARM that overtakes them | Each carries the disarm generation of its arrival and its connection | Can't happen, since the thread runs them in order |
+| Command path | Receive callback, queue, `core_cfg` task; a full queue is answered with `Busy/StagingBusy` | One thread; commands run as they arrive, except under the scenario `slow`; `Busy/StagingBusy` only while a reboot waits (l. 439) |
+| Commands and a DISARM that overtakes them | Each carries the disarm generation of its arrival and its connection | Under `slow N` a DISARM overtakes delayed commands (l. 407). They then run with neither (l. 478), so the core takes the generation of that moment, and a late ARM isn't refused with `DisarmRaced` (**inferred**, not run) |
 | Status | Assembled in `core_link.cpp` | The same fields assembled again (l. 708); CPU load is always 255 |
 | Diagnostics | `DiagReporter`: latched, record and counter messages, with flags and retries | Written again (l. 734 to 810); flags always 0 |
-| Service period | Woken by the queue, and each status period | 5 ms timer |
+| Service period | `core_cfg` runs every 1 ms and polls the queue | 5 ms timer |
+| Time answers | `registerTimeResponder` in `link.cpp` | Its own handler (l. 422) on the shared codecs |
 | I2C errors | The platform's own codes | ESP-IDF's codes, with the H723 profile too |
 | I2C transfer | Takes bus time | Returns at once, with a fixed 33 µs offset |
 | Aux exchange (`bus.sim`) | Ends one or more ticks later | Has ended when `start()` returns; 50 µs of modelled processing |
@@ -118,11 +125,14 @@ that D-5 asks for.
 | PR-4 | `CoreLink` doesn't answer a command that a full queue refuses | **passes** | not compiled |
 | PR-5 | `CoreLink`'s status loses the flag for unsaved changes | **passes** | not compiled |
 | PR-6 | BNO055 waits 5 ms instead of 19 ms after switching to CONFIG | 10 cases fail | `host-integration` fails |
-| PR-7 | MPU6050 waits 10 ms instead of 100 ms after its reset | 2 cases fail | not noticed: the model counts early transfers, but nothing in vdev reads the count |
+| PR-7 | MPU6050 waits 10 ms instead of 100 ms after its reset | 2 cases fail | no failure seen, but `host-integration` had stopped at PR-6. Nothing in vdev reads the model's count of early transfers |
 
 The contrast is the point: the sensor models hold the datasheet's times as rules, so a broken wait
-fails. The register shims hold only values. That PR-1 to PR-3 would fail on a board is **inferred**
-from the comments and reference manual notes in the drivers.
+fails. The driver tests know rules too, such as the order of chip select, wait and start on the SPI
+or the flags that the I2C master has to serve. The three rules behind PR-1 to PR-3 aren't among them:
+`CFG2` is a plain word in the SPI shim, the I2C model doesn't time how long PE stays clear, and the
+timer model's counter never moves. That these three faults would fail on a board is **inferred** from
+the comments and reference manual notes in the drivers.
 
 ### Clocks, scheduling and seeds
 
@@ -143,7 +153,11 @@ from the comments and reference manual notes in the drivers.
 ### CI
 
 Source: the last 200 `ci.yml` runs, 2026-12-26 12:04 to 2026-12-28 13:20 UTC; 120 of them ended in
-success or failure. Per-test times come from the job logs (`Test #n: ... sec`), successes only.
+success or failure. Runs and jobs come from `gh run list --workflow ci.yml --limit 200` and
+`gh api repos/<repo>/actions/runs/<id>/jobs`, logs from `gh api .../actions/jobs/<id>/logs`. Job times
+are `completed_at` minus `started_at` of successful jobs. Test times are the seconds of the lines
+`Test #n: <name> ... Passed`, and failures the same lines with `***Failed`. The p90 is the value at
+position `0.9 n` of the sorted list.
 
 | Job | Median | p90 | n |
 |---|---|---|---|
@@ -156,9 +170,9 @@ The host CTest run takes 213 s of the Linux job and 219 s of the Windows job (me
 | Group | Linux, sum of medians | Windows | Longest |
 |---|---|---|---|
 | GUI | 312 s | 328 s | `gui-backend` 130 s, 139 s |
-| Host integration, mostly on vdev (`host-integration`, `-link`, `-async`, `-config-*`, `-cli-*`, `-model`) | 258 s | 173 s | `host-integration` 116 s, 111 s |
+| Host integration, mostly on vdev (`host-integration`, `-link`, `-async`, `-config-*`, `-cli-*`, `-model`, `-planning`) | 258 s | 173 s | `host-integration` 116 s, 111 s |
 | HIL suite on vdev | 155 s | 174 s | `-aux` 51 s, 53 s |
-| Without vdev (`host-unit`, `-concurrency`, script tests) | 51 s | 74 s | `host-unit` 32 s, 43 s |
+| Without vdev (`host-unit`, `-concurrency`, `-bench-lib`, `-hil-harness-unit`, script tests) | 51 s | 74 s | `host-unit` 32 s, 43 s |
 | Native programs (own job) | 115 s | – | `native_tests` 92 s |
 
 The groups run beside each other, so their sums exceed the CTest time. Against D-10 (about 10 minutes
@@ -166,7 +180,8 @@ today, up to 5 more): the Windows host job sets the length of a run. New work th
 once it lengthens the CTest part or the build; the native job has about 400 s of room at the
 median before it becomes the longest. **Inferred** from the medians.
 
-Failures in the same window: the native job 0 of 120; Linux host 5 of 93 jobs; Windows host 3 of 68.
+Failed jobs in the same window: native 0 of 120; Linux host 5 of 93; Windows host 3 of 68. One of the
+Linux jobs stopped at a `qmllint` error in the build. The other seven failed in a test:
 
 | Test | Failures | Cause as far as the log shows |
 |---|---|---|
@@ -195,15 +210,18 @@ The sweep steps the driver through about 2,000 combinations on a simulated clock
 time and is repeatable, so its cost is computing. That it also dominates the 92 s in CI is
 **inferred**.
 
-Repeated runs of the 12 test files that use threads or real time, each file as a whole, four at once
-for 30 s; "loaded" adds 14 processes that spin:
+Repeated runs of 12 test files that use threads or real time (`test_core_os`,
+`test_core_groups`, `test_core_aux_update`, `test_core_commands`, `test_core_testgen`,
+`test_core_sources`, `test_core_safety`, `test_aux_link_module`, `test_aux_types_module`, `test_firmware_link`, `test_configurable_loops`, `test_imu_modules`). Each run
+is `native_tests --source-file=*<file>.cpp`; four run at once for 30 s. "Loaded" adds 14 Python
+processes that only spin:
 
 | | Runs | Failed |
 |---|---|---|
 | Idle | 186 | 0 |
 | Loaded | 74 | 5: `test_core_testgen` 3 of 8, `test_imu_modules` 2 of 6 |
 
-The four cases alone, loaded, for 25 s:
+The four cases alone (`--test-case=<name>`), one process each at a time, loaded, for 25 s:
 
 | Case | Runs | Failed | How |
 |---|---|---|---|
@@ -238,13 +256,15 @@ One loaded run shows that the suite depends on the PC's load, but not how often 
 - The aux side runs its real slave, watchdog, closed loop and update engine in vdev.
 - The real-time guard finds allocation and blocking that the device build can't.
 - Scenario controls exist for lost replies, stalls, I2C faults and sensor resets.
-- Each STM32 driver is testable alone in 10 ms.
+- Each STM32 driver with a register shim has a small test program of its own; in CI each takes 0.01 s
+  or less.
 
 **Redundancy.**
 
 | Same behavior | Copies |
 |---|---|
 | Command link, status and events | `core_link.cpp`; vdev's `Server` and `Peer` |
+| Time responder | `link.cpp`; vdev's `receive` |
 | Diagnostics reporter | `diag_reporter.cpp`; vdev's `sendLatchedDiag`, `sendRecordedDiag`, `sendCounterDeltas` |
 | Motor and servo seams | ESP-IDF, STM32, native fake, aux fake, vdev's servo model |
 | Aux HAL | `SeamHal`; `SimHal`; `fake_hal` in the aux tests |
@@ -258,8 +278,9 @@ the SDK directly, so nothing can stand in below them. Tests and vdev are outside
 
 ## Extension on paper
 
-What each addition costs the simulation. Properties of the chips are from general knowledge and
-**inferred**; no datasheet was checked, and none of these parts is planned (D-12).
+What each addition costs the simulation. What follows from this repo's includes and seams is
+**inferred**. Properties of the chips are an **assumption**: no datasheet was checked, and none of
+these parts is planned (D-12).
 
 | | STM32G474 as main | ESP32-C6 as aux | RP2350 as main and aux | SPI IMU as module |
 |---|---|---|---|---|
@@ -297,22 +318,22 @@ agent outside a test has to read the README and handle the file itself.
 
 | ID | Finding | Label | Effect on the bench | Points at |
 |---|---|---|---|---|
-| SF-01 | vdev has its own command link and diagnostics reporter. The device's `diag_reporter.cpp` has no software test, and `CoreLink` one case, though it already runs natively | verified, PR-4, PR-5 | Each change there needs a board; HIL cases on vdev test the copy | `host/vdev/src/main.cpp:404`, `:708`, `:734`; `test_core_safety.cpp:446` |
+| SF-01 | vdev has its own command link, time responder and diagnostics reporter. A command that it delays runs without the disarm generation and connection that the device passes on. The device's `diag_reporter.cpp` has no software test, and `CoreLink` one case, though it already runs natively | verified, PR-4, PR-5; effect on a late ARM inferred | Each change there needs a board; HIL cases on vdev test the copy | `host/vdev/src/main.cpp:404`, `:478`, `:708`, `:734`; `test_core_safety.cpp:446`, [#546](https://github.com/drivelinkorg/drivelink_v2/issues/546) |
 | SF-02 | No ESP-IDF platform source runs in software (27 sources, 2,652 lines), nor does an aux target's or main target's own source | verified | Every S3 driver or startup change is found by the board only | [Compile map](#compile-map) |
 | SF-03 | vdev lacks `actuator.pwm_dir`, `feedback.quadrature` and `bus.spi` | verified | The real motor modules and a layout with an SPI bus can't be tried end to end without a board | `motor_hw_sim.cpp`; `EXPECTED_UNREGISTERED` in `_conformance.py` |
 | SF-04 | Models follow the S3 whatever board is chosen: LEDC rules, ESP-IDF error codes, one S3-like aux | verified | The H723 profile tests pins, identity and link, not H723 behavior | `servo_hw_sim.cpp:1`, `i2c_master_sim.cpp`, `bus_sim.cpp:93` |
 | SF-05 | Exchanges end at once in vdev, and the aux's link task runs nowhere in software. Late and pending replies are covered only natively, with an adapter | verified | Timing of main against aux is left to the wired pairs | `bus_sim.cpp:562`, `engine.cpp:499`, `link_runner.cpp` |
 | SF-06 | vdev has no simulated clock; armed tests run at 10 to 50 Hz, and FreeRTOS effects have no counterpart | verified | Loop timing, stack and scheduling stay bench cases | [Clocks](#clocks-scheduling-and-seeds) |
-| SF-07 | Register shims check values but not the hardware's rules of order and waiting | verified, PR-1 to PR-3 | Faults of this kind in STM32 drivers reach the board | `stm32_spi_shim`, `stm32_i2c_shim`, `stm32_tim_shim` |
+| SF-07 | The register models know only part of the hardware's rules of order and waiting; faults against three unknown ones pass | verified for PR-1 to PR-3; that more rules are missing is inferred | Faults of this kind in STM32 drivers reach the board | `stm32_spi_shim`, `stm32_i2c_shim`, `stm32_tim_shim` |
 | SF-08 | 38 of 61 STM32 platform sources aren't compiled in a software test, among them the glue that joins tested drivers to the modules (`bus_master`, `motor_hw`, `servo_hw`: 607 lines) and `usb_cdc.cpp` (566) | verified | A tested driver can still be wired wrongly | [Parity](audit-simulation-parity.md#stm32-platform-folders) |
 | SF-09 | Four native cases fail on a busy PC because they don't retry a withdrawn request | verified; cause inferred | None directly; false failures cost trust and reruns | [This PC](#this-pc), [#439](https://github.com/drivelinkorg/drivelink_v2/issues/439), [#544](https://github.com/drivelinkorg/drivelink_v2/issues/544) |
-| SF-10 | vdev's tests depend on the PC's load: one of the four HIL parts failed in a loaded run here, and one failure of 8 in 161 host jobs in CI fits the same cause. The causes of the other 7 aren't established | verified count; cause inferred | Moving a case to vdev brings it into this risk | [CI](#ci), [This PC](#this-pc) |
+| SF-10 | vdev's tests depend on the PC's load: one of the four HIL parts failed in a loaded run here, and one of the 7 test failures in 161 host jobs in CI fits the same cause. The causes of the other 6 aren't established | verified count; cause inferred | Moving a case to vdev brings it into this risk | [CI](#ci), [This PC](#this-pc) |
 | SF-11 | One case takes 80 % of the native suite on this PC | verified | None; it slows agents, and takes up room for new native tests | `test_imu_mpu6050.cpp`, "the stall sweep", [#545](https://github.com/drivelinkorg/drivelink_v2/issues/545) |
-| SF-12 | vdev confirms an unknown scenario action | verified | A mistyped fault makes a test pass without the fault | `host/vdev/src/main.cpp:598`, [#542](https://github.com/drivelinkorg/drivelink_v2/issues/542) |
+| SF-12 | vdev confirms an unknown scenario action, and a known one whose arguments it rejects | verified | A mistyped fault makes a test pass without the fault | `host/vdev/src/main.cpp:598`, `:618`, [#542](https://github.com/drivelinkorg/drivelink_v2/issues/542) |
 | SF-13 | Scenarios need a polled file; `dev.py vdev` offers neither board nor scenarios; no debug entry for vdev or native tests; no replay | verified | People and agents turn to the board for a fault that vdev could show | [Use](#use-by-agents-and-on-the-pc) |
-| SF-14 | Fault types are few: I2C NACK, timeout, unplug, held line; aux loss and presence. No corrupted, short or late frame, no noise or drift in vdev | verified for the controls; not exhaustive for native fakes | Link robustness is judged on the wired pairs | [vdev README](../../host/vdev/README.md#scenario-controls), `bus_sim.cpp` |
+| SF-14 | vdev injects lost requests and replies, stalls and delays, failed writes, moved PTY wires, I2C NACK, timeout, unplug and held line, sensor resets, aux loss and presence, and noise on `feedback.mock`. It has no corrupted or short frame, no late aux exchange, and no noise or drift in the I2C sensors or the aux plant | verified for vdev; native fakes weren't listed | Link robustness is judged on the wired pairs | [vdev README](../../host/vdev/README.md#scenario-controls), `bus_sim.cpp` |
 | SF-15 | The same behavior has up to five stand-ins, and a new MCU or bus needs several of them again | verified count; cost inferred | Slows software coverage of new parts, so they start on the bench | [Quality](#quality) |
-| SF-16 | A new MCU family starts with no software test of its platform; a new module is cheap only on a bus that vdev has | inferred | New parts add bench work first | [Extension](#extension-on-paper) |
+| SF-16 | A new MCU family starts with no software test of its platform; a new module is cheap only on a bus that vdev has | inferred; chip properties are an assumption | New parts add bench work first | [Extension](#extension-on-paper) |
 
 ### Assumptions, limits and opportunities
 
@@ -323,4 +344,4 @@ agent outside a test has to read the README and handle the file itself.
   watchdog resets, exact MCU timing.
 - **Opportunities for SIM1d to weigh, without a recommendation:** `Link`, `CoreLink` and the reporter
   could run natively and perhaps in vdev (SF-01); the shims could hold rules as the sensor models
-  do (SF-07); the seams of SF-03 already exist; manual scheduling exists natively but not in vdev (SF-06).
+  do, for more rules than today (SF-07); the seams of SF-03 already exist; manual scheduling exists natively but not in vdev (SF-06).
