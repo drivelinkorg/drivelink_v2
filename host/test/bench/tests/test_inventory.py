@@ -5,7 +5,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+from bench import h723_pins
 from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, list_boards, load_inventory
+from bench.tests.fakes import with_bare_roles
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
@@ -128,9 +130,23 @@ class InventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'fixture_roles must declare'):
             load_inventory(h723('unconnected = ["PB0"]\nfixture_roles = {}\n'), 'h723')
         # The board's own pins (SWD, the LED, a flash pin, a header pin) are never unconnected.
-        for wired in ('PA13', 'PE3', 'PD11', 'PC8'):
+        for wired in ('PA13', 'PE3', 'PD11', 'PC8', 'PE11'):
             with self.subTest(pin=wired), self.assertRaisesRegex(ValueError, 'wired on the WeAct board'):
                 load_inventory(h723(f'unconnected = ["PB0", "{wired}"]\n'), 'h723')
+
+    def test_h723_bus_roles_stay_clear_of_the_harnesses(self):
+        """The bare bus roles use SPI4 on the empty TFT header (hw_tests/D-80), never a harness pin."""
+        template = with_bare_roles(EXAMPLE_TOML.read_text(encoding='utf-8'))
+        commented, declared = aux_harness(template)
+        both = template.replace(commented, declared)
+        inv = load_inventory(self.write_toml(both), 'h723')
+        self.assertEqual([h723_pins.name(inv.pin_for(role)) for role in ('aux_sclk', 'aux_miso', 'aux_mosi')],
+                         ['PE12', 'PE13', 'PE14'])
+        self.assertEqual(h723_pins.name(inv.aux_pin_for('aux_sclk')), 'PB13')
+        self.assertEqual(inv.unattended_pin_reasons(inv.harness.roles), [])
+        for role, pin, harness_pin in (('aux_scl', 'PB10', 'PB8'), ('aux_nrst', 'PC5', 'PD10')):
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, 'wired on the WeAct|cannot overlap'):
+                load_inventory(self.write_toml(both.replace(f'"{pin}"', f'"{harness_pin}"')), 'h723')
 
     def test_h723_aux_harness(self):
         template = EXAMPLE_TOML.read_text(encoding='utf-8')

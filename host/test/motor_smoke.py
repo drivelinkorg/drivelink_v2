@@ -388,10 +388,8 @@ def setup_real(cli, a, created):
     motor, encoder, controller = [i for _, i in created]
     pid = f'{PID}:{controller}'
     flag = lambda value: 'true' if value else 'false'
-    # The S3's MCPWM and PCNT unit 0; on the H723 the timers the pins reach.
-    pwm_unit, quad_unit = getattr(a, 'pwm_unit', 0), getattr(a, 'quad_unit', 0)
     cli('set', f'{PWM_DIR}:{motor}:1={a.pwm_pin}', f'{PWM_DIR}:{motor}:2={a.dir_pin}',
-        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={quad_unit}',
+        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={a.pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={a.quad_unit}',
         f'{PWM_DIR}:{motor}:3={flag(a.invert_motor)}', f'{PWM_DIR}:{motor}:4={a.duty_cap}',
         f'{QUAD}:{encoder}:1={a.enc_a}', f'{QUAD}:{encoder}:2={a.enc_b}',
         f'{QUAD}:{encoder}:3={flag(not a.no_pullup)}', f'{QUAD}:{encoder}:4={a.cpr}',
@@ -635,6 +633,8 @@ def main():
     real.add_argument('--dir-pin', type=int)
     real.add_argument('--enc-a', type=int)
     real.add_argument('--enc-b', type=int)
+    real.add_argument('--pwm-unit', type=int, default=0, help='MCPWM unit, or the timer of the PWM pin on an STM32')
+    real.add_argument('--quad-unit', type=int, default=0, help='PCNT unit, or the timer of the encoder pins on an STM32')
     real.add_argument('--cpr', type=float, default=1440, help='counts per motor revolution (4x decoded)')
     real.add_argument('--gear', type=float, default=1)
     real.add_argument('--invert-motor', action='store_true')

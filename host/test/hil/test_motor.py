@@ -55,7 +55,7 @@ def test_motor_mock_stall(request, bench, evidence):
     targets=('bench',),
 )
 def test_motor_real_no_motor(device, bench, evidence):
-    args = no_motor_args(bench.inventory, evidence, 'motor_real_no_motor.json')
+    args = no_motor_args(bench.board, bench.inventory, evidence, 'motor_real_no_motor.json')
     motor_smoke.run_real(bench.cli_path, device.endpoint, args, cli=device)
 
 

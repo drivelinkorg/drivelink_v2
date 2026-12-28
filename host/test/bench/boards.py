@@ -15,6 +15,7 @@ from pathlib import Path
 import shutil
 import time
 
+from . import h723_pins
 from .cli import CdcDevice, Device
 from .endpoints import as_endpoint
 from .fixture import Capability as FixtureCapability
@@ -78,6 +79,7 @@ class Board:
     # fault injection (hw_tests/D-65).
     images: dict[str, Build] = {}
     pools: dict[str, tuple[int, ...]] = {}  # GPIOs a pool case may draw from, before the inventory's `unconnected`
+    refused_gpio: int  # a pin the board reserves, so SET refuses it with GpioNotAllowed
     raw_baud = 921600
     crash_records = CrashRecords()
     # Limits of the shared cases. A board that sets another one says why beside it.
@@ -114,6 +116,15 @@ class Board:
 
     def is_recovery(self, nodeid):
         return self.recovery_cases is not None and nodeid.startswith(self.recovery_cases)
+
+    def module_pins(self, type_name, params, required, free):
+        """Pins for the GPIO `params` of a module type from the `free` ones, by parameter, or None when they
+        don't cover the first `required`. Parameters past those stay out when the pins run out."""
+        return dict(zip(params, free, strict=False)) if len(free) >= required else None
+
+    def module_units(self, type_name, pins):
+        """The unit parameters of a module type on `pins` (by parameter)."""
+        raise NotImplementedError
 
     def raw_args(self, port, device_id):
         """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board: how to reach it, and
@@ -189,6 +200,7 @@ class Esp32S3(Board):
               'generic': Build('normal', 'generic')}
     pools = {'mcpwm': S3_POOL_PINS, 'ledc': S3_POOL_PINS,
              'gpio': tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)}
+    refused_gpio = 19  # USB D-
     lock_env = 'DRIVELINK_BENCH_LOCK'
     stack_baseline = 'stack_baseline.json'
     stack_images = ('normal', 'bench')
@@ -198,6 +210,10 @@ class Esp32S3(Board):
     min_capture_bytes = 32 * 1024 + 1
     case_overhead_s = 2.4
     image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
+
+    def module_units(self, type_name, pins):
+        # The GPIO matrix routes every unit to every pin. SPI2 is the first one for general use.
+        return {'unit': 2 if type_name == 'bus.spi' else 0, 'ledc_timer': 0}
 
     def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
@@ -250,6 +266,10 @@ class WeActH723(Board):
     identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
     capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
     images = {'normal': Build('off'), 'bench': Build('crash')}
+    # Without PA15: it is JTDI at reset, so the firmware refuses it as an output.
+    pools = {'gpio': tuple(h723_pins.code(f'P{port}{n}') for port in 'ABCDE' for n in range(16)
+                           if f'P{port}{n}' not in {'PA15'} | h723_pins.BOARD_PINS - h723_pins.TFT_SPI_PINS)}
+    refused_gpio = h723_pins.code('PA12')  # USB D+
     lock_env = 'DRIVELINK_H723_BENCH_LOCK'
     stack_baseline = 'stack_baseline_h723.json'
     stack_images = ('normal', 'bench')
@@ -276,6 +296,12 @@ class WeActH723(Board):
     # Image B, the startup-fault images and the other startup-test images of the recovery cases (`fault` is not
     # fault injection, hw_tests/D-65).
     recovery_images = ('variant', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall')
+
+    def module_pins(self, type_name, params, required, free):
+        return h723_pins.module_pins(type_name, params, free)
+
+    def module_units(self, type_name, pins):
+        return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
 
     def device(self, cli, board, port=None, **kwargs):
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot

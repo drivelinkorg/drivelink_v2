@@ -378,17 +378,18 @@ def main_bare_layout(board: str, inventory) -> dict:
     if board == 's3':
         roles = inventory.harness.roles
         unconnected = set(inventory.harness.unconnected)
-        nrst = 21
-        assert nrst in unconnected, f'S3 nrst pin {nrst} not in unconnected'
+        # Both buses run at once here, so the I2C bus needs a BOOT0 pin of its own.
+        i2c_boot0 = 21
+        assert i2c_boot0 in unconnected, f'S3 I2C boot0 pin {i2c_boot0} not in unconnected'
         return {
             'mcu': 's3',
             'spi': dict(sclk=roles['aux_sclk'], mosi=roles['aux_mosi'], miso=roles['aux_miso'],
-                        cs0=roles['aux_cs0'], boot0=roles['aux_spi_boot0'], unit=2, clock_hz=10_000_000),
-            'i2c': dict(sda=roles['aux_sda'], scl=roles['aux_scl'], boot0=roles['aux_i2c_boot0'],
+                        cs0=roles['aux_cs0'], boot0=roles['aux_boot0'], unit=2, clock_hz=10_000_000),
+            'i2c': dict(sda=roles['aux_sda'], scl=roles['aux_scl'], boot0=i2c_boot0,
                         unit=0, clock_hz=400_000),
             'motor': dict(pwm_pin=roles['pwm'], dir_pin=roles['dir'], unit=0),
             'servo': dict(pwm_pin=roles['servo'], unit=0, ledc_timer=0),
-            'nrst': nrst,
+            'nrst': roles['aux_nrst'],
             'expected_spi_hz': None,
         }
     h = inventory.harness

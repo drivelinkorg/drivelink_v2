@@ -19,6 +19,8 @@ def test_servo_vdev(bench, vdev, evidence):
         no_servo=False,
         confirm_first_run=False,
         pwm_pin=4,
+        unit=0,
+        ledc_timer=0,
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
@@ -39,11 +41,13 @@ def test_servo_vdev(bench, vdev, evidence):
     targets=('bench',),
 )
 def test_servo_real_no_servo(device, bench, evidence):
+    pwm_pin = bench.inventory.pin_for('servo')
     args = argparse.Namespace(
         modules='real',
         no_servo=True,
         confirm_first_run=False,
-        pwm_pin=bench.inventory.pin_for('servo'),
+        pwm_pin=pwm_pin,
+        **bench.board.module_units('actuator.servo_pwm', {'pwm_pin': pwm_pin}),
         pwm_freq=50,
         min_us=1000,
         max_us=2000,

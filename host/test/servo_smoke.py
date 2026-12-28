@@ -3,7 +3,7 @@
 --modules vdev (default): exercises `actuator.servo_pwm` against drivelink-vdev
 (via --vdev <path> or an already-running --endpoint tcp://... / serial://...).
 
---modules real: runs against a physical ESP32-S3 over serial:// only.
+--modules real: runs against a physical board over serial:// only.
   --no-servo          bare bench board without a physical servo attached;
                       supports --pool-check (8 channels / 4 frequency timers).
   --confirm-first-run required when driving a real pin with a servo attached
@@ -261,7 +261,8 @@ def run_functional(cli, args, trace):
         # 3. Valid config, stop_pwm disarmed behavior & ARM waiting_for_command
         # Set reboot_required params first so the instance starts, then set
         # calibration/limit params (separate domain) and verify persistence.
-        cli('set', f'{base}:{P_PWM_PIN}={args.pwm_pin}', f'{base}:{P_UNIT}=0', f'{base}:{P_LEDC_TIMER}=0',
+        cli('set', f'{base}:{P_PWM_PIN}={args.pwm_pin}', f'{base}:{P_UNIT}={args.unit}',
+            f'{base}:{P_LEDC_TIMER}={args.ledc_timer}',
             f'{base}:{P_PWM_FREQ_HZ}={args.pwm_freq}')
         cli.reboot()
         rec = next(r for r in cli('instances') if r['type'] == SERVO and r['instance'] == inst)
@@ -570,6 +571,8 @@ def main():
     ap.add_argument('--confirm-first-run', action='store_true',
                     help='with --modules real (servo attached): confirm safe travel limits and clear path')
     ap.add_argument('--pwm-pin', type=int, default=None, help='servo PWM GPIO pin (default 4 on vdev)')
+    ap.add_argument('--unit', type=int, default=0, help='PWM unit of the pin: an LEDC channel, or the timer on an STM32')
+    ap.add_argument('--ledc-timer', type=int, default=0, help='LEDC frequency timer; 255 on a board without LEDC')
     ap.add_argument('--pwm-freq', type=int, default=50, help='LEDC PWM frequency in Hz (50..333, default 50)')
     ap.add_argument('--min-us', type=int, default=1000, help='minimum pulse width in us (300..2700, default 1000)')
     ap.add_argument('--max-us', type=int, default=2000, help='maximum pulse width in us (300..2700, default 2000)')

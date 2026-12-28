@@ -11,14 +11,14 @@ C2B-RESET = { esp32s3 = 1 }
 C2B-REVERSAL = { esp32s3 = 1 }
 C2B-WATCHDOG = { esp32s3 = 1 }
 HIL-AFFINITY = { vdev = 1 }
-HIL-AUX-BARE = { esp32s3 = 1 }
+HIL-AUX-BARE = { esp32s3 = 1, h723 = 1 }
 HIL-AUX-LOOP-VDEV = { vdev = 1 }
 HIL-AUX-UPDATE-VDEV = { vdev = 1 }
 HIL-AUX-VDEV = { vdev = 1 }
 HIL-CAPTURE-MOCK = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-CLOCK = { vdev = 2, esp32s3 = 2, h723 = 2 }
 HIL-CONFORMANCE = { vdev = 1, esp32s3 = 1, h723 = 1 }
-HIL-CONFORMANCE-GPIO = { esp32s3 = 1 }
+HIL-CONFORMANCE-GPIO = { esp32s3 = 1, h723 = 1 }
 HIL-CORE-LAYOUT = { esp32s3 = 1, h723 = 1 }
 HIL-CORE-SMOKE = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-H723-CDC = { h723 = 1 }
@@ -26,7 +26,6 @@ HIL-H723-ERASED-HOLD = { h723 = 1 }
 HIL-H723-FIXTURE-QUAL = { h723 = 1 }
 HIL-H723-INSTALL-RESET = { h723 = 3 }
 HIL-H723-INSTALL-TIME = { h723 = 1 }
-HIL-H723-MOTOR = { h723 = 1 }
 HIL-H723-ROLLBACK-RESET = { h723 = 2 }
 HIL-H723-SELFTEST = { h723 = 1 }
 HIL-H723-SHARED = { h723 = 1 }
@@ -34,10 +33,10 @@ HIL-H723-STARTUP-HOLD = { h723 = 3 }
 HIL-H723-STARTUP-WATCHDOG = { h723 = 2 }
 HIL-H723-UNCONFIRMED-ROLLBACK = { h723 = 1 }
 HIL-IDENTITY = { vdev = 1, esp32s3 = 1, h723 = 1 }
-HIL-IMU-MISSING = { esp32s3 = 2 }
+HIL-IMU-MISSING = { esp32s3 = 2, h723 = 2 }
 HIL-LINK-RATE = { vdev = 1, esp32s3 = 1 }
 HIL-LOOP-ATTRIBUTION = { esp32s3 = 1, h723 = 1 }
-HIL-MOTOR-FUNCTION = { esp32s3 = 1 }
+HIL-MOTOR-FUNCTION = { esp32s3 = 1, h723 = 1 }
 HIL-MOTOR-MOCK = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-MOTOR-POOL = { esp32s3 = 1 }
 HIL-MOTOR-STALL = { vdev = 1, esp32s3 = 1, h723 = 1 }
@@ -63,14 +62,13 @@ M10B-REVERSAL = { h723 = 1 }
 M10B-SERVO = { h723 = 1 }
 M10B-SHARED-FORCE = { h723 = 1 }
 M10B-WATCHDOG = { h723 = 1 }
-S5-1-FUNCTION = { esp32s3 = 1 }
+S5-1-FUNCTION = { esp32s3 = 1, h723 = 1 }
 S5-1-POOL = { esp32s3 = 1 }
 S5-2 = { esp32s3 = 1 }
 
 # Shared IDs a board does not run yet: the phase of plans/hw_tests that adds them, and what covers the
 # behavior until then. Delete the line when the board runs the cases.
 [gaps.esp32s3]
-HIL-H723-MOTOR = "T8, until then HIL-MOTOR-FUNCTION"
 M10B-CROSS-CLOCK = "T14, until then C2B-CROSS-CLOCK"
 M10B-DISARM = "T14, until then C2B-DISARM"
 M10B-ENCODER = "T14, until then C2B-ENCODER"
@@ -89,17 +87,13 @@ C2B-PWM = "T14, until then M10B-PWM"
 C2B-RESET = "T14"
 C2B-REVERSAL = "T14, until then M10B-REVERSAL"
 C2B-WATCHDOG = "T14, until then M10B-WATCHDOG"
-HIL-AUX-BARE = "T8"
-HIL-CONFORMANCE-GPIO = "T8"
-HIL-IMU-MISSING = "T8"
-HIL-MOTOR-FUNCTION = "T8, until then HIL-H723-MOTOR"
 HIL-OTA = "T8, until then HIL-H723-UNCONFIRMED-ROLLBACK and HIL-H723-INSTALL-RESET"
-S5-1-FUNCTION = "T8"
 S5-2 = "T14, until then M10B-SERVO"
 
 # "ID" or "ID@target" = why no case proves it any more.
 [retired]
 "HIL-AFFINITY@esp32s3" = "HIL-STACK-NORMAL and HIL-STACK-BENCH run every step of it there (hw_tests/D-34)"
+HIL-H723-MOTOR = "HIL-MOTOR-FUNCTION on the H723: the same run on the same pins"
 HIL-H723-STACK = "HIL-STACK-NORMAL on the H723: the same floor and baseline, over 35 s with two added loops"
 HIL-H723-STACK-BENCH = "HIL-STACK-BENCH on the H723, in the same way"
 HIL-H723-TIME = "HIL-CLOCK on the H723: idle and under traffic, 75 s each and 180 s with --long (hw_tests/D-32)"

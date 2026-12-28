@@ -181,6 +181,8 @@ def main():
     ap.add_argument('--confirm-first-run', action='store_true')
     for flag in ('pwm-pin', 'dir-pin', 'enc-a', 'enc-b'):
         ap.add_argument('--' + flag, type=int)
+    for flag in ('pwm-unit', 'quad-unit'):
+        ap.add_argument('--' + flag, type=int, default=0, help='MCPWM or PCNT unit; the timer of the pins on an STM32')
     for flag, default in (('cpr', 1920), ('gear', 1), ('duty-cap', .2), ('probe-duty', .1),
                           ('velocity-limit', 4), ('vel-kp', .02), ('vel-ki', .1),
                           ('pos-kp', 2), ('pos-ki', 0), ('min-response', .05)):

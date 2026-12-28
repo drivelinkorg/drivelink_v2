@@ -439,7 +439,7 @@ def load_inventory(path: Path | str | None = None, board: str | None = None, *, 
             not isinstance(pin, str) or not re.fullmatch(r'P[A-E](?:[0-9]|1[0-5])', pin) for pin in pins
         ) or len(set(pins)) != len(pins):
             raise ValueError(f'boards.{main_board.name}.harness: expected unique STM32 unconnected pin names')
-        wired = sorted(set(pins) & h723_pins.BOARD_PINS)
+        wired = sorted(set(pins) & h723_pins.BOARD_PINS - h723_pins.TFT_SPI_PINS)
         if wired:
             raise ValueError(f'boards.{main_board.name}.harness.unconnected: {", ".join(wired)} are wired on '
                              'the WeAct board (reserved or board-used), not unconnected')

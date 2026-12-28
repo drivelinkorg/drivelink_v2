@@ -271,8 +271,7 @@ qualification first.
 **Pins on a wired Harness v1 bench:**
 
 - Keep the bare motor and servo roles in `harness.roles` on separately
-  verified unconnected pins (for example `pwm = 6`, `dir = 7`, `imu_sda = 8`,
-  `imu_scl = 9`).
+  verified unconnected pins (for example `pwm = 6`, `dir = 7`).
 - Keep 14 eligible pins in the bare motor pool.
 - Record the fixture signal mapping in `harness.fixture_roles` (`pwm = 39`,
   `dir = 40`, `servo = 16`, `enc_a = 17`, `enc_b = 18`). The inventory rejects
@@ -408,7 +407,8 @@ Select the WeAct with the target `h723`.
 
 | Group | Cases and needs |
 |---|---|
-| `core`, `clock`, `outputs` | Pinless cases, with a three-minute clock check at idle and another under traffic. `test_h723_pins.py` drives the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`). A case with missing roles is deferred |
+| `core`, `clock` | Pinless cases, and the GPIO conformance on the pins in `unconnected`. It finds pins and units for each module type itself |
+| `outputs`, `buses` | Bare cases on the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`), but for `PE12` to `PE14` on the TFT header. Declare those only with nothing plugged into it (hw_tests/D-80). A case with missing roles is deferred |
 | `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog and the loop attribution |
 | `measured` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it they don't run |
 | `recovery` | [Recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]`, and `--confirm-pins`. These cases install updates, so they run after all others, in a pytest session of their own |
@@ -1152,7 +1152,7 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
 
 | Case | Bus | Extra options and needs |
 |---|---|---|
-| `bare` | both, no `--transport` | Run before wiring, with PB8, PB9, PB12–PB15 and PD10 checked unconnected. Checks both bus layouts, then adds `imu.i2c` (model `bno055`) on I2C1 (PB9 SDA, PB8 SCL): the bus starts, the IMU reports `InitFailed` with no sensor fitted, ARM is refused |
+| `bare` | both, no `--transport` | Run before wiring, with PB8, PB9, PB12–PB15 and PD10 checked unconnected. Checks both bus layouts |
 | `steady`, `hello`, `link-loss`, `request-cut`, `watchdog` | both | |
 | `reset`, `reject` | both | `--baseline <hello run>` |
 | `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | I2C | |

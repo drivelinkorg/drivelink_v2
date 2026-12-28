@@ -225,8 +225,9 @@ Two tests share it:
   (the `bus.i2c` behind `imu.i2c`) take synthetic GPIOs from the end of
   `VDEV_SYNTHETIC_GPIOS`.
 - `test_conformance_gpio` covers local GPIO types on `bench`, drawing pins from
-  `harness.unconnected` under the `pool` guard. It defers when any GPIO type is
-  short of pins.
+  `harness.unconnected` under the `pool` guard. The board adapter picks the pins and
+  units of each type: on the H723 a timer or bus unit serves only some pins. The case
+  defers, and names the type, when the pins don't serve every GPIO type.
 
 The tables in `_conformance.py`:
 
@@ -252,8 +253,9 @@ so a killed run can be restored from that record.
   layout recovery record.
 - **Coverage.** The H723 registers the same hardware modules as the S3
   (`EXPECTED_UNREGISTERED['h723']` holds only `bus.sim`). Pinless conformance
-  applies `BENCH_EXCLUSIONS` and skips GPIO module types, which
-  `test_h723_pins.py` and `test_h723_fixture.py` cover.
+  applies `BENCH_EXCLUSIONS`, and the GPIO conformance runs on the declared
+  unconnected pins. The bare pin, servo, bus and IMU cases are the S3's, on the roles in
+  `[boards.<h723>.harness.roles]`. `test_h723_pins.py` adds outputs that share a timer.
 - **Direct run.** `h723_conformance.py --port COMn` runs pinless conformance
   without pytest.
 - **Recovery cases.** `run h723 recovery --confirm-pins` runs `test_h723_recovery.py`: the

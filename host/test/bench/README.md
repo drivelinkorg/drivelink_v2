@@ -68,6 +68,7 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | `crash_records`, `crash_args()` | What the crash record holds after a BenchCrash and after a watchdog reset, for `smoke_safety_firmware.py --bench` |
 | `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
 | `images`, `recovery_images`, `pools` | The runner's images and their builds; the images that only the H723's recovery cases flash; the pins a pool case may draw from |
+| `module_pins()`, `module_units()`, `refused_gpio` | Which pins and units serve a module type, for the pin and bus cases and the GPIO conformance; a pin that SET refuses |
 | `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
 | `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
 | The flags with a default in `Board` | How the board differs, each with its reason |
