@@ -16,6 +16,8 @@ import contextlib
 import ctypes
 import dataclasses
 import hashlib
+import importlib.util
+import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -739,6 +741,37 @@ def doctest_result(text, code, case):
     return (ASSERTION, failures[0]) if failures else (ERROR, 'the case failed without an assertion')
 
 
+def junit_result(text, code, case):
+    """(kind, detail) of pytest's JUnit report on the one named case, with all its parameters."""
+    try:
+        found = list(ElementTree.fromstring(text).iter('testcase'))
+    except ElementTree.ParseError:
+        return ('crash' if abnormal(code) else ERROR), f'there is no whole report, exit code {code}'
+    if not found or {node.get('name', '').partition('[')[0] for node in found} != {case}:
+        return NOT_RUN, f'pytest ran {len(found)} cases, not the named one'
+    failures = []
+    for node in found:
+        for part in node:
+            message = one_line(part.get('message'))
+            if part.tag == 'skipped':
+                return NOT_RUN, f'the case was skipped: {message}'
+            if part.tag == 'error':   # in a fixture, before or after the case
+                return ERROR, message
+            if part.tag == 'failure':
+                failures.append((message, (part.text or '').rstrip().splitlines() or ['']))
+    # The last line of a traceback is `file:line: type`. The message alone can't tell: it leaves the type out
+    # of a plain assert, and another exception can quote one.
+    for message, trace in failures:
+        if not trace[-1].endswith(': AssertionError'):
+            return EXCEPTION, one_line(f'{trace[-1]}: {message}')
+    if failures:
+        message, trace = failures[0]
+        place = trace[-1].removesuffix(': AssertionError').replace('\\', '/').rpartition('/')[2]
+        code_line = next((line[1:] for line in reversed(trace) if line.startswith('>')), message)
+        return ASSERTION, one_line(f'{place}: {one_line(code_line)}')
+    return (PASSED, '') if code == 0 else (ERROR, f'the case passed, but the exit code is {code}')
+
+
 def program_digest(path):
     """A hash of a program, without the time that the Windows linker writes into it."""
     data = bytearray(Path(path).read_bytes())
@@ -824,12 +857,109 @@ class Project:
         return Result(kind, detail, done.seconds, done.tail)
 
 
+class HostProject(Project):
+    """The host superbuild without the GUI. CTest knows how its tests are started."""
+    FOLDER = 'host/superbuild/build/faults'
+
+    def configure(self):
+        super().configure()
+        step = self.build_step
+        done = run_process(['ctest', '--test-dir', self.build_dir, '--show-only=json-v1'], step.cwd, step.env, 60)
+        try:
+            tests = json.loads(done.output[done.output.index('{'):])['tests']
+        except ValueError:
+            raise FaultsError(f'{self.name}: ctest does not list its tests\n{done.tail}') from None
+        self.properties = {test['name']: {item['name']: item['value'] for item in test.get('properties', ())} for test in tests}
+        self.ctest = cmake_tests.ctest_commands(self.build_dir)
+
+    def surroundings(self, name):
+        """(folder, environment) of a CTest test."""
+        properties, env = self.properties[name], dict(self.build_step.env)
+        for item in properties.get('ENVIRONMENT', ()):
+            variable, _, value = item.partition('=')
+            env[variable] = value
+        for item in properties.get('ENVIRONMENT_MODIFICATION', ()):
+            variable, _, change = item.partition('=')
+            if not change.startswith('set:'):
+                raise FaultsError(f'{name}: faults.py does not know the environment change {item}')
+            env[variable] = change.removeprefix('set:')
+        return Path(properties.get('WORKING_DIRECTORY') or self.build_dir), env
+
+    def hil_command(self, test):
+        """(CTest name, command) of the part of the HIL suite that runs the test's file, narrowed to the case."""
+        file = self.copy.tree / test.file
+        found = {}
+        for name, words in self.ctest.items():
+            holders = (file, *file.parents)
+            ignored = [Path(word.removeprefix('--ignore=')) for word in words if word.startswith('--ignore=')]
+            if 'pytest' not in words or 'vdev' not in words or set(ignored) & set(holders):
+                continue
+            paths = [word for word in words if Path(word) in holders]
+            if paths:
+                kept = [word for word in words if not word.startswith('--ignore=')]
+                at = kept.index(paths[0])
+                found[name] = [word for word in (*kept[:at], f'{file}::{test.case}', *kept[at:]) if word not in paths]
+        if len(found) != 1:
+            raise FaultsError(f'{len(found)} CTest tests run {test.file} on vdev, not one: {", ".join(found)}')
+        return next(iter(found.items()))
+
+    def programs_of(self, test):
+        if RUNS[test.runs][0] == DOCTEST:
+            return super().programs_of(test)
+        name, _ = self.hil_command(test)
+        return tuple(cmake_tests.programs_of(self.build_dir, [name]))
+
+    def commands(self, test):
+        if RUNS[test.runs][0] == PYTEST:
+            name, words = self.hil_command(test)
+            return [Command(self.programs_of(test), tuple(words), *self.surroundings(name))]
+        found = []
+        for command in super().commands(test):
+            name = next((name for name, words in self.ctest.items() if Path(words[0]) == command.argv[0]), None)
+            place = self.surroundings(name) if name else (command.cwd, command.env)
+            found.append(Command(command.programs, command.argv, *place))
+        return found
+
+    def run(self, test, command):
+        if RUNS[test.runs][0] == DOCTEST:
+            return super().run(test, command)
+        report = self.copy.out / 'report.xml'
+        report.unlink(missing_ok=True)
+        done = run_process([*command.argv, f'--junitxml={report}'], command.cwd, command.env, TEST_LIMIT[PYTEST])
+        return self.result(test, done, report, junit_result)
+
+
+HOST_RUNS = ('host', 'vdev')
+
+
 def make_project(copy, runs, jobs):
     """The project that runs this kind of test. Raises config.Unavailable without its toolchain."""
-    from validation import plans
-    plan = {'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[runs]
-    configure, build, _ = plan(jobs)
-    return Project(copy, runs, configure, build)
+    from validation import config, plans, toolchains
+    if runs not in HOST_RUNS:
+        plan = {'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[runs]
+        configure, build, _ = plan(jobs)
+        return Project(copy, runs, configure, build)
+    env = plans.qt_kit_env() if config.WINDOWS else toolchains.ccache_env()
+    options = ['-DDRIVELINK_BUILD_GUI=OFF', f'-DPython3_EXECUTABLE={config.python()}']
+    configure = plans.host_configure('windows-mingw' if config.WINDOWS else 'linux', env, options, HostProject.FOLDER)
+    build = config.Step('build', ['cmake', '--build', HostProject.FOLDER, '--parallel', jobs], env=env, kind='build')
+    return HostProject(copy, 'host', configure, build)
+
+
+def need_toolchains(entries):
+    """Raise config.Unavailable when a build of these entries can't run here."""
+    from validation import config, plans, toolchains
+    kinds = {test.runs for entry in entries for test in entry.tests}
+    if kinds - set(HOST_RUNS):
+        toolchains.need_yaml()
+        toolchains.native_env()
+    if kinds & set(HOST_RUNS):
+        if config.WINDOWS:
+            plans.qt_kit_env()
+        else:
+            toolchains.linux_probe('agent')   # the packages of a host without the GUI
+    if 'vdev' in kinds and importlib.util.find_spec('pytest') is None:
+        raise config.Unavailable(f'pytest is missing for {sys.executable}')
 
 
 # --- Verdicts ------------------------------------------------------------------------
@@ -1009,15 +1139,44 @@ def chosen_entries(args, root):
     return [known[name] for name in dict.fromkeys(args.ids)]
 
 
+def in_ci_image(entries, jobs, missing):
+    """Run the entries in CI's `host` image, as dev.py does, on a Linux machine without the host's packages."""
+    import dev
+    from validation import config, containers
+    if not containers.usable() or not any(test.runs in HOST_RUNS for entry in entries for test in entry.tests):
+        raise missing
+    try:
+        command = containers.command(containers.IMAGES['host-linux'], ['python3', 'tools/faults.py', 'run', '--jobs', jobs,
+                                                                       *(entry.id for entry in entries)])
+    except config.Unavailable as error:
+        raise config.Unavailable(f'{missing}; its CI image: {error}') from None
+    return dev.run(command)
+
+
 def run_command(args, root=ROOT):
-    from validation import config
+    from validation import config, workspace
     if not args.ids:
         raise FaultsError('name the entries to run')
     entries = chosen_entries(args, root)
-    copy = Copy(root)
+    try:
+        try:
+            need_toolchains(entries)
+        except workspace.SettingError:
+            raise
+        except config.Unavailable as missing:
+            return in_ci_image(entries, args.jobs, missing)
+        return run_entries(entries, args.jobs, root)
+    except config.Unavailable as error:
+        raise FaultsError(error) from None
+
+
+def run_entries(entries, jobs, root):
+    from validation import config
+    # A build of the image has another compiler than one of this machine, so it gets a copy of its own.
+    copy = Copy(root, 'tree-image' if os.environ.get(config.CI_IMAGE_VARIABLE) else 'tree')
     print(f'{len(entries)} entries in {copy.tree}', flush=True)
     with copy.locked():
-        run = Run(copy, args.jobs)
+        run = Run(copy, jobs)
         code = 2
         try:
             verdicts = run.run(entries)
@@ -1025,8 +1184,6 @@ def run_command(args, root=ROOT):
         except KeyboardInterrupt:
             code = 130
             raise
-        except config.Unavailable as error:
-            raise FaultsError(error) from None
         finally:
             write_report(copy, run, code)
             write_summary(run)

@@ -505,6 +505,69 @@ class DoctestReportTest(unittest.TestCase):
         self.assertEqual(self.kind(both, 1), 'not run')
 
 
+# What pytest 9 writes with --junitxml.
+JUNIT_REPORT = """<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" \
+failures="1" skipped="0" tests="1" time="0.021">{cases}</testsuite></testsuites>"""
+JUNIT_CASE = '<testcase classname="hil.test_name" name="{name}" time="0.001">{inside}</testcase>'
+RAISED = """def test_name(bench):
+&gt;       name_smoke.run()
+
+hil/test_name.py:2:
+_ _ _ _
+
+&gt;       {line}
+E       {message}
+
+{file}:12: {type}"""
+
+
+def junit_report(*parts, name='test_name'):
+    return JUNIT_REPORT.format(cases=''.join(JUNIT_CASE.format(name=name, inside=part) for part in parts or ('',)))
+
+
+def failure(message="AssertionError: ('no', 2)", kind='AssertionError', tag='failure', file='host/test/name_smoke.py'):
+    trace = RAISED.format(line="assert name == 'saved'", message=message, type=kind, file=file)
+    return f'<{tag} message="{message}">{trace}</{tag}>'
+
+
+class JunitReportTest(unittest.TestCase):
+    def kind(self, text, code=1):
+        return faults.junit_result(text, code, 'test_name')[0]
+
+    def test_a_pass(self):
+        self.assertEqual(faults.junit_result(junit_report(), 0, 'test_name'), ('passed', ''))
+        self.assertEqual(self.kind(junit_report(), 1), 'error')
+
+    def test_an_assertion_says_where(self):
+        for message in ("AssertionError: ('no', 2)", 'AssertionError', 'assert 1 == 2'):
+            for file in ('host/test/name_smoke.py', 'C:\\\\work\\\\name_smoke.py'):
+                self.assertEqual(faults.junit_result(junit_report(failure(message, file=file)), 1, 'test_name'),
+                                 ('assertion', "name_smoke.py:12: assert name == 'saved'"))
+
+    def test_another_exception_is_none(self):
+        for text in (failure('RuntimeError: AssertionError: quoted', 'RuntimeError'), failure('Failed: told', 'Failed')):
+            self.assertEqual(self.kind(junit_report(text)), 'exception')
+
+    def test_an_error_in_the_set_up_or_the_clean_up_is_none(self):
+        error = failure('failed on setup with AssertionError', tag='error')
+        self.assertEqual(self.kind(junit_report(error)), 'error')
+        self.assertEqual(self.kind(junit_report(failure(), error)), 'error')
+
+    def test_no_test_a_skipped_one_and_another_one(self):
+        self.assertEqual(self.kind(JUNIT_REPORT.format(cases=''), 4), 'not run')
+        self.assertEqual(self.kind(junit_report('<skipped type="pytest.skip" message="no device"/>'), 0), 'not run')
+        self.assertEqual(self.kind(junit_report(failure(), name='test_name_two')), 'not run')
+
+    def test_each_parameter_of_the_case_counts(self):
+        cases = ''.join(JUNIT_CASE.format(name=f'test_name[{number}]', inside=inside)
+                        for number, inside in enumerate(('', failure())))
+        self.assertEqual(self.kind(JUNIT_REPORT.format(cases=cases)), 'assertion')
+
+    def test_a_report_that_ends_early(self):
+        self.assertEqual(self.kind(junit_report(failure())[:-30]), 'error')
+        self.assertEqual(self.kind('', -11), 'crash')
+
+
 class ProcessTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -772,6 +835,95 @@ class ProjectTest(unittest.TestCase):
                     self.assertFalse([word for word in map(str, step.argv) if str(config.ROOT) in word])
                     self.assertEqual(step.env['CCACHE_BASEDIR'], str(copy.tree))
                     self.assertNotIn('+g', step.env['DRIVELINK_VERSION_FULL'])
+
+
+class HostProjectTest(Tree):
+    """How a case on vdev and a doctest case of a host program are started, from what CMake wrote."""
+
+    def setUp(self):
+        super().setUp()
+        self.copy = faults.Copy(self.root)
+        self.tree = self.copy.tree
+        self.build = self.tree / faults.HostProject.FOLDER
+        (self.build / 'test').mkdir(parents=True)
+        source = (self.tree / 'host/test/test_host.cpp').as_posix().replace(':', '$:')
+        (self.build / 'build.ninja').write_text(textwrap.dedent(f"""\
+            build a.o: CXX_COMPILER__host_ {source}
+            build test/host_tests: CXX_EXECUTABLE_LINKER__host_ a.o
+            build vdev/drivelink-vdev: CXX_EXECUTABLE_LINKER__vdev_ b.o
+            build cli/drivelink-cli: CXX_EXECUTABLE_LINKER__cli_ b.o
+            """), encoding='utf-8')
+        hil = f'{self.tree.as_posix()}/host/test/hil'
+        start = f'"python" "-m" "pytest" "-c" "{hil}/pytest.ini"'
+        end = f'"--target" "vdev" "--vdev" "{self.build.as_posix()}/vdev/drivelink-vdev"'
+        (self.build / 'CTestTestfile.cmake').write_text(textwrap.dedent(f"""\
+            add_test([=[host-unit]=] "{self.build.as_posix()}/test/host_tests")
+            add_test([=[hil-unit]=] "python" "-m" "pytest" "-c" "{hil}/pytest.ini" "{hil}/tests")
+            add_test([=[vdev-motor]=] {start} "{hil}/test_motor.py" {end})
+            add_test([=[vdev-core]=] {start} "{hil}" "--ignore={hil}/tests" "--ignore={hil}/test_motor.py" {end})
+            """), encoding='utf-8')
+        listing = {'tests': [
+            {'name': 'host-unit', 'properties': [{'name': 'ENVIRONMENT', 'value': ['PLANNING=a=b']}]},
+            {'name': 'vdev-core', 'properties': [{'name': 'ENVIRONMENT_MODIFICATION', 'value': ['NO_SYNC=set:1']},
+                                                 {'name': 'WORKING_DIRECTORY', 'value': 'the folder'}]},
+            {'name': 'vdev-motor', 'properties': [{'name': 'ENVIRONMENT_MODIFICATION', 'value': ['PATH=unset:']}]}]}
+        from validation import config
+        step = config.Step('build', ['cmake', '--build', faults.HostProject.FOLDER], env={'PATH': 'path'})
+        self.write('VERSION', '1.2.3\n')
+        self.project = faults.HostProject(self.copy, 'host', step, step)
+        with unittest.mock.patch.object(faults, 'run_process',
+                                        side_effect=[faults.Done(0, '', 1), faults.Done(0, 'x\n' + json.dumps(listing), 1)]):
+            self.project.configure()
+
+    def test_a_hil_case_runs_as_ctest_runs_its_file(self):
+        test = faults.Test('vdev', HIL_TEST, 'test_name')
+        command, = self.project.commands(test)
+        hil = f'{self.tree.as_posix()}/host/test/hil'
+        self.assertEqual(command.argv, ('python', '-m', 'pytest', '-c', f'{hil}/pytest.ini', f'{self.tree / HIL_TEST}::test_name',
+                                        '--target', 'vdev', '--vdev', f'{self.build.as_posix()}/vdev/drivelink-vdev'))
+        self.assertEqual(command.programs, ('vdev/drivelink-vdev',))
+        self.assertEqual((command.cwd, command.env['NO_SYNC']), (Path('the folder'), '1'))
+
+    def test_a_file_with_a_part_of_its_own(self):
+        name, words = self.project.hil_command(faults.Test('vdev', 'host/test/hil/test_motor.py', 'test_motor'))
+        self.assertEqual(name, 'vdev-motor')
+        self.assertEqual(sum('test_motor.py' in word for word in words), 1)
+
+    def test_a_file_that_no_part_runs(self):
+        with self.assertRaisesRegex(faults.FaultsError, '0 CTest tests'):
+            self.project.commands(faults.Test('vdev', 'host/test/hil/tests/test_own.py', 'test_own'))
+
+    def test_an_unknown_environment_change_stops_the_run(self):
+        with self.assertRaisesRegex(faults.FaultsError, 'PATH=unset:'):
+            self.project.commands(faults.Test('vdev', 'host/test/hil/test_motor.py', 'test_motor'))
+
+    def test_a_doctest_case_gets_the_environment_of_its_program(self):
+        command, = self.project.commands(faults.Test('host', 'host/test/test_host.cpp', 'connects'))
+        self.assertEqual((command.programs, command.env['PLANNING']), (('test/host_tests',), 'a=b'))
+        self.assertEqual(self.project.programs_of(faults.Test('host', 'host/test/test_gone.cpp', 'x')), ())
+
+
+class ToolchainTest(Repository):
+    """A machine without the host's packages uses CI's image."""
+
+    def run_without(self, usable, tests):
+        from validation import config, containers
+        self.entry['tests'] = tests
+        self.catalog()
+        with unittest.mock.patch.object(faults, 'need_toolchains', side_effect=config.Unavailable('no ninja')), \
+                unittest.mock.patch.object(containers, 'usable', return_value=usable), \
+                unittest.mock.patch.object(containers, 'command', side_effect=lambda key, argv: [key, *argv]), \
+                unittest.mock.patch('dev.run', side_effect=lambda argv: argv):
+            return faults.run_command(faults.arguments(['run', '--jobs', '3', 'FC-IMU-01']), self.root)
+
+    def test_an_entry_on_vdev_runs_in_the_image(self):
+        self.assertEqual(self.run_without(True, ENTRY['tests']),
+                         ['image-host', 'python3', 'tools/faults.py', 'run', '--jobs', '3', 'FC-IMU-01'])
+
+    def test_what_the_image_cannot_help_is_exit_code_2(self):
+        for usable, tests in ((False, ENTRY['tests']), (True, ENTRY['tests'][:1])):
+            with self.subTest(usable), self.assertRaisesRegex(faults.FaultsError, 'no ninja'):
+                self.run_without(usable, tests)
 
 
 if __name__ == '__main__':

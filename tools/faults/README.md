@@ -96,5 +96,9 @@ exit code alone, and exactly the named case must have run.
   also a table in its summary.
 - **Time limits:** a build gets 40 min, a doctest case 2 min, a case on vdev 5 min. A timeout or Ctrl+C ends every process that the
   command started.
+- **`host` and `vdev`** build the host without the GUI, only when a chosen entry needs it. A case on vdev starts as CTest starts its file,
+  narrowed to the case. Its failure counts as an assertion only if the traceback ends in an `AssertionError`; an error in the
+  set-up doesn't. On Linux without the host's packages the run starts itself again in [CI's image](../../docs/cloud.md#cis-images),
+  with a copy of its own.
 - **Commands and caches** are those of the checks `native` and `aux-native` (`tools/validation/plans.py`), with the folders moved
   into the copy. The compiler cache finds what the checkout has built.
