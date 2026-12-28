@@ -409,10 +409,9 @@ covers it, and add a dedicated HIL test when behaviour needs more than this.
 | Edge timestamps | PWM frequency and duty sweep across the six MCPWM operators (Runtime settings 3, `--freq-check`); servo pulse width and period (S5-2); time from DISARM or the watchdog to safe outputs; DIR held until a full zero-duty period (reversal rule) |
 | GPIO read and drive | Enable and force lines, interlocks |
 | Quadrature out | Count, direction, velocity estimate against a known rate, overflow, glitch rejection, filter |
-| Plant emulator | Closed-loop velocity and position tracking, testgen step and chirp, Tune and plant identification against a known plant, `--stall` with physical effect visible (the encoder stops) |
-| I2C target (BNO055) | IMU signals and scaling (#136), missing and late sensor, NACK, clock stretch, held lines, calibration save and restore |
 | UART endpoint | Runtime settings 5b real pin-change trial |
-| Aux bus tap and faults | Moved to [hw_tests](../hw_tests/roadmap.md) T15 to T17 (hw_tests/D-15) |
+| Plant and I2C sensor emulators | Dropped, models grow in the [simulation](../simulation/roadmap.md) (simulation/D-31) |
+| Aux bus faults and cutoff timing | Moved to [hw_tests](../hw_tests/roadmap.md) T15 and T17 (hw_tests/D-15). No bus tap (hw_tests/D-76) |
 
 ## 9. Safety model: standing harness approval
 
@@ -478,8 +477,8 @@ Two passive loops remain:
    measures its own generated PWM and quadrature and fails if the error
    exceeds its stated resolution. Phase 12 already asks for this ("verify
    the fixture's timing and clean pass-through").
-2. **The S3↔S3 aux bus harness** (Phase 7). It stays. T16 of [hw_tests](../hw_tests/roadmap.md) has the
-   fixture tap or sit between the boards on it.
+2. **The S3↔S3 aux bus harness** (Phase 7). It stays. The fixture doesn't tap
+   it (hw_tests/D-76).
 
 ## 12. Fixture — RP2350
 
@@ -547,7 +546,7 @@ aux I2C pins. 10–13 are aux SPI, and 14/15 are the buses' `boot0` lines in
 | `pwm`, `dir` | 39, 40 | `GP6`, `GP7` (capture 0, 1) |
 | `servo` | 16 *(moved from 41)* | `GP8` (capture 2) |
 | `enc_a`, `enc_b` | 17, 18 | `GP9`, `GP10` (quadrature out) |
-| `imu_sda`, `imu_scl` | 8, 9 (the example IMU's) | `GP12`, `GP13` (I2C target) |
+| `imu_sda`, `imu_scl` | 8, 9 (the example IMU's) | `GP12`, `GP13` (I2C target, dropped: simulation/D-31) |
 | `uart_tx`, `uart_rx` | 47, 21 | `GP17`, `GP16` (UART0) |
 | `en`, `boot` (main) | EN, GPIO0 | `GP18`, `GP19` (open-drain) |
 | `en`, `boot` (aux) | Aux EN, GPIO0 | `GP20`, `GP21` (open-drain) |
@@ -562,8 +561,8 @@ aux I2C pins. 10–13 are aux SPI, and 14/15 are the buses' `boot0` lines in
 
 Decided on 2026-12-10: the RP2350 is the only fixture. Its PIO captures
 and injects faults on 10 MHz SPI and 100–400 kHz I2C, and the H723 is
-dropped from the aux Phase 12 plan. T16 of [hw_tests](../hw_tests/roadmap.md) qualifies the RP2350 at those
-rates.
+dropped from the aux Phase 12 plan. The fixture won't decode those buses after
+all (hw_tests/D-76): it holds lines and captures single edges.
 
 ## 13. Self-hosted runner (Phase B1)
 
@@ -606,6 +605,4 @@ rates.
 - How agent and ROS cases run through `wsl_serial.py run` inside a suite
   (Phase A3 or later): COM3 disappears from Windows while lent.
 - `hil-app` mode in `bench_fw.py`, or a flash step in `hil.py`.
-- Whether the plant emulator (D1) also feeds vdev scenarios, so one plant
-  model serves both.
 - A `hil-phase` skill like `aux-phase` (status note).

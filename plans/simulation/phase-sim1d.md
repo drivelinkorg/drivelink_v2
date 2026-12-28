@@ -1,7 +1,7 @@
 # SIM1d — Audit report
 
 [Roadmap](roadmap.md#sim1d--audit-report) · Design [§4](design.md#4-measures) to
-[§8](design.md#8-left-open-for-sim1d-and-sim2) · Decisions D-14, D-24 to D-33. The evidence is that of
+[§8](design.md#8-left-open-for-sim2) · Decisions D-14, D-24 to D-33. The evidence is that of
 SIM1a to SIM1c, pinned to `main` at `b1fb0781`.
 
 ## Steps

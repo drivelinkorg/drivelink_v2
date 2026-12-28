@@ -15,7 +15,7 @@ what this initiative adds.
 
 ## Read
 
-- [design.md](design.md), all of it, in every phase.
+- [design.md](design.md), all of it, in every phase. SIM2 also reads the [audit report](audit.md).
 - [vdev](../../host/vdev/README.md) and [i2c_sim](../../firmware/components/i2c_sim/README.md).
 - SIM1a and SIM1d: the `hw_tests` [inventory](../hw_tests/test-inventory.md),
   [performance audit](../hw_tests/performance-audit.md),
@@ -58,12 +58,11 @@ full bench run on `main`.
 
 ## Related initiatives
 
-- [Hardware tests](../hw_tests/workflow.md) goes on unchanged while the audit runs (D-2). SIM1d
-  proposes to keep, shrink or drop each phase that is still planned. Its T10 owns the table of code
-  areas that selects cases by changed paths (hw_tests/D-35): SIM1a builds on it, and a changed bench
-  rule goes into it.
-- [HIL automation](../hil_automation/workflow.md) phase D builds emulators on the fixture. SIM1d
-  judges it the same way. Its D2 may reuse the `i2c_sim` models.
+- [Hardware tests](../hw_tests/workflow.md): the audit went through its planned phases (D-29, D-30, D-32). Its
+  T10a owns the table of code areas that selects cases by changed paths (hw_tests/D-35), and a changed
+  bench rule goes into it. Injected replies (from T17) and the agent and ROS cases (from T12) came here.
+- [HIL automation](../hil_automation/workflow.md) phase D keeps only the UART endpoint (D-31). Motor and sensor
+  models grow here.
 - [Static analysis](../static_analysis/workflow.md) moves code in vdev and the firmware (Q7, Q8):
   expect conflicts once implementation starts.
 - [Code duplication](../code_duplication/workflow.md): its baseline covers the native fakes and

@@ -100,10 +100,8 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 
 ## Related initiatives
 
-- [HIL automation](../hil_automation/workflow.md): D2 (the BNO055 I2C
-  target) sees the type renamed to `imu.i2c` in I2, the register models
-  move into the vdev simulation library in I4 and `imu.mock` retire in I5. A phase that changes what D2 assumes edits its
-  roadmap section.
+- [HIL automation](../hil_automation/workflow.md): its BNO055 target on the fixture (D2) is dropped.
+  The sensor models of `i2c_sim` grow in [Simulation](../simulation/workflow.md) (simulation/D-31).
 - [Code duplication](../code_duplication/workflow.md): I1 removes baseline
   groups in `mod_imu_bno055`; expect conflicts with X9a
   (`firmware/test/native/tests/test_imu_modules.cpp`), X6 (the GUI panel)

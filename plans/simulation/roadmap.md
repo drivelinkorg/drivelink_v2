@@ -3,7 +3,7 @@
 [Design](design.md) · [Decisions](decisions.md) · [Status](status.md) ·
 [Workflow](workflow.md).
 
-Preliminary: only the audit and the planning are laid out. SIM2 adds the implementation
+The audit is finished ([report](audit.md)). Only the audit and the planning are laid out. SIM2 adds the implementation
 phases. One PR for each phase, documents only, no `ci:full` and no bench.
 
 ## Order
@@ -122,7 +122,14 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - Expected effect on every measure, risks with their answers, migration, and how success is
     measured afterwards.
   - The areas whose bench rule should change, with the evidence each needs (D-3, D-5), and the full
-    bench run on `main` ([design §8](design.md#8-left-open-for-sim1d-and-sim2)).
+    bench run on `main` ([design §8](design.md#8-left-open-for-sim2)).
   - What stays dependent on hardware, and why.
 - **Depends on:** SIM1d.
+- **Notes from earlier phases:**
+  - SIM1d: portable code comes first (D-33). The ranked options are in [audit §5](audit.md#5-options), and what
+    is left to settle in [design §8](design.md#8-left-open-for-sim2).
+  - SIM1d: these came here from other initiatives and need a phase: malformed and cut replies in `bus.sim`
+    (D-30), an aux layout in the agent and ROS tests (D-32), motor and sensor models (D-31).
+  - SIM1d: until the malformed replies run in the simulation, `aux-fixture-timing` and `f411-aux-timing` keep those
+    parts open.
 - **Gate:** the user has approved the plan. No implementation phase starts before that.

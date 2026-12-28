@@ -29,5 +29,5 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | | | | merged | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
 | C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | | | | merged | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
 | C2b | [Harness v1 qualification and live fixture coverage in nightly](phase-c2b.md) | | | | merged | [#255](https://github.com/drivelinkorg/drivelink_v2/pull/255) |
-| D | Plant, BNO055 and UART emulators | C2b | 7 | 6 | planned | |
+| D | UART endpoint on the fixture | C2b | 4 | 3 | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
