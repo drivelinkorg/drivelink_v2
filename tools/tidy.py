@@ -46,7 +46,7 @@ import time
 import zipfile
 
 from lint import VENDORED, Finding, LintError, command_line, listed_files, relative_paths
-from pinned_download import DownloadError, fetch
+from pinned_download import DownloadError, install
 from validation import config, plans, state, toolchains
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -228,26 +228,11 @@ def program(home=None):
         raise TidyError(f'tools/tidy.json has no clang-tidy for {system}, only for {", ".join(wheels)}')
     folder = (home or Path.home()) / '.cache/drivelink/clang-tidy' / version
     path = folder / 'clang_tidy/data/bin' / ('clang-tidy.exe' if system.startswith('windows') else 'clang-tidy')
-    if path.is_file():
-        return path
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    # Beside its place, so that the rename at the end is one step: an interrupted download leaves nothing usable.
-    with tempfile.TemporaryDirectory(dir=folder.parent, prefix=f'.{version}-') as scratch:
-        wheel = Path(scratch) / 'clang-tidy.whl'
-        print(f'clang-tidy: downloading {version} to {folder}', flush=True)
-        fetch(wheels[system]['url'], wheel, wheels[system]['sha256'], 'tools/tidy.json')
+
+    def unpack(wheel, out):
         with zipfile.ZipFile(wheel) as archive:
-            archive.extractall(Path(scratch) / 'out')
-        unpacked = Path(scratch) / 'out' / path.relative_to(folder)
-        unpacked.chmod(0o755)
-        try:
-            if folder.exists() and not path.is_file():      # incomplete: a virus scanner took the program, say
-                folder.rename(Path(scratch) / 'incomplete')
-            (Path(scratch) / 'out').rename(folder)
-        except OSError:
-            if not path.is_file():      # else another run was faster
-                raise
-    return path
+            archive.extractall(out)
+    return install(path, folder, unpack, wheels[system]['url'], wheels[system]['sha256'], 'tools/tidy.json')
 
 
 def own_headers(clang_tidy):
