@@ -105,14 +105,20 @@ class SharedSmokesTest(unittest.TestCase):
                               cli=MockBoard('h723', self.clock, capacity=(1 << 16) - 4))
 
     def test_testgen_reads_a_chirp_that_starts_between_two_samples(self):
-        late = set()
-        for call_s in (.05, .0503, .0507):
-            board = MockBoard('h723', self.clock)
-            board.CALL_S = call_s
-            with contextlib.redirect_stdout(io.StringIO()):
-                testgen_smoke.run('cli', None, cli=board)
-            late |= board.late
-        self.assertEqual(late, {0, 1})
+        """Its first sample is then a tick after the start, which the reply to the command can delay."""
+        for late_us, message in ((0, None), (80, None), (400, None), (700, 'AssertionError')):
+            late, failed = set(), set()
+            for call_s in (.05, .0503, .0507):
+                board = MockBoard('h723', self.clock)
+                board.CALL_S, board.late_start_us = call_s, late_us
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        testgen_smoke.run('cli', None, cli=board)
+                except AssertionError:
+                    failed |= board.late
+                late |= board.late
+            with self.subTest(late_us=late_us):
+                self.assertEqual((late, failed), ({0, 1}, {1} if message else set()))
 
     def test_a_tick_over_the_loop_period_fails_at_any_divider(self):
         for smoke in (capture_smoke, testgen_smoke):

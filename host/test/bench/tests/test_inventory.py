@@ -133,6 +133,14 @@ class InventoryTest(unittest.TestCase):
         for wired in ('PA13', 'PE3', 'PD11', 'PC8', 'PE11'):
             with self.subTest(pin=wired), self.assertRaisesRegex(ValueError, 'wired on the WeAct board'):
                 load_inventory(h723(f'unconnected = ["PB0", "{wired}"]\n'), 'h723')
+        # Neither are the wired pins that only a script's own table names: a pool case takes any of the list.
+        for table, pin in (('[boards.h723.uart_link]\nport = "COM9"\ntx = "PD8"\nrx = "PD9"\n', 'PD8'),
+                           ('[boards.aux.motor_roles]\nmotor_pwm = "PD0"\n', 'PD0')):
+            text = self.write_toml(template.replace('unconnected = []\n', f'unconnected = ["PB0", "{pin}"]\n', 1) + table)
+            with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, f'{pin} are wired, see the table'):
+                load_inventory(text, 'h723')
+            self.assertEqual(load_inventory(self.write_toml(text.read_text(encoding='utf-8').replace(f', "{pin}"', '')),
+                                            'h723').harness.stm32_unconnected, ('PB0',))
 
     def test_h723_bus_roles_stay_clear_of_the_harnesses(self):
         """The bare bus roles use SPI4 on the empty TFT header (hw_tests/D-80), never a harness pin."""

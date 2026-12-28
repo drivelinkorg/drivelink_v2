@@ -161,6 +161,18 @@ def recorded_pair(record, directory, board):
     return OtaPair(**images) if images else None
 
 
+def wait_for_ota_boot(device, board, pair):
+    """Give a cut-off OTA case time to come back over USB alone, before anything reaches for the fixture.
+
+    A board whose port goes away at a reboot has none while its loader copies an image.
+    """
+    if pair and not board.keeps_port:
+        try:
+            device.connect(timeout=REBOOT_TIMEOUT_S)
+        except AssertionError:
+            pass  # the restore tells what is wrong
+
+
 def test_row(case, image, reasons):
     return dict(id=case['nodeid'], image=image, group=case['group'], checklist=case['checklist'],
                 verdict='deferred' if reasons else 'pending', reasons=reasons,
@@ -620,6 +632,8 @@ class Run:
         try:
             self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
             # Only a run that holds the fixture for recovery cases may pulse NRST.
+            pair = recorded_pair(self.recovery, self.directory, self.board)
+            wait_for_ota_boot(self.device, self.board, pair)
             reset = (self.fixture_lock is not None
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
                              for row in self.report['tests']))
@@ -627,8 +641,7 @@ class Run:
                                             mutated=self.recovery.get('mutated', True), reset=reset):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
-                          recovery_root=self.directory, kind=self.kind,
-                          pair=recorded_pair(self.recovery, self.directory, self.board))
+                          recovery_root=self.directory, kind=self.kind, pair=pair)
         except Exception as exc:
             self.error(exc)
             if not self.recovery.get('mutated', True) and self.unchanged():
@@ -1102,6 +1115,8 @@ def recover_board(kind, lock_path):
         board.check_artifacts(directory, record)
         normal = board.read_image(normal_file)
         flash = board.flash(inventory.main, cli, port, directory, record, flash_log, lock)
+        pair = recorded_pair(record, directory, board)
+        wait_for_ota_boot(cli, board, pair)
         if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True):
             print(RESET_NOTE)
         if (normal.elf_sha != record['normal_sha'] or snapshot.device_id != record['device_id']
@@ -1111,7 +1126,7 @@ def recover_board(kind, lock_path):
         restore = {}
         try:
             restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
-                          pair=recorded_pair(record, directory, board))
+                          pair=pair)
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.

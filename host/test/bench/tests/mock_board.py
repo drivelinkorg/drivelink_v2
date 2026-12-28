@@ -81,6 +81,7 @@ class MockBoard:
         self.asked = []  # what each capture was configured with
         self.late = set()  # ticks from a start of the test generator to the trigger that it gave
         self.tick_us, self.stage, self.away = 80, 2, False
+        self.late_start_us = 0  # how late the tick after the start of the test generator is
         self.saved = {(LOOP, 0): ('control', 255), (LOOP, 1): ('sensor', 255)}
         self.saved_values = {(LOOP, 0, 1): 1000, (LOOP, 1, 1): 100, (LOOP, 0, 2): True, (LOOP, 1, 2): False,
                              (LOOP, 0, 3): 0, (LOOP, 1, 3): 0, (0, 0, 3): 0, (0, 0, 4): 200, (0, 0, 16): 16, (0, 0, 22): 16, (0, 0, 48): 3}
@@ -217,6 +218,8 @@ class MockBoard:
         if run['state'] != 'running':
             return
         t = (self.loops[0]['ticks'] - run['from']) / self.rate(0)
+        if self.loops[0]['ticks'] - run['from'] == 1:
+            t += self.late_start_us * 1e-6
         if run['duration'] and t >= run['duration']:
             run.update(state='idle', reason='completed')
             self.write(run['target'], 0.0)

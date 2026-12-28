@@ -124,7 +124,8 @@ class ListTests(FolderTest):
             failed_last=0, last_pass=dict(verdict='pass', run='2026-12-20', date='2026-12-20', commit=OLD, dirty=False,
                                           behind=7)))
         self.assertEqual({key: h723['cases'][0][key] for key in ('id', 'image', 'checklist', 'full_only', 'generic', 'typical_s')},
-                         dict(id=f'h723 {A}@normal', image='normal', checklist=['HIL-A'], full_only=False, generic=True, typical_s=10))
+                         dict(id=f'h723 {A}@normal', image='normal', checklist=['HIL-A'], full_only=False, generic=False, typical_s=10))
+        self.assertTrue(found['targets'][0]['cases'][0]['generic'])  # the H723 has no generic image
         self.assertEqual(h723['cases'][0]['last'], h723['cases'][0]['last_pass'])
         self.assertEqual({check['path'] for check in found['other']}, {check['path'] for check in listing.other_checks()})
         # A board without a case is still JSON, with the reason in the notes.

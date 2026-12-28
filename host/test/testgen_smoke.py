@@ -89,7 +89,9 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
                 period = done['period_us'] * 1e-6  # the loop's
                 # The trigger counts at the next recorded tick, up to `divider` - 1 ticks after the start.
                 late_ticks = min(range(divider), key=lambda ticks: abs(rows[trigger][0] - expected(ticks * period)))
-                assert abs(rows[trigger][0] - expected(late_ticks * period)) < 1e-5, rows[trigger]
+                # The start itself is exact, and a later tick as punctual as those of a regular capture (below).
+                late = amplitude * 2 * math.pi * .5 * period / 2 if late_ticks else 0
+                assert abs(rows[trigger][0] - expected(late_ticks * period)) < 1e-5 + late, rows[trigger]
                 assert min(r[0] for r in active) < -.5 * amplitude
                 assert max(r[0] for r in active) > .5 * amplitude
                 if not done['irregular']:

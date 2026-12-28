@@ -121,7 +121,7 @@ class H723Tests(unittest.TestCase):
         self.assertEqual(self.left_out(core), everything)
         self.assertEqual(self.left_out(core, loader), everything - {'HIL-OTA'})
         self.assertEqual(self.left_out('host/test/capture_smoke.py', 'firmware/components/pid/src/pid.cpp'),
-                         {'HIL-TESTGEN-MOCK', 'HIL-OTA'})
+                         {'HIL-OTA'})
         found = select_changed('origin/main', files=[core], kind=H723)
         self.assertEqual(found.to_dict()['without'], sorted(everything))
         self.assertIn('without HIL-CAPTURE-MOCK, HIL-MOTOR-MOCK, HIL-OTA, HIL-TESTGEN-MOCK', found.reason)

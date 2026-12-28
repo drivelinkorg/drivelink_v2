@@ -822,6 +822,24 @@ class HilTest(unittest.TestCase):
                 self.assertEqual(reach_dfu.called, mutated)
                 self.assertIs(restore.call_args.args[1].flash.allow_existing_dfu, mutated)
 
+    def test_h723_recover_waits_for_usb_before_the_fixture_after_a_cut_off_ota_case(self):
+        """The loader may still copy an image: the port comes back by itself, and the fixture may be missing."""
+        lock, _, _, guard = self.h723_recovery_run()
+        record = hil.read_json(guard)
+        for pair, answers in ((None, True), ('pair', True), ('pair', False)):
+            done = []
+            write_json(guard, record)  # a recovery that ended well has removed it
+            device = Mock()
+            device.connect.side_effect = lambda *, timeout, done=done, answers=answers: (
+                done.append(('connect', timeout)) if answers else self.fail('no port'))
+            with self.subTest(pair=pair, answers=answers), patch.object(hil, 'device_for', return_value=device), \
+                    patch.object(hil, 'recorded_pair', return_value=pair), \
+                    patch.object(boards, 'h723_reach_dfu', side_effect=lambda *_, done=done: done.append('fixture')), \
+                    patch.object(hil, 'restore_board', side_effect=lambda *_, pair, done=done, **__: done.append(pair)), \
+                    redirect_stdout(io.StringIO()):
+                hil.recover_board('h723', lock)
+                self.assertEqual(done, [*([('connect', 45)] if pair and answers else []), 'fixture', pair])
+
     def recover(self, *target):
         """The exit code of `hil.py recover` with the locks in the test's folder, and what it printed."""
         env = {LOCK_ENV: str(self.run / 'bench.lock'), 'DRIVELINK_H723_BENCH_LOCK': str(self.run / 'bench-h723.lock')}
@@ -1052,7 +1070,7 @@ class HilTest(unittest.TestCase):
 
     def test_the_recovery_cases_run_in_their_own_session_after_all_others(self):
         """They install updates, and the boot after one has less stack left (hw_tests/D-60)."""
-        stack, recovery = 'test_h723.py::test_h723_stack', RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
+        stack, recovery = 'test_loop_affinity.py::test_stacks', RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
         for active, before_recovery in (('a', 'verify'), ('b', 'switch')):
             done = []
             run = self.new_run(kind='h723')

@@ -9,7 +9,7 @@ from bench.groups import EVERYTHING, GROUPS
 from validation import config
 
 from .history import Case
-from .selection import FULL_ONLY_REASON, by_groups, case_id, is_wired
+from .selection import FULL_ONLY_REASON, GENERIC, by_groups, case_id, images_of, is_wired
 
 VERSION = 1  # of the JSON
 OTHER_CHECKS = config.ROOT / 'host' / 'test' / 'hil' / 'other_checks.toml'
@@ -53,7 +53,8 @@ def _result(result, commits):
 def case_entry(kind, case, image, kept, commits):
     found = kept.get((case['nodeid'], image), NEVER)
     return dict(id=case_id(kind, case['nodeid'], image), node=case['nodeid'], image=image, group=case['group'],
-                wired=is_wired(case), attended=case['attended'], full_only=case['full_only'], generic=case['generic'], checklist=list(case['checklist']),
+                wired=is_wired(case), attended=case['attended'], full_only=case['full_only'],
+                generic=GENERIC in images_of(case, kind), checklist=list(case['checklist']),
                 typical_s=found.typical_s, last=_result(found.last, commits), last_pass=_result(found.last_pass, commits))
 
 

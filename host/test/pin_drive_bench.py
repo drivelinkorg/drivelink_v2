@@ -380,7 +380,9 @@ def main_bare_layout(board: str, inventory) -> dict:
         unconnected = set(inventory.harness.unconnected)
         # Both buses run at once here, so the I2C bus needs a BOOT0 pin of its own.
         i2c_boot0 = 21
-        assert i2c_boot0 in unconnected, f'S3 I2C boot0 pin {i2c_boot0} not in unconnected'
+        aux = {role: pin for role, pin in roles.items() if role.startswith('aux_')}
+        for role, pin in {**aux, 'I2C boot0': i2c_boot0}.items():
+            assert pin in unconnected, f'S3 {role} pin {pin} not in unconnected'
         return {
             'mcu': 's3',
             'spi': dict(sclk=roles['aux_sclk'], mosi=roles['aux_mosi'], miso=roles['aux_miso'],

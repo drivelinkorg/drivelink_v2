@@ -175,7 +175,8 @@ H723_OWN_CODE = {
                          'host/test/capture_smoke.py', 'host/test/hil/test_capture.py'),
     'HIL-TESTGEN-MOCK': ('firmware/components/core/src/testgen_service.cpp',
                          'firmware/components/core/include/core/testgen_service.hpp',
-                         'host/test/testgen_smoke.py', 'host/test/hil/test_testgen.py'),
+                         'host/test/testgen_smoke.py', 'host/test/capture_smoke.py',  # its divider_for
+                         'host/test/hil/test_testgen.py'),
     'HIL-MOTOR-MOCK': ('firmware/components/mod_mock/', 'firmware/components/cascade/', 'firmware/components/pid/',
                        'firmware/components/velocity_estimator/', 'host/test/motor_smoke.py',
                        'host/test/hil/test_motor.py'),

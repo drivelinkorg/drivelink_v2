@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -47,7 +48,7 @@ def test_the_cases_take_the_limits_of_the_board(monkeypatch, tmp_path, kind):
 
 
 @BOTH
-@pytest.mark.parametrize('failure', (None, AssertionError('the campaign failed')))
+@pytest.mark.parametrize('failure', (False, True))
 @pytest.mark.parametrize('pending', (False, True))
 def test_no_case_runs_in_the_boot_that_confirmed_an_update(monkeypatch, tmp_path, kind, failure, pending):
     """hw_tests/D-60. A pending image stays: a reboot would roll it back before the runner has seen it."""
@@ -66,7 +67,7 @@ def test_no_case_runs_in_the_boot_that_confirmed_an_update(monkeypatch, tmp_path
     def campaign(*args, cli):
         asked.append((args, cli))
         if failure:
-            raise failure
+            raise AssertionError('the campaign failed')
 
     monkeypatch.setattr(test_ota.ota_smoke, 'run', campaign)
     bench, _, evidence, _ = context(kind, tmp_path)
@@ -75,6 +76,12 @@ def test_no_case_runs_in_the_boot_that_confirmed_an_update(monkeypatch, tmp_path
     if failure:
         with pytest.raises(AssertionError, match='the campaign failed'):
             test_ota.test_ota_bench(main, bench, evidence)
+        # A board that no longer answers adds its error and doesn't replace the first one.
+        silent = Mock(endpoint=None, side_effect=AssertionError('no answer'))
+        with pytest.raises(AssertionError, match='the campaign failed') as caught:
+            test_ota.test_ota_bench(silent, bench, evidence)
+        assert getattr(caught.value, '__notes__', []) == (['Cleanup also failed: no answer'] if kind == 'h723' else [])
+        asked.pop()
     else:
         test_ota.test_ota_bench(main, bench, evidence)
     assert asked == [(('cli', None, 'a.bin', 'b.bin'), main)]

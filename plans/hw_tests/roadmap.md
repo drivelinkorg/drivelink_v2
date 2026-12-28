@@ -208,7 +208,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     boards. `HIL-OTA` is among them: `ota_smoke.py` stages an S3 image, so the H723 needs its own
     pair or the gap a lasting reason.
   - T4: `HIL-STACK-NORMAL` and `HIL-STACK-BENCH` need `two-cores`, because their body also checks the
-    placement. The H723's twin is `HIL-H723-STACK`.
+    placement. The H723's twin was `HIL-H723-STACK`, retired in T8.
   - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
     their cases have merged.
   - T4: `hil.py list h723 --changed` doesn't match `coverage.toml` or a shared case file before
