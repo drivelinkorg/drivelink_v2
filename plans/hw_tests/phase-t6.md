@@ -105,8 +105,9 @@ merges before T6. Once both are in `main`, the base of the PR becomes `main`.
    - The pytest child appends its events to a file in the batch folder, which the runner follows. The
      runner sends answers and the stop through the child's stdin. On a stop the child interrupts
      the running case, so its fixtures restore the layout. If it isn't gone after 30 s the process
-     tree is killed, and the restore repairs the layout from the case's record, as now. The child
-     also stops when the runner dies.
+     tree is killed, and the restore repairs the layout from the case's record, as now. The H723's
+     recovery cases get 2 minutes: their cleanup installs the normal image again, and a kill in it
+     leaves an image that the restore refuses. The child also stops when the runner dies.
    - A stop during a build or a flash takes effect when that step ends. A restore is never cut short.
      Ctrl+C works as today.
    - With `--events`, an unwired run that is expected to take more than 5 minutes asks `long-run`

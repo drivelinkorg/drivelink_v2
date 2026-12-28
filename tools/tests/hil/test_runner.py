@@ -791,14 +791,27 @@ class HilTest(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertTrue(path.with_suffix('.restored.json').exists())
 
-    def test_batch_rerun_keeps_both_junit_files_and_verdicts(self):
-        node = 'test_example.py::test_case'
-        run = self.new_run()
+    def test_only_the_recovery_cases_get_longer_to_clean_up_after_a_stop(self):
+        for node, grace in (('test_h723_recovery.py::test_qual', 120), ('test_h723.py::test_h723_cdc', 30)):
+            run = self.session_run('h723')
+            with self.subTest(node=node), patch.object(hil, 'invoke', side_effect=RuntimeError('seen')) as invoke, \
+                    self.assertRaisesRegex(RuntimeError, 'seen'):
+                run.run_group('normal', [dict(id=node, image='normal', attempts=[])], f'batch-{grace}')
+            self.assertEqual(invoke.call_args.kwargs['link'].grace, grace)
+
+    def session_run(self, kind='esp32s3'):
+        """A run that is ready for `run_group`."""
+        run = self.new_run(kind=kind)
         run.lock = Mock(path=self.args.lock_path, info=Mock(token='owner'))
         run.inventory, run.cli, run.stack_file = self.inventory, self.run / 'cli', self.args.stack_baseline
         run.slot, run.images = 0, {'normal': Mock(elf_sha='a' * 64)}
         run.probes = {}
         run.flash = Mock()
+        return run
+
+    def test_batch_rerun_keeps_both_junit_files_and_verdicts(self):
+        node = 'test_example.py::test_case'
+        run = self.session_run()
         row = dict(id=node, attempts=[], reasons=[], duration_s=0, evidence=[])
 
         def fake_pytest(argv, logfile, **kwargs):

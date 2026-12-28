@@ -24,6 +24,7 @@ class Link:
     path: Path  # the child appends its events here, one JSON object for each line
     handle: Callable  # (event, alive) -> a message for the child, or None. `alive()` is false once the child is gone
     stopped: Callable  # () -> whether the run was asked to stop
+    grace: float = GRACE_S  # seconds from a stop until the child is killed
 
 
 class Follower:
@@ -80,7 +81,7 @@ def _end(process, link, stream):
             tell_to_stop(process)
         elif os.name != 'nt' and process.poll() is None:
             os.killpg(process.pid, signal.SIGINT)
-        process.wait(INTERRUPT_GRACE_S if link is None else GRACE_S)
+        process.wait(INTERRUPT_GRACE_S if link is None else link.grace)
     except (subprocess.TimeoutExpired, KeyboardInterrupt):
         kill_tree(process, stream)
 
@@ -100,7 +101,7 @@ def _follow(process, link, timeout, stream):
         if told is None and link.stopped():
             told = monotonic()
             tell_to_stop(process)
-        if told is not None and monotonic() - told > GRACE_S:
+        if told is not None and monotonic() - told > link.grace:
             kill_tree(process, stream)
         elif told is None and monotonic() > deadline:
             raise subprocess.TimeoutExpired(process.args, timeout)
@@ -113,8 +114,8 @@ def _follow(process, link, timeout, stream):
 def run(argv, logfile, *, cwd, timeout, env=None, link=None):
     """Run a child with its output in `logfile` and return its exit code.
 
-    With a `link` its events are handled as they come, and a stop reaches it. A child that is still there GRACE_S
-    after that is killed with everything it started. Nothing leaves this function while the child runs.
+    With a `link` its events are handled as they come, and a stop reaches it. A child that is still there
+    `link.grace` after that is killed with everything it started. Nothing leaves this function while the child runs.
     """
     with Path(logfile).open('w', encoding='utf-8') as stream:
         stream.write(subprocess.list2cmdline(argv) + '\n')

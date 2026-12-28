@@ -14,7 +14,6 @@ import textwrap
 import threading
 import time
 import unittest
-from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 HOST_TEST = TOOLS.parent / 'host' / 'test'
@@ -72,8 +71,8 @@ class ChildTests(unittest.TestCase):
         if event['event'] == 'running':
             self.stop.set()
 
-    def run_child(self, body, *, timeout=WAIT_S, handle=None):
-        link = child.Link(self.folder / 'events.jsonl', handle or self.handle, self.stop.is_set)
+    def run_child(self, body, *, timeout=WAIT_S, handle=None, grace=child.GRACE_S):
+        link = child.Link(self.folder / 'events.jsonl', handle or self.handle, self.stop.is_set, grace)
         return child.run(self.script(body), self.folder / 'log', cwd=self.folder, timeout=timeout, link=link,
                          env={**os.environ, 'PYTHONPATH': str(HOST_TEST)})
 
@@ -104,6 +103,20 @@ class ChildTests(unittest.TestCase):
                                               event['event'] == 'restoring' and self.stop.set())[-1] or None)
         self.assertEqual((code, self.events), (0, ['running', 'restoring', 'restored', 'interrupted']), self.log())
 
+    def test_a_cleanup_within_the_grace_is_never_cut_off(self):
+        body = '''
+            def restore():
+                time.sleep(2)
+                (folder / 'back').touch()
+            case(lambda: time.sleep(600), restore)
+            '''
+        self.assertNotEqual(self.run_child(body, grace=.5), 0)
+        self.assertFalse((self.folder / 'back').exists())
+        (self.folder / 'events.jsonl').unlink()
+        self.stop.clear()
+        self.assertEqual(self.run_child(body, grace=20), 0)
+        self.assertTrue((self.folder / 'back').exists())
+
     def test_a_stop_between_cases_starts_no_further_one(self):
         code = self.run_child('''
             link.emit('running')
@@ -116,20 +129,19 @@ class ChildTests(unittest.TestCase):
 
     def test_a_child_that_ignores_the_stop_is_killed_with_the_programs_it_started(self):
         beat = self.folder / 'beat'
-        with patch.object(child, 'GRACE_S', 1):
-            code = self.run_child('''
-                subprocess.Popen([sys.executable, '-c', f"""if True:
-                    import time
-                    while True:
-                        open({str(folder / 'beat')!r}, 'a').write('x')
-                        time.sleep(.05)
-                    """])
-                while not (folder / 'beat').exists():
-                    time.sleep(.01)
-                link.emit('running')
+        code = self.run_child('''
+            subprocess.Popen([sys.executable, '-c', f"""if True:
+                import time
                 while True:
-                    time.sleep(.1)  # outside a case, so nothing interrupts it
-                ''')
+                    open({str(folder / 'beat')!r}, 'a').write('x')
+                    time.sleep(.05)
+                """])
+            while not (folder / 'beat').exists():
+                time.sleep(.01)
+            link.emit('running')
+            while True:
+                time.sleep(.1)  # outside a case, so nothing interrupts it
+            ''', grace=1)
         self.assertNotEqual(code, 0)
         size = beat.stat().st_size
         time.sleep(.5)

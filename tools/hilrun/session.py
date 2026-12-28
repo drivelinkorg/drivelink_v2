@@ -10,7 +10,7 @@ import time
 
 from bench import read_json
 
-from .child import Link
+from .child import GRACE_S, Link
 from .events import ATTENDED
 from .selection import case_id
 
@@ -67,8 +67,8 @@ class Session:
         self.ended = {}  # node ID -> its attempt
         self.guard_errors = {}
 
-    def link(self):
-        return Link(self.batch / 'events.jsonl', self.handle, lambda: self.events.stopped)
+    def link(self, grace=GRACE_S):
+        return Link(self.batch / 'events.jsonl', self.handle, lambda: self.events.stopped, grace)
 
     def _id(self, node):
         return case_id(self.kind, node, self.rows[node]['image'])

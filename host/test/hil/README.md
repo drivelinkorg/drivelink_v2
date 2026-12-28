@@ -126,9 +126,10 @@ bench, with both kinds of question, a rerun and a case that didn't run. A test k
 - **A client that stops reading** holds nothing up: the run goes on, and a stop still works.
 - **A stop** interrupts the running case, whose fixtures restore the layout, and starts no other. During a build
   or a flash it takes effect when that step has ended. A restore is never cut short. A case that hasn't ended
-  30 s later is killed, and the restore repairs the layout from the case's record. The run ends with the
-  verdict `stopped` and exit code 2, unless a case failed before. The case that was cut off is `stopped`
-  too, and counts neither as a run nor as a failure.
+  30 s later is killed, and the restore repairs the layout from the case's record. The H723's recovery cases
+  get two minutes, since their cleanup installs the normal image again. The run ends with the verdict
+  `stopped` and exit code 2, unless a case failed before. The case that was cut off is `stopped` too, and
+  counts neither as a run nor as a failure.
 - **A crash, a time limit or Ctrl+C** closes the running case (`error`, or `stopped` after Ctrl+C) and an open
   question too.
 - **`long-run`** comes before an unwired run that is expected to take more than five minutes (hw_tests/D-39). A

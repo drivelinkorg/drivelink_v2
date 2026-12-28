@@ -45,6 +45,7 @@ from bench.safety import check_identity, checked_board, snapshot_board, verify_s
 from bench.uart_hil import open_ready
 from hilrun import child, history, listing
 from hilrun.changed import select_changed
+from hilrun.child import GRACE_S
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
 from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, case_id, images_of, is_wired, not_run_reasons,
                               read_ids, target_kind)
@@ -55,6 +56,7 @@ EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
 LONG_RUN_S = 300  # a client is asked before a longer run (hw_tests/D-39)
+RECOVERY_GRACE_S = 120  # for a stopped recovery case: it installs the normal image again, which takes up to 45 s
 UNTIMED_S = 10  # what a case without a known time counts for there
 ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError, config.Unavailable,
           subprocess.SubprocessError)  # that end a command with a message and exit code 3
@@ -526,7 +528,8 @@ class Run:
         timeout = 3 * 3600 if recovery_group else 1800
         session = Session(self.events, self.kind, self.directory, batch, rows)
         try:
-            code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env, link=session.link())
+            code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env,
+                          link=session.link(RECOVERY_GRACE_S if recovery_group else GRACE_S))
             stopped = self.events.stopped
             if not stopped and not all((batch / file).is_file() for file in ('session.json', 'junit.xml')):
                 raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
