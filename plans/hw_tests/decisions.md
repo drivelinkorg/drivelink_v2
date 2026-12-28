@@ -69,6 +69,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-64 | 2026-12-28 | Main parity | **The coverage ledger also selects.** A shared case that a board does not run yet has a gap for that board in the ledger, with the phase that closes it. A case runs on every main that has its capabilities and no gap, so the list of gaps is the parity table. The ledger counts the cases of each ID on each target, so losing one of several shows. Completes D-21. |
 | D-65 | 2026-12-28 | Names | The image with fault injection keeps the name `bench` on every board; the H723's `crash` build takes it in T5. `fault` already names the H723's startup-fault image of the recovery cases. Corrects design §3. |
 | D-66 | 2026-12-28 | Main parity | The raw smokes take baud rate and expected identity from the adapter in T4. Opening the USB port again after a reboot comes with T5, the first phase that runs them on the H723. |
+| D-67 | 2026-12-28 | OTA | **The S3's OTA case runs in every S3 suite** with the r8-xip normal image. The runner builds the second image itself, so its options `--ota-baseline` and `--ota-candidate` go. A run that is cut off during the case brings the board back over OTA. |
+| D-68 | 2026-12-28 | Selection | Until T10 replaces the path rules, changes to core, safety, the watchdog and the safety smokes pick `bare-bench` on the H723, and its `recovery` suites include the `bench` cases. Otherwise the new safety cases would run only by name. |
+| D-69 | 2026-12-28 | Gate | T5 shows that each new case fails without its fault injection twice: offline on a fake board, and once on the bench with a scratch edit that is never committed. |
 
 ## What these replace
 

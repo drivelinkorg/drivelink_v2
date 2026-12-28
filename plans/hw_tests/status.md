@@ -19,7 +19,7 @@ and importance ratings (1–10) of the agent workflow.
 | T2 | Causes of the unstable cases | T0 | 5 | 6 | merged | [#516](https://github.com/drivelinkorg/drivelink_v2/pull/516) |
 | T3 | ST-Link: probe by chip ID, F411 flash, rescue, dump | T0 | 6 | 8 | planned | |
 | T4 | Board adapter, capabilities, coverage ledger | T2 | 7 | 9 | in progress | |
-| T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | planned | |
+| T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | in progress | |
 | T6 | Names, list, events; the scheduled bench removed | T4 | 5 | 8 | planned | |
 | T7 | VS Code extension | T6 | 6 | 7 | planned | |
 | T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
