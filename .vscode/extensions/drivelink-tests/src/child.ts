@@ -1,0 +1,96 @@
+// The runner as a child process. Nothing here may end it: a stop is a line on its stdin, or its stdin closing. Killed,
+// it couldn't restore the board.
+
+import { spawn } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
+
+import type { Client, Ending } from './run.ts';
+import type { Command } from './start.ts';
+
+/** How much of stderr an error shows. */
+const ERRORS_KEPT = 4000;
+/** For output that is still under way when the process has ended. A program it left behind may keep the pipes open. */
+const DRAIN_MS = 2000;
+
+/** Joins chunks of bytes, cut anywhere, to lines. */
+export class Lines {
+  private readonly decoder = new StringDecoder('utf8');
+  private rest = '';
+
+  take(chunk: Buffer): string[] {
+    const lines = (this.rest + this.decoder.write(chunk)).split('\n');
+    this.rest = lines.pop() ?? '';
+    return lines.filter((line) => line.trim() !== '');
+  }
+
+  /** What is left after the last line end. */
+  end(): string[] {
+    return this.take(Buffer.from('\n'));
+  }
+}
+
+export class Child implements Client {
+  /** Resolves when the process has ended and its last line was passed on. Never rejects. */
+  readonly ended: Promise<Ending>;
+  private readonly process: ChildProcessWithoutNullStreams;
+
+  constructor({ program, args }: Command, folder: string, line: (text: string) => void) {
+    this.process = spawn(program, args, { cwd: folder, stdio: 'pipe', shell: false, windowsHide: true });
+    const lines = new Lines();
+    let errors = '';
+    const decoder = new StringDecoder('utf8');
+    let over = false; // what comes later is from a program that stayed behind
+    this.process.stdout.on('data', (chunk: Buffer) => {
+      if (!over) {
+        lines.take(chunk).forEach(line);
+      }
+    });
+    this.process.stderr.on('data', (chunk: Buffer) => {
+      errors = (errors + decoder.write(chunk)).slice(-ERRORS_KEPT);
+    });
+    this.process.stdin.on('error', () => undefined); // it has ended, and `ended` tells that
+    this.ended = new Promise((resolve) => {
+      this.process.on('error', (error) => {
+        if (this.process.pid === undefined) {
+          resolve({ code: null, errors: `${program} didn't start: ${error.message}` });
+        }
+      });
+      let drain: NodeJS.Timeout | undefined;
+      const end = (code: number | null): void => {
+        clearTimeout(drain);
+        if (!over) {
+          lines.end().forEach(line);
+          over = true;
+        }
+        resolve({ code, errors });
+      };
+      this.process.on('exit', (code) => {
+        drain = setTimeout(end, DRAIN_MS, code);
+      });
+      this.process.on('close', end);
+    });
+  }
+
+  send(line: object): void {
+    if (this.process.stdin.writable) {
+      this.process.stdin.write(`${JSON.stringify(line)}\n`);
+    }
+  }
+
+  close(): void {
+    this.process.stdin.end();
+  }
+}
+
+/** Run a command to its end, without input, and return its stdout. An exit code other than 0 is an error. */
+export async function output({ program, args }: Command, folder: string): Promise<string> {
+  const lines: string[] = [];
+  const child = new Child({ program, args }, folder, (line) => lines.push(line));
+  child.close();
+  const { code, errors } = await child.ended;
+  if (code !== 0) {
+    throw new Error(errors.trim() || `${args.join(' ')} ended with exit code ${code}`);
+  }
+  return lines.join('\n');
+}
