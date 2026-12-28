@@ -65,6 +65,7 @@ def test_shared_case_files_name_no_board_kind():
 
 @pytest.mark.parametrize('needs, message', (
     ("('bare', 'three-cores')", 'names no equipment tag or board capability: three-cores'),
+    ("('bare', 'fixture', 'usb-link'), drives=('pwm',)", 'a case that drives pins of the h723 may need no equipment'),
     ("('bare', 'two-cores'), pool=(1, (4, 5))", 'expected (number of pins, pool name)'),
     ("('bare', 'two-cores'), pool=(1, 'dac')", "esp32s3 has no pool (1, 'dac')"),
 ))

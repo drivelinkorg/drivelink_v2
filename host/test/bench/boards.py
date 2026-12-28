@@ -85,6 +85,7 @@ class Board:
     reboot_before_tests = False  # also when the image already runs (hw_tests/D-60)
     recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
     confirms_measured_cases = False  # the runner needs --confirm-pins for cases that the fixture measures
+    drives_only_bare = False  # a case that drives pins may need no equipment; collection refuses it otherwise
     missing_port_note: str | None = None
 
     def lacks(self, needs):
@@ -213,6 +214,7 @@ class WeActH723(Board):
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'
     confirms_measured_cases = True
+    drives_only_bare = True  # it drives declared-unconnected pins only (multi_controller/D-159)
     missing_port_note = 'selected H723 CDC port unavailable'
     # Image B and the startup-fault images of the recovery cases (`fault` is not fault injection, hw_tests/D-65).
     recovery_images = ('variant', 'fault', 'hang')

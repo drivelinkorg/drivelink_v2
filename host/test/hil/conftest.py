@@ -318,6 +318,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         for kind in metadata['boards']:
             if pool and len(ADAPTERS[kind].pools.get(pool[1], ())) < pool[0]:
                 raise pytest.UsageError(f'{item.nodeid}: {kind} has no pool {pool!r}')
+            if drives and needs != ('bare',) and ADAPTERS[kind].drives_only_bare:
+                raise pytest.UsageError(f'{item.nodeid}: a case that drives pins of the {kind} may need no equipment')
         item._hil_metadata = metadata
 
         if target not in targets:
