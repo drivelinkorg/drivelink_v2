@@ -9,6 +9,7 @@ that these tests fail when the behavior they guard is broken. Such proofs let a 
 
 ```text
 python tools/faults.py check                 # every entry is complete and its old text matches once
+python tools/faults.py run FC-CORE-02        # plant this fault and run its tests; several IDs are fine
 ```
 
 ## Files
@@ -74,3 +75,26 @@ A fault is never planted in the checkout. `build/faults/tree/` gets the files of
 are now, and new ones that git doesn't ignore, without symlinks. The next run compares contents and writes only what differs, so builds stay
 incremental, and a fault that a cut-off run left there is taken back first. A lock refuses a second run in the
 same checkout. Deleting `build/faults/` costs only the next build.
+
+## Results
+
+A run configures the builds of its tests in the copy, builds the needed programs and runs each named test without a fault. Then, for
+each entry: plant, build, run the named tests, take back. The verdict comes from the test's own report, never from the
+exit code alone, and exactly the named case must have run.
+
+| Outcome | When |
+|---|---|
+| `held` | The fault makes every named test fail the way the entry says |
+| `survived` | A named test still passes |
+| `no effect` | The test's programs are byte for byte those without the fault: it isn't compiled into them |
+| `wrong failure` | A crash, an exception, a timeout or a build error that the entry doesn't name, or an assertion where it names another way |
+| `bad test` | The named test fails, or doesn't run, without the fault. The entries that need it don't run |
+
+- **Exit codes:** 0 every entry held, 1 one didn't, 2 the tool couldn't judge (the catalog, the toolchain, a configure
+  step, or a build without a fault), 130 Ctrl+C.
+- **Output:** a line for each entry, with the failing output of one that didn't hold; `build/faults/report.json`; in a GitHub job
+  also a table in its summary.
+- **Time limits:** a build gets 40 min, a doctest case 2 min, a case on vdev 5 min. A timeout or Ctrl+C ends every process that the
+  command started.
+- **Commands and caches** are those of the checks `native` and `aux-native` (`tools/validation/plans.py`), with the folders moved
+  into the copy. The compiler cache finds what the checkout has built.

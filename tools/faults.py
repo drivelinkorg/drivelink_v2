@@ -2,6 +2,7 @@
 """The fault catalog: planted faults that a software test must notice (tools/faults/README.md).
 
     python tools/faults.py check                 every entry is complete and its old text matches once
+    python tools/faults.py run ID...             plant these faults, one after the other, and run their tests
 
 An entry of tools/faults/catalog/<area>.yaml names a behavior, a fault (a small replacement
 in production code) and the tests that must fail with it (simulation/D-36). A fault is never
@@ -12,13 +13,20 @@ Python 3 and PyYAML. Exit codes: 0 every entry held (`check`: no problem), 1 one
 """
 import argparse
 import contextlib
+import ctypes
 import dataclasses
+import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
+import threading
+import time
+from xml.etree import ElementTree
 
 import cmake_tests
 
@@ -50,6 +58,16 @@ RUNS = {
 }
 ASSERTION = 'assertion'
 FAILS_BY = (ASSERTION, 'crash', 'timeout', 'build')
+
+# How a test ended, besides the ways that an entry can name (FAILS_BY).
+PASSED, EXCEPTION, ERROR, NOT_RUN, UNCHANGED = 'passed', 'exception', 'error', 'not run', 'unchanged'
+# The outcomes of an entry.
+HELD, SURVIVED, NO_EFFECT, WRONG_FAILURE, BAD_TEST = 'held', 'survived', 'no effect', 'wrong failure', 'bad test'
+
+CONFIGURE_LIMIT, BUILD_LIMIT = 15 * 60, 40 * 60    # seconds
+TEST_LIMIT = {DOCTEST: 120, PYTEST: 300}
+GRACE = 5            # seconds a process tree gets to end by itself
+TAIL = 40            # lines of output shown for an entry that didn't hold
 
 AREA = re.compile(r'[a-z][a-z0-9-]*')
 BEHAVIOR = re.compile(r'[a-z0-9][a-z0-9-]*')
@@ -528,20 +546,512 @@ class Copy:
             path.write_bytes(faulty.encode())
             yield
         finally:
-            path.write_bytes(whole)
+            with uninterrupted():
+                path.write_bytes(whole)
+
+
+# --- Processes -----------------------------------------------------------------------
+
+@contextlib.contextmanager
+def uninterrupted():
+    """Let Ctrl+C wait until the clean-up inside is done."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    signals = (signal.SIGINT, signal.SIGTERM)
+    before = [signal.signal(number, signal.SIG_IGN) for number in signals]
+    try:
+        yield
+    finally:
+        for number, handler in zip(signals, before, strict=True):
+            signal.signal(number, handler)
+
+
+class Session:
+    """The processes that a command starts, on Linux: they share its session.
+
+    A process group isn't enough, because Ninja gives each compiler a group of its own."""
+    options = {'start_new_session': True}
+
+    def __init__(self, process):
+        self.process = process
+
+    def members(self):
+        """Their IDs, without those that only wait to be reaped."""
+        found = []
+        for stat in Path('/proc').glob('[0-9]*/stat'):
+            with contextlib.suppress(OSError, ValueError):
+                state, _, _, session = stat.read_text(encoding='utf-8', errors='replace').rpartition(')')[2].split()[:4]
+                if int(session) == self.process.pid and state != 'Z':
+                    found.append(int(stat.parent.name))
+        return found
+
+    def end(self):
+        if self.process.poll() is None:
+            with contextlib.suppress(ProcessLookupError):   # Ninja stops its compilers and removes half-written files
+                os.killpg(self.process.pid, signal.SIGTERM)
+            deadline = time.monotonic() + GRACE
+            while time.monotonic() < deadline and (self.process.poll() is None or self.members()):
+                time.sleep(0.02)
+            if self.process.poll() is None:
+                self.process.kill()
+        for number in self.members():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(number, signal.SIGKILL)
+
+
+class Job:
+    """The same on Windows: a job object, which every process that the command starts belongs to."""
+    SUSPENDED = 0x4                # CREATE_SUSPENDED: it starts nothing before it is in the job
+    NEW_GROUP = 0x200              # CREATE_NEW_PROCESS_GROUP: Ctrl+C reaches only this program
+    options = {'creationflags': SUSPENDED | NEW_GROUP}
+
+    class Limits(ctypes.Structure):   # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [('times', ctypes.c_int64 * 2), ('flags', ctypes.c_uint32), ('sizes', ctypes.c_size_t * 2),
+                    ('active', ctypes.c_uint32), ('affinity', ctypes.c_size_t), ('classes', ctypes.c_uint32 * 2),
+                    ('io', ctypes.c_uint64 * 6), ('memory', ctypes.c_size_t * 4)]
+
+    class Accounting(ctypes.Structure):   # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+        _fields_ = [('times', ctypes.c_int64 * 4), ('faults', ctypes.c_uint32), ('total', ctypes.c_uint32),
+                    ('active', ctypes.c_uint32), ('terminated', ctypes.c_uint32)]
+
+    def __init__(self, process):
+        self.kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        self.kernel.CreateJobObjectW.restype = ctypes.c_void_p
+        self.job = ctypes.c_void_p(self.kernel.CreateJobObjectW(None, None))
+        limits = self.Limits(flags=0x2000)   # KILL_ON_JOB_CLOSE: also when this program is killed
+        handle = ctypes.c_void_p(int(process._handle))
+        if not (self.job and self.kernel.SetInformationJobObject(self.job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+                and self.kernel.AssignProcessToJobObject(self.job, handle)):
+            error = ctypes.WinError(ctypes.get_last_error())
+            process.kill()
+            raise error
+        ctypes.WinDLL('ntdll').NtResumeProcess(handle)
+
+    def members(self):
+        """As many entries as processes are left."""
+        info = self.Accounting()
+        self.kernel.QueryInformationJobObject(self.job, 1, ctypes.byref(info), ctypes.sizeof(info), None)
+        return [None] * info.active
+
+    def end(self):
+        self.kernel.TerminateJobObject(self.job, 1)
+        deadline = time.monotonic() + GRACE
+        while self.members() and time.monotonic() < deadline:   # they lock their program files until then
+            time.sleep(0.02)
+        self.kernel.CloseHandle(self.job)
+
+
+@dataclasses.dataclass(frozen=True)
+class Done:
+    code: int            # None after a timeout
+    output: str
+    seconds: float
+
+    @property
+    def tail(self):
+        return '\n'.join(self.output.splitlines()[-TAIL:])
+
+
+def run_process(argv, cwd, env, limit):
+    """Run a command and end every process it started, also after a timeout or Ctrl+C."""
+    program = shutil.which(str(argv[0]), path=env.get('PATH'))
+    if not program:
+        raise FaultsError(f'{argv[0]} not found')
+    started = time.monotonic()
+    owner = Job if WINDOWS else Session
+    # A file, because a pipe stays open as long as a process that was left behind holds it.
+    with tempfile.TemporaryFile() as output:
+        with subprocess.Popen([program, *map(str, argv[1:])], cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=output,
+                              stderr=subprocess.STDOUT, **owner.options) as process:
+            tree = owner(process)
+            try:
+                while (code := process.poll()) is None and time.monotonic() < started + limit:
+                    time.sleep(0.02)
+            finally:
+                with uninterrupted():
+                    tree.end()
+        seconds = time.monotonic() - started
+        output.seek(0)
+        return Done(code, output.read().decode('utf-8', 'replace').replace('\r\n', '\n'), seconds)
+
+
+# --- Test reports --------------------------------------------------------------------
+
+@dataclasses.dataclass(frozen=True)
+class Result:
+    """How a test ended: one of FAILS_BY, or PASSED and the others beside it."""
+    kind: str
+    detail: str = ''
+    seconds: float = 0
+    output: str = ''
+
+
+def abnormal(code):
+    """Whether an exit code is that of a crash: a signal, or an exception on Windows."""
+    return code < 0 or code >= 0x80000000
+
+
+def one_line(text, limit=200):
+    text = ' '.join((text or '').split())
+    return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
+def doctest_result(text, code, case):
+    """(kind, detail) of doctest's XML report on the one named case."""
+    ran, success, inside = [], None, False
+    failures, crashes, exceptions = [], [], []
+    cut = False
+    parser = ElementTree.XMLPullParser(('start', 'end'))
+    try:
+        parser.feed(text)
+        for event, node in parser.read_events():
+            start = event == 'start'
+            if node.tag == 'TestCase' and start and node.get('skipped') != 'true':
+                ran.append(node.get('name'))
+            elif node.tag == 'Expression':
+                inside = start
+                if not start and node.get('success') == 'false' and not node.get('type', '').startswith('WARN'):
+                    where = f"{PurePosixPath(node.get('filename', '')).name}:{node.get('line')}"
+                    what = one_line(f"{where}: {node.get('type')}({one_line(node.findtext('Original'))})")
+                    threw = node.find('Exception') is not None and 'THROWS' not in node.get('type', '')
+                    (exceptions if threw else failures).append(what)
+            elif node.tag == 'Message' and not start and node.get('type') != 'WARNING':
+                failures.append(one_line(f"{PurePosixPath(node.get('filename', '')).name}:{node.get('line')}: "
+                                         f"{node.findtext('Text')}"))
+            elif node.tag == 'Exception' and not start and not inside:
+                (crashes if node.get('crash') == 'true' else exceptions).append(one_line(node.text))
+            elif node.tag == 'OverallResultsAsserts' and start and node.get('test_case_success'):
+                success = node.get('test_case_success') == 'true'
+        parser.close()
+    except ElementTree.ParseError:
+        cut = True
+    if ran != [case]:
+        return NOT_RUN, f'the program ran {len(ran)} cases, not the named one'
+    if crashes or abnormal(code):
+        return 'crash', (crashes or [f'exit code {code}'])[0]
+    if cut or success is None:
+        return ERROR, f'the report ends early, exit code {code}'
+    if exceptions:
+        return EXCEPTION, exceptions[0]
+    if success:
+        return (PASSED, '') if code == 0 else (ERROR, f'the case passed, but the exit code is {code}')
+    return (ASSERTION, failures[0]) if failures else (ERROR, 'the case failed without an assertion')
+
+
+def program_digest(path):
+    """A hash of a program, without the time that the Windows linker writes into it."""
+    data = bytearray(Path(path).read_bytes())
+    if data[:2] == b'MZ':
+        header = int.from_bytes(data[0x3c:0x40], 'little')
+        data[header + 8:header + 12] = data[header + 88:header + 92] = bytes(4)   # the link time and the checksum
+    return hashlib.sha256(data).hexdigest()
+
+
+# --- Builds of the copy --------------------------------------------------------------
+
+@dataclasses.dataclass(frozen=True)
+class Command:
+    """One run of a test: the programs it depends on, by the names Ninja builds them by, and how to start it."""
+    programs: tuple
+    argv: tuple
+    cwd: Path
+    env: dict
+
+
+class Project:
+    """A CMake build of the copy, with the steps that validate.py uses for the checkout."""
+
+    def __init__(self, copy, name, configure, build):
+        self.copy = copy
+        self.name = name
+        self.configure_step, self.build_step = map(self.moved, (configure, build))
+        self.build_dir = copy.tree / build.argv[build.argv.index('--build') + 1]
+
+    def moved(self, step):
+        """The step for the copy."""
+        import version
+        from validation import config
+        env = dict(step.env or os.environ)
+        # The compiler cache compares paths below this folder, so it finds what was built in a checkout. The
+        # version has no commit in it: a commit between two runs rebuilds nothing.
+        env.update(CCACHE_BASEDIR=str(self.copy.tree), DRIVELINK_VERSION_FULL=version.base(self.copy.root),
+                   PYTHONDONTWRITEBYTECODE='1')
+        return dataclasses.replace(step, cwd=self.copy.tree / Path(step.cwd).relative_to(config.ROOT), env=env)
+
+    def configure(self):
+        step = self.configure_step
+        done = run_process(step.argv, step.cwd, step.env, CONFIGURE_LIMIT)
+        if done.code != 0:
+            raise FaultsError(f'{self.name}: configure failed\n{done.tail}')
+        self.sources = {program: {os.path.normcase(os.path.abspath(source)) for source in sources}
+                        for program, sources in cmake_tests.programs(self.build_dir).items()}
+
+    def programs_of(self, test):
+        """The programs to build for the test."""
+        wanted = os.path.normcase(os.path.abspath(self.copy.tree / test.file))
+        return tuple(program for program, sources in self.sources.items() if wanted in sources)
+
+    def build(self, programs):
+        step = self.build_step
+        argv = [*step.argv, '--target', *programs]
+        done = run_process(argv, step.cwd, step.env, BUILD_LIMIT)
+        if done.code and 'internal compiler error' in done.output:   # as validate.py does (validation/runner.py)
+            done = run_process(argv, step.cwd, step.env, BUILD_LIMIT)
+        return done
+
+    def digests(self, programs):
+        return {program: program_digest(self.build_dir / program) for program in programs}
+
+    def commands(self, test):
+        """How to run the test: once for each program that holds it."""
+        return [Command((program,), (self.build_dir / program,), self.build_dir, self.build_step.env)
+                for program in self.programs_of(test)]
+
+    def run(self, test, command):
+        """Run the test alone; the Result."""
+        report = self.copy.out / 'report.xml'
+        report.unlink(missing_ok=True)
+        argv = [*command.argv, cmake_tests.doctest_filter(test.case, whole=True), '-r=xml', f'-o={report}']
+        return self.result(test, run_process(argv, command.cwd, command.env, TEST_LIMIT[DOCTEST]), report, doctest_result)
+
+    @staticmethod
+    def result(test, done, report, read):
+        if done.code is None:
+            return Result('timeout', f'still running after {done.seconds:.0f} s', done.seconds, done.tail)
+        text = report.read_bytes().decode('utf-8', 'replace') if report.is_file() else ''
+        kind, detail = read(text, done.code, test.case)
+        return Result(kind, detail, done.seconds, done.tail)
+
+
+def make_project(copy, runs, jobs):
+    """The project that runs this kind of test. Raises config.Unavailable without its toolchain."""
+    from validation import plans
+    plan = {'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[runs]
+    configure, build, _ = plan(jobs)
+    return Project(copy, runs, configure, build)
+
+
+# --- Verdicts ------------------------------------------------------------------------
+
+@dataclasses.dataclass
+class Verdict:
+    entry: Entry
+    outcome: str
+    detail: str
+    results: list        # [(Test, Result)]
+    build_seconds: float = 0
+
+    @property
+    def test_seconds(self):
+        return sum(result.seconds for _, result in self.results)
+
+
+def judge(entry, results, build_seconds=0):
+    """The verdict on [(Test, Result)] with the fault: it holds when every test failed as the entry says."""
+    wrong = [(test, result) for test, result in results if result.kind != entry.fails_by]
+    if results and not wrong:
+        return Verdict(entry, HELD, results[0][1].detail, results, build_seconds)
+    for kind, outcome, text in ((UNCHANGED, NO_EFFECT, 'the fault is not compiled into the program of'),
+                                (PASSED, SURVIVED, 'still passes:')):
+        for test, result in wrong:
+            if result.kind == kind:
+                return Verdict(entry, outcome, f'{text} {test.runs} {test.case}', results, build_seconds)
+    test, result = wrong[0]
+    return Verdict(entry, WRONG_FAILURE, f'{test.runs} {test.case}: {result.kind}, not {entry.fails_by}: {result.detail}',
+                   results, build_seconds)
+
+
+class Run:
+    """Judges entries: first their tests without a fault, then each fault alone."""
+
+    def __init__(self, copy, jobs):
+        self.copy = copy
+        self.jobs = jobs
+        self.projects = {}
+        self.programs = {}   # {project: what its chosen tests need}
+        self.clean = {}      # {(project, program): digest without a fault}
+        self.bad = {}        # {test: why it can't be used}
+        self.seconds = {}
+        self.verdicts = []
+
+    def timed(self, name, call, *args):
+        started = time.monotonic()
+        result = call(*args)
+        self.seconds[name] = round(time.monotonic() - started, 1)
+        print(f'  {name}: {self.seconds[name]} s', flush=True)
+        return result
+
+    def prepare(self, entries):
+        tests = list(dict.fromkeys(test for entry in entries for test in entry.tests))
+        kinds = dict.fromkeys(test.runs for test in tests)
+        made = {}
+        for runs in kinds:   # `host` and `vdev` share a project
+            project = make_project(self.copy, runs, self.jobs)
+            self.projects[runs] = made.setdefault(project.name, project)
+        self.timed('copy', self.copy.sync)
+        for project in made.values():
+            self.timed(f'{project.name}: configure', project.configure)
+            wanted = [test for test in tests if self.projects[test.runs] is project]
+            programs = dict.fromkeys(program for test in wanted for program in project.programs_of(test))
+            self.programs[project] = list(programs)
+            if programs:
+                done = self.timed(f'{project.name}: build', project.build, programs)
+                if done.code != 0:
+                    raise FaultsError(f'{project.name}: the build without a fault failed\n{done.tail}')
+            self.clean.update({(project, name): digest for name, digest in project.digests(programs).items()})
+            self.timed(f'{project.name}: tests without a fault', self.try_tests, project, wanted)
+
+    def try_tests(self, project, tests):
+        for test in tests:
+            commands = project.commands(test)
+            if not commands:
+                self.bad[test] = f'no program of {project.name} is built from {test.file}'
+            for command in commands:
+                result = project.run(test, command)
+                if result.kind != PASSED:
+                    self.bad[test] = f'without a fault: {result.kind}: {result.detail}\n{result.output}'.rstrip()
+
+    def run(self, entries):
+        self.prepare(entries)
+        for entry in entries:
+            verdict = self.try_entry(entry)
+            self.verdicts.append(verdict)
+            print_verdict(verdict)
+        return self.verdicts
+
+    def try_entry(self, entry):
+        for test in entry.tests:
+            if test in self.bad:
+                return Verdict(entry, BAD_TEST, f'{test.runs} {test.case}: {self.bad[test]}', [])
+        results, build_seconds = [], 0
+        with self.copy.planted(entry):
+            for project in dict.fromkeys(self.projects[test.runs] for test in entry.tests):
+                tests = [test for test in entry.tests if self.projects[test.runs] is project]
+                programs = dict.fromkeys(program for test in tests for program in project.programs_of(test))
+                done = project.build(programs)
+                build_seconds += done.seconds
+                if done.code != 0:
+                    failed = Result('build', first_error(done.output), 0, done.tail) if done.code is not None else \
+                        Result(ERROR, f'the build was still running after {done.seconds:.0f} s', 0, done.tail)
+                    results += [(test, failed) for test in tests]
+                    continue
+                now = project.digests(programs)
+                for test in tests:
+                    for command in project.commands(test):
+                        same = all(now[program] == self.clean[project, program] for program in command.programs)
+                        results.append((test, Result(UNCHANGED) if same else project.run(test, command)))
+        return judge(entry, results, build_seconds)
+
+
+def first_error(output):
+    """The compiler's first error in a build's output."""
+    return one_line(next((line for line in output.splitlines() if re.search(r'\berror\b', line)), 'no error is named'))
+
+
+# --- Reports -------------------------------------------------------------------------
+
+def print_verdict(verdict):
+    first, _, rest = verdict.detail.partition('\n')
+    print(f'{verdict.outcome:<13} {verdict.entry.id}  build {verdict.build_seconds:.0f} s, tests '
+          f'{verdict.test_seconds:.1f} s  {first}', flush=True)
+    if verdict.outcome == HELD:
+        return
+    shown = [rest] if rest else [result.output for _, result in verdict.results
+                                 if result.kind not in (verdict.entry.fails_by, UNCHANGED)]
+    for text in shown:
+        for line in text.splitlines():
+            print(f'    | {line}', flush=True)
+
+
+def write_report(copy, run, code):
+    """build/faults/report.json."""
+    report = {
+        'exit_code': code, 'seconds': run.seconds,
+        'entries': [{'id': verdict.entry.id, 'behavior': verdict.entry.behavior, 'outcome': verdict.outcome,
+                     'detail': verdict.detail, 'build_seconds': round(verdict.build_seconds, 1),
+                     'tests': [{'runs': test.runs, 'file': test.file, 'case': test.case, 'result': result.kind,
+                                'detail': result.detail, 'seconds': round(result.seconds, 1)}
+                               for test, result in verdict.results]} for verdict in run.verdicts],
+    }
+    from validation import state
+    state.write_json_atomic(copy.out / 'report.json', report, prefix='report-')
+
+
+def write_summary(run, env=None):
+    """The table in the summary of a GitHub job."""
+    path = (os.environ if env is None else env).get('GITHUB_STEP_SUMMARY')
+    if not path:
+        return
+    held = sum(verdict.outcome == HELD for verdict in run.verdicts)
+    lines = [f'### Planted faults: {held} of {len(run.verdicts)} held', '',
+             '| Entry | Behavior | Outcome | Build | Tests | Seen |', '|---|---|---|---|---|---|']
+    for verdict in run.verdicts:
+        seen = verdict.detail.partition('\n')[0].replace('|', '\\|').replace('`', "'")
+        lines.append(f'| {verdict.entry.id} | {verdict.entry.behavior} | {verdict.outcome} | {verdict.build_seconds:.0f} s | '
+                     f'{verdict.test_seconds:.1f} s | `{seen}` |')
+    lines += ['', 'Before the first fault: ' + ', '.join(f'{name} {value} s' for name, value in run.seconds.items()) + '.', '']
+    with open(path, 'a', encoding='utf-8') as stream:
+        stream.write('\n'.join(lines) + '\n')
 
 
 # --- Commands ------------------------------------------------------------------------
+
+def chosen_entries(args, root):
+    """The entries that the arguments name."""
+    catalog = read_catalog(root)
+    if catalog.problems:
+        raise FaultsError('the catalog has problems:\n' + '\n'.join(catalog.problems))
+    known = {entry.id: entry for entry in catalog.entries}
+    unknown = [name for name in args.ids if name not in known]
+    if unknown:
+        raise FaultsError(f'no entry {", ".join(unknown)}')
+    return [known[name] for name in dict.fromkeys(args.ids)]
+
+
+def run_command(args, root=ROOT):
+    from validation import config
+    if not args.ids:
+        raise FaultsError('name the entries to run')
+    entries = chosen_entries(args, root)
+    copy = Copy(root)
+    print(f'{len(entries)} entries in {copy.tree}', flush=True)
+    with copy.locked():
+        run = Run(copy, args.jobs)
+        code = 2
+        try:
+            verdicts = run.run(entries)
+            code = 0 if all(verdict.outcome == HELD for verdict in verdicts) else 1
+        except KeyboardInterrupt:
+            code = 130
+            raise
+        except config.Unavailable as error:
+            raise FaultsError(error) from None
+        finally:
+            write_report(copy, run, code)
+            write_summary(run)
+    print(f'{sum(verdict.outcome == HELD for verdict in verdicts)} of {len(verdicts)} entries held')
+    return code
+
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
 
 def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('check', help='check the catalog and the case table').set_defaults(handler=check)
+    command = commands.add_parser('run', help='plant faults and run their tests')
+    command.add_argument('ids', nargs='*', metavar='ID', help='entries of the catalog')
+    command.add_argument('--jobs', default=str(min(4, os.cpu_count() or 4)), help='compilers at a time (default: %(default)s)')
+    command.set_defaults(handler=run_command)
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = arguments(sys.argv[1:] if argv is None else argv)
+    signal.signal(signal.SIGTERM, interrupt)   # a cancelled CI job cleans up too
     try:
         return args.handler(args)
     except FaultsError as error:

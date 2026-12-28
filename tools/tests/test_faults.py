@@ -2,12 +2,15 @@
 import contextlib
 import copy
 import io
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
+import time
 import unittest.mock
 
 import yaml
@@ -425,6 +428,350 @@ class CopyTest(Repository):
     def test_without_git_it_says_so(self):
         with unittest.mock.patch.object(faults, 'git', return_value=None), self.assertRaises(faults.FaultsError):
             self.copy.sync()
+
+
+# What doctest 2.4.11 writes with -r=xml.
+DOCTEST_REPORT = """<?xml version="1.0" encoding="UTF-8"?>
+<doctest binary="native_tests" version="2.4.11">
+  <Options order_by="file" rand_seed="0" first="0" last="4294967295" abort_after="0" subcase_filter_levels="2147483647"/>
+  <TestSuite>
+    <TestCase name="another" filename="../tests/test_imu.cpp" line="7" skipped="true"/>
+    <TestCase name="start waits" filename="../tests/test_imu.cpp" line="8">
+{case}
+    </TestCase>
+  </TestSuite>
+  <OverallResultsAsserts successes="0" failures="1"/>
+  <OverallResultsTestCases successes="0" failures="1" skipped="1"/>
+</doctest>
+"""
+EXPRESSION = """<Expression success="false" type="{type}" filename="../tests/test_imu.cpp" line="9">
+        <Original>
+          waited == 100
+        </Original>
+        {inside}
+      </Expression>"""
+END = '<OverallResultsAsserts successes="0" failures="1" test_case_success="{success}"/>'
+CRASH = '<Exception crash="true">SIGSEGV - Segmentation violation signal</Exception>'
+THROWN = '<Exception crash="false">no sensor</Exception>'
+
+
+def doctest_report(*parts, success='false'):
+    return DOCTEST_REPORT.format(case='\n'.join((*parts, END.format(success=success))))
+
+
+def expression(kind='CHECK', inside='<Expanded>10 == 100</Expanded>'):
+    return EXPRESSION.format(type=kind, inside=inside)
+
+
+PASS_REPORT, FAIL_REPORT = doctest_report(success='true'), doctest_report(expression())
+
+
+class DoctestReportTest(unittest.TestCase):
+    def kind(self, text, code=1, case='start waits'):
+        return faults.doctest_result(text, code, case)[0]
+
+    def test_a_failed_assertion_says_where(self):
+        self.assertEqual(faults.doctest_result(FAIL_REPORT, 1, 'start waits'),
+                         ('assertion', 'test_imu.cpp:9: CHECK(waited == 100)'))
+        told = '<Message type="ERROR" filename="a/test_imu.cpp" line="12"><Text>\n told\n</Text></Message>'
+        self.assertEqual(faults.doctest_result(doctest_report(told), 1, 'start waits'), ('assertion', 'test_imu.cpp:12: told'))
+
+    def test_a_pass_needs_the_case_and_the_exit_code(self):
+        self.assertEqual(self.kind(PASS_REPORT, 0), 'passed')
+        self.assertEqual(self.kind(PASS_REPORT, 1), 'error')
+        warned = doctest_report(expression('WARN'), '<Message type="WARNING" line="1"><Text>x</Text></Message>', success='true')
+        self.assertEqual(self.kind(warned, 0), 'passed')
+
+    def test_a_crash_or_an_exception_is_no_assertion(self):
+        for parts, kind in (((CRASH,), 'crash'), ((expression(), CRASH), 'crash'), ((THROWN,), 'exception'),
+                            ((expression(), THROWN), 'exception'), ((expression(inside='<Exception>bad</Exception>'),), 'exception'),
+                            ((expression('CHECK_THROWS_AS', '<Exception>other</Exception>'),), 'assertion'), ((), 'error')):
+            with self.subTest(parts):
+                self.assertEqual(self.kind(doctest_report(*parts)), kind)
+        for code in (-11, 0xC0000005):
+            self.assertEqual(self.kind(FAIL_REPORT, code), 'crash')
+
+    def test_a_cut_report_never_counts_as_an_assertion(self):
+        cut = FAIL_REPORT[:FAIL_REPORT.index('<OverallResultsAsserts')]
+        self.assertEqual(self.kind(cut, 1), 'error')
+        self.assertEqual(self.kind(cut, -9), 'crash')
+        self.assertEqual(self.kind(PASS_REPORT[:-20], 0), 'error')
+        for text in ('', FAIL_REPORT[:300], 'no XML'):
+            self.assertEqual(self.kind(text, 1), 'not run')
+
+    def test_exactly_the_named_case_ran(self):
+        self.assertEqual(self.kind(FAIL_REPORT, 1, 'another'), 'not run')
+        both = FAIL_REPORT.replace(' line="7" skipped="true"', ' line="7"')
+        self.assertEqual(self.kind(both, 1), 'not run')
+
+
+class ProcessTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def run_python(self, script, limit=60):
+        return faults.run_process([sys.executable, '-c', textwrap.dedent(script)], self.folder, dict(os.environ), limit)
+
+    # A child that starts another process, which writes the time to a file until it is ended.
+    CHILD = """
+        import subprocess, sys, time
+        beat = 'import time\\nwhile True:\\n open("beat", "w").write(str(time.time()))\\n time.sleep(0.02)'
+        subprocess.Popen([sys.executable, '-c', beat], stdout=sys.stdout, {options})
+        while not __import__('os').path.exists('beat'):
+            time.sleep(0.02)
+        print('started', flush=True)
+        {end}
+        """
+
+    def assert_no_beat(self):
+        path = self.folder / 'beat'
+        self.assertTrue(path.exists())
+        before = path.stat().st_mtime_ns
+        time.sleep(0.3)
+        self.assertEqual(path.stat().st_mtime_ns, before)
+
+    def test_the_output_and_the_exit_code(self):
+        done = self.run_python("""
+            import sys
+            print('out', flush=True)
+            print('err', file=sys.stderr)
+            sys.exit(3)
+            """)
+        self.assertEqual((done.code, done.output), (3, 'out\nerr\n'))
+
+    def test_a_missing_program(self):
+        with self.assertRaisesRegex(faults.FaultsError, 'no-such-program not found'):
+            faults.run_process(['no-such-program'], self.folder, dict(os.environ), 1)
+
+    def test_a_timeout_ends_the_whole_tree(self):
+        done = self.run_python(self.CHILD.format(options='', end='time.sleep(60)'), limit=2)
+        self.assertIsNone(done.code)
+        self.assertIn('started', done.output)
+        self.assert_no_beat()
+
+    def test_what_a_test_leaves_behind_is_ended(self):
+        # Ninja gives its children a process group of their own, so the group alone isn't enough.
+        options = '' if faults.WINDOWS else 'process_group=0'
+        done = self.run_python(self.CHILD.format(options=options, end=''))
+        self.assertEqual(done.code, 0)
+        self.assert_no_beat()
+
+    def test_ctrl_c_ends_the_whole_tree(self):
+        ticks = []
+
+        def sleep(seconds, real=time.sleep):
+            if (self.folder / 'beat').exists() and not ticks:
+                ticks.append(seconds)
+                raise KeyboardInterrupt
+            real(seconds)
+        with unittest.mock.patch.object(faults.time, 'sleep', sleep), self.assertRaises(KeyboardInterrupt):
+            self.run_python(self.CHILD.format(options='', end='time.sleep(60)'))
+        self.assert_no_beat()
+
+
+class DigestTest(unittest.TestCase):
+    def test_the_link_time_of_a_windows_program_does_not_count(self):
+        def program(when, code):
+            data = bytearray(512)
+            data[:2], data[0x3c], data[128:132] = b'MZ', 128, b'PE\0\0'
+            data[136:140] = when
+            data[400:400 + len(code)] = code
+            return bytes(data)
+        with tempfile.TemporaryDirectory() as folder:
+            digests = []
+            for data in (program(b'1234', b'code'), program(b'5678', b'code'), program(b'1234', b'fault'), b'ELF', b'ELG'):
+                path = Path(folder, 'program')
+                path.write_bytes(data)
+                digests.append(faults.program_digest(path))
+        self.assertEqual(digests[0], digests[1])
+        self.assertEqual(len(set(digests)), 4)
+
+
+class FakeProject:
+    """Builds a program that is the driver's text, and runs a test by looking into it.
+
+    The marks in the driver say how the tests end: `{test's kind}:{doctest report}`."""
+    name = 'fake'
+    reports = {'pass': (PASS_REPORT, 0), 'fail': (FAIL_REPORT, 1), 'crash': (doctest_report(expression(), CRASH), -11),
+               'throw': (doctest_report(THROWN), 1), 'cut': (FAIL_REPORT[:600], 1), 'none': ('', 0)}
+
+    def __init__(self, copy, log):
+        self.tree, self.log = copy.tree, log
+        self.program = copy.tree / 'build/program'
+
+    def configure(self):
+        self.log.append('configure')
+
+    def programs_of(self, test):
+        return () if test.case == 'homeless' else ('program',)
+
+    def build(self, programs):
+        self.log.append('build')
+        text = (self.tree / DRIVER).read_text(encoding='utf-8')
+        if 'endless build' in text:
+            return faults.Done(None, 'compiling', 9)
+        if 'broken' in text:
+            return faults.Done(1, 'driver.cpp:3:5: error: broken', 1)
+        self.program.parent.mkdir(exist_ok=True)
+        self.program.write_text(text.replace('// not compiled in', ''), encoding='utf-8')
+        return faults.Done(0, '', 1)
+
+    def digests(self, programs):
+        return {name: faults.program_digest(self.program) for name in programs}
+
+    def commands(self, test):
+        return [faults.Command(self.programs_of(test), (), self.tree, {})] if self.programs_of(test) else []
+
+    def run(self, test, _command):
+        self.log.append(f'{test.runs} {test.case}')
+        text = self.program.read_text(encoding='utf-8')
+        how = next((line.split(':')[1] for line in text.splitlines() if line.startswith(f'{test.runs}:')), 'pass')
+        if how == 'hang':
+            return faults.Result('timeout', 'still running after 120 s', 120)
+        report, code = self.reports[how]
+        return faults.Result(*faults.doctest_result(report, code, 'start waits'), 0.5, 'the output')
+
+
+class RunTest(Repository):
+    """Whole runs on a fake build: what the copy, the order and the verdicts make of each fault."""
+
+    def setUp(self):
+        super().setUp()
+        self.log = []
+
+    def plant(self, new, **fields):
+        """Run an entry whose fault puts `new` into the driver; its verdict."""
+        self.entry['fault']['new'] = new
+        self.entry.update(fields)
+        self.catalog()
+        return self.verdicts()[0]
+
+    def verdicts(self, *ids):
+        before = self.files()
+        ids = ids or [entry['id'] for entry in yaml.safe_load(
+            (self.root / faults.CATALOG / 'imu.yaml').read_text(encoding='utf-8'))['entries']]
+        args = faults.arguments(['run', *ids])
+        with unittest.mock.patch.object(faults, 'make_project', lambda copy, *_: FakeProject(copy, self.log)), \
+                unittest.mock.patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(self.root / 'build/summary.md')):
+            (self.root / 'build').mkdir(exist_ok=True)
+            self.code, self.out, _ = quietly(faults.run_command, args, self.root)
+        self.assertEqual(self.files(), before)
+        copied = {name: data for name, data in self.files(self.root / faults.OUT / 'tree').items()}
+        self.assertEqual(copied, before)   # the fault is taken back
+        self.report = json.loads((self.root / faults.OUT / 'report.json').read_text(encoding='utf-8'))
+        return [(entry['outcome'], entry['detail']) for entry in self.report['entries']]
+
+    BOTH_FAIL = '\nnative:fail\nvdev:fail\n'
+
+    def test_a_fault_that_every_test_notices_holds(self):
+        self.assertEqual(self.plant(self.BOTH_FAIL), ('held', 'test_imu.cpp:9: CHECK(waited == 100)'))
+        self.assertEqual(self.code, 0)
+        self.assertIn('held          FC-IMU-01', self.out)
+        self.assertEqual(self.log, ['configure', 'build', 'native start waits', 'vdev test_name', 'build', 'native start waits',
+                                    'vdev test_name'])
+        self.assertEqual([test['result'] for test in self.report['entries'][0]['tests']], ['assertion', 'assertion'])
+        self.assertIn('| FC-IMU-01 | The driver waits after the reset. | held | 1 s | 1.0 s |',
+                      (self.root / 'build/summary.md').read_text(encoding='utf-8'))
+
+    def test_a_fault_that_one_test_misses_survives(self):
+        outcome, detail = self.plant('\nnative:fail\n')
+        self.assertEqual(outcome, 'survived')
+        self.assertIn('vdev test_name', detail)
+        self.assertEqual(self.code, 1)
+        self.assertIn('    | the output', self.out)
+
+    def test_a_fault_that_is_not_compiled_in_has_no_effect(self):
+        self.entry['fault']['old'] = '    m_ready = true;'
+        self.assertEqual(self.plant('    m_ready = true;// not compiled in')[0], 'no effect')
+        self.assertEqual(self.log[-1], 'build')   # no test runs
+
+    def test_a_failure_that_the_entry_does_not_name(self):
+        for new, kind in (('\nnative:crash\nvdev:fail\n', 'crash'), ('\nnative:throw\nvdev:fail\n', 'exception'),
+                          ('\nnative:hang\nvdev:fail\n', 'timeout'), ('\nnative:cut\nvdev:fail\n', 'error'),
+                          ('\nnative:none\nvdev:fail\n', 'not run'), ('broken', 'build'), ('endless build', 'error')):
+            with self.subTest(kind):
+                outcome, detail = self.plant(new)
+                self.assertEqual(outcome, 'wrong failure')
+                self.assertIn(f': {kind}, not assertion', detail)
+                self.assertEqual(self.code, 1)
+
+    def test_a_failure_that_the_entry_names(self):
+        for new, fails_by in (('\nnative:crash\nvdev:crash\n', 'crash'), ('\nnative:hang\nvdev:hang\n', 'timeout'),
+                              ('broken', 'build')):
+            with self.subTest(fails_by):
+                self.assertEqual(self.plant(new, fails_by=fails_by, fails_reason='It must.')[0], 'held')
+                self.assertEqual(self.plant(self.BOTH_FAIL)[0], 'wrong failure')
+
+    def test_a_test_that_fails_without_the_fault_is_bad(self):
+        self.write(DRIVER, FILES[DRIVER] + 'native:fail\n')
+        outcome, detail = self.plant(self.BOTH_FAIL)
+        self.assertEqual(outcome, 'bad test')
+        self.assertIn('native start waits: without a fault: assertion', detail)
+        self.assertEqual((self.code, self.log.count('build')), (1, 1))   # the entry didn't run
+
+    def test_a_bad_test_stops_only_its_own_entries(self):
+        self.write(DRIVER, FILES[DRIVER] + 'vdev:fail\n')
+        good = dict(self.entry, id='FC-IMU-02', tests=self.entry['tests'][:1],
+                    fault=dict(self.entry['fault'], new='\nnative:fail\n'))
+        self.catalog(self.entry, good)
+        self.assertEqual([outcome for outcome, _ in self.verdicts()], ['bad test', 'held'])
+
+    def test_a_test_that_no_program_holds_is_bad(self):
+        self.write(NATIVE_TEST, 'TEST_CASE("homeless") {}\n')
+        self.entry['tests'][0]['case'] = 'homeless'
+        self.assertIn('no program of fake is built from', self.plant(self.BOTH_FAIL)[1])
+
+    def test_the_tool_cannot_judge(self):
+        self.catalog()
+        self.write(DRIVER, FILES[DRIVER] + 'broken\n')
+        with self.assertRaisesRegex(faults.FaultsError, 'without a fault failed'):
+            self.verdicts()
+        with self.assertRaisesRegex(faults.FaultsError, 'no entry FC-IMU-07'):
+            self.verdicts('FC-IMU-07')
+        self.entry['fault']['old'] = 'm_ready'
+        self.catalog()
+        with self.assertRaisesRegex(faults.FaultsError, 'matches more than once'):
+            self.verdicts()
+        self.assertEqual(quietly(faults.main, ['run'])[0], 2)
+
+    def test_a_run_that_is_cut_off_leaves_both_trees_as_they_were(self):
+        self.entry['fault']['new'] = self.BOTH_FAIL
+        self.catalog()
+        before, builds = self.files(), []
+
+        def build(project, programs, real=FakeProject.build):
+            builds.append(programs)
+            if len(builds) == 2:
+                self.assertIn(b'native:fail', (project.tree / DRIVER).read_bytes())
+                raise KeyboardInterrupt
+            return real(project, programs)
+        with unittest.mock.patch.object(FakeProject, 'build', build), self.assertRaises(KeyboardInterrupt):
+            self.verdicts()
+        self.assertEqual(self.files(), before)
+        self.assertEqual(self.files(self.root / faults.OUT / 'tree'), before)
+        self.assertEqual(json.loads((self.root / faults.OUT / 'report.json').read_text(encoding='utf-8'))['exit_code'], 130)
+        self.assertEqual(self.verdicts()[0][0], 'held')
+
+
+class ProjectTest(unittest.TestCase):
+    """The build steps of the validator, moved into the copy."""
+
+    def test_the_steps_run_in_the_copy(self):
+        from validation import config, toolchains
+        copy = faults.Copy(faults.ROOT)
+        env = {'PATH': os.environ['PATH'], 'CCACHE_BASEDIR': str(config.ROOT)}
+        with unittest.mock.patch.object(toolchains, 'native_env', return_value=env), \
+                unittest.mock.patch.object(config, 'WINDOWS', False):
+            for runs, folder in (('native', 'firmware/test/native/build'), ('aux-native', 'aux_controller/test/native/build')):
+                project = faults.make_project(copy, runs, '3')
+                self.assertEqual(project.build_dir, copy.tree / folder)
+                for step in (project.configure_step, project.build_step):
+                    self.assertEqual(step.cwd, copy.tree)
+                    self.assertFalse([word for word in map(str, step.argv) if str(config.ROOT) in word])
+                    self.assertEqual(step.env['CCACHE_BASEDIR'], str(copy.tree))
+                    self.assertNotIn('+g', step.env['DRIVELINK_VERSION_FULL'])
 
 
 if __name__ == '__main__':
