@@ -8,7 +8,7 @@ from bench import load_inventory
 from bench.boards import ADAPTERS, CAPABILITIES, Board, adapter, exclusion
 from bench.cli import CdcDevice, Device
 from bench.ledger import Ledger
-from bench.lock import board_lock_path, recovery_path, resource_lock_path
+from bench.lock import board_lock_path, recovery_path
 from bench.safety import check_identity
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -24,9 +24,10 @@ class BoardsTest(unittest.TestCase):
                 self.assertEqual(next(iter(board.images)), 'normal')  # what a run restores
                 self.assertLessEqual(set(board.stack_images), set(board.images))
                 self.assertTrue((ROOT / 'host/test/hil' / board.stack_baseline).is_file())
-                with patch.dict('os.environ', {board.lock_env: str(Path(tempfile.gettempdir()) / 'mine.lock')}):
+                lock = Path(tempfile.gettempdir()) / 'mine.lock'
+                with patch.dict('os.environ', {board.lock_env: str(lock)}):
                     self.assertEqual(board_lock_path(kind).name, 'mine.lock')
-                self.assertTrue(recovery_path(resource_lock_path('bench'), kind).name.endswith('-recovery.json'))
+                self.assertTrue(recovery_path(lock, kind).name.endswith('-recovery.json'))
         self.assertEqual(set().union(*(board.capabilities for board in ADAPTERS.values())), set(CAPABILITIES))
         with self.assertRaisesRegex(ValueError, "no main board adapter for 'f411'"):
             adapter('f411')
