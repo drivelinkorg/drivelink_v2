@@ -31,7 +31,7 @@ inline constexpr uint8_t kNoBuffer = 0xFF;
 /// Copy `reply` into a TX `buffer` for an exchange that may clock up to
 /// `rx_capacity` bytes: the length both DMA streams run is the larger of
 /// the two, rounded up to 4 and at most the buffer, and every byte past the
-/// reply is zero (aux_controller implementation notes: a master that clocks
+/// reply is zero (a master that clocks
 /// more reads bytes that fail every frame check). Returns that length.
 size_t fillTx(std::span<uint8_t> buffer, std::span<const uint8_t> reply, size_t rx_capacity) noexcept;
 

@@ -1,6 +1,6 @@
 #pragma once
 
-/// The aux backends (design §4.2): the driver seams of the shared motor and
+/// The aux backends (README.md "The aux types"): the driver seams of the shared motor and
 /// servo logic (`mod_motor/hardware.hpp`, `mod_servo/hardware.hpp`) over one
 /// channel of a `link.aux` node's engine. The aux types
 /// (`actuator.aux_pwm_dir`, `feedback.aux_quadrature`,
@@ -92,7 +92,7 @@ private:
 
 /// An encoder channel: the aux's count and its sample time on DriveLink's
 /// clock (`SampleTiming::Measured`), not fresh on a lost cycle. The count
-/// continues across an aux reset and a new configuration (design §4.6): the
+/// continues across an aux reset and a new configuration: the
 /// first sample after one continues the last count and is a `restart`.
 class AuxQuadratureCounter final : public mod_motor::hw::QuadratureCounter {
 public:

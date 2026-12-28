@@ -1,6 +1,6 @@
 #pragma once
 
-/// The bus API (aux controller design §4.3, §4.8): what a node such as
+/// The bus API (README.md "The bus API"): what a node such as
 /// `link.aux` needs from the bus instance its `bus` ref names. Every bus type
 /// (`bus.sim`, `bus.spi`, `bus.i2c`) implements it its own way and hands
 /// it out through `Instance::queryInterface(kBusInterface)`.
@@ -113,7 +113,7 @@ public:
 
     /// The estimated time of one exchange of `tx_bytes` written and
     /// `rx_bytes` read, in µs, from the bus's clock and fixed overheads
-    /// (design §4.8).
+    /// (README.md "Loop budget").
     virtual uint32_t exchangeTimeUs(size_t tx_bytes, size_t rx_bytes) const = 0;
 
     /// Reserve the node's worst packed exchange in the hardware bus budget.

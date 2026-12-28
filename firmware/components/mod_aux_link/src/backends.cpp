@@ -121,7 +121,7 @@ core_os::Err AuxQuadratureCounter::read(mod_motor::hw::QuadratureSample &sample)
     if (m_have_sample && (reset_count != m_reset_count || epoch != m_epoch)) {
         // The aux rebooted or reopened the channel: its count may have
         // restarted. This sample continues the last one (motion during the
-        // gap is lost) and its time is no interval (design §4.6).
+        // gap is lost) and its time is no interval.
         m_offset = static_cast<uint32_t>(m_last_count) - raw;
         sample.restart = true;
     }

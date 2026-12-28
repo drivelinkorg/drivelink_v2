@@ -1,7 +1,7 @@
 #pragma once
 
-/// The aux link node's protocol engine (docs/protocol/aux-link.md, aux
-/// controller design §4.1, §4.3, §5, §6): DriveLink's side of one aux link,
+/// The aux link node's protocol engine (docs/protocol/aux-link.md,
+/// README.md): DriveLink's side of one aux link,
 /// pure C++ over the bus API. It knows nothing of the core: the `link.aux`
 /// instance (`module.cpp`) binds its params and signals, turns its state and
 /// events into diag codes and calls it from the loop.
@@ -49,7 +49,7 @@
 /// restart it. Armed, the timeout, an aux reset and the reply flags
 /// (watchdog tripped, unconfigured, another epoch) also report a lost link.
 ///
-/// Armed implies cyclic (design §6.1, §6.3): armed while the link is not
+/// Armed implies cyclic (aux-link.md "DriveLink's side"): armed while the link is not
 /// cyclic reports a lost link at every poll, and CONFIGURE and START go out
 /// only while disarmed. A HELLO answered while armed waits for the disarm; a
 /// CONFIGURE or START answered, or a START switch due, while armed holds the
@@ -113,7 +113,7 @@ inline constexpr int64_t kRetryHoldUs = 1'000'000;
 inline constexpr int64_t kBootloaderRetryUs = 1'000'000;
 
 /// The automatic timeout's margin over three loop periods (as DriveLink's
-/// stall detection), and its cap (design §6.1).
+/// stall detection), and its cap (README.md "Timeout").
 inline constexpr uint32_t kTimeoutMarginUs = 5000;
 inline constexpr uint16_t kMaxTimeoutMs = 1000;
 
@@ -176,7 +176,7 @@ public:
     void setDuty(size_t channel, int16_t duty);
     void setServo(size_t channel, uint16_t output_us, uint16_t fallback_us);
     /// One half of a servo slot, leaving the other: the output (0 = stop
-    /// pulses) and the watchdog fallback (design §4.4). Each is atomic
+    /// pulses) and the watchdog fallback (mod_servo README "Fallback pulse"). Each is atomic
     /// against the other, so a monitor stop and a loop fallback update never
     /// undo each other.
     void setServoOutput(size_t channel, uint16_t output_us) { setServoHalf(channel, output_us, false); }

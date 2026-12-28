@@ -383,7 +383,7 @@ void AuxLinkEngine::setTiming(uint32_t period_us, uint16_t timeout_param_ms)
 
 void AuxLinkEngine::recomputeTimeout()
 {
-    // The floor (design §6.1): three loop periods, the stall margin, and one
+    // The floor (README.md "Timeout"): three loop periods, the stall margin, and one
     // cyclic plus one mailbox exchange of this node's layout.
     const link::TransferGeometry geometry = link::transferGeometry(m_transport, m_target_layout);
     m_bus.setBudget(m_config.node_id, geometry.rxBytes(true), geometry.txBytes(true));
