@@ -253,6 +253,14 @@ def fixture_qual(rig):
     return {'uptime_after_us': uptime, 'samples': len(samples), 'released_at_us': released}
 
 
+def _require_b_pending(rig, when, *evidence):
+    """B runs in the other slot and awaits CONFIRM."""
+    ota = rig.ota()
+    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
+            and ota['running_slot'] == 1 - rig.slot,
+            f'{when} B should run pending in slot {1 - rig.slot}: {describe(ota)}', *evidence)
+
+
 def calibrate_install(rig, log):
     """Install B start to finish with the LED traced; record the install pattern's length; back to A."""
     if 'install_s' in rig.calibration:
@@ -263,10 +271,7 @@ def calibrate_install(rig, log):
     found = span(segments, INSTALL)
     require(found is not None, 'no install pattern during the calibration install', segments)
     rig.app()
-    ota = rig.ota()
-    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
-            and ota['running_slot'] == 1 - rig.slot,
-            f'calibration install did not leave B pending in slot {1 - rig.slot}: {describe(ota)}')
+    _require_b_pending(rig, 'after the calibration install')
     # The decoder drops a pulse cut by a pattern change, so this reads up to one pulse short at each end.
     rig.calibration['install_s'] = (found[1] - found[0]) / 1e6
     rig.back_to_a(log)
@@ -285,10 +290,7 @@ def install_reset(rig, where, log):
     resumed = shown_after(segments, INSTALL, watch.pulse[1])
     require(resumed is not None, 'the install pattern did not resume after the NRST', segments)
     rig.app()
-    ota = rig.ota()
-    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
-            and ota['running_slot'] == 1 - rig.slot,
-            f'after the resumed install B should run pending in slot {1 - rig.slot}: {describe(ota)}', segments)
+    _require_b_pending(rig, 'after the resumed install', segments)
     count = rig.resumed()
     require(count >= 1, 'no OtaLoaderResumed diagnostic after the resumed install')
     hit_s = (watch.pulse[0] - watch.start_us) / 1e6
@@ -301,10 +303,7 @@ def _b_pending(rig):
     """Install B without confirming it: B runs pending in the other slot."""
     rig.upload('variant', '--no-confirm')
     rig.app()
-    ota = rig.ota()
-    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
-            and ota['running_slot'] == 1 - rig.slot,
-            f'B should run unconfirmed in slot {1 - rig.slot}: {describe(ota)}')
+    _require_b_pending(rig, 'after an upload without CONFIRM')
 
 
 def unconfirmed_rollback(rig, log):

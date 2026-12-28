@@ -11,26 +11,26 @@ using namespace drivelink::hwcaps;
 
 namespace {
 
-std::set<uint8_t> modulePins(const Board &board, uint8_t closed_groups = pin_group::kAll)
+std::set<uint8_t> pinsAllowed(const Board &board, uint8_t closed_groups,
+                              bool (*allowed)(const Board &, uint8_t, uint8_t))
 {
     std::set<uint8_t> out;
     for (const PinDesc &p : board.mcu->pins) {
-        if (isModulePinAllowed(board, p.code, closed_groups)) {
+        if (allowed(board, p.code, closed_groups)) {
             out.insert(p.code);
         }
     }
     return out;
 }
 
+std::set<uint8_t> modulePins(const Board &board, uint8_t closed_groups = pin_group::kAll)
+{
+    return pinsAllowed(board, closed_groups, isModulePinAllowed);
+}
+
 std::set<uint8_t> linkPins(const Board &board, uint8_t closed_groups = pin_group::kAll)
 {
-    std::set<uint8_t> out;
-    for (const PinDesc &p : board.mcu->pins) {
-        if (isLinkPinAllowed(board, p.code, closed_groups)) {
-            out.insert(p.code);
-        }
-    }
-    return out;
+    return pinsAllowed(board, closed_groups, isLinkPinAllowed);
 }
 
 std::set<uint8_t> range(uint8_t first, uint8_t last)

@@ -82,6 +82,15 @@ def expected_pulse_us(pos, min_us, max_us, min_angle=CAL_MIN_ANGLE, max_angle=CA
     return min_us + u * (max_us - min_us)
 
 
+def parked(angle, pulse_us):
+    """A sample check: the output is active and rests at `angle`, no command awaited."""
+    def check(frame):
+        _, position, pulse, active, waiting = frame['typed_values'][:5]
+        return (active is True and waiting is False and position is not None and abs(position - angle) < 1e-4
+                and abs(pulse - pulse_us) < 1.0)
+    return check
+
+
 class ServoIO:
     """Command group 0 (position_sp) and subscription group 0 (5 servo signals + loop timing)."""
 
@@ -374,13 +383,7 @@ def run_functional(cli, args, trace):
         cli('action', f'{base}:{A_PARK}')
         park_us = expected_pulse_us(0.0, args.min_us, args.max_us)
         f = io.wait_sample(
-            lambda fr: (
-                fr['typed_values'][3] is True
-                and fr['typed_values'][4] is False
-                and fr['typed_values'][1] is not None
-                and abs(fr['typed_values'][1]) < 1e-4
-                and abs(fr['typed_values'][2] - park_us) < 1.0
-            ),
+            parked(0.0, park_us),
             keepalive=True,
         )
         assert abs(f['typed_values'][0]) < 1e-4, f
@@ -433,15 +436,7 @@ def run_functional(cli, args, trace):
             f'{base}:{P_PARK_POSITION}={park_angle}',
             f'{base}:{P_DISARM_MODE}=1',
             f'{base}:{P_MAX_SPEED}=0.6')
-        f = io.wait_sample(
-            lambda fr: (
-                fr['typed_values'][3] is True
-                and fr['typed_values'][4] is False
-                and fr['typed_values'][1] is not None
-                and abs(fr['typed_values'][1] - park_angle) < 1e-4
-                and abs(fr['typed_values'][2] - park_us) < 1.0
-            )
-        )
+        f = io.wait_sample(parked(park_angle, park_us))
         assert abs(f['typed_values'][0] - park_angle) < 1e-4, f
 
         # ARM in hold_park: retains park output while waiting_for_command, then slews smoothly.
@@ -459,15 +454,7 @@ def run_functional(cli, args, trace):
 
         # Watchdog expiry in hold_park returns output to park_position.
         io.wait_watchdog()
-        f = io.wait_sample(
-            lambda fr: (
-                fr['typed_values'][3] is True
-                and fr['typed_values'][4] is False
-                and fr['typed_values'][1] is not None
-                and abs(fr['typed_values'][1] - park_angle) < 1e-4
-                and abs(fr['typed_values'][2] - park_us) < 1.0
-            )
-        )
+        f = io.wait_sample(parked(park_angle, park_us))
         assert abs(f['typed_values'][0] - park_angle) < 1e-4, f
         print('PASS watchdog stop_pwm and hold_park (smooth slew + watchdog return to park)', flush=True)
 

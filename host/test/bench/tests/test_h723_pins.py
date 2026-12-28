@@ -9,6 +9,18 @@ from bench import h723_pins
 ROOT = Path(__file__).resolve().parents[4]
 
 
+def vendor_mcu():
+    """The H723's definition as text (the hil-unit job has no PyYAML) and vendor_pins(encoder_timers)."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    try:
+        from hwcaps.stm32_xml import parse_stm32_mcu
+    finally:
+        sys.path.pop(0)
+    mcu = (ROOT / 'hwcaps/defs/mcus/stm32h723vgtx.yaml').read_text(encoding='utf-8')
+    mcu_xml = re.search(r'^mcu_xml: (\S+)$', mcu, re.M)[1]
+    return mcu, lambda encoder_timers: parse_stm32_mcu(ROOT / 'vendor', mcu_xml, encoder_timers)
+
+
 class H723PinsTest(unittest.TestCase):
     def test_codes(self):
         self.assertEqual(h723_pins.code('PA0'), 0x00)
@@ -40,15 +52,8 @@ class H723PinsTest(unittest.TestCase):
             h723_pins.encoder_timer('PB0', 'PB1')  # TIM3 CH3/CH4 are no encoder channels
 
     def test_table_matches_vendor_pin_data(self):
-        # Read with regexes: the hil-unit job has no PyYAML.
-        sys.path.insert(0, str(ROOT / 'tools'))
-        try:
-            from hwcaps.stm32_xml import parse_stm32_mcu
-        finally:
-            sys.path.pop(0)
-        mcu = (ROOT / 'hwcaps/defs/mcus/stm32h723vgtx.yaml').read_text(encoding='utf-8')
+        mcu, vendor_pins = vendor_mcu()
         board = (ROOT / 'hwcaps/defs/boards/weact_mini_stm32h723.yaml').read_text(encoding='utf-8')
-        mcu_xml = re.search(r'^mcu_xml: (\S+)$', mcu, re.M)[1]
         encoder_timers = {int(n) for n in re.search(r'^encoder_timers: \[([^\]]*)\]', mcu, re.M)[1].split(',')}
         self.assertEqual(encoder_timers, h723_pins.ENCODER_TIMERS)
         reserved = {int(n) for n in re.findall(r'\{peripheral: timer, unit: (\d+)', board)}
@@ -62,7 +67,7 @@ class H723PinsTest(unittest.TestCase):
         self.assertIn('PE3', used)   # the LED
         self.assertIn('PD11', used)  # the OCTOSPI flash
         expected = {}
-        for pin in parse_stm32_mcu(ROOT / 'vendor', mcu_xml, encoder_timers):
+        for pin in vendor_pins(encoder_timers):
             if pin['name'] in used:
                 continue
             channels = sorted({(af['unit'], af['channel']) for af in pin['alt_funcs'] if af['peripheral'] == 'timer'})
@@ -71,16 +76,10 @@ class H723PinsTest(unittest.TestCase):
         self.assertEqual({k: tuple(sorted(v)) for k, v in h723_pins.TIMER_PINS.items()}, expected)
 
     def test_bus_pins_match_vendor_pin_data(self):
-        sys.path.insert(0, str(ROOT / 'tools'))
-        try:
-            from hwcaps.stm32_xml import parse_stm32_mcu
-        finally:
-            sys.path.pop(0)
-        mcu = (ROOT / 'hwcaps/defs/mcus/stm32h723vgtx.yaml').read_text(encoding='utf-8')
-        mcu_xml = re.search(r'^mcu_xml: (\S+)$', mcu, re.M)[1]
+        mcu, vendor_pins = vendor_mcu()
         vendor = {pin['name']: tuple(sorted((af['peripheral'], af['unit'], af['fn']) for af in pin['alt_funcs']
                                             if af['peripheral'] in ('spi', 'i2c')))
-                  for pin in parse_stm32_mcu(ROOT / 'vendor', mcu_xml, h723_pins.ENCODER_TIMERS)}
+                  for pin in vendor_pins(h723_pins.ENCODER_TIMERS)}
         for pin, functions in h723_pins.BUS_PINS.items():
             self.assertEqual(tuple(sorted(functions)), vendor[pin], pin)
         # The harness pins: CS0 and NRST are GPIO, none of them the board's own but the camera pair.

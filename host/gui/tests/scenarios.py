@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
 from aux_update_smoke import cut_update
-from bench import Device
+from bench import Device, Vdev
 from ota_fixture import SIM_I2C_BOARD, aux_image, ota_fixture
 
 # Layout scenarios: the G7b three-loop sample device on vdev, built with the
@@ -227,20 +227,9 @@ def render(gui, vdev, destination, scenario, cli=None):
         endpoint = None
         try:
             if scenario not in OFFLINE:
-                args = [vdev, '--port', '0', '--state', str(Path(work) / 'state'),
-                        '--scenario-file', str(control)]
-                if scenario == 'safe':
-                    args.append('--safe-mode')
-                device = subprocess.Popen(args, stdout=subprocess.PIPE,
-                                          stderr=subprocess.PIPE, text=True)
-                startup = threading.Timer(10, device.kill)
-                startup.start()
-                try:
-                    line = device.stdout.readline().strip()
-                finally:
-                    startup.cancel()
-                assert line.startswith('READY '), (line, device.poll())
-                endpoint = line[6:]
+                flags = ('--safe-mode',) if scenario == 'safe' else ()
+                device = Vdev(vdev, state=Path(work) / 'state')
+                endpoint = device.restart('--scenario-file', control, *flags)
             screen = SCREENS.get(scenario, scenario)
             select = None
             if scenario == 'device-settings':
@@ -352,8 +341,7 @@ def render(gui, vdev, destination, scenario, cli=None):
             print('PASS shell screenshots:', scenario, flush=True)
         finally:
             if device is not None:
-                device.kill()
-                device.communicate(timeout=10)
+                device.stop()
 
 
 def main():

@@ -4,12 +4,15 @@
 #include "drivelink/config_yaml.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "model_types.hpp"
 
 #include <cmath>
 #include <limits>
 #include <regex>
 
 using namespace drivelink;
+using drivelink_test::modelType;
+using drivelink_test::paramDefaults;
 
 TEST_CASE("planning metadata is only read by the planning configuration parser")
 {
@@ -41,50 +44,14 @@ namespace
 namespace defs = protocol::defs;
 using Json = nlohmann::json;
 
-ModelType type(const defs::TypeDesc &description)
-{
-    ModelType result{{description.type_id, description.loops, description.name}, {}};
-    for (const auto &item : description.items)
-    {
-        ItemDescriptor desc;
-        desc.id = item.id;
-        desc.name = item.name;
-        desc.kind = item.kind;
-        desc.value_type = item.type;
-        desc.flags = item.flags;
-        desc.default_bits = item.default_bits;
-        desc.has_min = item.has_min;
-        desc.has_max = item.has_max;
-        desc.min_bits = item.min_bits;
-        desc.max_bits = item.max_bits;
-        ModelItem value{std::move(desc), {}};
-        for (const auto &entry : item.enum_values) { value.enums.push_back({entry.value, entry.name}); }
-        result.items.emplace(item.id, std::move(value));
-    }
-    return result;
-}
-
-std::map<uint16_t, Value> defaults(const ModelType &type)
-{
-    std::map<uint16_t, Value> values;
-    for (const auto &[id, item] : type.items)
-    {
-        if (item.descriptor.kind == ItemKind::Param)
-        {
-            values.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
-        }
-    }
-    return values;
-}
-
 DeviceSnapshot snapshot()
 {
     DeviceSnapshot device;
     device.info.descriptor_hash = 1234;
     device.info.name = "config-test";
-    device.types.emplace(defs::system::kTypeId, type(defs::system::kDesc));
-    device.types.emplace(defs::loop::kTypeId, type(defs::loop::kDesc));
-    device.system_params = defaults(device.types.at(defs::system::kTypeId));
+    device.types.emplace(defs::system::kTypeId, modelType(defs::system::kDesc));
+    device.types.emplace(defs::loop::kTypeId, modelType(defs::loop::kDesc));
+    device.system_params = paramDefaults(device.types.at(defs::system::kTypeId));
     device.pending_system_params = device.system_params;
 
     ModelType actuator{{0xA0, 3, "actuator.test"}, {}};
@@ -127,8 +94,8 @@ DeviceSnapshot snapshot()
 
     device.pending.emplace(InstanceKey{defs::loop::kTypeId, 1},
                            ModelInstance{{defs::loop::kTypeId, 1, 0xFF, 0, "control"},
-                                         defaults(device.types.at(defs::loop::kTypeId))});
-    auto values = defaults(device.types.at(0xA0));
+                                         paramDefaults(device.types.at(defs::loop::kTypeId))});
+    auto values = paramDefaults(device.types.at(0xA0));
     values[gain.id] = 1.0F;
     device.pending.emplace(InstanceKey{0xA0, 1}, ModelInstance{{0xA0, 1, 1, 0, "3"}, std::move(values)});
     device.configured = device.pending;
