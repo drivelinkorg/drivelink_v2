@@ -555,6 +555,7 @@ cmake:
   read: [firmware/platforms/stm32/cmake, firmware/components/native.cmake]
   # The CMake modules that include() may name without being read.
   includes:
+    - cmake/DriveLinkSourcePaths.cmake
     - cmake/DriveLinkVersion.cmake
     - cmake/DriveLinkWarnings.cmake
     - $ENV{IDF_PATH}/tools/cmake/project.cmake

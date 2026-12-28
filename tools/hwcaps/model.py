@@ -702,9 +702,8 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         board["link_pins"] = link_pins
     if reserved:
         board["reserved_units"] = [reserved[key] for key in sorted(reserved)]
-    # The hash is of the board with every group closed (design §7: the board
-    # id and hwcaps_hash stay; GET_INFO reports the closed groups apart), so a
-    # grouped pin hashes as the reserved pin it was before groups.
+    # The hash is of the board with every group closed, so a grouped pin hashes as
+    # the reserved pin it was before groups. GET_INFO reports the closed groups apart.
     hashed = dict(board)
     hashed["overlays"] = [
         {k: v for k, v in o.items() if k != "group"} | {"flags": overlay_flags(o["code"])} for o in board["overlays"]
