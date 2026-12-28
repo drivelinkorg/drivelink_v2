@@ -16,7 +16,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -42,14 +41,19 @@ from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLoc
                         require_recovered, resource_lock_path)
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
-from hilrun import history, listing
+from hilrun import child, history, listing
 from hilrun.changed import select_changed
-from hilrun.selection import (ALL, GENERIC, Selection, by_groups, images_of, is_wired, not_run_reasons, read_ids,
+from hilrun.events import LONG_RUN, Events, Stopped, event_stream
+from hilrun.selection import (ALL, GENERIC, Selection, by_groups, case_id, images_of, is_wired, not_run_reasons, read_ids,
                               target_kind)
+from hilrun.session import Session
 
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
+LONG_RUN_S = 300  # a client is asked before a longer run (hw_tests/D-39)
+ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError, config.Unavailable,
+          subprocess.SubprocessError)  # that end a command with a message and exit code 3
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
@@ -57,11 +61,6 @@ PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', '
 
 def timestamp():
     return datetime.datetime.now(datetime.timezone.utc)
-
-
-def utc(seconds):
-    """A time of the pytest child, in the form of the report's own."""
-    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat()
 
 
 def output(argv):
@@ -99,27 +98,8 @@ def begin_report(asked, runs):
                        'restore': {'attempted': False}, 'errors': [], 'verdict': 'pending'}
 
 
-def invoke(argv, logfile, *, timeout, env=None):
-    with logfile.open('w', encoding='utf-8') as stream:
-        stream.write(subprocess.list2cmdline(argv) + '\n')
-        stream.flush()
-        process = subprocess.Popen(argv, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
-                                   env=env, start_new_session=os.name != 'nt')
-        try:
-            return process.wait(timeout)
-        except (KeyboardInterrupt, subprocess.TimeoutExpired):
-            if os.name != 'nt' and process.poll() is None:
-                os.killpg(process.pid, signal.SIGINT)
-            try:
-                process.wait(20)
-            except subprocess.TimeoutExpired:
-                if os.name == 'nt':
-                    subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)],
-                                   stdout=stream, stderr=subprocess.STDOUT, timeout=15)
-                else:
-                    os.killpg(process.pid, signal.SIGKILL)
-                process.wait(10)
-            raise
+def invoke(argv, logfile, *, timeout, env=None, link=None):
+    return child.run(argv, logfile, cwd=ROOT, timeout=timeout, env=env, link=link)
 
 
 def collect(directory, expression):
@@ -195,43 +175,6 @@ def stack_reference(path, kind=DEFAULT_KIND):
                        for name, value in tasks.items()) for tasks in reference.values())):
         raise ValueError(f'stack baseline for {kind} requires {sorted(modes)} maps of tasks to free bytes above 1024')
     return reference
-
-
-def attempt_result(directory, batch, row, session, deferred):
-    node = row['id']
-    phases = session['results'].get(node, [])
-    outcomes = {phase['phase']: phase['outcome'] for phase in phases}
-    if node in deferred:
-        verdict = 'deferred'
-    elif node in session['guard_errors'] or outcomes.get('setup') == 'failed' or outcomes.get('teardown') == 'failed':
-        verdict = 'error'
-    elif outcomes.get('call') == 'failed':
-        verdict = 'fail'
-    elif outcomes == {'setup': 'passed', 'call': 'passed', 'teardown': 'passed'}:
-        verdict = 'pass'
-    else:
-        verdict = 'error'
-    metrics = {}
-    files = [(batch / name).relative_to(directory).as_posix()
-             for name in ('junit.xml', 'pytest.log', 'cli.jsonl', 'save-failures.jsonl') if (batch / name).is_file()]
-    for record in batch.glob('*/evidence.json'):
-        evidence = read_json(record)
-        if evidence['nodeid'] != node:
-            continue
-        metrics.update(evidence['metrics'])
-        files.append(record.relative_to(directory).as_posix())
-        for name in evidence['files']:
-            path = (record.parent / name).resolve()
-            if path.is_relative_to(directory.resolve()) and path.is_file():
-                files.append(path.relative_to(directory).as_posix())
-            elif verdict == 'pass':
-                verdict = 'error'
-    waited = session.get('waited', {}).get(node, 0)
-    return {'verdict': verdict, 'started': utc(phases[0]['start']) if phases else None,
-            'ended': utc(phases[-1]['stop']) if phases else None,
-            'duration_s': sum(p['duration_s'] for p in phases) - waited, 'waiting_s': waited,
-            'phases': phases, 'reasons': deferred.get(node, []), 'metrics': metrics,
-            'evidence': files, 'batch': batch.name}
 
 
 class GuardedFlash:
@@ -322,8 +265,9 @@ def board_unchanged(device, snapshot, slot, original_sha, kind=DEFAULT_KIND):
 class Run:
     """One run of one board: what `selection` picks from the collected `cases`."""
 
-    def __init__(self, args, directory, report, selection, cases=()):
+    def __init__(self, args, directory, report, selection, cases=(), events=None):
         self.args, self.directory, self.report = args, directory, report
+        self.events = events or Events()
         self.selection, self.cases = selection, cases
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
@@ -331,23 +275,37 @@ class Run:
         self.slot = None
         self.guard = None
         self.kind = selection.kind
+        self.at = dict(phase='preflight', image=None, case=None)  # where a stop finds the run
 
     @property
     def board(self):
         return adapter(self.kind)
 
-    def note(self, message):
-        print(message, flush=True)
+    def log(self, message):
         with (self.directory / 'runner.log').open('a', encoding='utf-8') as stream:
             stream.write(f'{timestamp().isoformat()} {message}\n')
 
+    def note(self, message):
+        self.events.note(message)
+        self.log(message)
+
     def error(self, exc):
         self.report['errors'].append(str(exc))
-        self.note(f'ERROR {exc}')
+        self.events.error(exc)
+        self.log(f'ERROR {exc}')
+
+    def phase(self, name, text, image=None):
+        """Begin a part of the run, unless the run was asked to stop. A restore always begins."""
+        if name != 'restore':
+            self.events.check()
+            self.at = dict(phase=name, image=image, case=None)
+        self.events.emit('phase', target=self.board.target, phase=name, image=image, text=text)
+        self.log(text)
 
     def execute(self, lock):
         self.lock = lock
         args = self.args
+        self.phase('preflight', f'{self.board.target}: checking the bench')
         inventory = inventory_of(self.kind, args.inventory)
         board = inventory.main
         require_recovered(lock.path, self.kind)
@@ -374,7 +332,8 @@ class Run:
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirm_pins=args.confirm_pins, ota_pair=bool(args.ota_baseline))))
+                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended,
+                ota_pair=bool(args.ota_baseline))))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
@@ -410,6 +369,7 @@ class Run:
         shutil.copyfile(baseline, self.stack_file)
 
         flash, artifacts = self.prepare_flash(ports['main'], rows)
+        self.events.check()
         snapshot_file = self.directory / 'snapshot.json'
         save_recovery(snapshot_file, self.snapshot)
         _, _, current = checked_board(self.device, board.device_id, self.kind)
@@ -462,11 +422,14 @@ class Run:
         for index, row in enumerate(group, 1):
             if row['verdict'] == 'fail':
                 self.verify(mode)
-                self.run_group(mode, [row], f'{name}-{index}')
+                self.run_group(mode, [row], f'{name}-{index}', rerun=True)
+
+    def begin_build(self, image, text):
+        self.phase('build', text, image)
 
     def prepare_flash(self, port, rows):
         pending = [row for row in rows if row['verdict'] == 'pending']
-        self.images.update(self.board.build(self.directory, {row['image'] for row in pending}, self.note,
+        self.images.update(self.board.build(self.directory, {row['image'] for row in pending}, self.begin_build,
                                             recovery=any(self.board.is_recovery(row['id']) for row in pending)))
         if self.args.ota_baseline:
             self.check_ota_images()
@@ -485,13 +448,15 @@ class Run:
     def switch(self, mode):
         image = self.images[mode]
         flashed = image.elf_sha != self.active
-        self.note(f'{mode}: {"flashing confirmed app slot" if flashed else "ELF already matches"}')
         if flashed:
+            self.phase('flash', f'{mode}: flashing confirmed app slot', mode)
             # A failed flash leaves the active app unknown until it is read back.
             self.active = None
             self.slot = self.flash.write(self.slot, image)
-        elif self.board.reboot_before_tests:
-            self.reboot('it may still be in the boot that confirmed this image')
+        else:
+            self.note(f'{mode}: ELF already matches')
+            if self.board.reboot_before_tests:
+                self.reboot('it may still be in the boot that confirmed this image')
         self.verify(mode)
         self.active = image.elf_sha
         entry = dict(mode=mode, elf_sha=image.elf_sha, version=image.version, flashed=flashed, slot=self.slot)
@@ -514,7 +479,8 @@ class Run:
                 raise RuntimeError(f'{mode}: unexpected active firmware or OTA slot')
             verify_snapshot(self.device, self.snapshot)
 
-    def run_group(self, mode, rows, name):
+    def run_group(self, mode, rows, name, *, rerun=False):
+        self.phase('rerun' if rerun else 'test', f'{name}: {len(rows)} selected', mode)
         batch = self.directory / name
         batch.mkdir()
         # `generic` runs normal-image cases: pytest sees the normal image, built on generic.
@@ -524,6 +490,7 @@ class Run:
                 '--image-sha', self.images[mode].elf_sha, '--image-slot', str(self.slot),
                 '--lock-held', '--lock-path', str(self.lock.path), '--cli', str(self.cli),
                 '--evidence', str(batch), '--junitxml', str(batch / 'junit.xml'),
+                '--runner-events', str(batch / 'events.jsonl'),
                 '--board', self.inventory.main.name]
         if firmware:
             argv += ['--firmware', firmware]
@@ -534,11 +501,12 @@ class Run:
             argv += ['--h723-images', str(self.directory)]
         if self.args.confirm_pins:
             argv.append('--confirm-pins')
+        if self.args.attended:
+            argv.append('--attended')
         if self.args.ota_baseline and mode != GENERIC:
             argv += ['--ota-baseline', str(self.args.ota_baseline.resolve()),
                      '--ota-candidate', str(self.args.ota_candidate.resolve())]
         argv += [str(HIL / row['id']) for row in rows]
-        self.note(f'{name}: {len(rows)} selected')
         self.flash.mark(True)  # tests change the layout and may reboot the board
         env = {**host_env(), OWNER_ENV: self.lock.info.token, self.board.lock_env: str(self.lock.path),
                'DRIVELINK_HIL_CLI_LOG': str(batch / 'cli.jsonl'),
@@ -549,34 +517,45 @@ class Run:
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
         # The recovery cases run several installs each, near-capacity one included.
         timeout = 3 * 3600 if recovery_group else 1800
-        code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env)
-        if not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
+        session = Session(self.events, self.kind, self.directory, batch, rows)
+        code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env, link=session.link())
+        stopped = self.events.stopped
+        if stopped:
+            attempts = session.attempts_so_far()
+            self.at['case'] = session.running
+        elif not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
             raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
-        session = read_json(batch / 'session.json')
-        deferred = {item['nodeid']: item['reasons'] for item in read_json(batch / 'deferred.json')['deferred']}
+        else:
+            attempts = session.attempts()
         for row in rows:
-            if row['id'] not in session['results'] and row['id'] not in deferred:
-                continue
-            attempt = attempt_result(self.directory, batch, row, session, deferred)
-            row['attempts'].append(attempt)
-            row['rerun'] = len(row['attempts']) == 2
-            outcome = attempt['verdict']
-            row['verdict'] = 'pass-after-rerun' if outcome == 'pass' and row['rerun'] else outcome
-            if row['rerun'] and outcome == 'deferred':
-                row['verdict'] = 'fail'
-            row['reasons'].extend(attempt['reasons'])
-            row['duration_s'] += attempt['duration_s']
-            row['metrics'] = attempt['metrics']
-            row['evidence'].extend(attempt['evidence'])
-            if 'stacks' in attempt['metrics']:
-                minimum = self.report['stacks'].setdefault('main', {}).setdefault(mode, {})
-                for task, free in attempt['metrics']['stacks'].items():
-                    minimum[task] = min(minimum.get(task, free), free)
-        if code not in (0, 1) or session['guard_errors'] or any(row['verdict'] in ('pending', 'error') for row in rows):
+            if row['id'] in attempts:
+                self.add_attempt(mode, row, attempts[row['id']])
+        verdicts = {row['verdict'] for row in rows}
+        if 'error' in verdicts or not stopped and (code not in (0, 1) or session.guard_errors or 'pending' in verdicts):
             raise RuntimeError(f'{name}: setup, cleanup or evidence failed; see {batch}')
+        if stopped and any(row['id'] not in session.ended for row in rows):
+            raise Stopped(stopped)
+
+    def add_attempt(self, mode, row, attempt):
+        row['attempts'].append(attempt)
+        row['evidence'].extend(attempt['evidence'])
+        outcome = attempt['verdict']
+        if outcome == 'stopped' and len(row['attempts']) == 2:
+            return  # it failed before, and that stands
+        row['rerun'] = len(row['attempts']) == 2
+        row['verdict'] = 'pass-after-rerun' if outcome == 'pass' and row['rerun'] else outcome
+        if row['rerun'] and outcome == 'deferred':
+            row['verdict'] = 'fail'
+        row['reasons'].extend(attempt['reasons'])
+        row['duration_s'] += attempt['duration_s']
+        row['metrics'] = attempt['metrics']
+        if 'stacks' in attempt['metrics']:
+            minimum = self.report['stacks'].setdefault('main', {}).setdefault(mode, {})
+            for task, free in attempt['metrics']['stacks'].items():
+                minimum[task] = min(minimum.get(task, free), free)
 
     def restore(self):
-        self.note('Restoring normal firmware and verifying the saved board state')
+        self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
         restore = self.report['restore']
         restore.update(attempted=True, image='normal', image_verified=False, layout_verified=False,
                        disarmed=False, bench_refused=False)
@@ -836,46 +815,135 @@ def run(args):
     if not (args.groups or args.ids or args.failed or args.changed is not None):
         print_groups()
         return EXIT['deferred']
-    kinds = run_targets(args)
-    if args.generic and not any(GENERIC in adapter(kind).images for kind in kinds):
-        raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
-    chosen = list(select(args, kinds))
-    if not chosen:
-        # No run folder, no report, no hardware-log row.
-        return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
-    code = EXIT['pass']
-    for selection, cases, asked in chosen:
-        report = run_board(args, selection, cases, asked)
-        code = max(code, EXIT[report['verdict']], key=WORST.index)
-        if INTERRUPTED in report['errors']:
-            break  # Ctrl+C ends the whole run, not only this board's part
+    if args.attended and not person_present(args):
+        print('ERROR --attended needs a person: start the run at a terminal, or from the DriveLink extension of VS Code. '
+              'Nothing was started.', file=sys.stderr)
+        return EXIT['error']
+    code = EXIT['error']
+    with event_stream(args.events, args.client) as events:
+        try:
+            code = run_selected(args, events)
+        except ERRORS as exc:
+            if not args.events:
+                raise
+            events.error(exc)
+        finally:
+            events.emit('end', code=code)
     return code
 
 
-def run_board(args, selection, cases, asked):
+def person_present(args):
+    """Whether a person can answer: at this terminal, or in the dialogs of the extension (hw_tests/D-49).
+
+    The name of a client proves nothing. It keeps an agent or a script from starting such a run by accident.
+    """
+    if args.events:
+        return args.client == 'vscode'
+    return is_terminal(sys.stdin) and is_terminal(sys.stdout)
+
+
+def is_terminal(stream):
+    if not stream.isatty():
+        return False
+    if os.name != 'nt':
+        return True
+    import ctypes
+    import msvcrt
+
+    # NUL is a character device too, so isatty() is true for it. It has no console mode.
+    handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+    return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_uint32())))
+
+
+def run_selected(args, events):
+    kinds = run_targets(args)
+    if args.generic and not any(GENERIC in adapter(kind).images for kind in kinds):
+        raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
+    chosen = list(select(args, kinds, events.note))
+    if not chosen:
+        # No run folder, no report, no hardware-log row.
+        return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
+    plan = make_plan(args, chosen)
+    events.emit('plan', **plan)
+    if not start_long_run(args, plan, events):
+        events.note('Nothing was started.')
+        return EXIT['stopped']
+    codes = []
+    for selection, cases, asked in chosen:
+        if events.stopped:
+            events.note(f'{adapter(selection.kind).target}: not started, {events.stopped}')
+            codes.append(EXIT['stopped'])
+            break
+        report = run_board(args, selection, cases, asked, events)
+        codes.append(EXIT[report['verdict']])
+        if INTERRUPTED in report['errors']:
+            break  # Ctrl+C ends the whole run, not only this board's part
+    return max(codes, key=WORST.index)
+
+
+def make_plan(args, chosen):
+    """What a run is about to do, for its client. Looks up the ports, and opens none."""
+    boards, rows, seconds, untimed = [], [], 0, 0
+    for selection, cases, _ in chosen:
+        kind = selection.kind
+        inventory = inventory_of(kind, args.inventory)
+        ports = available_ports(inventory)
+        kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
+        for case, image in selection.pick(cases):
+            reasons = not_run_reasons(case, image, inventory, ports, confirm_pins=args.confirm_pins,
+                                      attended=args.attended, ota_pair=bool(args.ota_baseline))
+            rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
+                             attended=case['attended'], reasons=reasons,
+                             expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
+            if not reasons:
+                start.append((case, image))
+        more, unknown = listing.expected(kind, start, kept)
+        seconds, untimed = seconds + more, untimed + unknown
+        boards.append(dict(target=adapter(kind).target, kind=kind, name=inventory.main.name, port=ports['main']))
+    return dict(boards=boards, cases=rows, expected_s=seconds, untimed=untimed)
+
+
+def start_long_run(args, plan, events):
+    """Ask the client before an unwired run that takes long (hw_tests/D-39). A terminal run just starts."""
+    if (not args.events or plan['expected_s'] <= LONG_RUN_S
+            or any(case['wired'] and not case['reasons'] for case in plan['cases'])):
+        return True
+    choice, _ = events.ask(LONG_RUN, f"This run takes about {listing.duration(plan['expected_s'])}. Start it?",
+                           ('start', 'skip'))
+    return choice == 'start'
+
+
+def run_board(args, selection, cases, asked, events):
     """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
-                 filters=dict(only=args.only, generic=args.generic, **asked), confirm_pins=args.confirm_pins)
+                 filters=dict(only=args.only, generic=args.generic, **asked), confirm_pins=args.confirm_pins,
+                 attended=args.attended, client=args.client)
     with ExitStack() as stack:
         try:
             stack.enter_context(lock)
         except (BenchLockError, OSError) as exc:
-            return run_with_report(args, asked, selection, cases, lock, lock_error=exc)
-        return run_with_report(args, asked, selection, cases, lock)
+            return run_with_report(args, asked, selection, cases, lock, events, lock_error=exc)
+        return run_with_report(args, asked, selection, cases, lock, events)
 
 
-def run_with_report(args, asked, selection, cases, lock, *, lock_error=None):
+def run_with_report(args, asked, selection, cases, lock, events, *, lock_error=None):
     directory, report = begin_report(asked, lock.path.parent)
-    runner = Run(args, directory, report, selection, cases)
+    runner = Run(args, directory, report, selection, cases, events)
     write_json(directory / 'report.json', report)
     try:
         if lock_error is not None:
             raise lock_error
         runner.execute(lock)
-    except (Exception, KeyboardInterrupt) as exc:
+    except Stopped as exc:
+        report['run']['stopped'] = dict(reason=str(exc), time=timestamp().isoformat(), **runner.at)
+        runner.note(f"Stopped in {report['run']['stopped']['phase']}: {exc}")
+    except (Exception, KeyboardInterrupt, SystemExit) as exc:
         runner.error(INTERRUPTED if isinstance(exc, KeyboardInterrupt) else exc)
     finally:
+        target = report['run']['target']
+        report['questions'] = [asked for asked in events.questions
+                               if asked['case'] is None or asked['case'].startswith(f'{target} ')]
         report['run']['ended'] = timestamp().isoformat()
         report['verdict'] = overall(report)
         report['artifacts'] = sorted(path.relative_to(directory).as_posix()
@@ -886,9 +954,18 @@ def run_with_report(args, asked, selection, cases, lock, *, lock_error=None):
         write_json(directory / 'report.json', report)
         for row in report['tests']:
             if 'history' in row:
-                print('Kept runs of ' + history.counts_line(row['id'], row['image'], row['history']))
-        print(f"{report['verdict']} ({summary(report)}): {directory / 'report.json'}")
+                events.note('Kept runs of ' + history.counts_line(row['id'], row['image'], row['history']))
+        events.note(f"{report['verdict']} ({summary(report)}): {directory / 'report.json'}")
+        events.emit('run-end', target=target, verdict=report['verdict'], report=str(directory / 'report.json'),
+                    restored=restored(report['restore']), stopped=report['run']['stopped'])
     return report
+
+
+def restored(restore):
+    """Whether the board is back as preflight found it, or None if the run never touched it."""
+    if not restore['attempted']:
+        return None
+    return bool(restore['bench_refused'] or restore.get('unchanged_verified'))
 
 
 def retain_cli(cli, directory):
@@ -1220,6 +1297,12 @@ def main(argv=None):
         if name == 'run':
             command.add_argument('--confirm-pins', action='store_true',
                                  help='the wiring was verified for this run: start the wired cases too')
+            command.add_argument('--attended', action='store_true',
+                                 help='a person is at the bench and answers: start the cases that need one too')
+            command.add_argument('--events', action='store_true',
+                                 help='for a client: events as JSON lines on stdout, answers and a stop on stdin '
+                                      '(host/test/hil/README.md)')
+            command.add_argument('--client', metavar='NAME', help='with --events, who answers the questions')
             command.add_argument('--probe-async', type=Path)
             command.add_argument('--probe-link', type=Path)
             command.add_argument('--stack-baseline', type=Path)
@@ -1245,8 +1328,7 @@ def main(argv=None):
             return 0
         return {'run': run, 'list': list_cmd, 'status': status, 'review': review, 'log': log, 'recover': recover,
                 'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError,
-            config.Unavailable, subprocess.SubprocessError) as exc:
+    except ERRORS as exc:
         print(f'ERROR {exc}', file=sys.stderr)
         return 3
 
@@ -1255,10 +1337,14 @@ def check_selection(parser, args):
     """Refuse options that contradict each other, before anything is read."""
     if args.command == 'run' and bool(args.ota_baseline) != bool(args.ota_candidate):
         parser.error('--ota-baseline and --ota-candidate must be supplied together')
+    if args.command == 'run' and args.client and not args.events:
+        parser.error('--client requires --events')
     named = [option for option, value in (('--ids', args.ids), ('--changed', args.changed is not None),
                                           ('--failed', args.failed)) if value]
     if len(named) > 1:
         parser.error(f'{" and ".join(named)} each select the cases; pass one of them')
+    if args.command == 'run' and args.events and not (args.groups or named):
+        parser.error('--events needs groups, --ids, --failed or --changed')
     if args.groups and (args.ids or args.changed is not None):
         parser.error(f'{named[0]} selects the cases itself; leave out the groups')
     if args.worktree and args.changed is None:

@@ -112,10 +112,11 @@ class Board:
 
     # The runner's side: `directory` is the run folder.
 
-    def build(self, directory, wanted, note, *, recovery=False):
+    def build(self, directory, wanted, begin, *, recovery=False):
         """Build `normal` and the `wanted` images into the run folder and return them by name.
 
-        `recovery` adds what the recovery cases need.
+        `begin(image, text)` is called before each build and may end the run there. `recovery` adds what
+        the recovery cases need.
         """
         raise NotImplementedError
 
@@ -168,14 +169,14 @@ class Esp32S3(Board):
     case_overhead_s = 2.4
     image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
 
-    def build(self, directory, wanted, note, *, recovery=False):
+    def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
 
         built_images = {}
         for name, build in self.images.items():
             if name != 'normal' and name not in wanted:
                 continue
-            note(f'Building {name}' + (f' ({build.mode} on {build.firmware})' if build.firmware else ''))
+            begin(name, f'Building {name}' + (f' ({build.mode} on {build.firmware})' if build.firmware else ''))
             options = {'image': build.firmware} if build.firmware else {}
             built = bench_fw.build_app(build.mode, directory / f'build-{name}.log', **options)
             copy = directory / f'{name}.bin'
@@ -230,10 +231,10 @@ class WeActH723(Board):
     def device(self, cli, board, port=None, **kwargs):
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot
 
-    def build(self, directory, wanted, note, *, recovery=False):
+    def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
 
-        note('Building H723 normal app')
+        begin('normal', 'Building H723 normal app')
         bench_fw.find_stm32_programmer()  # DFU is the fallback and the recovery path
         built = bench_fw.build_h723_app(directory / 'build-normal.log')
         shutil.copyfile(built.path, directory / 'normal.bin')
@@ -241,7 +242,7 @@ class WeActH723(Board):
         shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
         for mode in self.recovery_images if recovery else ():
             # Beside normal.bin, for --h723-images.
-            note(f'Building H723 {mode} app')
+            begin(mode, f'Building H723 {mode} app')
             built = bench_fw.build_h723_app(directory / f'build-{mode}.log', mode)
             shutil.copyfile(built.path, directory / f'{mode}.bin')
         return images

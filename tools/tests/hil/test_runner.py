@@ -1,6 +1,6 @@
 """Hardware-free tests of the runner: flash safety, retry, restore, recovery and evidence."""
 from argparse import Namespace
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 import hashlib
 import io
@@ -27,7 +27,7 @@ from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lo
 from bench.safety import checked_board
 from bench.stacks import require_baseline
 from hilrun.selection import WIRED_REASON, by_groups
-from runner_fakes import case, empty_report, phases, real_cases, run_args
+from runner_fakes import case, empty_report, fake_bench, phases, real_cases, run_args
 
 RECOVERY_CASE = boards.WeActH723.recovery_cases
 RUN = dict(id='demo', target='s3', groups=['core'], filters=dict(ids=None, failed=False, changed=None, only=None, generic=False),
@@ -54,32 +54,6 @@ class HilTest(unittest.TestCase):
         """A run of `groups` over `cases`, in the folder of this test."""
         return hil.Run(self.args, self.run, empty_report() if report is None else report,
                        by_groups(kind, groups or ('everything',)), cases)
-
-    @contextmanager
-    def fake_bench(self, fixture_port, ota, *, build, image, pytest):
-        """A main board on COM99 that reports `ota`, with fake builds and pytest runs: yields the files
-        copied (`copies`) and the restore's mock (`restore`)."""
-        copies = []
-
-        def copy(src, dst):
-            copies.append((Path(src), Path(dst).name))
-            Path(dst).write_bytes(b'stub')
-
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': fixture_port}), \
-                patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
-                patch.object(boards, 'Device'), \
-                patch.object(hil, 'checked_board', side_effect=lambda *a: ({'device_id': '02444c010203', 'loops': []},
-                                                                           [], dict(ota))), \
-                patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
-                patch.object(hil, 'verify_snapshot'), \
-                patch.object(hil, 'stack_reference'), \
-                patch.object(hil.bench_fw, 'build_app', side_effect=build), \
-                patch.object(hil.bench_fw, 'app_image', side_effect=image), \
-                patch.object(hil.shutil, 'copyfile', side_effect=copy), \
-                patch.object(hil, 'file_sha', return_value='0' * 64), \
-                patch.object(hil, 'invoke', side_effect=pytest), \
-                patch.object(hil, 'restore_board') as restore:
-            yield Namespace(copies=copies, restore=restore)
 
     def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
         self.args.target, self.args.groups, self.args.lock_path = 'h723', ['core'], None
@@ -286,7 +260,7 @@ class HilTest(unittest.TestCase):
             return 0
 
         with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}), \
-                self.fake_bench('COM88', {'elf_sha256': 'a' * 64, 'running_slot': 0}, build=fake_build,
+                fake_bench(self.run, 'COM88', {'elf_sha256': 'a' * 64, 'running_slot': 0}, build=fake_build,
                                 image=lambda path: fake_build('normal', None), pytest=fake_pytest) as fakes, \
                 BenchLock(self.args.lock_path) as lock:
             run.execute(lock)
@@ -297,11 +271,12 @@ class HilTest(unittest.TestCase):
         # The run and its recovery use a CLI copy that a later host build cannot replace.
         self.assertTrue((self.run / 'host-cli' / 'cli.exe').is_file())
 
-    def test_a_busy_bench_or_a_pending_recovery_is_an_error_before_any_port(self):
+    def test_a_busy_bench_or_a_pending_recovery_is_an_error_before_the_board_is_opened(self):
         cases = [case('test_core.py::test_a')]
         for name in ('busy', 'corrupt', 'pending'):
             with self.subTest(name), patch.object(hil, 'collect', return_value=cases), \
-                    patch.object(hil, 'available_ports') as ports, redirect_stdout(io.StringIO()) as printed:
+                    patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
+                    patch.object(boards, 'Device') as device, redirect_stdout(io.StringIO()) as printed:
                 self.args.lock_path.unlink(missing_ok=True)
                 if name == 'corrupt':
                     write_json(self.args.lock_path, {'token': 'private-owner-token'})
@@ -312,7 +287,7 @@ class HilTest(unittest.TestCase):
                         code = hil.run(self.args)
                 else:
                     code = hil.run(self.args)
-                ports.assert_not_called()
+                device.assert_not_called()
                 self.assertEqual(code, 3)
                 report = hil.read_report(max(self.run.glob('*/report.json')).parent)
                 self.assertIn({'busy': 'held by pid', 'corrupt': 'malformed bench lock',
@@ -828,7 +803,7 @@ class HilTest(unittest.TestCase):
             run.switch = lambda mode, done=done: done.append('switch')
             run.verify = lambda mode, done=done: done.append('verify')
 
-            def run_group(mode, rows, name, done=done):
+            def run_group(mode, rows, name, done=done, rerun=False):
                 done.append((name, *(row['id'] for row in rows)))
                 for row in rows:
                     row['verdict'] = 'pass' if 'rerun' in name else 'fail'
@@ -1120,7 +1095,7 @@ class HilTest(unittest.TestCase):
             flashed.append(image.elf_sha[0])
             board['elf_sha256'] = image.elf_sha
         flash.write.side_effect = write
-        with self.fake_bench(None, board, build=fake_build, image=fake_image, pytest=fake_pytest) as fakes, \
+        with fake_bench(self.run, None, board, build=fake_build, image=fake_image, pytest=fake_pytest) as fakes, \
                 patch.object(hil, 'open_ready', return_value=(Mock(), None)), \
                 patch.object(hil.bench_fw, 'SlotFlash', return_value=flash), \
                 BenchLock(self.args.lock_path) as lock:

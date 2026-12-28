@@ -1,0 +1,426 @@
+"""The events of a run, its questions, and a stop in each phase, against a fake bench and fake pytest sessions.
+
+`events.jsonl` holds the stream of one whole run, for the tests of other clients (hw_tests T7).
+`python3 tools/tests/hil/test_events.py --write` records it again.
+"""
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import threading
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
+from runner_fakes import FolderTest, case, empty_report, fake_bench, phases, run_args
+import bench_fw
+import hil
+from bench import write_json
+from bench.lock import recovery_path
+from hilrun.events import Events, Stopped, event_stream
+from hilrun.selection import ATTENDED_REASON, WIRED_REASON
+
+EXAMPLE = hil.ROOT / 'docs/bench.example.toml'
+RECORDED = Path(__file__).with_name('events.jsonl')
+A, B, C, W, P = (f'test_{name}.py::test_{name}' for name in ('smoke', 'capture', 'stall', 'encoder', 'led'))
+CASES = [case(A), case(B), case(C, group='safety', image='bench'),
+         case(W, needs=('bare', 'fixture')), case(P, attended=True)]
+
+
+class Client:
+    """The other end of an event stream: keeps the events, and does something when one of them comes."""
+
+    def __init__(self, *, name=None, on=None):
+        self.lines, self.on, self.broken = [], on or (lambda event, client: None), False
+        self.events = Events(self, name)
+
+    def write(self, line):
+        if self.broken:
+            raise BrokenPipeError
+        self.lines.append(json.loads(line))
+        self.on(self.lines[-1], self)
+        return len(line)
+
+    def answer(self, question, choice):
+        # From another thread, as the reader of stdin does.
+        threading.Thread(target=self.events._take, args=(json.dumps(dict(answer=question['id'], choice=choice)),)).start()
+
+    def of(self, name):
+        return [event for event in self.lines if event['event'] == name]
+
+
+class EventsTests(unittest.TestCase):
+    def test_every_event_is_an_object_with_a_version_a_name_and_a_time(self):
+        client = Client()
+        client.events.note('two\nlines')
+        client.events.error(ValueError('wrong'))
+        self.assertEqual([(line['v'], line['event'], line['text']) for line in client.lines],
+                         [(1, 'note', 'two\nlines'), (1, 'error', 'wrong')])
+        self.assertRegex(client.lines[0]['time'], r'^\d{4}-\d\d-\d\dT[\d:.]+\+00:00$')
+
+    def test_an_answer_needs_the_open_question_and_one_of_its_choices(self):
+        client = Client(name='panel')
+        take = client.events._take
+        for line in ('yes', '[1]', '{"answer": 1}', '{"stop": false}', '{"stop": true, "answer": 1}'):
+            take(line)
+        self.assertEqual(len(client.of('error')), 5)
+
+        def reply(event, client):
+            if event['event'] == 'question':
+                for wrong in ({'answer': 7, 'choice': 'start'}, {'answer': 1, 'choice': 'perhaps'}):
+                    take(json.dumps(wrong))
+                client.answer(event, 'start')
+
+        client.on = reply
+        self.assertEqual(client.events.ask('long-run', 'Start?', ('start', 'skip')), ('start', 'panel'))
+        self.assertEqual(len(client.of('error')), 7)
+        take('{"answer": 1, "choice": "skip"}')  # it is closed
+        self.assertEqual(len(client.of('error')), 8)
+        self.assertIsNone(client.events.stopped)
+        self.assertEqual(client.of('question')[0] | dict(time=''), dict(
+            v=1, event='question', time='', id=1, kind='long-run', text='Start?', choices=['start', 'skip'], case=None))
+        closed = client.of('question-closed')[0]
+        self.assertEqual((closed['id'], closed['choice'], closed['by']), (1, 'start', 'panel'))
+        self.assertEqual((client.events.questions[0]['choice'], client.events.questions[0]['by']), ('start', 'panel'))
+
+    def test_a_stop_a_closed_stdin_or_a_dead_child_closes_an_open_question(self):
+        for end in (lambda events: events._take('{"stop": true}'), lambda events: events.listen(os.open(os.devnull, os.O_RDONLY)),
+                    None):
+            client = Client()
+            client.on = lambda event, client, end=end: (
+                threading.Thread(target=end, args=(client.events,)).start() if end and event['event'] == 'question' else None)
+            self.assertEqual(client.events.ask('attended', 'Ready?', ('yes',), alive=lambda end=end: bool(end)), (None, None))
+            self.assertEqual(bool(client.events.stopped), bool(end))
+            self.assertIsNone(client.of('question-closed')[0]['choice'])
+
+    def test_a_client_that_closed_stdout_stops_the_run_and_breaks_nothing(self):
+        client = Client()
+        client.broken = True
+        client.events.note('nobody reads this')
+        client.events.note('nor this')
+        with self.assertRaisesRegex(Stopped, 'the client closed stdout'):
+            client.events.check()
+
+    def test_at_a_terminal_a_question_takes_a_line_and_the_end_of_the_input_is_a_stop(self):
+        with patch.object(sys, 'stdin', io.StringIO('perhaps\nyes\n')), redirect_stdout(io.StringIO()) as shown:
+            events = Events()
+            self.assertEqual(events.ask('attended', 'Is the LED on?', ('yes', 'no')), ('yes', 'terminal'))
+            self.assertIsNone(events.stopped)
+            self.assertEqual(events.ask('attended', 'And now?', ('yes', 'no')), (None, None))
+        self.assertEqual(events.stopped, 'stdin was closed')
+        self.assertIn('Is the LED on? [yes/no]', shown.getvalue())
+        self.assertIn('Type one of: yes, no', shown.getvalue())
+
+    def test_only_events_reach_stdout_and_the_lines_of_the_client_come_in(self):
+        """`event_stream` in a process of its own, with a program that prints and one that reads stdin."""
+        script = '''if True:
+            import subprocess, sys
+            sys.path[:0] = [sys.argv[1], sys.argv[2]]
+            from hilrun.events import event_stream
+            with event_stream(True, 'panel') as events:
+                print('from Python')
+                sys.stdout.write('half ')
+                print('a line')
+                subprocess.run([sys.executable, '-c', 'print("from a program")'])
+                read = subprocess.run([sys.executable, '-c', 'import sys; sys.exit(len(sys.stdin.read()))'])
+                events.note(f'read {read.returncode}')
+                print(events.ask('long-run', 'Start?', ('start',)))
+                while not events.stopped:
+                    pass
+                events.emit('end', code=0)
+            print('after')
+            '''
+        process = subprocess.Popen([sys.executable, '-c', script, str(hil.ROOT / 'tools'), str(hil.HOST_TEST)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        lines = []
+        for line in process.stdout:
+            if line == 'after\n':
+                break
+            lines.append(json.loads(line))
+            if lines[-1]['event'] == 'question':
+                process.stdin.write('{"answer": 1, "choice": "start"}\n')
+                process.stdin.close()
+        rest, errors = process.stdout.read(), process.stderr.read()
+        process.stdout.close()
+        process.stderr.close()
+        self.assertEqual((process.wait(30), rest), (0, ''), errors)
+        self.assertIn('from a program', errors)
+        self.assertEqual([line['text'] for line in lines if line['event'] == 'note'],
+                         ['from Python', 'half a line', 'read 0', "('start', 'panel')"])
+        self.assertEqual(lines[-1]['event'], 'end')
+
+
+class RunTests(FolderTest):
+    """`hil.py run --events` on an S3 that isn't there."""
+
+    def setUp(self):
+        super().setUp()
+        (self.folder / 'cli.exe').touch()
+        self.board = {'elf_sha256': 'n' * 64, 'running_slot': 0}
+        self.flashed = []
+        self.outcomes = {}  # node -> the outcomes of its attempts, where they aren't all passed
+        self.sessions = 0
+
+    def build(self, mode, logfile, image=None):
+        return bench_fw.AppImage(self.folder / 'x.bin', 'x' * 64, 'v', 'drivelink_v2')
+
+    def image(self, path):
+        return bench_fw.AppImage(Path(path), Path(path).stem[0] * 64, 'v', 'drivelink_v2')
+
+    def pytest(self, argv, logfile, *, link, **_):
+        """A session as the pytest child runs it: records for each case, then the results. A stop cuts a case off."""
+        batch, nodes = logfile.parent, [Path(arg).name for arg in argv if '.py::' in arg]
+        self.assertEqual(Path(argv[argv.index('--runner-events') + 1]), link.path)
+        results, waited = {}, {}
+        for node in nodes:
+            if link.stopped():
+                return 2
+            began = 1_800_000_000 + 10 * self.sessions
+            self.sessions += 1
+            link.handle(dict(event='case-start', node=node, time=began), lambda: True)
+            if node == P:
+                reply = link.handle(dict(event='question', node=node, id=1, text='Is the LED on?', choices=['yes', 'no']),
+                                    lambda: True)
+                self.assertEqual(reply, link.stopped() and None or dict(answer=1, choice='yes', by='vscode'))
+                waited[node] = 1.5
+            if link.stopped():
+                return 2
+            results[node] = phases(self.outcomes.get(node, ['passed']).pop(0) if self.outcomes.get(node) else 'passed',
+                                   start=began)
+            for phase in results[node]:
+                if phase['outcome'] == 'failed':
+                    phase.update(message='AssertionError: lost 3 samples\nassert 3 == 0', file='host/test/hil/test_capture.py',
+                                 line=41)
+            link.handle(dict(event='case-end', node=node, phases=results[node], deferred=[], guard_error=None,
+                             waited_s=waited.get(node, 0)), lambda: True)
+        (batch / 'junit.xml').touch()
+        write_json(batch / 'session.json', dict(results=results, guard_errors={}, waited=waited))
+        write_json(batch / 'deferred.json', dict(deferred=[]))
+        return int(any(phase['outcome'] == 'failed' for found in results.values() for phase in found))
+
+    def keep(self, **seconds):
+        """An earlier run in which these cases passed, and took that long."""
+        (self.folder / 'earlier').mkdir()
+        write_json(self.folder / 'earlier' / 'report.json', dict(
+            empty_report(id='earlier', board_kind='esp32s3', started='2026-12-01', git=dict(sha='1' * 40, dirty=False)), schema=2,
+            tests=[dict(id=f'test_{name}.py::test_{name}', image=image, verdict='pass', rerun=False,
+                        attempts=[dict(duration_s=time)]) for name, time in seconds.items() for image in ('normal', 'bench')]))
+
+    def start(self, client, groups=('core', 'safety'), **options):
+        """Run with this client and return the exit code and the newest report."""
+        flash = Mock(used=None)
+
+        def write(slot, image):
+            client.on(dict(event='writing', image=image.path.stem), client)
+            self.flashed.append(image.path.stem)
+            self.board['elf_sha256'] = image.elf_sha
+
+        def restore(device, flash, slot, normal, snapshot, result, **_):
+            self.restored = self.board['elf_sha256']
+            result.update(image_verified=True, layout_verified=True, disarmed=True, bench_refused=True)
+
+        @contextmanager
+        def stream(as_json, name):
+            assert (as_json, name) == (True, client.events.client)
+            yield client.events
+
+        flash.write.side_effect = write
+        self.restored = None
+        args = run_args(self.folder, EXAMPLE, groups=list(groups), events=True,
+                        client=client.events.client, **options)
+        with fake_bench(self.folder, None, self.board, build=self.build, image=self.image, pytest=self.pytest) as bench, \
+                patch.object(hil, 'collect', return_value=CASES), patch.object(hil, 'event_stream', side_effect=stream), \
+                patch.object(bench_fw, 'SlotFlash', return_value=flash):
+            bench.restore.side_effect = restore
+            code = hil.run(args)
+        reports = [path for path in self.folder.glob('2*/report.json')]
+        return code, hil.read_report(max(reports).parent) if reports else None
+
+    def test_a_whole_run_as_recorded(self):
+        self.assertEqual(self.record(), RECORDED.read_text(encoding='utf-8').splitlines(),
+                         f'record it again with {Path(__file__).name} --write, and bump VERSION if a client would break')
+
+    def record(self):
+        """The stream of a run with a question, a rerun, a wired case that isn't run and one that asks a person."""
+        self.keep(smoke=3, capture=240, stall=20, led=5)
+        self.outcomes = {B: ['failed', 'passed']}
+        client = Client(name='vscode', on=lambda event, client: event['event'] == 'question' and client.answer(event, event['choices'][0]))
+        code, report = self.start(client, attended=True)
+        self.assertEqual((code, report['verdict']), (0, 'pass-after-rerun'))
+        self.assertEqual([(asked['kind'], asked['case'], asked['choice'], asked['by']) for asked in report['questions']],
+                         [('long-run', None, 'start', 'vscode'), ('attended', f's3 {P}@normal', 'yes', 'vscode')])
+        self.assertEqual((report['run']['client'], report['run']['attended']), ('vscode', True))
+        lines = []
+        for number, event in enumerate(client.lines):
+            event['time'] = f'2027-01-15T08:{number // 60:02}:{number % 60:02}.000+00:00'
+            text = json.dumps(event).replace(json.dumps(str(self.folder))[1:-1], '/bench').replace('\\\\', '/')
+            lines.append(re.sub(r'\d{8}-\d{6}-[0-9a-f]{7}', '20270115-080000-1234567', text))
+        return lines
+
+    def test_the_events_tell_the_run_and_every_case_starts_and_ends(self):
+        self.outcomes = {B: ['failed', 'failed']}
+        client = Client()
+        code, report = self.start(client)
+        self.assertEqual((code, report['verdict']), (1, 'fail'))
+        plan = client.of('plan')[0]
+        self.assertEqual({found['id']: found['reasons'] for found in plan['cases']}, {
+            f's3 {A}@normal': [], f's3 {B}@normal': [], f's3 {C}@bench': [], f's3 {W}@normal': ['missing equipment: fixture', WIRED_REASON],
+            f's3 {P}@normal': [ATTENDED_REASON]})
+        self.assertEqual((plan['expected_s'], plan['untimed']), (0, 3))
+        self.assertEqual([(event['phase'], event['image']) for event in client.of('phase')], [
+            ('preflight', None), ('build', 'normal'), ('build', 'bench'), ('test', 'normal'), ('rerun', 'normal'),
+            ('flash', 'bench'), ('test', 'bench'), ('restore', 'normal')])
+        self.assertEqual([(event['case'].split('::')[1], event['attempt'], event['verdict'], event['final'])
+                          for event in client.of('case-result')],
+                         [('test_smoke@normal', 1, 'pass', True), ('test_capture@normal', 1, 'fail', False),
+                          ('test_capture@normal', 2, 'fail', True), ('test_stall@bench', 1, 'pass', True)])
+        self.assertEqual([(event['case'], event['attempt']) for event in client.of('case-start')],
+                         [(event['case'], event['attempt']) for event in client.of('case-result')])
+        failed = client.of('case-result')[1]
+        self.assertEqual((failed['message'].splitlines()[0], failed['file'], failed['line']),
+                         ('AssertionError: lost 3 samples', 'host/test/hil/test_capture.py', 41))
+        end = client.of('run-end')[0]
+        self.assertEqual((end['target'], end['verdict'], end['restored'], end['stopped']), ('s3', 'fail', True, None))
+        self.assertEqual(hil.read_json(Path(end['report'])), report)
+        self.assertEqual((client.lines[-1]['event'], client.lines[-1]['code']), ('end', 1))
+        self.assertEqual(client.of('question'), [])
+
+    def check_stopped(self, on, phase, *, image=None, case=None, restored, verdicts, code=2, verdict='stopped'):
+        """A run that `on` stops: it ends in `phase`, puts the board back and leaves no record."""
+        client = Client(on=on)
+        found, report = self.start(client)
+        self.assertEqual((found, report['verdict']), (code, verdict))
+        stopped = report['run']['stopped']
+        self.assertEqual((stopped['phase'], stopped['image'], stopped['case']), (phase, image, case))
+        self.assertEqual([row['verdict'] for row in report['tests'] if row['verdict'] != 'deferred'], verdicts)
+        self.assertEqual(client.of('run-end')[0]['restored'], restored)
+        self.assertEqual(self.restored is not None, bool(restored))
+        self.assertFalse(recovery_path(self.folder / 'bench.lock').exists())
+        self.assertFalse((self.folder / 'bench.lock').exists())
+        self.assertEqual(client.lines[-1]['event'], 'end')
+        return client, report
+
+    @staticmethod
+    def stop_at(name, **fields):
+        def on(event, client):
+            if event['event'] == name and all(event.get(key) == value for key, value in fields.items()):
+                client.events._take('{"stop": true}')
+        return on
+
+    def test_a_stop_in_the_preflight_or_a_build_never_touches_the_board(self):
+        self.check_stopped(self.stop_at('phase', phase='preflight'), 'preflight', restored=None, verdicts=['pending'] * 3)
+        with patch.object(self, 'build', wraps=self.build) as build:
+            self.check_stopped(self.stop_at('phase', phase='build', image='normal'), 'build', image='normal', restored=None,
+                               verdicts=['pending'] * 3)
+            self.assertEqual(build.call_count, 1)  # it ended, and the next one didn't start
+        self.check_stopped(self.stop_at('phase', phase='build', image='bench'), 'build', image='bench', restored=None,
+                           verdicts=['pending'] * 3)
+        self.assertEqual((self.flashed, self.sessions), ([], 0))
+
+    def test_a_stop_in_a_case_cuts_it_off_and_restores_the_board(self):
+        client, report = self.check_stopped(
+            self.stop_at('case-start', case=f's3 {B}@normal'), 'test', image='normal', case=B, restored=True,
+            verdicts=['pass', 'stopped', 'pending'])
+        last = client.of('case-result')[-1]
+        self.assertEqual((last['case'], last['verdict'], last['final']), (f's3 {B}@normal', 'stopped', True))
+        self.assertEqual(report['tests'][1]['reasons'], ['the run was stopped'])
+        self.assertEqual(hil.history.load(self.folder, 'esp32s3')[A, 'normal'].counts['runs'], 1)
+        self.assertNotIn((B, 'normal'), hil.history.load(self.folder, 'esp32s3'))
+
+    def test_a_stop_in_a_rerun_leaves_the_failure(self):
+        self.outcomes = {B: ['failed']}
+        _, report = self.check_stopped(self.stop_at('case-start', attempt=2), 'rerun', image='normal', case=B, restored=True,
+                                       verdicts=['pass', 'fail', 'pending'], code=1, verdict='fail')
+        self.assertFalse(report['tests'][1]['rerun'])
+
+    def test_a_stop_during_a_flash_takes_effect_when_it_has_ended(self):
+        self.check_stopped(self.stop_at('writing', image='bench'), 'flash', image='bench', restored=True,
+                           verdicts=['pass', 'pass', 'pending'])
+        self.assertEqual((self.flashed, self.restored), (['bench'], 'b' * 64))
+
+    def test_a_stop_between_two_sessions_starts_no_other(self):
+        self.check_stopped(self.stop_at('case-result', case=f's3 {B}@normal'), 'test', image='normal', restored=True,
+                           verdicts=['pass', 'pass', 'pending'])
+        self.assertEqual(self.flashed, [])
+
+    def test_a_stop_during_the_restore_or_after_the_last_case_changes_nothing(self):
+        for on in (self.stop_at('phase', phase='restore'), self.stop_at('case-result', case=f's3 {C}@bench')):
+            client = Client(on=on)
+            code, report = self.start(client)
+            self.assertEqual((code, report['verdict'], report['run']['stopped']), (0, 'pass', None))
+            self.assertTrue(client.of('run-end')[0]['restored'])
+
+    def test_a_client_that_goes_away_in_a_case_still_gets_its_board_restored(self):
+        def on(event, client):
+            if event['event'] == 'case-start':
+                client.broken = True
+
+        client = Client(on=on)
+        code, report = self.start(client)
+        self.assertEqual((code, report['verdict'], report['run']['stopped']['reason']),
+                         (2, 'stopped', 'the client closed stdout'))
+        self.assertTrue(report['restore']['bench_refused'])
+
+    def test_a_long_unwired_run_asks_first(self):
+        self.keep(smoke=100, capture=100, stall=20)
+        client = Client(on=lambda event, client: event['event'] == 'question' and client.answer(event, 'skip'))
+        self.assertEqual(self.start(client), (2, None))  # 220 s of cases, 7 s of checks and two images
+        self.assertEqual(client.of('question')[0]['text'], 'This run takes about 6 min. Start it?')
+        self.assertEqual(client.lines[-1]['code'], 2)
+        client = Client(on=lambda event, client: event['event'] == 'question' and client.answer(event, 'start'))
+        code, report = self.start(client)
+        self.assertEqual((code, report['questions'][0]['choice'], report['questions'][0]['by']), (0, 'start', 'client'))
+        client = Client()
+        self.assertEqual(self.start(client, ['safety'])[0], 0)  # short
+        self.assertEqual(client.of('question'), [])
+
+    def test_an_error_before_the_run_is_an_event_too(self):
+        client = Client()
+        code, report = self.start(client, ['nightly'])
+        self.assertEqual((code, report), (3, None))
+        self.assertIn('unknown group nightly', client.of('error')[0]['text'])
+        self.assertEqual((client.lines[-1]['event'], client.lines[-1]['code']), ('end', 3))
+
+    def test_only_a_terminal_or_the_extension_may_start_attended_cases(self):
+        def run(*options, terminal=False):
+            argv = ['run', 's3', 'core', '--attended', '--inventory', str(EXAMPLE), '--lock-path', str(self.folder / 'l'), *options]
+            errors = io.StringIO()
+            with patch.object(hil, 'is_terminal', return_value=terminal), patch.object(hil, 'run_selected', return_value=0) as run, \
+                    patch.object(hil, 'event_stream', side_effect=lambda *args: event_stream(False)), redirect_stderr(errors):
+                code = hil.main(argv)
+            self.assertEqual('needs a person' in errors.getvalue(), not run.called)
+            return code
+
+        self.assertEqual(run(), 3)  # an agent, a script or a pipe
+        self.assertEqual(run('--events'), 3)
+        self.assertEqual(run('--events', '--client', 'agent'), 3)
+        self.assertEqual(run('--events', terminal=True), 3)
+        self.assertEqual(run('--events', '--client', 'vscode'), 0)
+        self.assertEqual(run(terminal=True), 0)
+        self.assertFalse((self.folder / 'l').exists())
+
+    def test_no_selection_starts_an_attended_case_without_the_option(self):
+        ids = self.folder / 'ids'
+        ids.write_text(f's3 {P}\ns3 {A}\n', encoding='utf-8')
+        for groups, options in ((['everything'], {}), (['core'], {}), ([], dict(ids=ids))):
+            code, report = self.start(Client(), groups=groups, **options)
+            self.assertEqual(code, 0)
+            row = next(row for row in report['tests'] if row['id'] == P)
+            self.assertEqual((row['verdict'], row['reasons'], row['attempts']), ('deferred', [ATTENDED_REASON], []))
+
+
+def write():
+    test = RunTests('test_a_whole_run_as_recorded')
+    test.setUp()
+    try:
+        RECORDED.write_text('\n'.join(test.record()) + '\n', encoding='utf-8', newline='\n')
+    finally:
+        test.doCleanups()
+
+
+if __name__ == '__main__':
+    write() if sys.argv[1:] == ['--write'] else unittest.main()

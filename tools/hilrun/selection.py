@@ -13,6 +13,7 @@ from bench.groups import EVERYTHING, GROUPS
 ALL = 'all'  # the target that names every connected main
 GENERIC = 'generic'  # the normal firmware on the generic S3 image
 WIRED = 'fixture'  # the equipment tag of the cases that drive or reset a board through its harness
+ATTENDED_REASON = 'needs a person: pass --attended at a terminal'
 WIRED_REASON = 'wired: verify the wiring, then pass --confirm-pins'
 
 
@@ -110,7 +111,7 @@ def read_ids(path, kinds, cases):
     return {kind: frozenset(ids) for kind, ids in found.items()}
 
 
-def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, ota_pair=False):
+def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attended=False, ota_pair=False):
     """Why this bench doesn't run a selected case now: an empty list when it does."""
     board = adapter(inventory.main.kind)
     needs, drives, pool = case['needs'], case['drives'], case['pool']
@@ -127,6 +128,8 @@ def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, ota_pa
         reasons.append('main protocol port unavailable')
     if is_wired(case) and not confirm_pins:
         reasons.append(WIRED_REASON)
+    if case['attended'] and not attended:
+        reasons.append(ATTENDED_REASON)
     if drives or pool:
         reasons.extend(inventory.unattended_pin_reasons(drives))
     if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:

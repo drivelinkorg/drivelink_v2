@@ -122,16 +122,18 @@ class RunSelectionTests(FolderTest):
         self.cases = [case('test_a.py::test_a', boards=(S3, H723)), case('test_b.py::test_b', group='safety', image='bench'),
                       case('test_w.py::test_w', group='measured', needs=('bare', 'fixture'))]
 
-    def start(self, *argv, ports=('main', 'h723'), reports=None):
+    def start(self, *argv, ports=('main', 'h723'), reports=None, stop_after=None):
         """The exit code of `run`, the (kind, cases) it hands to each board, and what it printed."""
         seen = []
 
-        def run_board(args, chosen, cases, asked):
+        def run_board(args, chosen, cases, asked, events):
             seen.append((chosen.kind, [(found['nodeid'], image) for found, image in chosen.pick(cases)]))
+            if chosen.kind == stop_after:
+                events.stop('the client asked for it')
             return dict(dict(verdict='pass', errors=[]), **(reports or {}).get(chosen.kind, {}))
 
         def port(resolve):
-            return 'COM1' if resolve.__self__.role in ports else None
+            return 'COM1' if getattr(resolve.__self__, 'role', 'fixture') in ports else None
 
         out = io.StringIO()
         with patch.object(hil, 'collect', return_value=self.cases), patch.object(hil, 'run_board', side_effect=run_board), \
@@ -161,6 +163,8 @@ class RunSelectionTests(FolderTest):
             self.assertEqual((code, len(seen)), (worst, 2))
         code, seen, _ = self.start('all', 'core', reports={S3: dict(verdict='error', errors=['interrupted'])})
         self.assertEqual((code, [kind for kind, _ in seen]), (3, [S3]))  # Ctrl+C doesn't start the next board
+        code, seen, _ = self.start('all', 'core', stop_after=S3)
+        self.assertEqual((code, [kind for kind, _ in seen]), (2, [S3]))  # nor does a stop that came during the restore
         code, seen, out = self.start('all', 'core', ports=('h723',))
         self.assertEqual((code, seen), (0, [(H723, [a])]))
         self.assertIn('s3: not connected, skipped', out)

@@ -9,6 +9,7 @@ import sys
 
 from .endpoints import is_serial, is_vdev
 from .lock import require_bench_access, require_board_access
+from .runner import uninterrupted
 from .wait import wait_until
 
 SAFE_MODE = 8
@@ -195,7 +196,8 @@ def preserve_layout(cli, info, snapshot, *, recovery_file=None, message=RESTORED
     """Write serial recovery evidence before mutation and always verify cleanup.
 
     A serial PTY on vdev uses the same restore logic without needing a record.
-    Pass a path to retain the script's existing recovery-file option.
+    Pass a path to retain the script's existing recovery-file option. A stop of the runner waits until the
+    layout is back.
     """
     path = recovery_file
     if path is None and is_serial(cli.endpoint) and not is_vdev(info):
@@ -212,14 +214,15 @@ def preserve_layout(cli, info, snapshot, *, recovery_file=None, message=RESTORED
         yield
     finally:
         failure = sys.exception()
-        try:
-            restore(cli, snapshot, message=message, abort_capture=abort_capture)
-        except BaseException as cleanup:
-            if path is not None:
-                print(recovery_instruction(RECOVERY_SCRIPT, cli, path), file=sys.stderr, flush=True)
-            if failure is None:
-                raise
-            note_cleanup(failure, cleanup)
-        else:
-            if path is not None:
-                path.unlink()
+        with uninterrupted():
+            try:
+                restore(cli, snapshot, message=message, abort_capture=abort_capture)
+            except BaseException as cleanup:
+                if path is not None:
+                    print(recovery_instruction(RECOVERY_SCRIPT, cli, path), file=sys.stderr, flush=True)
+                if failure is None:
+                    raise
+                note_cleanup(failure, cleanup)
+            else:
+                if path is not None:
+                    path.unlink()
