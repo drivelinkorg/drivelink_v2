@@ -100,6 +100,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
 - **Depends on:** SIM1a, SIM1b, SIM1c.
 - **Gate:** every number in the report is traceable to an evidence document. Contradictions
   between the parts are resolved or named. The user has answered the questions that SIM2 needs.
+- **Plan:** [phase-sim1d.md](phase-sim1d.md)
 - **Notes from earlier phases:**
   - SIM1a: 33 of the 53 firmware PRs of its window touch the boot, update and safety list, so the list
     limits the main measure. [Section 3](audit-hardware-tests.md#3-boot-update-and-safety) asks the user to
