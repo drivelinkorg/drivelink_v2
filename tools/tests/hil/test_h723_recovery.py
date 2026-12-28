@@ -544,6 +544,28 @@ class RecoveryCaseTests(unittest.TestCase):
                 if setup is installing:
                     self.assertEqual(self.board.pulses, [])  # never a double NRST on a board that is not holding
 
+    def test_restore_does_not_double_nrst_a_running_watchdog_app_that_blinks(self):
+        self.board = FakeBoard(self.images)
+        self.board.flash = 'tim5-stall'
+        self.board.launch()
+        # Simulate the first CDC probe failing (app resetting/stalled) while the LED shows 8 app blinks.
+        rig = self.make_rig(self.board)
+        real_app = rig.app
+        calls = 0
+
+        def app(timeout=rec.APP_TIMEOUT_S):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise AssertionError('no CDC yet')
+            return real_app(timeout=timeout)
+
+        rig.app = app
+        rec.restore_a(rig, None)
+        self.ends_on_a()
+        self.assertEqual(self.board.pulses, [])
+        self.assertEqual(self.board.installs, 0)
+
     def test_install_time_capacity(self):
         result = rec.install_time_capacity(self.rig, self.root, None)
         self.assertEqual(result['bytes'], 917504 - rec.CAPACITY_MARGIN)
