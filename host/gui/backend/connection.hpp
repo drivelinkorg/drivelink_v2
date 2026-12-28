@@ -573,7 +573,8 @@ public:
         m_recent=RecentDevices(path);m_recentAgents=RecentAgents(m_recent.path());
         m_command.setSettingsPath(m_recent.path());emit recentDevicesChanged();
     }
-    // The reconnect window after a requested reboot (default 30 s).
+    // The reconnect window after a requested reboot (default 30 s). The reboot of an
+    // update adds the device's otaInstallAllowance().
     void setReconnectWindow(int ms) {m_reconnectWindowMs=ms;}
     // Test override for the link-trial reconnect window (0 = use expectation window).
     void setLinkWaitWindow(int ms) {m_linkWaitOverrideMs=ms;}
@@ -996,6 +997,8 @@ private:
     void rememberLost(Context &c);
     void followClose(bool lost);
     void giveUpReconnect();
+    // How long the requested reboot under way may take.
+    int rebootWindowMs() const;
     void endUpdateForClose();
     bool current(const std::shared_ptr<Context> &) const;
     QString commonBlock() const;

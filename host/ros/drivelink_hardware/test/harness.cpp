@@ -348,7 +348,9 @@ struct Harness::Impl
         const auto deadline = Clock::now() + 15s;
         for (;;)
         {
-            std::vector<std::string> argv{cli_program, "--endpoint", vdev_endpoint, "--json"};
+            // A SAVE writes to the disk, which can take seconds on a busy CI runner; a
+            // timed-out mutation must not be repeated, so the timeout is a hang guard.
+            std::vector<std::string> argv{cli_program, "--endpoint", vdev_endpoint, "--timeout-ms", "10000", "--json"};
             argv.insert(argv.end(), command.begin(), command.end());
             Child child("cli", argv);
             if (!child.waitExit(30s))

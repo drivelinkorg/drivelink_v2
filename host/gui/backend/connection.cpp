@@ -144,7 +144,7 @@ LocalConnection::LocalConnection(QObject *parent):Connection(parent),
         }
         // A reboot that never came (refused drain, lost reply) ends the
         // expectation, so a later loss is again an unrequested one.
-        const int waitLimit=m_linkExpectation?(m_linkWaitOverrideMs>0?m_linkWaitOverrideMs:m_linkWaitMs):m_reconnectWindowMs;
+        const int waitLimit=rebootWindowMs();
         if(m_expectReboot && !m_reconnecting && m_rebootElapsed.isValid() && m_rebootElapsed.elapsed()>waitLimit) {
             clearRebootExpectation();m_linkExpectation.reset();
             if(m_ota && (m_ota->phase==OtaJob::Phase::Rebooting || m_ota->phase==OtaJob::Phase::Reconnecting)) {

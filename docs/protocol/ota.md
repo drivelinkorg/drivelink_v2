@@ -268,6 +268,11 @@ ESP-IDF remains the authoritative S3 chip and revision validator.
 - Normal CLI upload finishes, reboots, reconnects and confirms only the matching
   build. `--upload-only` stops in Ready; `--no-confirm` leaves the booted
   candidate pending for a deliberate rollback check.
+- The host waits 30 s for the device after an update's REBOOT, and 90 s for an
+  H723, whose loader first backs up the old app and programs the new one. That took
+  35 s with a new app near the slot capacity and a small old one; with two apps near
+  the capacity it is estimated at 50 s. An agent that answers `Busy/DeviceOffline`
+  meanwhile is asked again.
 - A failure or cancellation before reboot sends ABORT only when STATUS shows the
   same size and SHA-256. Another client's upload is left alone, and so is
   everything when STATUS can't be read; a staged upload blocks ARM until ABORT.
