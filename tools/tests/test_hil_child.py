@@ -74,6 +74,14 @@ class ChildTests(unittest.TestCase):
         return child.run(self.script(body), self.folder / 'log', cwd=self.folder, timeout=timeout, link=link,
                          env={**os.environ, 'PYTHONPATH': str(HOST_TEST)})
 
+    def log_is_closed(self):
+        """Whether the child has ended: Windows deletes no file that a process holds open."""
+        try:
+            (self.folder / 'log').unlink()
+        except PermissionError:
+            return False
+        return True
+
     def log(self):
         return (self.folder / 'log').read_text(encoding='utf-8')
 
@@ -192,6 +200,7 @@ class ChildTests(unittest.TestCase):
             runner.wait()
         until(lambda: 'interrupted' in events.read_text(encoding='utf-8'))
         self.assertIn('restored', events.read_text(encoding='utf-8'))
+        until(self.log_is_closed)
 
     @unittest.skipIf(os.name == 'nt', 'a console Ctrl+C would reach the test runner too')
     def test_ctrl_c_in_the_runner_lets_the_child_restore(self):
