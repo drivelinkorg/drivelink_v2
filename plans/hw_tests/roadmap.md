@@ -193,13 +193,15 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - The generic image with its own set (D-33); the UART app by selection (D-34); the duplicate
     placement case only on vdev (HWT-29).
   - `h723_conformance.py` goes.
-  - Free pins for the H723's cases for an aux bus without a peer and an absent IMU (D-53).
-    Without any, they are reported as not run while harness A is wired.
+  - Free pins for the H723's cases for an aux bus without a peer and an absent IMU (D-53, D-78).
+  - OTA on the H723 with image B (D-81), and the full-only marker (D-79).
+- **Plan:** [phase-t8.md](phase-t8.md).
 - **Depends on:** T5, T6.
 - **Gate:** the ledger's parity table has no unexplained gap. Each limit that differs between
   the boards has its reason. New cases pass twice on the H723. Both groups `everything` are
   timed.
-- **Bench:** S3 and H723, nothing new wired. No user.
+- **Bench:** S3 and H723, nothing new wired. **User:** look at the TFT header and the new pins once, and a yes
+  for the timed `everything` runs.
 - **Coverage:** one `--long` run on each board beside the 75 s runs, with the same verdict.
 - **Notes from earlier phases:**
   - T4: the gaps marked T8 in `host/test/hil/coverage.toml` are the list of this phase, on both

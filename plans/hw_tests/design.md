@@ -93,7 +93,9 @@ board. **Group:**
 | `everything` | All of the above that the connected boards and the wiring allow | – |
 
 The old suite names go without aliases (D-19). **Depth:** `--long` uses 180 s clock runs.
-Capture, test generator and mock motor run in `everything` or when their code changed (D-22).
+Capture, test generator, mock motor and the UART app are full-only (D-22, D-34, D-79): a run of named
+groups lists them as not run. They run in `everything`, by name, or when their code changed.
+The generic S3 image runs a chosen set (D-80).
 
 **Attended cases** (D-18) carry `attended=True`. Every run lists them as "needs a person" and
 starts them only with `--attended`, also when they are named: `--ids`, `--failed`, `--changed`,
@@ -285,7 +287,7 @@ that must be moved, Pi, robot and most GUI checks, and wiring itself.
 | Both ST-Links together: the second was not visible to the PC on 2026-12-27 | T3 |
 | SWD speed and error rate; what a halt does to the watchdog with each tool | T3 |
 | A real extension host loads `.ts` files | T7 |
-| Which shared S3 cases need other limits on the H723 | T5, T8 |
+| Which shared S3 cases need other limits on the H723. Known: [phase-t8.md](phase-t8.md), step 2 | T5, T8 |
 | Whether parallel runs disturb timing cases (D-37) | T14 |
 | Fixture pins for T11, T15 and T17 together | T9a |
-| Free pins for the H723's bus cases beside harness A (D-53) | T8 |
+| Free pins for the H723's bus cases beside harness A (D-53): settled by D-78 | T8 |
