@@ -532,6 +532,67 @@ private slots:
             QCOMPARE(f.configured,theirs);
         }
     }
+    // A loop that misses its claim window refuses its group, or keeps one that
+    // Monitor no longer plots: the note says why, and the next pass settles it.
+    void refusedMonitorGroups() {
+        Fixture fixture;
+        fixture.configure([&](Client &cl) {cl.add(112,"first",0);});
+        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
+        c.connectTo(fixture.endpoint);
+        QVERIFY(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({112,0}) && c.ownedSubscriptions().size()==2;},15000));
+        auto &view=c.monitorView();
+        const auto note=[&] {return view.link()["note"].toString();};
+        const auto used=[&] {return view.link()["groups"].toInt();};
+        const QString missed="The loop did not take the change in time; nothing changed. Try again";
+        c.setPage("monitor");QVERIFY(waitFor([&]{return view.link()["total"].toInt()==8 && used()==2;}));
+        fixture.command("loop-stall 0 2000");
+        view.toggleSignal("112:0:256");
+        QVERIFY(waitFor([&]{return !note().isEmpty();}));
+        QCOMPARE(note(),missed);
+        QVERIFY(c.monitorSubscriptions().empty());QCOMPARE(view.plotted(),1);
+        // Back on the page once the loop runs again: the same plot set is applied.
+        QTest::qWait(2200);
+        c.setPage("device");c.setPage("monitor");
+        QVERIFY(waitFor([&]{return c.monitorSubscriptions().size()==1 && note().isEmpty();}));
+        QVERIFY(waitFor([&]{return view.ring("112:0:256") && view.ring("112:0:256")->size()>=3;}));
+        QCOMPARE(used(),3);
+        // Its clear is refused too: the slot stays taken, and is still ours to clear.
+        fixture.command("loop-stall 0 2000");
+        view.toggleSignal("112:0:256");
+        QVERIFY(waitFor([&]{return note()==missed;}));
+        QVERIFY(c.monitorSubscriptions().empty());QCOMPARE(used(),3);
+        QTest::qWait(2200);
+        c.setPage("device");c.setPage("monitor");
+        QVERIFY(waitFor([&]{return used()==2 && note().isEmpty();}));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
+    }
+#ifndef Q_OS_WIN
+    // A Boot on a link that stays open, while the statistics groups or
+    // Monitor's are being set up: both are set up again under the new boot.
+    void bootDuringGroupSetup() {
+        Fixture fixture(false,true);
+        fixture.configure([&](Client &cl) {cl.add(112,"first",0);});
+        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
+        c.connectTo(fixture.endpoint);
+        const auto settled=[&](uint64_t before) {
+            return waitFor([&]{return c.armEnabled() && c.snapshot()->generation!=before && c.snapshot()->configured.contains({112,0}) &&
+                                      c.ownedSubscriptions().size()==2;},15000);
+        };
+        QVERIFY(settled(0));
+        auto &view=c.monitorView();
+        c.setPage("monitor");QVERIFY(waitFor([&]{return view.link()["groups"].toInt()==2;}));
+        // Each of Monitor's requests takes 300 ms now: the Boot lands among them.
+        auto boot=c.snapshot()->generation;
+        fixture.command("slow 300");view.toggleSignal("112:0:256");
+        fixture.command("reboot");fixture.command("slow 0");
+        QVERIFY(settled(boot));
+        QVERIFY(waitFor([&]{return c.monitorSubscriptions().size()==1 && view.link()["groups"].toInt()==3;}));
+        QVERIFY(waitFor([&]{return view.ring("112:0:256") && view.ring("112:0:256")->size()>=3;}));
+        QVERIFY(c.linked());QVERIFY(!c.linkLost());
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
+        for(const auto &g:fixture.groupsAfterDisconnect().groups) {QVERIFY(!g.configured);}
+    }
+#endif
     // The page in the shell: Plot in Monitor from Layout, the plot draws,
     // Space pauses (not while typing), cursors and their readout, snapshot.
     void monitorInShell() {

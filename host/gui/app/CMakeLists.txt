@@ -13,7 +13,8 @@ qt_add_qml_module(drivelink_gui_shell URI DriveLink.Shell VERSION 1.0 NO_PLUGIN
 target_include_directories(drivelink_gui_shell PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 drivelink_warnings(drivelink_gui_shell)
 target_link_libraries(drivelink_gui_shell PUBLIC drivelink_gui_style drivelink_gui_backend drivelink_gui_modules Qt6::Qml Qt6::Quick)
-qt_add_executable(drivelink-gui main.cpp)
+qt_add_executable(drivelink-gui main.cpp options.cpp options.hpp
+  screenshots.cpp screenshots.hpp screenshots_update.cpp screenshots_live.cpp)
 drivelink_warnings(drivelink-gui)
 if(WIN32)
   target_sources(drivelink-gui PRIVATE drivelink-gui.rc)
