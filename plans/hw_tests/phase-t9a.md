@@ -128,7 +128,8 @@ for T9b, T11, T15 and T17 is agreed ([below](#the-pin-plan)).
 - The question before a reset pulse is tested offline only. One row in the hardware log for each run of B1.
 
 After the merge the user puts the copy in the place of the bench file. A branch without this phase can't read it: it
-merges `main` first, or uses the old file through `DRIVELINK_BENCH_INVENTORY`.
+merges `main` first, or uses the old file through `DRIVELINK_BENCH_INVENTORY`. Keep the old file until the bench parts of T7, T8 and
+T10a are done.
 
 ## Gate
 
@@ -151,14 +152,18 @@ merges `main` first, or uses the old file through `DRIVELINK_BENCH_INVENTORY`.
 The phases beside this one may merge first. Before Part 1 ends, and again before the PR is ready, merge `origin/main`:
 
 - **T3** puts the ST-Link rescue at the end of `recover`. The order is then: USB, the fixture's pulse if allowed, ST-Link. A refused pulse
-  goes on to ST-Link, which needs no confirmation (D-3). `swd.py` reads `is_powered()` and board entries.
+  goes on to ST-Link, which needs no confirmation (D-3). After taking T3 or T8 in, run the interrupted-run tests of all of them
+  together. `swd.py` reads `is_powered()` and board entries.
 - **T10a** rewrites `changed.py` and names `--confirm-pins` in its documents. It decides what is selected, this phase what may run.
 - **T8** gives the H723's bare bus cases pins of their own in `[boards.h723.harness.roles]`, clear of harness A, and lets the inventory
-  take the pins of the TFT header as unconnected. Keep both in the new layout. Its documents and its Part 2 name
+  take the pins of the TFT header as unconnected. Keep both in the new layout. Its GPIO conformance picks its pins from the
+  unconnected ones: it must get the list without the pins of the wired harness. T8 also records an OTA image pair in the recovery
+  record, which the restore here keeps. Its documents and its Part 2 name
   `--confirm-pins`. Its B0 edits the PC's bench file, so B0 here copies the file as it is then.
 - **T7** passes `--confirm-pins` after a dialog of its own for each run. Whichever merges second changes the extension to the question
-  `wiring` and its `harness` field, and removes the option there, with its tests and the recorded stream.
-- **Decision numbers:** T3 has D-61 to D-63, T10a D-78 and D-79, T7 and T8 both start at D-80 (T8 up to D-85). If D-86 to D-90 are taken
+  `wiring` and its `harness` field, and removes the option there, with its tests and the recorded stream. Closing the dialog
+  means `skip`. In a merge conflict record `events.jsonl` again, never merge it by hand.
+- **Decision numbers:** T3 has D-61 to D-63, T10a D-78 and D-79, T8 D-80 to D-85, T7 D-91 to D-93. If D-86 to D-90 are taken
   by then, renumber those of this PR.
 
 ## The bench file
