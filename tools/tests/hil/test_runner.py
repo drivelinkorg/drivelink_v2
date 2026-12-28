@@ -228,7 +228,8 @@ class HilTest(unittest.TestCase):
         self.assertEqual(selection['matched'], [h723_change])
         # The CDC smoke imports this helper; a change to it must still select the H723 suite.
         # The pin cases run motor_smoke.
-        for helper in ('firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini', 'host/test/motor_smoke.py'):
+        for helper in ('firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/test/hil/pytest.ini',
+                       'host/test/motor_smoke.py'):
             with self.subTest(helper=helper):
                 selection = hil.select_affected('origin/main', kind='h723', files=[helper])
                 self.assertEqual((selection['suite'], selection['matched']), ('bare', [helper]))
@@ -245,10 +246,15 @@ class HilTest(unittest.TestCase):
                  'firmware/targets/stm32h723/config/core_link_platform_config.hpp',
                  'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/smoke_safety_firmware.py',
                  'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
-                 'host/test/bench/watchdog.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
-                 'host/test/hil/stack_baseline_h723.json')
+                 'firmware/platforms/stm32/cortex_m7/src/fault_handlers.cpp',
+                 'firmware/platforms/stm32/cortex_m/src/fault_trampolines.cpp',
+                 'firmware/targets/stm32h723/src/platform_hooks.cpp', 'host/test/bench/boards.py',
+                 'host/test/hil/_helpers.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
+                 'host/test/hil/stack_baseline_h723.json', 'tools/hil.py', 'tools/bench_fw.py')
         startup = ('firmware/targets/stm32h723/src/m7b_bench.cpp', 'firmware/targets/stm32h723/src/m7b_bench.hpp',
-                   'firmware/targets/stm32h723/app/main.cpp', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp')
+                   'firmware/targets/stm32h723/app/main.cpp', 'firmware/targets/stm32h723/CMakeLists.txt',
+                   'firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp',
+                   'firmware/platforms/stm32/core_os/src/ota_stm32.cpp', 'host/test/bench/watchdog.py')
         for paths, expected in ((bench, 'bare-bench'), (startup, 'recovery')):
             for path in paths:
                 with self.subTest(path=path):
@@ -1679,7 +1685,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual((mixed['suite'], mixed['only'], mixed['generic']), ('bare-bench', None, True))
         # The H723 has no generic image.
         h723 = hil.select_affected('origin/main', files=['tools/bench_fw.py'], kind='h723')
-        self.assertEqual((h723['suite'], h723['generic']), ('bare', False))
+        self.assertEqual((h723['suite'], h723['generic']), ('bare-bench', False))
 
     def test_run_images_add_generic_for_normal_cases_in_nightly_and_generic_bare_runs(self):
         def case(image='normal', needs=('bare',), boards=('esp32s3',)):

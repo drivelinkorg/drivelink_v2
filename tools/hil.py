@@ -152,9 +152,8 @@ H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/co
                  'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
                  'host/test/motor_smoke.py',
-                 'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
-                 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
-                 'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
+                 'host/test/hil/pytest.ini', 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
+                 'tools/stamp_h723_descriptor.py')
 # H723 paths whose changes need the measured fixture suite (nightly, which also runs bare cases).
 H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
                          'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
@@ -166,20 +165,24 @@ H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/st
 # OTA backend, the fixture's reset and LED paths, and the files that hold the startup images' code
 # (hw_tests/D-68). Not in the nightly.
 H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', f'{config.FW_H723}/app/main.cpp',
-                          f'{config.FW_H723}/src/m7b_bench.*', 'firmware/platforms/stm32/boot/',
+                          f'{config.FW_H723}/src/m7b_bench.*', f'{config.FW_H723}/CMakeLists.txt',
+                          'firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp', 'firmware/platforms/stm32/boot/',
                           'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
                           'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
                           'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
-                          'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
+                          'host/test/bench/watchdog.py', 'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
 # H723 paths whose changes need its `bench` image (hw_tests/D-68): the core with its safety, crash and
-# watchdog code, and the smokes and cases that inject their faults, with the helpers they import.
+# watchdog code, the smokes and cases that inject their faults, with the helpers they import, and the
+# runner, which builds and flashes that image.
 H723_BENCH_AFFECTED = ('firmware/components/core/', 'firmware/components/core_os/', 'firmware/components/diag/',
                        'firmware/platforms/stm32/core_os/', 'firmware/platforms/stm32/iwdg/',
-                       f'{config.FW_H723}/config/core_link_platform_config.hpp',
+                       'firmware/platforms/stm32/cortex_m/', 'firmware/platforms/stm32/cortex_m7/',
+                       f'{config.FW_H723}/src/platform_hooks.*', f'{config.FW_H723}/config/core_link_platform_config.hpp',
                        *(f'firmware/test/uart_comm/{name}.py' for name in (
                            'smoke_core_firmware', 'smoke_safety_firmware', 'smoke_h723_cdc', 'protocol')),
-                       'host/test/bench/watchdog.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
-                       'host/test/hil/stack_baseline_h723.json')
+                       'host/test/bench/boards.py', 'host/test/hil/_helpers.py', 'host/test/hil/test_core.py',
+                       'host/test/hil/test_h723.py', 'host/test/hil/stack_baseline_h723.json',
+                       'tools/hil.py', 'tools/bench_fw.py')
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')

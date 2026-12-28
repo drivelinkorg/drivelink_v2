@@ -69,10 +69,18 @@ def bench(monkeypatch):
 @BOTH
 def test_a_smoke_accepts_the_board_of_its_adapter_only(bench, kind):
     rig = bench(kind)
-    assert rig.client().connect()['image'] == rig.adapter.identity.image
+    info = rig.client().connect()
+    assert (info['image'], info['device_id']) == (rig.adapter.identity.image, rig.board.device_id.hex())
     other = next(entry for entry in ADAPTERS.values() if entry.kind != kind)
     rig.board.identity = other.identity
     with pytest.raises(TimeoutError, match='did not boot'):
+        rig.client().connect()
+
+
+def test_a_board_that_reports_another_uid_is_refused(bench):
+    rig = bench('h723')
+    rig.board.device_id = bytes(12)
+    with pytest.raises(TimeoutError, match=f'did not boot: the board on the port of {UID} is 0000'):
         rig.client().connect()
 
 

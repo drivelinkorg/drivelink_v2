@@ -351,7 +351,7 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
   holds `bench.lock` before `fixture.lock` and records both board identities
   in `report.json`.
 - r2-xip stays untested on hardware until an R2 board joins the bench.
-- **The OTA case** (`test_ota.py`) runs in every suite with the normal image
+- **The OTA case** (`test_ota.py`) runs in `bare`, `bare-bench` and `nightly`
   (hw_tests/D-67). The runner builds its second image, `ota-image` on r8-xip, only
   when the case is due. The campaign ends on the normal image in the slot where it
   started, also after a failure. [Recovery](#recovery-record) does the same after
@@ -399,7 +399,7 @@ Select the WeAct with `hil.py run --board h723 --suite bare`.
 
 For shared fixture changes, the affected selector includes the measured S3
 suite on the S3 and `nightly-recovery` on the H723. A change to the core, the
-safety and watchdog code or their smokes picks `bare-bench` on the H723, and one to
+safety and watchdog code, their smokes or the runner picks `bare-bench` on the H723, and one to
 the files that hold the startup images' code picks `recovery` (hw_tests/D-68).
 
 ### Run folders and reports
@@ -903,9 +903,8 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
   4. If Windows sends neither a suspend nor a bus reset, stop and ask.
 - **Time:** run `host/test/time_smoke.py` idle and under traffic and keep the
   raw reports. If it misses its criteria, stop and ask (multi_controller/D-77).
-The runner's `bare-bench` suite covers the next two without a hand:
-`test_core.py::test_smoke_safety_bench` and `test_loop_attribution`.
-
+- **By the runner:** its `bare-bench` suite covers the next two checks
+  (`test_core.py::test_smoke_safety_bench` and `test_loop_attribution`).
 - **Crash identity:** flash `--startup-test crash` and trigger BenchCrash. On
   the next boot `drivelink-cli --json crash-record` gives the fault PC and the
   crashed image's ELF SHA. `python tools/jtag.py decode <file>` finds the

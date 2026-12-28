@@ -85,23 +85,25 @@ class Client:
         image_len=p[offset];offset+=1
         image=p[offset:offset+image_len].decode("ascii");offset+=image_len
         closed_groups=p[offset];offset+=1
-        assert id_len==6 and n<=16 and image_len<=16 and closed_groups&~3==0 and offset==len(p)
+        assert 1<=id_len<=16 and n<=16 and image_len<=16 and closed_groups&~3==0 and offset==len(p)
         assert (mcu,cores,board,transport)==self.identity and hwcaps_hash and image.startswith(self.image),(mcu,cores,board,transport,image)
+        assert self.uid in (None,device_id),f"the board on the port of {self.uid} is {device_id}"
         return dict(hash=hash_,limit=limit,count=count,flags=flags,loops=loops,device_id=device_id,name=name,
                     link_trial_ms=link_trial_ms,image=image,closed_groups=closed_groups)
     def connect(self):
-        deadline=time.monotonic()+12
+        deadline=time.monotonic()+12;last=None
         while time.monotonic()<deadline:
             try:
                 if self.serial is None:self.open()
                 return self.info()
-            except (TimeoutError,AssertionError):pass
-            except OSError:
-                if self.uid is None:raise
+            except OSError as error: # a TimeoutError is one too
+                if self.uid is None and not isinstance(error,TimeoutError):raise
+                last=error
+            except AssertionError as error:last=error
             # A USB port can open on the device that just went away: take a new handle for each try.
             if self.uid is not None:self.close()
             time.sleep(.2)
-        raise TimeoutError("board did not boot")
+        raise TimeoutError(f"board did not boot: {last}") from last
     def restarted(self,settle):
         """GET_INFO of the next boot, after a request that resets the board within about `settle` seconds."""
         if self.uid is None:

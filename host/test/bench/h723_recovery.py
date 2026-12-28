@@ -115,13 +115,17 @@ class Rig:
             raise RecoveryFailed(f'{what}: expected A confirmed in slot {self.slot}, got {describe(ota)}')
         return ota
 
-    def write_a(self, what):
+    def flash_a(self):
         """A over ROM DFU, which keeps the slot (multi_controller/D-140): over the running app's
-        reboot-to-loader, or on a board that is already in ROM DFU."""
+        reboot-to-loader, or on a board that is already in ROM DFU. Returns once the app answers."""
         writer = self.dfu('normal')
         writer.allow_existing_dfu = True
         writer.write(self.slot, self.images['normal'])
         self.app()
+
+    def write_a(self, what):
+        """`flash_a`, and A must then run in the starting slot."""
+        self.flash_a()
         return self.require_a(what)
 
     def back_to_a(self, log, patient=False):
@@ -577,21 +581,13 @@ def restore_a(rig, log):
                     require(False, 'restore: no CDC port, no ROM DFU device and no loader hold on the LED',
                             segments)
         if port is not None:
-            return _restore_over_dfu(rig, log)
+            rig.flash_a()
+            return _restore_running(rig, log)
         running = _answering_image(rig)
     if rig.ota()['state'] != 0:
         rig.device('ota-abort')
     if running not in ('normal', 'variant'):
-        return _restore_over_dfu(rig, log)
-    return _restore_running(rig, log)
-
-
-def _restore_over_dfu(rig, log):
-    """A over ROM DFU, then the slot it runs in, which DFU never changes."""
-    writer = rig.dfu('normal')
-    writer.allow_existing_dfu = True
-    writer.write(rig.slot, rig.images['normal'])
-    rig.app()
+        rig.flash_a()
     return _restore_running(rig, log)
 
 

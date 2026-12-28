@@ -25,13 +25,13 @@ def raw_float(value):
     return struct.pack('<f', value)
 
 
-def get_info(identity, *, count=0, flags=4, loops=()):
+def get_info(identity, *, device_id, count=0, flags=4, loops=()):
     """GET_INFO's reply body, as docs/protocol/core.md lays it out."""
     image = identity.image.encode()
     rows = b''.join(struct.pack('<BH', id_, len(name)) + name.encode() + struct.pack('<IB', rate, realtime)
                     for id_, name, rate, realtime in loops)
     return (b'\0' + struct.pack('<H', 0) * 2 + struct.pack('<IIHBB', 1, 2, 3, count, flags) + bytes((len(loops),))
-            + rows + b'\x06' + bytes(6) + b'\0' + struct.pack('<I', 0)
+            + rows + bytes((len(device_id),)) + device_id + b'\0' + struct.pack('<I', 0)
             + struct.pack('<BBHIB', identity.mcu, identity.cores, identity.board, 7, identity.transport)
             + bytes((len(image),)) + image + b'\0')
 
@@ -65,6 +65,8 @@ class Board:
     def __init__(self, clock, identity, *, usb=False, bench=True, faults=True, record=None, watchdog_s=5,
                  boot_us=1_200_000, uptime_us=60 * US):
         self.clock, self.identity, self.usb, self.bench, self.faults = clock, identity, usb, bench, faults
+        # The S3 reports its MAC, the H723 its UID.
+        self.device_id = bytes.fromhex(UID) if usb else bytes.fromhex('02444c010203')
         self.record_changes = record or {}  # fields of the crash record to report instead
         self.watchdog_us, self.boot_time_us = watchdog_s * US, boot_us
         self.saved, self.modules = {}, {}  # (type, instance) -> label
@@ -175,7 +177,7 @@ class Board:
 
     def info(self):
         loops = () if self.safe_mode else self.LOOPS
-        return get_info(self.identity, count=0 if self.safe_mode else len(self.LOOPS) + len(self.modules),
+        return get_info(self.identity, device_id=self.device_id, count=0 if self.safe_mode else len(self.LOOPS) + len(self.modules),
                         flags=4 | (8 if self.safe_mode else 0), loops=loops)
 
     def answer(self, family, op, body):
