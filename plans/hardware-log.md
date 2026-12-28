@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-29 | PR #548 B0–B2 | Windows UCRT64 GCC 16.2.0 (`ced8d51c`), no board: native suite, stall sweep, `loaded.py` (14 busy procs) | pass (B0: 11/11, 0 warn, 52.1 s; B1: 8.65 s; B2: 5/5 pass, 0 fail, all 5 retried). Evidence: `C:/hil/state/pr548-bench-20261229/` |
 | 2026-12-28 | HIL h723 core | 20261228-183605-e37fb28, e37fb28, 13003b000251353036343835 on COM10, normal 9f0e6c2f1dde513d, bench 79e47ca4831e0335 | pass (4 pass). Minimum free stack 1900 B. Normal image and layout restored. T6 B6 (run all core, H723) Evidence: C:/hil/state/20261228-183605-e37fb28/report.json |
 | 2026-12-28 | HIL s3 core | 20261228-182850-e37fb28, e37fb28, 1cdbd446ff38 on COM3, normal 59a002b49c40c421, bench 96a32dc9defdc617 | pass (11 pass). Minimum free stack 1192 B. Normal image and layout restored. T6 B6 (run all core, S3) Evidence: C:/hil/state/20261228-182850-e37fb28/report.json |
 | 2026-12-28 | T6 B5 S3 recover | S3 `COM3` `20261228-182751-e37fb28` killed mid-`test_conformance_pinless`, then `hil.py recover` (no arg) | pass (waited for child, restored normal slot 0, loops-only, disarmed, bench refused, record cleared). Evidence: `C:/hil/state/20261228-182751-e37fb28/report.json` |

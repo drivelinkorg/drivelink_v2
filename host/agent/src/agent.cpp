@@ -286,6 +286,10 @@ namespace
 // exhausted, link already gone) is answered Busy; a timeout stays unanswered,
 // and so does a refusal of a device that now runs another core version.
 bool localFailure(const Error &e) { return !e.outcome_unknown && !e.peer_version && e.kind != ErrorKind::Timeout; }
+
+// The detail of that Busy. The Session cancels an unsent ARM when a DISARM passes it: DisarmRaced, as the
+// device answers an ARM that a DISARM overtook. The agent cancels no request itself.
+defs::Detail localDetail(const Error &e) { return e.kind == ErrorKind::Cancelled ? defs::Detail::DisarmRaced : defs::Detail::None; }
 } // namespace
 
 // ---------------------------------------------------------------- Connection ----
@@ -1159,7 +1163,7 @@ bool Device::forwardCore(const std::shared_ptr<Connection> &c, uint8_t seq, uint
                 }
                 else if (localFailure(reply.error()))
                 {
-                    client->send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::None)));
+                    client->send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(localDetail(reply.error()))));
                 }
                 // A timeout stays unanswered: the client's own timeout applies.
             });

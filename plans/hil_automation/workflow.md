@@ -54,7 +54,7 @@ Harness v1 (qualified in C2b) or a newer qualified harness.
 - [Hardware tests](../hw_tests/workflow.md) took over Phase E and changes the runner,
   the inventory and the fixture protocol that Phase D builds on. It retires the scheduled
   bench of B1.
-- [Simulation](../simulation/workflow.md) judges whether Phase D is still worth building
-  (simulation/D-2). Until the user decides, nothing here changes.
+- [Simulation](../simulation/workflow.md) takes over the motor and sensor models that Phase D planned
+  (simulation/D-31).
 - Aux phases also PR into `main`: expect conflicts in `host/test/aux_*`,
   `tools/validate.py` and `docs/bench.md`.

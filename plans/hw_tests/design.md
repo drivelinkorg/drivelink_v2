@@ -246,13 +246,11 @@ Checked against the old rules over the last 50 merged PRs (D-35).
 | T9a | The pin plan for all steps below, before anything is wired | – |
 | T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28` proposed |
 | T15 | Hold SDA or SCL, open-drain through 330 Ω; release on SCL edges; cut the request line | `GP12`, `GP13` proposed, one more if the cut needs a switch |
-| T16 | Capture and decode SPI (4 lines) and I2C (2 lines) | By the pin plan |
-| T17 | Injected replies, timing from bus to output | – |
+| T17 | Edges of one bus line, CS or SCL, as the start of the cutoff time | By the pin plan |
 
-Five pins are unused: `GP28`, and `GP12`/`GP13` and `GP16`/`GP17`, which are reserved for
-`hil_automation` phase D. That is too few for every step, so the plan looks at sharing the
-channels that capture the S3's outputs, and settles with that roadmap who gets what. If the
-pins don't suffice, T16 and T17 stop and their checks stay open. Each change of the fixture protocol is agreed with the user.
+Five pins are unused: `GP28`, `GP12`/`GP13`, and `GP16`/`GP17`, which are reserved for the UART endpoint
+of `hil_automation` phase D. The plan looks at sharing the channels that capture the S3's outputs. If
+the pins don't suffice, T17 stops and its checks stay open. Each change of the fixture protocol is agreed with the user.
 
 ## 13. Coverage ledger
 
@@ -289,6 +287,5 @@ that must be moved, Pi, robot and most GUI checks, and wiring itself.
 | A real extension host loads `.ts` files | T7 |
 | Which shared S3 cases need other limits on the H723 | T5, T8 |
 | Whether parallel runs disturb timing cases (D-37) | T14 |
-| Fixture pins for T11, T15 and T16 together | T9a |
-| Fixture bandwidth for the bus capture | T16 |
+| Fixture pins for T11, T15 and T17 together | T9a |
 | Free pins for the H723's bus cases beside harness A (D-53) | T8 |

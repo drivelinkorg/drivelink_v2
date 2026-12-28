@@ -90,7 +90,9 @@ struct CoreFixture {
     {
         core::ActionArgs in;
         core::ActionOut out;
-        return imu_test::whileTicking([&] { return c->runAction({imu::kTypeId, 0, id}, in, out); }, [&] { tick(); });
+        return module_test::retryWithdrawn([&] {
+            return imu_test::whileTicking([&] { return c->runAction({imu::kTypeId, 0, id}, in, out); }, [&] { tick(); });
+        });
     }
     void setLive(core::Ref ref, uint32_t bits)
     {

@@ -28,6 +28,7 @@ if(NOT DEFINED PROJECT_VER)
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+include("${firmware_dir}/../cmake/DriveLinkSourcePaths.cmake")
 project(drivelink_v2)
 
 idf_build_get_property(idf_python PYTHON)

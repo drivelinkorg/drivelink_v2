@@ -9,6 +9,7 @@ rodata in PSRAM) exactly for the XiP images, the PSRAM mode, PSRAM optional only
 image name that the app descriptor and GET_INFO carry.
 
     python tools/s3_images.py check <image> <build>/config/sdkconfig.h
+    python tools/s3_images.py paths <build>/<app>.bin
     python tools/s3_images.py fresh <image>
     python tools/s3_images.py names
 
@@ -19,6 +20,10 @@ package, zip and README. `names` prints the release names, one per line.
 `fresh` deletes an XiP image's `build_<image>/sdkconfig` so its next build
 starts again from the defaults and its fragment; ESP-IDF otherwise keeps the
 settings already in that file.
+
+`paths` fails when an app image, also one of the aux or the HIL app, holds the
+path of this checkout: its size would depend on the folder it was built in
+(issue 429, cmake/DriveLinkSourcePaths.cmake).
 """
 import argparse
 import re
@@ -62,7 +67,8 @@ BOARDS = {
 
 _XIP = ('SPIRAM_XIP_FROM_PSRAM', 'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA')
 
-TARGET = Path(__file__).resolve().parents[1] / 'firmware' / 'targets' / 'esp32s3'
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = ROOT / 'firmware' / 'targets' / 'esp32s3'
 
 STALE_HINT = ('a build configured before these settings changed keeps its old sdkconfig: delete '
               'firmware/targets/esp32s3/sdkconfig (generic) or build_<image>/sdkconfig and build again')
@@ -137,6 +143,22 @@ def fresh(image, target=TARGET):
     (build_dir(image, target) / 'sdkconfig').unlink(missing_ok=True)
 
 
+def checkout_paths(content, root=ROOT):
+    """The strings in an app image that start with the path of the checkout, sorted."""
+    forms = b'|'.join(re.escape(form.encode()) for form in {str(root), root.as_posix()})
+    # Any case: Windows gives a drive letter in either one.
+    found = re.findall(rb'(?:' + forms + rb')[/\\\\][\x20-\x7e]*', content, re.IGNORECASE)
+    return sorted({text.decode() for text in found})
+
+
+def check_paths(binary, root=ROOT):
+    found = checkout_paths(Path(binary).read_bytes(), root)
+    if found:
+        raise SystemExit(f'{binary} holds paths of the folder it was built in, so its size depends on that folder '
+                         '(cmake/DriveLinkSourcePaths.cmake):\n  ' + '\n  '.join(found))
+    print(f'{binary}: no path of the build folder')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -145,12 +167,16 @@ def main(argv=None):
     cmd.add_argument('header', help='<build>/config/sdkconfig.h')
     cmd = sub.add_parser('fresh', help="delete an XiP image's build_<image>/sdkconfig before a build")
     cmd.add_argument('image', choices=IMAGES)
+    cmd = sub.add_parser('paths', help='fail when an app image holds the path of this checkout')
+    cmd.add_argument('binary', help='<build>/<app>.bin')
     sub.add_parser('names', help='print the release names of the images, one per line')
     args = parser.parse_args(argv)
     if args.command == 'names':
         print('\n'.join(NAMES[image] for image in IMAGES))
     elif args.command == 'fresh':
         fresh(args.image)
+    elif args.command == 'paths':
+        check_paths(args.binary)
     else:
         check(args.image, args.header)
     return 0

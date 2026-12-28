@@ -25,15 +25,15 @@ and importance ratings (1–10) of the agent workflow.
 | T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
 | T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
-| T10 | Selection by changed paths, evidence pruning | T8, T9b | 5 | 6 | planned | |
+| T10a | Selection by case for the unwired cases of both mains | T6 | 5 | 9 | planned | |
+| T10b | Selection for wired pairs, evidence pruning | T8, T9b, T10a | 4 | 5 | planned | |
 | T11 | Bench actions and the other aux cases | T9b | 7 | 8 | planned | |
 | T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
 | T13a | The other bench programs | T11 | 4 | 5 | planned | |
 | T13b | Attended and loader checks | T5, T11 | 5 | 6 | planned | |
 | T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | planned | |
 | T15 | The fixture holds aux lines | T11 | 6 | 6 | planned | |
-| T16 | The fixture reads the aux buses | T15 | 9 | 5 | planned | |
-| T17 | Injected replies and captured timing | T16 | 8 | 5 | planned | |
+| T17 | Captured cutoff timing at the aux pins | T15 | 5 | 6 | planned | |
 | T18 | Powered aux acceptance | T12 | 5 | 8 | planned | |
 | T19 | Debugging the STM32 boards from VS Code | T3 | 3 | 4 | planned | |
 | T20 | Panel: Python and vdev tests | T7 | 5 | 4 | planned | |

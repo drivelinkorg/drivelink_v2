@@ -358,11 +358,12 @@ struct Fixture {
             throw std::runtime_error("cannot publish control");
         }
         const auto acknowledgement=(QString("SCENARIO %1 %2\n").arg(sequence).arg(action.section(' ',0,0))).toUtf8();
+        const auto refusal=QString("REFUSED %1 ").arg(sequence).toUtf8(); // an unknown action or bad arguments
         // The 100 ms poll is not a scheduling guarantee. Wait for this command's
         // acknowledgement, emitted after its effect and stats-file close.
         const auto acknowledged=waitFor([&]{
             output+=process.readAllStandardOutput();output.replace("\r\n","\n");
-            return output.contains(acknowledgement) || process.state()==QProcess::NotRunning;
+            return output.contains(acknowledgement) || output.contains(refusal) || process.state()==QProcess::NotRunning;
         });
         if(!acknowledged || !output.contains(acknowledgement)) {
             const auto msg=(QString("vdev did not acknowledge %1: %2 %3")

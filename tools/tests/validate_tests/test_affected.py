@@ -177,9 +177,9 @@ class AffectedTest(unittest.TestCase):
     def test_the_image_table_selects_every_s3_image_build(self):
         selected_checks, _, _ = self.change('tools/s3_images.py')
         # hil-unit too: bench_fw.py checks each image's settings with it; guide: its
-        # download links name each image's zip.
+        # download links name each image's zip. The HIL app and the aux: their build folder check.
         self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'dup', 'lint', 'codeql', 'guide', 'fw-s3',
-                                           'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
+                                           'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-hil-app', 'aux-s3', 'fw-s3-package'])
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')

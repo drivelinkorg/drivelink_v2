@@ -155,6 +155,31 @@ inline core::Status setNow(core::Core &c, const std::vector<core::SetEntry> &ent
     return c.params().complete(pending, 0);
 }
 
+/// The status of `op`, repeated while it is Busy/Withdrawn: the loop had not taken the
+/// request within the staging timeout, so nothing changed. A loaded desktop can wake the
+/// thread that ticks the loop that late. For at most 10 s; any other status returns at once.
+template <class Op>
+core::Status retryWithdrawn(Op op)
+{
+    const auto withdrawn = [](const core::Status &st) {
+        return st.result == core::Result::Busy && st.detail == core::Detail::Withdrawn;
+    };
+    const auto deadline = core_os::nowUs() + 10'000'000;
+    core::Status st = op();
+    unsigned repeats = 0;
+    while (withdrawn(st) && core_os::nowUs() < deadline) {
+        st = op();
+        ++repeats;
+    }
+    if (repeats != 0) {
+        MESSAGE("withdrawn, repeated ", repeats, " times");
+    }
+    if (!st.ok()) {
+        MESSAGE("refused: result ", static_cast<int>(st.result), ", detail ", static_cast<int>(st.detail));
+    }
+    return st;
+}
+
 /// Every report of `code` since the last reset.
 inline std::vector<core_os::native::RecordedReport> reports(const defs::diag::Code &code)
 {

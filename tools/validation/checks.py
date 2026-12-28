@@ -326,12 +326,12 @@ CHECKS = [
                    toolchain=IDF_TOOLS)
       for image, fragment in s3_images.IMAGES.items() if fragment is not None),
     config.Check('fw-s3-hil-app', 'ESP32-S3 HIL test app build, zero warnings',
-                 plans.idf_build('firmware/test/uart_comm'),
+                 plans.plan_fw_s3_hil_app,
                  build_dir=config.ROOT / 'firmware/test/uart_comm/build',
                  inputs=('firmware/test/uart_comm', 'firmware/components', 'protocol',
                          'firmware/platforms/esp_idf/uart_comm', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/platforms/esp_idf/os_base',
-                         'cmake', 'VERSION', *VALIDATE_INPUTS),
+                         'cmake', 'tools/s3_images.py', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
@@ -343,7 +343,7 @@ CHECKS = [
                          'firmware/platforms/esp_idf/servo_hal', 'firmware/components/rtos_util',
                          'firmware/components/os_base', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/platforms/esp_idf/os_base',
-                         'cmake', 'VERSION', *VALIDATE_INPUTS),
+                         'cmake', 'tools/s3_images.py', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
                  'OTA app, notices, zip; app at most 75 % of its slot)',

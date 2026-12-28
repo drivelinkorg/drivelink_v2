@@ -509,11 +509,11 @@ board or opens a serial port. How the code is laid out:
 | `ros-jazzy` | The same on Jazzy (Ubuntu 24.04, GCC 13) in Docker | Docker (Docker Desktop on Windows; the check names the fix when it is stopped) |
 | `ros-deb` | [The ROS Debian packages](#the-ros-checks) for Jazzy and Lyrical | Docker with both images and the `ros-deb` profile |
 | `ros-deb-install` | Installs them from a signed repository and runs the bringup launch in both distros | Docker with clean ROS images; the `deb` and `ros-deb` output |
-| `fw-s3` | `idf.py build` of the generic image, then `tools/s3_images.py check` of its settings | ESP-IDF: the caller's export or an automatic one |
+| `fw-s3` | `idf.py build` of the generic image, then `tools/s3_images.py check` of its settings and `paths`, which refuses an image that holds the path of its build folder | ESP-IDF: the caller's export or an automatic one |
 | `fw-s3-r8-xip`, `fw-s3-r2-xip` | The same for each XiP image in `build_r8-xip/` or `build_r2-xip/` (`sdkconfig.defaults` plus its fragment), checking the 4 MB flash setting, the `-Os` level, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required | As `fw-s3` |
-| `fw-s3-hil-app` | `idf.py build` of the HIL test app | As `fw-s3` |
+| `fw-s3-hil-app` | `idf.py build` of the HIL test app, then the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-s3-package` | [The three S3 release packages](#firmware-packages) | As `fw-s3` (esptool comes with ESP-IDF) |
-| `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target) | As `fw-s3` |
+| `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target), each with the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
 | `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
@@ -625,7 +625,7 @@ skill has its stub.
 - **`fw-s3-package`** builds and packages the three images in turn (generic in
   `build/`, the others in `build_<image>/`, each XiP sdkconfig started fresh):
   `idf.py reconfigure build` (the version is read at configure time),
-  `tools/s3_images.py check`, then `tools/package_fw.py --image <image>`.
+  `tools/s3_images.py check` and `paths`, then `tools/package_fw.py --image <image>`.
   - The packager checks the build's settings against the image, the 4 MB flash
     size, the app image's embedded version and project name, and the app's size:
     it fails when the app passes 75 % of the smallest app slot in the build's
@@ -1282,7 +1282,7 @@ It doesn't compare linker scripts, link options or section flags such as `retain
 diff for those.
 
 1. Build the old version, and copy its build folder elsewhere.
-2. Build the new version **in the same folder** as the old one: images embed source paths.
+2. Build the new version **in the same folder** as the old one: object files embed source paths.
 3. Compare them:
 
 ```bash
@@ -1559,6 +1559,11 @@ list.
   per-job `CCACHE_MAXSIZE` (300 to 600 MB, under the 10 GB repository cache
   budget), and appends `ccache -s` to the job summary. Keys are separate per job,
   OS, architecture and toolchain or config (Debug and Release included).
+  The ESP-IDF builds of `validate.py` drop `CCACHE_BASEDIR` in CI: its relative paths would
+  hide from the `paths` check of `fw-s3` what a build without ccache stores. A local build with
+  ccache keeps it, so its image stores paths relative to the build folder, not to the repository:
+  the size doesn't depend on the checkout's folder there either, but can differ from CI's by a few
+  bytes, and only CI's `paths` check finds a source path that comes back.
 - **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.

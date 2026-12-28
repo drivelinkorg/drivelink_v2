@@ -328,8 +328,8 @@ class BoardsTest(unittest.TestCase):
             self.assertFalse(any("group" in o for o in self.boards[name]["overlays"]), name)
 
     def test_pin_groups_keep_the_board_hash(self):
-        # Design §7: the board id and hwcaps_hash stay. A grouped pin hashes as
-        # the reserved pin it was, so the board with every group closed matches.
+        # A grouped pin hashes as the reserved pin it was, so the board id and
+        # hwcaps_hash stay, and the board with every group closed matches.
         source = (gen.DEFAULT_DEFS / "boards" / "esp32s3_devkit.yaml").read_text(encoding="utf-8")
         flat = re.sub(r"\{group: \w+,", "{flags: [reserved],", source)
         self.assertNotEqual(flat, source)
