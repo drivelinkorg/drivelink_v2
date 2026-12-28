@@ -15,6 +15,8 @@ phases. One PR for each phase, documents only, no `ci:full` and no bench.
 | 3 | SIM2 |
 | Later | Implementation, after the user has approved the plan |
 
+Three SIM1 sessions at once use up the usual limit of three, so `hw_tests` work waits meanwhile.
+
 The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phase 3 (SIM2).
 
 ## SIM1 — Audit
@@ -27,14 +29,22 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - Give every hardware case and every open check a class, a confidence and a reason
     ([design §6](design.md#6-audit-method)). Start with the bare-board suites of both mains and
     the wired aux pairs (D-11).
+  - An area table: the paths of each area, the cases that a change there selects today
+    (`tools/hil.py`, hw_tests/D-35) and their classes. It shows which cases keep an area on the bench.
   - Defects that hardware found: from the hardware log, PR descriptions, issues and fixes. For
     each, whether software could have caught it, and with what.
   - The reverse: bench runs for PRs that found nothing, by changed area.
   - The baseline of every measure in [design §4](design.md#4-measures), with its counting rule.
   - The list of paths and cases that count as boot, update and safety.
 - **Depends on:** SIM0.
-- **Gate:** no case or open check without a class. The main measure can be counted again from the
-  rule in the document. Each Keep has one of the listed reasons with evidence.
+- **Gate:**
+  - No case or open check without a class, and no Keep without a listed reason and its evidence.
+  - Every firmware path that selects a hardware case belongs to an area.
+  - Every measure has a baseline that can be counted again from its rule, or the reason why it can't
+    be measured.
+  - The defect history names its sources and window, and says for each defect whether software could
+    have caught it.
+  - The list of boot, update and safety paths and cases is complete enough for the user to confirm.
 
 ### SIM1b — Simulation architecture and parity
 
@@ -51,8 +61,10 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - Test time on Linux and Windows, by group, against the CI budget (D-10).
   - Technical debt and gaps, each with its effect on the bench.
 - **Depends on:** SIM0.
-- **Gate:** every module type in the [platform reference](../../docs/platforms.md) and every
-  directory of `firmware/platforms/` has a parity row. Each finding points at code or a measurement.
+- **Gate:** a parity row for every module type in the [platform reference](../../docs/platforms.md),
+  every core service and bus, every component directory below `firmware/platforms/esp_idf/` and
+  `firmware/platforms/stm32/`, every aux function, and `aux_controller/runtime/`. Each finding points at
+  code or a measurement.
 - **Notes:** measurements use vdev and the native tests on the PC or CI results, never a board.
 
 ### SIM1c — External tools and trials
@@ -66,10 +78,11 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - Trials (D-7, D-8) for the candidates that could change a decision, with real DriveLink images.
   - How comparable firmware projects reduce hardware testing, where a primary source describes it.
 - **Depends on:** SIM0.
-- **Gate:** each candidate has a verdict (adopt, consider, reject) with its reason. Each trial has
-  its question, commands and outcome. Nothing breaks D-9.
+- **Gate:** each candidate, with QEMU, Espressif's QEMU and Renode among them, has a verdict (adopt,
+  consider, reject) with its reason, and a rating for each family of D-12. Each trial has its
+  question, commands and outcome. Nothing breaks D-9.
 - **Notes:** if the trials don't fit in one session, the documents merge first and the trials
-  become a phase of their own.
+  become a phase of their own, on which SIM1d then depends too.
 
 ### SIM1d — Audit report
 
@@ -79,7 +92,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
     without a detailed plan.
   - The share of firmware PRs that could go without a bench run, as a range with its assumptions.
   - A proposal for each planned phase of `hw_tests` and for `hil_automation` D: keep, shrink or drop
-    (D-2). With the user's yes, their roadmaps change in this PR.
+    (D-2). With the user's yes, their roadmaps and decision logs change in this PR.
   - The findings gone through with the user, and the answers as decisions.
 - **Depends on:** SIM1a, SIM1b, SIM1c.
 - **Gate:** every number in the report is traceable to an evidence document. Contradictions
