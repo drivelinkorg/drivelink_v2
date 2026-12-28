@@ -281,14 +281,14 @@ def plan_tools(_jobs):
     return [config.Step('script and generator tests', [config.python(), 'tools/unit_tests.py'])]
 
 
-def plan_native(jobs):
+def plan_native(jobs, extra=(), build=None):
     toolchains.need_yaml()
     # The generator fixtures run Python at build time.
-    return cmake_native_steps('firmware/test/native', jobs, [f'-DPython3_EXECUTABLE={config.python()}'])
+    return cmake_native_steps('firmware/test/native', jobs, [f'-DPython3_EXECUTABLE={config.python()}', *extra], build)
 
 
-def plan_aux_native(jobs):
-    return cmake_native_steps('aux_controller/test/native', jobs, [])
+def plan_aux_native(jobs, extra=(), build=None):
+    return cmake_native_steps('aux_controller/test/native', jobs, [*extra], build)
 
 
 HOST_SUPERBUILD = 'host/superbuild'

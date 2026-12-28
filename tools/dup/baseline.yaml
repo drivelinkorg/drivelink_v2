@@ -6824,15 +6824,6 @@ groups:
     category: test-arrange
     reason: "The reset offsets of the install and of the rollback, each with its own checks."
   - kind: renamed
-    tokens: 51
-    files:
-      - tools/tests/test_codeql.py
-      - tools/tests/test_dev.py
-    keys:
-      - "2f0cf6838ac57851"
-    category: coincidental
-    reason: "File preambles: the imports of two test files."
-  - kind: renamed
     tokens: 52
     files:
       - tools/tests/test_doctor.py

@@ -616,5 +616,81 @@ class JtagSettingTest(unittest.TestCase):
             self.assertEqual(doctor.write_jtag_setting(self.root).state, 'missing')
 
 
+class DebugSettingsTest(unittest.TestCase):
+    """--write-debug and the lines of --for debug."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.settings = self.root / doctor.VSCODE_SETTINGS
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('// mine\n{"editor.tabSize": 2, "drivelink.jtagGdb": "x"}\n', encoding='utf-8')
+        self.gdbs = {'drivelink.hostGdb': self.root / 'Tools/mingw1310_64/bin/gdb.exe',
+                     'drivelink.nativeGdb': self.root / 'ucrt64/bin/gdb.exe'}
+        for gdb in self.gdbs.values():
+            gdb.parent.mkdir(parents=True)
+            gdb.touch()
+
+    def write(self, *, windows=True, **paths):
+        paths = paths or {'qt__tools': self.root / 'Tools', 'msys2__ucrt_bin': self.root / 'ucrt64/bin'}
+        with mock.patch.object(config, 'WINDOWS', windows), \
+                mock.patch.object(workspace, 'resolve', side_effect=resolver(**paths)):
+            return doctor.write_debug_settings({}, self.root)
+
+    def states(self, windows=True):
+        with mock.patch.object(config, 'WINDOWS', windows):
+            return [line.state for line in doctor.debug_gdb_lines(self.root)]
+
+    def written(self):
+        return doctor.read_vscode_settings(self.settings)
+
+    def test_windows_writes_both_and_keeps_the_other_settings(self):
+        self.assertEqual(self.states(), ['info', 'info'])
+        self.assertEqual([line.state for line in self.write()], ['ok', 'ok'])
+        self.assertEqual(self.written(), {'editor.tabSize': 2, 'drivelink.jtagGdb': 'x',
+                                          **{key: gdb.as_posix() for key, gdb in self.gdbs.items()}})
+        self.assertEqual(self.states(), ['ok', 'ok'])
+
+    def test_a_missing_gdb_is_reported_with_its_fix_and_the_other_one_written(self):
+        self.gdbs['drivelink.nativeGdb'].unlink()
+        host, native = self.write()
+        self.assertEqual((host.state, native.state), ('ok', 'missing'))
+        self.assertIn('pacman -S mingw-w64-ucrt-x86_64-gdb', native.fix)
+        self.assertNotIn('drivelink.nativeGdb', self.written())
+
+    def test_a_missing_toolchain_is_reported_with_its_fix(self):
+        host, native = self.write(qt__tools=self.root / 'Tools')
+        self.assertEqual((host.state, native.state, native.name), ('ok', 'missing', 'VS Code native test GDB'))
+        self.assertIn('install MSYS2', native.fix)
+
+    def test_a_broken_settings_file_is_left_alone(self):
+        self.settings.write_text('{bad', encoding='utf-8')
+        self.assertEqual([line.state for line in self.write()], ['wrong', 'wrong'])
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), '{bad')
+
+    def test_linux_takes_gdb_from_path_and_writes_nothing(self):
+        before = self.settings.read_text(encoding='utf-8')
+        for gdb, written, reported in (('/usr/bin/gdb', 'ok', 'ok'), (None, 'missing', 'info')):
+            with self.subTest(gdb=gdb), mock.patch.object(doctor.shutil, 'which', return_value=gdb):
+                [line] = self.write(windows=False)
+                self.assertEqual(line.state, written)
+                self.assertIn('Linux needs no setting', line.detail)
+                self.assertEqual(self.states(windows=False), [reported])
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), before)
+
+    def test_the_debug_goal_has_the_lines(self):
+        with mock.patch.object(doctor, 'debug_gdb_lines', return_value=[doctor.Line('GDB lines', 'ok')]), \
+                mock.patch.object(doctor, 's3_environment_line', return_value=doctor.Line('IDF', 'ok')), \
+                mock.patch.object(doctor, 'idf_tools_line', return_value=doctor.Line('tools', 'ok')):
+            self.assertIn('GDB lines', [line.name for line in doctor.goal_lines('debug', {})])
+
+    def test_the_option_writes_and_reports(self):
+        with mock.patch.object(doctor, 'report', return_value=[]), mock.patch.object(workspace, 'local_settings', return_value={}), \
+                mock.patch.object(doctor, 'write_debug_settings', return_value=[doctor.Line('GDB', 'missing')]) as write:
+            out = io.StringIO()
+            self.assertEqual(doctor.main(['--write-debug'], out=out), 2)
+        write.assert_called_once_with({})
+        self.assertIn('GDB', out.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

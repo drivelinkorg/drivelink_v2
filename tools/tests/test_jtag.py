@@ -257,7 +257,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_vscode_config_matches_the_tool(self):
         tasks = {task['label']: task for task in self.vscode('tasks.json')['tasks']}
-        configurations = self.vscode('launch.json')['configurations']
+        configurations = [entry for entry in self.vscode('launch.json')['configurations'] if entry['name'].startswith('JTAG')]
         self.assertEqual(len(configurations), 2)
         for configuration in configurations:
             paths = {'program': jtag.SESSION_ELF, 'init': jtag.SESSION_INIT}

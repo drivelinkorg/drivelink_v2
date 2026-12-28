@@ -10,9 +10,12 @@ import types
 import unittest
 from unittest import mock
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench_fw
 import dev
+import doctor
 import jtag
 import release
 from validation import checks, config, plans, toolchains
@@ -225,6 +228,27 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(dev.main(['native', 'test', 'a, b']), 0)
         self.assertEqual(self.ran(), [self.build_command('build.ninja'), self.build_command('unit', 'driver'),
                                       ['unit', '-tc=*a\\, b*'], ['driver', '-tc=*a\\, b*']])
+
+    def test_a_debug_build_has_debug_information_and_a_folder_of_its_own(self):
+        for command in ('native', 'aux-native'):
+            with self.subTest(command=command):
+                self.plan.reset_mock()
+                dev.run.reset_mock()
+                self.assertEqual(dev.main([command, 'debug-build']), 0)
+                self.plan.assert_called_once_with(dev.TEST_JOBS, ['-DCMAKE_BUILD_TYPE=Debug'], f'build/dev/debug/{command}')
+                self.assertEqual([argv[0] for argv in self.ran()], ['configure', 'cmake'])  # it runs no test
+
+    def test_a_debug_build_shares_no_object_with_another_worktree(self):
+        steps = [config.Step('configure', ['configure'], env={}),
+                 config.Step('build', ['cmake', '--build', str(self.build)], env={'CCACHE_NOHASHDIR': '1', 'A': 'b'}),
+                 config.Step('test', ['ctest'], env={})]
+        self.plan.return_value = steps
+        dev.main(['native', 'debug-build'])
+        self.assertEqual(dev.run.call_args.args[2], {'A': 'b'})
+
+    def test_a_debug_build_takes_no_name(self):
+        self.assertEqual(quiet(dev.main, ['native', 'debug-build', 'a']), 1)
+        dev.run.assert_not_called()
 
     def test_a_new_folder_is_configured_first(self):
         dev.main(['aux-native', 'test', 'a'])
@@ -492,10 +516,21 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual(self.scenario('--state', str(self.folder), 'fault')[1], 'SCENARIO 7 x\n')
 
 
+def vscode(name):
+    text = (config.ROOT / '.vscode' / name).read_text(encoding='utf-8')
+    return json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE))
+
+
+def main_boards():
+    """The hwcaps boards with a host link; the others are auxes, on a bus."""
+    boards = [yaml.safe_load(path.read_text(encoding='utf-8'))
+              for path in sorted((config.ROOT / 'hwcaps/defs/boards').glob('*.yaml'))]
+    return [board['name'] for board in boards if not board['link']['transport'].endswith('_slave')]
+
+
 class TasksTest(unittest.TestCase):
     def setUp(self):
-        text = (config.ROOT / '.vscode/tasks.json').read_text(encoding='utf-8')
-        data = json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE))
+        data = vscode('tasks.json')
         self.tasks = {task['label']: task for task in data['tasks']}
         self.assertEqual(len(self.tasks), len(data['tasks']))
         self.inputs = {entry['id']: entry for entry in data['inputs']}
@@ -547,13 +582,21 @@ class TasksTest(unittest.TestCase):
     def test_host_problem_matchers_follow_the_build_folder_on_each_system(self):
         host = {label: task for label, task in self.tasks.items()
                 if task['problemMatcher'] and task['problemMatcher'].get('owner') == 'host'}
-        self.assertEqual(len(host), 6)
+        self.assertEqual(len(host), 7)
         for label, task in host.items():
             with self.subTest(task=label):
                 self.assertTrue(task['problemMatcher']['fileLocation'][1].endswith('/build/windows-mingw'))
                 linux = task['linux']['problemMatcher']
                 self.assertTrue(linux['fileLocation'][1].endswith('/build/linux'))
                 self.assertEqual({**linux, 'fileLocation': None}, {**task['problemMatcher'], 'fileLocation': None})
+
+    def test_the_scenario_task_reaches_the_vdev_of_a_board(self):
+        self.assertEqual(self.inputs['vdevBoard']['options'], main_boards())
+        self.assertEqual(self.inputs['vdevBoard']['default'], dev.VDEV_BOARD)
+        words = [word.replace('${input:vdevBoard}', 'b').replace('${input:scenarioAction}', 'imu-motion -0.5')
+                 for word in self.tasks['vdev scenario']['args'][1:]]
+        args = dev.arguments(words)
+        self.assertEqual((args.handler, args.board, args.action), (dev.scenario, 'b', 'imu-motion -0.5'))
 
     def test_check_names_match_validate(self):
         names = [check.name for check in checks.CHECKS]
@@ -590,6 +633,75 @@ class TasksTest(unittest.TestCase):
         section = text.split('## VS Code tasks', 1)[1].split('\n## ', 1)[0]
         for label in self.tasks:
             self.assertIn(f'`{label}`', section)
+
+
+class LaunchTest(unittest.TestCase):
+    """The entries of launch.json for vdev and the native tests. test_jtag.py checks the JTAG ones."""
+
+    def setUp(self):
+        self.launch = vscode('launch.json')
+        self.tasks = {task['label']: task for task in vscode('tasks.json')['tasks']}
+        self.inputs = {entry['id']: entry for entry in self.launch['inputs']}
+        entries = [entry for entry in self.launch['configurations'] if not entry['name'].startswith('JTAG')]
+        self.vdev, self.native, self.aux = entries
+
+    def path(self, folder):
+        return '${workspaceFolder}/' + Path(folder).relative_to(config.ROOT).as_posix()
+
+    def test_each_entry_builds_its_program_first(self):
+        for entry, command in ((self.vdev, ['host', 'build', 'drivelink-vdev']), (self.native, ['native', 'debug-build']),
+                               (self.aux, ['aux-native', 'debug-build'])):
+            with self.subTest(entry=entry['name']):
+                self.assertEqual(self.tasks[entry['preLaunchTask']]['args'], ['${workspaceFolder}/tools/dev.py', *command])
+
+    def test_only_windows_names_a_gdb_and_it_is_the_compilers_own(self):
+        settings = [gdb.setting for gdb in doctor.DEBUG_GDBS]
+        for entry, setting in ((self.vdev, settings[0]), (self.native, settings[1]), (self.aux, settings[1])):
+            with self.subTest(entry=entry['name']):
+                self.assertEqual((entry['type'], entry['MIMode']), ('cppdbg', 'gdb'))
+                self.assertNotIn('miDebuggerPath', entry)
+                self.assertNotIn('linux', entry)
+                self.assertEqual(set(entry['windows']), {'program', 'miDebuggerPath'})
+                self.assertEqual(entry['windows']['miDebuggerPath'], '${config:%s}' % setting)
+
+    def test_vdev_is_the_one_of_dev_py(self):
+        presets = json.loads((config.ROOT / 'host/superbuild/CMakePresets.json').read_text(encoding='utf-8'))
+        folders = {preset['name']: preset['binaryDir'] for preset in presets['configurePresets']}
+        for system, program in (('linux', self.vdev['program']), ('windows-mingw', self.vdev['windows']['program'])):
+            folder = folders[system].replace('${sourceDir}', self.path(config.ROOT / 'host/superbuild'))
+            host = types.SimpleNamespace(build_dir=Path(folder))
+            with mock.patch.object(dev, 'WINDOWS', system != 'linux'):
+                self.assertEqual(program, Path(dev.Host.program(host, 'drivelink-vdev')).as_posix())
+
+    def test_vdev_starts_with_the_defaults_of_dev_py(self):
+        tools = types.SimpleNamespace(program=lambda name: name)
+        for board in self.inputs['vdevBoard']['options']:
+            with mock.patch.object(Path, 'unlink'):  # no kept scenario file goes away
+                _, *options = dev.vdev_command(tools, ['--board', board])
+            options = [self.path(word) if Path(word).is_absolute() else word for word in options]
+            self.assertEqual([word.replace('${input:vdevBoard}', board) for word in self.vdev['args']], options)
+        self.assertEqual(self.inputs['vdevBoard']['options'], main_boards())
+        self.assertEqual(self.inputs['vdevBoard']['default'], dev.VDEV_BOARD)
+
+    def test_the_test_programs_are_those_of_cmake_in_their_debug_folder(self):
+        text = (config.ROOT / 'firmware/test/native/CMakeLists.txt').read_text(encoding='utf-8')
+        names = re.findall(r'^\s*add_test\(NAME (\S+) COMMAND (\S+)\)', text, re.MULTILINE)
+        self.assertEqual(len(names), text.count('add_test('))
+        self.assertEqual(sorted(self.inputs['nativeProgram']['options']), sorted(program for _, program in names))
+        self.assertEqual(self.inputs['nativeProgram']['options'][0], self.inputs['nativeProgram']['default'])
+        aux = (config.ROOT / 'aux_controller/test/native/CMakeLists.txt').read_text(encoding='utf-8')
+        [aux_program] = re.findall(r'^add_test\(NAME \S+ COMMAND (\S+)\)', aux, re.MULTILINE)
+        for entry, command, program in ((self.native, 'native', '${input:nativeProgram}'), (self.aux, 'aux-native', aux_program)):
+            with self.subTest(entry=entry['name']):
+                folder = self.path(dev.DEBUG_BUILDS[command])
+                self.assertEqual((entry['cwd'], entry['program']), (folder, f'{folder}/{program}'))
+                self.assertEqual(entry['windows']['program'], f'{folder}/{program}.exe')
+                self.assertEqual(entry['args'], [dev.cmake_tests.doctest_filter('${input:testCase}')])
+                self.assertEqual(self.tasks[entry['preLaunchTask']]['problemMatcher']['fileLocation'][1], folder)
+
+    def test_every_input_exists_and_is_used(self):
+        used = set(re.findall(r'\$\{input:(\w+)\}', json.dumps(self.launch['configurations'])))
+        self.assertEqual(used, set(self.inputs))
 
 
 if __name__ == '__main__':

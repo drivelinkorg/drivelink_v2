@@ -7,6 +7,8 @@
   native test [NAME]                   the firmware's native tests, or those with NAME in
                                        their name; with a * in it, NAME is the whole name
   aux-native test [NAME]               the same for the aux controller's
+  native|aux-native debug-build        build their test programs with debug information,
+                                       in build/dev/debug/, for the VS Code entries
   vdev [OPTION...]                     the virtual device, on tcp://127.0.0.1:8765 unless
                                        --port or --pty says otherwise; every option goes
                                        to drivelink-vdev (--help shows them)
@@ -55,6 +57,7 @@ from validation import config, containers, plans, toolchains, workspace
 ROOT = config.ROOT
 WINDOWS = config.WINDOWS
 OUT = ROOT / 'build' / 'dev'  # ignored by .gitignore (build/)
+DEBUG_BUILDS = {name: OUT / 'debug' / name for name in ('native', 'aux-native')}  # named by .vscode/launch.json
 VDEV_STATES = OUT / 'vdev'  # one folder for each board
 OLD_VDEV_STATE = OUT / 'vdev-state'  # one for all boards, before simulation/D-55
 GUI_SETTINGS = OUT / 'gui.ini'
@@ -134,8 +137,8 @@ def refresh(build_dir, configure, build):
 class Native:
     """One native test project, with the steps of validate.py's check of it."""
 
-    def __init__(self, plan):
-        self.configure, self.build, self.all_tests = plan(TEST_JOBS)
+    def __init__(self, plan, *options):
+        self.configure, self.build, self.all_tests = plan(TEST_JOBS, *options)
         self.build_dir = ROOT / self.build.argv[self.build.argv.index('--build') + 1]
 
     def test(self, wanted=''):
@@ -163,7 +166,15 @@ class Native:
 
 
 def native(args):
-    return Native({'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[args.command]).test(args.name)
+    plan = {'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[args.command]
+    if args.action == 'test':
+        return Native(plan).test(args.name)
+    if args.name:
+        raise ToolError(f'{args.command} debug-build builds every test program and takes no name')
+    tools = Native(plan, ['-DCMAKE_BUILD_TYPE=Debug'], DEBUG_BUILDS[args.command].relative_to(ROOT).as_posix())
+    # An object that ccache takes from another worktree names that one's sources, so no breakpoint would bind.
+    tools.build.env.pop('CCACHE_NOHASHDIR', None)
+    return refresh(tools.build_dir, tools.configure, tools.build) or run_all([tools.build])
 
 
 # --- Host -------------------------------------------------------------------
@@ -427,8 +438,8 @@ def arguments(argv):
     command.set_defaults(handler=host)
     for name in ('native', 'aux-native'):
         command = sub.add_parser(name)
-        command.add_argument('action', choices=['test'])
-        command.add_argument('name', nargs='?', default='', help='part of a test name, or a pattern with *')
+        command.add_argument('action', choices=['test', 'debug-build'])
+        command.add_argument('name', nargs='?', default='', help='test: part of a test name, or a pattern with *')
         command.set_defaults(handler=native)
     sub.add_parser('vdev', help='every argument but --reset goes to drivelink-vdev')
     command = sub.add_parser('scenario')
