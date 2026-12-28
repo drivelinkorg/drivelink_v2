@@ -21,7 +21,10 @@ PACKAGES = {'hil': HIL, 'bench': BENCH}
 # The shared harness: these files and the bench modules that they import.
 SHARED = (f'{HIL}/conftest.py', f'{HIL}/_helpers.py', f'{BENCH}/__init__.py', 'tools/hil.py')
 ANY = '*'  # in place of a path: the source doesn't say which file
-LOADERS = ('import_module', '__import__', 'run_module', 'run_path', 'spec_from_file_location')
+LOADERS = {  # calls that load a file: the place and the name of the argument that says which
+    'import_module': (0, 'name'), '__import__': (0, 'name'), 'run_module': (0, 'mod_name'), 'run_path': (0, 'path_name'),
+    'spec_from_file_location': (1, 'location'),
+}
 SCRIPT = re.compile(r'(?:[^\s]*[/\\])?([\w.-]+\.py)')
 
 
@@ -60,7 +63,9 @@ def _modules(package, module, names):
 def _imported(node, folder):
     """{bound name: files} of an import statement."""
     if isinstance(node, ast.Import):
-        return {alias.asname or alias.name.partition('.')[0]: _modules(None, alias.name, ()) for alias in node.names}
+        # `import bench` alone doesn't say which of its modules are used.
+        return {alias.asname or alias.name.partition('.')[0]: {ANY} if alias.name in PACKAGES else _modules(None, alias.name, ())
+                for alias in node.names}
     package = folder if node.level else None
     return {alias.asname or alias.name: _modules(package, node.module or '', [alias.name]) for alias in node.names}
 
@@ -83,6 +88,52 @@ def _joined_name(node):
             and not re.search(r'[\s/\\]', last.value))
 
 
+def _constant(node):
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _argument(call, place, name):
+    given = [word.value for word in call.keywords if word.arg == name]
+    return call.args[place] if len(call.args) > place else given[0] if given else None
+
+
+def _module_named(text, package=None):
+    """The files of a module that a string names, or ANY for a relative one without its package."""
+    if text.startswith('.'):
+        if text.startswith('..') or package not in PACKAGES:
+            return {ANY}
+        text = package + text
+    return _modules(None, text, ())
+
+
+def _loaded(call):
+    """The files that a call loads or starts by name, where that shows, else ANY. Empty for other calls."""
+    called = getattr(call.func, 'attr', getattr(call.func, 'id', ''))
+    if called in LOADERS:
+        target = _argument(call, *LOADERS[called])
+        text = _constant(target)
+        if text is not None:
+            return _named_scripts(text) or _module_named(text, _constant(_argument(call, 1, 'package')))
+        parts = {part for item in ast.walk(target) for part in _named_scripts(_constant(item) or '')} if target else set()
+        return parts or {ANY}
+    if any(word.arg == 'shell' and getattr(word.value, 'value', True) for word in call.keywords):
+        command = _constant(_argument(call, 0, 'args'))
+        if command is None:
+            return {ANY}
+        return {f'{folder}/{name}' for name in SCRIPT.findall(command) for folder in FOLDERS}
+    return set()
+
+
+def _started_modules(argv):
+    """The files after each `-m` of a command line."""
+    found = set()
+    for option, module in zip(argv.elts, argv.elts[1:], strict=False):
+        if _constant(option) == '-m':
+            text = _constant(module)
+            found |= {ANY} if text is None else _module_named(text)
+    return found
+
+
 def _docstrings(tree):
     owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
     return {id(node.body[0].value) for node in ast.walk(tree)
@@ -100,11 +151,9 @@ def _refs(node, folder, skip=frozenset()):
         elif isinstance(item, ast.arg):  # a fixture
             found.names.add(item.arg)
         elif isinstance(item, ast.Call):
-            called = getattr(item.func, 'attr', getattr(item.func, 'id', ''))
-            if called in LOADERS:
-                name = item.args[0] if item.args else None
-                known = isinstance(name, ast.Constant) and isinstance(name.value, str)
-                found.files |= _named_scripts(name.value) or _modules(None, name.value, ()) if known else {ANY}
+            found.files |= _loaded(item)
+        elif isinstance(item, (ast.List, ast.Tuple)):
+            found.files |= _started_modules(item)
         elif isinstance(item, (ast.JoinedStr, ast.BinOp)) and _joined_name(item):
             found.files.add(ANY)
         elif isinstance(item, ast.Constant) and isinstance(item.value, str) and id(item) not in skip:

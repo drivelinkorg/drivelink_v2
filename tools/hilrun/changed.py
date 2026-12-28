@@ -119,14 +119,14 @@ class _Rules:
 
     def _area(self, path, area):
         kind, builds = self.found.kind, areas.mains_that_build(path)
-        built = kind in builds and not area.harness
+        built = kind in builds and not area.every_main
         if not area.cases:
             self._by_hand(area.by_hand)
             if built and not area.by_hand:
                 self.found.uncovered.append(path)
             return
         # What no firmware build reads concerns each main that has the cases: the fixture, or the shared harness.
-        if not area.concerns(kind) or builds and not built and not area.harness:
+        if not area.concerns(kind) or builds and not built and not area.every_main:
             return
         self._by_hand(area.by_hand)
         about = self._about(area.cases)

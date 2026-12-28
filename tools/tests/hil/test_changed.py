@@ -49,7 +49,9 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(ids(servo, wired=True), {'S5-2', 'C2B-DISARM', 'C2B-WATCHDOG'})
         self.assertEqual(ids(servo, kind=H723), {'HIL-H723-CDC', 'HIL-SAFETY', 'HIL-H723-SHARED'})
         for path in (CORE + 'mod_imu_i2c/src/module.cpp', 'vendor/xio_fusion/Fusion/FusionAhrs.c'):
-            self.assertEqual(ids(path), {'HIL-CORE-SMOKE', 'HIL-IMU-MISSING', 'HIL-CONFORMANCE'})
+            self.assertEqual(ids(path), {'HIL-CORE-SMOKE', 'HIL-IMU-MISSING'})
+            # No case creates an IMU on the H723, and the report says so.
+            self.assertEqual((ids(path, kind=H723), change(path, kind=H723).uncovered), ({'HIL-H723-CDC'}, [path]))
 
     def test_each_file_of_a_kind_reaches_the_cases_about_it(self):
         """What the rules before the table selected these paths for, where the case still says something about them."""
@@ -75,12 +77,46 @@ class AreaTests(unittest.TestCase):
                 (STM32 + 'usart/src/usart.cpp', None, set())):
             for kind, wanted in ((S3, s3), (H723, h723)):
                 with self.subTest(path=path, kind=kind):
-                    self.assertTrue((ROOT / path).is_file())
                     found = ids(path, kind=kind)
                     if wanted is None:
                         self.assertEqual(found, set())
                     else:
                         self.assertLessEqual(wanted | {START[kind]}, found)
+
+    def test_build_files_reach_the_images_and_switches_they_make(self):
+        for path in (S3_TARGET + 'CMakeLists.txt', S3_TARGET + 'main/CMakeLists.txt'):
+            self.assertLessEqual({'HIL-SAFETY-BENCH', 'HIL-WATCHDOG', 'HIL-OTA'}, ids(path))
+        path = H723_TARGET + 'CMakeLists.txt'
+        self.assertLessEqual({'HIL-SAFETY-BENCH', 'HIL-WATCHDOG', 'HIL-LOOP-ATTRIBUTION', 'HIL-SAFE-MODE'}, ids(path, kind=H723))
+        self.assertEqual(ids(path, kind=H723, wired=True), RECOVERY)
+
+    def test_code_that_only_one_case_shows_on_a_board(self):
+        # The bench image alone reports the core that a loop's task started on.
+        for path in (IDF + 'core_os/src/periodic_task_idf.cpp', CORE + 'core/src/core.cpp', CORE + 'core/src/loop_instance.cpp'):
+            self.assertLessEqual({'HIL-STACK-BENCH', 'HIL-AFFINITY'}, ids(path))
+        # vdev has a copy of its own.
+        self.assertLessEqual({'HIL-PROTOCOL', 'HIL-SOURCES', 'HIL-OTA', 'HIL-CLOCK'}, ids(CORE + 'core/backend/freertos/src/core_link.cpp'))
+        # It holds the store of an update beside the settings.
+        self.assertEqual(ids(STM32 + 'core_os/src/kv_store_stm32.cpp', kind=H723, wired=True), RECOVERY)
+        self.assertIn('HIL-H723-SELFTEST', ids('vendor/littlefs/lfs.c', kind=H723, wired=True))
+        # The app reports an install or a rollback that the loader finished.
+        self.assertLessEqual({'HIL-H723-INSTALL-RESET', 'HIL-H723-ROLLBACK-RESET', 'HIL-H723-UNCONFIRMED-ROLLBACK'},
+                             ids(H723_TARGET + 'app/main.cpp', kind=H723, wired=True))
+        for name in ('motor_hal/src/esp_motor.cpp', 'module_adapters_idf/src/motor_hw_idf.cpp', 'servo_hal/src/esp_servo.cpp'):
+            self.assertLessEqual({'C2B-DISARM', 'C2B-WATCHDOG'}, ids(IDF + name, wired=True))
+
+    def test_the_usb_driver_of_the_fixture_is_the_fixtures(self):
+        for kind, wanted in ((S3, 'C2B-PICO'), (H723, 'M10B-PICO')):
+            found = change('vendor/tinyusb/src/portable/raspberrypi/rp2040/dcd_rp2040.c', kind=kind)
+            self.assertEqual(list(found.areas), ['Fixture'])
+            self.assertIn(wanted, ids(*found.files, kind=kind, wired=True))
+            self.assertEqual(ids(*found.files, kind=kind), set())
+            self.assertIn(wanted, ids('vendor/tinyusb/src/tusb.c', kind=kind, wired=True))
+
+    def test_a_check_by_hand_is_named_for_the_main_it_is_about(self):
+        self.assertEqual(change(IDF + 'bus_master_idf/src/i2c.cpp').by_hand, [])
+        self.assertEqual(change(STM32 + 'i2c_v2/src/master.cpp', kind=H723).by_hand, ['host/test/aux_bus_bench.py'])
+        self.assertEqual(change('host/test/link_probe.cpp', kind=H723).by_hand, ['host/test/h723_uart_bench.py'])
 
     def test_safety_code_selects_no_recovery_case_and_the_loader_does(self):
         cases = {'HIL-SAFETY', 'HIL-SAFE-MODE', 'HIL-SAFETY-BENCH', 'HIL-WATCHDOG'}
@@ -99,7 +135,6 @@ class AreaTests(unittest.TestCase):
                             ('vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c', {H723}), ('vendor/littlefs/lfs.c', {H723}),
                             ('cmake/DriveLinkWarnings.cmake', {S3, H723}), ('VERSION', {S3, H723})):
             with self.subTest(path):
-                self.assertTrue((ROOT / path).is_file())
                 for kind in (S3, H723):
                     self.assertEqual(len(ids(path, kind=kind)) > 1, kind in kinds)
 

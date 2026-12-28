@@ -98,7 +98,7 @@ class TableTests(unittest.TestCase):
 
     def test_the_shared_harness_selects_the_short_set(self):
         """Of all that conftest.py, _helpers.py, bench/__init__.py and hil.py import, only the fixture has its own area."""
-        short = next(area for area in self.table.areas if area.harness)
+        short = next(area for area in self.table.areas if area.name == 'Shared host and harness')
         self.assertEqual({path for path in uses.Uses().shared if self.table.find(path) is not short},
                          {'host/test/bench/fixture.py'})
         for kind in ADAPTERS:

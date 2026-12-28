@@ -171,13 +171,24 @@ def test_b():
         self.check(uses, 'test_a', 'host/test/bench/layout.py', no=('host/test/hidden.py', 'host/test/bench/cli.py'))
 
     def test_a_name_that_the_source_does_not_give_counts_as_every_file(self):
-        for text in ('importlib.import_module(name)', "f'{board}_smoke.py'", "board + '_smoke.py'", "'{}.py'.format(board)"):
+        for text in ('importlib.import_module(name)', "f'{board}_smoke.py'", "board + '_smoke.py'", "'{}.py'.format(board)",
+                     "import_module('.led', package)", "import_module('..led', 'bench')", "spec_from_file_location('x', ROOT / name)",
+                     "run(command, shell=True)", "[sys.executable, '-m', module]"):
             with self.subTest(text):
                 uses = self.uses(f'def test_a():\n    run({text})\ndef test_b():\n    pass\n')
                 self.check(uses, 'test_a', 'host/test/whatever.py')
                 self.check(uses, 'test_b', no=('host/test/whatever.py',))
-        uses = self.uses("def test_a():\n    import_module('one_smoke')\n")
-        self.check(uses, 'test_a', 'host/test/one_smoke.py', no=('host/test/whatever.py',))
+        self.check(self.uses('import bench\ndef test_a():\n    bench.led.x()\n'), 'test_a', 'host/test/bench/led.py')
+
+    def test_a_file_loaded_or_started_by_name(self):
+        smoke = 'host/test/one_smoke.py'
+        for text, path in (("import_module('one_smoke')", smoke), ("import_module('.led', 'bench')", 'host/test/bench/led.py'),
+                           ("import_module('.led', package='bench')", 'host/test/bench/led.py'),
+                           ("spec_from_file_location('x', ROOT / 'one_smoke.py')", smoke),
+                           ("run([sys.executable, '-m', 'one_smoke'])", smoke),
+                           ("run('python host/test/one_smoke.py --fast', shell=True)", smoke)):
+            with self.subTest(text):
+                self.check(self.uses(f'def test_a():\n    {text}\n'), 'test_a', path, no=('host/test/whatever.py',))
 
 
 if __name__ == '__main__':

@@ -264,7 +264,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   - hw_tests T10a: the table is `tools/hilrun/areas.toml` ([keys](../../tools/hilrun/README.md#code-areas)), and `areas.py` refuses an unknown key, so
     the new field joins the class `Area` there. The four areas are "Core services", "IMU", "Wire library" and "Catalog and mocks", each with its
     `portable` paths apart. Folders in `portable` also hold build files and Kconfig, which the new rule treats as platform.
-    The safety list is the areas "Core safety", "S3 update", "H723 loader", "H723 watchdog and startup", "Motor cutoff" and "Servo cutoff",
+    The safety list is the areas "Core link", "Core safety", "H723 loop timing", "H723 build", "S3 update", "H723 loader", "H723 watchdog and startup", "Motor cutoff" and "Servo cutoff",
     with the aux's part in "Aux link of the main" and "Aux firmware". Aux update service and codec are in "Aux link of the main".
 
 ## SIM11 — Proofs for the other portable code

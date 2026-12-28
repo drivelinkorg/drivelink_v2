@@ -27,7 +27,7 @@ class Area:
     platform: tuple[str, ...] = ()  # code of one platform, target or board
     boards: tuple[str, ...] = ()  # the only mains it concerns, where the CI map is coarser
     by_hand: tuple[str, ...] = ()  # checks of other_checks.toml, by their `path`
-    harness: bool = False  # it concerns every main, whatever a firmware build reads
+    every_main: bool = False  # it concerns every main, whatever a firmware build reads
 
     @property
     def paths(self):
@@ -84,8 +84,8 @@ def _area(row):
     area = Area(**{'about': '', **values})
     if not all(isinstance(text, str) for text in (area.about, area.reason)) or not area.about:
         raise ValueError(f'{name}: `about` says what the area is, and `reason` is a text')
-    if not isinstance(area.harness, bool):
-        raise ValueError(f'{name}: `harness` is true or false')
+    if not isinstance(area.every_main, bool):
+        raise ValueError(f'{name}: `every_main` is true or false')
     if bool(area.cases) == bool(area.reason):
         raise ValueError(f'{name}: name its cases, or give the reason why it has none')
     if not area.paths:
