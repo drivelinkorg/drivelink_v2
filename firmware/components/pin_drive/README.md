@@ -4,7 +4,7 @@ One call, `pin_drive::set(pin, level)`
 ([`pin_drive.hpp`](include/pin_drive/pin_drive.hpp)), sets the output drive of a pin. The
 drive belongs to the pin, whatever peripheral uses it, so every module uses this one call:
 after it opens its hardware, on a live change, and after a reopen
-([design](../../../plans/pin_drive/design.md#5-applying-a-level)).
+(pin_drive/D-27).
 
 | Platform | Implementation |
 |---|---|

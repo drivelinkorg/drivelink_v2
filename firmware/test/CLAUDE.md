@@ -30,10 +30,11 @@ Commands/toolchains, check selection, logs and CI behavior are in
   allocation/blocking; suppress its sink only for deliberate violation tests.
   Capture concurrency tests sample directly: a scheduler-delayed whole `runTick`
   can count an overrun and allocate through the native diagnostic sink.
-- Test helpers may boundedly retry `Withdrawn`, group-only `StagingBusy` and an
-  ARM refused with Busy/`DisarmRaced` (ci_gate/D-20), which guarantee no
-  effect. Never extend this to timeout, opaque action Busy or expected-refusal
-  cases; production mutation retry policy stays unchanged.
+- Test helpers may boundedly retry `Withdrawn` and group-only `StagingBusy`,
+  which guarantee no effect. Never extend this to an ARM refused with
+  Busy/`DisarmRaced`, which a real DISARM cancelled (ci_gate/D-32), nor to
+  timeout, opaque action Busy or expected-refusal cases; production mutation
+  retry policy stays unchanged.
 - Sparse diagnostic slots can run out across the test binary. Check a latched
   code through `diag_active.hpp`: `safetyActive()` for one that blocks ARM or
   disarms (without a slot it reads the safety overflow), `activeIs()` for any

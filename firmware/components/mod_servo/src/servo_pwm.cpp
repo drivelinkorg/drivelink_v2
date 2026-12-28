@@ -342,7 +342,7 @@ private:
         static_cast<ServoPwmLogic *>(self)->recomputeConfig();
     }
 
-    /// The pulse an aux applies when its watchdog trips (design §4.4): the
+    /// The pulse an aux applies when its watchdog trips (README.md "Fallback pulse"): the
     /// park pulse when hold_park is active, the config is valid and there is
     /// no DriverFault; otherwise 0 (stop pulses). Loop only: called after
     /// start, every tick, every arm transition and every action, and passed

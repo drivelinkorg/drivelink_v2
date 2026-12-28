@@ -1,6 +1,6 @@
 ---
 title: IMU
-description: Learn what an inertial measurement unit (IMU) adds to DriveLink, which sensors it supports, how I²C connects them, and what BNO055 calibration stores.
+description: Learn what an inertial measurement unit (IMU) adds to DriveLink, which sensors it supports, how I²C connects them, and what calibration does for each.
 ---
 
 import Incomplete from '../../../components/Incomplete.astro';
@@ -16,19 +16,24 @@ The board reads the BNO055 over **I²C**, a two-wire connection with a data wire
 | | BNO055 (`model` = `bno055`, the default) | MPU6050 (`model` = `mpu6050`) |
 | --- | --- | --- |
 | Measures | Rotation rate, acceleration, magnetic field, temperature | Rotation rate, acceleration, temperature |
-| Orientation | Yes, estimated on the sensor | No |
-| Calibration | Four levels and a saved profile | Bias and offset values you enter |
+| Orientation | Yes, estimated on the sensor | Yes, estimated by the board |
+| Yaw (heading) | Follows the magnetic field in the default mode | Starts at 0 and drifts, because there is no magnetometer |
+| Calibration | Four levels and a saved profile | A gyroscope bias, measured from the app in about one second |
 | Addresses | `0x28` or `0x29` | `0x68` or `0x69` |
 
-<Incomplete>
-**Works today:** the firmware reads an MPU6050’s rotation rate, acceleration and temperature, and restarts the sensor by itself after a fault. The virtual device simulates it.
+Choose a BNO055 when you need a heading that stays correct over time. An MPU6050 is enough for tilt, turn rate and acceleration.
 
-**Not yet:** orientation from an MPU6050, its calibration in the app, and a sustained run signed off on real hardware. Use a BNO055 when you need orientation.
+<Incomplete>
+**Works today:** the board reads an MPU6050, works out its orientation, measures the gyroscope bias from the app, and restarts the sensor by itself after a fault. All of this runs in the virtual device, which simulates the sensor.
+
+**Not yet:** a sign-off with a real MPU6050. Check the readings against a known tilt before you rely on them.
 </Incomplete>
 
 ## Calibration
 
 **Calibration** lets the BNO055 learn corrections. The app shows system, gyroscope, accelerometer, and magnetometer levels from 0 to 3. The saved profile belongs to that sensor and its mounting. Check the readings again if you move it or change nearby metal or magnetic parts.
+
+An MPU6050 has no levels. Its gyroscope reads a small rate on each axis even when nothing moves. That rate is the **bias**. Left in, it tilts the orientation and turns the yaw. You hold the sensor still, and the board measures the bias and takes it off every later reading.
 
 See the [Adafruit sensor guide](https://learn.adafruit.com/adafruit-bno055-absolute-orientation-sensor) for the breakout board, or [add and calibrate the IMU](/drivelink_v2/pc/imu/) in DriveLink.
 

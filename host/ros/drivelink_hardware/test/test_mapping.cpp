@@ -2113,6 +2113,31 @@ TEST(SlotValue, NoneIsZero)
     EXPECT_EQ(slotValue(CommandKind::None, true, std::numeric_limits<double>::quiet_NaN(), 9.0), 0.0);
 }
 
+// ---- leaseNews ----------------------------------------------------------
+
+TEST(LeaseNews, OnlyALossAfterOurGrantCounts)
+{
+    using drivelink::protocol::defs::LeaseChange;
+    constexpr uint16_t me = 7, other = 9;
+    const auto news = [](bool granted, uint16_t holder, uint16_t previous, LeaseChange reason) {
+        return leaseNews({holder, "", 0, previous, uint8_t(reason)}, me, granted);
+    };
+    for (const bool granted : {false, true})
+    {
+        // Before our grant these are about an earlier lease, read late.
+        const auto loss = granted ? LeaseNews::Lost : LeaseNews::None;
+        EXPECT_EQ(news(granted, 0, me, LeaseChange::Taken), loss);     // another client's Take revokes ours,
+        EXPECT_EQ(news(granted, other, 0, LeaseChange::Taken), loss);  // then grants it to that client
+        EXPECT_EQ(news(granted, 0, me, LeaseChange::Disconnected), loss);
+        EXPECT_EQ(news(granted, me, 0, LeaseChange::Taken), LeaseNews::Granted);
+        EXPECT_EQ(news(granted, 0, other, LeaseChange::Taken), LeaseNews::None); // our Take revokes the old holder's
+        EXPECT_EQ(news(granted, 0, other, LeaseChange::Released), LeaseNews::None);
+        EXPECT_EQ(news(granted, 0, other, LeaseChange::Disconnected), LeaseNews::None);
+        // Feedback 416: our own release before a quick reactivation, read late.
+        EXPECT_EQ(news(granted, 0, me, LeaseChange::Released), LeaseNews::None);
+    }
+}
+
 // ---- commandKind and commandName ---------------------------------------
 
 TEST(CommandKindNames, RoundTrip)

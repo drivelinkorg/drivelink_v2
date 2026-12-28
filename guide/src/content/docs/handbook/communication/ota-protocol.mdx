@@ -70,7 +70,7 @@ There can be several images for one board, for example for different sizes of ex
 
 ### Restart and confirm
 
-FINISH doesn't start anything. The host sends the normal REBOOT request, and only that selects the new firmware. After the restart the host connects again and compares what it finds with the file it sent:
+FINISH doesn't start anything. The host sends the normal REBOOT request, and only that selects the new firmware. After the restart the host connects again and compares what it finds with the file it sent. It waits longer for an STM32H723, whose [loader](/drivelink_v2/handbook/firmware/firmware-updates/#stm32h723-a-waiting-area-and-a-loader) first copies two firmwares. The chip named in the image tells it which wait applies. If an agent answers that the device is offline, the host asks again until the wait is over.
 
 ```mermaid
 flowchart TB
@@ -97,7 +97,7 @@ REBOOT is never sent twice. If its reply is lost, the device may already be runn
 | The checksum, chip or board is wrong | FINISH is refused. Abort the upload and start again. |
 | The storage fails | The state is Error. STATUS says at which step and why. |
 | The device can't be updated | It reports a space of 0 bytes, and the host refuses the upload. |
-| The host doesn't see the device again in time (30 s by default) | It reports the update as uncertain. The new firmware stays on trial. |
+| The host doesn't see the device again in time (30 s, or 90 s for an STM32H723) | It reports the update as uncertain. The new firmware stays on trial. |
 
 ## Platform differences
 

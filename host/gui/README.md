@@ -53,7 +53,7 @@ There is no device action or content I/O in the picker.
 
 Open, Save and Select Folder share one in-window surface. Activating a file row
 or dropping a file only sets the candidate; the primary action accepts it
-([design](../../plans/gui_file_picker/design.md#presentation-and-interaction)).
+(gui_file_picker/D-9).
 Places and filesystem probes run on bounded workers. Obsolete jobs cannot
 publish or persist paths. An accepted folder is remembered per settings key
 in the app's INI file (`--settings` isolates it; screenshot mode doesn't
@@ -65,7 +65,7 @@ Callers read and write through [`FileJobs`](backend/file_jobs.hpp), one
 background thread per file. It refuses a path that an unfinished job still
 holds. `writeAtomically` compares the destination with the checked one
 (`target`) right before the rename and leaves a file alone that appeared or
-changed since ([gui_file_picker/D-10](../../plans/gui_file_picker/decisions.md)). Closing the app
+changed since (gui_file_picker/D-10). Closing the app
 waits at most five seconds for each owner's writes.
 
 The shell scrim blocks the page and its shortcuts below the status bar.

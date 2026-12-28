@@ -82,7 +82,5 @@ repo, and record each result there with its source.
   `tools/`. Expect conflicts there with HIL phases D and E; X8 and X9b don't
   wait for them (D-50). A phase that
   changes what they assume edits their roadmap sections.
-- [Aux controller](../aux_controller/workflow.md): reduction
-  phases may touch `aux_controller/` and
-  `firmware/components/mod_aux_link/`. Edit the aux implementation plan if
-  a shared helper changes what a later aux phase assumes.
+- The aux controller (finished): reduction phases may touch `aux_controller/`
+  and `firmware/components/mod_aux_link/`.

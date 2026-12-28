@@ -1,7 +1,7 @@
 #pragma once
 
 /// The pins' drive settings (`<pin>.drive`, a `hwcaps::DriveLevel`): whether a pin has a
-/// level, and what a module needs to apply its own (plans/pin_drive/design.md §5).
+/// level, and what a module needs to apply its own (README.md of the `pin_drive` component).
 
 #include <array>
 #include <cstddef>

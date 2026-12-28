@@ -147,7 +147,7 @@ def plan_dup(_jobs):
         raise config.Unavailable(f'{program} reports {version or "no version"}, not jscpd {workspace.JSCPD_VERSION}; '
                                  f'{workspace.ITEMS["dup.jscpd"].install}')
     py = config.python()
-    env = dict(os.environ, **{workspace.ITEMS['dup.jscpd'].variable: str(program)})
+    env = dict(unit_test_env(), **{workspace.ITEMS['dup.jscpd'].variable: str(program)})
     return [
         config.Step('duplication tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/dup'], env=env),
         config.Step('duplication gate', [py, 'tools/dup.py', 'gate', '--jscpd', str(program)]),

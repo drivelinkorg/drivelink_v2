@@ -1,6 +1,6 @@
 #pragma once
 
-/// The aux raw-I/O types (design §4.2): the shared logic of the local motor
+/// The aux raw-I/O types (README.md "The aux types"): the shared logic of the local motor
 /// and servo types (`mod_motor/shared_logic.hpp`, `mod_servo/shared_logic.hpp`)
 /// with the aux backends (`backends.hpp`) on a channel of the `link.aux` node
 /// their `node` ref names. See README.md.

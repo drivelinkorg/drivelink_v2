@@ -1,4 +1,5 @@
 """The dup check: its plan, its inputs and its CI job."""
+import os
 from pathlib import Path
 import re
 import unittest
@@ -30,6 +31,15 @@ class DupPlanTest(unittest.TestCase):
         self.assertEqual(tests.argv[1:], ['-m', 'unittest', 'discover', '-s', 'tools/tests/dup'])
         self.assertEqual(tests.env['DRIVELINK_JSCPD'], str(Path('/opt/jscpd')))
         self.assertEqual(gate.argv[1:], ['tools/dup.py', 'gate', '--jscpd', str(Path('/opt/jscpd'))])
+
+    def test_the_tests_do_not_inherit_indexed_git_options(self):
+        # Feedback 519: Windows drops an empty value when a test restores os.environ, and then `git init` fails.
+        launcher = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'safe.directory', 'GIT_CONFIG_VALUE_0': ''}
+        with mock.patch.object(workspace, 'require', return_value=Path('/opt/jscpd')), \
+                mock.patch.object(workspace, 'jscpd_version', return_value=workspace.JSCPD_VERSION), \
+                mock.patch.dict(os.environ, launcher):
+            tests, _ = plans.plan_dup(1)
+        self.assertFalse(launcher.keys() & tests.env.keys())
 
 
 class DupCheckTest(unittest.TestCase):

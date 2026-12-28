@@ -140,8 +140,8 @@ Listed, not changed.
 | multi_controller/D-30 ([log](../../docs/decisions/multi_controller.md), line 58) | No SWD probe on hand |
 | multi_controller/D-37 (line 65) | "No SWD probe is bought for now"; the software loader command itself stays valid |
 | multi_controller/D-39 (line 67) | No probe up front; escalation is `debugprobe` on a spare Pico |
-| aux_controller/D-1 ([log](../aux_controller/decisions.md), line 13) | F411 flashed through ROM DFU; no probe |
-| aux_controller `implementation.md:41`, `phase-9a.md:15` | No logic analyzer or SWD probe |
+| aux_controller/D-1 ([log](../../docs/decisions/aux_controller.md)) | F411 flashed through ROM DFU; no probe |
+| aux_controller [`implementation.md:41`](https://github.com/drivelinkorg/drivelink_v2/blob/6625d032aa5c500b94f1121249763a6abaf6dea9/plans/aux_controller/implementation.md), [`phase-9a.md:15`](https://github.com/drivelinkorg/drivelink_v2/blob/6625d032aa5c500b94f1121249763a6abaf6dea9/plans/aux_controller/phase-9a.md) | No logic analyzer or SWD probe |
 | [bench.md](../../docs/bench.md) JTAG, H723 and F411 sections | No SWD rules, wiring or route |
 | `docs/bench.example.toml`, `inventory.py` | No probe field |
 | `plans/hardware-checks/`: `h723-loop-starvation`, `h723-loader-hardware`, `h723-loader-pairing`, `h723-runner-recovery`, `f411-recovery-wired-boot0` | Written for hands and LEDs |

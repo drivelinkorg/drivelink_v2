@@ -14,7 +14,7 @@ bool validOutputPin(uint8_t pin);
 /// paused action only (the BNO055 adapter's settling waits).
 void sleepMs(uint32_t ms);
 
-/// The STM32 auxes' shared BOOT0 line (design §6.2): a push-pull output, low
+/// The STM32 auxes' shared BOOT0 line (mod_bus README "ROM access"): a push-pull output, low
 /// but during a ROM recovery. With no pin every call is a no-op.
 class Boot0 {
 public:

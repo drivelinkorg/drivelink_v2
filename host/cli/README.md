@@ -426,6 +426,8 @@ for waveforms, target requirements, clamping and hold behavior.
 - `testgen-start LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` needs
   an armed device and an independently fed command watchdog; `testgen-wait` does
   not feed it. Use zero for unused frequencies.
+- `testgen-wait LOOP [TIMEOUT_MS]` returns once the test is done, with the
+  TestgenDone event when it arrived during the call or up to 500 ms after the end.
 - `testgen-stop` is idempotent.
 - `testgen-run GROUP PERIOD_MS TIMEOUT_MS LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT`
   arms, feeds prefix-only keepalives through an already configured GROUP, starts
@@ -439,6 +441,8 @@ reboots, verifies the running image and confirms it.
 
 - `--upload-only` stops before boot selection; `--no-confirm` leaves the
   candidate unconfirmed. The window defaults to 4.
+- It waits up to 30 s for the device to come back, 90 s for an H723, whose loader
+  installs the image first.
 - The JSON result is OTA STATUS plus `rebooted` and `confirmed`.
 - When the file's image name differs from the one the device reports (for
   example an r2-xip file for an r8-xip board), it prints a warning to stderr,

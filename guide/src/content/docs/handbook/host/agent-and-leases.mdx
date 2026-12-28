@@ -141,7 +141,7 @@ A new installation listens only on its own computer and has a random token. To r
 | The same device ID is online on two ports | A program that asks for the ID is refused. It has to use the alias. |
 | The agent crashes | It sends nothing more, so the watchdog disarms the device. The next start sends DISARM as well. |
 | The agent's package is upgraded | The running agent is left alone, because a restart would disarm the devices. The new version runs after the next restart of the service. |
-| The device speaks another protocol version | The agent keeps it offline and says so in its log. |
+| The device speaks another protocol version | The agent keeps it offline and says so in its log. This also happens when a device starts with other firmware while it is connected. |
 
 The agent isn't a safety device. It can only ask the device to stop. The checks in the device work without it.
 

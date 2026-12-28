@@ -1,7 +1,7 @@
 #pragma once
 
 /// What a bus offers for recovering an aux through its STM32 ROM bootloader
-/// (aux controller design §8): the shared BOOT0 output, transfers in the
+/// (README.md "ROM access"): the shared BOOT0 output, transfers in the
 /// ROM's own framing, and the rule that every other aux on the bus is held in
 /// reset meanwhile. A bus hands it out through `Bus::romAccess()`.
 ///

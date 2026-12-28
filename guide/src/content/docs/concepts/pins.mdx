@@ -1,6 +1,6 @@
 ---
 title: Pins, units, and planning
-description: Learn why each instance names its pins and hardware units, how the board checks them, and how to pick or auto-assign them in the app or CLI.
+description: Learn why each instance names its pins and hardware units, how the board checks them, how to pick or auto-assign them in the app or CLI, and how to set a pin's drive strength.
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
@@ -84,11 +84,44 @@ Instead of picking pins and units one by one, you can ask the app to choose free
 
 <GuiScreenshot scenario="layout-auto-assign" />
 
+### Plan several instances together: **Auto-assign all…**
+
+If you assign instances one at a time, an early one can take the timer or pins that a later one needs. This happens most on the STM32H723, where each pin reaches only a few timers. **Auto-assign all…** plans them in one go.
+
+<Steps>
+
+1. Add all the instances first and set their **Wiring**. Leave their pins and units unset. For aux instances, choose the aux board on the **Aux** page.
+
+2. Select **Auto-assign all…** above the instance tree. The dialog lists every instance that uses pins, with what is unset and what is already set. An instance that can’t be planned is marked **Skipped** with the reason.
+
+3. Keep the instances you want to plan selected. The others keep their pins and units. DriveLink fills only what is unset, and leaves optional pins alone.
+
+4. To let DriveLink move pins that are already set, turn on **Reassign pins and units that are already set** and select those instances yourself. The review says how many set pins move. Change that wiring before you use the new layout.
+
+5. Select **Review assignment**, check the changes, then select **Stage changes**. Use **Review**, then **Save and reboot**.
+
+</Steps>
+
+<GuiScreenshot scenario="layout-assign-all-review" />
+
 ### Aux boards in Layout
 
 For a `link.aux` node or any instance wired to one, **Layout** shows **Choose board…** above the parameter list. It opens the [**Aux** page](/drivelink_v2/concepts/aux-controller/#the-aux-page), where you choose which aux board is attached (for example `ESP32-S3-DevKitC-1 (N16R8), aux on SPI` or `WeAct Black Pill F411, aux on I2C`). If the aux already answers, **Use reported board** picks it for you. Once chosen, the app enables board-filtered pin and unit pickers and **Auto-assign…** for that node's instances, and shows **Unverified board for `<label>`** because planning trusts your choice and does not check it against the aux. The declaration clears when the device reboots, the connection closes, or the node is removed or rewired to a bus that does not accept that board. If the connected controller already reports an auxiliary board mismatch for that node, the app blocks planning for it.
 
 [Build the layout](/drivelink_v2/pc/layout/) walks through the pins and units for one wheel.
+
+## Set how strongly a pin drives
+
+Each output pin has a **drive** level beside it, such as `sclk.drive` for `sclk`. It sets how hard the chip pushes the signal up and down. A stronger level suits a fast signal or a long wire. A weaker one makes softer edges, which often helps on loose jumper wires.
+
+The levels are `auto`, `low`, `medium`, `high` and `very_high`. Leave a pin on `auto` unless you have a problem to solve. `auto` uses the chip’s normal level. On an STM32 it goes higher by itself on SPI pins when the clock needs it.
+
+- In **Layout → Params** the level sits in the same row as its pin. The choices show what each level is rated for: a clock speed on an STM32, a current on the ESP32-S3. The row also says what `auto` picks.
+- A level that the chip or the pin lacks is refused with `DriveUnavailable`. On the STM32 chips, PC13 to PC15 have only `low`.
+- If you pick a level rated below the running SPI clock, the app shows a warning. The board accepts it.
+- The change works at once, without a reboot. The board must be disarmed. Select **Save** to keep it.
+
+An [aux controller](/drivelink_v2/concepts/aux-controller/#drive-levels-on-an-aux) has the same setting for its own pins, with one extra caution.
 
 ## Let the CLI choose: `config plan`
 
@@ -102,6 +135,7 @@ The planner leaves every value you set alone. An `auto` field keeps the value it
 | `--aux-board LABEL=BOARD` | The board behind each `link.aux` node, such as `esp32s3_aux_devkit_spi`. Repeat it for each node, or use `planning.aux_boards`. See [Aux controller](/drivelink_v2/concepts/aux-controller/). |
 | `--patch` | Treat the file as a patch and write a patch for `config apply --patch`. Offline, it needs `--baseline`. |
 | `--baseline FILE` | Offline only: a full earlier file whose assignments to keep. |
+| `--reassign` | Let `auto` fields move to other pins, also when they had a value before. Without it, they keep that value where they can. Fields without `auto` stay as they are. |
 | `--expand` | With `--patch`, write the full merged file instead of a patch. |
 | `--uart-link-pins TX,RX` | Offline only, on a board with a UART host link: keep these pins free for the link instead of the board's default. |
 | `--output FILE` | Write the resolved file. It must not be the input, baseline or catalogue file. |
@@ -166,7 +200,7 @@ instances:
 `config validate`, `config diff` and `config apply` refuse a file that still holds `auto` or a `planning` section. Always apply the file that `config plan` wrote. To plan offline, leave out `--endpoint` and add `--board esp32s3_devkit`. An offline patch also needs `--baseline` with your last full file.
 
 <Incomplete>
-**Works today:** pin/unit pickers and **Auto-assign…** in the app, and `config plan` in the CLI, fill pins, units and timers for both supported main boards and for aux nodes.
+**Works today:** pin/unit pickers, **Auto-assign…** and **Auto-assign all…** in the app, and `config plan` in the CLI, fill pins, units and timers for both supported main boards and for aux nodes.
 
 **Not yet:** connected planning in the app and CLI doesn't check an aux board's live identity. It trusts the board you declare and warns that the declaration is unverified, so check the aux hardware yourself before you rely on the plan.
 </Incomplete>

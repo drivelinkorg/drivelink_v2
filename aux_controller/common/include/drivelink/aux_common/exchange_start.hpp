@@ -1,7 +1,7 @@
 #pragma once
 
 /// When an exchange started on the wire, from what a target's slave drivers
-/// timestamp (design §5.6). Pure and MCU-neutral: the drivers take the
+/// timestamp (README.md "Shared target helpers"). Pure and MCU-neutral: the drivers take the
 /// timestamps (µs on the target's monotonic clock) and these functions turn
 /// them into the exchange start.
 ///

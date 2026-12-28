@@ -1,3 +1,14 @@
+> **Frozen record.** Moved unchanged from
+> `6625d032:plans/aux_controller/decisions.md` when the initiative finished and never
+> edited; its links are not checked (handbook/D-23). Outside `plans/`, cite a
+> row as `aux_controller/D-<n>`. The index of every decision log is
+> [README.md](README.md).
+>
+> The decisions from before 2026-12-17 have no rows. They are in the
+> [design at that commit](https://github.com/drivelinkorg/drivelink_v2/blob/6625d032aa5c500b94f1121249763a6abaf6dea9/plans/aux_controller/design.md) (§2 and the sections they shaped).
+> Its points that are still open are in the
+> [aux common README](../../aux_controller/common/README.md#open-points).
+
 # Auxiliary controller — Decisions
 
 Decisions taken with the user from 2026-12-17 on, `D-<n>`, in the order

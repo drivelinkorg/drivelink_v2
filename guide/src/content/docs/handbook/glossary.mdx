@@ -61,6 +61,8 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 
 **Core**: the part of the firmware that owns the layout, the loops, the settings and the safety state. It is the same code on every platform.
 
+**Fusion**: combining the turning rate and the acceleration of an IMU into one orientation.
+
 **Hardware watchdog**: a timer in the chip that resets it unless the firmware keeps restarting the timer.
 
 **Heartbeat**: a counter that a loop raises at every tick, so that others can see that it still runs.
@@ -101,6 +103,8 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 
 **DFU**: the USB programming mode that ST builds into the STM32 chips. It works even when the flash is empty.
 
+**Drive level**: how strongly an output pin pushes its signal, from `low` to `very_high`. With `auto` the firmware chooses.
+
 **Image**: one complete firmware as a file, ready to be written to a board.
 
 **Main controller**: the microcontroller of the device. It runs the core and talks to the host, and an aux controller follows it.
@@ -138,6 +142,8 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Outcome unknown**: what the host reports when a change got no answer. The device may have carried it out or not.
 
 **Payload**: the part of a frame between its header and its last checksum.
+
+**Recovery**: writing a lost bootloader back to an STM32F411 aux controller through the chip's own loader.
 
 **Request**: a message that the device carries out once and answers.
 

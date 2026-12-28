@@ -12,7 +12,7 @@ If you’re about to flash or connect an ESP32-S3, this page explains what goes 
 
 **Serial** is a stream of bytes. The board and app have to agree on the speed, called the **baud rate**, and on the message format. The reference board uses a USB-to-UART bridge, a chip that converts your computer’s USB connection to the ESP’s serial connection. Windows gives the bridge a name like `COM3`. Ubuntu can show a path like `/dev/ttyACM0` or `/dev/ttyUSB0`.
 
-The firmware has no text console. It prints nothing on either USB port, so a serial monitor shows nothing. The board reports problems through DriveLink itself. In the app, open **Device** and select **Open faults** on the **Faults** card. From a terminal, run `drivelink-cli diag-entries`.
+The firmware has no text console. It prints nothing on either USB port, so a serial monitor shows nothing. The board reports problems through DriveLink itself. In the app, open **Device** and select **Open** beside **Faults** on the **Arming** card. From a terminal, run `drivelink-cli diag-entries`.
 
 ## Flashing and updating
 

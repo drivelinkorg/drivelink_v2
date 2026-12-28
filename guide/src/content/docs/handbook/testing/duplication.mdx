@@ -19,12 +19,12 @@ Not every copy is a mistake. The gate doesn't forbid copies. It makes each one a
 ```mermaid
 flowchart TB
   accTitle: From the code to the result of the gate
-  accDescr: The program jscpd searches the code for copies. The script dup.py joins its findings into groups and compares them with the baseline, the list of known copies. A new, grown or stale copy fails the change. The developer then removes the copy, accepts it with a reason or updates the list.
+  accDescr: The program jscpd searches the code for copies. The script dup.py joins its findings into groups and compares them with the baseline, the list of known copies. A new, grown, changed or stale copy fails the change. The developer then removes the copy, accepts it with a reason or updates the list.
   code[Code] --> jscpd[jscpd finds copies]
   jscpd --> dup[dup.py joins and compares]
   baseline[(Baseline: known copies)] --> dup
   dup -->|all known| pass[Pass]
-  dup -->|new, grown or stale| fail[Fail]
+  dup -->|new, grown, changed or stale| fail[Fail]
   fail --> choice{What to do}
   choice -->|share the code| code
   choice -->|accept with a reason, or update| baseline
@@ -47,17 +47,20 @@ Generated code and third-party code aren't searched.
 
 ### The baseline
 
-The **baseline** is a file with every known copy: where it is, how long it is, its category and the reason why it stays. `tools/dup.py` compares each search with it.
+The **baseline** is a file with every known copy: the files it is in, how long it is, its category and the reason why it stays. `tools/dup.py` compares each search with it.
+
+The baseline holds no line numbers. Code that only moves to another line therefore changes nothing in it. To tell a user where a copy is, the tool also searches the commit that the change starts from.
 
 | Finding | Result |
 | --- | --- |
 | The copy is known and not longer than before | Pass |
-| The copy is known but has moved | Pass. The entry can be refreshed. |
+| The copy is known but is now on other lines | Pass |
 | A copy, or another place of a known one, isn't in the baseline | Fail: **new** |
 | A known copy has more tokens than recorded | Fail: **grown** |
+| Someone edited a known copy, or renamed its file | Fail: **changed** |
 | An entry describes a copy that no longer exists | Fail: **stale** |
 
-The last row keeps the list honest. If someone removes a copy, its entry has to go too, so nobody can bring the copy back unnoticed.
+The last two rows keep the list honest. After an edit, somebody has to look whether the reason is still true. If someone removes a copy, its entry has to go too, so nobody can bring the copy back unnoticed. In both cases, `dup.py update` corrects the list and keeps the category and the reason.
 
 The message of a failure names each place and the command that solves it. The best solution is usually to move the code to one shared place.
 
@@ -75,7 +78,7 @@ The message of a failure names each place and the command that solves it. The be
 | `disproportionate-cost` | Sharing that would be more complicated than the copy |
 | `temporary` | A copy that goes away later. Needs an issue and an end date or event. |
 
-A further category, `existing`, marks the copies that were in the code when the gate was introduced and that nobody has judged yet. No new entry can get it. These entries are reviewed and reduced area by area.
+Every entry has one of these categories. The copies that were in the code before the gate existed have been judged too.
 
 ### The reports
 
@@ -103,6 +106,7 @@ Both runs write to one issue on GitHub with the label `duplication-report`. The 
 - [code_duplication/D-3](/drivelink_v2/handbook/decisions/#code_duplication-D-3): three levels, of which only the first can fail a change.
 - [code_duplication/D-6](/drivelink_v2/handbook/decisions/#code_duplication-D-6): which copies are acceptable.
 - [code_duplication/D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22): the smallest size of a copy.
+- [code_duplication/D-65](/drivelink_v2/handbook/decisions/#code_duplication-D-65): a baseline without line numbers.
 
 ## Related pages
 

@@ -159,6 +159,10 @@ Json wait(const Invocation &in)
     auto current = client.testgenStatus(loop); const auto run = current.run;
     if (current.state == TestgenState::Idle) { usage("testgen is idle"); }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout);
+    const auto wanted = [&](const Event &event) {
+        const auto *value = std::get_if<TestgenDone>(&event);
+        return value && value->loop == loop && value->run == run;
+    };
     Json done;
     while (current.state == TestgenState::Running) {
         const auto remaining = timeLeft(deadline);
@@ -166,12 +170,13 @@ Json wait(const Invocation &in)
         Frame frame;
         if (in.session.nextEvent(frame, std::min(remaining, std::chrono::milliseconds(500))) &&
             frame.type == protocol::defs::msg::kCoreEvent) {
-            auto event = client.event(frame);
-            if (const auto *value=std::get_if<TestgenDone>(&event); value && value->loop==loop && value->run==run) { done=toJson(event); }
+            const auto event = client.event(frame);
+            if (wanted(event)) { done = toJson(event); }
         }
         current = client.testgenStatus(loop);
         if (current.run != run) { throw Error(ErrorKind::Protocol, "testgen run changed"); }
     }
+    if (done.is_null()) { done = lateEvent(in, wanted); }
     return {{"status", toJson(current)}, {"event", done}};
 }
 

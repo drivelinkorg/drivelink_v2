@@ -19,7 +19,7 @@ The firmware, the host programs and the description of the protocol are in one r
 
 ## Decision
 
-A device and a host work together only if their protocol versions are equal. Otherwise the host stops with an error that names the version it needs. Nothing translates between versions.
+A device and a host work together only if their protocol versions are equal. Otherwise the host stops with an error that names both versions. Nothing translates between versions.
 
 Each protocol has its own version: the core protocol, the diagnostics, the time messages, the agent protocol and the aux link. A change of the bytes of one raises only that one. The firmware, the host and the specification change together.
 

@@ -62,6 +62,7 @@ For the other parts the rows give no alternatives.
 - A new board with a known chip needs a board file and a factory layout. A new chip needs a target, and perhaps a platform.
 - The layers have to leave room for chips that nobody has built for yet: the STM32G474, the RP2350, the ESP32-P4 and the STM32H745 with its two unlike cores ([multi_controller/D-57](/drivelink_v2/handbook/decisions/#multi_controller-D-57)). None of them is planned work.
 - Shared code can't use a shortcut that only one chip offers. If it needs something new, the interface grows and every platform has to fill it.
+- The order of the layers is written down in one table, and [an automatic check](/drivelink_v2/handbook/platforms/hardware-layers/#rules-that-keep-the-layers-apart) refuses a change that breaks it.
 
 ## Related pages
 

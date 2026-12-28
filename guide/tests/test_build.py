@@ -83,7 +83,7 @@ class GuideTest(unittest.TestCase):
     def test_doc_slugs_include_home_and_all_new_pages(self):
         slugs = guide.doc_slugs()
         self.assertIn('', slugs)
-        self.assertEqual(len(slugs), 153)
+        self.assertEqual(len(slugs), 154)
         for slug in ('start', 'apt', 'flash', 'firmware-images', 'pc/config', 'pc/settings', 'pc/servo',
                      'concepts/protocol', 'reference/cli', 'reference/vdev',
                      'concepts/pins', 'concepts/aux-controller', 'reference/boards',
@@ -169,7 +169,7 @@ class GuideTest(unittest.TestCase):
         self.assertFalse(data['flasher']['available'])
         self.assertEqual(data['firmware'], guide.firmware_entries(guide.version.base()))
         self.assertNotIn('firmware', data['assets'])
-        self.assertEqual(len(data['screenshots']), 18)
+        self.assertEqual(len(data['screenshots']), 19)
         self.assertTrue(all(not s['available'] for s in data['screenshots'].values()))
         self.assertIn('protocol', data)
         self.assertTrue((public_dir / 'esp-web-tools/install-button.js').is_file())
