@@ -29,3 +29,17 @@ entries:
     covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
     history: none
     history_reason: No defect of this wait is recorded.
+  - id: FC-IMU-99
+    behavior: SCRATCH, taken back in the next commit. A wait that is longer than the datasheet asks breaks nothing, so this entry must fail the job.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: m_bus.delayMs(19); m_mode = 0;
+      new: m_bus.delayMs(20); m_mode = 0;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU fake bus identity timing sample scales and complete publication
+    covers: []
+    covers_reason: A scratch entry.
+    history: none
+    history_reason: A scratch entry.
