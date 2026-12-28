@@ -832,6 +832,12 @@ TEST(Resolve, DuplicateInterfaceNamesRefused)
                   {"'j'", "'position'", "more than once"});
 }
 
+TEST(Resolve, EmptyStateInterfaceNameRefused)
+{
+    expectRefused([] { resolve(makeDevice(), {joint("j", "left", {"position", ""})}, config()); },
+                  {"joint 'j'", "state interface with an empty name"});
+}
+
 TEST(Resolve, EmptyComponentNameRefused)
 {
     expectRefused([] { resolve(makeDevice(), {joint("", "left", {"position"})}, config()); }, {"empty name"});

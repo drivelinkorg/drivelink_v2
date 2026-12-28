@@ -63,7 +63,6 @@ COMPLEXITY = 'readability-function-cognitive-complexity'
 # Where functions above the limit are not split yet, so it only reports them. The phase that
 # splits them removes the folder here (static_analysis/D-67).
 NOT_SPLIT_YET = ('aux_controller/', 'firmware/', 'hwcaps/', 'protocol/',     # Q7c
-                 'host/ros/',                                                # Q7d
                  'host/gui/')                                                # Q7e
 
 
