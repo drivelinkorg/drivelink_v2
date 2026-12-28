@@ -149,6 +149,15 @@ constexpr size_t kEventCapacity = 1024;
 constexpr uint8_t kArmed = 1;     // status arm_state
 constexpr uint8_t kNoStatus = 0xFF;
 
+// Our lease, as the observer needs it: its end is a fault once the Lease event of our
+// Take's grant has arrived.
+enum class Lease : uint8_t
+{
+    None,
+    Taking, // the Take was sent, or answered before its event was read
+    Held
+};
+
 // Shared with the library's callback thread (observer), which may outlive a
 // teardown by one callback: it holds this by shared_ptr, never the plugin.
 struct Watch
@@ -156,9 +165,8 @@ struct Watch
     std::atomic<uint16_t> client_id{0};
     std::atomic<uint64_t> generation{0}; // the device boot the mapping belongs to
     std::atomic<bool> tracking{false};   // generation is set
-    std::atomic<bool> leased{false};     // from the Take on: the lease's end is a fault
-    std::atomic<bool> granted{false};    // the Lease event of that Take's grant has arrived
-    std::atomic<uint64_t> dropped{0};    // the observer drops counted when leased was armed
+    std::atomic<Lease> lease{Lease::None};
+    std::atomic<uint64_t> dropped{0}; // the observer drops counted at the Take
     std::atomic<Fault> fault{Fault::None};
     std::atomic<uint8_t> stale_loop{0};
     std::atomic<size_t> orientation_check{0}; // Resolved::orientation_checks index of OrientationMissing
@@ -526,7 +534,7 @@ void disconnect(DriveLinkSystem::Impl &m)
 {
     m.running = false;
     m.commanding = false;
-    m.watch->leased = false;
+    m.watch->lease = Lease::None;
     m.watch->armed_expected = false;
     m.closing = true;
     waitPerforming(m);
@@ -562,7 +570,7 @@ void disconnect(DriveLinkSystem::Impl &m)
 bool release(DriveLinkSystem::Impl &m, const rclcpp::Logger &logger)
 {
     m.running = false;
-    m.watch->leased = false;
+    m.watch->lease = Lease::None;
     waitPerforming(m);
     if (!m.client) { return true; }
     bool cleared = true;
@@ -788,7 +796,8 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_configure(const rclcpp_li
             }
             // A dropped notification may have been a Lease event (unobserve
             // waits for this handler, so the session outlives it).
-            if (watch->leased.load(std::memory_order_acquire) && session->droppedNotifications() != watch->dropped)
+            if (watch->lease.load(std::memory_order_acquire) != Lease::None &&
+                session->droppedNotifications() != watch->dropped)
             {
                 watch->raise(Fault::EventsLost);
             }
@@ -817,11 +826,16 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_configure(const rclcpp_li
                 watch->raise(reason && *reason == uint8_t(defs::AgentCloseReason::DeviceOffline) ? Fault::DeviceOffline
                                                                                                  : Fault::AgentShutdown);
             }
-            else if (event->event == uint8_t(defs::AgentEvent::Lease) && watch->leased)
+            else if (event->event == uint8_t(defs::AgentEvent::Lease) && watch->lease != Lease::None)
             {
                 const auto lease = drivelink::agent::decodeLease(event->body);
-                const auto news = lease ? leaseNews(*lease, watch->client_id, watch->granted) : LeaseNews::None;
-                if (news == LeaseNews::Granted) { watch->granted = true; }
+                const auto news =
+                    lease ? leaseNews(*lease, watch->client_id, watch->lease == Lease::Held) : LeaseNews::None;
+                if (news == LeaseNews::Granted)
+                {
+                    auto taking = Lease::Taking;
+                    watch->lease.compare_exchange_strong(taking, Lease::Held);
+                }
                 if (news == LeaseNews::Lost) { watch->raise(Fault::LeaseLost); }
             }
         });
@@ -946,9 +960,8 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
     {
         // Armed before the Take: a loss can only follow the grant. Events from before the
         // Take may still arrive after this; leaseNews() leaves them out.
-        m.watch->granted = false;
         m.watch->dropped = m.session->droppedNotifications();
-        m.watch->leased.store(true, std::memory_order_release);
+        m.watch->lease.store(Lease::Taking, std::memory_order_release);
         drivelink::agentLeaseTake(*m.session);
 
         auto groups = m.client->groups();
