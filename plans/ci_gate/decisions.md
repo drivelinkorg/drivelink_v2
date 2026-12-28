@@ -4,7 +4,7 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-13 were taken in the planning
 discussion on 2026-12-24; D-14 to D-17 were proposed in the plan,
 D-18 was taken when G1 was planned, D-22 to D-26 when G3 was, and D-27 to D-30
-when G4 was. D-31 was taken on 2026-12-25. The evidence
+when G4 was. D-31 was taken on 2026-12-25 and D-32 on 2026-12-28. The evidence
 is in [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -28,7 +28,7 @@ is in [design.md](design.md).
 | D-17 | 2026-12-24 | ESP-IDF in the cloud | ESP-IDF builds are left to CI: the image is 4.3 GB compressed. |
 | D-18 | 2026-12-24 | Repository tests | The script tests that check the repository's own content (decision citations, QML imports, skills, plans) live in `tools/tests/repo/`. `gen` runs those about code and `docs` those about plans and skills. Chosen over leaving them in the `tools` check, whose CI jobs would then run on most PRs. |
 | D-19 | 2026-12-24 | Native timed waits | On Windows the native backend of `core_os` waits on high-resolution waitable timers, so vdev's loops run at their set rate. Chosen over lower loop rates in the tests, which leave vdev wrong for the next test. |
-| D-20 | 2026-12-24 | Refused ARM in tests | Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged. |
+| D-20 | 2026-12-24 | Refused ARM in tests | Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged. *Superseded by D-32.* |
 | D-21 | 2026-12-24 | Loop priority on Windows | The native backend of `core_os` runs its periodic task and timer threads at time-critical priority on Windows, always and not only in tests. At normal load of the CI runner vdev's loops missed over 90 % of their ticks and refused about half of the configuration changes; with it none of 489,199. A loop that hangs occupies one CPU core. |
 | D-22 | 2026-12-24 | Host test stage | `host-integration` runs beside the other host tests, and `host-hil-vdev` splits into four CTests. The split alone, as first planned, saves about 35 s on Windows and nothing on Linux; both together save 85 to 120 s. |
 | D-23 | 2026-12-24 | Merge rule | `main` requires the job `CI passed`, which is green only when every selected job passed. Repository admins can bypass it, because `tools/release.py` pushes the version commit straight to `main`. The user makes the setting, in a ruleset of its own, because a bypass covers its whole ruleset. On a draft's quick run, and on a PR into another branch, the job has another name, so its result never counts for a merge into `main`. |
@@ -40,3 +40,4 @@ is in [design.md](design.md).
 | D-29 | 2026-12-24 | Guide in the cloud | No change to the guide's build: Playwright's download works with full network access, and the docs name the host for limited access. Chosen over a fallback to the installed Chrome, a different version than CI's. |
 | D-30 | 2026-12-24 | Cloud setup | A SessionStart hook in the repo's `.claude/settings.json` runs `tools/cloud_setup.sh` in a cloud session and does nothing elsewhere. Chosen over a script in the environment's settings, which reruns only when its text changes or after about two days, and over a step each session runs itself. |
 | D-31 | 2026-12-25 | After a push | The session turns on Auto-fix, watches CI and fixes the failures. Where Auto-fix is missing or blocked, it watches with one background loop over `python tools/pr.py checks`. It reports to the user when the same job fails after two fix attempts. Supersedes D-4, under which a session without Auto-fix stopped after its push. |
+| D-32 | 2026-12-28 | Refused ARM | The core waits out the disarmed monitor's stop gate, for a bounded time, and attempts the ARM or ACK_FAULT again itself; one that a real disarm cancelled stays refused. No client and no test helper repeats Busy/`DisarmRaced` any more. Supersedes D-20. Chosen over a detail code of its own for the sweep, on which the CLI, the GUI and the ROS plugin would each repeat. |
