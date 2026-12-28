@@ -1,0 +1,101 @@
+{
+  "name": "drivelink-tests",
+  "displayName": "DriveLink hardware tests",
+  "description": "The hardware tests of this repository in the Testing panel, run by tools/hil.py",
+  "publisher": "drivelink",
+  "version": "1.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN ../../../LICENSE",
+  "type": "module",
+  "main": "./src/extension.ts",
+  "engines": {
+    "vscode": "^1.151.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The panel runs the workspace's tools/hil.py."
+    },
+    "virtualWorkspaces": false
+  },
+  "activationEvents": [
+    "workspaceContains:tools/hil.py"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "drivelink-tests.runChanged",
+        "title": "Run Changed",
+        "category": "DriveLink Tests",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "drivelink-tests.runFailed",
+        "title": "Run Failed",
+        "category": "DriveLink Tests",
+        "icon": "$(run-errors)"
+      },
+      {
+        "command": "drivelink-tests.runEverything",
+        "title": "Run Everything",
+        "category": "DriveLink Tests",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "drivelink-tests.status",
+        "title": "Bench Status",
+        "category": "DriveLink Tests",
+        "icon": "$(circuit-board)"
+      },
+      {
+        "command": "drivelink-tests.recover",
+        "title": "Recover",
+        "category": "DriveLink Tests",
+        "icon": "$(discard)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "drivelink-tests.runChanged",
+          "when": "view == workbench.view.testing",
+          "group": "navigation@101"
+        },
+        {
+          "command": "drivelink-tests.runFailed",
+          "when": "view == workbench.view.testing",
+          "group": "navigation@102"
+        },
+        {
+          "command": "drivelink-tests.runEverything",
+          "when": "view == workbench.view.testing",
+          "group": "navigation@103"
+        },
+        {
+          "command": "drivelink-tests.status",
+          "when": "view == workbench.view.testing",
+          "group": "navigation@104"
+        },
+        {
+          "command": "drivelink-tests.recover",
+          "when": "view == workbench.view.testing",
+          "group": "navigation@105"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "types": "tsc",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:vscode": "node test/vscode/launch.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.150.0",
+    "@vscode/test-electron": "3.1.0",
+    "typescript": "6.0.3"
+  }
+}
